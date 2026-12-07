@@ -13,6 +13,7 @@ import genericAndroid from '../../../frames/generic-android/design/frame.json';
 import genericAndroidInstaller from '../../../frames/generic-android/design/installer.json';
 import genericAndroidRender from '../../../frames/generic-android/design/render.webp';
 import pixelTabletClarity from '../../../frames/google-pixel-tablet/clarity/clarity.json';
+import pixelTabletVitroClarity from '../../../frames/google-pixel-tablet/clarity/vitro/clarity.json';
 import pixelTablet from '../../../frames/google-pixel-tablet/design/frame.json';
 import pixelTabletRender from '../../../frames/google-pixel-tablet/design/render.webp';
 import mirrorClarity from '../../../frames/lululemon-mirror/clarity/clarity.json';
@@ -21,6 +22,7 @@ import mirrorInstaller from '../../../frames/lululemon-mirror/design/installer.j
 import mirrorRender from '../../../frames/lululemon-mirror/design/render.webp';
 import galaxyTabA2016 from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/frame.json';
 import galaxyTabA2016Render from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/render.webp';
+import shellyXlClarity from '../../../frames/shelly-wall-display-xl/clarity/clarity.json';
 import shellyXlVitroClarity from '../../../frames/shelly-wall-display-xl/clarity/vitro/clarity.json';
 import shellyXl from '../../../frames/shelly-wall-display-xl/design/frame.json';
 import shellyXlInstaller from '../../../frames/shelly-wall-display-xl/design/installer.json';
@@ -94,6 +96,7 @@ const PUBLISHED_CLARITY: readonly (readonly [string, unknown])[] = [
   [s1Plus.id, s1PlusClarity],
   [pixelTablet.id, pixelTabletClarity],
   [mirror.id, mirrorClarity],
+  [shellyXl.id, shellyXlClarity],
 ];
 
 /** Clarity results by frame id, derived from each measured frame's `frames/<id>/clarity/clarity.json`. */
@@ -110,6 +113,7 @@ export const MEASURED: ReadonlySet<string> = new Set(PUBLISHED_CLARITY.map(([id]
  */
 const VITRO_SUMMARIES: readonly (readonly [string, unknown])[] = [
   [s1Plus.id, s1PlusVitroClarity],
+  [pixelTablet.id, pixelTabletVitroClarity],
   [shellyXl.id, shellyXlVitroClarity],
 ];
 
