@@ -213,6 +213,11 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
  * max-content width, for the flex line's sizing.
  */
 internal class BarNameView(context: Context, private val relayout: (TextView) -> Unit) : TextView(context) {
+    init {
+        // Each line is cut here, never wrapped again by the layout: what is still too wide is clipped at the box.
+        setHorizontallyScrolling(true)
+    }
+
     var full: String = ""
         set(value) {
             if (field == value) return
@@ -238,7 +243,8 @@ internal class BarNameView(context: Context, private val relayout: (TextView) ->
         return out.map { l ->
             when (val keep = dev.glassworks.engine.vitro.ui.GeckoTextCut.keep(l, paint, avail, density)) {
                 dev.glassworks.engine.vitro.ui.GeckoTextCut.WHOLE -> l
-                dev.glassworks.engine.vitro.ui.GeckoTextCut.CLIP -> "…"
+                // No room for a character and the "…": GeckoView shows the text clipped at the box, unmarked.
+                dev.glassworks.engine.vitro.ui.GeckoTextCut.CLIP -> l
                 else -> l.substring(0, keep).trimEnd() + "…"
             }
         }

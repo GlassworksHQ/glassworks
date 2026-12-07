@@ -111,9 +111,33 @@ class BarCardLayoutTest {
         val words = listOf("Living", "Room", "Temperature")
         val lines = (0 until name.lineCount).map { name.text.subSequence(name.layout.getLineStart(it), name.layout.getLineEnd(it)).toString().trim() }
         assertEquals(lines.toString(), 3, lines.size)
+        // Each line its word: whole (fitting, or clipped where not a letter and the "…" fit), or a start of it and "…".
         for ((line, word) in lines.zip(words)) {
             assertTrue("$line cuts $word", line == word || (line.endsWith("…") && word.startsWith(line.removeSuffix("…"))))
         }
-        assertTrue(lines.toString(), lines.all { it.endsWith("…") })
+    }
+
+    @Test
+    fun aNarrowNameIsCutWhereGeckoViewCutsIt() {
+        // The device run's w150 bar-card, -severity and -values: "Bl…", "M…" and "H…" where HA cuts them, and a name
+        // with no room for a letter and the "…" ("Pump" by "running") clipped at its box, unmarked, never dropped.
+        val view = build(
+            """{"type": "custom:bar-card", "entities": [{"entity": "sensor.a", "name": "Black"}, {"entity": "sensor.b", "name": "Pump"}, {"entity": "sensor.c", "name": "Humidity"}]}""",
+            180, sensor("sensor.a", "74"), sensor("sensor.b", "running", null), sensor("sensor.c", "30"),
+        )
+        val density = activity.resources.displayMetrics.density
+        for (row in view.rows) {
+            val name = row.nameView!!
+            val full = (row.bar.optString("name"))
+            val box = (name.width - name.paddingLeft - name.paddingRight).toFloat()
+            val expected = when (val keep = dev.glassworks.engine.vitro.ui.GeckoTextCut.keep(full, name.paint, box, density)) {
+                dev.glassworks.engine.vitro.ui.GeckoTextCut.WHOLE, dev.glassworks.engine.vitro.ui.GeckoTextCut.CLIP -> full
+                else -> full.substring(0, keep).trimEnd() + "…"
+            }
+            assertEquals("$full in ${box}px", expected, name.text.toString())
+            assertEquals(1, name.lineCount)
+        }
+        // "Humidity" doesn't fit the room "30 %" leaves it, and is cut, not shown whole.
+        assertTrue(view.rows[2].nameView!!.text.toString(), view.rows[2].nameView!!.text.endsWith("…"))
     }
 }
