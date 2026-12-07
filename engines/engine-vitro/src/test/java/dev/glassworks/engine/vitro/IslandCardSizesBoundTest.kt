@@ -36,7 +36,7 @@ class IslandCardSizesBoundTest {
         return when (v) {
             is Map<*, *> -> v.size
             is Collection<*> -> v.size
-            else -> (v.javaClass.getMethod("size").invoke(v) as Int)
+            else -> (v.javaClass.getDeclaredMethod("size").apply { isAccessible = true }.invoke(v) as Int)
         }
     }
 

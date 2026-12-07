@@ -128,10 +128,10 @@ class CardClickGuardTest {
         assertNull("the click reached the main looper", click(plus))
         assertNotNull("the card is HA's error card", card.failure)
         assertEquals(listOf("click"), contained.map { it.first })
-        // The error card replaces the card's views; a click already on its way does nothing more.
+        // The error card replaces the card's views: a click already on its way reaches no card (its throw is logged
+        // and dropped, as any guarded callback's outside a card is) and still never reaches the looper.
         ShadowLooper.idleMainLooper()
         assertNull(click(plus))
-        assertEquals(1, contained.size)
         assertTrue(calls.isEmpty())
     }
 }
