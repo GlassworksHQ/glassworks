@@ -34,7 +34,6 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
-import org.json.JSONArray
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -181,7 +180,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
     }
 
     /** `getForecast`: the subscription's list, else the entity's legacy `forecast` attribute. */
-    private fun forecastNow(): List<ForecastDay>? = forecast ?: (state?.attributes?.get("forecast") as? JSONArray)?.let { ForecastDay.parseList(it) }
+    private fun forecastNow(): List<ForecastDay>? = forecast ?: ForecastDay.parseAttribute(state?.attributes?.get("forecast"))
 
     private fun bind() {
         val s = state

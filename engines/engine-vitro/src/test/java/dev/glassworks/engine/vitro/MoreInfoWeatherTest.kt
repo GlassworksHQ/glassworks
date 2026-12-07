@@ -12,6 +12,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoWeatherView
+import dev.glassworks.engine.vitro.cards.WeatherIconView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
@@ -20,8 +21,10 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,10 +50,14 @@ class MoreInfoWeatherTest {
     private fun sheet(
         features: Int,
         vararg attrs: Pair<String, Any?>,
-        days: List<ForecastDay> = listOf(ForecastDay("2026-12-04T23:00:00+00:00", "sunny", 24.0, 13.0, 0.0, null)),
+        days: List<ForecastDay>? = listOf(ForecastDay("2026-12-04T23:00:00+00:00", "sunny", 24.0, 13.0, 0.0, null)),
     ): MoreInfoSheet {
         store.putLocal(EntityState(ID, "sunny", mapOf("friendly_name" to "Home", "supported_features" to features,
             "temperature" to 21.5, "temperature_unit" to "°C", "pressure_unit" to "hPa", "wind_speed_unit" to "km/h", "visibility_unit" to "km") + attrs))
+        return openSheet(days)
+    }
+
+    private fun openSheet(days: List<ForecastDay>?): MoreInfoSheet {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
@@ -59,7 +66,7 @@ class MoreInfoWeatherTest {
             haConfig = { JSONObject().put("version", "2026.12.0").put("unit_system", JSONObject().put("temperature", "°C").put("length", "km")) },
             subscribeForecast = { id, type, on ->
                 subscribed += "$id $type"
-                on(days)
+                if (days != null) on(days)
                 ({ subscribed += "unsubscribed $type" })
             },
         )
@@ -204,6 +211,104 @@ class MoreInfoWeatherTest {
             val headers = all(twiceDaily).filterIsInstance<TextView>().filter { it.text.toString() in setOf("Thu", "Fri") }
             assertTrue("Expected twice-daily weekday headers", headers.isNotEmpty())
             headers.forEach { assertEquals(400, it.typeface.weight) }
+        } finally {
+            HaLocale.set(prev, notify = false)
+        }
+    }
+
+    @Test
+    fun legacyForecastAttributeFromEntityStoreDrivesFallbackAndRowsWhileSubscriptionIsPending() {
+        val prev = HaLocale.current
+        HaLocale.set(FrontendLocale(language = "en"), notify = false)
+        try {
+            val todayIso = SimpleDateFormat("yyyy-MM-dd'T'12:00:00XXX", Locale.US).format(Calendar.getInstance().time)
+            // Real HA state JSON arrives via EntityStore.applyStatesArray, which unwraps JSONArrays into Kotlin Lists of Maps.
+            store.applyStatesArray(
+                JSONArray(
+                    """
+                    [{
+                        "entity_id": "$ID",
+                        "state": "partlycloudy",
+                        "attributes": {
+                            "friendly_name": "Home",
+                            "supported_features": 1,
+                            "temperature": 21.5,
+                            "temperature_unit": "°C",
+                            "precipitation_unit": "mm",
+                            "forecast": [
+                                {"datetime": "$todayIso", "condition": "sunny", "temperature": 24.0, "templow": 13.0, "precipitation": 0.0}
+                            ]
+                        }
+                    }]
+                    """.trimIndent(),
+                ),
+            )
+            // Pending subscription (callback not yet delivered): must fall back to the stored legacy forecast attribute.
+            val pending = openSheet(days = null).view()
+            assertEquals("24 °C / 13 °C", pending.secondaryText)
+            val texts = all(pending).filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue("Expected legacy forecast high in forecast row, got $texts", "24°" in texts)
+            assertTrue("Expected legacy forecast low in forecast row, got $texts", "13°" in texts)
+
+            // Older integration with supported_features = 0 and precipitation-only forecast entry.
+            store.applyStatesArray(
+                JSONArray(
+                    """
+                    [{
+                        "entity_id": "$ID",
+                        "state": "rainy",
+                        "attributes": {
+                            "friendly_name": "Home",
+                            "supported_features": 0,
+                            "temperature": 16.0,
+                            "temperature_unit": "°C",
+                            "precipitation_unit": "mm",
+                            "forecast": [
+                                {"datetime": "$todayIso", "condition": "rainy", "precipitation": 3.4}
+                            ]
+                        }
+                    }]
+                    """.trimIndent(),
+                ),
+            )
+            val precip = openSheet(days = null).view()
+            assertEquals("3.4 mm", precip.secondaryText)
+        } finally {
+            HaLocale.set(prev, notify = false)
+        }
+    }
+
+    @Test
+    fun twiceDailyJsonForecastParsesIsDaytimeAndDrawsNightLabelAndIcon() {
+        val prev = HaLocale.current
+        HaLocale.set(FrontendLocale(language = "en"), notify = false)
+        try {
+            val parsed = ForecastDay.parseList(
+                JSONArray(
+                    """
+                    [
+                        {"datetime": "2026-11-12T12:00:00+00:00", "condition": "partlycloudy", "temperature": 19.0, "is_daytime": true},
+                        {"datetime": "2026-11-12T22:00:00+00:00", "condition": "partlycloudy", "temperature": 11.0, "templow": 7.0, "is_daytime": false}
+                    ]
+                    """.trimIndent(),
+                ),
+            )
+            assertEquals(2, parsed.size)
+            assertEquals(true, parsed[0].isDaytime)
+            assertEquals(false, parsed[1].isDaytime)
+
+            val v = sheet(4, days = parsed).view()
+            val labels = all(v).filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue("Expected Day label, got $labels", "Day" in labels)
+            assertTrue("Expected Night label, got $labels", "Night" in labels)
+
+            // First WeatherIconView is the header icon; the next two are the Day and Night forecast entries.
+            val forecastIcons = all(v).filterIsInstance<WeatherIconView>().drop(1)
+            assertEquals(2, forecastIcons.size)
+            assertEquals("partlycloudy", forecastIcons[0].currentCondition)
+            assertFalse("Daytime twice-daily icon should not be night", forecastIcons[0].isNight)
+            assertEquals("partlycloudy", forecastIcons[1].currentCondition)
+            assertTrue("Nighttime twice-daily icon should be night", forecastIcons[1].isNight)
         } finally {
             HaLocale.set(prev, notify = false)
         }
