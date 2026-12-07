@@ -32,14 +32,6 @@
   "region": 0.45,
   "reason": "mini-media-player 1.16.12 with cover artwork: HA shows a volume slider with a knob and the progress bar along the bottom; Vitro shows a filled seek bar in the middle and no progress line, the cover art is placed ~70 px off (2026-11-25, fake HA)"
  },
- "mirror/mushroom-media-playing": {
-  "pixel": 0.1641,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 2,
-  "region": 0.54,
-  "reason": "Mushroom's media card while playing with use_media_info: HA shows the title, artist and volume, the controls in one row with a volume button; Vitro drops the info row and draws the controls as three big buttons over a volume slider (2026-11-25, fake HA)"
- },
  "mirror/original-states-view": {
   "bounds": 3.2,
   "font": 0,
@@ -252,14 +244,6 @@
   "region": 0.45,
   "reason": "mini-media-player 1.16.12 with cover artwork: HA shows a volume slider with a knob and the progress bar along the bottom; Vitro shows a filled seek bar in the middle and no progress line, the cover art is placed ~70 px off (2026-11-25, fake HA)"
  },
- "s1/mushroom-media-playing": {
-  "pixel": 0.1641,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 2,
-  "region": 0.54,
-  "reason": "Mushroom's media card while playing with use_media_info: HA shows the title, artist and volume, the controls in one row with a volume button; Vitro drops the info row and draws the controls as three big buttons over a volume slider (2026-11-25, fake HA)"
- },
  "s1/s-bubble-card_type-climate": {
   "pixel": 0.0202,
   "bounds": 2,
@@ -355,14 +339,6 @@
   "missingText": 0,
   "region": 0.45,
   "reason": "mini-media-player 1.16.12 with cover artwork: HA shows a volume slider with a knob and the progress bar along the bottom; Vitro shows a filled seek bar in the middle and no progress line, the cover art is placed ~70 px off (2026-11-25, fake HA)"
- },
- "tablet/mushroom-media-playing": {
-  "pixel": 0.1591,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 2,
-  "region": 0.54,
-  "reason": "Mushroom's media card while playing with use_media_info: HA shows the title, artist and volume, the controls in one row with a volume button; Vitro drops the info row and draws the controls as three big buttons over a volume slider (2026-11-25, fake HA)"
  },
  "mirror/markdown-cardmod-has": {
   "pixel": 0.0486,
