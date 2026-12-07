@@ -79,6 +79,8 @@ class MotionDetectorCore(
         private const val LOCAL_AFFINE_MAX_CHANGED = 0.25
         private const val SMOOTH_P90_RATIO = 0.45
         private const val SMOOTH_MEAN_RATIO = 0.26
+        private const val SMOOTH_BOUNDARY_P75_RATIO = 0.45
+        private const val SMOOTH_BOUNDARY_MEAN_RATIO = 0.32
     }
 
     private val bg = DoubleArray(CELLS)
@@ -87,6 +89,7 @@ class MotionDetectorCore(
     private val res = DoubleArray(CELLS)
     private val rho = DoubleArray(CELLS)
     private val scratch = DoubleArray(CELLS)
+    private val boundaryScratch = DoubleArray(CELLS)
     private val nonClipped = BooleanArray(CELLS)
     private val inliers = BooleanArray(CELLS)
     private val changedMask = BooleanArray(CELLS)
@@ -224,9 +227,21 @@ class MotionDetectorCore(
         }
 
         if (cooldown > 0) {
-            // Keep tracking the settling exposure/dimmer instead of leaving bg stuck at the transient frame.
+            // Keep background synced with the settling exposure/dimmer without absorbing a foreground object
+            // that arrives during the pause and stops.
             val stillShifting = abs(medianDiff) >= COOLDOWN_SHIFT || abs(a - 1.0) > COOLDOWN_GAIN
-            cur.copyInto(bg)
+            if (changed == 0 || isLocalizedLighting(changed, threshold)) {
+                cur.copyInto(bg)
+            } else {
+                for (i in 0 until CELLS) {
+                    if (!changedMask[i]) {
+                        bg[i] = cur[i]
+                    } else {
+                        val lit = (a * bg[i] + d).coerceIn(0.0, 255.0)
+                        bg[i] = lit + (cur[i] - lit) * BG_ALPHA
+                    }
+                }
+            }
             positives = 0
             if (stillShifting) {
                 if (cooldown < LIGHTING_SETTLE_FRAMES) cooldown = LIGHTING_SETTLE_FRAMES
@@ -374,6 +389,8 @@ class MotionDetectorCore(
 
         // 2. Smooth log-ratio field: cur/bg cancels underlying surface edges, so a directional lamp or
         //    light cone stays smooth even across doorways/furniture, while an object creates sharp steps.
+        //    Boundary cells (bordering unchanged cells) are also checked separately so a large flat
+        //    interior (e.g. a close person entering from an edge) cannot dilute a sharp outline.
         for (i in 0 until CELLS) {
             val r = ln((max(cur[i], 0.0) + LOG_EPS) / (max(bg[i], 0.0) + LOG_EPS))
             rho[i] = r
@@ -385,28 +402,62 @@ class MotionDetectorCore(
         var maxAbs = 0.0
         var gradSum = 0.0
         var k = 0
+        var bSum = 0.0
+        var bk = 0
         for (y in 0 until GRID_H) {
             val row = y * GRID_W
             for (x in 0 until GRID_W) {
                 val i = row + x
                 if (!changedMask[i]) continue
-                val dr = rho[i] - bgRho
-                val ar = abs(dr)
+                val ar = abs(rho[i] - bgRho)
                 if (ar > maxAbs) maxAbs = ar
                 var g = 0.0
-                if (x > 0) g = max(g, abs(rho[i] - rho[i - 1]))
-                if (x + 1 < GRID_W) g = max(g, abs(rho[i] - rho[i + 1]))
-                if (y > 0) g = max(g, abs(rho[i] - rho[i - GRID_W]))
-                if (y + 1 < GRID_H) g = max(g, abs(rho[i] - rho[i + GRID_W]))
+                var bStep = 0.0
+                var onBoundary = false
+                if (x > 0) {
+                    val ni = i - 1
+                    val step = abs(rho[i] - rho[ni])
+                    if (step > g) g = step
+                    if (!changedMask[ni]) { onBoundary = true; if (step > bStep) bStep = step }
+                }
+                if (x + 1 < GRID_W) {
+                    val ni = i + 1
+                    val step = abs(rho[i] - rho[ni])
+                    if (step > g) g = step
+                    if (!changedMask[ni]) { onBoundary = true; if (step > bStep) bStep = step }
+                }
+                if (y > 0) {
+                    val ni = i - GRID_W
+                    val step = abs(rho[i] - rho[ni])
+                    if (step > g) g = step
+                    if (!changedMask[ni]) { onBoundary = true; if (step > bStep) bStep = step }
+                }
+                if (y + 1 < GRID_H) {
+                    val ni = i + GRID_W
+                    val step = abs(rho[i] - rho[ni])
+                    if (step > g) g = step
+                    if (!changedMask[ni]) { onBoundary = true; if (step > bStep) bStep = step }
+                }
                 scratch[k++] = g
                 gradSum += g
+                if (onBoundary) {
+                    boundaryScratch[bk++] = bStep
+                    bSum += bStep
+                }
             }
         }
         if (k == 0 || maxAbs <= 1e-6) return false
         Arrays.sort(scratch, 0, k)
         val p90 = scratch[(k * 9) / 10]
         val meanGrad = gradSum / k
-        return p90 < SMOOTH_P90_RATIO * maxAbs && meanGrad < SMOOTH_MEAN_RATIO * maxAbs
+        if (p90 >= SMOOTH_P90_RATIO * maxAbs || meanGrad >= SMOOTH_MEAN_RATIO * maxAbs) return false
+        if (bk > 0) {
+            Arrays.sort(boundaryScratch, 0, bk)
+            val bp75 = boundaryScratch[(bk * 3) / 4]
+            val bMean = bSum / bk
+            if (bp75 >= SMOOTH_BOUNDARY_P75_RATIO * maxAbs || bMean >= SMOOTH_BOUNDARY_MEAN_RATIO * maxAbs) return false
+        }
+        return true
     }
 
     private fun endIfIdle(nowMs: Long) {

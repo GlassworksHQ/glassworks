@@ -185,18 +185,21 @@ class MotionDetectorCoreTest {
 
     @Test fun autoExposureStepsOnHighContrastRoomWithClippingAreIgnored() {
         for (s in listOf(5, 8, 10)) {
-            val room = texturedRoom(80.0)
+            val room = texturedRoom(110.0)
+            // +25% exposure step pushes the bright window (~230) past 255 so clipping actually occurs.
+            val unclippedBright = DoubleArray(room.size) { i -> room[i] * 1.25 }
+            val brighter = DoubleArray(room.size) { i -> unclippedBright[i].coerceIn(0.0, 255.0) }
+            assertTrue("brighter frame must clip highlights at 255", brighter.count { it >= 255.0 } > 50)
+            // -25% exposure step back down from the clipped highlight (true unclipped radiance drops from
+            // ~287 to ~215, higher than 255 * 0.75 = 191, exercising the saturation-aware residual).
+            val darker = DoubleArray(room.size) { i -> (unclippedBright[i] * 0.75).coerceIn(0.0, 255.0) }
             val events = mutableListOf<Boolean>()
             val d = MotionDetectorCore(sensitivity = { s }, onMotion = { events += it })
             var t = 0L
             repeat(4) { d.processGrid(room, t); t += 200 }
-            // +25% exposure step pushes the bright window to 255 (clipped) while dark areas barely move.
-            val brighter = room.scale { _, _, v -> v * 1.25 }
             repeat(10) { d.processGrid(brighter, t); t += 200 }
-            // -25% exposure step back down from the clipped highlight.
-            val darker = brighter.scale { _, _, v -> v * 0.75 }
             repeat(10) { d.processGrid(darker, t); t += 200 }
-            assertTrue("AE step should not trigger at s=$s", events.isEmpty())
+            assertTrue("AE step with clipped highlights should not trigger at s=$s", events.isEmpty())
         }
     }
 
@@ -401,5 +404,60 @@ class MotionDetectorCoreTest {
             d.processGrid(f, t); t += 200
         }
         assertEquals("person walking up after AE settles should trigger", listOf(true), events)
+    }
+
+    @Test fun closePersonEnteringFromFrameEdgeIsStillDetected() {
+        // Close person covering the leftmost 11 columns and all 27 rows (297 cells, only 27 on the outline):
+        // the large flat interior must not hide the sharp boundary and re-seed bg.
+        val edgePerson = DoubleArray(w * h) { i -> if (i % w < 11) 160.0 else 80.0 }
+        val events = mutableListOf<Boolean>()
+        val d = MotionDetectorCore(onMotion = { events += it })
+        var t = 0L
+        repeat(3) { d.processGrid(flat(80.0), t); t += 200 }
+        repeat(4) { d.processGrid(edgePerson, t); t += 200 }
+        assertEquals("close person entering from left edge should trigger", listOf(true), events)
+
+        // Same edge entry with a 2-cell soft boundary.
+        val softEdgePerson = DoubleArray(w * h) { i ->
+            val k = ((12.0 - (i % w)) / 2.0).coerceIn(0.0, 1.0)
+            80.0 + 80.0 * k
+        }
+        val softEvents = mutableListOf<Boolean>()
+        val dSoft = MotionDetectorCore(onMotion = { softEvents += it })
+        t = 0L
+        repeat(3) { dSoft.processGrid(flat(80.0), t); t += 200 }
+        repeat(4) { dSoft.processGrid(softEdgePerson, t); t += 200 }
+        assertEquals("soft-edged close person entering from edge should trigger", listOf(true), softEvents)
+    }
+
+    @Test fun personArrivingDuringLightingPauseAndStoppingIsDetected() {
+        // Seed a flat room at 40, switch to 90 (starts lighting pause), then introduce a stationary
+        // 6x6 person-sized patch at 180 on the very next frame and hold it past the pause.
+        val events = mutableListOf<Boolean>()
+        val d = MotionDetectorCore(onMotion = { events += it })
+        var t = 0L
+        d.processGrid(flat(40.0), t); t += 200
+        d.processGrid(flat(90.0), t); t += 200
+        val arrived = withBlob(90.0, 10, 10, 6, 180.0)
+        repeat(10) { d.processGrid(arrived, t); t += 200 }
+        assertEquals("person arriving during lighting pause and stopping should trigger once pause ends", listOf(true), events)
+
+        // Also when arriving while camera AE is actively settling down after a lamp switches on.
+        val dark = texturedRoom(40.0)
+        val aeEvents = mutableListOf<Boolean>()
+        val dAe = MotionDetectorCore(onMotion = { aeEvents += it })
+        t = 0L
+        dAe.processGrid(dark, t); t += 200
+        dAe.processGrid(dark.scale { _, _, v -> v * 2.4 }, t); t += 200
+        var last = dark
+        for (k in 1..4) {
+            val gain = 2.4 - 0.15 * k
+            last = dark.scale { _, _, v -> v * gain }.also { f ->
+                for (y in 10 until 18) for (x in 16 until 24) f[y * w + x] = 220.0
+            }
+            dAe.processGrid(last, t); t += 200
+        }
+        repeat(8) { dAe.processGrid(last, t); t += 200 }
+        assertEquals("person arriving during AE settling and stopping should trigger once settled", listOf(true), aeEvents)
     }
 }
