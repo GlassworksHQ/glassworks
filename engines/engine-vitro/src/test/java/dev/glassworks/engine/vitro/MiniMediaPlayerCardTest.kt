@@ -353,7 +353,9 @@ class MiniMediaPlayerCardTest {
         org.robolectric.RuntimeEnvironment.setQualifiers("+hdpi")
         val short = """, "info": "short", "name": "Kitchen radio", "icon": "mdi:radio", "artwork": "none""""
         // The device run's cases: a 498 px collapsed card narrows the info below the line's width (the page cuts it too).
-        for ((extra, w) in listOf(""", "hide": {"volume": true}""" to 672f, """, "hide": {"controls": true}""" to 672f, short to 498f, short to 672f)) {
+        for ((extra, w) in listOf(""", "hide": {"volume": true}""" to 672f, """, "hide": {"controls": true}""" to 672f, short to 498f, short to 672f,
+            // s-mini-media-player-info-short (the branch sweep's: the thumbnail, its own name)
+            """, "info": "short"""" to 498f, """, "info": "short"""" to 672f)) {
             run {
                 val v = laidOut(card(store(entity("playing", *playing)), extra), w)
                 val media = v.all().filterIsInstance<TextView>().single { it.text.startsWith("Evening") }
@@ -361,5 +363,16 @@ class MiniMediaPlayerCardTest {
                     "line ${media.layout.getLineWidth(0)}, ellipsize ${media.ellipsize})", 0, media.layout.getEllipsisCount(0))
             }
         }
+    }
+
+    @Test
+    fun aNameTooNarrowForALetterAndTheEllipsisIsClipped() {
+        // GeckoView draws no lone "…": the 12 px info of a 150 px card shows "Re" of "Reading Lamp", clipped
+        // (s-mini-media-player-name-reading-lamp w150, where Vitro's cut kept "R").
+        val v = laidOut(card(store(entity("playing", *playing)), """, "name": "Reading Lamp""""), 150f)
+        val name = v.all().filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().single { it.text.toString() == "Reading Lamp" }
+        assertTrue(name.clip)
+        val wide = laidOut(card(store(entity("playing", *playing)), """, "name": "Reading Lamp""""), 500f)
+        assertFalse(wide.all().filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().single { it.text.toString() == "Reading Lamp" }.clip)
     }
 }

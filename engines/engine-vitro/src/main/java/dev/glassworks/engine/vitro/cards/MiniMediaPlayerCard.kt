@@ -514,6 +514,12 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             val v = getChildAt(k)
             if (v.visibility == GONE) continue
             val b = boxOf(v, r, widthCss) ?: MmpBox(0f, 0f, 0f, 0f)
+            // `.entity__info__name` is cut with an ellipsis, but where not one letter fits before the "…" GeckoView
+            // draws the name itself, clipped at its box ("Re" in the 12 px info of a 150 px card).
+            if (v === nameView) (v as GeckoCutText).let { tv ->
+                val clip = noLetterFits(tv, b.w)
+                if (tv.clip != clip) { tv.clip = clip; if (!clip) tv.ellipsize = TextUtils.TruncateAt.END }
+            }
             // The media line's box is its text's width when it fits: rounded down, its last glyph would go to an ellipsis.
             val w = if (v === mediaView) Math.ceil((b.w * ctx.dp).toDouble()).toInt() else px(b.w)
             v.measure(MeasureSpec.makeMeasureSpec(w.coerceAtLeast(0), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(b.h).coerceAtLeast(0), MeasureSpec.EXACTLY))
@@ -584,6 +590,14 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         progress.radiusPx = radius
     }
 
+    /** Gecko's TextOverflow keeps no character of [tv]'s line in [boxCss]: its first one and the "…" are wider. */
+    private fun noLetterFits(tv: TextView, boxCss: Float): Boolean {
+        val t = tv.text
+        if (t.isEmpty()) return false
+        val first = Character.charCount(Character.codePointAt(t, 0))
+        return (tv.paint.measureText(t, 0, first) + tv.paint.measureText("\u2026")) / ctx.dp > boxCss
+    }
+
     /**
      * A short media line in [boxCss]: cut with an ellipsis after the characters that end before it, as Gecko's
      * TextOverflow cuts; where not even the first one fits before the "…", GeckoView draws no "…" but the line itself,
@@ -593,9 +607,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (!shownShort) return
         val t = mediaView.text
         if (t.isEmpty()) return
-        val p = mediaView.paint
-        val first = Character.charCount(Character.codePointAt(t, 0))
-        val clip = (p.measureText(t, 0, first) + p.measureText("\u2026")) / ctx.dp > boxCss
+        val clip = noLetterFits(mediaView, boxCss)
         val want = if (clip) null else TextUtils.TruncateAt.END
         if (mediaView.ellipsize != want) {
             mediaView.ellipsize = want
