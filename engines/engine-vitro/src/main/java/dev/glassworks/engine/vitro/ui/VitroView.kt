@@ -747,30 +747,40 @@ class VitroView(
         // Its fonts are the user theme's too, as a view's cards get their own theme's.
         val cardCtx = cardContext(theme, viewIndex = -1)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return
         var sheetRef: MoreInfoSheet? = null
-        val sheet = MoreInfoSheet(cardCtx) {
-            sheetRef?.let {
-                removeView(it)
-                if (moreInfo === it) moreInfo = null
+        // A sheet that throws as it's built or opened (it guards itself once open, MoreInfoGuardFrame) opens nothing:
+        // it's reported as a card's failure is, and the dashboard stays as it was.
+        try {
+            val sheet = MoreInfoSheet(cardCtx) {
+                sheetRef?.let {
+                    removeView(it)
+                    if (moreInfo === it) moreInfo = null
+                }
+                // The dashboard takes keyboard focus again once no sheet is over it.
+                if (moreInfo == null) blockDashboardFocus(false)
             }
-            // The dashboard takes keyboard focus again once no sheet is over it.
-            if (moreInfo == null) blockDashboardFocus(false)
-        }
-        sheetRef = sheet
-        sheet.trace = trace
-        // What only HA's dialog has (an Activity entry's detail): its dialog, on the same view, over this one.
-        if (onMoreInfoInFrontend != null) sheet.inFrontend = { id, moreInfoView, reason ->
-            val shown = dashboard?.views?.getOrNull(currentViewIndex)
-            val inFrontend = onMoreInfoInFrontend
-            if (shown != null && inFrontend != null && moreInfo === sheet) {
-                closeMoreInfo()
-                inFrontend(shown, id, reason, moreInfoView.takeIf { it != "info" })
+            sheetRef = sheet
+            sheet.trace = trace
+            // What only HA's dialog has (an Activity entry's detail): its dialog, on the same view, over this one.
+            if (onMoreInfoInFrontend != null) sheet.inFrontend = { id, moreInfoView, reason ->
+                val shown = dashboard?.views?.getOrNull(currentViewIndex)
+                val inFrontend = onMoreInfoInFrontend
+                if (shown != null && inFrontend != null && moreInfo === sheet) {
+                    closeMoreInfo()
+                    inFrontend(shown, id, reason, moreInfoView.takeIf { it != "info" })
+                }
             }
+            // Keys stay in the sheet, as in HA's modal dialog: nothing behind it takes focus while it's open.
+            blockDashboardFocus(true)
+            sheet.show(entityId)
+            moreInfo = sheet
+            addView(sheet, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        } catch (e: Exception) {
+            dev.glassworks.engine.vitro.VitroFailures.report("build", dev.glassworks.engine.vitro.cards.MoreInfoGuardFrame.TYPE, e)
+            sheetRef?.let { s -> runCatching { s.dismiss() }; if (s.parent === this) removeView(s) }
+            if (moreInfo === sheetRef) moreInfo = null
+            moreInfoEntityId = null
+            blockDashboardFocus(false)
         }
-        // Keys stay in the sheet, as in HA's modal dialog: nothing behind it takes focus while it's open.
-        blockDashboardFocus(true)
-        sheet.show(entityId)
-        moreInfo = sheet
-        addView(sheet, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     private fun resolveViewIndex(config: DashboardConfig, path: String?): Int = config.viewIndex(path, currentUserId())

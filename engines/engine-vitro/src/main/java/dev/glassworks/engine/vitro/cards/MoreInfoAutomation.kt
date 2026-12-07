@@ -51,7 +51,7 @@ internal class MoreInfoAutomationView(private val ctx: VitroCardContext, private
     }
     private val run = HaButton(ctx, accent = false, small = true).apply {
         setLabel(HaText.ui("ui.card.automation.trigger"))
-        setOnClickListener {
+        setOnGuardedClick {
             ctx.callService("automation", "trigger", JSONObject().put("entity_id", entityId).put("skip_condition", true), null)
         }
     }

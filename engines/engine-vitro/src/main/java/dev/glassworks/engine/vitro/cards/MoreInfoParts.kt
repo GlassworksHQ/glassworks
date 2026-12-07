@@ -69,7 +69,7 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
         // .last-changed: a 25.6 px line with 4 px above and below.
         timeRow.addView(timeText, FrameLayout.LayoutParams(WRAP_CONTENT, lineBoxPx(ctx, 16f, 1.6f) + ctx.px(8f), Gravity.CENTER))
         timeText.isClickable = true
-        timeText.setOnClickListener {
+        timeText.setOnGuardedClick {
             absolute = !absolute
             showTime()
         }
@@ -245,7 +245,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         isFocusable = true
         applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
         contentDescription = label
-        setOnClickListener { open() }
+        setOnGuardedClick { open() }
     }
 
     /** HA's `label`: what the menu sets (the attribute's name). */
@@ -291,8 +291,9 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
                 isChecked = value == selected
             }
         }
+        // The menu is a window of its own: its pick runs outside the sheet's touch dispatch.
         menu.setOnMenuItemClickListener { item ->
-            shown.getOrNull(item.itemId)?.first?.let { v -> onPick?.invoke(v) }
+            sheetGuarded("action") { shown.getOrNull(item.itemId)?.first?.let { v -> onPick?.invoke(v) } }
             true
         }
         menu.show()

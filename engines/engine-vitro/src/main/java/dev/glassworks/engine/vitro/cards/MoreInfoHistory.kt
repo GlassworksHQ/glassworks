@@ -127,7 +127,7 @@ internal class MoreInfoHistoryView(
             paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
             isClickable = true
             isFocusable = true
-            setOnClickListener { onShowMore(showMoreHref(ctx.now())) }
+            setOnGuardedClick { onShowMore(showMoreHref(ctx.now())) }
         }
         line(showMore, HaText.ui("ui.dialogs.more_info_control.show_more"), 14f, 1.6f)
         header.addView(showMore, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))

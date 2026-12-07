@@ -174,7 +174,7 @@ internal class MoreInfoTimerView(
                     else -> "ui.card.timer.actions.start"
                 },
             ))
-            b.setOnClickListener {
+            b.setOnGuardedClick {
                 when (a) {
                     // Start (idle) and Set: (re)start with the duration in the field.
                     "start", "set" -> {
@@ -239,8 +239,8 @@ internal class MoreInfoTimerView(
         isClickable = true
         isFocusable = true
         applyHaRipple(this, 18f * ctx.dp, ctx.theme.dark)
-        setOnClickListener { start(null, raw = seconds) }
-        setOnLongClickListener {
+        setOnGuardedClick { start(null, raw = seconds) }
+        setOnGuardedLongClick {
             // An admin's hold is HA's edit mode; anyone else's is a tap, as HA's action handler without a hold.
             if (ctx.haUser().optBoolean("is_admin", false)) openInFrontend() else start(null, raw = seconds)
             true

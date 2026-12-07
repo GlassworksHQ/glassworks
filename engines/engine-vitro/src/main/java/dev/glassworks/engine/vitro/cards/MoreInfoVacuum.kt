@@ -85,11 +85,11 @@ internal class MoreInfoVacuumView(private val ctx: VitroCardContext, private val
         buttons.addView(group, LayoutParams(WRAP_CONTENT, ctx.px(48f)).apply { setMargins(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f)) })
         addView(buttons, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(12f) })
         MoreInfoFlex.addGap(this)
-        startPause.setOnClickListener { startOrPause() }
-        stop.setOnClickListener { call("stop") }
-        home.setOnClickListener { call("return_to_base") }
-        locate.setOnClickListener { call("locate") }
-        spot.setOnClickListener { call("clean_spot") }
+        startPause.setOnGuardedClick { startOrPause() }
+        stop.setOnGuardedClick { call("stop") }
+        home.setOnGuardedClick { call("return_to_base") }
+        locate.setOnGuardedClick { call("locate") }
+        spot.setOnGuardedClick { call("clean_spot") }
         fanSpeed.onPick = { speed ->
             val s = ctx.store[entityId]
             if (s?.attributes?.get("fan_speed") != speed) {
@@ -184,7 +184,9 @@ internal class MoreInfoVacuumView(private val ctx: VitroCardContext, private val
             val st = ctx.store[id]
             st != null && st.deviceClass == "battery" && st.domain in setOf("sensor", "binary_sensor")
         }?.let { ctx.store[it] }
-        if (level == null || (level.domain != "binary_sensor" && level.state.toDoubleOrNull() == null)) {
+        // "NaN" and "Infinity" parse, but aren't a level (HA's `isNaN` check): no battery, as for any other text.
+        val percent = level?.state?.toDoubleOrNull()?.takeIf { it.isFinite() }
+        if (level == null || (level.domain != "binary_sensor" && percent == null)) {
             battery.visibility = GONE
             return
         }
@@ -194,7 +196,7 @@ internal class MoreInfoVacuumView(private val ctx: VitroCardContext, private val
             batteryText.visibility = GONE
         } else {
             batteryText.visibility = VISIBLE
-            batteryText.text = "${level.state.toDouble().roundToInt()}%"
+            batteryText.text = "${percent?.roundToInt()}%"
         }
         batteryIcon.setIcon(batteryIconName(level.state, charging?.state == "on"), ctx.theme.secondaryTextColor)
     }
@@ -204,7 +206,7 @@ internal class MoreInfoVacuumView(private val ctx: VitroCardContext, private val
 
         /** HA's `batteryLevelIcon(level, charging)`. */
         fun batteryIconName(level: String, charging: Boolean): String {
-            val v = level.toDoubleOrNull() ?: return when (level) {
+            val v = level.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return when (level) {
                 "off" -> "mdi:battery"
                 "on" -> "mdi:battery-alert"
                 else -> "mdi:battery-unknown"

@@ -216,7 +216,7 @@ internal object EntityRowControls {
         strip.addView(button, buttonParams(ctx, last = true))
         var current: EntityState? = null
         // A disabled button doesn't press (HA's `.disabled`), even when clicked from code or TalkBack.
-        button.setOnClickListener { current?.takeIf { it.state != "unavailable" }?.let(press) }
+        button.setOnGuardedClick { current?.takeIf { it.state != "unavailable" }?.let(press) }
         return Control(strip, update = { s ->
             current = s
             button.text = row.actionName?.takeIf { row.entity.startsWith("scene.") } ?: label(s)
@@ -236,10 +236,10 @@ internal object EntityRowControls {
         val run = plainButton(ctx)
         box.addView(cancel, buttonParams(ctx, last = false))
         box.addView(run, buttonParams(ctx, last = true))
-        cancel.setOnClickListener {
+        cancel.setOnGuardedClick {
             ctx.callService("script", "turn_off", JSONObject().put("entity_id", row.entity), null)
         }
-        run.setOnClickListener { ctx.store[row.entity]?.takeIf { it.state != "unavailable" && canRun(it) }?.let { runScript(ctx, row.entity) } }
+        run.setOnGuardedClick { ctx.store[row.entity]?.takeIf { it.state != "unavailable" && canRun(it) }?.let { runScript(ctx, row.entity) } }
         return Control(box, update = { s ->
             val on = s?.state == "on"
             val maxRuns = (s?.attributes?.get("max") as? Number)?.toInt()
@@ -480,14 +480,14 @@ internal object EntityRowControls {
         // `select` options are shown as HA formats them (`formatEntityState(stateObj, option)`); input_select's as written.
         fun label(s: EntityState, option: String): String =
             if (s.domain == "select") s.copy(state = option).formattedState() else option
-        field.setOnClickListener {
-            val s = current ?: return@setOnClickListener
+        field.setOnGuardedClick {
+            val s = current ?: return@setOnGuardedClick
             val opts = options(s)
-            if (opts.isEmpty()) return@setOnClickListener
+            if (opts.isEmpty()) return@setOnGuardedClick
             runCatching {
                 PopupMenu(ctx.context, field).apply {
                     opts.forEachIndexed { i, o -> menu.add(0, i, i, label(s, o)) }
-                    setOnMenuItemClickListener { item -> choose(ctx, row.entity, opts[item.itemId], showAtOnce = s.domain == "select"); true }
+                    setOnMenuItemClickListener { item -> field.sheetGuarded("action") { choose(ctx, row.entity, opts[item.itemId], showAtOnce = s.domain == "select") }; true }
                 }.show()
             }
         }
@@ -697,8 +697,9 @@ internal object EntityRowControls {
         }
     }
 
+    /** A number attribute, or null for none and for one that isn't finite (`"NaN"`, `"Infinity"` parse as doubles). */
     private fun numberAttr(s: EntityState?, key: String): Double? =
-        (s?.attributes?.get(key) as? Number)?.toDouble() ?: (s?.attributes?.get(key) as? String)?.toDoubleOrNull()
+        ((s?.attributes?.get(key) as? Number)?.toDouble() ?: (s?.attributes?.get(key) as? String)?.toDoubleOrNull())?.takeIf { it.isFinite() }
 
     /** The value HA's `setValue` sends: a whole number without a fraction. */
     private fun jsonNumber(v: Double): Any = if (v == Math.floor(v) && abs(v) < 1e15) v.roundToLong() else v
@@ -833,7 +834,7 @@ internal object EntityRowControls {
             hi = numberAttr(s, "max") ?: 100.0
             step = numberAttr(s, "step")?.takeIf { it > 0.0 } ?: 1.0
             disabled = s == null || s.state == "unavailable"
-            bound = s?.state?.toDoubleOrNull() ?: lo
+            bound = s?.state?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: lo
             contentDescription = label
             isEnabled = !disabled
             alpha = if (disabled) 0.5f else 1f
@@ -1063,7 +1064,8 @@ internal object EntityRowControls {
             val typed = input.text?.toString()?.trim().orEmpty()
             val s = ctx.store[entityId] ?: return
             if (typed.isEmpty() || typed == shown) return
-            val v = typed.toDoubleOrNull() ?: return
+            // Only a finite number goes to HA: "NaN" and "Infinity" parse, and JSON can't hold them.
+            val v = typed.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return
             if (typed != s.state) setValue(ctx, entityId, v)
         }
 

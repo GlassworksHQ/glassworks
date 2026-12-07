@@ -168,9 +168,9 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         end.addView(value, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT, Gravity.END))
         infoRow(info, end, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.px(40f)), 16f)
         var shown: EntityState? = null
-        toggle.setOnClickListener {
-            val s = shown ?: return@setOnClickListener
-            if (s.state == "unavailable") return@setOnClickListener
+        toggle.setOnGuardedClick {
+            val s = shown ?: return@setOnGuardedClick
+            if (s.state == "unavailable") return@setOnGuardedClick
             val turnOn = !toggle.isOn
             // ha-entity-toggle: switched at once, the alert's turn_on or turn_off (turn_off acknowledges it), and
             // back to the state's own after 2 s if no new state came meanwhile.
@@ -260,7 +260,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             isFocusable = true
             applyHaRipple(this, 8f * ctx.dp, theme.dark)
             VitroAccess.role(this, A11yRole.BUTTON)
-            setOnClickListener { press() }
+            setOnGuardedClick { press() }
         }
 
         private fun press() {
@@ -367,7 +367,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             isFocusable = true
             applyHaRipple(this, 12f * ctx.dp, theme.dark)
             VitroAccess.role(this, A11yRole.BUTTON)
-            setOnClickListener { open() }
+            setOnGuardedClick { open() }
         }
 
         fun bind(s: EntityState?) {
@@ -400,7 +400,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
                         }
                     }
                     setOnMenuItemClickListener { item ->
-                        shown.getOrNull(item.itemId)?.first?.let { EntityRowControls.choose(ctx, entityId, it) }
+                        sheetGuarded("action") { shown.getOrNull(item.itemId)?.first?.let { EntityRowControls.choose(ctx, entityId, it) } }
                         true
                     }
                 }.show()

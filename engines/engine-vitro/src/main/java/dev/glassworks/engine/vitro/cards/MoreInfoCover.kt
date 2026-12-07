@@ -140,9 +140,9 @@ internal class MoreInfoCoverView(
                 refresh()
             }
         }
-        openButton.setOnClickListener { send(CoverCommand(mode ?: CoverMode.POSITION, "open")) }
-        stopButton.setOnClickListener { send(CoverCommand(mode ?: CoverMode.POSITION, "stop")) }
-        closeButton.setOnClickListener { send(CoverCommand(mode ?: CoverMode.POSITION, "close")) }
+        openButton.setOnGuardedClick { send(CoverCommand(mode ?: CoverMode.POSITION, "open")) }
+        stopButton.setOnGuardedClick { send(CoverCommand(mode ?: CoverMode.POSITION, "stop")) }
+        closeButton.setOnGuardedClick { send(CoverCommand(mode ?: CoverMode.POSITION, "close")) }
         favorites.onApply = { v -> send(CoverCommand(mode ?: CoverMode.POSITION, "set", v)) }
         favorites.onHold = {
             // Editing the favorites is HA's: an admin's hold opens HA's dialog, where it's a hold away.
@@ -988,7 +988,7 @@ internal class CoverModeGroup(private val ctx: VitroCardContext) : LinearLayout(
         isFocusable = true
         tag = view
         dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.TOGGLE_BUTTON, label) { selected == mode }
-        setOnClickListener { onPick?.invoke(mode) }
+        setOnGuardedClick { onPick?.invoke(mode) }
     }
 
     fun bind(mode: CoverMode) {
@@ -1072,8 +1072,8 @@ internal class CoverFavoritesView(private val ctx: VitroCardContext) : ViewGroup
         isClickable = true
         isFocusable = true
         applyHaRipple(this, 18f * ctx.dp, ctx.theme.dark)
-        setOnClickListener { onApply?.invoke(v) }
-        setOnLongClickListener {
+        setOnGuardedClick { onApply?.invoke(v) }
+        setOnGuardedLongClick {
             // No hold for anyone else: a long press is a tap, as HA's action handler without a hold.
             if (onHold?.invoke() == null) onApply?.invoke(v)
             true
