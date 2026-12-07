@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.device.ShownChars
+import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -90,7 +91,9 @@ class EntityRowViewTest {
         val root = FrameLayout(activity)
         if (rtl) root.layoutDirection = View.LAYOUT_DIRECTION_RTL
         activity.setContentView(root)
-        val card = EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject(json)))
+        val parsed = LovelaceParser.parseCard(JSONObject(json))
+        val card = if (parsed.type == "entity-filter") EntitiesCardView(ctx(), EntityFilterConfig.innerCard(parsed), parsed.raw)
+        else EntitiesCardView(ctx(), parsed)
         root.addView(card, FrameLayout.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
         repeat(3) { idle() }
         val rows = all(card).filter { it is EntityRowView || it.javaClass.simpleName == "EntityRowLayout" }
@@ -738,7 +741,8 @@ class EntityRowViewTest {
     fun theStateFilterHidesAndShowsRows() {
         put("binary_sensor.a", "on", "friendly_name" to "A")
         put("binary_sensor.b", "off", "friendly_name" to "B")
-        val (card, _) = render("""{"type": "entities", "state_filter": ["on"], "entities": ["binary_sensor.a", "binary_sensor.b"]}""")
+        // An entity-filter's: an entities card's own `state_filter` is a key HA never reads.
+        val (card, _) = render("""{"type": "entity-filter", "state_filter": ["on"], "entities": ["binary_sensor.a", "binary_sensor.b"]}""")
         val rows = all(card).filterIsInstance<EntityRowView>()
         assertEquals(listOf(View.VISIBLE, View.GONE), rows.map { it.visibility })
         put("binary_sensor.b", "on", "friendly_name" to "B")

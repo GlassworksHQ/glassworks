@@ -651,7 +651,7 @@ class VitroPerfLeversTest {
         val vv = vitroView(store, """{"views": [{"title": "One", "cards": []}]}""")
         activity.setContentView(vv)
         idle()
-        val badge = vv.buildBadge(LovelaceParser.parseCard(JSONObject("""{"type": "entity", "entity": "sensor.hall", "show_name": true}""")), ctx(store))!!
+        val badge = vv.buildBadge(LovelaceParser.parseCard(JSONObject("""{"type": "entity", "entity": "sensor.hall", "show_name": true}"""), strip = false), ctx(store))!!
         val host = FrameLayout(activity).apply { addView(badge) }
         activity.setContentView(host)
         idle()
