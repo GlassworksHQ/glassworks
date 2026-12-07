@@ -205,3 +205,53 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
         }
     }
 }
+
+/**
+ * `bar-card-name`: `overflow: hidden; text-overflow: ellipsis` without `nowrap`. Its words wrap at spaces only (a word
+ * is never broken), and each line too wide for the box ends in "…" where GeckoView cuts it ([GeckoTextCut]): "Living
+ * Room Temperature" in a 20 px box is "Li…", "R…", "T…". Measured with no width it is its text on one line, its
+ * max-content width, for the flex line's sizing.
+ */
+internal class BarNameView(context: Context, private val relayout: (TextView) -> Unit) : TextView(context) {
+    var full: String = ""
+        set(value) {
+            if (field == value) return
+            field = value
+            // The whole name until a layout cuts it to its box (and for what reads the text before one).
+            shown = value
+            setText(value)
+            relayout(this)
+        }
+    private var shown: String? = null
+
+    /** The lines [full] takes in [avail] px, each cut with "…" where it doesn't fit. */
+    internal fun lines(avail: Float): List<String> {
+        val words = full.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val out = ArrayList<String>()
+        var line = ""
+        for (w in words) {
+            val joined = if (line.isEmpty()) w else "$line $w"
+            if (line.isEmpty() || paint.measureText(joined) <= avail) line = joined else { out += line; line = w }
+        }
+        if (line.isNotEmpty()) out += line
+        val density = resources.displayMetrics.density
+        return out.map { l ->
+            when (val keep = dev.glassworks.engine.vitro.ui.GeckoTextCut.keep(l, paint, avail, density)) {
+                dev.glassworks.engine.vitro.ui.GeckoTextCut.WHOLE -> l
+                dev.glassworks.engine.vitro.ui.GeckoTextCut.CLIP -> "…"
+                else -> l.substring(0, keep).trimEnd() + "…"
+            }
+        }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val text = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) full
+        else lines((MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).toFloat()).joinToString("\n")
+        if (text != shown) {
+            shown = text
+            setText(text)
+            relayout(this)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+}

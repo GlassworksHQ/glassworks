@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
@@ -139,6 +140,15 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
         this.align = align
     }
 
+    /** `bar-card-name`'s text ([BarNameView]): the page's 14 px on 22.4 px lines, its words wrapped and each line cut. */
+    private fun nameView(): BarNameView = BarNameView(ctx.context) { lineBox(ctx, it, 14f, 1.6f, cumulative = true) }.apply {
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+        setTextColor(textColor)
+        cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, dev.glassworks.ui.Inter.REGULAR, 14f)
+        includeFontPadding = false
+        cssNoOptionalLigatures()
+    }
+
     /** A text run's box: `margin: 4px`, at its max-content width, shrinking to [min]. */
     private fun textLp(min: BarCardFlex.Min) = flexLp(BarCardFlex.Basis.CONTENT, min = min).apply { setMargins(ctx.px(4f), ctx.px(4f), ctx.px(4f), ctx.px(4f)) }
 
@@ -160,7 +170,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
         val indicator = indicatorView().takeIf { pos("indicator") == "outside" || pos("indicator") == "inside" }
         // `bar-card-name`: `overflow: hidden; text-overflow: ellipsis`, so its least width is 0 and a word cut by it ends
         // in "…"; its words wrap. `bar-card-value`: `white-space: nowrap`, so it never shrinks under its text.
-        val name = text14().takeIf { pos("name") == "outside" || pos("name") == "inside" }
+        val name = nameView().takeIf { pos("name") == "outside" || pos("name") == "inside" }
         val value = text14().takeIf { pos("value") == "outside" || pos("value") == "inside" }?.apply { maxLines = 1 }
         // `backgroundMargin`: 13 px to the left only with the icon outside, the name not outside and a value shown.
         val margin = if (pos("icon") == "outside" && pos("name") != "outside" && pos("value") != "off") ctx.px(13f) else 0
@@ -255,15 +265,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
     private fun bind(r: Row, out: BarCardModel.Render) {
         val color = ButtonCardCss.color(out.color, vars)
         r.fill.update(out.percent, color)
-        r.nameView?.let {
-            // One word can't wrap: cut with "…" on its line. Words wrap between them.
-            val oneWord = out.name.none { c -> c.isWhitespace() }
-            it.maxLines = if (oneWord) 1 else Int.MAX_VALUE
-            it.ellipsize = if (oneWord) android.text.TextUtils.TruncateAt.END else null
-            if (!oneWord) it.cssWrap()
-            it.text = out.name
-            lineBox(ctx, it, 14f, 1.6f, cumulative = true)
-        }
+        r.nameView?.let { (it as BarNameView).full = out.name }
         r.valueView?.let { it.text = out.valueText; lineBox(ctx, it, 14f, 1.6f) }
         r.indicatorView?.let {
             it.text = out.indicator

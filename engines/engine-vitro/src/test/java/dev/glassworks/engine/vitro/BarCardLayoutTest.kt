@@ -95,4 +95,25 @@ class BarCardLayoutTest {
         val name = view.rows.single().nameView!!
         assertTrue(name.fontFeatureSettings.orEmpty(), NO_OPTIONAL_LIGATURES in name.fontFeatureSettings.orEmpty())
     }
+
+    @Test
+    fun aNarrowNamesWordsWrapWholeAndEachLineIsCut() {
+        // The census shape at w150 (x-census-bar-card-split-inside-severity): a three-word name in a bar too narrow for
+        // any of its words. GeckoView wraps at the spaces and cuts each line: "Li…", "R…", "T…", never a word broken in
+        // two ("Li" over "vi").
+        val view = build(
+            """{"type": "custom:bar-card", "entity": "sensor.battery_low", "align": "center-split", "title": " ",
+               "title_position": "inside", "height": "24px", "padding": "0px",
+               "severity": [{"value": 30, "color": "var(--label-badge-red)"}]}""",
+            150, EntityState("sensor.battery_low", "12", mapOf("unit_of_measurement" to "%", "device_class" to "battery", "friendly_name" to "Living Room Temperature")),
+        )
+        val name = view.rows.single().nameView!!
+        val words = listOf("Living", "Room", "Temperature")
+        val lines = (0 until name.lineCount).map { name.text.subSequence(name.layout.getLineStart(it), name.layout.getLineEnd(it)).toString().trim() }
+        assertEquals(lines.toString(), 3, lines.size)
+        for ((line, word) in lines.zip(words)) {
+            assertTrue("$line cuts $word", line == word || (line.endsWith("…") && word.startsWith(line.removeSuffix("…"))))
+        }
+        assertTrue(lines.toString(), lines.all { it.endsWith("…") })
+    }
 }
