@@ -18,8 +18,9 @@ dashboards, cameras over WebRTC, 3 runs each, committed in
 metric): don't go back to it. Tap isn't timed the same way on both sides (Event Timing to the next
 paint on the web, the end of the first frame drawn after the handlers on Vitro), and "shown" counts
 decoded frames on the web and drawn pictures on Vitro. On-screen scroll is SurfaceFlinger presents
-per heavy swipe, median of runs: web 22.9, Vitro 58.9 fps (S1 Plus). Owed before publishing: island
-memory on the S1 (Clarity's dashboards have no custom cards). The Mirror's Vitro grade comes later.
+per heavy swipe, median of runs: web 22.9, Vitro 58.9 fps (S1 Plus). Owed before publishing: commit
+the Mirror's Vitro Clarity report (grade B) so its exact numbers are sourced, plus island memory on
+the S1 (Clarity's dashboards have no custom cards).
 Note: maintainer still deciding whether to publish the Shelly XL's web grade D, so don't feature it.
 headline-stats.webp, performance-comparison.webp, and architecture.webp are rendered from the HTML
 in src/ with `node src/render.mjs` (how to run it is in its header). Change the numbers or the text
@@ -126,8 +127,7 @@ It isn't just a one-panel trick, either, and not every panel hits A+ on the firs
 
 - **Google Pixel Tablet (Clarity B → A+):** Even on a fast tablet where both engines already scroll near 59 fps, Vitro drops heavy-dashboard ready-to-use time from **2.24 seconds** to **0.22 seconds** (10× faster) and cuts typical idle RAM nearly in half (**838 MB → 441 MB**).
 - **Shelly Wall Display XL (Clarity A on Vitro):** Heavy-dashboard ready-to-use time drops from **32.4 seconds** to **2.6 seconds**, live updates from **506 ms** to **65 ms**, and idle RAM from **726 MB** to **298 MB**. It stops just short of A+ only because the more-info dialog's open animation drops a few refreshes (even though the dialog itself settles in 176 ms).
-
-*(The lululemon Studio Mirror's Vitro grade comes later.)*
+- **lululemon Studio Mirror (Clarity E → B):** The 930 MB Android 6 mirror that previously ran out of memory completely on the web engine now runs typical dashboards with a camera comfortably on Vitro.
 
 ![Clarity performance comparison on the Aqara S1 Plus: Web engine (GeckoView, grade D) versus Vitro (Labs, grade A+ premium) on the heavy dashboard: ready to use, scrolling, tap latency, live state change, first camera frame, and idle memory on the typical dashboard](./performance-comparison.webp)
 
