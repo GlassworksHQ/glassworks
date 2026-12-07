@@ -66,13 +66,13 @@ Almost nobody runs a 100% stock dashboard. Real setups mix built-in cards, Mushr
 | Tier | What lives here | How Vitro draws it |
 |---|---|---|
 | **Tier 1: Native core** | `sections`, `masonry`, `panel`, `grid`, stacks, `visibility`, **40 built-in HA cards** (plus `iframe`, whose page runs in a GeckoView island), native More-Info dialogs, native **WebRTC / HLS / MJPEG** cameras, 6 tile features, themes, custom fonts, and all **7,447 MDI icons** | Native Android views and Canvas (zero JS, zero browser) |
-| **Tier 2: Native HACS** | **30 popular HACS cards** have native renderers (Mushroom, standard `custom:button-card`, Bubble Card's separator and buttons, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, `layout-card`, and more). **20 draw natively today**, and **10 still fall back** while we finish matching them | Native Kotlin renderers, backed by HA's `render_template` subscriptions for Jinja2 |
-| **Tier 3: Micro-Islands** | Any other `custom:*` card, the 10 HACS cards still falling back, JS templates, or CSS Vitro can't match faithfully | One tiny, isolated GeckoView island on `127.0.0.1` with a `hass` proxy and your resolved theme variables |
+| **Tier 2: Native HACS** | **30 popular HACS cards** have native renderers (Mushroom, `mini-graph-card`, `modern-circular-gauge`, standard `custom:button-card`, Bubble Card's separator and buttons, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, `vertical-stack-in-card`, `layout-card`, and more). **26 draw natively today**, and **4 still fall back** while we finish matching them | Native Kotlin renderers, backed by HA's `render_template` subscriptions for Jinja2 |
+| **Tier 3: Micro-Islands** | Any other `custom:*` card, the 4 HACS cards still falling back, JS templates, or CSS Vitro can't match faithfully | One tiny, isolated GeckoView island on `127.0.0.1` with a `hass` proxy and your resolved theme variables |
 
 <details>
-<summary>Which 10 HACS cards still fall back today?</summary>
+<summary>Which 4 HACS cards still fall back today?</summary>
 
-These 10 cards already have native renderers in progress, and fall back automatically until their visual parity matches Home Assistant's frontend: Mushroom's person, lock, media player, and humidifier cards, `mini-graph-card`, `mini-media-player`, `clock-weather-card`, `modern-circular-gauge`, `bar-card`, and `vertical-stack-in-card`. When `vertical-stack-in-card` wraps a built-in Home Assistant card, its whole view opens in Home Assistant's frontend because a micro-island can't draw built-in cards.
+These 4 cards already have native renderers in progress, and fall back to a micro-island until their visual parity matches Home Assistant's frontend: `bar-card`, `clock-weather-card`, `mini-media-player`, and `mushroom-media-player-card`.
 
 </details>
 
