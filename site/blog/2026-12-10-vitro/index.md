@@ -44,6 +44,8 @@ In **Glassworks 1.1** [link to the release], we are introducing **Vitro** under 
 
 We ran Clarity again on the exact same Aqara S1 Plus and the exact same 120-card, four-camera heavy dashboard. It drew the view in **0.29 seconds**, cut blocked frames after draw from 36.2 seconds down to **0.28 seconds**, and became ready to use in **2.4 seconds** instead of **41.9 seconds** (17× faster). Scrolling held **57.9 fps**, with both the page and the screen drawing every frame. Both engines played all four cameras live over WebRTC the whole time. It didn't just move up a letter grade. It hit **A+ premium** and maxed out our own grading scale.
 
+![Headline Vitro improvements on the Aqara S1 Plus: Clarity grade D to A+ premium, 17× faster to use (41.9 s to 2.4 s), 2.5× smoother scroll (58 fps page and screen vs. about 23 fps on screen and 3.6 fps page redraws), and 74% less RAM (1,039 MB to 269 MB at idle)](./headline-stats.webp)
+
 Before I get into how any of this works, try a quick game. These are real screenshots captured on Android, side by side, one drawn by Home Assistant in GeckoView and one drawn natively by Vitro. See if you can tell which is which:
 
 ## Your dashboard, minus the browser
@@ -126,8 +128,6 @@ Dropping GeckoView got rid of the huge memory footprint and JavaScript stalls ri
 - **Instant tab switches.** Visited views stay alive in memory, so jumping between rooms flips visibility instead of rebuilding cards from scratch.
 - **Skip what isn't on screen.** On a 17-screen dashboard, off-screen cards don't even touch Android's `RenderThread` draw pass while their layout heights and camera surfaces stay intact.
 - **Cheap corners and local updates.** Rounded cards skip expensive hardware outline clipping when their content never reaches the corners, and live text changes don't trigger a full-dashboard relayout.
-
-![Headline Vitro improvements on the Aqara S1 Plus: Clarity grade D to A+ premium, 17× faster to use (41.9 s to 2.4 s), 2.5× smoother scroll (58 fps page and screen vs. about 23 fps on screen and 3.6 fps page redraws), and 74% less RAM (1,039 MB to 269 MB at idle)](./headline-stats.webp)
 
 <!--
 [Embed the S1 side-by-side video here once video support lands in site/src/lib/docs/render.ts
