@@ -17,6 +17,7 @@ import pixelTabletVitroClarity from '../../../frames/google-pixel-tablet/clarity
 import pixelTablet from '../../../frames/google-pixel-tablet/design/frame.json';
 import pixelTabletRender from '../../../frames/google-pixel-tablet/design/render.webp';
 import mirrorClarity from '../../../frames/lululemon-mirror/clarity/clarity.json';
+import mirrorVitroClarity from '../../../frames/lululemon-mirror/clarity/vitro/clarity.json';
 import mirror from '../../../frames/lululemon-mirror/design/frame.json';
 import mirrorInstaller from '../../../frames/lululemon-mirror/design/installer.json';
 import mirrorRender from '../../../frames/lululemon-mirror/design/render.webp';
@@ -114,6 +115,7 @@ export const MEASURED: ReadonlySet<string> = new Set(PUBLISHED_CLARITY.map(([id]
 const VITRO_SUMMARIES: readonly (readonly [string, unknown])[] = [
   [s1Plus.id, s1PlusVitroClarity],
   [pixelTablet.id, pixelTabletVitroClarity],
+  [mirror.id, mirrorVitroClarity],
   [shellyXl.id, shellyXlVitroClarity],
 ];
 
