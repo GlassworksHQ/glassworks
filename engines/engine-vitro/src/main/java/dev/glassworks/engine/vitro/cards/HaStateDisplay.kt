@@ -238,8 +238,8 @@ internal object HaStateDisplay {
                 HaFormat.capitalize(HaFormat.relativeTime(nowMs, ms, includeTense = false))
             }
             "date" -> HaFormat.formatDate(ms)
-            "time" -> HaFormat.formatTime(ms).replace('\u202F', ' ')
-            "datetime" -> HaFormat.formatDateTime(ms).replace('\u202F', ' ')
+            "time" -> HaFormat.formatTime(ms)
+            "datetime" -> HaFormat.formatDateTime(ms)
             else -> HaText.ui("ui.panel.lovelace.components.timestamp-display.invalid_format").ifEmpty { "Invalid display format" }
         }
     }

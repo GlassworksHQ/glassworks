@@ -602,11 +602,11 @@ internal class EntityRowView(
 
         private fun relayoutText() {
             val g = glue
-            layoutText = if (!g.isNullOrEmpty() && text.length > g.length && text.endsWith(" $g")) {
-                text.substring(0, text.length - g.length - 1) + " " + g
-            } else {
-                text
-            }
+            val glued: CharSequence = if (!g.isNullOrEmpty() && text.length > g.length && text.endsWith(" $g")) {
+                text.substring(0, text.length - g.length - 1) + "\u00A0" + g
+            } else text
+            // HaFormat's ICU tables hold U+202F before AM/PM; GeckoView writes a breakable space (MiniGraphCard.kt:273).
+            layoutText = if (!ellipsize && glued.indexOf('\u202F') >= 0) glued.toString().replace('\u202F', ' ') else glued
         }
 
         /**

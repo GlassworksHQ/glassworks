@@ -429,7 +429,8 @@ class EntityRows3aTest {
         val timeRow = all(timeCard).filterIsInstance<EntityRowView>().single()
         val timeState = timeRow.drawnTexts().last()
         assertEquals("input-row attribute timestamp is left-aligned (ALIGN_NORMAL)", Layout.Alignment.ALIGN_NORMAL, timeState.layout.alignment)
-        assertTrue("6:00 PM wraps to 2 lines at w150 (lines=${timeState.layout.lineCount}, text=${timeState.text})", timeState.layout.lineCount >= 2)
+        assertTrue("row keeps HaFormat U+202F in text while layout wraps it (text='${timeState.text}')", timeState.text.toString().contains('\u202F'))
+        assertTrue("time wraps to 2 lines at w150 (lines=${timeState.layout.lineCount}, text=${timeState.text})", timeState.layout.lineCount >= 2)
         assertTrue("2-line time row grows past 40dp (h=${timeRow.height / dp})", timeRow.height / dp >= 44f)
 
         val dtCard = entities("""{"type": "attribute", "entity": "light.desk", "attribute": "brightness", "time_format": "datetime"}""")
