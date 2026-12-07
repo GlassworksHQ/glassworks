@@ -1,0 +1,207 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.CardSpill
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * One line of a CSS `display: flex` row with `flex-wrap: nowrap`, as bar-card 3.2.0 lays out its `bar-card-row`,
+ * `bar-card-card` and `bar-card-contentbar`: each item's flex base size ([Lp.basis]), grown by `flex-grow` into spare
+ * room or, without any, given to a `margin-left: auto`, and shrunk by `flex-shrink` × base size when the line is too
+ * narrow, never under its automatic minimum ([Lp.min]: `min-width: auto` is the item's min-content width, 0 for an item
+ * with `overflow: hidden`), freezing items at their minimum as CSS Flexbox §9.7 does. What doesn't fit then overflows
+ * the line, unclipped, as it does in the browser. Cross axis: an item is centered (`align-self: center`), at the top
+ * (an explicit height under `align-items: stretch`), or stretched to the line.
+ */
+internal class BarCardFlex(context: Context) : ViewGroup(context) {
+    enum class Basis { CONTENT, FIXED, PERCENT }
+    enum class Min { ZERO, CONTENT, FIXED }
+    enum class Align { CENTER, START, STRETCH }
+
+    class Lp(width: Int, height: Int) : MarginLayoutParams(width, height) {
+        var basis = Basis.CONTENT
+        /** [Basis.FIXED]'s size, px, or [Basis.PERCENT]'s fraction of the line. */
+        var basisValue = 0f
+        var grow = 0f
+        var shrink = 1f
+        var min = Min.CONTENT
+        var minPx = 0
+        var align = Align.CENTER
+        /** `margin-left: auto`: takes the line's spare room when nothing grows. */
+        var autoStart = false
+    }
+
+    init {
+        clipChildren = false
+        clipToPadding = false
+    }
+
+    override fun generateDefaultLayoutParams() = Lp(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+    override fun checkLayoutParams(p: LayoutParams?) = p is Lp
+    override fun generateLayoutParams(p: LayoutParams?) = Lp(p?.width ?: LayoutParams.WRAP_CONTENT, p?.height ?: LayoutParams.WRAP_CONTENT)
+
+    private val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+
+    /** A child's max-content and min-content widths, px. */
+    private fun intrinsic(v: View): Pair<Int, Int> = when (v) {
+        is BarCardFlex -> v.maxContent() to v.minContent()
+        is TextView -> {
+            v.measure(unspecified, unspecified)
+            val full = v.measuredWidth
+            val words = if (v.maxLines == 1) full else v.text.toString().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                .maxOfOrNull { kotlin.math.ceil(v.paint.measureText(it).toDouble()).toInt() + v.paddingLeft + v.paddingRight } ?: (v.paddingLeft + v.paddingRight)
+            full to words
+        }
+        else -> {
+            val lp = v.layoutParams
+            v.measure(if (lp != null && lp.width >= 0) MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY) else unspecified, unspecified)
+            v.measuredWidth to v.measuredWidth
+        }
+    }
+
+    private fun shown() = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
+
+    /** The line's max-content width: every item at its own max-content (or fixed) size, with its margins. */
+    fun maxContent(): Int = paddingLeft + paddingRight + shown().sumOf { v ->
+        val lp = v.layoutParams as Lp
+        val size = when (lp.basis) { Basis.FIXED -> lp.basisValue.roundToInt(); else -> intrinsic(v).first }
+        size + lp.leftMargin + lp.rightMargin
+    }
+
+    /** The line's min-content width: each item's min-content contribution (a fixed width is its own), with its margins. */
+    fun minContent(): Int = paddingLeft + paddingRight + shown().sumOf { v ->
+        val lp = v.layoutParams as Lp
+        val size = when {
+            lp.basis == Basis.FIXED -> lp.basisValue.roundToInt()
+            lp.min == Min.ZERO -> 0
+            lp.min == Min.FIXED -> lp.minPx
+            else -> intrinsic(v).second
+        }
+        size + lp.leftMargin + lp.rightMargin
+    }
+
+    private var targets = IntArray(0)
+    private var autoSpace = 0
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val items = shown()
+        val w = when (MeasureSpec.getMode(widthMeasureSpec)) {
+            MeasureSpec.UNSPECIFIED -> maxContent()
+            else -> MeasureSpec.getSize(widthMeasureSpec)
+        }
+        val avail = (w - paddingLeft - paddingRight).toFloat()
+        val n = items.size
+        val base = FloatArray(n)
+        val min = FloatArray(n)
+        val margins = FloatArray(n)
+        for ((i, v) in items.withIndex()) {
+            val lp = v.layoutParams as Lp
+            val (maxC, minC) = if (lp.basis == Basis.CONTENT || lp.min == Min.CONTENT) intrinsic(v) else 0 to 0
+            base[i] = when (lp.basis) {
+                Basis.CONTENT -> maxC.toFloat()
+                Basis.FIXED -> lp.basisValue
+                Basis.PERCENT -> avail * lp.basisValue
+            }
+            // An explicit width caps the automatic minimum (`min(specified, content)`).
+            min[i] = when (lp.min) {
+                Min.ZERO -> 0f
+                Min.FIXED -> lp.minPx.toFloat()
+                Min.CONTENT -> if (lp.basis == Basis.FIXED) minOf(lp.basisValue, minC.toFloat()) else minC.toFloat()
+            }
+            margins[i] = (lp.leftMargin + lp.rightMargin).toFloat()
+        }
+        val target = FloatArray(n) { max(base[it], min[it]) }
+        val free = avail - (0 until n).sumOf { (target[it] + margins[it]).toDouble() }.toFloat()
+        autoSpace = 0
+        if (free > 0f) {
+            val growSum = items.sumOf { (it.layoutParams as Lp).grow.toDouble() }.toFloat()
+            if (growSum > 0f) {
+                for ((i, v) in items.withIndex()) target[i] += free * (v.layoutParams as Lp).grow / growSum
+            } else {
+                val autos = items.count { (it.layoutParams as Lp).autoStart }
+                if (autos > 0) autoSpace = (free / autos).roundToInt()
+            }
+        } else if (free < 0f) {
+            // §9.7: shrink by flex-shrink × base size, freezing items at their minimum, until none is under it.
+            val frozen = BooleanArray(n) { (items[it].layoutParams as Lp).shrink == 0f || base[it] < min[it] }
+            while (true) {
+                val used = (0 until n).sumOf { (if (frozen[it]) target[it] else base[it]).toDouble() + margins[it] }.toFloat()
+                val remaining = avail - used
+                val scaledSum = (0 until n).filter { !frozen[it] }.sumOf { ((items[it].layoutParams as Lp).shrink * base[it]).toDouble() }.toFloat()
+                if (scaledSum <= 0f) break
+                var violation = false
+                for (i in 0 until n) if (!frozen[i]) {
+                    val t = base[i] + remaining * (items[i].layoutParams as Lp).shrink * base[i] / scaledSum
+                    target[i] = t
+                }
+                for (i in 0 until n) if (!frozen[i] && target[i] < min[i]) {
+                    target[i] = min[i]
+                    frozen[i] = true
+                    violation = true
+                }
+                if (!violation) break
+            }
+        }
+        targets = IntArray(n) { target[it].roundToInt().coerceAtLeast(0) }
+        // Items past the line's end show past the card too (`ha-card` doesn't clip): "unavailable" in a 150 px bar, a
+        // warning's entity id longer than the card.
+        if (paddingLeft + (0 until n).sumOf { targets[it] + margins[it].toInt() } > w + 1) spill.spill() else spill.unspill()
+        // Cross sizes: the items not stretched first, then the line's height.
+        var line = 0
+        val exactH = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+        for ((i, v) in items.withIndex()) {
+            val lp = v.layoutParams as Lp
+            if (lp.align == Align.STRETCH && lp.height < 0) continue
+            val hs = if (lp.height >= 0) MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY) else unspecified
+            v.measure(MeasureSpec.makeMeasureSpec(targets[i], MeasureSpec.EXACTLY), hs)
+            line = max(line, v.measuredHeight + lp.topMargin + lp.bottomMargin)
+        }
+        if (exactH) line = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
+        else for ((i, v) in items.withIndex()) {
+            val lp = v.layoutParams as Lp
+            if (lp.align == Align.STRETCH && lp.height < 0) {
+                v.measure(MeasureSpec.makeMeasureSpec(targets[i], MeasureSpec.EXACTLY), unspecified)
+                line = max(line, v.measuredHeight + lp.topMargin + lp.bottomMargin)
+            }
+        }
+        for ((i, v) in items.withIndex()) {
+            val lp = v.layoutParams as Lp
+            if (lp.align == Align.STRETCH && lp.height < 0) {
+                v.measure(MeasureSpec.makeMeasureSpec(targets[i], MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(max(0, line - lp.topMargin - lp.bottomMargin), MeasureSpec.EXACTLY))
+            }
+        }
+        setMeasuredDimension(w, if (exactH) MeasureSpec.getSize(heightMeasureSpec) else line + paddingTop + paddingBottom)
+    }
+
+    private val spill = CardSpill(this)
+
+    override fun onDetachedFromWindow() {
+        spill.unspill()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val items = shown()
+        val line = (b - t) - paddingTop - paddingBottom
+        var x = paddingLeft
+        for ((i, v) in items.withIndex()) {
+            val lp = v.layoutParams as Lp
+            x += lp.leftMargin + (if (lp.autoStart) autoSpace else 0)
+            val h = v.measuredHeight
+            val y = paddingTop + when (lp.align) {
+                Align.CENTER -> lp.topMargin + (line - lp.topMargin - lp.bottomMargin - h) / 2
+                Align.START, Align.STRETCH -> lp.topMargin
+            }
+            v.layout(x, y, x + targets.getOrElse(i) { v.measuredWidth }, y + h)
+            x += targets.getOrElse(i) { v.measuredWidth } + lp.rightMargin
+        }
+    }
+}

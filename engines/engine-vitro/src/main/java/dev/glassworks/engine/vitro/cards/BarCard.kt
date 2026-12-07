@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
@@ -49,7 +50,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
     /** One bar's views, for live updates (and tests). */
     internal class Row(
         val bar: JSONObject,
-        val card: LinearLayout,
+        val card: BarCardFlex,
         val fill: BarFillView,
         val nameView: TextView?,
         val valueView: TextView?,
@@ -62,7 +63,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
     }
 
     internal val rows = ArrayList<Row>()
-    private val rowViews = ArrayList<Pair<LinearLayout, List<Row>>>()
+    private val rowViews = ArrayList<Pair<android.view.ViewGroup, List<Row>>>()
     // The page's variables as HA declares them (HA's own, the theme's, the card's): not Vitro's stand-in defaults, as
     // HA 2026.12 declares no `--ha-card-border-radius`, so bar-card's `var(--ha-card-border-radius)` is unset there.
     private val vars: Map<String, String> = HaRootVars.of(ctx.theme.dark) + ctx.theme.themeDeclared + ctx.cardVars
@@ -86,12 +87,15 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
         col.addView(states, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (header) topMargin = -ctx.px(8f) })
         val groups = model.rows
         groups.forEachIndexed { r, indices ->
-            val row = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
+            // `bar-card-row`: a flex row (`align-items: stretch`) of `bar-card-card`s, each `flex-basis: 100%`, so they
+            // share the row and shrink alike down to their min-content widths.
+            val row = BarCardFlex(ctx.context)
             val built = indices.map { buildBar(model.bars[it]) }
             built.forEach { b ->
-                row.addView(b.card, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                // bar-card's warning is a div: `bar-card-row > div { flex-basis: 100% }`, and `margin-bottom: 8px` inline.
-                row.addView(b.warning, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { bottomMargin = ctx.px(8f) })
+                row.addView(b.card, flexLp(BarCardFlex.Basis.PERCENT, 1f, align = BarCardFlex.Align.STRETCH))
+                // bar-card's warning is a div: `bar-card-row > div { flex-basis: 100% }`, its longest word its least
+                // width (so `sensor.…` runs past the card, as in HA), and `margin-bottom: 8px` inline.
+                row.addView(b.warning, flexLp(BarCardFlex.Basis.PERCENT, 1f, align = BarCardFlex.Align.STRETCH).apply { bottomMargin = ctx.px(8f) })
             }
             rows += built
             rowViews += row to built
@@ -116,14 +120,33 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
 
     private fun css(raw: String): String? = ThemeResolver.resolveValue(raw, vars, 0).trim().takeIf { it.isNotEmpty() && "var(" !in it }
 
-    private fun text14(): TextView = cssText(ctx, 14f, textColor).apply { cssWrap() }
+    /**
+     * The page's 14 px text. Roboto's optional "ff"/"ffi" ligatures stay off, as GeckoView sets these runs ("Office" is
+     * 5.4 % wider there, w324 to w672 bar-card-values on the device run), as it does a glance card's lines.
+     */
+    private fun text14(): TextView = cssText(ctx, 14f, textColor).apply { cssNoOptionalLigatures() }
+
+    private fun flexLp(
+        basis: BarCardFlex.Basis,
+        value: Float = 0f,
+        min: BarCardFlex.Min = BarCardFlex.Min.CONTENT,
+        align: BarCardFlex.Align = BarCardFlex.Align.CENTER,
+        height: Int = WRAP_CONTENT,
+    ) = BarCardFlex.Lp(WRAP_CONTENT, height).apply {
+        this.basis = basis
+        basisValue = value
+        this.min = min
+        this.align = align
+    }
+
+    /** A text run's box: `margin: 4px`, at its max-content width, shrinking to [min]. */
+    private fun textLp(min: BarCardFlex.Min) = flexLp(BarCardFlex.Basis.CONTENT, min = min).apply { setMargins(ctx.px(4f), ctx.px(4f), ctx.px(4f), ctx.px(4f)) }
 
     private fun buildBar(bar: JSONObject): Row {
         val positions = bar.optJSONObject("positions") ?: JSONObject()
         fun pos(key: String) = positions.opt(key) as? String
         val entity = bar.opt("entity") as? String
-        val card = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val card = BarCardFlex(ctx.context).apply {
             isClickable = true
             // custom-card-helpers' handleAction: the configured action, else more-info. A hold is a tap unless
             // hold_action is set (hasHold), and a double tap only binds when one is set (hasDoubleClick).
@@ -132,61 +155,57 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
             bindHoldAction(ctx, action(if (bar.optJSONObject("hold_action") != null) "hold_action" else "tap_action"), entity)
             bindDoubleTapAction(ctx, ActionConfig.doubleTap(bar), entity)
         }
-        val heightPx = barHeightCss(bar.opt("height")) * ctx.dp
+        val heightPx = (barHeightCss(bar.opt("height")) * ctx.dp).roundToInt()
         val icon = MdiIconView(ctx.context).takeIf { pos("icon") == "outside" || pos("icon") == "inside" }
         val indicator = indicatorView().takeIf { pos("indicator") == "outside" || pos("indicator") == "inside" }
+        // `bar-card-name`: `overflow: hidden; text-overflow: ellipsis`, so its least width is 0 and a word cut by it ends
+        // in "…"; its words wrap. `bar-card-value`: `white-space: nowrap`, so it never shrinks under its text.
         val name = text14().takeIf { pos("name") == "outside" || pos("name") == "inside" }
         val value = text14().takeIf { pos("value") == "outside" || pos("value") == "inside" }?.apply { maxLines = 1 }
         // `backgroundMargin`: 13 px to the left only with the icon outside, the name not outside and a value shown.
         val margin = if (pos("icon") == "outside" && pos("name") != "outside" && pos("value") != "off") ctx.px(13f) else 0
-        val center = Gravity.CENTER_VERTICAL
 
-        fun iconBox(height: Int) = FrameLayout(ctx.context).apply {
+        // `bar-card-iconbar`: 40 x 40 (`width: 40px`), shrinking to its 24 px icon at most; centered on its line.
+        fun iconBox() = FrameLayout(ctx.context).apply {
+            clipChildren = false
             addView(icon!!, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-        } to LinearLayout.LayoutParams(ctx.px(40f), height).apply { gravity = center }
-        fun indicatorParams(outside: Boolean) = LinearLayout.LayoutParams(ctx.px(16f), WRAP_CONTENT).apply {
-            gravity = center
-            // A 16 px box whose 22.4 px line hangs below it: its top 8 px over the middle.
-            topMargin = ((22.4f - 16f) / 2f * ctx.dp).roundToInt()
+        } to flexLp(BarCardFlex.Basis.FIXED, ctx.px(40f).toFloat(), BarCardFlex.Min.FIXED, height = ctx.px(40f)).apply { minPx = ctx.px(24f) }
+        // `bar-card-indicator`: a 16 px box whose 22.4 px line hangs below it, its top 8 px over the middle.
+        fun indicatorLp(outside: Boolean) = flexLp(BarCardFlex.Basis.FIXED, ctx.px(16f).toFloat()).apply {
+            topMargin = ((22.4f - 16f) * ctx.dp).roundToInt()
             // `.indicator-direction-right`: `margin-right: -16px; left: -6px`, so it takes no room.
-            if (outside) marginEnd = -ctx.px(16f)
-        }
-        fun textParams(weight: Float = 0f) = LinearLayout.LayoutParams(if (weight > 0f) 0 else WRAP_CONTENT, WRAP_CONTENT, weight).apply {
-            gravity = center
-            setMargins(ctx.px(4f), ctx.px(4f), ctx.px(4f), ctx.px(4f))
+            if (outside) rightMargin = -ctx.px(16f)
         }
 
-        if (pos("icon") == "outside") iconBox(ctx.px(40f)).let { (v, p) -> card.addView(v, p) }
-        if (pos("indicator") == "outside") card.addView(indicator!!.apply { translationX = -6f * ctx.dp }, indicatorParams(true))
-        if (pos("name") == "outside") card.addView(name!!, textParams())
+        if (pos("icon") == "outside") iconBox().let { (v, p) -> card.addView(v, p) }
+        if (pos("indicator") == "outside") card.addView(indicator!!.apply { translationX = -6f * ctx.dp }, indicatorLp(true))
+        if (pos("name") == "outside") card.addView(name!!, textLp(BarCardFlex.Min.ZERO))
         val fill = BarFillView(ctx.context, radiusPx)
         val background = FrameLayout(ctx.context).apply {
-            addView(fill, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            val content = LinearLayout(ctx.context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = center
-                clipChildren = false
-            }
-            if (pos("icon") == "inside") iconBox(MATCH_PARENT).let { (v, p) -> content.addView(v, p) }
-            if (pos("indicator") == "inside") content.addView(indicator!!, indicatorParams(false))
-            // `.value-direction-right { margin-left: auto }`: the value sits at the end, the name takes what's left.
-            if (pos("name") == "inside") content.addView(name!!, textParams(1f))
-            else if (pos("value") == "inside") content.addView(View(ctx.context), LinearLayout.LayoutParams(0, 0, 1f))
-            if (pos("value") == "inside") content.addView(value!!, textParams())
-            addView(content, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             clipChildren = false
+            addView(fill, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            // `bar-card-contentbar`: the bar's own flex row, laid over it, whose overflow shows.
+            val content = BarCardFlex(ctx.context)
+            if (pos("icon") == "inside") iconBox().let { (v, p) -> content.addView(v, p) }
+            if (pos("indicator") == "inside") content.addView(indicator!!, indicatorLp(false))
+            if (pos("name") == "inside") content.addView(name!!, textLp(BarCardFlex.Min.ZERO))
+            // `.value-direction-right { margin-left: auto }`: the value at the line's end.
+            if (pos("value") == "inside") content.addView(value!!, textLp(BarCardFlex.Min.CONTENT).apply { autoStart = true })
+            addView(content, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
-        // An explicit height: the background keeps it at the row's top (`align-items: stretch` stretches nothing).
-        card.addView(background, LinearLayout.LayoutParams(0, heightPx.roundToInt(), 1f).apply {
-            gravity = Gravity.TOP
-            marginStart = margin
+        // `flex-grow: 1` from no width of its own (its content is absolutely placed); an explicit height keeps it at the
+        // line's top (`align-items: stretch` stretches nothing).
+        card.addView(background, flexLp(BarCardFlex.Basis.FIXED, 0f, BarCardFlex.Min.ZERO, BarCardFlex.Align.START, heightPx).apply {
+            grow = 1f
+            leftMargin = margin
         })
-        if (pos("value") == "outside") card.addView(value!!, textParams())
-        val warning = cssText(ctx, 14f, Color.BLACK).apply {
+        if (pos("value") == "outside") card.addView(value!!, textLp(BarCardFlex.Min.CONTENT).apply { autoStart = true })
+        val warning = cssBlockText(ctx, 14f, Color.BLACK).apply {
             setBackgroundColor(0xFFFCE588.toInt())
             setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
             text = "Entity not available: ${BarCardModel.Js.lit(bar.opt("entity"))}"
-            lineBox(ctx, this, 14f, 1.6f)
+            cssNoOptionalLigatures()
+            lineBox(ctx, this, 14f, 1.6f, cumulative = true)
             visibility = GONE
         }
         return Row(bar, card, fill, name, value, indicator, icon, warning)
@@ -226,7 +245,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
             }
             // `bar-card-card { margin-right: 8px }`, none on the row's last element (a warning is a div, not a bar).
             val shown = group.flatMap { listOf(it.card, it.warning) }.filter { it.visibility == VISIBLE }
-            group.forEach { (it.card.layoutParams as LinearLayout.LayoutParams).marginEnd = if (it.card === shown.lastOrNull()) 0 else ctx.px(8f) }
+            group.forEach { (it.card.layoutParams as BarCardFlex.Lp).rightMargin = if (it.card === shown.lastOrNull()) 0 else ctx.px(8f) }
         }
         // `bar-card-row:empty { display: none }`.
         for ((row, group) in rowViews) row.visibility = if (group.any { it.card.visibility == VISIBLE || it.warning.visibility == VISIBLE }) VISIBLE else GONE
@@ -236,7 +255,15 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
     private fun bind(r: Row, out: BarCardModel.Render) {
         val color = ButtonCardCss.color(out.color, vars)
         r.fill.update(out.percent, color)
-        r.nameView?.let { it.text = out.name; lineBox(ctx, it, 14f, 1.6f) }
+        r.nameView?.let {
+            // One word can't wrap: cut with "…" on its line. Words wrap between them.
+            val oneWord = out.name.none { c -> c.isWhitespace() }
+            it.maxLines = if (oneWord) 1 else Int.MAX_VALUE
+            it.ellipsize = if (oneWord) android.text.TextUtils.TruncateAt.END else null
+            if (!oneWord) it.cssWrap()
+            it.text = out.name
+            lineBox(ctx, it, 14f, 1.6f, cumulative = true)
+        }
         r.valueView?.let { it.text = out.valueText; lineBox(ctx, it, 14f, 1.6f) }
         r.indicatorView?.let {
             it.text = out.indicator

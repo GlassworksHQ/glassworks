@@ -1,0 +1,98 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.BarCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.NO_OPTIONAL_LIGATURES
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * bar-card 3.2.0's flex rows at a narrow card (the device run's w150): the name shrinks (`overflow: hidden`) and is cut
+ * with "…", the value (`white-space: nowrap`) never shrinks and runs past its bar, the icon box shrinks to its icon,
+ * and a missing entity's warning is as wide as its longest word, past the card. Text keeps Roboto's "ffi" apart.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+// Real text measures: what's wide enough depends on them.
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+class BarCardLayoutTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    private fun build(cardJson: String, widthCss: Int, vararg states: EntityState): BarCardView {
+        val store = EntityStore()
+        states.forEach { store.putLocal(it) }
+        val view = BarCardView(testContext(activity, store), CardConfig("custom:bar-card", JSONObject(cardJson)))
+        val dp = activity.resources.displayMetrics.density
+        view.measure(View.MeasureSpec.makeMeasureSpec((widthCss * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        return view
+    }
+
+    private fun sensor(id: String, state: String, unit: String? = "%") =
+        EntityState(id, state, buildMap { put("friendly_name", id); unit?.let { put("unit_of_measurement", it) } })
+
+    private fun View.leftIn(root: View): Int {
+        var x = left
+        var p = parent
+        while (p is View && p !== root) { x += p.left; p = p.parent }
+        return x
+    }
+
+    private fun TextView.textWidth() = kotlin.math.ceil(paint.measureText(text.toString()).toDouble()).toInt()
+
+    @Test
+    fun aNarrowBarShrinksTheNameAndLetsTheValueRunPastIt() {
+        val view = build(
+            """{"type": "custom:bar-card", "positions": {"icon": "inside", "indicator": "inside"}, "columns": 2, "height": "24px",
+               "entities": [{"entity": "sensor.a", "name": "Humidity"}, {"entity": "sensor.b", "name": "Door"}]}""",
+            150, sensor("sensor.a", "88"), sensor("sensor.b", "41"),
+        )
+        val row = view.rows.first()
+        val value = row.valueView!!
+        // nowrap: the whole "88 %", never cut.
+        assertEquals("88 %", value.text.toString())
+        assertTrue("value ${value.width} < text ${value.textWidth()}", value.width >= value.textWidth())
+        assertEquals(1, value.lineCount)
+        // The value ends past the bar: what doesn't fit overflows instead of squeezing the value.
+        val barRight = row.fill.leftIn(view) + row.fill.width
+        assertTrue("value ends ${value.leftIn(view) + value.width} within bar $barRight", value.leftIn(view) + value.width > barRight)
+        // The name is one line, cut, never broken into pieces.
+        val name = row.nameView!!
+        assertTrue(name.lineCount <= 1)
+    }
+
+    @Test
+    fun aNarrowCardsWarningIsAsWideAsItsLongestWord() {
+        val view = build("""{"type": "custom:bar-card", "entities": ["sensor.missing_attic_battery"]}""", 150)
+        val warning = view.rows.single().warning
+        assertEquals(View.VISIBLE, warning.visibility)
+        val word = kotlin.math.ceil(warning.paint.measureText("sensor.missing_attic_battery").toDouble()).toInt()
+        assertTrue("warning ${warning.width} < word $word", warning.width >= word + warning.paddingLeft + warning.paddingRight)
+        // Its words stay whole: its lines, joined by a space, are its words (a word broken across lines would differ).
+        val lines = (0 until warning.lineCount).map { warning.text.subSequence(warning.layout.getLineStart(it), warning.layout.getLineEnd(it)).toString().trim() }
+        assertEquals(warning.text.toString().trim().split(Regex("\\s+")).joinToString(" "), lines.filter { it.isNotEmpty() }.joinToString(" "))
+    }
+
+    @Test
+    fun textKeepsRobotosLigaturesApartAsGeckoViewDoes() {
+        val view = build("""{"type": "custom:bar-card", "entities": [{"entity": "sensor.a", "name": "Office"}]}""", 498, sensor("sensor.a", "21.37", "°C"))
+        val name = view.rows.single().nameView!!
+        assertTrue(name.fontFeatureSettings.orEmpty(), NO_OPTIONAL_LIGATURES in name.fontFeatureSettings.orEmpty())
+    }
+}
