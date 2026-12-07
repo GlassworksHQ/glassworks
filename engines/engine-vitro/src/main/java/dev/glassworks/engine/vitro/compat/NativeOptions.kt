@@ -87,6 +87,18 @@ object NativeOptions {
     }
 
     /**
+     * [raw], a `type` card's config, without the top-level keys HA never reads for that card type (`ha-reads.json`):
+     * HA ignores them, so the native card mustn't draw them either (a heading's `title`, a tile's `layout`). A copy, or
+     * [raw] itself when it has none or HA's reads aren't known for the type.
+     */
+    fun withoutUnread(type: String, raw: JSONObject): JSONObject {
+        val read = cardReads(type) ?: return raw
+        val unread = raw.keys().asSequence().filter { it !in read }.toList()
+        if (unread.isEmpty()) return raw
+        return JSONObject(raw.toString()).apply { unread.forEach { remove(it) } }
+    }
+
+    /**
      * Why a view's own config ([raw]: its keys, sections and badges; its cards are checked one by one) isn't drawn
      * exactly natively.
      */

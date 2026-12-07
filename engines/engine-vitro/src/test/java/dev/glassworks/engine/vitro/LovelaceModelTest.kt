@@ -326,7 +326,7 @@ class LovelaceModelTest {
                     {"type": "conditional",
                      "conditions": [{"condition": "state", "entity": "binary_sensor.front_door", "state": "on"}],
                      "card": {"type": "tile", "entity": "light.hall"}},
-                    {"type": "picture", "camera_image": "camera.porch"},
+                    {"type": "picture-glance", "camera_image": "camera.porch", "entities": []},
                     {"type": "tile", "entity": "light.with_visibility",
                      "visibility": [{"condition": "or", "conditions": [{"condition": "state", "entity": "person.alex", "state": "home"}]}]}
                   ]}
@@ -770,7 +770,8 @@ class LovelaceModelTest {
         assertEquals("entities", inner.type)
         assertEquals("Lights off", inner.title)
         assertEquals(listOf("light.a", "light.b"), inner.entities().map { it.entity })
-        assertEquals("off", inner.raw.getJSONArray("state_filter").getString(0))
+        // The filter stays the outer card's (EntitiesCardView's `filter`): HA's entities card never reads one.
+        assertFalse(inner.raw.has("state_filter"))
         assertFalse(inner.raw.optBoolean("show_header_toggle", true))
         // With no inner card: a plain entities card.
         assertEquals("entities", EntityFilterConfig.innerCard(card("""{"type": "entity-filter", "entities": ["light.a"]}""")).type)

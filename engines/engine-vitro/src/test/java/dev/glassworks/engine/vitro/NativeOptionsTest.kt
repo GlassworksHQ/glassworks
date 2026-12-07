@@ -86,6 +86,36 @@ class NativeOptionsTest {
         assertEquals(listOf("`custom:mushroom-entity-card` `id` isn't drawn natively"), card("custom:mushroom-entity-card", """{"entity": "light.a", "id": "m"}"""))
     }
 
+    /**
+     * A key HA never reads passes only if Vitro's card ignores it too: the parser drops it from a built-in card's
+     * config, so a card that read it for something of its own (a heading's `title`, a tile's `layout`, an entities
+     * card's `state_filter`) can't draw it. A custom card's config is left as it is.
+     */
+    @Test
+    fun theParserDropsWhatHaNeverReadsFromABuiltInCard() {
+        val heading = LovelaceParser.parseCard(JSONObject("""{"type": "heading", "heading": "Lights", "title": "Not shown", "subtitle": "Nor this"}"""))
+        assertEquals(listOf("heading", "type"), heading.raw.keys().asSequence().toList().sorted())
+        val tile = LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.a", "layout": "vertical", "id": "t"}"""))
+        assertFalse(tile.raw.has("layout"))
+        assertFalse(tile.raw.has("id"))
+        assertEquals("light.a", tile.entity)
+        // An entities card's own `state_filter` is a key HA's entities card doesn't read: every row shows.
+        val entities = LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": ["light.a"], "state_filter": ["on"]}"""))
+        assertFalse(entities.raw.has("state_filter"))
+        // Inside a stack too, and the stack's own `id` with it.
+        val stack = LovelaceParser.parseCard(JSONObject("""{"type": "vertical-stack", "id": "s", "cards": [{"type": "markdown", "content": "Hi", "name": "n"}]}"""))
+        assertFalse(stack.raw.has("id"))
+        assertFalse(stack.childCards.single().raw.has("name"))
+        // A legacy `style:` stays, and falls back.
+        assertTrue(LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.a", "style": "x"}""")).raw.has("style"))
+        // A custom card, and a built-in card whose reads aren't all known, keep every key.
+        assertTrue(LovelaceParser.parseCard(JSONObject("""{"type": "custom:mushroom-entity-card", "entity": "light.a", "id": "m"}""")).raw.has("id"))
+        assertTrue(LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/local/a.png", "elements": [], "id": "p"}""")).raw.has("id"))
+        // A config without such keys is the parsed one itself, not a copy.
+        val plain = JSONObject("""{"type": "tile", "entity": "light.a"}""")
+        assertTrue(LovelaceParser.parseCard(plain).raw === plain)
+    }
+
     /** ha-reads.json names HA's own cards that native-options.json declares, each with every key its spec claims. */
     @Test
     fun haReadsListsDeclaredBuiltInCardsOnly() {
