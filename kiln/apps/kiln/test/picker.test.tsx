@@ -11,7 +11,7 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 import { ships } from '@glassworks/frame-card';
 import { INSTALLERS } from '@glassworks/frames/catalog';
 import { Picker } from '../src/components/Picker';
-import { CLARITY, FRAMES, installsAs, kilnRoute } from '../src/frames/catalog';
+import { CLARITY, FRAMES, VITRO_CLARITY, installsAs, kilnRoute } from '../src/frames/catalog';
 import { registry } from '../src/wizard/registry';
 import { Store } from '../src/wizard/session';
 import { initial } from '../src/wizard/state';
@@ -155,7 +155,15 @@ describe('the picker, split 3D catalog + sticky inspector rail', () => {
     if (s1Clarity.state === 'graded') {
       expect(within(rail).getByText(`${s1Clarity.name} ${s1Clarity.grade}`)).toBeTruthy();
     }
-    expect(within(rail).getByRole('link', { name: /Full report/ }).getAttribute('href')).toBe('https://www.glassworks.dev/frames/aqara-s1-plus#clarity');
+    // The S1 publishes its Vitro grade (frame.json), so the rail shows it under the web grade, each with its report link.
+    const s1Vitro = VITRO_CLARITY['aqara-s1-plus']!;
+    expect(s1Vitro.state).toBe('graded');
+    if (s1Vitro.state === 'graded') {
+      expect(within(rail).getByText(`${s1Vitro.name} with Vitro ${s1Vitro.grade}`)).toBeTruthy();
+    }
+    // Each report link has its own accessible name: the frame's grade, then Vitro's.
+    expect(within(rail).getByRole('link', { name: /^Full report/ }).getAttribute('href')).toBe('https://www.glassworks.dev/frames/aqara-s1-plus#clarity');
+    expect(within(rail).getByRole('link', { name: 'Vitro full report' }).getAttribute('href')).toBe('https://www.glassworks.dev/frames/aqara-s1-plus#clarity');
 
     fireEvent.click(screen.getByRole('radio', { name: 'Google Pixel Tablet' }));
     const pixelClarity = CLARITY['google-pixel-tablet']!;

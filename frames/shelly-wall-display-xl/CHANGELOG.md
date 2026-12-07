@@ -9,13 +9,15 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
-### Fixed
-- **Kiln now installs cleanly on Shelly Wall Display XL panels running Shelly firmware `2.8.5` (`20261108-215335`) and newer.** Shelly `2.8.5` writes `/data/system/device_owner_2.xml` to claim Android Device Owner for `cloud.shelly.stargate`, which caused Android to protect Stargate from `pm disable-user`, leaving Stargate running and turning USB ADB off mid-install. Glassworks' boot loader now clears Shelly's Device Owner files at `post-fs-data` (never touching Glassworks' own owner) so first-boot disables Stargate cleanly and Glassworks claims Device Owner without manual steps. Comes with Kiln's boot patch.
-- **Kiln Undo no longer wipes `/data` via `misc` on the Shelly Wall Display XL.** Real-panel testing showed that
-  Android's `recovery --wipe_data` deletes Shelly's `shellyCloudDeviceKey` in `/data`, leaving Shelly's launcher stuck
-  on a `ShellyProvisioning` error. Kiln now restores stock `boot` and U-Boot without touching `misc`, leaving Shelly's
-  own in-app Factory reset to clear user settings safely. Comes with Kiln; the panel needs no update.
-- **Kiln now installs Glassworks on the Shelly Wall Display XL from the latest GitHub release.** Before, clicking **Install Glassworks** at **Set up → App** failed with `installer file xl-apk is not in the manifest`. Comes with Kiln; the panel needs no update.
+### Added
+- **Vitro: an experimental native dashboard renderer, in Settings → Labs.** Vitro draws your Home Assistant
+  dashboards with the panel's own views instead of a browser, as in the S1 and generic Android apps. It's off by
+  default. Whatever it can't draw the way Home Assistant does falls back to the web engine, and if the app keeps
+  crashing with Vitro on, it turns Vitro off by itself and says why. See [Try Vitro](../../docs/vitro.md).
+- **The panel can be an AirPlay speaker.** Turn on **AirPlay** under **Settings → Panes → Music**, or with the new
+  **AirPlay** switch in Home Assistant (enable the entity first), and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
+  default. Whichever starts playing last has the speaker: while AirPlay plays, the Music Assistant player goes quiet
+  and stays in sync with its group, and the other way round. AirPlay 1 for now; see the [AirPlay guide](../../docs/airplay.md).
 
 ### Changed
 - **A new Music switch covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
@@ -23,17 +25,13 @@ Home Assistant shows on the update card.
   whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their
   entity IDs, so automations and dashboards keep working.
 
-### Added
-- **The panel can be an AirPlay speaker.** Turn on **AirPlay** under **Settings → Panes → Music**, or with the new
-  **AirPlay** switch in Home Assistant (enable the entity first), and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
-  default. Whichever starts playing last has the speaker: while AirPlay plays, the Music Assistant player goes quiet
-  and stays in sync with its group, and the other way round. AirPlay 1 for now; see the [AirPlay guide](../../docs/airplay.md).
-- **Vitro, an experimental native dashboard renderer, in Labs.** Turn on *Vitro renderer* under *Settings → Labs*, on
-  the panel or the Manage page, and after the app restarts your Home Assistant dashboard is drawn with the panel's own
-  views instead of a browser, as in the S1 and generic Android apps. Vitro draws a card natively only when it can match
-  Home Assistant's look: a custom card it can't draw shows in a small browser view, and a view it can't draw opens as
-  Home Assistant draws it. It's off by default, and if the app keeps crashing right after it starts with Vitro on, it
-  turns Vitro off by itself.
+### Fixed
+- **Kiln now installs cleanly on Shelly Wall Display XL panels running Shelly firmware `2.8.5` (`20261108-215335`) and newer.** Shelly `2.8.5` writes `/data/system/device_owner_2.xml` to claim Android Device Owner for `cloud.shelly.stargate`, which caused Android to protect Stargate from `pm disable-user`, leaving Stargate running and turning USB ADB off mid-install. Glassworks' boot loader now clears Shelly's Device Owner files at `post-fs-data` (never touching Glassworks' own owner) so first-boot disables Stargate cleanly and Glassworks claims Device Owner without manual steps. Comes with Kiln's boot patch.
+- **Kiln Undo no longer wipes `/data` via `misc` on the Shelly Wall Display XL.** Real-panel testing showed that
+  Android's `recovery --wipe_data` deletes Shelly's `shellyCloudDeviceKey` in `/data`, leaving Shelly's launcher stuck
+  on a `ShellyProvisioning` error. Kiln now restores stock `boot` and U-Boot without touching `misc`, leaving Shelly's
+  own in-app Factory reset to clear user settings safely. Comes with Kiln; the panel needs no update.
+- **Kiln now installs Glassworks on the Shelly Wall Display XL from the latest GitHub release.** Before, clicking **Install Glassworks** at **Set up → App** failed with `installer file xl-apk is not in the manifest`. Comes with Kiln; the panel needs no update.
 
 ## [0.2.0] - 2026-12-03
 

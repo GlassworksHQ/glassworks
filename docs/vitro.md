@@ -12,10 +12,13 @@ Vitro comes with every Glassworks app: the Aqara S1 Plus app, the Shelly Wall Di
 ## Turn it on
 
 1. Open **Settings → Labs** on the panel, or **Labs** on its [Manage page](manage.md) in a browser.
-2. Turn on **Vitro renderer**.
-3. The app restarts and opens your dashboard with Vitro.
+2. Turn on **Vitro renderer**. A banner says the change takes effect after the app restarts.
+3. Tap **Restart now** on the banner. The app restarts, which takes about 5 seconds, and opens your dashboard with
+   Vitro.
 
-To go back, turn **Vitro renderer** off the same way. The app restarts and shows your dashboard in its browser again.
+The app doesn't restart by itself, so until you tap **Restart now**, or the app starts again for another reason, the
+dashboard stays as it was. To go back, turn **Vitro renderer** off the same way and tap **Restart now**. The app
+restarts and shows your dashboard in its browser again.
 
 ## If something goes wrong
 
@@ -34,7 +37,7 @@ These count as a failed start:
 | The app stops some other way, such as a crash inside a native library or closing it when Android says it "isn't responding" | Before the dashboard shows. After it shows, only on Android 11 and newer, where Android says it was a crash or that the app wasn't responding |
 | The app freezes | When it stops responding for 30 seconds within the first minute. The app then closes itself so it can start again |
 
-These never count: the panel restarting or losing power, an app update, Android closing the app to free memory, someone stopping the app, the app restarting itself after a settings change, and a start that shows the setup or sign-in screen instead of a dashboard. Turning Vitro off or on, or resetting the panel, starts the count over.
+These never count: the panel restarting or losing power, an app update, the app restarting itself after a settings change, and a start that shows the setup or sign-in screen instead of a dashboard. Android closing the app to free memory, or someone stopping the app, never counts on Android 11 and newer. On Android 10 and older, Android doesn't say how an app ended, so if either happens before the dashboard first shows, it counts as a failed start. After the dashboard shows, it doesn't count there either. Turning Vitro off or on, or resetting the panel, starts the count over.
 
 A dashboard that misbehaves without the app stopping won't turn Vitro off, so turn it off yourself. When the panel's own settings menu is hard to reach, turn Vitro off from **Labs** on the Manage page. Developers with adb can also start the app with the extra `--ez vitro false`, which turns Vitro off and restarts the app.
 
@@ -57,6 +60,14 @@ Vitro follows the whole dashboard from the moment it opens, starting with the vi
 To see how your own dashboard will do, paste it into the [Vitro compatibility check](https://www.glassworks.dev/blueprints#vitro-check). It runs in your browser and lists every card that won't be drawn natively, and why. The full list of cards, and what each one leaves out, is in [Vitro's README](../engines/engine-vitro/README.md#what-works).
 
 If you use an AI coding agent, it can do the same audit for you and go further. The repo includes an agent skill, [vitro-native-dashboard](../.agents/skills/vitro-native-dashboard/SKILL.md), that checks a dashboard against the same card list and helps rewrite it so its cards draw natively wherever a native card can stand in, keeping your entities, actions and layout. Point your agent at the skill and your dashboard's YAML, and keep a copy of the original before it changes anything.
+
+## Known issues
+
+- **Camera cards in browser views can't show an endless MJPEG stream yet.** A HACS camera card that Vitro runs in a
+  small browser view of its own, and that plays the camera's MJPEG stream, shows nothing, and several such cards can
+  keep other cards in browser views from loading. Home Assistant's own camera cards, which Vitro draws natively, aren't
+  affected. Until this is fixed, use Home Assistant's picture entity or picture glance card for those cameras, or turn
+  Vitro off.
 
 ## See how Vitro draws your dashboard
 

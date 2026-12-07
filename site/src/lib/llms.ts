@@ -91,7 +91,7 @@ ${libLines.join("\n")}
 
 ## Roadmap
 
-- **1.1 — Vitro** (https://github.com/GlassworksHQ/glassworks/issues/790): Native Kotlin/Android renderer for your existing Home Assistant Lovelace dashboard (*Settings → Labs*) with zero browser process for native core/HACS cards, automatic loopback GeckoView micro-islands for unsupported custom cards, and a 135-case Chromium pixel-parity CI harness.
+- **1.1 — Vitro** (https://github.com/GlassworksHQ/glassworks/issues/790): Native Kotlin/Android renderer for your existing Home Assistant Lovelace dashboard (*Settings → Labs*) with zero browser process for native core/HACS cards, automatic loopback GeckoView micro-islands for unsupported custom cards, and a Chromium pixel-parity CI harness (about 1,480 generated cases plus the hand-written ones).
 - **1.2 — Shards & third-party Vitro cards** (https://github.com/GlassworksHQ/glassworks/issues/940): Versioned MIT plugin SDK for opt-in screensavers, photo frames, custom voice skins, intercom, and third-party native Vitro cards without bloating Core.
 - **1.3 — Shard marketplace** (https://github.com/GlassworksHQ/glassworks/issues/941): Open, auditable Manage-page catalog with SHA-256 verification and crash-sentinel rollback.
 `;

@@ -50,7 +50,7 @@
   "abis": ["armeabi-v7a"],
   "engines": [
     { "id": "web", "default": true },
-    { "id": "vitro", "maturity": "labs", "published": false }
+    { "id": "vitro", "maturity": "labs", "published": true }
   ],
   "specs": [
     {

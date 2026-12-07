@@ -1,5 +1,5 @@
 // The engines a frame's app carries (frames/README.md#engines): every frame lists them, one default, and an engine that
-// isn't released to panels yet keeps its Clarity grade off glassworks.dev (`published: false`).
+// isn't released to a frame's panels, or has no result there, keeps its Clarity grade off glassworks.dev (`published: false`).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -17,11 +17,22 @@ describe('engines', () => {
     expect(f.engines?.find((e) => e.default)?.id).toBe('web');
   });
 
-  it.each(ids)('%s: Vitro is in Labs, and its Clarity grade stays off the site until a release ships it (#799)', (id) => {
+  // Vitro ships in 1.1 (2026-12-08): its grade is published on the frames with a committed Vitro result, and stays
+  // off the site on every other frame, the Mirror included, until one is measured and published.
+  const vitroMeasured = (id: string) => existsSync(join(FRAMES, id, 'clarity', 'vitro', 'clarity.json'));
+  const VITRO_PUBLISHED = ['aqara-s1-plus', 'google-pixel-tablet', 'shelly-wall-display-xl'];
+
+  it.each(ids)('%s: Vitro is in Labs, and its Clarity grade is published only with a committed Vitro result', (id) => {
     const f = read(id);
-    expect(f.engines?.find((e) => e.id === 'vitro')).toEqual({ id: 'vitro', maturity: 'labs', published: false });
-    expect(enginePublished(f, 'vitro')).toBe(false);
+    const published = VITRO_PUBLISHED.includes(id);
+    expect(f.engines?.find((e) => e.id === 'vitro')).toEqual({ id: 'vitro', maturity: 'labs', published });
+    expect(enginePublished(f, 'vitro')).toBe(published);
+    if (published) expect(vitroMeasured(id), `${id}: Vitro published with no clarity/vitro/clarity.json`).toBe(true);
     expect(enginePublished(f, 'web')).toBe(true);
+  });
+
+  it('the Mirror keeps Vitro unpublished', () => {
+    expect(enginePublished(read('lululemon-mirror'), 'vitro')).toBe(false);
   });
 
   it.each(ids)('%s: a Clarity result for each engine only in that engine\'s folder, for an engine it lists', (id) => {
