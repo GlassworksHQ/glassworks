@@ -57,6 +57,58 @@ class MushroomMediaPlayerNarrowTest {
     private fun all(v: View): List<View> =
         listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
+    /** The card drawn at 150 px, paused, with every media control and a mute volume control. */
+    private fun narrowCard(ctx: VitroCardContext): Pair<MushroomMediaPlayerCardView, Bitmap> {
+        store.putLocal(EntityState("media_player.den", "paused", mapOf("friendly_name" to "Den Speaker", "supported_features" to 0x7FFFFF,
+            "shuffle" to true, "repeat" to "one")))
+        val card = MushroomMediaPlayerCardView(ctx, LovelaceParser.parseCard(JSONObject(
+            """{"type": "custom:mushroom-media-player-card", "entity": "media_player.den",
+               "media_controls": ["on_off", "shuffle", "previous", "play_pause_stop", "next", "repeat"], "volume_controls": ["volume_mute"]}""")))
+        ShadowLooper.idleMainLooper()
+        val w = ctx.px(150f)
+        card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, w, card.measuredHeight)
+        val bmp = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+        card.draw(Canvas(bmp))
+        return card to bmp
+    }
+
+    private fun MushroomMediaPlayerCardView.button(icon: String): FrameLayout =
+        all(this).filterIsInstance<FrameLayout>().single { b -> b.childCount == 1 && (b.getChildAt(0) as? MdiIconView)?.icon == icon }
+
+    /** [v]'s left and top in [card]'s coordinates. */
+    private fun origin(card: View, v: View): Pair<Int, Int> {
+        var x = 0; var y = 0; var c = v
+        while (c !== card) { x += c.left; y += c.top; c = c.parent as View }
+        return x to y
+    }
+
+    private fun lit(bmp: Bitmap, xs: IntRange, cy: Int): Int =
+        xs.count { x -> x in 0 until bmp.width && (cy - 3..cy + 3).any { y -> bmp.getPixel(x, y).let { Color.red(it) > 150 && Color.green(it) > 150 } } }
+
+    /**
+     * `.actions` (utils/card-styles.ts) clips only at its padding box (`overflow-x: auto`), so the first button's icon
+     * spills into the actions' 12 px padding and the last one's into the gap before the volume button, as GeckoView
+     * draws them (device parity run 47904899667, `w150/mushroom-media-paused-every-control`: the power and repeat icons
+     * cut at the button group's edges, shape SSIM 0.04).
+     */
+    @Test fun theEndIconsSpillPastTheButtonGroupIntoTheActionsPadding() {
+        val ctx = ctx()
+        val (card, bmp) = narrowCard(ctx)
+        val icon = ctx.dp * 21f
+        val power = card.button("mdi:power")
+        val group = power.parent as View
+        val (gx, _) = origin(card, group)
+        val (px, py) = origin(card, power)
+        val cy = py + power.height / 2
+        val left = lit(bmp, (px + power.width / 2 - (icon / 2).toInt() + 1) until gx, cy)
+        assertTrue("the power icon draws left of the button group, in the actions' padding ($left lit columns)", left >= 3)
+        val repeat = card.button("mdi:repeat-once")
+        val (rx, _) = origin(card, repeat)
+        val right = lit(bmp, (gx + group.width + 1)..(rx + repeat.width / 2 + (icon / 2).toInt() - 1), cy)
+        assertTrue("the repeat icon draws right of the button group, in the gap before the volume button ($right lit columns)", right >= 3)
+    }
+
     @Test fun aSliverOfAButtonStillDrawsItsWholeIcon() {
         // Paused, with every feature: power, shuffle, previous, play, next and repeat.
         store.putLocal(EntityState("media_player.den", "paused", mapOf("friendly_name" to "Den Speaker", "supported_features" to 0x7FFFFF,
