@@ -429,6 +429,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     private fun fetchImage(rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit) {
+        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(rawUrl)) return fetchDataImage(rawUrl, fullColor, done)
         val fullUrl = absoluteUrl(rawUrl)
         val cacheable = !LIVE_PARAM.containsMatchIn(fullUrl)
         // The same picture at the two depths is two cache entries.
@@ -477,6 +478,31 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                     waiters.forEach { it(got) }
                 } else {
                     deliver(bmp)
+                }
+            }
+        }
+    }
+
+    /**
+     * A `data:` image (#1603), as a browser loads one: a raster decoded on the pool and capped as a fetched picture is
+     * ([MAX_DATA_IMAGE_CHARS], [MAX_IMAGE_DIM]), an SVG parsed there and drawn by MdSvg on the main thread (its fonts
+     * are the main thread's), [MAX_IMAGE_DIM] px on its long side. Null when it doesn't decode.
+     */
+    private fun fetchDataImage(uri: String, fullColor: Boolean, done: (Bitmap?) -> Unit) {
+        pendingImageLoads.incrementAndGet()
+        val generation = cacheGeneration
+        IMAGE_POOL.execute {
+            val decoded = runCatching { decodeDataImage(uri, fullColor) }.getOrNull()
+            main.post {
+                try {
+                    val bmp = when (decoded) {
+                        is Bitmap -> decoded
+                        is dev.glassworks.engine.vitro.cards.MdSvg -> runCatching { rasterize(decoded, context) }.getOrNull()
+                        else -> null
+                    }
+                    done(bmp?.takeIf { generation == cacheGeneration })
+                } finally {
+                    pendingImageLoads.decrementAndGet()
                 }
             }
         }
@@ -743,6 +769,35 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 origin.startsWith("http://") && origin.endsWith(":80") -> origin.removeSuffix(":80")
                 else -> origin
             }
+        }
+
+        /** The longest `data:` image [loadImage] reads, the strict rule's `dataImage.maxChars` (DataImagesTest). */
+        internal const val MAX_DATA_IMAGE_CHARS = 2 shl 20
+
+        /** A `data:` image's raster [Bitmap] or parsed SVG, on the pool; null when it's too long or doesn't decode. */
+        internal fun decodeDataImage(rawUri: String, fullColor: Boolean): Any? {
+            if (rawUri.length > MAX_DATA_IMAGE_CHARS) return null
+            val uri = dev.glassworks.engine.vitro.compat.DataImages.urlOf(rawUri)
+            val head = uri.substringBefore(',', "").lowercase(java.util.Locale.ROOT)
+            if (head.startsWith("data:image/svg+xml")) return dev.glassworks.engine.vitro.cards.MdSvg.fromDataUri(uri)
+            if (!head.endsWith(";base64")) return null
+            val bytes = dev.glassworks.engine.vitro.compat.DataImages.decodeBase64(uri.substringAfter(',')) ?: return null
+            return decodeDownsampled(bytes, fullColor)
+        }
+
+        /** [svg] drawn into a bitmap of its own shape, [MAX_IMAGE_DIM] px on its long side (scaled as vectors). */
+        internal fun rasterize(svg: dev.glassworks.engine.vitro.cards.MdSvg, context: Context): Bitmap? {
+            val iw = svg.intrinsicWidth
+            val ih = svg.intrinsicHeight
+            val w0 = iw ?: ih?.let { it * svg.ratio } ?: svg.viewBox.width()
+            val h0 = ih ?: iw?.let { it / svg.ratio } ?: svg.viewBox.height()
+            if (!(w0 > 0f && h0 > 0f && w0.isFinite() && h0.isFinite())) return null
+            val scale = MAX_IMAGE_DIM / max(w0, h0)
+            val w = Math.round(w0 * scale).coerceIn(1, MAX_IMAGE_DIM)
+            val h = Math.round(h0 * scale).coerceIn(1, MAX_IMAGE_DIM)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            svg.draw(android.graphics.Canvas(bmp), w.toFloat(), h.toFloat(), context)
+            return bmp
         }
 
         /** The longest embedded image text read (about 6 MiB of image). */

@@ -82,7 +82,7 @@ class NativeOptionsTest {
     fun theDeclarationIsWellFormed() {
         val schema = NativeOptions.schema
         val defs = schema.getJSONObject("defs")
-        val forms = setOf("values", "pattern", "range", "entity", "keys", "list", "anyOf", "by", "gap")
+        val forms = setOf("values", "pattern", "range", "entity", "keys", "list", "anyOf", "by", "gap", "dataImage")
         fun walk(spec: Any?, at: String) {
             when (spec) {
                 "any", "text" -> Unit
@@ -108,6 +108,11 @@ class NativeOptionsTest {
                         "range" -> assertEquals("$at: [min, max]", 2, spec.getJSONArray("range").length())
                         "values", "entity" -> assertTrue("$at: a list", spec.get(form.single()) is JSONArray)
                         "gap" -> assertTrue("$at: why", spec.getString("gap").isNotBlank())
+                        "dataImage" -> spec.getJSONObject("dataImage").let { d ->
+                            assertTrue("$at: maxChars", d.getInt("maxChars") > 0)
+                            d.getJSONObject("svg").getJSONObject("values").let { v -> v.keys().forEach { Regex(v.getString(it)) } }
+                            walk(d.get("otherwise"), "$at.(otherwise)")
+                        }
                     }
                 }
                 else -> throw AssertionError("$at: not a spec: $spec")

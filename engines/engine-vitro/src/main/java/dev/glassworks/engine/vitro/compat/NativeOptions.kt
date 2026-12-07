@@ -33,6 +33,8 @@ import org.json.JSONObject
  * - `{"anyOf": [spec, ...]}`: passes when one of them does.
  * - `{"by": "field", "default": "value", "cases": {"value": spec}}`: an object whose `field` (or `default`, when it
  *   has none) picks the case that checks it; a value with no case isn't drawn.
+ * - `{"dataImage": {...}}`: a `data:` image Vitro draws exactly ([DataImages]: a raster within `maxChars`, or an SVG
+ *   made only of the `svg` list's elements, attributes and values); any other value is checked by its `otherwise`.
  * - `{"gap": "why"}`: never drawn exactly, so it always falls back.
  *
  * Any spec object may carry `"why"`, a short reason the checker quotes, and `"note"`, the longer evidence for whoever
@@ -108,6 +110,11 @@ object NativeOptions {
                     val allowed = spec.getJSONArray("values")
                     if ((0 until allowed.length()).none { same(allowed.opt(it), value) }) fail(join(path, shown(value)), why = why)
                 }
+                spec.has("dataImage") -> {
+                    val image = spec.getJSONObject("dataImage")
+                    if (DataImages.isDataUri(value)) DataImages.problem(value as String, image)?.let { fail(path, it, why) }
+                    else check(value, image.get("otherwise"), path, extra)
+                }
                 spec.has("pattern") -> {
                     if (value !is String || !Regex(spec.getString("pattern")).containsMatchIn(value)) fail(path, why = why)
                 }
@@ -177,6 +184,7 @@ object NativeOptions {
             is JSONObject -> when {
                 s.has("keys") || s.has("by") -> value is JSONObject
                 s.has("list") -> value is JSONArray
+                s.has("dataImage") -> DataImages.isDataUri(value) || fits(value, s.getJSONObject("dataImage").get("otherwise"))
                 s.has("anyOf") -> s.getJSONArray("anyOf").let { a -> (0 until a.length()).any { fits(value, a.get(it)) } }
                 else -> value !is JSONObject && value !is JSONArray
             }

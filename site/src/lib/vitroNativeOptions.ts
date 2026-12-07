@@ -4,6 +4,8 @@
 // config against it with the engine's rules and words its reasons the same way. The format is documented in
 // NativeOptions.kt.
 
+import { dataImageProblem, isDataUri } from "./vitroDataImages";
+
 type Spec = unknown;
 type Obj = Record<string, unknown>;
 
@@ -77,6 +79,14 @@ class Walk {
       this.fail(path, null, String(spec.gap));
     } else if (has(spec, "values")) {
       if (!(spec.values as unknown[]).some((v) => same(v, value))) this.fail(join(path, shown(value)), null, why);
+    } else if (has(spec, "dataImage")) {
+      const image = spec.dataImage as Obj;
+      if (isDataUri(value)) {
+        const problem = dataImageProblem(value, image);
+        if (problem !== null) this.fail(path, problem, why);
+      } else {
+        this.check(value, image.otherwise, path, extra);
+      }
     } else if (has(spec, "pattern")) {
       if (typeof value !== "string" || !new RegExp(String(spec.pattern)).test(value)) this.fail(path, null, why);
     } else if (has(spec, "range")) {
@@ -141,6 +151,7 @@ class Walk {
     if (has(s, "keys") || has(s, "by")) return isObj(value);
     if (has(s, "list")) return Array.isArray(value);
     if (has(s, "anyOf")) return (s.anyOf as Spec[]).some((o) => this.fits(value, o));
+    if (has(s, "dataImage")) return isDataUri(value) || this.fits(value, (s.dataImage as Obj).otherwise);
     return scalar;
   }
 }
