@@ -191,10 +191,6 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   on to the card's edge. Vitro doesn't scroll the box, so the part that's cut off stays hidden.
 
 ### Fixed
-- **Settings → Labs says why the app turned Vitro off.** When Vitro keeps crashing, the app turns it off by itself.
-  Labs now says which happened, two failed starts in a row or three crashes in Vitro within ten minutes of starting,
-  and what failed the last time. Before, it always said the app stopped twice right after starting, and never why.
-  An intent that sets Vitro to what it already is (`--ez vitro true` with Vitro on) no longer resets that count.
 - **Calmer setup screens on Android 6 and 7 with animations off.** With **Remove animations** (or the animator scale
   at 0) on, the connecting light, the "Waiting for Home Assistant" pulse and the Improv spinner now hold still. Before,
   they redrew the screen nonstop on these Android versions, which kept the app busy the whole time.
