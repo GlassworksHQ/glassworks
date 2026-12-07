@@ -310,7 +310,9 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
                         (state == "on" && (supports(s, PLAY) || supports(s, PAUSE))))
             ) {
                 val (icon, action) = when {
-                    state == "on" -> "mdi:play-pause" to "media_play"
+                    // Mushroom 5.3.0's utils.ts:195 maps `on` to `media_play`, which HA rejects when only PAUSE is
+                    // supported; `media_play_pause` matches the `PLAY || PAUSE` gate above and is accepted for either.
+                    state == "on" -> "mdi:play-pause" to "media_play_pause"
                     state != "playing" -> "mdi:play" to "media_play"
                     supports(s, PAUSE) -> "mdi:pause" to "media_pause"
                     else -> "mdi:stop" to "media_stop"
@@ -330,7 +332,9 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
             return out
         }
 
-        private val DESCRIPTIONS = mapOf("media_play" to "Play", "media_pause" to "Pause", "media_stop" to "Stop")
+        private val DESCRIPTIONS = mapOf(
+            "media_play" to "Play", "media_play_pause" to "Play/pause", "media_pause" to "Pause", "media_stop" to "Stop",
+        )
 
         /**
          * controls/media-player-volume-control.ts:58-114 (with `isVolumeControlVisible`, :12-21): what the volume

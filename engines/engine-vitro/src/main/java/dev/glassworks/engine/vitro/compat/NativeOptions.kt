@@ -41,7 +41,7 @@ import org.json.JSONObject
  *
  * A key HA never reads is one HA ignores, so Vitro ignores it too: a key of a card's (or the view's) own config that
  * its spec doesn't list passes when `ha-reads.json`, next to the declaration, lists the keys HA's code reads for that
- * card type (or for a view) and doesn't list this one (an `id`, a history graph's `refresh_interval`, a Markdown
+ * card type (or for a view) and doesn't list this one (an `id`, a history graph's `refresh_interval`, an iframe
  * card's `name`). tools/vitro-parity/branches.mjs writes that file from HA's frontend at the harness's pin; a card it
  * doesn't list (a custom card, or one whose config HA hands somewhere the extractor can't follow) has no such keys, and
  * a key HA reads but Vitro doesn't claim still falls back.

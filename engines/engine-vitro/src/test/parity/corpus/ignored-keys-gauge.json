@@ -1,5 +1,6 @@
 {
- "title": "Gauge with keys HA never reads (`id`, `title`): drawn natively, as HA draws it without them",
+ "title": "Gauge with unclaimed keys (`id`, `title`): stays strict (routes to HA's frontend because Gauge wraps `this._config` in hass-action)",
+ "route": "frontend",
  "frames": [
   "s1"
  ],

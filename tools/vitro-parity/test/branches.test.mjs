@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HA_READS, configReads, dumpReads, extractTarget, haReads, typeIndex } from '../branches.mjs';
+import { HA_READS, SITE_COMPAT, configReads, dumpReads, extractTarget, haReads, typeIndex, withSiteHaReads } from '../branches.mjs';
 
 const TYPES = `
 import { MODES } from "./values";
@@ -213,6 +213,204 @@ test('configReads records an escape when a returned copy cannot be followed', ()
   assert.ok(r.escapes.some((e) => e.includes(':9 ')), r.escapes.join(' ; '));
 });
 
+test('configReads exempts only proven Map/WeakMap key arguments, not values or unresolved receivers', () => {
+  const ok = reader('map-keys-ok', `
+    const mapCache = new Map();
+    export class KeyOnlyCard extends LitElement {
+      private _keys = new WeakMap();
+      render() {
+        mapCache.set(this._config, "a");
+        mapCache.get(this._config);
+        mapCache.has(this._config);
+        mapCache.delete(this._config);
+        this._keys.set(this._config, "b");
+        return this._keys.get(this._config);
+      }
+    }`);
+  assert.deepEqual(ok.escapes, []);
+
+  const val = reader('map-value-leak', `
+    const cache = new Map();
+    export class MapValueLeakCard extends LitElement {
+      render() {
+        cache.set("card", this._config);
+        return cache.get("card").extra_option;
+      }
+    }`);
+  assert.ok(val.escapes.some((e) => e.includes('cache.set(config)')), `expected escape for map value; got [${val.escapes.join(' ; ')}]`);
+
+  const unknown = reader('map-unknown-receiver', `
+    import { externalStore } from "some-package";
+    export class UnknownReceiverCard extends LitElement {
+      render() {
+        return externalStore.get(this._config);
+      }
+    }`);
+  assert.ok(unknown.escapes.some((e) => e.includes('externalStore.get(config)')), `expected escape for unresolved receiver; got [${unknown.escapes.join(' ; ')}]`);
+});
+
+test('configReads records an escape when an array holds the config parameter or config expression', () => {
+  const r = reader('array-param', `
+    function readViaArray(cfg) {
+      const pair = [cfg];
+      return pair[0].extra_option;
+    }
+    export class ArrayParamCard extends LitElement {
+      render() { return readViaArray(this._config); }
+    }`);
+  assert.ok(r.escapes.some((e) => e.includes('[config]')), `expected [config] escape for parameter; got [${r.escapes.join(' ; ')}]`);
+
+  const direct = reader('array-direct', `
+    export class ArrayDirectCard extends LitElement {
+      render() {
+        const pair = [this._config];
+        return pair[0].extra_option;
+      }
+    }`);
+  assert.ok(direct.escapes.some((e) => e.includes('[config]')), `expected [config] escape for this._config; got [${direct.escapes.join(' ; ')}]`);
+});
+
+test('configReads records an escape when an untracked object wraps the config without recording wrapper keys', () => {
+  const argWrap = reader('obj-arg-wrap', `
+    import { someLib } from "some-package";
+    export class ObjArgCard extends LitElement {
+      render() {
+        someLib({ options: this._config });
+      }
+    }`);
+  assert.ok(argWrap.escapes.length > 0, `expected escape for wrapped object argument; got []`);
+  assert.ok(!argWrap.reads.has('options'), `wrapper key "options" must not be recorded as a config read`);
+
+  const shorthand = reader('obj-shorthand-wrap', `
+    import { someLib } from "some-package";
+    function forward(cfg) {
+      someLib({ cfg });
+    }
+    export class ShorthandWrapCard extends LitElement {
+      render() { forward(this._config); }
+    }`);
+  assert.ok(shorthand.escapes.length > 0, `expected escape for shorthand wrapped object; got []`);
+  assert.ok(!shorthand.reads.has('cfg'), `wrapper key "cfg" must not be recorded as a config read`);
+
+  const localWrap = reader('obj-local-wrap', `
+    export class LocalWrapCard extends LitElement {
+      render() {
+        const box = { options: this._config };
+        return box.options.legacy_option;
+      }
+    }`);
+  assert.ok(localWrap.escapes.length > 0, `expected escape for local wrapped object; got []`);
+  assert.ok(!localWrap.reads.has('options'), `wrapper key "options" must not be recorded as a config read`);
+
+  // A local variable named `config` bound to a child/item (not the card's own config) must not trigger a false escape or read.
+  const localShadow = reader('obj-local-shadow', `
+    export class LocalShadowCard extends LitElement {
+      render(ev) {
+        const config = this._config.cards[0];
+        const { config: other } = ev.currentTarget;
+        return { item: config, other };
+      }
+      _onAction(ev) {
+        const { config } = ev.currentTarget;
+        return { config };
+      }
+    }`);
+  assert.deepEqual(localShadow.escapes, []);
+  assert.ok(localShadow.reads.has('cards'));
+});
+
+test('configReads decodes quoted and computed destructured keys and escapes on unresolvable computed keys', () => {
+  const decoded = reader('destructured-decoded', `
+    const CONST_KEY = "const-option";
+    function readParam({ "param-option": p, [CONST_KEY]: k }) { return p || k; }
+    export class DestructuredCard extends LitElement {
+      render() {
+        const { "extra-option": a, 'single-quoted': b, [CONST_KEY]: c } = this._config;
+        return a || b || c || readParam(this._config);
+      }
+    }`);
+  assert.deepEqual(decoded.escapes, []);
+  for (const k of ['extra-option', 'single-quoted', 'const-option', 'param-option']) {
+    assert.ok(decoded.reads.has(k), `expected decoded key ${k}; got [${[...decoded.reads.keys()].join(', ')}]`);
+  }
+  for (const bad of ['"extra-option"', "'single-quoted'", '"param-option"', '[CONST_KEY]']) {
+    assert.ok(!decoded.reads.has(bad), `unexpected raw key ${bad}`);
+  }
+
+  const dynLocal = reader('destructured-dyn-local', `
+    export class DynLocalCard extends LitElement {
+      render(dynamicKey) {
+        const { [dynamicKey]: v } = this._config;
+        return v;
+      }
+    }`);
+  assert.ok(dynLocal.escapes.length > 0, `expected escape for unresolvable local computed key; got []`);
+  assert.ok(!dynLocal.reads.has('[dynamicKey]'), `unresolvable computed key must not be recorded as a read`);
+
+  const dynParam = reader('destructured-dyn-param', `
+    let dynamicKey = "x";
+    function readDyn({ [dynamicKey]: v }) { return v; }
+    export class DynParamCard extends LitElement {
+      render() { return readDyn(this._config); }
+    }`);
+  assert.ok(dynParam.escapes.length > 0, `expected escape for unresolvable parameter computed key; got []`);
+  assert.ok(!dynParam.reads.has('[dynamicKey]'), `unresolvable computed key must not be recorded as a read`);
+});
+
+test('configReads dispatches inherited this calls to the concrete derived override while keeping super relative to declaring class', () => {
+  const root = mkdtempSync(join(tmpdir(), 'inherit-'));
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src/base.ts'), `
+    export class BaseCard extends LitElement {
+      prepare(c) { return this.renderOption(c); }
+      renderOption(c) { return c.base_option; }
+    }`);
+  writeFileSync(join(root, 'src/derived.ts'), `
+    import { BaseCard } from "./base";
+    export class DerivedCard extends BaseCard {
+      render() { return this.prepare(this._config); }
+      renderOption(c) { return c.legacy_option; }
+    }`);
+  const r = configReads(root, ['src/derived.ts']);
+  assert.ok(r.reads.has('legacy_option'), `expected derived override read legacy_option; got [${[...r.reads.keys()].join(', ')}]`);
+  assert.ok(!r.reads.has('base_option'), `overridden base_option must not be read when concrete receiver is DerivedCard`);
+  assert.deepEqual(r.escapes, []);
+
+  // Three-level hierarchy: MidCard's super.run resolves on GrandBase (declaring class's base),
+  // while GrandBase's this.leaf still dispatches to concrete LeafCard.
+  writeFileSync(join(root, 'src/grandbase.ts'), `
+    export class GrandBase extends LitElement {
+      run(c) { return this.leaf(c); }
+      leaf(c) { return c.grand_option; }
+    }`);
+  writeFileSync(join(root, 'src/mid.ts'), `
+    import { GrandBase } from "./grandbase";
+    export class MidCard extends GrandBase {
+      run(c) { return super.run(c); }
+    }`);
+  writeFileSync(join(root, 'src/leaf.ts'), `
+    import { MidCard } from "./mid";
+    export class LeafCard extends MidCard {
+      render() { return this.run(this._config); }
+      leaf(c) { return c.leaf_option; }
+    }`);
+  const r3 = configReads(root, ['src/leaf.ts']);
+  assert.ok(r3.reads.has('leaf_option'), `expected leaf_option through super + this; got [${[...r3.reads.keys()].join(', ')}]`);
+  assert.ok(!r3.reads.has('grand_option'), `overridden grand_option must not be read when concrete receiver is LeafCard`);
+  assert.deepEqual(r3.escapes, []);
+
+  // Uncertain dynamic dispatch (non-arrow function rebinding `this`, or unresolvable override) records an escape.
+  writeFileSync(join(root, 'src/uncertain.ts'), `
+    import { BaseCard } from "./base";
+    import { extFn } from "some-package";
+    export class ShadowCard extends BaseCard {
+      render() { return this.prepare(this._config); }
+      renderOption = extFn;
+    }`);
+  const rShadow = configReads(root, ['src/uncertain.ts']);
+  assert.ok(rShadow.escapes.length > 0, `expected escape when derived overrides with unresolvable property; got []`);
+});
+
 test("haReads lists only the frontend's own cards with fully known reads, each with the base fields and `style`", () => {
   const branches = {
     sources: { frontend: { ref: '1' } },
@@ -230,8 +428,32 @@ test("haReads lists only the frontend's own cards with fully known reads, each w
   assert.deepEqual(r.view, ['title', 'type']);
 });
 
+test('haReads excludes partially scanned card targets that have missing source files', () => {
+  const branches = {
+    sources: { frontend: { ref: '1' } },
+    view: { keys: ['title', 'type'] },
+    targets: {
+      'card:vertical-stack': { source: 'frontend', type: 'StackCardConfig', fields: { cards: {} }, missing: ['src/panels/lovelace/cards/hui-stack-card.ts'] },
+      'card:markdown': { source: 'frontend', type: 'MarkdownCardConfig', fields: { content: {} } },
+    },
+  };
+  const r = haReads(branches);
+  assert.deepEqual(Object.keys(r.cards), ['markdown']);
+  assert.ok(!('vertical-stack' in r.cards), 'target with missing source files must stay strict');
+});
+
 test('the committed ha-reads.json is what the committed branches.json gives', () => {
   const here = dirname(fileURLToPath(import.meta.url));
   const branches = JSON.parse(readFileSync(join(here, '../../../engines/engine-vitro/src/test/parity/branches.json'), 'utf8'));
   assert.equal(readFileSync(HA_READS, 'utf8'), dumpReads(haReads(branches)), 'run node tools/vitro-parity/branches.mjs');
+});
+
+test('withSiteHaReads updates the published site copy from ha-reads.json without altering other fields', () => {
+  const sample = '{\n  "version": "0.0.3",\n  "compact": {"a": 1, "b": 2},\n  "haReads": {\n    "frontend": "old",\n    "cards": {}\n  }\n}\n';
+  const fresh = { frontend: 'new', cards: { markdown: ['content', 'style', 'type'] } };
+  const updated = withSiteHaReads(sample, fresh);
+  assert.ok(updated.includes('"compact": {"a": 1, "b": 2}'), 'keeps unrelated formatting intact');
+  assert.deepEqual(JSON.parse(updated).haReads, fresh);
+  // And the committed site manifest matches the engine ha-reads.json.
+  assert.deepEqual(JSON.parse(readFileSync(SITE_COMPAT, 'utf8')).haReads, JSON.parse(readFileSync(HA_READS, 'utf8')));
 });

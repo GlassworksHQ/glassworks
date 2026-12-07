@@ -149,10 +149,25 @@ class MushroomMediaPlayerCardTest {
         assertEquals("media_player.media_stop", last().first)
     }
 
-    @Test fun anOnPlayerShowsPlayPauseAndPlays() {
+    @Test fun anOnPlayerShowsPlayPauseAndCallsMediaPlayPause() {
         put("on", play or pause)
         val card = card(""""media_controls": ["play_pause_stop"]""")
+        assertEquals("Play/pause", card.shownButtons().single().contentDescription)
         card.tap("mdi:play-pause")
+        assertEquals("media_player.media_play_pause", last().first)
+        // A player reporting `on` with only PAUSE (no PLAY) still gets a button HA accepts.
+        put("on", pause); ShadowLooper.idleMainLooper()
+        assertEquals(listOf("mdi:play-pause"), card.icons())
+        card.tap("mdi:play-pause")
+        assertEquals("media_player.media_play_pause", last().first)
+        // Same with only PLAY.
+        put("on", play); ShadowLooper.idleMainLooper()
+        assertEquals(listOf("mdi:play-pause"), card.icons())
+        card.tap("mdi:play-pause")
+        assertEquals("media_player.media_play_pause", last().first)
+        // Paused and idle players (which require PLAY) keep calling `media_play`.
+        put("paused", play); ShadowLooper.idleMainLooper()
+        card.tap("mdi:play")
         assertEquals("media_player.media_play", last().first)
     }
 
