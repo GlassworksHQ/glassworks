@@ -63,7 +63,7 @@ class DataImageDrawTest {
     fun haInitialsAreDrawnAsTheBrowserDrawsThem() {
         val svg = MdSvg.fromDataUri(initials)
         assertNotNull(svg)
-        val bmp = VitroCardContext.rasterize(svg!!, activity)!!
+        val bmp = dev.glassworks.engine.vitro.ui.DataImageLoader.rasterize(svg!!, activity)!!
         assertEquals("a square picture, 720 px on a side", 720 to 720, bmp.width to bmp.height)
         val bg = Color.rgb(0xa7, 0xd8, 0xf6)
         assertEquals("the root's background-color fills the picture", bg, bmp.getPixel(2, 2))

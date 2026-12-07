@@ -69,7 +69,7 @@ class DataImagesTest {
     fun anOversizedDataImageFallsBack() {
         val head = "data:image/png;base64,"
         val max = spec.getInt("maxChars")
-        assertEquals("the engine reads what the rule claims", max, dev.glassworks.engine.vitro.ui.VitroCardContext.MAX_DATA_IMAGE_CHARS)
+        assertEquals("the engine reads what the rule claims", max, dev.glassworks.engine.vitro.ui.DataImageLoader.MAX_DATA_IMAGE_CHARS)
         val atCap = head + "A".repeat((max - head.length) / 4 * 4)
         assertNull("at the cap", problem(atCap))
         val over = head + "A".repeat((max - head.length) / 4 * 4 + 4)
@@ -77,7 +77,7 @@ class DataImagesTest {
         val reasons = picture(over)
         assertEquals(1, reasons.size)
         assertTrue(reasons.single(), reasons.single().startsWith("`picture` `image` (too large) isn't drawn natively"))
-        assertNull("and the engine doesn't read it", dev.glassworks.engine.vitro.ui.VitroCardContext.decodeDataImage(over, false))
+        assertNull("and the engine doesn't read it", dev.glassworks.engine.vitro.ui.DataImageLoader.decode(over, false))
     }
 
     @Test
