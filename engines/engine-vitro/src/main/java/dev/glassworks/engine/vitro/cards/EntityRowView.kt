@@ -28,6 +28,7 @@ import dev.glassworks.ui.Inter
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
+import dev.glassworks.engine.vitro.ui.GeckoMarkerRun
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.ExactTextClip
@@ -57,11 +58,12 @@ internal class EntityRowView(
     paint: TextPaint,
     /** The toggle at the row's end, or null for a row that shows its state. */
     val switch: HaSwitchView?,
-    /** True for dynamic toggle rows (`remote`, `vacuum`, `alert`, `group`, `toggle-entity`) that may show text instead. */
+    /** Dynamic toggle rows may show text; flex-slotted `DOMAINS_INPUT_ROW` attribute rows left-align state. */
     allowStateWithSwitch: Boolean = false,
+    stateAlignStart: Boolean = false,
 ) : ViewGroup(ctx.context), IconHost, FractionalHeight {
     private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true)
-    private val state: RowText? = if (switch == null || allowStateWithSwitch) RowText(paint, Layout.Alignment.ALIGN_OPPOSITE, ellipsize = false) else null
+    private val state: RowText? = if (switch == null || allowStateWithSwitch) RowText(paint, if (stateAlignStart) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE, false) else null
     private var badgePicture: EntityRowSupport.RowBadgePicture? = null
     private val showingSwitch: Boolean get() = switch != null && switch.visibility != GONE
 
@@ -351,16 +353,7 @@ internal class EntityRowView(
         val content = (w - padStart - padEnd).coerceAtLeast(0)
         val full = st.desiredWidth(dir)
         val widest = st.minContentWidth()
-        var width = minOf(full, content)
-        if (widest < full && full <= content) {
-            val d = ctx.dp
-            val basis = 0.3f * content
-            val over = 40f * d + 24f * d + basis + full - content
-            if (over > 0f) {
-                val shrunk = full - over * full / (basis + full)
-                width = ceil(max(shrunk, widest.toFloat()).toDouble()).toInt().coerceAtMost(full)
-            }
-        }
+        val width = EntityRowSupport.shrinkEndWidth(content, ctx.dp, full, widest)
         endWidth = width
         st.layOut(width, dir, ellipsize = false)
         // Lines that break at blanks. A word longer than the row is cut in the layout (the row clips it) and stays one line.
@@ -735,8 +728,15 @@ internal class EntityRowView(
             if (dir.isRtl(text, 0, text.length)) return null
             val keep = cutKeep(width)
             if (keep == GeckoTextCut.CLIP) return null
+            if (keep != GeckoTextCut.WHOLE && EntityRowSupport.ellipsisKerns(text, keep, paint)) {
+                val shown = SpannableStringBuilder(text, 0, keep).append(GeckoTextCut.ELLIPSIS).apply {
+                    setSpan(GeckoMarkerRun(), keep, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                val w = ceil(Layout.getDesiredWidth(shown, paint).toDouble()).toInt().coerceAtLeast(width.coerceAtLeast(1))
+                return StaticLayout.Builder.obtain(shown, 0, shown.length, paint, w).setAlignment(alignment).setTextDirection(dir)
+                    .setLineSpacing(0f, 1f).setIncludePad(false).apply { if (Platform.hasFallbackLineSpacing) setUseLineSpacingFromFallbacks(true) }.build()
+            }
             val shown: CharSequence = if (keep == GeckoTextCut.WHOLE) text else SpannableStringBuilder(text, 0, keep).append(GeckoTextCut.ELLIPSIS)
-            // The whole text is what [boring] already measured (same text, paint and direction; right to left left above).
             val m = (if (keep == GeckoTextCut.WHOLE && layoutText === text) boring(dir)
                 else if (Platform.hasBoringFallbackLineSpacing) Api33.isBoring(shown, paint, dir) else BoringLayout.isBoring(shown, paint)) ?: return null
             return if (Platform.hasBoringFallbackLineSpacing) Api33.make(shown, paint, width, alignment, m)
@@ -813,7 +813,7 @@ internal class EntityRowView(
          *   "1.5/2" stay whole, where "L/100km" and "kWh/100km" break after the slash. (Older revisions held every
          *   `SY × NU`; Android 6's ICU may still hold "L/100km", but the line Vitro must match is GeckoView's.)
          */
-        private fun breaksAfterSlash(t: CharSequence, i: Int): Boolean {
+        internal fun breaksAfterSlash(t: CharSequence, i: Int): Boolean {
             if (t[i] != '/' || i + 1 >= t.length) return false
             val next = Character.codePointAt(t, i + 1)
             if (Character.isDigit(next)) return !numberBefore(t, i)

@@ -10,13 +10,13 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
+import android.text.Layout
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -25,11 +25,12 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
+import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
@@ -230,12 +231,105 @@ internal object EntityRowSupport {
         }
     }
 
+    fun isInputRowDomain(entityId: String): Boolean = entityId.substringBefore('.') in DOMAINS_INPUT_ROW
+
+    fun hasAttributeAffix(rowCfg: EntityRowConfig): Boolean {
+        if (rowCfg.rowType != "attribute") return false
+        val raw = rowCfg.raw ?: return false
+        val p = raw.takeIf { it.has("prefix") && !it.isNull("prefix") }?.optString("prefix", "")?.takeIf { it.isNotEmpty() }
+        val s = raw.takeIf { it.has("suffix") && !it.isNull("suffix") }?.optString("suffix", "")?.takeIf { it.isNotEmpty() }
+        return p != null || s != null
+    }
+
     /**
-     * `hui-attribute-row.ts:44-82` + `ha-attribute-value.ts`:
-     * `prefix`, then formatted date (when `time_format` and valid date) or `<ha-attribute-value hideUnit>` (when
-     * attribute key exists) or `"—"`, then `suffix`.
+     * `hui-generic-entity-row`'s CSS flex-shrink width for a wrapping end box: 40 px badge + 24 px `.info` padding +
+     * `30%` flex-basis + [full] end width; shrinks proportionally down to [widest] even when [full] > [content].
      */
-    private fun attributeRowDisplay(
+    fun shrinkEndWidth(content: Int, dp: Float, full: Int, widest: Int): Int {
+        var width = minOf(full, content)
+        if (widest < full) {
+            val basis = 0.3f * content
+            val over = 40f * dp + 24f * dp + basis + full - content
+            if (over > 0f) {
+                val shrunk = full - over * full / (basis + full)
+                width = ceil(max(shrunk, widest.toFloat()).toDouble()).toInt().coerceIn(0, minOf(full, content))
+            }
+        }
+        return width
+    }
+
+    /** Unconstrained width and widest unbreakable word width of [tv], matching [EntityRowView.RowText]. */
+    private fun textWrapWidths(tv: TextView): Pair<Int, Int> {
+        val t = tv.text ?: ""
+        val unit = tv.tag as? String
+        val glueIdx = if (!unit.isNullOrEmpty() && t.length > unit.length && t.endsWith(" $unit")) t.length - unit.length - 1 else -1
+        val p = tv.paint
+        val full = ceil(Layout.getDesiredWidth(t, p).toDouble()).toInt()
+        var widest = 0f
+        var start = 0
+        for (i in 0..t.length) {
+            if (i == t.length || (i != glueIdx && Character.isWhitespace(t[i]))) {
+                if (i > start) widest = max(widest, Layout.getDesiredWidth(t, start, i, p))
+                start = i + 1
+            } else if (EntityRowView.breaksAfterSlash(t, i)) {
+                widest = max(widest, Layout.getDesiredWidth(t, start, i + 1, p))
+                start = i + 1
+            }
+        }
+        return full to ceil(widest.toDouble()).toInt()
+    }
+
+    /** Applies CSS flex-shrink wrapping bounds to a multi-view row's end view (`valueView` or `EventEndBox`). */
+    fun applyEndWrap(endView: View, content: Int, dp: Float) {
+        if (endView.visibility == View.GONE || content <= 0) return
+        when (endView) {
+            is TextView -> {
+                val (full, widest) = textWrapWidths(endView)
+                val target = shrinkEndWidth(content, dp, full, widest)
+                val wraps = widest < full && target < full
+                endView.maxLines = if (wraps) Int.MAX_VALUE else 1
+                endView.maxWidth = if (wraps) target else Int.MAX_VALUE
+                val add = if (wraps) (22.4f * dp - endView.paint.getFontMetricsInt(null)).coerceAtLeast(0f) else 0f
+                endView.setLineSpacing(add, 1f)
+            }
+            is EventEndBox -> endView.applyWrap(content, dp)
+        }
+    }
+
+    /** Whether Android's own "…" would kern against the last kept character ([GeckoCutText.ellipsisKerns]). */
+    fun ellipsisKerns(shown: CharSequence, keep: Int, paint: android.graphics.Paint): Boolean {
+        if (keep <= 0 || keep >= shown.length) return false
+        val from = if (keep >= 2 && Character.isLowSurrogate(shown[keep - 1]) && Character.isHighSurrogate(shown[keep - 2])) keep - 2 else keep - 1
+        val last = shown.subSequence(from, keep).toString()
+        val ellipsis = dev.glassworks.engine.vitro.ui.GeckoTextCut.ELLIPSIS
+        return kotlin.math.abs(paint.measureText(last + ellipsis) - paint.measureText(last) - paint.measureText(ellipsis)) > 0.05f
+    }
+
+    /** Exact CSS line-box height for a wrapping end view (`EventEndBox` or wrapped `TextView`), or 0f if single-line. */
+    fun endExactHeight(endView: View?, dp: Float, fontScale: Float): Float {
+        if (endView == null || endView.visibility == View.GONE) return 0f
+        return when (endView) {
+            is EventEndBox -> endView.exactHeight()
+            is TextView -> {
+                val lines = endView.layout?.lineCount ?: 1
+                if (lines > 1) lines * 22.4f * dp * fontScale else 0f
+            }
+            else -> 0f
+        }
+    }
+
+    fun buildRowValueView(ctx: VitroCardContext): TextView = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+        maxLines = 1
+        gravity = Gravity.END
+    }
+
+    /** Returns the separate TextViews inside an `AttributeAffixBox` so `EntityRowLayout.snapTexts` aligns their baselines. */
+    fun affixTextViews(v: View): List<TextView> = (v as? AttributeAffixBox)?.views.orEmpty()
+
+    /**
+     * `hui-attribute-row.ts:44-82` + `ha-attribute-value.ts` body alone (without prefix/suffix).
+     */
+    private fun attributeBodyDisplay(
         rowCfg: EntityRowConfig,
         s: EntityState,
         nowMs: Long,
@@ -243,14 +337,12 @@ internal object EntityRowSupport {
     ): HaStateDisplay.Display {
         val raw = rowCfg.raw
         val attrName = raw?.optString("attribute", "").orEmpty()
-        val prefix = raw?.takeIf { it.has("prefix") && !it.isNull("prefix") }?.optString("prefix", "")?.takeIf { it.isNotEmpty() }
         val suffix = raw?.takeIf { it.has("suffix") && !it.isNull("suffix") }?.optString("suffix", "")?.takeIf { it.isNotEmpty() }
         val timeFormat = rowCfg.timeFormat
         val present = attrName in s.attributes
         val value = if (present) s.attributes[attrName] else null
         var tick: Long? = null
         val onTick: (Long) -> Unit = { ms -> tick = tick?.let { minOf(it, ms) } ?: ms }
-
         val dateMs: Long? = if (timeFormat != null && present) {
             when (value) {
                 is String -> HaStateDisplay.jsDate(value)
@@ -270,9 +362,22 @@ internal object EntityRowSupport {
                 translateOptionsList = true,
             )
         }
-        // In `hui-generic-entity-row.ts:121-139`, DOMAINS_INPUT_ROW puts `<slot>` directly in the flex `.row`, so
-        // prefix/suffix text nodes become trimmed anonymous flex items with zero gap (`Level65pct`, `Lounge65%`);
-        // other domains wrap `<slot>` in `<div class="state">` where Lit's template whitespace collapses to one space.
+        return HaStateDisplay.Display(body, tick)
+    }
+
+    /** `hui-attribute-row` formatted text for single-view rows (no prefix/suffix) or fallback text callers. */
+    private fun attributeRowDisplay(
+        rowCfg: EntityRowConfig,
+        s: EntityState,
+        nowMs: Long,
+        haConfig: JSONObject,
+    ): HaStateDisplay.Display {
+        val raw = rowCfg.raw
+        val prefix = raw?.takeIf { it.has("prefix") && !it.isNull("prefix") }?.optString("prefix", "")?.takeIf { it.isNotEmpty() }
+        val suffix = raw?.takeIf { it.has("suffix") && !it.isNull("suffix") }?.optString("suffix", "")?.takeIf { it.isNotEmpty() }
+        val bodyDisp = attributeBodyDisplay(rowCfg, s, nowMs, haConfig)
+        if (prefix == null && suffix == null) return bodyDisp
+        val body = bodyDisp.text
         val text = if (s.domain in DOMAINS_INPUT_ROW) {
             buildString {
                 prefix?.trim()?.takeIf { it.isNotEmpty() }?.let { append(it) }
@@ -292,7 +397,66 @@ internal object EntityRowSupport {
                 }
             }
         }
-        return HaStateDisplay.Display(text, tick)
+        return HaStateDisplay.Display(text, bodyDisp.tickMs)
+    }
+
+    /**
+     * Separate TextViews for `${prefix}`, `<ha-attribute-value>` / `<hui-timestamp-display>`, and `${suffix}`,
+     * matching HA's DOM nodes (`["Level", "65", "pct"]`, `["Lounge", "65%"]`, `["65", "Lounge"]`) on device parity.
+     */
+    fun buildAttributeControl(ctx: VitroCardContext, rowCfg: EntityRowConfig): EntityRowControls.Control {
+        val raw = rowCfg.raw
+        val prefixRaw = raw?.takeIf { it.has("prefix") && !it.isNull("prefix") }?.optString("prefix", "")?.takeIf { it.isNotEmpty() }
+        val suffixRaw = raw?.takeIf { it.has("suffix") && !it.isNull("suffix") }?.optString("suffix", "")?.takeIf { it.isNotEmpty() }
+        val inputRow = isInputRowDomain(rowCfg.entity)
+        val prefixText = if (inputRow) prefixRaw?.trim()?.takeIf { it.isNotEmpty() } else prefixRaw
+        val suffixText = if (inputRow) suffixRaw?.trim()?.takeIf { it.isNotEmpty() } else suffixRaw
+        val valView = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1 }
+        val spacePx = valView.paint.measureText(" ").roundToInt()
+        val box = AttributeAffixBox(ctx, prefixText, valView, suffixText, inputRow, spacePx)
+        val ticker: (EntityState, Long) -> String? = { st, nowMs ->
+            attributeBodyDisplay(rowCfg, st, nowMs, ctx.haConfig()).takeIf { it.tickMs != null }?.text
+        }
+        return EntityRowControls.Control(box, update = { s ->
+            if (s == null) {
+                valView.setTextIfChanged("…")
+            } else {
+                val disp = attributeBodyDisplay(rowCfg, s, ctx.now(), ctx.haConfig())
+                ctx.showRelativeOr(valView, s, disp.text, ticker)
+            }
+        })
+    }
+
+    private class AttributeAffixBox(
+        ctx: VitroCardContext,
+        prefixText: String?,
+        valView: TextView,
+        suffixText: String?,
+        inputRow: Boolean,
+        spacePx: Int,
+    ) : LinearLayout(ctx.context) {
+        val views = ArrayList<TextView>(3)
+
+        init {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            prefixText?.let { p ->
+                val pv = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; text = p }
+                views += pv
+                addView(pv, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                    if (!inputRow && !p.last().isWhitespace()) rightMargin = spacePx
+                })
+            }
+            views += valView
+            addView(valView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            suffixText?.let { sf ->
+                val sv = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; text = sf }
+                views += sv
+                addView(sv, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                    if (!inputRow && !sf.first().isWhitespace()) leftMargin = spacePx
+                })
+            }
+        }
     }
 
     /** HA's `DOMAINS_INPUT_ROW` (`common/const.ts:58`): domains whose `hui-generic-entity-row` slots directly in flex `.row`. */
@@ -410,9 +574,6 @@ internal object EntityRowSupport {
                 val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
                 val natural = paint.getFontMetricsInt(null)
                 if (linePx > natural) setLineSpacing(linePx - natural, 1f)
-                // Android's setLineSpacing omits the last line's leading; minHeight gives a 1-line label CSS's 22.4 px box.
-                minHeight = linePx.roundToInt()
-                gravity = Gravity.CENTER_VERTICAL
             }
         }
 
@@ -431,6 +592,21 @@ internal object EntityRowSupport {
             }
         }
 
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            val tv = labelView ?: return
+            // Android's setLineSpacing omits trailing leading on the last line; size the label box to exact CSS lines * 22.4 px.
+            val cssH = (tv.lineCount.coerceAtLeast(1) * 22.4f * ctx.dp * ctx.theme.fontScale).roundToInt()
+            if (tv.measuredHeight != cssH) {
+                tv.measure(
+                    MeasureSpec.makeMeasureSpec(tv.measuredWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(cssH, MeasureSpec.EXACTLY),
+                )
+            }
+            val totalH = fractionalHeight().roundToInt()
+            setMeasuredDimension(measuredWidth, resolveSize(totalH, heightMeasureSpec))
+        }
+
         override fun fractionalHeight(): Float {
             var h = 0f
             if (divider.visibility != GONE) h += 8f * ctx.dp + ctx.dp
@@ -439,7 +615,7 @@ internal object EntityRowSupport {
                 val lines = tv.lineCount.coerceAtLeast(1)
                 h += top + lines * 22.4f * ctx.dp * ctx.theme.fontScale + 8f * ctx.dp
             }
-            return if (kotlin.math.abs(h - measuredHeight) < 2f) h else measuredHeight.toFloat()
+            return h
         }
 
         override fun placeAt(exactTop: Float, top: Int) {
@@ -461,14 +637,14 @@ internal object EntityRowSupport {
      * over `.what` (formatted `event_type` attribute in secondary color, omitted when unavailable/unknown).
      */
     fun buildEventControl(ctx: VitroCardContext, rowCfg: EntityRowConfig): EntityRowControls.Control {
-        val whenView = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+        val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
+        fun eventText(color: Int) = textView(ctx, 14f, color, Inter.REGULAR).apply {
             gravity = Gravity.END
-            maxLines = 1
+            val natural = paint.getFontMetricsInt(null)
+            if (linePx > natural) setLineSpacing(linePx - natural, 1f)
         }
-        val whatView = textView(ctx, 14f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply {
-            gravity = Gravity.END
-            maxLines = 1
-        }
+        val whenView = eventText(ctx.theme.primaryTextColor)
+        val whatView = eventText(ctx.theme.secondaryTextColor)
         val box = EventEndBox(ctx, whenView, whatView)
         val relativeWhen: (EntityState, Long) -> String? = { st, nowMs ->
             if (st.isUnavailable) null
@@ -506,11 +682,44 @@ internal object EntityRowSupport {
         init {
             orientation = VERTICAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            val lineH = (22.4f * ctx.dp * ctx.theme.fontScale).roundToInt()
-            addView(whenView, LayoutParams(WRAP_CONTENT, lineH).apply { gravity = Gravity.END })
-            addView(whatView, LayoutParams(WRAP_CONTENT, lineH).apply { gravity = Gravity.END })
-            whenView.gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            whatView.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            addView(whenView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
+            addView(whatView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
+        }
+
+        fun applyWrap(content: Int, dp: Float) {
+            val (wFull, wWidest) = textWrapWidths(whenView)
+            val (tFull, tWidest) = if (whatView.visibility != GONE) textWrapWidths(whatView) else 0 to 0
+            val full = max(wFull, tFull)
+            val widest = max(wWidest, tWidest)
+            val target = shrinkEndWidth(content, dp, full, widest)
+            val cap = if (target < full) target else Int.MAX_VALUE
+            whenView.maxWidth = cap
+            whatView.maxWidth = cap
+        }
+
+        fun exactHeight(): Float {
+            val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
+            var lines = whenView.lineCount.coerceAtLeast(1)
+            if (whatView.visibility != GONE) lines += whatView.lineCount.coerceAtLeast(1)
+            return lines * linePx
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
+            var totalH = 0
+            for (tv in listOf(whenView, whatView)) {
+                if (tv.visibility == GONE) continue
+                val cssH = (tv.lineCount.coerceAtLeast(1) * linePx).roundToInt()
+                if (tv.measuredHeight != cssH) {
+                    tv.measure(
+                        MeasureSpec.makeMeasureSpec(tv.measuredWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(cssH, MeasureSpec.EXACTLY),
+                    )
+                }
+                totalH += cssH
+            }
+            setMeasuredDimension(measuredWidth, resolveSize(totalH, heightMeasureSpec))
         }
     }
 }

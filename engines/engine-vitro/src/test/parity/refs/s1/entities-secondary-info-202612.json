@@ -72,10 +72,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Desk lamp",
+   "text": "Desk Lamp",
    "x": 73,
    "y": 72.78,
-   "w": 64,
+   "w": 69,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -354,7 +354,7 @@
      "color_temp"
     ],
     "supported_features": 0,
-    "friendly_name": "Desk lamp"
+    "friendly_name": "Desk Lamp"
    },
    "lc": 1794497580,
    "lu": 1794497580
@@ -402,8 +402,7 @@
    {
     "ei": "light.desk_lamp",
     "pl": "demo",
-    "di": "device-1",
-    "en": "Desk lamp"
+    "di": "device-1"
    },
    {
     "ei": "sensor.outdoor_temperature",

@@ -69,7 +69,7 @@
       "color_temp"
      ],
      "supported_features": 0,
-     "friendly_name": "Desk lamp"
+     "friendly_name": "Desk Lamp"
     }
    },
    "timer.pasta": {
@@ -125,8 +125,7 @@
    {
     "ei": "light.desk_lamp",
     "pl": "demo",
-    "di": "dev-desk-lamp",
-    "en": "Desk lamp"
+    "di": "dev-desk-lamp"
    },
    {
     "ei": "timer.pasta",

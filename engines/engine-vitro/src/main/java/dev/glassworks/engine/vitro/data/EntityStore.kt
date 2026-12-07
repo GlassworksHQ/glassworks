@@ -129,7 +129,6 @@ data class EntityState(
                     (target ?: cur)?.let { append(" · ").append(HaFormat.formatNumber(it)).append("°") }
                 }
             }
-            "device_tracker", "person" -> if (state == "not_home") "Away" else state.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
             else -> state.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
         }
     }

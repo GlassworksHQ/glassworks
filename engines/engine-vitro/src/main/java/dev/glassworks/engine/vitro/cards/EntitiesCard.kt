@@ -253,12 +253,13 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
          */
         val rowWarnings = HashMap<View, View>()
         fun rowNotFound(row: View, entityId: String): Boolean {
-            val missing = stateFilter == null && ctx.store[entityId] == null && ctx.store.isMissing(entityId)
+            val missing = stateFilter == null && (entityId.isEmpty() || (ctx.store[entityId] == null && ctx.store.isMissing(entityId)))
             var warning = rowWarnings[row]
             if (warning == null) {
                 if (!missing) return false
                 val parent = row.parent as? ViewGroup
                 if (parent == null) {
+                    row.visibility = GONE
                     ctx.main.post { if (rowNotFound(row, entityId)) row.visibility = GONE }
                     return true
                 }
@@ -284,7 +285,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             val hasSwitch = mode == EntityRowSupport.RowMode.STATIC_TOGGLE || mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP
             val dynamicSwitch = mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP
             val switchView = if (hasSwitch) HaSwitchView(ctx) else null
-            val row = EntityRowView(ctx, rowPaint, switchView, allowStateWithSwitch = dynamicSwitch).apply {
+            val alignStart = mode == EntityRowSupport.RowMode.ATTRIBUTE && EntityRowSupport.isInputRowDomain(rowCfg.entity)
+            val row = EntityRowView(ctx, rowPaint, switchView, allowStateWithSwitch = dynamicSwitch, stateAlignStart = alignStart).apply {
                 isClickable = true
                 applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
             }
@@ -338,7 +340,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                             switchView.isEnabled = s?.state != "unavailable"
                             if (dynamicSwitch) TimestampText.show(row, getState, setState, null, "", ctx.now, { ctx.store[it] }, ctx.main) { _, _ -> null }
                         } else {
-                            row.stateUnit = if (mode == EntityRowSupport.RowMode.PLAIN_STATE || mode == EntityRowSupport.RowMode.SIMPLE_ENTITY) s?.unit else null
+                            row.stateUnit = if (mode == EntityRowSupport.RowMode.PLAIN_STATE || mode == EntityRowSupport.RowMode.SIMPLE_ENTITY ||
+                                mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP) s?.unit else null
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
                             TimestampText.show(row, getState, setState, s, disp.text, ctx.now, { ctx.store[it] }, ctx.main, stateTicker)
                         }
@@ -358,7 +361,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             val hasSecondary = EntityRowSupport.hasSecondaryLine(rowCfg)
             val hasDomainControl = rowCfg.rowType == "entity" && EntityRowControls.hasControl(rowCfg.entity)
             val isCover = rowCfg.rowType == "entity" && rowCfg.entity.startsWith("cover.")
-            if (EntityRowView.enabled && !isCover && !hasSecondary && !hasDomainControl && mode != EntityRowSupport.RowMode.EVENT) {
+            val hasAttrAffix = EntityRowSupport.hasAttributeAffix(rowCfg)
+            if (EntityRowView.enabled && !isCover && !hasSecondary && !hasDomainControl && mode != EntityRowSupport.RowMode.EVENT && !hasAttrAffix) {
                 return flatEntityRow(rowCfg, mode)
             }
             val idx = rowViews.size
@@ -373,35 +377,21 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             rowViews += row
             rowVisible += (stateFilter == null)
             val iconView = MdiIconView(ctx.context)
-            val nameView = textView(ctx, 14f, ctx.theme.primaryTextColor).apply {
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-            }
+            val nameView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             var spokenName = rowCfg.entity
             val control = when {
                 mode == EntityRowSupport.RowMode.EVENT -> EntityRowSupport.buildEventControl(ctx, rowCfg)
+                hasAttrAffix -> EntityRowSupport.buildAttributeControl(ctx, rowCfg)
                 hasDomainControl -> EntityRowControls.build(ctx, rowCfg, { nameView.text.toString().ifEmpty { spokenName } }, { row.contentWidth })
                 else -> null
             }
             val hasSwitch = control == null && (mode == EntityRowSupport.RowMode.STATIC_TOGGLE || mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP)
             val dynamicSwitch = control == null && (mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP)
             val switchView = if (hasSwitch) HaSwitchView(ctx) else null
-            val valueView = if (control == null && !isCover && (!hasSwitch || dynamicSwitch)) {
-                textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
-                    maxLines = 1
-                    gravity = Gravity.END
-                }
-            } else {
-                null
-            }
+            val valueView = if (control == null && !isCover && (!hasSwitch || dynamicSwitch)) EntityRowSupport.buildRowValueView(ctx) else null
             val secondaryView = if (control?.hideName != true && hasSecondary) {
-                textView(ctx, 14f, ctx.theme.secondaryTextColor).apply {
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                }
-            } else {
-                null
-            }
+                textView(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            } else null
             val secSpec = rowCfg.secondaryInfoSpec ?: rowCfg.secondaryInfo
             val secondaryTicker: ((EntityState, Long) -> String?) = { st, nowMs ->
                 EntityRowSupport.secondaryDisplay(st, secSpec, nowMs, ctx.haConfig(), nameView.text.toString(), rowCfg.timeFormat)
@@ -430,6 +420,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 control != null -> if (!control.hideName) {
                     row.addView(control.view, (control.view.layoutParams as? LinearLayout.LayoutParams)
                         ?: LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                    if (mode == EntityRowSupport.RowMode.EVENT) row.wrapEnd = control.view
                 }
                 isCover -> COVER_BUTTONS.forEachIndexed { i, (iconName, service) ->
                     val btn = android.widget.FrameLayout(ctx.context).apply {
@@ -448,7 +439,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 }
                 else -> {
                     switchView?.let { row.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
-                    valueView?.let { row.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)); row.value = it }
+                    valueView?.let { row.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)); row.value = it; row.wrapEnd = it }
                 }
             }
 
@@ -465,7 +456,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
                 row.setPicture(ctx, picUrl, EntityRowSupport.isSquareBadge(rowCfg.entity))
                 iconView.visibility = if (picUrl != null) INVISIBLE else VISIBLE
-                val tint = if (control != null && mode != EntityRowSupport.RowMode.EVENT) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
+                val tint = if (control != null && mode != EntityRowSupport.RowMode.EVENT && !hasAttrAffix) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
                 if (picUrl == null) iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), tint)
                 nameView.setTextIfChanged(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                 spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
@@ -491,6 +482,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                             switchView.setOn(EntityRowSupport.isToggleChecked(s))
                             switchView.isEnabled = s?.state != "unavailable"
                         } else if (valueView != null) {
+                            valueView.tag = if (mode == EntityRowSupport.RowMode.PLAIN_STATE || mode == EntityRowSupport.RowMode.SIMPLE_ENTITY ||
+                                mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP) s?.unit else null
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
                             ctx.showRelativeOr(valueView, s, disp.text, stateTicker)
                         }
@@ -789,13 +782,14 @@ private class EntityRowLayout(context: android.content.Context, private val endP
         val dp = resources.displayMetrics.density
         val box = GeckoSnap.au(fractionalHeight(), dp)
         fun centered(t: TextView) = GeckoSnap.centeredBaseline(e, box, GeckoSnap.lineAu(t.paint, dp), t.paint, dp)
-        for (t in listOfNotNull(name, value)) if (t.visibility == VISIBLE && t.layout != null) t.baselineAt(centered(t))
+        for (t in listOfNotNull(name, value)) if (t.visibility == VISIBLE && t.layout != null && t.layout.lineCount == 1) t.baselineAt(centered(t))
         // The state badge's icon and the toggle at the px nearest their unrounded tops, as [EntityRowView] puts its own.
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if ((c is MdiIconView || c is HaSwitchView) && c.visibility != GONE && c.height > 0) {
                 c.offsetTopAndBottom(GeckoSnap.centeredTop(e, box, c.height, dp) - c.top)
             }
+            for (tv in EntityRowSupport.affixTextViews(c)) if (tv.visibility == VISIBLE && tv.layout != null) tv.baselineAt(centered(tv) - c.top)
         }
         labels?.let { if (it.visibility == VISIBLE) it.snap(e - it.top * GeckoSnap.perPx(dp), box) }
         fun walk(v: View) {
@@ -815,9 +809,12 @@ private class EntityRowLayout(context: android.content.Context, private val endP
      * The row's height in the card's column ([FractionalColumn]): its two lines' unrounded box when they make it (a row
      * no control makes taller), else its own whole px.
      */
+    var wrapEnd: View? = null
+
     override fun fractionalHeight(): Float {
-        val exact = labels?.exactHeight ?: return measuredHeight.toFloat()
-        return if (kotlin.math.abs(exact - measuredHeight) < 1f) exact else measuredHeight.toFloat()
+        val endH = EntityRowSupport.endExactHeight(wrapEnd, resources.displayMetrics.density, 1f)
+        val exact = maxOf(labels?.exactHeight ?: 0f, endH)
+        return if (exact > 0f && kotlin.math.abs(exact - measuredHeight) < 2f) exact else measuredHeight.toFloat()
     }
 
     /**
@@ -887,6 +884,7 @@ private class EntityRowLayout(context: android.content.Context, private val endP
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         local?.onMeasure(widthMeasureSpec, heightMeasureSpec)
         contentWidth = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
+        wrapEnd?.let { EntityRowSupport.applyEndWrap(it, contentWidth, resources.displayMetrics.density) }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -901,6 +899,19 @@ private class EntityRowLayout(context: android.content.Context, private val endP
         val n = name ?: return
         val boxWidth = n.width
         val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, layoutDirection == LAYOUT_DIRECTION_RTL)
+        if (n is GeckoCutText) {
+            if (squeezed) {
+                n.clip = true
+                val shown = boxWidth + endPadPx
+                n.measure(MeasureSpec.makeMeasureSpec(shown, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(n.height, MeasureSpec.EXACTLY))
+                n.layout(n.left, n.top, n.left + shown, n.bottom)
+            } else if (n.clip) {
+                n.clip = false
+                n.ellipsize = TextUtils.TruncateAt.END
+                n.setHorizontallyScrolling(false)
+            }
+            return
+        }
         // Each change asks for one more layout; the next pass finds it already set.
         n.ellipsize = if (squeezed) null else TextUtils.TruncateAt.END
         n.setHorizontallyScrolling(squeezed)

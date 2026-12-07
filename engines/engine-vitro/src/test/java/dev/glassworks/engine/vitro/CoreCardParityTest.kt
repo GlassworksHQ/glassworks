@@ -491,8 +491,9 @@ class CoreCardParityTest {
         fun gapAfterSection(divider: String): Int {
             val card = entities("""{"type": "entities", "entities": ["light.a", {"type": "section", "label": "More"}, $divider, "light.a"]}""")
             val label = all(card).first { it is TextView && it.text == "More" }
-            val col = label.parent as ViewGroup
-            val after = col.getChildAt(col.indexOfChild(label) + 1)
+            val section = label.parent as View
+            val col = section.parent as ViewGroup
+            val after = col.getChildAt(col.indexOfChild(section) + 1)
             return (after.layoutParams as ViewGroup.MarginLayoutParams).topMargin
         }
         val plain = gapAfterSection("""{"type": "divider"}""")

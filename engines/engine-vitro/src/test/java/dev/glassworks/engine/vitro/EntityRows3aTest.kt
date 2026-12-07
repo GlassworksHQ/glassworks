@@ -22,6 +22,10 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import android.text.Layout
+import android.text.Spanned
+import dev.glassworks.engine.vitro.ui.ErrorCardView
+import dev.glassworks.engine.vitro.ui.GeckoMarkerRun
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -37,6 +41,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
 /**
@@ -47,6 +52,7 @@ import java.time.Duration
  *   `update`, `timer`), keeping the one-view fast path ([EntityRowView]) for plain rows.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class EntityRows3aTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
@@ -203,7 +209,7 @@ class EntityRows3aTest {
         layout(c)
         val t = texts(c)
         assertTrue("elevation formatted with unit: $t", t.contains("32.5°"))
-        assertTrue("suffix hides default % unit and flex-slotted light trims gap: $t", t.contains("Level65pct"))
+        assertTrue("suffix hides default % unit and exposes separate Level/65/pct texts: $t", t.contains("Level") && t.contains("65") && t.contains("pct") && !t.contains("%"))
         assertTrue("missing attribute shows em-dash: $t", t.contains("—"))
         assertTrue("null attribute shows Unknown: $t", t.contains("Unknown"))
         assertTrue("time_format relative shows relative time: $t", t.contains("In 3 hours"))
@@ -239,11 +245,23 @@ class EntityRows3aTest {
         assertTrue("toggle-entity with non-on/off state falls back to text: $t", t.contains("Idle"))
         // All four stay on the one-view fast path!
         assertEquals("all four rows use EntityRowView fast path", 4, all(c).filterIsInstance<EntityRowView>().size)
+        // Empty/unset entity on toggle-entity/simple-entity hides the row and shows HA's non-focusable warning card.
+        val emptyRow = entities("""{"type": "toggle-entity", "entity": ""}""", """{"type": "simple-entity"}""")
+        activity.setContentView(emptyRow)
+        idle()
+        layout(emptyRow)
+        val warnings = all(emptyRow).filter { shown(it, emptyRow) && (it.contentDescription == ErrorCardView.WARNING_TITLE || it.contentDescription == "Entity not found") }
+        assertEquals("empty/unset rows show two non-focusable warning cards", 2, warnings.size)
+        assertTrue("warning cards are not clickable controls", warnings.none { it.isClickable })
+        assertTrue("hidden missing rows expose no visible EntityRowView", all(emptyRow).filterIsInstance<EntityRowView>().none { it.visibility == View.VISIBLE })
     }
 
     // ---- 3. New domains in @rowEntity ----
 
     @Test fun deviceTrackerAndPersonRowsDrawPlainStateOnFastPath() {
+        HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject()
+            .put("component.device_tracker.entity_component._.state.home", "Home")
+            .put("component.device_tracker.entity_component._.state.not_home", "Away")), true, listOf("device_tracker"))
         put("device_tracker.phone", "home", "friendly_name" to "Phone")
         put("device_tracker.tablet", "not_home", "friendly_name" to "Tablet")
         put("person.robin", "Work", "friendly_name" to "Robin")
@@ -386,6 +404,76 @@ class EntityRows3aTest {
         assertTrue("event shows event_type: $t", t.contains("ring"))
         assertTrue("unavailable event shows Unavailable: $t", t.contains("Unavailable"))
         assertEquals("unavailable event does not repeat event_type: $t", 1, t.count { it == "ring" })
+    }
+
+    @Test fun attributeRowPrefixSuffixExposesSeparateTextsForDeviceParity() {
+        put("light.desk", "on", "friendly_name" to "Kitchen Pendant", "brightness" to 166)
+        val c = entities(
+            """{"type": "attribute", "entity": "light.desk", "attribute": "brightness", "name": "Brightness", "prefix": "Level", "suffix": "pct"}""",
+            """{"type": "attribute", "entity": "light.desk", "attribute": "brightness", "prefix": "Lounge"}""",
+            """{"type": "attribute", "entity": "light.desk", "attribute": "brightness", "suffix": "Lounge"}""",
+        )
+        layout(c, 324)
+        val t = texts(c)
+        assertTrue("prefix/value/suffix drawn as separate texts matching HA DOM: $t",
+            t.contains("Level") && t.contains("65") && t.contains("pct") && !t.contains("Level65pct"))
+        assertTrue("prefix-only exposes Lounge and 65%: $t", t.contains("Lounge") && t.contains("65%") && !t.contains("Lounge65%"))
+        assertTrue("suffix-only exposes 65 and Lounge: $t", t.count { it == "65" } >= 2 && !t.contains("65Lounge"))
+    }
+
+    @Test fun attributeRowTimeFormatWrapsAndLeftAlignsOnNarrowInputRow() {
+        put("light.desk", "on", "friendly_name" to "Kitchen Pendant", "brightness" to 166)
+        val dp = activity.resources.displayMetrics.density
+        val timeCard = entities("""{"type": "attribute", "entity": "light.desk", "attribute": "brightness", "time_format": "time"}""")
+        layout(timeCard, 150)
+        val timeRow = all(timeCard).filterIsInstance<EntityRowView>().single()
+        val timeState = timeRow.drawnTexts().last()
+        assertEquals("input-row attribute timestamp is left-aligned (ALIGN_NORMAL)", Layout.Alignment.ALIGN_NORMAL, timeState.layout.alignment)
+        assertTrue("6:00 PM wraps to 2 lines at w150 (lines=${timeState.layout.lineCount}, text=${timeState.text})", timeState.layout.lineCount >= 2)
+        assertTrue("2-line time row grows past 40dp (h=${timeRow.height / dp})", timeRow.height / dp >= 44f)
+
+        val dtCard = entities("""{"type": "attribute", "entity": "light.desk", "attribute": "brightness", "time_format": "datetime"}""")
+        layout(dtCard, 150)
+        val dtRow = all(dtCard).filterIsInstance<EntityRowView>().single()
+        val dtState = dtRow.drawnTexts().last()
+        assertTrue("datetime wraps to >= 3 lines at w150 (lines=${dtState.layout.lineCount}, h=${dtRow.height / dp})",
+            dtState.layout.lineCount >= 3 && dtRow.height / dp >= 66f)
+    }
+
+    @Test fun narrowEntityRowsWrapEventAndValueAndKeepUnitGlued() {
+        put("event.doorbell", "2026-11-12T16:03:00+00:00", "friendly_name" to "Front Doorbell", "event_type" to "ring")
+        put("update.speaker", "on", "friendly_name" to "Speaker firmware", "in_progress" to true, "supported_features" to 4, "update_percentage" to 40, "display_precision" to 0)
+        put("sensor.temp", "12.4", "friendly_name" to "Outdoor temperature", "unit_of_measurement" to "°C", "state_class" to "measurement")
+        val dp = activity.resources.displayMetrics.density
+        val c = entities(
+            """"event.doorbell"""",
+            """{"entity": "update.speaker", "secondary_info": "install_status"}""",
+            """{"type": "section", "label": "Explicit row types"}""",
+            """{"type": "toggle-entity", "entity": "sensor.temp"}""",
+        )
+        layout(c, 150)
+        val whenView = all(c).filterIsInstance<TextView>().first { it.text.toString() == "5 minutes ago" }
+        assertTrue("event .when wraps on narrow w150 (lines=${whenView.layout.lineCount})", whenView.layout.lineCount >= 2)
+        val updateEnd = all(c).filterIsInstance<TextView>().last { it.text.toString() == "Installing (40%)" }
+        assertTrue("secondary_info row end value wraps on narrow w150 (lines=${updateEnd.layout.lineCount})", updateEnd.layout.lineCount >= 2)
+        val tempRow = all(c).filterIsInstance<EntityRowView>().single()
+        assertEquals("toggle-entity sensor keeps 12.4 °C glued on 1 line at w150", 1, tempRow.drawnTexts().last().layout.lineCount)
+        val secLabel = all(c).filterIsInstance<TextView>().first { it.text == "Explicit row types" }
+        val secRow = secLabel.parent as View
+        assertTrue("2-line section label wraps at w150 (lines=${secLabel.lineCount})", secLabel.lineCount == 2)
+        assertEquals("2-line section height matches exact CSS 9+16+44.8+8 = 77.8dp", 77.8f * dp, secRow.height.toFloat(), 1.5f)
+    }
+
+    @Test fun ellipsizedPNameUsesGeckoMarkerRunWithoutKerning() {
+        put("timer.pasta", "active", "friendly_name" to "Pasta", "remaining" to "0:04:30", "finishes_at" to "2026-11-12T16:12:30+00:00")
+        val c = entities(""""timer.pasta"""")
+        layout(c, 150)
+        val row = all(c).filterIsInstance<EntityRowView>().single()
+        val nameLayout = row.drawnTexts().first().layout
+        assertEquals("name ellipsizes to 'P…' at w150", "P…", nameLayout.text.toString())
+        val spanned = nameLayout.text as? Spanned
+        val markers = spanned?.getSpans(0, spanned.length, GeckoMarkerRun::class.java).orEmpty()
+        assertTrue("ellipsized 'P…' isolates ellipsis in GeckoMarkerRun (text='${nameLayout.text}')", markers.isNotEmpty())
     }
 
     @Test fun outOfScopeDomainsAndCustomRowsStillFallBackToFrontend() {
