@@ -31,6 +31,11 @@ EVERYTHING = (
 # Every Gradle module and what builds them.
 ANDROID = ('libs', 'core', 'pane-api', 'engines', 'panes', 'testing', 'build-logic',
            'frames/*/android', 'frames/*/panes')
+# Main/shipped code and build files of the Gradle modules: what can change an APK or lint result.
+# Markdown, unit tests, parity corpus, and androidTests never enter a release APK.
+ANDROID_CODE = ('libs', 'core', 'pane-api', 'engines', 'panes', 'build-logic',
+                'frames/*/android', 'frames/*/panes',
+                '!**/*.md', '!**/src/test/**', '!**/src/androidTest/**')
 MODULES = '{' + ','.join(ANDROID) + '}'
 
 # What the release APKs take in from outside the modules: the licence assets and the notices check.
@@ -52,8 +57,55 @@ TEST_INPUTS = APK_INPUTS + (
 PERF = ('tools/perf', 'frames/*/budgets.json', 'frames/*/clarity')
 
 LIBS = ('libs', 'build-logic')
+LIBS_CODE = ('libs', 'build-logic', '!**/*.md', '!libs/*/src/{test,androidTest}/**')
 
 HOTSPOT_NAME = 'frames/aqara-s1-plus/tools/radio/hotspot-name'
+
+# Vitro's unit tests and host parity harness (:engine-vitro:testDebugUnitTest, app-tests-vitro and
+# vitro-parity-generated): only Vitro itself, its transitive Gradle dependencies (core, pane-api,
+# esphome-api*, improv, sendspin, synced-audio), test harness inputs, and build-logic.
+VITRO_TESTS = (
+    'engines/engine-vitro', 'core/src/main', 'core/build.gradle.kts',
+    'pane-api/src/main', 'pane-api/build.gradle.kts',
+    'libs/esphome-api', 'libs/esphome-api-android', 'libs/improv', 'libs/sendspin', 'libs/synced-audio',
+    'testing', 'build-logic', 'tools/vitro-parity', 'tools/perf/test/stats-cases.json',
+    '!**/*.md', '!libs/*/src/{test,androidTest}/**', '!tools/vitro-parity/test',
+    'tools/vitro-parity/test/rest-history-urls.json',
+)
+
+# The S1 kiosk app's unit tests (:kiosk:test): main code of every module it depends on, its own tests,
+# and the non-doc repo files its tests read (bootanimation, debloat.sh, setup transcript, blueprints, licences).
+KIOSK_TESTS = (
+    'libs', 'core', 'pane-api', 'engines', 'panes', 'testing', 'build-logic',
+    'frames/aqara-s1-plus/panes', 'frames/shelly-wall-display-xl/panes',
+    '!{libs,core,pane-api,engines,panes}/**/src/{test,androidTest}/**', '!engines/conformance',
+    'frames/aqara-s1-plus/android', '!**/*.md',
+) + APK_INPUTS + (
+    'frames/**/blueprints/*.yaml',
+    'kiln/packages/setup-channel/test/aqara-s1-plus-transcript.json',
+    'branding/glass-tile/bootanimation.zip',
+    'frames/aqara-s1-plus/tools/debloat/debloat.sh',
+    'frames/aqara-s1-plus/tools/root/glassworks_bootwriter.sh',
+    'frames/aqara-s1-plus/design/render.webp',
+    'kiln/assets.lock.json',
+    HOTSPOT_NAME,
+    '**/sh/edm/**',
+)
+
+# Every other module's unit tests (`test -x :kiosk:test -x :engine-vitro:testDebugUnitTest`).
+OTHERS_TESTS = ANDROID + TEST_INPUTS + (
+    HOTSPOT_NAME,
+    '!engines/engine-vitro/src/{test,androidTest}/**',
+)
+
+# Vitro files that site/src/lib/vitroCompat.test.ts (run in the site job) checks against the site's card lists.
+SITE_VITRO_COMPAT = (
+    'engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/model/LovelaceModel.kt',
+    'engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/VitroSupport.kt',
+    'engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/AutoEntitiesCard.kt',
+    'engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json',
+    'engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json',
+)
 
 
 @dataclass(frozen=True)
@@ -65,32 +117,40 @@ class Rule:
     on_delete: bool = False  # any deleted or renamed file runs it (links to it may break)
 
 
-# Keys are pr.yml's job ids with `_` for `-`, or a step group inside a job (esphome, perf). `app` gates both the
-# app-tests shards and the app check that waits for them.
+# Keys are pr.yml's job ids with `_` for `-`, or a step group inside a job (esphome, raop, urlcast, avtransport, perf).
+# `app` is the required gate check that waits for whichever of app-tests-kiosk, app-tests-others, app-tests-vitro,
+# vitro-parity-generated, and app-apk ran.
 RULES = {
-    # hotspot-name: the S1's setup hotspot overlay, which app-apk builds into the release APK (#430).
-    'app': Rule('app-tests: every module\'s unit tests', when=ANDROID + TEST_INPUTS + (HOTSPOT_NAME,)),
-    'app_apk': Rule('app-apk: release build, update check', when=ANDROID + APK_INPUTS + (
+    # Superset of every job under the `app` required check (hotspot-name builds into the S1 release APK, #430).
+    'app': Rule('app: required gate for Android unit tests and release build', when=ANDROID + TEST_INPUTS + (
+        HOTSPOT_NAME, 'tools/vitro-parity', 'tools/perf/test/stats-cases.json',
+        'frames/aqara-s1-plus/tools/root/glassworks_bootwriter.sh', 'frames/aqara-s1-plus/design/render.webp',
+        'kiln/assets.lock.json', '!tools/vitro-parity/test', '!tools/vitro-parity/**/*.md',
+        'tools/vitro-parity/test/rest-history-urls.json')),
+    'app_others': Rule('app-tests-others: core, panes, libs and other frames\' unit tests', when=OTHERS_TESTS),
+    'app_kiosk': Rule('app-tests-kiosk: S1 kiosk unit tests', when=KIOSK_TESTS),
+    'app_vitro': Rule('app-tests-vitro & vitro-parity-generated: Vitro unit and host parity tests', when=VITRO_TESTS),
+    'app_apk': Rule('app-apk: release build, update check', when=ANDROID_CODE + APK_INPUTS + (
         'tools/release/check-update-compat.sh', HOTSPOT_NAME)),
-    'esphome': Rule('app-apk: aioesphomeapi tests', when=LIBS),
-    'libs_api23': Rule('libs-api23: lint at minSdk 23', when=LIBS),
-    'api23': Rule('api23', when=ANDROID + ('tools/legacy',)),
-    'libs_publish': Rule('libs-publish', when=LIBS + (
-        'LICENSE', 'LICENSES', 'THIRD-PARTY-NOTICES.md', 'tools/release/check-lib-artifact.sh',
-        'tools/release/lib-consumer-check.sh')),
-    'wake_word': Rule('wake-word', when=LIBS + ('tools/voice',)),
-    # The workspaces read across the repo (frames, docs' JSON and images, tools, the panes' pane.json and icons,
-    # core's setup page and font, RepoFiles.kt), so this rule is the other way round: what can't reach them is
-    # Markdown (their tests and sources only name it) and the modules' Kotlin, Java, resources and tests.
+    'esphome': Rule('app-apk: aioesphomeapi tests', when=('libs/esphome-api', 'libs/bluetooth-proxy', 'build-logic', '!**/*.md')),
+    'raop': Rule('app-apk: AirPlay receiver interop (pyatv)', when=('libs/raop', 'libs/synced-audio', 'build-logic', '!**/*.md')),
+    'urlcast': Rule('app-apk: FCast receiver interop (FUTO SDK)', when=('libs/urlcast', 'build-logic', '!**/*.md')),
+    'avtransport': Rule('app-apk: DLNA renderer interop (async_upnp_client)', when=('libs/avtransport', 'build-logic', '!**/*.md')),
+    'libs_api23': Rule('libs-api23: lint at minSdk 23', when=LIBS_CODE),
+    'api23': Rule('api23', when=ANDROID_CODE + ('tools/legacy',)),
+    'libs_publish': Rule('libs-publish', when=LIBS_CODE + APK_INPUTS + (
+        'tools/release/check-lib-artifact.sh', 'tools/release/lib-consumer-check.sh')),
+    'wake_word': Rule('wake-word', when=(
+        'libs/voice', 'libs/esphome-api', 'build-logic', 'tools/voice',
+        '!**/*.md', '!libs/esphome-api/src/{test,androidTest}/**')),
+    # The non-site npm workspaces read across the repo (frames, docs' JSON and images, tools, the panes' pane.json
+    # and icons, core's setup page and font, RepoFiles.kt), so this rule is the other way round: what can't reach
+    # them is site/ (which runs its own tests in the site job), Markdown (their tests and sources only name it),
+    # and the modules' Kotlin, Java, resources and tests.
     'web': Rule('web', unless_only=(
-        '**/*.md', f'{MODULES}/**/{{*.kt,*.java}}', f'{MODULES}/**/src/{{test,androidTest}}/**', f'{MODULES}/**/src/*/res/**',
-        '!testing/kotlin/dev/glassworks/testing/RepoFiles.kt', '!core/src/main/res/font/**',
-        # site/src/lib/vitroCompat.test.ts checks the site's card lists against these files.
-        '!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/model/LovelaceModel.kt',
-        '!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/VitroSupport.kt',
-        '!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/AutoEntitiesCard.kt',
-        # ... and routes the strict compat rule's shared cases as the engine's NativeOptionsTest does.
-        '!engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json')),
+        'site', '**/*.md', f'{MODULES}/**/{{*.kt,*.java}}', f'{MODULES}/**/src/{{test,androidTest}}/**',
+        f'{MODULES}/**/src/*/res/**', 'engines/engine-vitro/src/main/resources/**',
+        '!testing/kotlin/dev/glassworks/testing/RepoFiles.kt', '!core/src/main/res/font/**')),
     'refract': Rule('refract', when=('kiln/workers',)),
     # test_notes; the camera e2e's off-device tests; Vitro's copy of Clarity's dashboard, which test_vitro_fixture.py guards.
     'perf': Rule('scripts: Clarity tests (ffmpeg, fast and slow sets)', when=PERF + (
@@ -116,21 +176,24 @@ RULES = {
         # list's rules, the gates it scores with and the neighbours' spill it masks (NeighbourSpill).
         'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff}.kt')),
     'root': Rule('root', when=('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/shelly-wall-display-xl/tools/root')),
-    'size': Rule('size', when=ANDROID + APK_INPUTS + (
+    'size': Rule('size', when=ANDROID_CODE + APK_INPUTS + (
         'frame-agent', 'frames/*/budgets.json', 'tools/size', 'tools/release/frame-abis.sh', 'frames/aqara-s1-plus/tools/radio',
         'kiln/assets.lock.json')),
-    # The generic app builds from no S1 module (frames/aqara-s1-plus/android or /panes).
+    # The generic app builds from no S1 module (frames/aqara-s1-plus/android or /panes), and not from its docs/installer.
     'size_generic': Rule('size-generic', when=(
-        'frames/generic-android', 'core', 'pane-api', 'panes', 'libs', 'engines', 'testing', 'build-logic',
-        'LICENSE', 'LICENSES', 'THIRD-PARTY-NOTICES.md', 'tools/size', 'tools/legacy/apk-icons.py',
+        'frames/generic-android/android', 'core', 'pane-api', 'panes', 'libs', 'engines', 'build-logic',
+        '!**/*.md', '!**/src/test/**', '!**/src/androidTest/**',
+    ) + APK_INPUTS + (
+        'frames/generic-android/budgets.json', 'tools/size', 'tools/legacy/apk-icons.py',
         'tools/release/check-update-compat.sh')),
     'branding': Rule('branding', when=(
         'branding/boot', 'branding/glass-tile', 'branding/lululemon-mirror', 'branding/bootlogos.json',
         'frames/aqara-s1-plus/design/frame.json', 'frames/lululemon-mirror/design/frame.json')),
-    # site/scripts/api-docs.mjs reads the libraries' build files and gradle.properties.
+    # site/scripts/api-docs.mjs reads the libraries' build files and gradle.properties; site's tests also check
+    # Vitro's compat lists (SITE_VITRO_COMPAT).
     'site': Rule('site', when=(
         'site', 'packages', 'frames', 'docs', 'tools/perf/grade.ts', 'tools/perf/page/rubric.json', '**/*.md',
-        'libs/*/build.gradle.kts', 'libs/*/gradle.properties'), on_delete=True),
+        'libs/*/build.gradle.kts', 'libs/*/gradle.properties') + SITE_VITRO_COMPAT, on_delete=True),
 }
 
 

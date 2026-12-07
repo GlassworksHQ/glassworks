@@ -117,6 +117,77 @@ object ParityIslands {
         WebIslandCardView::class.java.getDeclaredField("islandUrl").apply { isAccessible = true }.get(card) as String
 
     /**
+     * Persistent `island-shot.mjs --worker` process: launches headless Chromium once per JVM and reuses it with a
+     * fresh browser context per island, avoiding ~200+ cold browser launches per parity shard. Killed and restarted
+     * automatically if a job stalls or the process exits.
+     */
+    private class ShotWorker(node: String) {
+        val process: Process = ProcessBuilder(
+            node, File(RepoFiles.root, "engines/engine-vitro/src/test/js/island-shot.mjs").path, "--worker",
+        ).start()
+        val stdin = process.outputStream.bufferedWriter()
+        val stdout = process.inputStream.bufferedReader()
+        val stderr = StringBuffer()
+        private val stderrReader = thread(isDaemon = true, name = "island-shot-stderr") {
+            runCatching {
+                process.errorStream.bufferedReader().forEachLine { line ->
+                    if (stderr.length < 4000) stderr.append(line).append('\n')
+                }
+            }
+        }
+
+        fun close() {
+            runCatching { stdin.close() }
+            if (!process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) {
+                IslandNode.killDescendants(process)
+                process.destroyForcibly()
+            }
+        }
+    }
+
+    private val workerLock = Any()
+    @Volatile private var worker: ShotWorker? = null
+    @Volatile private var shutdownRegistered = false
+
+    private fun resetWorker() {
+        synchronized(workerLock) {
+            worker?.close()
+            worker = null
+        }
+    }
+
+    private fun runShotJob(node: String, payload: String): Pair<Int, String> {
+        synchronized(workerLock) {
+            if (!shutdownRegistered) {
+                shutdownRegistered = true
+                Runtime.getRuntime().addShutdownHook(Thread { resetWorker() })
+            }
+            var w = worker
+            if (w == null || !w.process.isAlive) {
+                w?.close()
+                w = ShotWorker(node)
+                worker = w
+            }
+            return try {
+                w.stdin.write(payload)
+                w.stdin.newLine()
+                w.stdin.flush()
+                val line = w.stdout.readLine()
+                    ?: error("island-shot.mjs --worker exited unexpectedly (${w.stderr.toString().trim().take(400)})")
+                val env = JSONObject(line)
+                val failed = env.optInt("failed", 0)
+                val arr = env.optJSONArray("lines") ?: JSONArray()
+                val lines = (0 until arr.length()).joinToString("\n") { arr.getString(it) }
+                (if (failed == 0) 0 else 1) to lines
+            } catch (t: Throwable) {
+                w.close()
+                worker = null
+                throw t
+            }
+        }
+    }
+
+    /**
      * Draws every island under [root] in Chromium while the main looper keeps turning (the bridge posts to it: states
      * go out, the page's height comes back and the island resizes), then runs [relayout] and lays the shots over
      * [bitmap]'s islands. Returns what went wrong, or null. [nowMs] is the instant HA's page was frozen at (the reference's
@@ -136,22 +207,24 @@ object ParityIslands {
                     .put("density", density.toDouble()).put("dark", dark).put("png", File(out, "island-$i.png").path)
                     .apply { if (nowMs != null) put("now", nowMs) })
             }
-            val job = File(out, "job.json").apply {
-                // The zone Vitro draws in (VitroParityHarnessTest sets HA's as the default): the island pages' too, as
-                // a panel's web view shares its system zone.
-                writeText(JSONObject().put("islands", jobs).put("timeZone", java.util.TimeZone.getDefault().id)
-                    .apply { roboto?.let { put("roboto", it.path) } }.toString())
-            }
+            val payload = JSONObject().put("islands", jobs).put("timeZone", java.util.TimeZone.getDefault().id)
+                .apply { roboto?.let { put("roboto", it.path) } }.toString()
             var result: Pair<Int, String>? = null
             var failure: Throwable? = null
             val runner = thread {
-                try { result = IslandNode.run(node, listOf(File(RepoFiles.root, "engines/engine-vitro/src/test/js/island-shot.mjs").path, job.path), timeoutSeconds = 120) }
+                try { result = runShotJob(node, payload) }
                 catch (t: Throwable) { failure = t }
             }
             // The main looper keeps time with the wall clock while Chromium draws: the bridge's timers (its ping) fire
             // when they would on a panel, not twice as often.
             var last = System.nanoTime()
+            val deadline = last + 120_000_000_000L
             while (runner.isAlive) {
+                if (System.nanoTime() > deadline) {
+                    resetWorker()
+                    runner.join(5_000)
+                    return null to "island-shot.mjs --worker didn't finish in 120 s"
+                }
                 Thread.sleep(25)
                 val now = System.nanoTime()
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofNanos(now - last))
