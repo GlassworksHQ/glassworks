@@ -92,7 +92,9 @@ RULES = {
         # ... and routes the strict compat rule's shared cases as the engine's NativeOptionsTest does.
         '!engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json')),
     'refract': Rule('refract', when=('kiln/workers',)),
-    'perf': Rule('scripts: Clarity tests (ffmpeg, fast and slow sets)', when=PERF + ('docs/perf.md', 'tools/vitro-camera-e2e')),  # test_notes; the camera e2e's off-device tests
+    # test_notes; the camera e2e's off-device tests; Vitro's copy of Clarity's dashboard, which test_vitro_fixture.py guards.
+    'perf': Rule('scripts: Clarity tests (ffmpeg, fast and slow sets)', when=PERF + (
+        'docs/perf.md', 'tools/vitro-camera-e2e', 'engines/engine-vitro/src/test/resources/clarity')),
     # The parity harness's camera still video (its committed fixtures/videos, still_video.py, #1275): its tests decode it
     # and make it again, which needs the scripts job's ffmpeg. Its other tests always run.
     'parity_ffmpeg': Rule('scripts: ffmpeg for the parity harness\'s still video tests', when=(
@@ -111,8 +113,8 @@ RULES = {
         'tools/perf/hafrontend.py', 'tools/perf/dashboards.py',
         '!**/*.md', '!engines/*/src/test/{java,kotlin}/**', '!engines/conformance', '!tools/vitro-parity/test',
         # ... but the device run's comparison and gate are JVM tests the job runs on its shards: the report, the known
-        # list's rules and the gates it scores with.
-        'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,ParityGates,ParityDiff}.kt')),
+        # list's rules, the gates it scores with and the neighbours' spill it masks (NeighbourSpill).
+        'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff}.kt')),
     'root': Rule('root', when=('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/shelly-wall-display-xl/tools/root')),
     'size': Rule('size', when=ANDROID + APK_INPUTS + (
         'frame-agent', 'frames/*/budgets.json', 'tools/size', 'tools/release/frame-abis.sh', 'frames/aqara-s1-plus/tools/radio',

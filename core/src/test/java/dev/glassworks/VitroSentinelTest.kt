@@ -300,6 +300,27 @@ class VitroSentinelTest {
         assertFalse(prefs().takeVitroOffNotice())
     }
 
+    @Test fun settingVitroToWhatItAlreadyIsKeepsTheCount() {
+        // MainActivity.applyIntent sets it on every intent that carries `vitro`, a recreate's included: that isn't a
+        // change of setting, so the strike and this start's marker stay, and the second failed start still turns it off.
+        prefs().vitroEnabled = true
+        val (first, _) = start()
+        now += 2_000L
+        assertFalse(first.onCrash(vitroCrash()))
+        val (second, _) = start()
+        assertNotNull(prefs().vitroStart)
+        prefs().vitroEnabled = true
+        assertEquals(1, prefs().vitroCrashStrikes)
+        assertNotNull("this start's marker stays", prefs().vitroStart)
+        now += 2_000L
+        assertTrue(second.onCrash(vitroCrash()))
+        assertFalse(prefs().vitroEnabled)
+        // Off again with Vitro already off: the record of why stays too.
+        prefs().vitroEnabled = false
+        assertNotNull(prefs().vitroTurnedOff)
+        assertTrue(prefs().takeVitroOffNotice())
+    }
+
     @Test fun theInstalledHandlerCountsTheCrashThenHandsItOn() {
         prefs().vitroEnabled = true
         // Android's handler, which ends the process: by the time it runs, the sentinel has written the crash down.

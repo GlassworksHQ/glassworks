@@ -333,11 +333,12 @@ class CoreSettings(
     }
 
     /**
-     * Why Vitro is off when the app turned it off itself (VitroSentinel: it crashed the app just after it started,
-     * twice in a row), on the panel and on the Manage page alike. Gone once Vitro is turned on again.
+     * Why Vitro is off when the app turned it off itself (VitroSentinel: two failed starts in a row, or three crashes in
+     * Vitro within ten minutes of starting), with the reason it recorded, on the panel and on the Manage page alike.
+     * Gone once Vitro is turned on again.
      */
-    private fun vitroTurnedOff(): SettingsItem? = prefs.vitroTurnedOff?.let {
-        SettingsItem.Info(title = { VITRO_OFF_TITLE }, detail = { VITRO_OFF_DETAIL }, fixable = { true })
+    private fun vitroTurnedOff(): SettingsItem? = prefs.vitroTurnedOff?.let { off ->
+        SettingsItem.Info(title = { VITRO_OFF_TITLE }, detail = { vitroOffDetail(off) }, fixable = { true })
     }
 
     /** Where the dashboard loads from when its address is automatic. */
@@ -514,8 +515,16 @@ class CoreSettings(
         const val VITRO_DETAIL = "Draws your dashboard with the panel's own views instead of a browser. Cards it can't " +
             "draw yet show in a small browser view."
         const val VITRO_OFF_TITLE = "Vitro was turned off"
-        const val VITRO_OFF_DETAIL = "The app stopped twice right after starting while Vitro drew the dashboard, so " +
-            "the panel went back to the browser. Turn Vitro on to try it again."
+        /** Labs' detail when two failed starts in a row turned Vitro off (dev.glassworks.VitroSentinel.STRIKES). */
+        const val VITRO_OFF_DETAIL = "The app stopped twice in a row right after starting while Vitro drew the " +
+            "dashboard, so the panel went back to the browser. Turn Vitro on to try it again."
+        /** Labs' detail when crashes in Vitro a while after each start turned it off (dev.glassworks.VitroSentinel.LATE_STRIKES). */
+        const val VITRO_OFF_LATE_DETAIL = "The app crashed in Vitro three times in a row, each within ten minutes of " +
+            "starting, so the panel went back to the browser. Turn Vitro on to try it again."
+
+        /** What Labs says about [off]: what turned Vitro off, then the reason VitroSentinel recorded for the last time. */
+        fun vitroOffDetail(off: KioskPrefs.VitroTurnedOff): String =
+            "${if (off.late) VITRO_OFF_LATE_DETAIL else VITRO_OFF_DETAIL} The last time: ${off.reason.trim().trimEnd('.')}."
         /** What the panel says once, at the first start after VitroSentinel turned Vitro off. */
         const val VITRO_OFF_NOTICE = "Vitro was turned off because the app kept stopping. Settings → Labs has the details."
         const val LICENCES_TITLE = "Open source licenses"

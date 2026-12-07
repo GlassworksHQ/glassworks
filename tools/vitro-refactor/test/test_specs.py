@@ -67,10 +67,20 @@ class ArmsTest(unittest.TestCase):
                          'configError@{\n        val e = raw.opt("x") as? JSONArray ?: return@configError "none"\n        e.length()\n    }')
 
     def test_names(self):
-        self.assertEqual(specs.val_name("tile"), "TILE_CARD")
-        self.assertEqual(specs.val_name("custom:mushroom-light-card"), "MUSHROOM_LIGHT_CARD")
-        self.assertEqual(specs.val_name("custom:mini-media-player"), "MINI_MEDIA_PLAYER_CARD")
-        self.assertEqual(specs.val_name("custom:button-card"), "CUSTOM_BUTTON_CARD")
+        # A spec is an object named for its card (CardSpec.kt: `internal object TileCardSpec : CardSpec(…)`), never a
+        # top-level `val`; the engine's specs are named so.
+        names = {
+            "tile": "TileCardSpec",
+            "custom:mushroom-light-card": "MushroomLightCardSpec",
+            "custom:mini-media-player": "MiniMediaPlayerCardSpec",
+            "custom:button-card": "CustomButtonCardSpec",
+        }
+        cards = os.path.join(TOOL, "..", "..", "engines", "engine-vitro", "src", "main", "java", "dev", "glassworks",
+                             "engine", "vitro", "cards")
+        engine = "".join(open(os.path.join(cards, f), encoding="utf-8").read() for f in os.listdir(cards) if f.endswith(".kt"))
+        for card, name in names.items():
+            self.assertEqual(specs.val_name(card), name)
+            self.assertIn(f"internal object {name} : CardSpec(", engine, name)
 
 
 if __name__ == "__main__":

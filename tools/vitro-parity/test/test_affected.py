@@ -11,6 +11,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import affected as A  # noqa: E402
 
+ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+
 CARDS = A.VITRO_SRC + "dev/glassworks/engine/vitro/cards/"
 
 VIEW = """package dev.glassworks.engine.vitro.ui
@@ -394,6 +396,22 @@ class ChooseTest(unittest.TestCase):
         sel = self.choose("docs/ci.md", full_label=True)
         self.assertIn("device-full", sel.full)
         self.assertEqual(A.plan(sel, self.cases)["count"], A.FULL_SHARDS)
+
+    def test_what_the_device_comparison_scores_with_draws_everything(self):
+        # DeviceParityReportTest, the comparison the device job runs, and every object of the harness's test tree it
+        # calls (NeighbourSpill's masks, ParityGates' thresholds, ParityDiff's crops) stay device-wide: a change to
+        # one changes the device run's scores (PR #799's review, finding 6).
+        tree = os.path.join(ROOT, "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity")
+        objects = {m for f in os.listdir(tree) if f.endswith(".kt")
+                   for m in re.findall(r"(?m)^(?:internal )?object (\w+)", open(os.path.join(tree, f), encoding="utf-8").read())
+                   if f == m + ".kt"}
+        with open(os.path.join(tree, "DeviceParityReportTest.kt"), encoding="utf-8") as f:
+            report = f.read()
+        used = {o for o in objects if re.search(rf"\b{o}\.", report)}
+        self.assertTrue({"NeighbourSpill", "ParityGates", "ParityDiff"} <= used, used)
+        for o in sorted(used):
+            p = f"engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{o}.kt"
+            self.assertIsNotNone(self.choose(p).full, p)
 
     def test_what_the_device_never_reads_skips_the_run(self):
         p = A.plan(self.choose("docs/vitro.md", "kiln/src/x.ts", "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityRenderer.kt",

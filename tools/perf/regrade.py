@@ -17,7 +17,8 @@ of other versions, or the first v1's (2026-11-14), come out "re-measure".
 Then the summary: clarity.json when the directory has one (a frame's published folder, frames/<id>/clarity/<engine>/ or the
 top-level web copy: its report URL is kept, and an engine's folder takes only that engine's summary),
 else summary.json. As summary.py, it refuses incomplete or not comparable measurements unless --allow-provisional, or
-the summary there was itself published incomplete (complete: false);
+the summary there was itself published provisional (summary.was_provisional; not merely complete: false, which a final
+letter missing only what can't change it has too);
 in a run folder the report is written either way and a summary it refuses is removed, so none is left with the
 earlier grade; a published folder (clarity.json) is left as it was, report and summary together, and it says so.
 From the raw files, it stops, writing nothing, unless they are refstart-1 to refstart-N, each the run its name says
@@ -111,9 +112,10 @@ def main():
     summary_path = published if os.path.exists(published) else os.path.join(a.run_dir, "summary.json")
     earlier = R.read_json(summary_path) if os.path.exists(summary_path) else {}
     report_url = earlier.get("report", "report.json") if os.path.exists(published) else "report.json"
-    # A summary published incomplete (complete: false, as summary.py --allow-provisional writes it) stays published
-    # that way: graded again, marked, rather than removed.
-    allow = a.allow_provisional or earlier.get("complete") is False
+    # A summary published provisional (as summary.py --allow-provisional writes it) stays published that way: graded
+    # again, marked, rather than removed. Not one merely incomplete: a final letter missing only what can't change it
+    # (complete: false too) is refused like any final one, rather than overwritten by a provisional grade.
+    allow = a.allow_provisional or S.was_provisional(earlier)
     was = (old or {}).get("grade") or {}
     now = rep["grade"]
     print(f"{a.run_dir}: graded again from its {how} under Clarity v{rep.get('clarity') or '?'} "

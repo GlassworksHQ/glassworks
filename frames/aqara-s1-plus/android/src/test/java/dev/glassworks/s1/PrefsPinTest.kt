@@ -127,6 +127,7 @@ class PrefsPinTest {
         kiosk.takeSetupUpAtRestart()
         // VitroSentinel: Vitro turned off after crashes at start, its record, and the one-time notice
         kiosk.turnVitroOffAfterCrashes("ClassCastException in WeatherCardView.showMetric", 1_700_000_000_000L)
+        kiosk.turnVitroOffAfterLateCrashes("ClassCastException in WeatherCardView.showMetric", 1_700_000_000_000L)
         kiosk.vitroTurnedOff
         kiosk.takeVitroOffNotice()
         // its boot marker: a start begun, drawn, then settled with a strike count
@@ -274,6 +275,7 @@ class PrefsPinTest {
             "KioskPrefs.setHaDark",
             "KioskPrefs.setHaColors",
             "KioskPrefs.turnVitroOffAfterCrashes",
+            "KioskPrefs.turnVitroOffAfterLateCrashes",
             "KioskPrefs.beginVitroStart",
             "KioskPrefs.recordVitroStrikes",
         )

@@ -161,7 +161,9 @@ public class WsClient private constructor(
                 }
                 else -> throw IOException("unknown WebSocket opcode $opcode")
             }
-            val total = size + len
+            // The message's length so far, saturated: a continuation may announce up to Long.MAX_VALUE bytes, and an
+            // overflow to a negative total would pass both limits into an array of a negative size.
+            val total = if (len > Long.MAX_VALUE - size) Long.MAX_VALUE else size + len
             when {
                 dropping != null -> {
                     if (total > skipOversizeUpTo) throw MessageTooLargeException(total, maxMessageBytes, dropping, false, ByteArray(0))

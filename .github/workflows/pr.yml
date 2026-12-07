@@ -464,10 +464,11 @@ jobs:
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
   # The check branch protection requires (its name stays `app`). It runs when the unit tests do, and passes only when
-  # every app-tests shard passed and app-apk passed or was skipped by its rule; a failed or cancelled one fails it.
+  # every app-tests shard and every vitro-parity-generated shard passed (the generated parity cases are app-tests'
+  # cases, run beside it), and app-apk passed or was skipped by its rule; a failed or cancelled one fails it.
   # app-apk's rule never runs without app's (tools/ci/test/test_changes.py), so app-apk can't run without this check.
   app:
-    needs: [changes, app-tests, app-apk]
+    needs: [changes, app-tests, app-apk, vitro-parity-generated]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -476,11 +477,12 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
-          # app-tests runs whenever this job does, so it must have passed; app-apk may have been skipped by its rule.
+          # app-tests and vitro-parity-generated run whenever this job does (the same `if`), so they must have passed;
+          # app-apk may have been skipped by its rule.
           # "Gate: " marks this as a gate for tools/ci/rerun_flakes.py: a download flake in a shard still reruns.
           jq -r 'del(.changes) | to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
-          jq -e '.["app-tests"].result == "success" and (.["app-apk"].result | IN("success", "skipped"))' <<< "$NEEDS" > /dev/null \
-            || { echo "::error::Gate: a unit test shard or the release build didn't pass."; exit 1; }
+          jq -e '.["app-tests"].result == "success" and .["vitro-parity-generated"].result == "success" and (.["app-apk"].result | IN("success", "skipped"))' <<< "$NEEDS" > /dev/null \
+            || { echo "::error::Gate: a unit test shard, a generated parity shard or the release build didn't pass."; exit 1; }
 
   # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*, the
   # transitions t-*), beside app-tests, in VITRO_GENERATED_SHARDS shards side by side, one runner each (#1188): in one
@@ -967,8 +969,8 @@ jobs:
           persist-credentials: false
       - name: frames/aqara-s1-plus/tools/install.sh off-device tests
         run: frames/aqara-s1-plus/tools/install/test/install-tests.sh
+      # Whatever changed: the Manage page's script and the parity tools' node tests below always run.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: needs.changes.result != 'success' || needs.changes.outputs.perf != 'false'
         with:
           node-version: '24'
       # Clarity's camera streams are made with ffmpeg; a test checks it makes the same bytes twice. The parity harness's
@@ -1019,6 +1021,12 @@ jobs:
           # The branch extractor's test parses TypeScript (branches.mjs): the tools' pinned packages, without scripts.
           npm ci --prefix tools/vitro-parity --ignore-scripts --no-audit --no-fund
           node --test tools/vitro-parity/test/*.test.mjs
+      # The engine's refactoring scripts (specs.py, split.py, classdiff.py) and the parity showcase's server: stdlib
+      # only, no network, seconds.
+      - name: Vitro refactoring tools and the parity showcase
+        run: |
+          python3 -m unittest discover -s tools/vitro-refactor/test -v
+          python3 -m unittest -v tools/vitro/test_showcase_ha.py
       - name: Docs links
         run: python3 tools/check-doc-links.py
       - name: Status labels agree with the data
@@ -1145,15 +1153,17 @@ jobs:
         run: sdkmanager --install "platforms;android-37.2"
       - name: The device parity APK
         run: ./gradlew :engine-vitro:assembleDebugAndroidTest -PvitroDeviceAbi=x86_64
-      # HA's pinned frontend and the pinned community cards, fetched once (SHA-256 checked) and cached.
+      # HA's pinned frontends and the pinned community cards, fetched once (SHA-256 checked) and cached: Clarity's
+      # (hafrontend.py) and the harness's own, which the fake HA serves (frontend_pin.py), so a moved pin misses.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/glassworks-perf
-          key: vitro-parity-fake-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/cards.json') }}
+          key: vitro-parity-fake-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py', 'tools/vitro-parity/cards.json') }}
       - name: The fake Home Assistant
         run: |
           python3 -m pip install --user --require-hashes -r tools/vitro-parity/requirements.txt
           python3 -c 'import sys; sys.path.insert(0, "tools/perf"); import hafrontend; print(hafrontend.root())'
+          python3 tools/vitro-parity/frontend_pin.py
           python3 tools/vitro-parity/cards.py fetch
       # A pull request's selection (vitro-parity-select): the cases this shard's run picks its screens from.
       - name: The selected cases

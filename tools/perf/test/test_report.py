@@ -3000,6 +3000,49 @@ class Regrade(unittest.TestCase):
         self.assertEqual((g["missing"], summ["gaps"]), (["heavy.camera"], []))
         self.assertIn("getStats answered late", " ".join(summ["unmeasured"]))
 
+    def pixel_web(self):
+        """A copy of the Pixel Tablet's published web folder (final B, exported complete: false: only heavy's camera,
+        which can't change the letter, is missing), with its report moved to a day whose grade is refused now."""
+        src = os.path.join(os.path.dirname(os.path.dirname(self.PERF)), "frames", "google-pixel-tablet", "clarity", "web")
+        d = os.path.join(tempfile.mkdtemp(), "web")
+        os.makedirs(d)
+        for name in ("report.json", "report.md", "clarity.json"):
+            shutil.copy(os.path.join(src, name), d)
+        with open(os.path.join(d, "clarity.json")) as f:
+            summ = json.load(f)
+        g = G.grade_summary(summ)
+        self.assertEqual((summ["complete"], summ["gaps"], g["status"], g["provisional"]), (False, [], "graded", False))
+        with open(os.path.join(d, "report.json")) as f:
+            rep = json.load(f)
+        rep["measured_on"] = "2026-11-14"                          # the first v1's day: re-measure, refused now
+        self.write_to(d, "report.json", rep)
+        return d
+
+    def test_a_final_grade_published_incomplete_is_not_overwritten_by_a_refused_one(self):
+        """PR #799's review, finding 10: complete: false isn't provisional. A final letter missing only what can't
+        change it (the Pixel's web B) is refused like any final one when the grade now would be provisional: the
+        published folder is left whole, not replaced by a re-measure marked incomplete."""
+        d = self.pixel_web()
+        before = {n: open(os.path.join(d, n)).read() for n in ("report.json", "report.md", "clarity.json")}
+        p = self.regrade(d)
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("nothing written: a published folder keeps its report and clarity.json together", p.stdout)
+        self.assertEqual({n: open(os.path.join(d, n)).read() for n in before}, before)
+
+    def test_a_summary_published_provisional_is_graded_again_marked(self):
+        """One that was published provisional (a gap here) stays published that way: graded again and written."""
+        d = self.pixel_web()
+        with open(os.path.join(d, "clarity.json")) as f:
+            summ = json.load(f)
+        summ["gaps"] = ["heavy: 1 of 3 runs"]
+        self.write_to(d, "clarity.json", summ)
+        self.assertTrue(G.grade_summary(summ)["provisional"])
+        p = self.regrade(d)
+        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        with open(os.path.join(d, "clarity.json")) as f:
+            again = json.load(f)
+        self.assertEqual((again["complete"], G.grade_summary(again)["status"]), (False, "re-measure"))
+
     def test_raw_files_that_lost_a_run_dont_overwrite_the_report(self):
         """CodeRabbit on #656: with a refstart file gone, a rebuild would drop that graded run from the report."""
         p = self.regrade(self.dir)
