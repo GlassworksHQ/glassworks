@@ -131,6 +131,51 @@ class HaCodeDialogTest {
         assertFalse(HaCodeDialog.lastShown!!.isShowing)
     }
 
+    /**
+     * The code lives only until the dialog is answered: HaCodeDialog outlives every page, and its content (which a test
+     * or a leak may still hold) keeps the field. Submitted, cancelled or closed with its page, the field is empty.
+     */
+    @Test fun theTypedCodeIsForgottenOnceSubmitted() {
+        val (codes, _) = ask("number")
+        val view = HaCodeDialog.lastView!!
+        "2468".forEach { view.keys.getValue(it.toString()).performClick() }
+        view.keys.getValue("submit").performClick()
+        idle()
+        assertEquals("the code still reaches the action", listOf("2468"), codes)
+        assertEquals("the field forgot it", "", view.code)
+    }
+
+    @Test fun theTypedCodeIsForgottenOnceCancelled() {
+        val (codes, cancels) = ask("text")
+        val view = HaCodeDialog.lastView!!
+        view.codeInput.setText("hunter2")
+        view.cancelButton!!.performClick()
+        idle()
+        assertEquals(1, cancels[0])
+        assertTrue(codes.isEmpty())
+        assertEquals("", view.code)
+    }
+
+    /** The page going away (VitroEngine.dispose) closes its code dialog, runs neither callback and forgets the code. */
+    @Test fun closingForThePageDismissesItAndForgetsTheCode() {
+        val (codes, cancels) = ask("number")
+        val dialog = HaCodeDialog.lastShown!!
+        val view = HaCodeDialog.lastView!!
+        "1357".forEach { view.keys.getValue(it.toString()).performClick() }
+        // Another activity's close leaves it be.
+        HaCodeDialog.closeFor(Robolectric.buildActivity(Activity::class.java).setup().get())
+        idle()
+        assertTrue(dialog.isShowing)
+        assertEquals("1357", view.code)
+
+        HaCodeDialog.closeFor(activity)
+        idle()
+        assertFalse(dialog.isShowing)
+        assertEquals("", view.code)
+        assertTrue("no code sent", codes.isEmpty())
+        assertEquals("no cancel either: the page is gone", 0, cancels[0])
+    }
+
     @Test fun theShowToggleUnmasksANumberCode() {
         ask("number")
         val view = HaCodeDialog.lastView!!

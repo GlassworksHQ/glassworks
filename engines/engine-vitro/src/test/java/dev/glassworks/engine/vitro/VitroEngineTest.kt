@@ -860,6 +860,108 @@ class VitroEngineTest {
         assertTrue(host.messages("ready").isEmpty())
     }
 
+    /**
+     * A panel set to a host java.net.URI reads no host from (`home_assistant`, an underscore) is still set to that Home
+     * Assistant. It read as "set to none" before, and a panel set to none gives its token to any origin: a dashboard on
+     * another origin (here the test hold's, which Vitro draws) got the panel's access token in its `auth`.
+     */
+    @Test
+    fun aPanelOnAnUnderscoreHostNeverSendsItsTokenToAnotherOrigin() {
+        settings = settings.copy(dashboard = "http://home_assistant:8123/lovelace/0")
+        // The other origin lets in a connection with no token: the token is withheld, as for any other origin.
+        server.acceptedTokens = setOf("")
+        val page = openPage(vitro(testDashboard = { "$base/wall-test/living" }))
+        page.load("$base/wall-test/living")
+        val tokens = { server.commands("auth").map { it.optString("access_token") } }
+        awaitMain("ready on the other origin, or a token sent: ${server.describe()}, fallback ${fallback.opens.size}, ${host.locations}") {
+            host.messages("ready").isNotEmpty() || tokens().any { it.isNotEmpty() }
+        }
+        val sent = tokens()
+        assertTrue("the panel's token never goes to another origin: $sent", sent.isNotEmpty() && sent.all { it.isEmpty() })
+    }
+
+    /** Without a test hold, another origin's dashboard isn't the panel's: HA's frontend shows it, and nothing connects. */
+    @Test
+    fun aPanelOnAnUnderscoreHostOpensAnotherOriginsDashboardAsAPageWithoutConnecting() {
+        settings = settings.copy(dashboard = "http://home_assistant:8123/lovelace/0")
+        val page = openPage(vitro())
+        page.load("$base/wall-test/living")
+        idle()
+        Thread.sleep(300)
+        idle()
+        assertTrue("no connection to another origin: ${server.describe()}", server.connectUrls.isEmpty())
+        val fp = fallback.pages[fallback.opens.indexOfFirst { it.background == Color.BLACK }]
+        assertEquals(listOf("$base/wall-test/living"), fp.loads.toList())
+    }
+
+    @Test
+    fun thePanelsTokenGoesOnlyToTheOriginOfTheDashboardItIsSetTo() {
+        assertTrue(PanelOrigin.tokenAllowed(null, "http://192.0.2.20:8123"))
+        assertTrue(PanelOrigin.tokenAllowed("", "http://192.0.2.20:8123"))
+        assertTrue(PanelOrigin.tokenAllowed("http://192.0.2.10:8123/lovelace/0", "http://192.0.2.10:8123"))
+        assertTrue(PanelOrigin.tokenAllowed("https://ha.example/lovelace/0", "https://ha.example:443"))
+        assertFalse(PanelOrigin.tokenAllowed("http://192.0.2.10:8123/lovelace/0", "http://192.0.2.10:8124"))
+        assertTrue(PanelOrigin.tokenAllowed("http://home_assistant:8123/lovelace/0", "http://home_assistant:8123"))
+        assertFalse(PanelOrigin.tokenAllowed("http://home_assistant:8123/lovelace/0", "http://192.0.2.20:8123"))
+        // A dashboard whose origin can't be read at all gives the token to nobody (fail closed).
+        assertFalse(PanelOrigin.tokenAllowed("http://user@ha_x:8123/lovelace/0", "http://192.0.2.20:8123"))
+        assertFalse(PanelOrigin.tokenAllowed("not a url", "http://192.0.2.20:8123"))
+    }
+
+    /**
+     * A sign-in retry (VitroSignIn.afterHandoff) makes a new client, whose transport remembers no refusal: it sent the
+     * token HA had just refused again (the provider still had it cached), then a refreshed one, each a refused login for
+     * HA's ip_ban. Now a retry never sends a refused token, and sends one fresh one.
+     */
+    @Test
+    fun aSignInRetryNeverSendsATokenHomeAssistantRefused() {
+        server.acceptedTokens = emptySet()
+        // As the panel's sign-in: a forced refresh gives a new token, which the plain request then gives too.
+        var latest = FakeHaServer.TOKEN
+        var refreshes = 0
+        val engine = VitroEngine(
+            fallback = fallback,
+            settings = { settings },
+            enabled = { true },
+            tokenProvider = { force, done ->
+                val t = synchronized(this) { if (force) "refreshed-${++refreshes}".also { latest = it } else latest }
+                done(HaToken.Ok(t))
+            },
+            socketFactory = server::connect,
+        ).also { engines += it }
+        val page = openPage(engine)
+        page.load("$base/wall-test/living")
+        awaitMain("first hand-off: ${server.describe()}") { host.locations.count { it == "$base/auth/authorize" } == 1 }
+        for (retry in 2..3) {
+            // The retry's wait (VitroSignIn: 15 s, then twice that).
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(VitroSignIn.FIRST_RETRY_MS shl (retry - 2)))
+            awaitMain("hand-off $retry: ${server.describe()}") { host.locations.count { it == "$base/auth/authorize" } == retry }
+        }
+        val sent = server.commands("auth").map { it.optString("access_token") }
+        assertEquals("no token sent twice: $sent", sent.distinct(), sent)
+        // The first client's two (the cached token, then its refresh), then one per retry.
+        assertEquals(sent.toString(), 4, sent.size)
+    }
+
+    /** The page going away lets go of the islands' surfaces it hid, and closes a code dialog it shows. */
+    @Test
+    fun disposeForgetsHiddenSurfacesAndClosesACodeDialog() {
+        val page = readyPage()
+        val root = FrameLayout(activity).apply { addView(android.view.SurfaceView(activity)) }
+        page.javaClass.getDeclaredMethod("hideIslandSurfaces", View::class.java).apply { isAccessible = true }.invoke(page, root)
+        val hidden = page.javaClass.getDeclaredField("hiddenSurfaces").apply { isAccessible = true }.get(page) as List<*>
+        assertEquals(1, hidden.size)
+        dev.glassworks.engine.vitro.cards.HaCodeDialog.ask(vitroView(page).cardContext(testTheme(), viewIndex = 0)!!, "number", "Disarm") {}
+        idle()
+        val dialog = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown!!
+        assertTrue(dialog.isShowing)
+
+        page.javaClass.getDeclaredMethod("dispose").apply { isAccessible = true }.invoke(page)
+        idle()
+        assertTrue("no surface kept: $hidden", hidden.isEmpty())
+        assertFalse("the code dialog went with the page", dialog.isShowing)
+    }
+
     @Test
     fun anUnreachableServerStopsThePageAsFailed() {
         server.refuseConnections = true

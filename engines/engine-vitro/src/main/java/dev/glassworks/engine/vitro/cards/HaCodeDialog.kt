@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
 import android.app.Dialog
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -36,6 +38,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.ui.Inter
+import java.lang.ref.WeakReference
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -64,11 +67,35 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * it when it closes.
  */
 internal object HaCodeDialog {
-    /** The last dialog shown, for tests. */
-    @Volatile internal var lastShown: Dialog? = null
+    /**
+     * The dialog on screen, or the last one, and its content (which holds the field). Weak: this object lives as long as
+     * the process, and a closed dialog, its activity and its field aren't kept for it.
+     */
+    @Volatile private var shown: WeakReference<Dialog>? = null
+    @Volatile private var shownView: WeakReference<EnterCodeView>? = null
 
-    /** The last dialog's content, for tests. */
-    @Volatile internal var lastView: EnterCodeView? = null
+    /** The last dialog shown while anything still holds it, for tests. */
+    internal var lastShown: Dialog?
+        get() = shown?.get()
+        set(value) { shown = value?.let(::WeakReference) }
+
+    /** The last dialog's content while anything still holds it, for tests. */
+    internal var lastView: EnterCodeView?
+        get() = shownView?.get()
+        set(value) { shownView = value?.let(::WeakReference) }
+
+    /**
+     * Closes the dialog [context] (the page's activity) shows, as if never answered (neither callback runs), and
+     * forgets what was typed: the page is going away (`dispose`). Main thread.
+     */
+    fun closeFor(context: Context) {
+        val dialog = shown?.get() ?: return
+        var c: Context? = dialog.context
+        while (c != null && c !== context) c = (c as? ContextWrapper)?.baseContext
+        if (c == null) return
+        shownView?.get()?.forgetCode()
+        runCatching { if (dialog.isShowing) dialog.dismiss() }
+    }
 
     /**
      * Opens the dialog over everything (the More Info sheet included, as HA's sits above other dialogs). [title] heads
@@ -84,17 +111,23 @@ internal object HaCodeDialog {
     ) {
         var settled = false
         lateinit var dialog: Dialog
+        var view: EnterCodeView? = null
         fun settle(code: String?) {
             if (settled) return
             settled = true
+            // The code lives only until it is answered: the field forgets it, whoever still holds the view.
+            view?.forgetCode()
             if (code != null) onCode(code) else onCancel()
             runCatching { if (dialog.isShowing) dialog.dismiss() }
         }
         val shown = runCatching {
             dialog = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
-            val view = EnterCodeView(ctx, numeric = codeFormat != "text", title = title, submitText = submitText,
+            val content = EnterCodeView(ctx, numeric = codeFormat != "text", title = title, submitText = submitText,
                 onSubmit = { settle(it) }, onCancel = { settle(null) })
-            dialog.setContentView(view)
+            view = content
+            dialog.setContentView(content)
+            // However it goes (an answer, Back, a page that went away), the typed code goes with it.
+            dialog.setOnDismissListener { content.forgetCode() }
             dialog.setOnCancelListener { settle(null) }
             dialog.window?.let { w ->
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -102,13 +135,13 @@ internal object HaCodeDialog {
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 w.setSoftInputMode(
                     WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
-                        if (view.autofocus && codeFormat == "text") WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                        if (content.autofocus && codeFormat == "text") WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
                         else WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN,
                 )
             }
             dialog.show()
-            lastShown = dialog
-            lastView = view
+            shown = WeakReference(dialog)
+            shownView = WeakReference(content)
         }
         if (shown.isFailure) settle(null)
     }
@@ -253,6 +286,11 @@ internal class EnterCodeView(
 
     /** What the field holds now. */
     val code: String get() = codeInput.text?.toString().orEmpty()
+
+    /** Empties the field: the dialog was answered or closed, and the code lives only until then. */
+    fun forgetCode() {
+        codeInput.text?.clear()
+    }
 
     /** The keypad's digit: `_numberClick`, appended to what's in the field. */
     fun press(value: String) {

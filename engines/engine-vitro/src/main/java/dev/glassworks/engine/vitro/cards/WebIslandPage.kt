@@ -84,8 +84,23 @@ internal object WebIslandPage {
      * module: a value (a card's config, a token) is never searched for fill points itself.
      */
     private fun islandBridgeJs(fills: Map<String, String>): String = buildString {
-        ISLAND_BRIDGE_PARTS.forEachIndexed { i, part -> append(if (i % 2 == 0) part else fills.getValue(part)) }
+        ISLAND_BRIDGE_PARTS.forEachIndexed { i, part ->
+            append(if (i % 2 == 0) part else fills.getValue(part).let { if (part in CODE_FILLS) it else scriptSafe(it) })
+        }
     }
+
+    /** The fills that are the page's own code or literals, not values from a config, HA or the user: kept as they are. */
+    private val CODE_FILLS = setOf("overflowJs", "layout", "slotFixed", "fillViewport", "dark")
+
+    /**
+     * [json] (a JSON value) as it may stand inside a `<script>`: every `<` as `\u003c`, so no `</script` ends the
+     * element early and no `<!--` with a `<script` after it puts the HTML parser in its double-escaped state (which
+     * runs the rest of the page, the module that holds the token included, as script text that never ends). U+2028 and
+     * U+2029 too, which end a line in older JavaScript. `<` stands only inside a JSON string, where the escape reads the
+     * same.
+     */
+    internal fun scriptSafe(json: String): String =
+        json.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
     private val VALID_BASE64 = Regex("""^[A-Za-z0-9+/=\s]+$""")
 
