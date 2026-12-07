@@ -379,6 +379,11 @@ SINGLE = [
     ("mushroom-lock", lambda e: {"type": "custom:mushroom-lock-card", "entity": e}, every("lock")),
     ("mushroom-humidifier", lambda e: {"type": "custom:mushroom-humidifier-card", "entity": e, "show_target_humidity_control": True},
      every("humidifier")),
+    # The media player card's buttons read the state and its features (play, pause, skip only while playing or paused,
+    # power alone while off), its volume control off or on, and use_media_info the title and artist.
+    ("mushroom-media-player", lambda e: {"type": "custom:mushroom-media-player-card", "entity": e, "use_media_info": True,
+                                         "media_controls": ["on_off", "previous", "play_pause_stop", "next"],
+                                         "volume_controls": ["volume_set", "volume_mute"]}, every("media_player")),
     # Bubble Card's buttons read the state's on-ness (its own list), a light's rgb_color, a digit or a degree unit in
     # the state (the icon color), unavailable (the card's opacity) and, for the state line, the domain's default
     # attribute. In a sections view they take Bubble's large layout.

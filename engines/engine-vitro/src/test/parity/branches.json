@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "586e9fd403d1b4e2e41f587027d40e969c99557a918879ac9b53fa9097d222fd",
+  "native-options.json": "41d1ed5abd451a5fa7add7f99a3f22bfbca687363944a2c4a3624f1ccecbb269",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -2665,7 +2665,7 @@
    }
   },
   "card:custom:bar-card": {
-   "unpinned": "branches.mjs doesn't read bar-card's source yet: the bar-card* cases cover its options",
+   "gap": "Vitro's bars don't match bar-card 3.2.0 in shape, size, colors or title",
    "fields": {}
   },
   "card:custom:bubble-card": {
@@ -8806,8 +8806,565 @@
    }
   },
   "card:custom:mushroom-media-player-card": {
-   "gap": "Vitro's controls and layout don't match Mushroom's media player card",
-   "fields": {}
+   "source": "mushroom",
+   "type": "MediaPlayerCardConfig",
+   "files": [
+    "src/cards/media-player-card/media-player-card.ts",
+    "src/cards/media-player-card/utils.ts",
+    "src/utils/appearance.ts",
+    "src/utils/base-card.ts",
+    "src/utils/info.ts",
+    "src/shared/state-info.ts"
+   ],
+   "availability": [
+    "src/cards/media-player-card/media-player-card.ts:197 isActive",
+    "src/cards/media-player-card/utils.ts:45 UNAVAILABLE",
+    "src/cards/media-player-card/utils.ts:62 UNAVAILABLE",
+    "src/cards/media-player-card/utils.ts:83 UNAVAILABLE",
+    "src/utils/base-card.ts:111 isActive",
+    "src/utils/base-card.ts:178 isActive",
+    "src/utils/base-card.ts:264 isActive",
+    "src/utils/base-card.ts:266 disabled",
+    "src/utils/base-card.ts:277 isAvailable",
+    "src/utils/info.ts:34 isAvailable"
+   ],
+   "fields": {
+    "collapsible_controls": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:197",
+      "src/utils/base-card.ts:79",
+      "src/utils/base-card.ts:105",
+      "src/utils/base-card.ts:172"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:197 truthiness",
+        "src/utils/base-card.ts:79 truthiness",
+        "src/utils/base-card.ts:105 truthiness",
+        "src/utils/base-card.ts:172 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:88 editor-option",
+        "src/cards/media-player-card/media-player-card.ts:197 truthiness",
+        "src/utils/base-card.ts:79 truthiness",
+        "src/utils/base-card.ts:105 truthiness",
+        "src/utils/base-card.ts:172 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:88 editor-option",
+        "src/cards/media-player-card/media-player-card.ts:197 truthiness",
+        "src/utils/base-card.ts:79 truthiness",
+        "src/utils/base-card.ts:105 truthiness",
+        "src/utils/base-card.ts:172 truthiness"
+       ]
+      }
+     ]
+    },
+    "double_tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:213"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:213 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:213 read"
+       ]
+      }
+     ]
+    },
+    "entity": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:161",
+      "src/utils/base-card.ts:45",
+      "src/utils/base-card.ts:47",
+      "src/utils/base-card.ts:48",
+      "src/utils/base-card.ts:254"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:161 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:161 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:161 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      }
+     ]
+    },
+    "fill_container": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:15"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:212"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:212 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:212 read"
+       ]
+      }
+     ]
+    },
+    "icon": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/utils.ts:80",
+      "src/cards/media-player-card/utils.ts:106"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/media-player-card/utils.ts:80 read",
+        "src/cards/media-player-card/utils.ts:106 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/utils.ts:80 read",
+        "src/cards/media-player-card/utils.ts:106 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/utils.ts:80 read",
+        "src/cards/media-player-card/utils.ts:106 read"
+       ]
+      }
+     ]
+    },
+    "icon_type": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:18"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:18 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:18 default"
+       ]
+      },
+      {
+       "value": "entity-picture",
+       "from": [
+        "MediaPlayerCardConfig.icon_type: type"
+       ]
+      },
+      {
+       "value": "icon",
+       "from": [
+        "MediaPlayerCardConfig.icon_type: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "MediaPlayerCardConfig.icon_type: type"
+       ]
+      }
+     ]
+    },
+    "layout": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:14"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:14 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:14 default"
+       ]
+      },
+      {
+       "value": "default",
+       "from": [
+        "MediaPlayerCardConfig.layout: type"
+       ]
+      },
+      {
+       "value": "horizontal",
+       "from": [
+        "MediaPlayerCardConfig.layout: type"
+       ]
+      },
+      {
+       "value": "vertical",
+       "from": [
+        "MediaPlayerCardConfig.layout: type"
+       ]
+      }
+     ]
+    },
+    "media_controls": {
+     "kind": "array",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:91",
+      "src/cards/media-player-card/media-player-card.ts:102",
+      "src/cards/media-player-card/media-player-card.ts:257"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:91 length",
+        "src/cards/media-player-card/media-player-card.ts:102 read",
+        "src/cards/media-player-card/media-player-card.ts:257 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:102 read",
+        "src/cards/media-player-card/media-player-card.ts:257 default"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:91 length",
+        "src/cards/media-player-card/media-player-card.ts:102 read"
+       ]
+      }
+     ]
+    },
+    "name": {
+     "kind": "array|object|string",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/utils.ts:43"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/media-player-card/utils.ts:43 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/utils.ts:43 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/utils.ts:43 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/cards/media-player-card/utils.ts:43 read"
+       ]
+      }
+     ]
+    },
+    "primary_info": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:16"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:16 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:16 default"
+       ]
+      },
+      {
+       "value": "last-changed",
+       "from": [
+        "MediaPlayerCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "last-updated",
+       "from": [
+        "MediaPlayerCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "name",
+       "from": [
+        "MediaPlayerCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "MediaPlayerCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "state",
+       "from": [
+        "MediaPlayerCardConfig.primary_info: type"
+       ]
+      }
+     ]
+    },
+    "secondary_info": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:17"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:17 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:17 default"
+       ]
+      },
+      {
+       "value": "last-changed",
+       "from": [
+        "MediaPlayerCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "last-updated",
+       "from": [
+        "MediaPlayerCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "name",
+       "from": [
+        "MediaPlayerCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "MediaPlayerCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "state",
+       "from": [
+        "MediaPlayerCardConfig.secondary_info: type"
+       ]
+      }
+     ]
+    },
+    "show_volume_level": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:185"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:185 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:51 editor-option",
+        "src/cards/media-player-card/media-player-card.ts:185 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:51 editor-option",
+        "src/cards/media-player-card/media-player-card.ts:185 truthiness"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [],
+     "arms": []
+    },
+    "use_media_info": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/utils.ts:46",
+      "src/cards/media-player-card/utils.ts:63",
+      "src/cards/media-player-card/utils.ts:84"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/utils.ts:46 truthiness",
+        "src/cards/media-player-card/utils.ts:63 truthiness",
+        "src/cards/media-player-card/utils.ts:84 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:50 editor-option",
+        "src/cards/media-player-card/utils.ts:46 truthiness",
+        "src/cards/media-player-card/utils.ts:63 truthiness",
+        "src/cards/media-player-card/utils.ts:84 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:50 editor-option",
+        "src/cards/media-player-card/utils.ts:46 truthiness",
+        "src/cards/media-player-card/utils.ts:63 truthiness",
+        "src/cards/media-player-card/utils.ts:84 truthiness"
+       ]
+      }
+     ]
+    },
+    "volume_controls": {
+     "kind": "array",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:92",
+      "src/cards/media-player-card/media-player-card.ts:105",
+      "src/cards/media-player-card/media-player-card.ts:258"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:92 length",
+        "src/cards/media-player-card/media-player-card.ts:105 read",
+        "src/cards/media-player-card/media-player-card.ts:258 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:105 read",
+        "src/cards/media-player-card/media-player-card.ts:258 default"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:92 length",
+        "src/cards/media-player-card/media-player-card.ts:105 read"
+       ]
+      }
+     ]
+    }
+   }
   },
   "card:custom:mushroom-number-card": {
    "source": "mushroom",
