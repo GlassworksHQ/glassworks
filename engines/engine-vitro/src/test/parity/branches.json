@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "804514ffdb8ba1f35279eb961eaa896b9d788564a8655dfe0814d487c923953e",
+  "native-options.json": "586e9fd403d1b4e2e41f587027d40e969c99557a918879ac9b53fa9097d222fd",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -2665,7 +2665,7 @@
    }
   },
   "card:custom:bar-card": {
-   "gap": "Vitro's bars don't match bar-card 3.2.0 in shape, size, colors or title",
+   "unpinned": "branches.mjs doesn't read bar-card's source yet: the bar-card* cases cover its options",
    "fields": {}
   },
   "card:custom:bubble-card": {

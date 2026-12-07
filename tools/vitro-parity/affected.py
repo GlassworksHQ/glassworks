@@ -91,7 +91,7 @@ SMOKE = (
     "tile-light",       # a native card
     "entities",         # a native card with entity rows
     "vertical-stack",   # a container of native cards
-    "bar-card",         # an island: a community card in its own page
+    "x-census-apexcharts-card-line-title",  # an island: a community card Vitro never draws, in its own page
     "d-sections-home",  # a whole Sections dashboard view, drawn as written
     "t-tile-available-to-unavailable",  # a transition: the fake pushes a change between the two draws
 )

@@ -711,6 +711,12 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       if ("card_width" in card) reasons.add("swipe-card `card_width` isn't drawn natively");
       break;
     }
+    // bar-card adds `px` to a numeric height only: text without a unit isn't a CSS height (BarCardSpec.optionCheck).
+    case "custom:bar-card": {
+      const items = [card, ...(Array.isArray(card.entities) ? card.entities.filter(isObj) : [])];
+      if (items.some((c) => typeof c.height === "string" && !c.height.trim().endsWith("px"))) reasons.add("bar-card's `height` as text without `px` isn't a CSS height");
+      break;
+    }
     // weather-card's script shows an error without an entity; the island draws that error as HA does.
     case "custom:weather-card":
       if (!optString(card, "entity", "")) reasons.add("weather-card needs an `entity` (HA shows an error)");

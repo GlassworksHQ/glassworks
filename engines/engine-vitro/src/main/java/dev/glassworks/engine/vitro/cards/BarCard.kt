@@ -4,13 +4,12 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -21,260 +20,306 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.HaRootVars
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
-import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
-import dev.glassworks.ui.Inter
-import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /**
- * Native `custom:bar-card` (Tier 2): one rounded horizontal bar per entity (`entity` or `entities`), its fill easing
- * to the state, colored by `severity` ranges or `color`, with the icon outside and the name and value inside by
- * default (`positions: { icon, name, value }` take `inside`, `outside` or `off`).
+ * Native `custom:bar-card` 3.2.0, drawn from its source (`src/bar-card.ts` and `src/styles.ts` at the 3.2.0 tag): an
+ * `ha-card` with its `header`, then `#states.card-content` (16 px padding, its top 0 and 8 px up under a header), one
+ * `bar-card-row` per [BarCardModel.columns] bars, 8 px apart. A bar (`bar-card-card`, a flex row) is the 40 px icon
+ * box, the indicator, the name and the value around or inside its 40 px tall background: the bar's color at
+ * `brightness(0.5)` and 25 % opacity, and the fill a hard stop at the value's percent. The corners are
+ * `--bar-card-border-radius`, else `--ha-card-border-radius`, which HA 2026.12 no longer declares: square, unless a
+ * theme sets one. Text is the page's 14 px on 22.4 px lines, 4 px around each run. What the values and colors are is
+ * [BarCardModel]'s. `animation`, `target`, `minmax`, `width`, `entity_row` and `direction: up` aren't drawn (the compat
+ * rule sends them to the island).
  */
 class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
-    /** One `severity` range: values in [from]..[to] draw in [color]. */
-    data class Severity(val from: Double, val to: Double, val color: Int)
+    private val model = BarCardModel(config.raw)
 
-    /** One bar's settings, card-level values filled in. */
-    data class BarSpec(
-        val entity: String,
-        val name: String?,
-        val icon: String?,
-        val color: Int?,
-        val min: Double,
-        val max: Double,
-        val unit: String?,
-        val severity: List<Severity>,
-        val tapAction: JSONObject?,
-        val holdAction: JSONObject?,
-    )
+    /** One bar's views, for live updates (and tests). */
+    internal class Row(
+        val bar: JSONObject,
+        val card: LinearLayout,
+        val fill: BarFillView,
+        val nameView: TextView?,
+        val valueView: TextView?,
+        val indicatorView: TextView?,
+        val iconView: MdiIconView?,
+        val warning: TextView,
+    ) {
+        /** `_stateArray[index]`: the value drawn last, for the indicator. */
+        var previous: Any? = BarCardModel.Js.Undefined
+    }
 
-    /** One rendered bar, for live updates (and tests). */
-    internal class Row(val spec: BarSpec, val fill: BarFillView, val nameView: TextView, val valueView: TextView, val iconView: MdiIconView)
-
-    val specs: List<BarSpec> = parseSpecs(config.raw)
-    private val heightDp = configNumber(config.raw, "height", 36.0).toFloat().coerceIn(8f, 120f)
-    private val positions = config.raw.optJSONObject("positions")
-    private val iconPos = positions?.optString("icon", "")?.ifEmpty { null } ?: "outside"
-    private val namePos = positions?.optString("name", "")?.ifEmpty { null } ?: "inside"
-    private val valuePos = positions?.optString("value", "")?.ifEmpty { null } ?: "inside"
-    private val decimals: Int? = config.raw.opt("decimal")?.let { (it as? Number)?.toInt() ?: it.toString().toIntOrNull() }
     internal val rows = ArrayList<Row>()
+    private val rowViews = ArrayList<Pair<LinearLayout, List<Row>>>()
+    // The page's variables as HA declares them (HA's own, the theme's, the card's): not Vitro's stand-in defaults, as
+    // HA 2026.12 declares no `--ha-card-border-radius`, so bar-card's `var(--ha-card-border-radius)` is unset there.
+    private val vars: Map<String, String> = HaRootVars.of(ctx.theme.dark) + ctx.theme.themeDeclared + ctx.cardVars
+    private val textColor = ctx.theme.primaryTextColor
+    private val radiusPx: Float = css("var(--bar-card-border-radius, var(--ha-card-border-radius))")
+        ?.let { ThemeResolver.parseDimensionDp(it, 0f) * ctx.dp } ?: 0f
+    private val iconColor: Int = css("var(--icon-color, var(--paper-item-icon-color))")?.let { ButtonCardCss.color(it, vars) } ?: textColor
+    /** The state each bar's entity had when the bars were last drawn: bar-card renders only when one changes. */
+    private val drawnStates = HashMap<String, EntityState?>()
+    private var drawn = false
 
     init {
-        val col = LinearLayout(ctx.context).apply {
+        val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        val title = config.raw.opt("title")
+        val header = BarCardModel.Js.truthy(title)
+        if (header) col.addView(header(BarCardModel.Js.text(BarCardModel.Js.lit(title))), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val states = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ctx.px(14f), ctx.px(12f), ctx.px(14f), ctx.px(12f))
+            setPadding(ctx.px(16f), if (header) 0 else ctx.px(16f), ctx.px(16f), ctx.px(16f))
         }
-        config.title?.let { t ->
-            col.addView(graphLabel(ctx, ctx.scaledSp(16f), ctx.theme.primaryTextColor, Inter.MEDIUM).apply { text = t },
-                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(10f) })
-        }
-        specs.forEachIndexed { i, spec ->
-            col.addView(buildRow(spec), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                if (i > 0) topMargin = ctx.px(8f)
-            })
+        col.addView(states, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (header) topMargin = -ctx.px(8f) })
+        val groups = model.rows
+        groups.forEachIndexed { r, indices ->
+            val row = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
+            val built = indices.map { buildBar(model.bars[it]) }
+            built.forEach { b ->
+                row.addView(b.card, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                // bar-card's warning is a div: `bar-card-row > div { flex-basis: 100% }`, and `margin-bottom: 8px` inline.
+                row.addView(b.warning, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { bottomMargin = ctx.px(8f) })
+            }
+            rows += built
+            rowViews += row to built
+            // `#states > * { margin-bottom: 8px }`, none on the last row, shown or not.
+            states.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (r < groups.size - 1) bottomMargin = ctx.px(8f) })
         }
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        model.bars.mapNotNull { it.opt("entity") as? String }.distinct().forEach { e -> observe(e) { render() } }
+        render()
     }
 
-    private fun buildRow(spec: BarSpec): View {
-        val barColor = spec.color ?: ctx.theme.primaryColor
-        val row = LinearLayout(ctx.context).apply {
+    /** ha-card's `h1.card-header`: 24 px on 28.8 px lines, 20 / 16 / 24 px around it. A blank title has no line. */
+    private fun header(title: String): View {
+        if (title.isEmpty()) return View(ctx.context).apply { minimumHeight = ((20f + 24f) * ctx.dp).roundToInt() }
+        return cssBlockText(ctx, 24f, textColor).apply {
+            text = title
+            setCssLetterSpacing(-0.012f)
+            setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
+            lineBox(ctx, this, 24f, 1.2f)
+        }
+    }
+
+    private fun css(raw: String): String? = ThemeResolver.resolveValue(raw, vars, 0).trim().takeIf { it.isNotEmpty() && "var(" !in it }
+
+    private fun text14(): TextView = cssText(ctx, 14f, textColor).apply { cssWrap() }
+
+    private fun buildBar(bar: JSONObject): Row {
+        val positions = bar.optJSONObject("positions") ?: JSONObject()
+        fun pos(key: String) = positions.opt(key) as? String
+        val entity = bar.opt("entity") as? String
+        val card = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
             isClickable = true
-            setGuardedClickListener {
-                ctx.performAction(ActionConfig.parse(spec.tapAction ?: config.raw.optJSONObject("tap_action")), spec.entity)
+            // custom-card-helpers' handleAction: the configured action, else more-info. A hold is a tap unless
+            // hold_action is set (hasHold), and a double tap only binds when one is set (hasDoubleClick).
+            fun action(key: String) = bar.optJSONObject(key)?.let { ActionConfig.parse(it, "none") } ?: ActionConfig("more-info")
+            setGuardedClickListener { ctx.performAction(action("tap_action"), entity) }
+            bindHoldAction(ctx, action(if (bar.optJSONObject("hold_action") != null) "hold_action" else "tap_action"), entity)
+            bindDoubleTapAction(ctx, ActionConfig.doubleTap(bar), entity)
+        }
+        val heightPx = barHeightCss(bar.opt("height")) * ctx.dp
+        val icon = MdiIconView(ctx.context).takeIf { pos("icon") == "outside" || pos("icon") == "inside" }
+        val indicator = indicatorView().takeIf { pos("indicator") == "outside" || pos("indicator") == "inside" }
+        val name = text14().takeIf { pos("name") == "outside" || pos("name") == "inside" }
+        val value = text14().takeIf { pos("value") == "outside" || pos("value") == "inside" }?.apply { maxLines = 1 }
+        // `backgroundMargin`: 13 px to the left only with the icon outside, the name not outside and a value shown.
+        val margin = if (pos("icon") == "outside" && pos("name") != "outside" && pos("value") != "off") ctx.px(13f) else 0
+        val center = Gravity.CENTER_VERTICAL
+
+        fun iconBox(height: Int) = FrameLayout(ctx.context).apply {
+            addView(icon!!, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        } to LinearLayout.LayoutParams(ctx.px(40f), height).apply { gravity = center }
+        fun indicatorParams(outside: Boolean) = LinearLayout.LayoutParams(ctx.px(16f), WRAP_CONTENT).apply {
+            gravity = center
+            // A 16 px box whose 22.4 px line hangs below it: its top 8 px over the middle.
+            topMargin = ((22.4f - 16f) / 2f * ctx.dp).roundToInt()
+            // `.indicator-direction-right`: `margin-right: -16px; left: -6px`, so it takes no room.
+            if (outside) marginEnd = -ctx.px(16f)
+        }
+        fun textParams(weight: Float = 0f) = LinearLayout.LayoutParams(if (weight > 0f) 0 else WRAP_CONTENT, WRAP_CONTENT, weight).apply {
+            gravity = center
+            setMargins(ctx.px(4f), ctx.px(4f), ctx.px(4f), ctx.px(4f))
+        }
+
+        if (pos("icon") == "outside") iconBox(ctx.px(40f)).let { (v, p) -> card.addView(v, p) }
+        if (pos("indicator") == "outside") card.addView(indicator!!.apply { translationX = -6f * ctx.dp }, indicatorParams(true))
+        if (pos("name") == "outside") card.addView(name!!, textParams())
+        val fill = BarFillView(ctx.context, radiusPx)
+        val background = FrameLayout(ctx.context).apply {
+            addView(fill, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            val content = LinearLayout(ctx.context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = center
+                clipChildren = false
             }
-            val hold = spec.holdAction ?: config.raw.optJSONObject("hold_action")
-            bindHoldAction(ctx, ActionConfig.parse(hold, "more-info"), spec.entity)
+            if (pos("icon") == "inside") iconBox(MATCH_PARENT).let { (v, p) -> content.addView(v, p) }
+            if (pos("indicator") == "inside") content.addView(indicator!!, indicatorParams(false))
+            // `.value-direction-right { margin-left: auto }`: the value sits at the end, the name takes what's left.
+            if (pos("name") == "inside") content.addView(name!!, textParams(1f))
+            else if (pos("value") == "inside") content.addView(View(ctx.context), LinearLayout.LayoutParams(0, 0, 1f))
+            if (pos("value") == "inside") content.addView(value!!, textParams())
+            addView(content, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            clipChildren = false
         }
-        val textSp = ctx.scaledSp(if (heightDp < 26f) 12f else 14f)
-        val iconView = MdiIconView(ctx.context)
-        val nameView = graphLabel(ctx, textSp, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+        // An explicit height: the background keeps it at the row's top (`align-items: stretch` stretches nothing).
+        card.addView(background, LinearLayout.LayoutParams(0, heightPx.roundToInt(), 1f).apply {
+            gravity = Gravity.TOP
+            marginStart = margin
+        })
+        if (pos("value") == "outside") card.addView(value!!, textParams())
+        val warning = cssText(ctx, 14f, Color.BLACK).apply {
+            setBackgroundColor(0xFFFCE588.toInt())
+            setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
+            text = "Entity not available: ${BarCardModel.Js.lit(bar.opt("entity"))}"
+            lineBox(ctx, this, 14f, 1.6f)
+            visibility = GONE
         }
-        val valueView = graphLabel(ctx, textSp, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-            maxLines = 1
-            fontFeatureSettings = "tnum"
-        }
-        val fill = BarFillView(ctx.context, CardSurface.withAlpha(barColor, 0.22f), minOf(ctx.theme.cardBorderRadiusDp, heightDp / 2f) * ctx.dp)
-        val iconSize = ctx.px(minOf(24f, heightDp * 0.66f).coerceAtLeast(14f))
-
-        if (iconPos == "outside") row.addView(iconView, LinearLayout.LayoutParams(iconSize, iconSize).apply { marginEnd = ctx.px(10f) })
-        if (namePos == "outside") row.addView(nameView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = ctx.px(10f) })
-        val bar = FrameLayout(ctx.context)
-        bar.addView(fill, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        val inside = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(10f), 0, ctx.px(10f), 0)
-        }
-        if (iconPos == "inside") inside.addView(iconView, LinearLayout.LayoutParams(iconSize, iconSize).apply { marginEnd = ctx.px(8f) })
-        if (namePos == "inside") inside.addView(nameView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        else inside.addView(View(ctx.context), LinearLayout.LayoutParams(0, 1, 1f))
-        if (valuePos == "inside") inside.addView(valueView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
-        bar.addView(inside, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        row.addView(bar, LinearLayout.LayoutParams(0, ctx.px(heightDp), 1f))
-        if (valuePos == "outside") row.addView(valueView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(10f) })
-
-        val r = Row(spec, fill, nameView, valueView, iconView)
-        rows += r
-        observe(spec.entity) { s -> bindRow(r, s) }
-        return row
+        return Row(bar, card, fill, name, value, indicator, icon, warning)
     }
 
-    private fun bindRow(row: Row, s: dev.glassworks.engine.vitro.data.EntityState?) {
-        val spec = row.spec
-        val v = s?.state?.toDoubleOrNull()
-        val span = (spec.max - spec.min).takeIf { kotlin.math.abs(it) > 1e-9 } ?: 1.0
-        val frac = if (v != null) ((v - spec.min) / span).toFloat().coerceIn(0f, 1f) else 0f
-        val color = v?.let { severityColor(spec.severity, it) } ?: spec.color ?: ctx.theme.primaryColor
-        row.fill.update(frac, color)
-        row.nameView.text = spec.name ?: s?.friendlyName ?: spec.entity
-        val unit = spec.unit ?: s?.unit.orEmpty()
-        row.valueView.text = when {
-            v != null -> formatNumber(v, decimals) + when {
-                unit.isEmpty() -> ""
-                unit == "%" -> "%"
-                else -> " $unit"
+    private fun indicatorView(): TextView = cssText(ctx, 14f, textColor).apply {
+        gravity = Gravity.CENTER_HORIZONTAL
+        maxLines = 1
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    /** One render of every bar, as `_createBarArray` runs: only when a bar's entity has a new state object. */
+    private fun render() {
+        val changed = !drawn || rows.any { r -> (r.bar.opt("entity") as? String)?.let { ctx.store[it] !== drawnStates[it] } == true }
+        if (!changed) return
+        drawn = true
+        drawnStates.clear()
+        for ((_, group) in rowViews) {
+            for (r in group) {
+                val e = r.bar.opt("entity") as? String
+                val s = e?.let { ctx.store[it] }
+                if (e != null) drawnStates[e] = s
+                if (s == null) {
+                    r.card.visibility = GONE
+                    r.warning.visibility = VISIBLE
+                    continue
+                }
+                r.warning.visibility = GONE
+                val out = BarCardModel.render(r.bar, s, r.previous)
+                if (out.hidden) {
+                    r.card.visibility = GONE
+                    continue
+                }
+                r.card.visibility = VISIBLE
+                bind(r, out)
+                r.previous = out.value
             }
-            s == null -> "–"
-            else -> s.formattedState()
+            // `bar-card-card { margin-right: 8px }`, none on the row's last element (a warning is a div, not a bar).
+            val shown = group.flatMap { listOf(it.card, it.warning) }.filter { it.visibility == VISIBLE }
+            group.forEach { (it.card.layoutParams as LinearLayout.LayoutParams).marginEnd = if (it.card === shown.lastOrNull()) 0 else ctx.px(8f) }
         }
-        row.iconView.setIcon(MdiIcons.resolveIconName(spec.icon, s), color)
+        // `bar-card-row:empty { display: none }`.
+        for ((row, group) in rowViews) row.visibility = if (group.any { it.card.visibility == VISIBLE || it.warning.visibility == VISIBLE }) VISIBLE else GONE
+        requestLayout()
+    }
+
+    private fun bind(r: Row, out: BarCardModel.Render) {
+        val color = ButtonCardCss.color(out.color, vars)
+        r.fill.update(out.percent, color)
+        r.nameView?.let { it.text = out.name; lineBox(ctx, it, 14f, 1.6f) }
+        r.valueView?.let { it.text = out.valueText; lineBox(ctx, it, 14f, 1.6f) }
+        r.indicatorView?.let {
+            it.text = out.indicator
+            it.setTextColor(brightness(color ?: textColor, 0.75f))
+            lineBox(ctx, it, 14f, 1.6f)
+        }
+        r.iconView?.setIcon(out.icon.replaceFirst("hass:", "mdi:"), iconColor)
+        r.card.contentDescription = listOf(out.name, out.valueText).filter { it.isNotEmpty() }.joinToString(", ")
     }
 
     companion object {
-        fun parseSeverity(arr: org.json.JSONArray?): List<Severity> {
-            if (arr == null) return emptyList()
-            val out = ArrayList<Severity>(arr.length())
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val color = configColor(o.opt("color")) ?: continue
-                out += Severity(
-                    configNumber(o, "from", Double.NEGATIVE_INFINITY),
-                    configNumber(o, "to", Double.POSITIVE_INFINITY),
-                    color,
-                )
-            }
-            return out
-        }
+        /** `filter: brightness(f)`: each channel scaled, alpha kept. */
+        fun brightness(c: Int, f: Float): Int = Color.argb(
+            Color.alpha(c), (Color.red(c) * f).roundToInt().coerceIn(0, 255),
+            (Color.green(c) * f).roundToInt().coerceIn(0, 255), (Color.blue(c) * f).roundToInt().coerceIn(0, 255),
+        )
 
-        /** bar-card's rule: the first range holding [value] (both ends inclusive), or null. */
-        fun severityColor(ranges: List<Severity>, value: Double): Int? = ranges.firstOrNull { value >= it.from && value <= it.to }?.color
-
-        /** Every bar the card draws: `entities` (strings or objects) or the single `entity`, card values as defaults. */
-        fun parseSpecs(raw: JSONObject): List<BarSpec> {
-            val min = configNumber(raw, "min", 0.0)
-            val max = configNumber(raw, "max", 100.0)
-            val color = configColor(raw.opt("color"))
-            val severity = parseSeverity(raw.optJSONArray("severity"))
-            val unit = raw.optString("unit_of_measurement", "").ifEmpty { null }
-            fun base(entity: String) = BarSpec(
-                entity, raw.optString("name", "").ifEmpty { null }, raw.optString("icon", "").ifEmpty { null },
-                color, min, max, unit, severity, null, null,
-            )
-            val arr = raw.optJSONArray("entities")
-            if (arr == null || arr.length() == 0) {
-                val e = raw.optString("entity", "").ifEmpty { return emptyList() }
-                return listOf(base(e))
-            }
-            val out = ArrayList<BarSpec>(arr.length())
-            for (i in 0 until arr.length()) {
-                when (val item = arr.opt(i)) {
-                    is String -> if (item.isNotBlank()) out += base(item).copy(name = null, icon = null)
-                    is JSONObject -> {
-                        val e = item.optString("entity", "").ifEmpty { continue }
-                        out += BarSpec(
-                            entity = e,
-                            name = item.optString("name", "").ifEmpty { null },
-                            icon = item.optString("icon", "").ifEmpty { null },
-                            color = configColor(item.opt("color")) ?: color,
-                            min = configNumber(item, "min", min),
-                            max = configNumber(item, "max", max),
-                            unit = item.optString("unit_of_measurement", "").ifEmpty { null } ?: unit,
-                            severity = item.optJSONArray("severity")?.let(::parseSeverity) ?: severity,
-                            tapAction = item.optJSONObject("tap_action"),
-                            holdAction = item.optJSONObject("hold_action"),
-                        )
-                    }
-                }
-            }
-            return out
+        /** The bar's height, CSS px: 40 by default, a number or `Npx` as the compat rule lets through. */
+        fun barHeightCss(raw: Any?): Float {
+            if (!BarCardModel.Js.truthy(raw)) return 40f
+            if (raw is Number) return raw.toFloat()
+            return BarCardModel.Js.lit(raw).trim().removeSuffix("px").trim().toFloatOrNull() ?: 40f
         }
     }
 }
 
-/** A bar-card bar: a rounded translucent track and a fill that eases to its fraction over 240 ms. */
-internal class BarFillView(context: Context, private val trackColor: Int, private val radiusPx: Float) : View(context) {
+/**
+ * A bar-card bar: `bar-card-backgroundbar` (the color at `brightness(0.5)` and `opacity: 0.25`) under
+ * `bar-card-currentbar`, a gradient from the color to transparent at [percent] (a hard stop, so past 100 % fills it
+ * all and under 0 leaves it empty), both with the same rounded corners. bar-card has no transition on the fill.
+ */
+internal class BarFillView(context: Context, private val radiusPx: Float) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rect = RectF()
     private val clip = Path()
-    private var fraction = 0f
-    private var animator: ValueAnimator? = null
 
-    var targetFraction = -1f
-        private set
-    var fillColor: Int = 0
+    /** `--bar-percent`; NaN or infinite draws no fill, as CSS drops the gradient. */
+    var percent = 0.0
         private set
 
-    fun update(frac: Float, color: Int) {
+    /** `--bar-color`, or null where it doesn't resolve to a color (nothing is drawn, as with an invalid `background`). */
+    var fillColor: Int? = null
+        private set
+
+    fun update(percent: Double, color: Int?) {
+        if (percent == this.percent && color == fillColor) return
+        this.percent = percent
         fillColor = color
-        val to = frac.coerceIn(0f, 1f)
-        if (to == targetFraction) {
-            invalidate()
-            return
-        }
-        targetFraction = to
-        animator?.cancel()
-        val from = fraction
-        animator = HaMotion.run(this, FILL_MS) { t ->
-            fraction = HaMotion.lerp(from, to, t)
-            invalidate()
-        }
         invalidate()
-    }
-
-    override fun onDetachedFromWindow() {
-        animator?.cancel()
-        animator = null
-        if (targetFraction >= 0f) fraction = targetFraction
-        super.onDetachedFromWindow()
     }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
+        val color = fillColor ?: return
         if (w <= 0f || h <= 0f) return
-        val r = radiusPx.coerceAtMost(h / 2f)
+        val r = radiusPx.coerceAtMost(minOf(w, h) / 2f)
         rect.set(0f, 0f, w, h)
-        paint.color = trackColor
+        paint.color = BarCardView.brightness(color, 0.5f).let { Color.argb((Color.alpha(it) * 0.25f).roundToInt(), Color.red(it), Color.green(it), Color.blue(it)) }
         canvas.drawRoundRect(rect, r, r, paint)
-        if (fraction <= 0f) return
+        if (!percent.isFinite() || percent <= 0.0) return
         clip.reset()
         clip.addRoundRect(rect, r, r, Path.Direction.CW)
         canvas.save()
         canvas.clipPath(clip)
-        paint.color = fillColor
-        rect.set(0f, 0f, w * fraction, h)
+        paint.color = color
+        rect.set(0f, 0f, w * (percent / 100.0).coerceAtMost(1.0).toFloat(), h)
         canvas.drawRect(rect, paint)
         canvas.restore()
-    }
-
-    private companion object {
-        const val FILL_MS = 240L
     }
 }
 
 internal object BarCardSpec : CardSpec(
     type = "custom:bar-card",
     build = { BarCardView(ctx, card) },
+    // getCardSize (bar-card.ts l. 559-567): the rows plus one, or the bars' height in 50 px units per row plus one.
+    masonry = MasonrySize.Live { BarCardModel(raw).cardSize() },
+    // `ha-card { height: 100% }` (styles.ts).
+    fullHeight = true,
+    // `height: ${barHeight}` with `px` added to a number only: text without a unit isn't a CSS height, and the bar
+    // then stretches to its row, which Vitro doesn't draw.
+    optionCheck = {
+        val items = listOf(raw) + ((raw.opt("entities") as? org.json.JSONArray)?.let { a -> (0 until a.length()).mapNotNull { a.opt(it) as? JSONObject } } ?: emptyList())
+        if (items.any { (it.opt("height") as? String)?.trim()?.endsWith("px") == false }) reasons += "bar-card's `height` as text without `px` isn't a CSS height"
+    },
 )

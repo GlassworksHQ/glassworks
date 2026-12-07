@@ -98,61 +98,71 @@ class VisualParityWave2Test {
     fun singleBarUsesSeverityAndUpdatesLive() {
         val store = EntityStore()
         store.putLocal(sensor("sensor.battery", "30", "%"))
+        // Overlapping ranges: bar-card 3.2.0's forEach keeps the last match, so 30 is green, not red.
         val view = BarCardView(
             context(store),
             card(
                 """{"type": "custom:bar-card", "entity": "sensor.battery", "title": "Battery",
-                   "severity": [{"from": 0, "to": 50, "color": "#ff0000"}, {"from": 51, "to": 100, "color": "#00ff00"}]}""",
+                   "severity": [{"from": 0, "to": 50, "color": "#ff0000"}, {"from": 25, "to": 100, "color": "#00ff00"}]}""",
             ),
         )
         assertEquals(1, view.rows.size)
         val row = view.rows.single()
-        assertEquals(0.3f, row.fill.targetFraction, 1e-4f)
-        assertEquals(0xFFFF0000.toInt(), row.fill.fillColor)
-        assertEquals("30%", row.valueView.text.toString())
-
-        store.putLocal(sensor("sensor.battery", "80", "%"))
-        ShadowLooper.idleMainLooper()
-        assertEquals(0.8f, row.fill.targetFraction, 1e-4f)
+        assertEquals(30.0, row.fill.percent, 1e-9)
         assertEquals(0xFF00FF00.toInt(), row.fill.fillColor)
-        assertEquals("80%", row.valueView.text.toString())
+        // `${entityState} ${unitOfMeasurement}`: bar-card always puts a space before the unit, `%` included.
+        assertEquals("30 %", row.valueView!!.text.toString())
+
+        store.putLocal(sensor("sensor.battery", "21.37", "%"))
+        ShadowLooper.idleMainLooper()
+        assertEquals(21.37, row.fill.percent, 1e-9)
+        assertEquals(0xFFFF0000.toInt(), row.fill.fillColor)
+        // The state's own digits: bar-card rounds only with `decimal`.
+        assertEquals("21.37 %", row.valueView!!.text.toString())
+        assertEquals("▼", row.indicatorView!!.text.toString())
     }
 
     @Test
     fun multiEntityBarsTakePerEntityOverrides() {
         val store = EntityStore()
         store.putLocal(sensor("sensor.a", "25", "W"))
-        store.putLocal(sensor("sensor.b", "100", "W"))
+        store.putLocal(sensor("sensor.b", "1234.5", "W"))
+        store.putLocal(sensor("sensor.c", "idle"))
         val view = BarCardView(
             context(store),
             card(
                 """{"type": "custom:bar-card", "color": "#123456",
-                   "entities": ["sensor.a", {"entity": "sensor.b", "name": "Heater", "max": 200, "color": "#0000ff"}]}""",
+                   "entities": ["sensor.a", {"entity": "sensor.b", "name": "Heater", "max": 2469, "color": "#0000ff"}, "sensor.c"]}""",
             ),
         )
-        assertEquals(2, view.rows.size)
-        val (a, b) = view.rows
-        assertEquals(0.25f, a.fill.targetFraction, 1e-4f)
+        assertEquals(3, view.rows.size)
+        val (a, b, c) = view.rows
+        assertEquals(25.0, a.fill.percent, 1e-9)
         assertEquals(0xFF123456.toInt(), a.fill.fillColor)
-        assertEquals("25 W", a.valueView.text.toString())
-        assertEquals(0.5f, b.fill.targetFraction, 1e-4f)
+        assertEquals("25 W", a.valueView!!.text.toString())
+        assertEquals(50.0, b.fill.percent, 1e-9)
         assertEquals(0xFF0000FF.toInt(), b.fill.fillColor)
-        assertEquals("Heater", b.nameView.text.toString())
+        assertEquals("Heater", b.nameView!!.text.toString())
+        assertEquals("1234.5 W", b.valueView!!.text.toString())
+        // A state that isn't a number fills the bar (`_computePercent` returns 100), with no unit.
+        assertEquals(100.0, c.fill.percent, 1e-9)
+        assertEquals("idle", c.valueView!!.text.toString())
 
-        store.putLocal(sensor("sensor.b", "50", "W"))
+        store.putLocal(sensor("sensor.b", "617.25", "W"))
         ShadowLooper.idleMainLooper()
-        assertEquals(0.25f, b.fill.targetFraction, 1e-4f)
+        assertEquals(25.0, b.fill.percent, 1e-9)
     }
 
     // ---- Routing ----
 
     @Test
     fun bothCardsAreTierTwo() {
-        // bar-card doesn't match its card yet (a `gap` in native-options.json): the island draws it when a Lovelace
-        // resource provides its script, and Vitro's fast path only when none does.
+        // bar-card 3.2.0's options Vitro draws stay native with its script a resource or not; one it doesn't (the
+        // change animation) goes to the island when the script is there.
         val bar = "custom:bar-card"
         assertEquals("$bar is Tier 2", CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "$bar"}"""), dev.glassworks.engine.vitro.compat.IslandScripts.of(emptyList())))
-        assertEquals("$bar with its script", CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "$bar"}""")))
+        assertEquals("$bar with its script", CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "$bar", "entity": "sensor.x"}""")))
+        assertEquals("$bar animated", CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "$bar", "entity": "sensor.x", "animation": {"state": "on"}}""")))
         // modern-circular-gauge 0.15.0's standard ring is drawn natively, its script a resource or not.
         val gauge = """{"type": "custom:modern-circular-gauge", "entity": "sensor.x"}"""
         assertEquals(CardTier.NATIVE_HACS, CardRouter.tier(card(gauge)))

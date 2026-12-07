@@ -71,11 +71,12 @@ const CUSTOM = {
 
 /**
  * Community cards Vitro draws whose source this extractor doesn't read yet: cards.json pins them, and hand-written parity
- * cases (`modern-circular-gauge*`, `vertical-stack-in-card*`) cover their options until it does.
+ * cases (`modern-circular-gauge*`, `vertical-stack-in-card*`, `bar-card*`) cover their options until it does.
  */
 const UNSWEPT = {
   "custom:modern-circular-gauge": "branches.mjs doesn't read modern-circular-gauge's source yet: the modern-circular-gauge* cases cover its options",
   "custom:vertical-stack-in-card": "branches.mjs doesn't read vertical-stack-in-card's source yet: the vertical-stack-in-card* cases cover its options",
+  "custom:bar-card": "branches.mjs doesn't read bar-card's source yet: the bar-card* cases cover its options",
 };
 
 export function sources() {
