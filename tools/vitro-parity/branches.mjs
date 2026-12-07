@@ -662,6 +662,7 @@ function baseClass(cls, sf) {
 }
 
 const enclosingClass = (n) => { while (n && !ts.isClassLike(n)) n = n.parent; return n; };
+const enclosingFunction = (n) => { for (let p = n.parent; p; p = p.parent) if (ts.isFunctionLike(p)) return p; return null; };
 
 /** A string constant [name] names in [sf] (its own, or imported), or undefined. */
 function constString(sf, name) {
@@ -717,7 +718,9 @@ const KEY_ONLY = (callee) => (ts.isIdentifier(callee) && callee.text === "hash")
 export function configReads(root, files) {
   const reads = new Map();
   const escapes = new Set();
-  const seen = new Set();
+  const seenFiles = new Set();
+  const followed = new Map(); // `${file}:${pos}:${i}` -> { done, returnsConfig }
+  const followedFns = new Set();
   const rel = (sf) => path.relative(root, sf.fileName).split(path.sep).join("/");
   const add = (key, sf, n) => {
     if (!reads.has(key)) reads.set(key, new Set());
@@ -729,95 +732,260 @@ export function configReads(root, files) {
   for (const f of files) {
     for (const m of fs.readFileSync(path.join(root, f), "utf8").matchAll(/customElement\(\s*["']([\w-]+)["']\s*\)/g)) own.add(m[1]);
   }
-  const scanFile = (sf) => {
-    const k = `file:${sf.fileName}`;
-    if (seen.has(k)) return;
-    seen.add(k);
-    scan(sf, sf, (x) => { x = strip(x); return !!x && isConfigExpr(x) && !(ts.isIdentifier(x) && boundToItem(x)); }, 0);
+  const resolveCall = (sf, n) => {
+    const callee = strip(n.expression);
+    if (ts.isIdentifier(callee)) {
+      const fn = topFunction(sf, callee.text);
+      if (fn) return [fn, sf];
+      const imp = importOf(sf, callee.text);
+      if (imp) {
+        const fsf = parse(imp.file);
+        const ifn = topFunction(fsf, imp.name);
+        if (ifn) return [ifn, fsf];
+      }
+      return null;
+    }
+    if (ts.isPropertyAccessExpression(callee) && [ts.SyntaxKind.ThisKeyword, ts.SyntaxKind.SuperKeyword].includes(callee.expression.kind)) {
+      const cls = enclosingClass(n);
+      const from = cls && (callee.expression.kind === ts.SyntaxKind.ThisKeyword ? [cls, sf] : baseClass(cls, sf));
+      return (from && methodOf(from[0], from[1], callee.name.text)) || null;
+    }
+    return null;
   };
-  /** Follows the config into argument [i] of [fn] (in [fsf]), called at [n] of [sf]. */
+  const addBoundNames = (name, set) => {
+    if (ts.isIdentifier(name)) set.add(name.text);
+    else if (ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name)) {
+      for (const el of name.elements) if (ts.isBindingElement(el)) addBoundNames(el.name, set);
+    }
+  };
+  const scanFile = (sf) => {
+    if (seenFiles.has(sf.fileName)) return;
+    seenFiles.add(sf.fileName);
+    scan(sf, sf, (x) => { x = strip(x); return !!x && isConfigExpr(x) && !(ts.isIdentifier(x) && boundToItem(x)); }, 0, null);
+  };
+  /** Follows the config into argument [i] of [fn] (in [fsf]), called at [n] of [sf]. Returns whether [fn] returns the config or a copy of it. */
   const follow = (sf, n, what, fn, fsf, i, depth) => {
     const param = fn.parameters[i];
-    if (!param) return;
+    if (!param) {
+      if (fn.parameters.some((p) => p.dotDotDotToken)) escape(sf, n, `${what}(config)`);
+      return false;
+    }
+    if (param.dotDotDotToken) { escape(sf, n, `${what}(config)`); return false; }
     const k = `${fsf.fileName}:${fn.pos}:${i}`;
-    if (seen.has(k)) return;
-    seen.add(k);
+    if (followed.has(k)) {
+      const prev = followed.get(k);
+      if (!prev.done) escape(sf, n, `${what}(config): recursive`);
+      return prev.returnsConfig;
+    }
+    const entry = { done: false, returnsConfig: false };
+    followed.set(k, entry);
+    followedFns.add(fn);
     if (ts.isObjectBindingPattern(param.name)) {
       for (const el of param.name.elements) if (!el.dotDotDotToken) add((el.propertyName || el.name).getText(), fsf, el);
       if (param.name.elements.some((el) => el.dotDotDotToken)) escape(fsf, param, "...rest parameter");
     } else if (ts.isIdentifier(param.name) && fn.body) {
-      if (depth >= 5) { escape(sf, n, `${what}(config): too deep`); return; }
+      if (depth >= 5) { escape(sf, n, `${what}(config): too deep`); entry.done = true; return false; }
       const p = param.name.text;
-      scan(fsf, fn.body, (x) => { x = strip(x); return !!x && ts.isIdentifier(x) && x.text === p; }, depth + 1);
+      entry.returnsConfig = scan(fsf, fn.body, (x) => { x = strip(x); return !!x && ts.isIdentifier(x) && x.text === p; }, depth + 1, fn);
     }
+    entry.done = true;
     // a setConfig keeps the config: every read of it in that class's file counts
     if (ts.isMethodDeclaration(fn) && fn.name.getText() === "setConfig") scanFile(fsf);
+    return entry.returnsConfig;
   };
-  /** Scans [body] of [sf], where [isCfg] tells the config apart, [depth] calls from the card. */
-  const scan = (sf, body, isCfg, depth) => {
-    const aliases = new Set();
-    const cfg = (n) => { n = strip(n); return !!n && (isCfg(n) || (ts.isIdentifier(n) && aliases.has(n.text))); };
+  /** Scans [body] of [sf], where [isCfg] tells the config apart, [depth] calls from the card. Returns whether [fnNode] returns the config or a copy of it. */
+  const scan = (sf, body, isCfg, depth, fnNode) => {
+    const rootScope = fnNode || body;
+    const scopeOf = (n) => {
+      for (let p = n.parent; p && p !== body; p = p.parent) if (ts.isFunctionLike(p)) return p;
+      return rootScope;
+    };
+    const declared = new Map();
+    const aliases = new Map();
+    const addTo = (map, scope, name) => {
+      let s = map.get(scope);
+      if (!s) { s = new Set(); map.set(scope, s); }
+      if (s.has(name)) return false;
+      s.add(name);
+      return true;
+    };
+    if (fnNode) {
+      for (const p of fnNode.parameters || []) {
+        const names = new Set();
+        addBoundNames(p.name, names);
+        for (const name of names) addTo(declared, fnNode, name);
+      }
+    }
+    walk(body, (n) => {
+      if (ts.isVariableDeclaration(n)) {
+        const sc = scopeOf(n);
+        const names = new Set();
+        addBoundNames(n.name, names);
+        for (const name of names) addTo(declared, sc, name);
+      } else if (ts.isFunctionLike(n)) {
+        for (const p of n.parameters || []) {
+          const names = new Set();
+          addBoundNames(p.name, names);
+          for (const name of names) addTo(declared, n, name);
+        }
+      }
+    });
+    const isAlias = (id) => {
+      if (!ts.isIdentifier(id)) return false;
+      for (let s = scopeOf(id); s; s = s === rootScope ? null : scopeOf(s)) {
+        if (aliases.get(s)?.has(id.text)) return true;
+        if (declared.get(s)?.has(id.text)) return false;
+      }
+      return false;
+    };
+    const declScope = (id) => {
+      for (let s = scopeOf(id); s; s = s === rootScope ? null : scopeOf(s)) {
+        if (declared.get(s)?.has(id.text)) return s;
+      }
+      return null;
+    };
+    const returnedCalls = new Set();
+    const checkedCalls = new Set();
+    const cfg = (n) => { n = strip(n); return !!n && (isCfg(n) || isAlias(n) || returnedCalls.has(n)); };
     /** An object literal that copies the config (`{...config, x: 1}`). */
-    const copies = (n) => { n = strip(n); return !!n && ts.isObjectLiteralExpression(n) && n.properties.some((p) => ts.isSpreadAssignment(p) && cfg(p.expression)); };
-    // locals that hold the config, or a copy of it, or what's left of it (`...rest`): until none is new
+    const copies = (n) => { n = strip(n); return !!n && ts.isObjectLiteralExpression(n) && n.properties.some((p) => ts.isSpreadAssignment(p) && holdsConfig(p.expression)); };
+    /** An expression that evaluates to the config or a copy of it (including ternaries, fallbacks, and returned copies). */
+    const holdsConfig = (n) => {
+      n = strip(n);
+      if (!n) return false;
+      if (cfg(n) || copies(n)) return true;
+      if (ts.isConditionalExpression(n)) return holdsConfig(n.whenTrue) || holdsConfig(n.whenFalse);
+      if (ts.isBinaryExpression(n)) {
+        const op = n.operatorToken.kind;
+        if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken) return holdsConfig(n.left) || holdsConfig(n.right);
+        if (op === ts.SyntaxKind.AmpersandAmpersandToken) return holdsConfig(n.right);
+      }
+      return false;
+    };
+    // locals that hold the config, a copy of it, what's left of it (`...rest`), or a returned copy from a helper: until none is new
     for (let grew = true; grew;) {
       grew = false;
       walk(body, (n) => {
-        if (!ts.isVariableDeclaration(n) || !n.initializer || !(cfg(n.initializer) || copies(n.initializer))) return;
-        if (ts.isIdentifier(n.name)) { if (!aliases.has(n.name.text)) { aliases.add(n.name.text); grew = true; } }
-        else if (ts.isObjectBindingPattern(n.name)) {
-          for (const el of n.name.elements) {
-            if (!el.dotDotDotToken) add((el.propertyName || el.name).getText(), sf, el);
-            else if (ts.isIdentifier(el.name) && !aliases.has(el.name.text)) { aliases.add(el.name.text); grew = true; }
+        if (ts.isVariableDeclaration(n) && n.initializer && holdsConfig(n.initializer)) {
+          const sc = scopeOf(n);
+          if (ts.isIdentifier(n.name)) {
+            if (addTo(aliases, sc, n.name.text)) grew = true;
+          } else if (ts.isObjectBindingPattern(n.name)) {
+            for (const el of n.name.elements) {
+              if (!el.dotDotDotToken) add((el.propertyName || el.name).getText(), sf, el);
+              else if (ts.isIdentifier(el.name) && addTo(aliases, sc, el.name.text)) grew = true;
+            }
           }
+        } else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && holdsConfig(n.right)) {
+          const left = strip(n.left);
+          if (ts.isIdentifier(left)) {
+            const sc = declScope(left);
+            if (sc && addTo(aliases, sc, left.text)) grew = true;
+          }
+        } else if (ts.isCallExpression(n)) {
+          const callee = strip(n.expression);
+          if (KEY_ONLY(callee)) return;
+          n.arguments.forEach((arg, i) => {
+            if (!holdsConfig(arg)) return;
+            const ck = `${n.pos}:${i}`;
+            if (checkedCalls.has(ck)) return;
+            checkedCalls.add(ck);
+            const what = callee.getText();
+            const found = resolveCall(sf, n);
+            if (!found) { escape(sf, n, `${what}(config)`); return; }
+            if (follow(sf, n, what, found[0], found[1], i, depth)) {
+              if (!returnedCalls.has(n)) { returnedCalls.add(n); grew = true; }
+            }
+          });
         }
       });
     }
+    const climbUse = (n) => {
+      let cur = n;
+      let up = cur.parent;
+      while (up && (
+        ts.isParenthesizedExpression(up) || ts.isAsExpression(up) || ts.isNonNullExpression(up)
+        || (ts.isConditionalExpression(up) && (up.whenTrue === cur || up.whenFalse === cur))
+        || (ts.isBinaryExpression(up) && (
+          ([ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(up.operatorToken.kind) && (up.left === cur || up.right === cur))
+          || (up.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && up.right === cur)
+        ))
+      )) { cur = up; up = up.parent; }
+      return [cur, up];
+    };
+    const isTrackedReturn = (cur, up) => !!up && (
+      (ts.isReturnStatement(up) && up.expression === cur && (fnNode ? enclosingFunction(up) === fnNode : followedFns.has(enclosingFunction(up))))
+      || (ts.isArrowFunction(up) && up.body === cur && (fnNode ? up === fnNode : followedFns.has(up)))
+    );
+    const isTrackedUse = (cur, up) => !!up && (
+      (ts.isPropertyAccessExpression(up) && up.expression === cur)
+      || (ts.isElementAccessExpression(up) && up.expression === cur)
+      || (ts.isVariableDeclaration(up) && up.initializer === cur && (ts.isIdentifier(up.name) || ts.isObjectBindingPattern(up.name)))
+      || (ts.isBinaryExpression(up) && up.operatorToken.kind === ts.SyntaxKind.EqualsToken && up.right === cur && (cfg(up.left) || isConfigExpr(up.left)))
+      || (ts.isSpreadAssignment(up) && up.expression === cur)
+      || (ts.isCallExpression(up) && up.arguments.includes(cur))
+      || (ts.isTemplateSpan(up) && up.expression === cur)
+      || (ts.isExpressionStatement(up) && up.expression === cur)
+      || isTrackedReturn(cur, up)
+    );
+    /** Whether [n] at file level holds a tracked config value (an alias, copy, returned copy, or property like `this._config`), not a bare callback parameter like `({ config }) => config`. */
+    const leaksAtFileLevel = (n) => {
+      n = strip(n);
+      if (!n) return false;
+      if (isAlias(n) || returnedCalls.has(n) || copies(n) || (ts.isPropertyAccessExpression(n) && isCfg(n))) return true;
+      if (ts.isConditionalExpression(n)) return leaksAtFileLevel(n.whenTrue) || leaksAtFileLevel(n.whenFalse);
+      if (ts.isBinaryExpression(n)) {
+        const op = n.operatorToken.kind;
+        if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken) return leaksAtFileLevel(n.left) || leaksAtFileLevel(n.right);
+        if (op === ts.SyntaxKind.AmpersandAmpersandToken) return leaksAtFileLevel(n.right);
+      }
+      return false;
+    };
+    let returnsConfig = !!fnNode && ts.isArrowFunction(fnNode) && !ts.isBlock(fnNode.body) && holdsConfig(fnNode.body);
     walk(body, (n) => {
-      if (ts.isPropertyAccessExpression(n) && cfg(n.expression)) add(n.name.text, sf, n);
-      else if (ts.isElementAccessExpression(n) && cfg(n.expression)) {
+      if (ts.isPropertyAccessExpression(n) && holdsConfig(n.expression)) add(n.name.text, sf, n);
+      else if (ts.isElementAccessExpression(n) && holdsConfig(n.expression)) {
         const arg = strip(n.argumentExpression);
         const key = ts.isStringLiteral(arg) ? arg.text : ts.isIdentifier(arg) ? constString(sf, arg.text) : undefined;
         if (typeof key === "string") add(key, sf, n);
         else escape(sf, n, "config[…]");
-      } else if ((ts.isSpreadAssignment(n) || ts.isSpreadElement(n)) && cfg(n.expression)) {
-        // a copy: kept as the config (assigned to it, a local, returned) or handed on (a call's argument, followed below)
-        let lit = n.parent;
-        let up = lit.parent;
-        while (up && (ts.isParenthesizedExpression(up) || ts.isAsExpression(up) || ts.isNonNullExpression(up))) up = up.parent;
-        const kept = ts.isSpreadAssignment(n) && up && (
-          (ts.isBinaryExpression(up) && up.operatorToken.kind === ts.SyntaxKind.EqualsToken && (cfg(up.left) || isConfigExpr(up.left)))
-          || ts.isVariableDeclaration(up) || ts.isReturnStatement(up) || ts.isArrowFunction(up) || ts.isCallExpression(up));
-        if (!kept) escape(sf, n, "...config");
-      } else if (ts.isTemplateSpan(n) && cfg(n.expression)) {
+      } else if ((ts.isSpreadAssignment(n) || ts.isSpreadElement(n)) && holdsConfig(n.expression)) {
+        // a copy: kept as the config (assigned to it, a local, returned to a tracked caller) or handed on (a call's argument, followed above)
+        const [cur, up] = climbUse(n.parent);
+        if (!(ts.isSpreadAssignment(n) && isTrackedUse(cur, up))) escape(sf, n, "...config");
+      } else if (ts.isTemplateSpan(n) && holdsConfig(n.expression)) {
         // `.config=${…}` on a plain element is read back by the file's own handlers; on another element, where it's defined
         const tag = bindingTag(n);
         if (!tag || (tag.includes("-") && !own.has(tag))) escape(sf, n, `<${tag ?? "?"}> \${config}`);
-      } else if (ts.isCallExpression(n)) {
-        n.arguments.forEach((arg, i) => {
-          if (!cfg(arg) && !copies(arg)) return;
-          const callee = strip(n.expression);
-          const what = callee.getText();
-          if (KEY_ONLY(callee)) return;
-          let fn = null;
-          let fsf = sf;
-          if (ts.isIdentifier(callee)) {
-            fn = topFunction(sf, callee.text);
-            if (!fn) {
-              const imp = importOf(sf, callee.text);
-              if (imp) { fsf = parse(imp.file); fn = topFunction(fsf, imp.name); }
-            }
-          } else if (ts.isPropertyAccessExpression(callee) && [ts.SyntaxKind.ThisKeyword, ts.SyntaxKind.SuperKeyword].includes(callee.expression.kind)) {
-            const cls = enclosingClass(n);
-            const from = cls && (callee.expression.kind === ts.SyntaxKind.ThisKeyword ? [cls, sf] : baseClass(cls, sf));
-            const found = from && methodOf(from[0], from[1], callee.name.text);
-            if (found) [fn, fsf] = found;
-          }
-          if (!fn) { escape(sf, n, `${what}(config)`); return; }
-          follow(sf, n, what, fn, fsf, i, depth);
-        });
+      } else if (ts.isCallExpression(n) && returnedCalls.has(n)) {
+        // a helper returned the config or a copy: its use at the caller must be followed, or recorded as an escape
+        const [cur, up] = climbUse(n);
+        if (!isTrackedUse(cur, up)) escape(sf, n, `${strip(n.expression).getText()}(config) return`);
+      } else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && holdsConfig(n.right)) {
+        const r = strip(n.right);
+        if (!(cfg(n.left) || isConfigExpr(n.left)) && !returnedCalls.has(r) && !copies(r)) escape(sf, n, `${n.left.getText()} = config`);
+      } else if (ts.isReturnStatement(n) && n.expression && holdsConfig(n.expression)) {
+        if (fnNode && enclosingFunction(n) === fnNode) returnsConfig = true;
+        else if (!fnNode && followedFns.has(enclosingFunction(n))) { /* returned by a helper in this file whose callers track it */ }
+        else if (fnNode || leaksAtFileLevel(n.expression)) {
+          const r = strip(n.expression);
+          if (!returnedCalls.has(r) && !copies(r)) escape(sf, n, "return config");
+        }
+      } else if (ts.isArrowFunction(n) && !ts.isBlock(n.body) && holdsConfig(n.body)) {
+        if (fnNode && n === fnNode) returnsConfig = true;
+        else if (!fnNode && followedFns.has(n)) { /* returned by a helper in this file whose callers track it */ }
+        else if (fnNode || leaksAtFileLevel(n.body)) {
+          const r = strip(n.body);
+          if (!returnedCalls.has(r) && !copies(r)) escape(sf, n, "=> config");
+        }
+      } else if (ts.isArrayLiteralExpression(n)) {
+        for (const el of n.elements) {
+          const r = strip(el);
+          if (isAlias(r)) escape(sf, el, "[config]");
+        }
       }
     });
+    return returnsConfig;
   };
   for (const f of files) scanFile(parse(path.join(root, f)));
   return {

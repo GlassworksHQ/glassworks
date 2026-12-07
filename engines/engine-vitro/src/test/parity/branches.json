@@ -5018,6 +5018,9 @@
      "src/components/slider/create.js:550",
      "src/components/slider/create.js:775"
     ],
+    "some": [
+     "src/cards/pop-up/cards/create.js:49"
+    ],
     "space_between_buttons": [
      "src/cards/sub-buttons/create.js:31"
     ],
@@ -5082,6 +5085,7 @@
      "src/tools/render-gate.js:109",
      "src/tools/render-gate.js:136",
      "src/tools/state-content.js:221",
+     "src/tools/state-content.js:236",
      "src/tools/utils.js:1086"
     ],
     "sub_button_justify_content": [
@@ -5232,12 +5236,18 @@
     "src/cards/pop-up/cards/create.js:497 context._lastCardConfigRefs.push(config)",
     "src/cards/pop-up/cards/create.js:551 context._lastCardConfigRefs.push(config)",
     "src/cards/pop-up/cards/create.js:552 context._lastRenderedCardConfigs.push(config)",
+    "src/cards/pop-up/cards/create.js:594 context._lastRenderedCardConfigs[entry.wrapperIndex] = config",
+    "src/cards/pop-up/cards/create.js:928 _cardHelpers.createCardElement(config)",
     "src/cards/pop-up/cards/create.js:1031 Object.prototype.hasOwnProperty.call(config)",
     "src/cards/pop-up/cards/preload.js:23 Array.isArray(config)",
     "src/cards/pop-up/cards/preload.js:54 helpers.createCardElement(config)",
     "src/cards/pop-up/cards/preload.js:96 preloadQueue.push(config)",
+    "src/cards/pop-up/index.js:367 context._lastHeaderConfigRef = config",
+    "src/cards/pop-up/index.js:388 context._lastHeaderConfigRef = config",
     "src/cards/pop-up/migration.js:21 structuredClone(config)",
     "src/cards/pop-up/migration.js:24 JSON.stringify(config)",
+    "src/cards/pop-up/migration.js:435 return config",
+    "src/cards/pop-up/migration.js:439 ...config",
     "src/cards/pop-up/migration.js:613 lovelace.saveConfig(config)",
     "src/editor/standalone-dialog-bridge.js:513 config[…]",
     "src/index.js:69 config[…]",
@@ -5250,11 +5260,12 @@
     "src/modules/suggestions.js:306 ...config",
     "src/modules/suggestions.js:411 JSON.stringify(config)",
     "src/modules/utils.js:61 Array.isArray(config)",
+    "src/modules/utils.js:70 schemaDefaults(config): recursive",
     "src/modules/utils.js:74 Object.prototype.hasOwnProperty.call(config)",
+    "src/tools/entity-suggestion.js:51 ...config",
     "src/tools/state-content.js:75 config[…]",
     "src/tools/state-content.js:181 Array.isArray(config)",
     "src/tools/state-content.js:187 config[…]",
-    "src/tools/state-content.js:235 ...config",
     "src/tools/tap-actions.js:265 ...config",
     "src/tools/tap-actions.js:267 config[…]",
     "src/tools/tap-actions.js:523 this.sendActionEvent(config)",
@@ -5685,7 +5696,8 @@
     ]
    },
    "escapes": [
-    "src/layout-card.ts:93 cardHelpers.createCardElement(config)"
+    "src/layout-card.ts:93 cardHelpers.createCardElement(config)",
+    "src/layout-card.ts:96 this._rebuildCard(config): recursive"
    ]
   },
   "card:custom:mini-graph-card": {
@@ -13040,7 +13052,8 @@
    },
    "escapes": [
     "src/stack-in-card.ts:153 (await HELPERS).createCardElement(config)",
-    "src/stack-in-card.ts:155 createThing(config)"
+    "src/stack-in-card.ts:155 createThing(config)",
+    "src/stack-in-card.ts:165 this._rebuildCard(config): recursive"
    ]
   },
   "card:custom:swipe-card": {
@@ -17499,6 +17512,7 @@
    },
    "escapes": [
     "src/panels/lovelace/cards/hui-picture-elements-card.ts:123 config[…]",
+    "src/panels/lovelace/cards/hui-picture-elements-card.ts:393 this._createElement(config): recursive",
     "src/panels/lovelace/create-element/create-element-base.ts:163 createErrorBadgeConfig(config): too deep",
     "src/panels/lovelace/create-element/create-element-base.ts:167 createErrorHeadingBadgeConfig(config): too deep",
     "src/panels/lovelace/create-element/create-element-base.ts:285 _customCreate(config): too deep",
@@ -20221,7 +20235,10 @@
      "src/panels/lovelace/cards/hui-statistics-graph-card.ts:346",
      "src/panels/lovelace/cards/hui-statistics-graph-card.ts:363"
     ]
-   }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-statistics-graph-card.ts:123 => config"
+   ]
   },
   "card:thermostat": {
    "source": "frontend",
