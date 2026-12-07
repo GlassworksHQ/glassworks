@@ -75,8 +75,8 @@ class NativeOptionsTest {
         assertEquals(emptyList<String>(), card("glance", """{"entities": ["sensor.a"], "column_width": "25%"}"""))
         assertEquals(emptyList<String>(), NativeOptions.viewReasons(JSONObject("""{"id": "home", "title": "Home", "cards": []}""")))
         // HA reads these, and Vitro doesn't draw them: they fall back as before.
-        assertEquals(listOf("`markdown` `card_size` isn't drawn natively"), card("markdown", """{"content": "Hi", "card_size": 4}"""))
-        assertEquals(listOf("`gauge` `unit` isn't drawn natively"), card("gauge", """{"entity": "sensor.a", "unit": "kWh"}"""))
+        assertEquals(listOf("`entities` `footer` isn't drawn natively"), card("entities", """{"entities": ["light.a"], "footer": {"type": "buttons", "entities": ["light.a"]}}"""))
+        assertEquals(listOf("`picture-entity` `state_image` isn't drawn natively"), card("picture-entity", """{"entity": "light.a", "state_image": {"on": "/local/on.png"}}"""))
         // Legacy card-mod read `style:`: it counts as read until that's decided.
         assertEquals(listOf("`tile` `style` isn't drawn natively"), card("tile", """{"entity": "light.a", "style": "ha-card { color: red; }"}"""))
         // Only the card's own top level: a feature's, a row's or a section's keys are checked as before.
