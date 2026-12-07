@@ -909,6 +909,51 @@ class VitroEngineTest {
     }
 
     /**
+     * The legacy generic build (GenericApp.engineSettings) gives Vitro the test hold's dashboard (Clarity's fake) as the
+     * panel's while a hold lasts, so the dashboard check alone let the token go to the fake. The token is the sign-in's,
+     * and goes only to the Home Assistant the sign-in is for ([HaAuth.signedInBase]): withheld here, as on the S1.
+     */
+    @Test
+    fun theTokenGoesOnlyToTheHomeAssistantThePanelIsSignedInTo() {
+        settings = settings.copy(dashboard = "$base/wall-test/living")
+        server.acceptedTokens = setOf("")
+        val engine = VitroEngine(
+            fallback = fallback,
+            settings = { settings },
+            enabled = { true },
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            socketFactory = server::connect,
+            testDashboard = { "$base/wall-test/living" },
+            signedInBase = { "http://192.0.2.20:8123" },
+        ).also { engines += it }
+        val page = openPage(engine)
+        page.load("$base/wall-test/living")
+        val tokens = { server.commands("auth").map { it.optString("access_token") } }
+        awaitMain("ready, or a token sent: ${server.describe()}") {
+            host.messages("ready").isNotEmpty() || tokens().any { it.isNotEmpty() }
+        }
+        assertTrue("the sign-in's token never goes to another Home Assistant: ${tokens()}", tokens().all { it.isEmpty() })
+    }
+
+    /**
+     * The dashboard as typed (an IDN host) and the sign-in's base are written apart: the token goes only where both
+     * agree, whichever spelling (Unicode or punycode) a card's link uses.
+     */
+    @Test
+    fun anIdnDashboardsTokenGoesWhereTheSignInAndTheDashboardAgree() {
+        val dashboard = "http://hä.local:8123/lovelace/0"
+        val puny = "http://" + java.net.IDN.toASCII("hä.local") + ":8123"
+        // Signed in there (as HA answered it, in punycode): either spelling of the dashboard's host gets the token.
+        assertTrue(PanelOrigin.tokenAllowed(dashboard, puny, signedInBase = puny))
+        assertTrue(PanelOrigin.tokenAllowed(dashboard, "http://hä.local:8123", signedInBase = "$puny/"))
+        // Signed in to another Home Assistant: the dashboard's origin alone doesn't let the token go.
+        assertFalse(PanelOrigin.tokenAllowed(dashboard, puny, signedInBase = "http://192.0.2.30:8123"))
+        assertFalse(PanelOrigin.tokenAllowed("http://192.0.2.30:8123/lovelace/0", "http://192.0.2.30:8123", signedInBase = puny))
+        // Not signed in: no token to give, the dashboard decides as before.
+        assertTrue(PanelOrigin.tokenAllowed(dashboard, puny, signedInBase = null))
+    }
+
+    /**
      * A sign-in retry (VitroSignIn.afterHandoff) makes a new client, whose transport remembers no refusal: it sent the
      * token HA had just refused again (the provider still had it cached), then a refreshed one, each a refused login for
      * HA's ip_ban. Now a retry never sends a refused token, and sends one fresh one.

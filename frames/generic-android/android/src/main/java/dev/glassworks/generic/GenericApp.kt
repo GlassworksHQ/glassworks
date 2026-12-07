@@ -88,6 +88,15 @@ class GenericApp : Application(), GlassworksApp {
             }
 
         /**
+         * What Vitro starts with: [engineSettings], with the dashboard the panel is set to, also while a test hold lasts.
+         * The legacy GeckoView is held to the test's origin then (#198), but Vitro reads the hold itself
+         * ([VitroEngine]'s `testDashboard`, as on the S1), and its dashboard is the Home Assistant the panel's token is
+         * for: given the test's, it sent the panel's token to Clarity's fake.
+         */
+        internal fun vitroSettings(context: Context, build: AppBuild, applicationId: String = BuildConfig.APPLICATION_ID): EngineSettings =
+            engineSettings(context, build, applicationId).copy(dashboard = KioskPrefs(context).url.ifEmpty { null })
+
+        /**
          * What GeckoView starts with. As [engineSettings], except on the legacy build under Vitro ([vitro] gives the
          * engine, null without one): its engine holds pages to the dashboard's origin (#198), and Vitro's islands come
          * from the loopback island server, so that origin is the one more it is told ([EngineSettings.localOrigin]).
@@ -119,7 +128,7 @@ class GenericApp : Application(), GlassworksApp {
             VitroWebRtc.register()
             return VitroEngine(
                 fallback = gecko,
-                settings = { context -> engineSettings(context, build, applicationId) },
+                settings = { context -> vitroSettings(context, build, applicationId) },
                 tokenProvider = HaToken.panel,
             ).also { wrapper = it }
         }
