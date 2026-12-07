@@ -386,8 +386,7 @@
         },
         "vacuum-commands": {
           "keys": {"type": "any", "commands": {"list": {"values": ["start_pause", "stop", "clean_spot", "locate", "return_home"]}}}
-        },
-        "light-color-favorites": {"keys": {"type": "any"}, "note": "TileCardFeatures draws the light's favorite colors from its registry options (parity case tile-light-color-favorites)"}
+        }
       }
     },
     "filterEntity": {"anyOf": ["@rowEntity", "@plainRow"]},

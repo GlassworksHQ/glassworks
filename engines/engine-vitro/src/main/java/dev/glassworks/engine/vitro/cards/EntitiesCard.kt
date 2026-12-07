@@ -161,8 +161,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginStart = ctx.px(8f); marginEnd = ctx.px(18f) })
             }
             header.addView(cutTextView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
-                // `${headerIcon} ${title}`: the space between them is text, set in the title's font.
-                text = if (headerIcon != null && title != null) " $title" else title.orEmpty()
+                text = if (headerIcon != null && title != null) " $title" else title.orEmpty() // `${headerIcon} ${title}`
+                (this as? GeckoCutText)?.afterInline = headerIcon != null // the icon shares the title's line box
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setCssLetterSpacing(-0.012f)

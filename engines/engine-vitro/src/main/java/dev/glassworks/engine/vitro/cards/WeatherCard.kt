@@ -219,6 +219,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 leftMargin = -ctx.px(16f)
                 rightMargin = -ctx.px(16f)
             })
+            if (legacyOnly) forecastBox.visibility = GONE
         }
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         // The 100 px box is the card's border box: the text centers in what's inside the border.
@@ -261,7 +262,10 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                     val legacy = (s?.attributes?.get("forecast") as? List<*>)?.mapNotNull { item ->
                         (item as? Map<*, *>)?.let { m -> ForecastDay.parse(JSONObject(m.mapKeys { it.key.toString() })) }
                     }.orEmpty()
-                    if (legacy.size > (if (haForecast) 2 else 0)) renderForecast(legacy, u)
+                    val shows = legacy.size > (if (haForecast) 2 else 0)
+                    // HA's card has no `.forecast` without one: the current conditions alone are centered in the card.
+                    if (legacyOnly) forecastBox.visibility = if (shows) VISIBLE else GONE
+                    if (shows) renderForecast(legacy, u)
                 }
             }
             if (showForecast && !legacyOnly) {

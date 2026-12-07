@@ -267,8 +267,10 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val tap = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info")
         setGuardedClickListener { ctx.performAction(tap, imageEntity) }
         observe(imageEntity) { s ->
+            // The picture's `alt`: `alt_text`, else the entity's name (formatEntityName); while HA has no such entity,
+            // its id, as picture-entity names a bare picture. HA's warning then takes the card's place.
+            contentDescription = alt ?: s?.displayName ?: imageEntity
             if (showEntityNotFound(imageEntity, s)) return@observe
-            contentDescription = alt ?: s?.displayName
             val pic = when (imageEntity.substringBefore('.')) {
                 "image" -> s?.let { st ->
                     (st.attributes["access_token"] as? String)?.takeIf { it.isNotEmpty() }

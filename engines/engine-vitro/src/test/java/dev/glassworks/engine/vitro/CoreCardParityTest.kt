@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
 import dev.glassworks.engine.vitro.cards.DateCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityCardView
+import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.cards.TodoItem
@@ -711,6 +712,52 @@ class CoreCardParityTest {
         val wideRow = (all(wide).filterIsInstance<HorizontalScrollView>().first()).getChildAt(0) as ViewGroup
         assertFalse(wideRow.getChildAt(4).right > wide.width)
         assertTrue(wideRow.getChildAt(0).left / dp > 16f)
+    }
+
+    // ------------------------------------------------------------------ #1636's claims, from the device run
+
+    @Test
+    fun aWeatherCardWithoutForecastTypeDrawsNoForecastBox() {
+        // hui-weather-forecast-card without `forecast_type`: getForecast asks for nothing and there's no legacy
+        // attribute, so there's no `.forecast` at all and the current conditions sit alone in the middle of the card.
+        put("weather.home", "sunny", "friendly_name" to "Home", "temperature" to 14.2, "temperature_unit" to "°C")
+        forecast = (12..16).map { ForecastDay("2026-11-${it}T12:00:00+00:00", "cloudy", 14.0 + it % 3, 8.0, null, null) }
+        val card = show(WeatherCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home"}"""))), 324, 200)
+        assertTrue(all(card).filterIsInstance<HorizontalScrollView>().none { it.isShown })
+    }
+
+    @Test
+    fun anEntitiesHeaderIconKeepsTheTitlesEllipsisAfterIt() {
+        // `.card-header .name` holds the icon and ` Lamps` in one ellipsis line box: where no letter fits, GeckoView
+        // keeps the icon and shows the "…" after it, never a bare clip of "La".
+        put("light.a", "on", "friendly_name" to "A")
+        put("light.b", "on", "friendly_name" to "B")
+        val card = show(EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject(
+            """{"type": "entities", "title": "Lamps", "icon": "mdi:lamp", "show_header_toggle": true, "entities": ["light.a", "light.b"]}""",
+        ))), 150)
+        val title = all(card).filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().first { it.text.toString().endsWith("Lamps") }
+        val shown = (title.transformationMethod?.getTransformation(title.text, title) ?: title.text).toString()
+        assertTrue("'$shown'", shown.endsWith("…") && shown.none { it.isLetter() })
+    }
+
+    @Test
+    fun anEntityCardsUnitStaysBesideACutValue() {
+        // `.info > * { overflow: hidden }` in a flex row: "Unknown" and "°C" both shrink, so the unit still shows.
+        put("sensor.living_t", "21.5", "friendly_name" to "Living Room", "unit_of_measurement" to "°C", "device_class" to "temperature")
+        val card = show(EntityCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "entity", "entity": "sensor.living_t", "attribute": ""}"""))), 150)
+        val unit = all(card).filterIsInstance<TextView>().single { it.text.toString() == "°C" }
+        assertTrue("${unit.width}", unit.isShown && unit.width > 0)
+    }
+
+    @Test
+    fun anEntityRowsTimeFormatFormatsItsTimestamp() {
+        // hui-sensor-entity-row: `.format=${this._config.time_format ?? …}`, and the secondary line's state-display.
+        val boot = NOW - 2 * 86_400_000L
+        put("sensor.last_boot", java.time.Instant.ofEpochMilli(boot).toString(), "device_class" to "timestamp", "friendly_name" to "Last boot")
+        val card = entities("""{"type": "entities", "entities": [{"entity": "sensor.last_boot", "time_format": "date"}]}""")
+        val texts = all(card).flatMap { v -> listOfNotNull((v as? TextView)?.text?.toString(), (v as? EntityRowView)?.stateText?.toString()) }
+        assertTrue(texts.toString(), texts.none { "ago" in it })
+        assertTrue(texts.toString(), texts.any { "2026" in it })
     }
 
     private companion object {

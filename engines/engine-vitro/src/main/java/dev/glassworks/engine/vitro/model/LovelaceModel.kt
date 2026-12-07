@@ -353,6 +353,8 @@ data class EntityRowConfig(
     val rowType: String = "entity",
     /** A special row's own config, as HA's `hui-*-row` reads it (null for entity rows). */
     val raw: JSONObject? = null,
+    /** The row's `time_format`, how its timestamps show (`relative`, `total`, `date`, `time`, `datetime`), or null. */
+    val timeFormat: String? = null,
     /** A `conditional` row's `conditions`. */
     val conditions: List<VisibilityCondition> = emptyList(),
     /** A `conditional` row's `row`, or null when it has none HA can build. */
@@ -369,8 +371,6 @@ data class EntityRowConfig(
 ) {
     val isEntity: Boolean get() = rowType == "entity"
 
-    /** The row's `time_format`, how its timestamps show (`relative`, `total`, `date`, `time`, `datetime`), or null. */
-    val timeFormat: String? get() = raw?.optString("time_format", "")?.ifEmpty { null }
 
     /**
      * The row's name for its [entity], whose state is [s]: [name], or [nameSpec] as HA's `formatEntityName` joins it.
@@ -510,6 +510,7 @@ data class EntityRowConfig(
                         holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it) },
                         doubleTapAction = ActionConfig.doubleTap(item),
                         raw = if (type.isEmpty()) null else item,
+                        timeFormat = item.str("time_format"),
                     )
                 }
             }

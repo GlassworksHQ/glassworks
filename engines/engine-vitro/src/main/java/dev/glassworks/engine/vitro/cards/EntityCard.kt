@@ -97,7 +97,29 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.info`: baseline-aligned value and unit, line-height 1.2, 4 px up into the header's padding.
         valueView.setLineSpacing(0f, 1f)
-        val info = LinearLayout(ctx.context).apply {
+        val info = object : LinearLayout(ctx.context) {
+            // `.info` is a flex row whose children (`.info > * { overflow: hidden }`) shrink in proportion to their
+            // widths when the value and its unit don't fit: "Unkno…" keeps its "°C" (hui-entity-card.ts:370-391).
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val valueLp = valueView.layoutParams as LayoutParams
+                val unitLp = unitView.layoutParams as LayoutParams
+                valueLp.width = WRAP_CONTENT
+                unitLp.width = WRAP_CONTENT
+                if (unitView.visibility == VISIBLE && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                    val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                    valueView.measure(free, heightMeasureSpec)
+                    unitView.measure(free, heightMeasureSpec)
+                    val avail = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - valueLp.marginEnd
+                    val basis = floatArrayOf(valueView.measuredWidth.toFloat(), unitView.measuredWidth.toFloat())
+                    if (basis.sum() > avail) {
+                        val w = PlantReadingsRow.flexShrink(basis, floatArrayOf(0f, 0f), avail.toFloat())
+                        valueLp.width = w[0].toInt()
+                        unitLp.width = w[1].toInt()
+                    }
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
             orientation = LinearLayout.HORIZONTAL
             isBaselineAligned = true
             setPadding(ctx.px(16f), 0, ctx.px(16f), ctx.px(16f))
