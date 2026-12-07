@@ -559,7 +559,8 @@ Otherwise the log says why (`no profman`, `not on API <n>`, `no baseline profile
 `profman exit <n>`, `profman left no reference profile`, or the missing directory), and the broadcast runs with the
 compile exactly as before. The `running` and `ok` statuses end with `profman` or `ProfileInstaller`.
 
-Read from ART 10 and 11, **untested** on a panel through the service: profman saves into the existing reference
+Read from ART 10 and 11. The compile through the service was verified on a real panel by the maintainer (reported
+2026-12-07); the report gave no details on the profile file itself. profman saves into the existing reference
 profile in place (it opens it without `O_CREAT`), so the file keeps installd's owner, mode and label and needs no
 `chown`. A missing file makes the save fail, and the broadcast runs instead. (The compile itself opens the reference
 read-only and wouldn't fix an owner.) profman runs under toybox's `timeout` at 60 s, as Clarity bounds each root
@@ -567,11 +568,13 @@ step; past it, the broadcast runs. A copy of the baseline an earlier run left in
 stopped mid-step) is removed at the next run. Clarity's runs
 compiled from it on the S1 without one (**verified**, 2026-12-04, as adb root).
 
-#### The panel runs owed
+#### The panel run
 
-The same frame bundle path as the compile itself: `services/update.sh` in a frame bundle, nothing in the boot image or
-the `.rc`. On each frame, with the bundle carrying this script installed and a release-signed test build staged as
-an update, as in run 2 above:
+The compile through the update service was verified on a real panel by the maintainer (reported 2026-12-07). The
+report gave no panel model, date or figures, so the checks below have no recorded results. They stay as the steps for
+repeating the run. The same frame bundle path as the compile itself: `services/update.sh` in a frame bundle, nothing
+in the boot image or the `.rc`. On each frame, with the bundle carrying this script installed and a release-signed
+test build staged as an update, as in run 2 above:
 
 1. Before: `getprop ro.build.version.sdk` (29 on the S1, 30 on the XL), `ls -l /apex/*/bin/profman`, and
    `stat -c '%s %U' /data/misc/profiles/ref/<pkg>/primary.prof`.
@@ -597,8 +600,9 @@ compile took over ([above](#the-job-on-the-s1-2026-11-30)). Two things were not 
 
 - **The off switch through the service.** It rests on run 1's hand check of the job's code and the shell tests.
 - **A voice reply during a compile.** It needs someone speaking. The cameras were checked; voice wasn't.
-- **profman before the compile** (2026-12-04): the whole path through the service, on the S1 and on the XL
-  ([above](#profman-before-the-compile-2026-12-04)).
+
+[profman before the compile](#profman-before-the-compile-2026-12-04) (2026-12-04) was verified through the service on
+a real panel by the maintainer (reported 2026-12-07).
 
 Two edges are known and left out of this change, which stays what the panel proved:
 
@@ -623,7 +627,7 @@ Android 11 behaves the same. Root wasn't available: the XL's `su` is Magisk's, w
 | `bg_dex2oat`'s scan, run without the root-only writes | found installd's `dex2oat32` (2 threads) in 28 of 29 one-second scans. Android 11's APK paths (`/data/app/~~…==/dev.glassworks.shelly_xl-…==/base.apk`) still match `*"/$PKG-"*`, and the `dex2oat*` name check covers `dex2oat32` |
 | Background groups | present, unlike on the S1: `/dev/cpuset/background/cpus` is `0-2` (3 of the 4 A55 cores; `foreground` and `top-app` are `0-3`), `/dev/stune/background/schedtune.boost` is `0` |
 | Memory | 1.19 GB available of 2.0 GB, well over the 300 MB the service waits for |
-| The root-only writes (cgroup `tasks`, `renice`, `ionice`) and a full update through the service | **untested**: they need root, or a frame bundle carrying the service |
+| The root-only writes (cgroup `tasks`, `renice`, `ionice`) and a full update through the service | **untested** on 2026-12-03: they need root, or a frame bundle carrying the service. The compile through the update service was later verified on a real panel by the maintainer (reported 2026-12-07, panel not named) |
 
 On the XL, the service therefore moves dex2oat onto 3 cores at nice 19, where the S1 only nices it. Expect the compile
 to take longer than the 29–33 s above while a dashboard is busy. Before an XL frame bundle with the compile ships, time
