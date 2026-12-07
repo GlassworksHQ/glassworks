@@ -5389,7 +5389,126 @@
         }
       },
       "custom:mushroom-media-player-card": {
-        "gap": "Vitro's controls and layout don't match Mushroom's media player card"
+        "note": "Mushroom 5.3.0's media-player-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView); utils.ts's name, state and icon with use_media_info, show_volume_level, computeMediaControls and handleMediaControlClick, one control at a time with a button for the other, and controls/media-player-volume-control.ts's slider, mute and volume buttons (MushroomMediaPlayerCardView). A media player only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+        "keys": {
+          "entity": {
+            "entity": [
+              "media_player"
+            ]
+          },
+          "name": "@name",
+          "icon": "text",
+          "layout": {
+            "values": [
+              "default",
+              "horizontal",
+              "vertical"
+            ]
+          },
+          "vertical": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "hide_name": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "hide_state": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "hide_icon": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "use_entity_picture": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "primary_info": {
+            "values": [
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
+            ]
+          },
+          "secondary_info": {
+            "values": [
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
+            ]
+          },
+          "icon_type": {
+            "values": [
+              "icon",
+              "entity-picture",
+              "none"
+            ]
+          },
+          "fill_container": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "use_media_info": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "show_volume_level": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "collapsible_controls": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "media_controls": {
+            "list": {
+              "values": [
+                "on_off",
+                "shuffle",
+                "previous",
+                "play_pause_stop",
+                "next",
+                "repeat"
+              ]
+            }
+          },
+          "volume_controls": {
+            "list": {
+              "values": [
+                "volume_mute",
+                "volume_set",
+                "volume_buttons"
+              ]
+            }
+          },
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action"
+        }
       },
       "custom:mushroom-lock-card": {
         "note": "Mushroom 5.3.0's lock-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the lock colors and LOCK_BUTTONS of controls/lock-buttons-control.ts for each state (MushroomLockCardView). A lock only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
