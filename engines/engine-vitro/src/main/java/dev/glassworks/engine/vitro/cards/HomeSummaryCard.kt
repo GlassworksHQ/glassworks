@@ -37,7 +37,9 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     init {
         val color = HaStateColor.cssColor(ctx, HomeSummaries.COLORS[summary]) ?: ctx.theme.secondaryTextColor
-        paintIcon(HomeSummaries.ICONS[summary] ?: "mdi:help", color, withDisc = false)
+        // A summary HA doesn't know (none set) has no icon (`HOME_SUMMARIES_ICONS[summary]` is undefined): its place stays.
+        val icon = HomeSummaries.ICONS[summary]
+        if (icon != null) paintIcon(icon, color, withDisc = false) else iconView.visibility = INVISIBLE
         if (summary == "alerts") {
             // `ha-card.alert::before { inset: 0; background-color: var(--ha-alert-color); opacity: 0.3 }`.
             val border = borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)

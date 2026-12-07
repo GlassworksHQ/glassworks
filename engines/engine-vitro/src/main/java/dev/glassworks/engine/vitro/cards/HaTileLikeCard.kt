@@ -59,10 +59,12 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             secondary.gravity = primary.gravity
             primary.setCssLetterSpacing(0.1f / 14f)
             secondary.setCssLetterSpacing(0.4f / 12f)
-            addView(primary, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT, (22.4f * ctx.dp).roundToInt()))
-            addView(secondary, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT, (14.4f * ctx.dp).roundToInt()))
+            // Each line as wide as the info, its text centered in it when vertical: Android lays a centered line out at a
+            // fraction of a px, where GeckoView centers HA's (`text-align: center`), not at the whole px a view lands on.
+            addView(primary, LinearLayout.LayoutParams(MATCH_PARENT, (22.4f * ctx.dp).roundToInt()))
+            addView(secondary, LinearLayout.LayoutParams(MATCH_PARENT, (14.4f * ctx.dp).roundToInt()))
         }
-        row.addView(info, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else 0, WRAP_CONTENT, if (vertical) 0f else 1f))
+        row.addView(info, LinearLayout.LayoutParams(if (vertical) MATCH_PARENT else 0, WRAP_CONTENT, if (vertical) 0f else 1f))
         addView(row, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 

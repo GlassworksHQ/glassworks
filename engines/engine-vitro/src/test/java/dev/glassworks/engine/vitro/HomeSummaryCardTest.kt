@@ -123,6 +123,27 @@ class HomeSummaryCardTest {
         assertTrue(media.isClickable)
     }
 
+    @Test fun aVerticalSummaryCentersItsLinesAtAFractionOfAPxAsGeckoViewDoes() {
+        // ha-tile-info's `text-align: center`: GeckoView puts "Lights" at the fraction half the leftover width makes
+        // (the device run: x 346.32 CSS px), not at the whole px a view of its own width would land on.
+        put("light.kitchen", "on")
+        val vv = render(summary("light").put("vertical", true))
+        val card = cards(vv).single()
+        val label = all(card).filterIsInstance<TextView>().single { it.text.toString() == "Lights" }
+        val layout = label.layout
+        assertTrue("as wide as the info, not the text: ${label.width}", label.width > layout.getLineWidth(0) + 1)
+        assertEquals("centered in its box", (label.width - label.totalPaddingLeft - label.totalPaddingRight - layout.getLineWidth(0)) / 2f, layout.getLineLeft(0), 0.01f)
+    }
+
+    @Test fun aSummaryHaDoesNotKnowDrawsNoIconAndNoText() {
+        // No `summary`: HA's card has no icon (`HOME_SUMMARIES_ICONS[undefined]`), no label and no line: an empty tile.
+        val vv = render(JSONObject().put("type", "home-summary"))
+        val card = cards(vv).single()
+        val icon = all(card).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single()
+        assertEquals("no icon, its place kept", View.INVISIBLE, icon.visibility)
+        assertEquals(emptyList<String>(), lines(card))
+    }
+
     @Test fun itTakesHaGridSize() {
         val defaults = CardSpecs["home-summary"]!!.gridDefaults!!
         fun size(raw: JSONObject) = defaults.invoke(dev.glassworks.engine.vitro.ui.HaGridSize.GridProbe(LovelaceParser.parseCard(raw), null))
