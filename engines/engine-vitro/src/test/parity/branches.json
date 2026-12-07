@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "41d1ed5abd451a5fa7add7f99a3f22bfbca687363944a2c4a3624f1ccecbb269",
+  "native-options.json": "470785986d1a7a3b577b15c22671996d29a0c6075566438be857e637aceab864",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -14948,6 +14948,242 @@
         "src/panels/lovelace/cards/hui-history-graph-card.ts:336 truthiness",
         "src/panels/lovelace/cards/hui-history-graph-card.ts:339 read",
         "src/panels/lovelace/cards/hui-history-graph-card.ts:356 truthiness"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "card:home-summary": {
+   "source": "frontend",
+   "type": "HomeSummaryCard",
+   "files": [
+    "src/panels/lovelace/cards/hui-home-summary-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "alert_entities": {
+     "kind": "array",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:229",
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:263"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:229 default",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:263 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:229 default",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:263 default"
+       ]
+      }
+     ]
+    },
+    "double_tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:153",
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:454"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:153 read",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:454 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:153 read",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:454 read"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:152",
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:453"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:152 read",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:453 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:152 read",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:453 read"
+       ]
+      }
+     ]
+    },
+    "summary": {
+     "kind": "string",
+     "required": true,
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:100",
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:173",
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:426",
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:427",
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:428",
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:437",
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:441",
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:442"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:426 read",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:428 read",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:437 read",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:441 read",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:442 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:100 compare",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:173 switch",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:426 read",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:427 compare",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:428 read",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:437 read",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:441 read",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:442 read"
+       ]
+      },
+      {
+       "value": "alerts",
+       "from": [
+        "HomeSummaryCard.summary: type",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:173 switch",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:427 compare"
+       ]
+      },
+      {
+       "value": "climate",
+       "from": [
+        "HomeSummaryCard.summary: type",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:173 switch"
+       ]
+      },
+      {
+       "value": "energy",
+       "from": [
+        "HomeSummaryCard.summary: type",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:100 compare",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:173 switch"
+       ]
+      },
+      {
+       "value": "light",
+       "from": [
+        "HomeSummaryCard.summary: type",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:173 switch"
+       ]
+      },
+      {
+       "value": "maintenance",
+       "from": [
+        "HomeSummaryCard.summary: type",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:173 switch"
+       ]
+      },
+      {
+       "value": "media_players",
+       "from": [
+        "HomeSummaryCard.summary: type",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:173 switch"
+       ]
+      },
+      {
+       "value": "persons",
+       "from": [
+        "HomeSummaryCard.summary: type",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:173 switch"
+       ]
+      },
+      {
+       "value": "security",
+       "from": [
+        "HomeSummaryCard.summary: type",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:173 switch"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:151"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:151 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:151 read"
+       ]
+      }
+     ]
+    },
+    "vertical": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:122",
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:130",
+      "src/panels/lovelace/cards/hui-home-summary-card.ts:450"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:122 truthiness",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:130 truthiness",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:450 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:122 truthiness",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:130 truthiness",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:450 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:122 truthiness",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:130 truthiness",
+        "src/panels/lovelace/cards/hui-home-summary-card.ts:450 truthiness"
        ]
       }
      ]

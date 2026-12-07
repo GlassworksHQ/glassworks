@@ -84,13 +84,13 @@ function kotlinFiles(dir, out = []) {
 
 /**
  * Every key Vitro's code asks HaText for: any string literal shaped like a frontend key (`"ui.card.lock.lock"`,
- * `"state.default.unknown"`), wherever it is passed from. A literal that isn't one of HA's keys fails the run below.
+ * `"state.default.unknown"`, a panel's name such as `"panel.light"`), wherever it is passed from. A literal that isn't one of HA's keys fails the run below.
  */
 function usedKeys() {
   const keys = new Set();
   for (const f of kotlinFiles(SRC)) {
     const s = readFileSync(f, 'utf8');
-    for (const m of s.matchAll(/"((?:state|state_badge|ui)\.[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+)+)"/g)) keys.add(m[1]);
+    for (const m of s.matchAll(/"((?:state|state_badge|ui)\.[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+)+|panel\.[A-Za-z0-9_\-]+)"/g)) keys.add(m[1]);
   }
   return [...keys].sort();
 }

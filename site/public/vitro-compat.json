@@ -41,6 +41,7 @@
     "toggle-group",
     "shortcut",
     "alert",
+    "home-summary",
     "iframe"
   ],
   "nativeHacsTypes": [
@@ -186,6 +187,7 @@
     "toggle-group",
     "shortcut",
     "alert",
+    "home-summary",
     "iframe"
   ],
   "stackProperties": [
@@ -4904,6 +4906,39 @@
           },
           "color": "@cssColor",
           "vertical": "@bool"
+        }
+      },
+      "home-summary": {
+        "keys": {
+          "summary": {
+            "values": [
+              "alerts",
+              "light",
+              "climate",
+              "security",
+              "media_players",
+              "maintenance",
+              "persons"
+            ],
+            "why": "the energy summary reads HA's energy statistics, which Vitro doesn't fetch yet"
+          },
+          "alert_entities": {
+            "list": {
+              "keys": {
+                "entity": "any",
+                "severity": {
+                  "values": [
+                    "alert",
+                    "warning"
+                  ]
+                }
+              }
+            }
+          },
+          "vertical": "@bool",
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action"
         }
       },
       "shortcut": {

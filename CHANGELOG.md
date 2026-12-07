@@ -25,6 +25,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   - Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, timers, automations,
     media players, vacuums, updates, sensors and more.
   - Live cameras play over WebRTC, as Home Assistant does, with HLS and MJPEG when WebRTC isn't there.
+  - The summary cards of Home Assistant's new Home dashboard (lights on, rooms' temperatures, locks, what's playing,
+    batteries, who's home, active alerts) draw natively, all but today's energy.
   - It follows Home Assistant 2026.12, and keeps an older Home Assistant's look where the two differ.
   - **Settings → Labs** and the Manage page's Engine tile show how each view is drawn: all natively, with some cards
     in browser views, or by Home Assistant's frontend.
