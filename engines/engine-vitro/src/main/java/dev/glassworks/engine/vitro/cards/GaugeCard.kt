@@ -21,7 +21,6 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -153,10 +152,18 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         })
         if (s == null || value == null || warningTitle != null) return
         val customUnit = raw.optString("unit", "").ifEmpty { null }
+        // HA's parts: formatEntityAttributeValueToParts for an `attribute` (its domain's formatter and unit, a light's
+        // brightness in percent), else formatEntityStateToParts; a null attribute is "Unknown".
+        val parts: Pair<String, String> = when {
+            attribute == null -> EntityCardView.valueAndUnit(JSONObject(), s, ctx.haConfig())
+            rawValue == null -> HaText.ui("state.default.unknown") to ""
+            else -> HaStateDisplay.attributeValueParts(s, attribute, rawValue, ctx.haConfig())
+        }
         val text = when {
-            // A custom unit can't keep a locale's position: the number, then the unit (HA's ha-gauge `label`).
-            customUnit != null -> numberText(rawValue) + if (customUnit == "%") "%" else " $customUnit"
-            attribute != null -> numberText(rawValue)
+            // A custom unit can't keep a locale's position: the value alone (`valueFromParts`), then the unit (HA's
+            // ha-gauge `label`).
+            customUnit != null -> parts.first.trim() + if (customUnit == "%") "%" else " $customUnit"
+            attribute != null -> if (parts.second.isEmpty()) parts.first else parts.first + HaFormat.blankBeforeUnit(parts.second) + parts.second
             else -> s.formattedState()
         }
         val segmentLabel = if (needle) segmentLabel(value) else null
@@ -170,11 +177,6 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         is Boolean -> if (v) 1.0 else 0.0
         is String -> HaFormat.jsNumber(v)?.takeIf { !it.isNaN() }
         else -> null
-    }
-
-    private fun numberText(v: Any?): String {
-        val d = (v as? Number)?.toDouble() ?: v?.toString()?.toDoubleOrNull() ?: return v?.toString().orEmpty()
-        return HaDisplay.formatValue(d, 3)
     }
 
     /** HA's `_computeSeverity`: the segment (or old severity threshold) the value is in, else `--info-color`. */

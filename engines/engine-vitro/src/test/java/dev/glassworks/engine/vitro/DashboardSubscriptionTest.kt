@@ -58,7 +58,7 @@ class DashboardSubscriptionTest {
         {"title": "Living", "path": "living", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]},
         {"title": "Kitchen", "path": "kitchen", "cards": [{"type": "entities", "entities": ["sensor.kitchen_temp"]}]},
         {"title": "Hall", "path": "hall", "subview": true, "cards": [{"type": "tile", "entity": "binary_sensor.front_door"}]},
-        {"title": "List", "path": "list", "cards": [{"type": "shopping-list"}]}]}"""
+        {"title": "List", "path": "list", "cards": [{"type": "shopping-list", "item_tap_action": "toggle"}]}]}"""
 
     @Before
     fun setUp() {

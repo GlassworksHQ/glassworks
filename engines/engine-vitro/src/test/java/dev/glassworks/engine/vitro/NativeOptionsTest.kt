@@ -116,6 +116,22 @@ class NativeOptionsTest {
         assertTrue(LovelaceParser.parseCard(plain).raw === plain)
     }
 
+    /** HA's normalizeSectionConfig: a section's `title` becomes a heading card ahead of its cards, and goes. */
+    @Test
+    fun aSectionTitleBecomesAHeadingCard() {
+        val view = LovelaceParser.parseView(0, JSONObject("""{"type": "sections", "sections": [
+            {"type": "grid", "title": "Kitchen", "cards": [{"type": "tile", "entity": "light.a"}]},
+            {"type": "grid", "title": "", "cards": [{"type": "tile", "entity": "light.b"}]}]}"""))
+        val (titled, untitled) = view.sections
+        assertNull(titled.title)
+        assertEquals(listOf("heading", "tile"), titled.cards.map { it.type })
+        assertEquals("Kitchen", titled.cards[0].raw.getString("heading"))
+        assertEquals(listOf("tile"), untitled.cards.map { it.type })
+        // A heading card's own `entities` are badges too (migrateHeadingCardConfig).
+        val heading = LovelaceParser.parseCard(JSONObject("""{"type": "heading", "heading": "Hi", "badges": [{"entity": "light.a"}], "entities": [{"entity": "fan.b"}]}"""))
+        assertEquals(2, dev.glassworks.engine.vitro.cards.HeadingCardView.headingBadges(heading.raw).length())
+    }
+
     /** ha-reads.json names HA's own cards that native-options.json declares, each with every key its spec claims. */
     @Test
     fun haReadsListsDeclaredBuiltInCardsOnly() {

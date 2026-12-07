@@ -91,12 +91,14 @@ class LovelaceModelTest {
         assertEquals(2, v.sections.size)
 
         val lights = v.sections[0]
-        assertEquals("Lights", lights.title)
+        // HA's normalizeSectionConfig: the title is a heading card ahead of the section's cards now.
+        assertNull(lights.title)
+        assertEquals("Lights", lights.cards[0].raw.getString("heading"))
         assertEquals(2, lights.columnSpan)
         assertEquals(listOf(VisibilityCondition.State("input_boolean.guest_mode", "on", null)), lights.visibility)
-        assertEquals(2, lights.cards.size)
-        assertEquals(6, lights.cards[0].gridOptionsColumns())
-        assertEquals(12, lights.cards[1].gridOptionsColumns())
+        assertEquals(3, lights.cards.size)
+        assertEquals(6, lights.cards[1].gridOptionsColumns())
+        assertEquals(12, lights.cards[2].gridOptionsColumns())
 
         // column_span is clamped to 1..4.
         assertEquals(4, v.sections[1].columnSpan)

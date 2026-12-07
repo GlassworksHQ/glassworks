@@ -83,7 +83,8 @@ class WeatherCardTest {
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             subscribeForecast = { _, _, onForecast -> push = onForecast; { ended = true } },
         )
-        val card = WeatherCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home"}""")))
+        // HA subscribes only for a `forecast_type`.
+        val card = WeatherCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "daily"}""")))
         fun day(n: Int, high: Double, low: Double) = ForecastDay(iso(n), "sunny", high, low, null, null)
         push!!(listOf(day(0, 15.2, 8.1), day(1, 16.4, 9.3)))
         ShadowLooper.idleMainLooper()
@@ -113,6 +114,8 @@ class WeatherCardTest {
         val forecast = listOf(
             mapOf("datetime" to iso(0, then), "condition" to "sunny", "temperature" to 14.7, "templow" to 9.1, "precipitation" to 0.4),
             mapOf("datetime" to iso(1, then), "condition" to "rainy", "temperature" to 12.5, "templow" to 8.7, "precipitation" to 6.1),
+            // HA's getLegacyForecast takes a legacy forecast of more than 2 entries only.
+            mapOf("datetime" to iso(2, then), "condition" to "rainy", "temperature" to 11.5, "templow" to 7.7, "precipitation" to 2.1),
         )
         val shown = texts(card(mapOf("forecast" to forecast, "precipitation_unit" to "mm"), now = { then }))
         assertTrue(shown.toString(), "14.7 °C / 9.1 °C" in shown)
@@ -183,6 +186,8 @@ class WeatherCardTest {
         val forecast = listOf(
             mapOf("datetime" to iso(0), "condition" to "sunny", "temperature" to 15.2, "templow" to 8.1),
             mapOf("datetime" to iso(1), "condition" to "rainy", "temperature" to 11.0, "templow" to 6.0),
+            // HA's getLegacyForecast takes a legacy forecast of more than 2 entries only.
+            mapOf("datetime" to iso(2), "condition" to "rainy", "temperature" to 10.0, "templow" to 5.0),
         )
         val shown = texts(card(mapOf("forecast" to forecast)))
         assertTrue(shown.toString(), "15.2 °C / 8.1 °C" in shown)

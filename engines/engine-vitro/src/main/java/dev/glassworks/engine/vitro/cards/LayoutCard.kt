@@ -181,7 +181,7 @@ class LayoutCardView(
      * inside one that doesn't has no state object, which its masonry weight follows ([HaCardSize.of]).
      */
     private fun shownNow(c: CardConfig): Boolean {
-        val conds = c.visibility + VisibilityCondition.parseList(c.raw.optJSONArray("conditions"))
+        val conds = c.visibility + c.conditionalConditions()
         if (conds.isEmpty()) return true
         val widthDp = ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024
         val uid = ctx.haUser().optString("id", "").ifEmpty { null }

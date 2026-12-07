@@ -169,7 +169,7 @@ def dashboard_cases():
                     {"type": "picture-glance", "title": "Driveway", "camera_image": "camera.clarity_hls_1", "aspect_ratio": "16:9",
                      "entities": [E("light", "on-color")], "grid_options": {"columns": 12}},
                     _t(E("cover", "open-position"), features=[{"type": "cover-open-close"}], features_position="bottom", grid_options={"columns": 12}),
-                    {"type": "todo-list", "entity": "todo.chores", "grid_options": {"columns": 12}}]},
+                    {"type": "todo-list", "entity": "todo.chores", "item_tap_action": "toggle", "grid_options": {"columns": 12}}]},
             ]}, {"states": dict(cam_state, **todo_state), "todo": todo})
 
     add("r-wall-panel", "Real-shaped: a wall panel in masonry (a greeting, chips, room stacks, climate and a lights grid)",
@@ -201,7 +201,7 @@ def dashboard_cases():
                 {"type": "grid", "cards": [
                     {"type": "heading", "heading": "Media"},
                     {"type": "tile", "entity": E("media_player", "playing"), "grid_options": {"columns": 12}},
-                    {"type": "todo-list", "entity": "todo.chores", "grid_options": {"columns": 12}}]},
+                    {"type": "todo-list", "entity": "todo.chores", "item_tap_action": "toggle", "grid_options": {"columns": 12}}]},
             ]}, {"states": dict(todo_state), "todo": todo})
     return out
 

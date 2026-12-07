@@ -13,6 +13,7 @@
  "card": {
   "type": "todo-list",
   "entity": "todo.chores",
+  "item_tap_action": "toggle",
   "hide_completed": true
  },
  "fixture": {

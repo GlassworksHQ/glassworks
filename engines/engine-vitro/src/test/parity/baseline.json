@@ -441,6 +441,14 @@
   "region": 0.11,
   "reason": "markdown-basic's card with keys HA never reads: the same heading line-height drift (GeckoView's `line-height: normal` on Roboto, which Vitro follows, against the Chromium the reference is captured in), 7 px here (2026-12-07, fake HA)"
  },
+ "s1/markdown-card-size": {
+  "pixel": 0.0032,
+  "bounds": 2.4,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "The cards sit in HA's columns (card_size 8 keeps the first column to itself); the 2.4 px is markdown-basic's heading line-height drift (GeckoView's `line-height: normal` on Roboto, which Vitro follows, against the Chromium the reference is captured in) on its h2 (2026-12-07, fake HA)"
+ },
  "s1/markdown-img-natural": {
   "pixel": 0.0235,
   "bounds": 3.2,

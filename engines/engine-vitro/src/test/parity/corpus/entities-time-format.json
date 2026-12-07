@@ -1,0 +1,57 @@
+{
+ "title": "Entities: timestamp rows and a last-changed line in their `time_format` (time, date, datetime, total)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "entity": "sensor.next_sunrise",
+    "time_format": "time"
+   },
+   {
+    "entity": "sensor.last_boot",
+    "time_format": "date"
+   },
+   {
+    "entity": "sensor.router_uptime",
+    "time_format": "datetime"
+   },
+   {
+    "entity": "sensor.next_sunrise",
+    "name": "Changed",
+    "secondary_info": "last-changed",
+    "time_format": "total"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.next_sunrise": {
+    "state": "@+3h",
+    "last_changed": "-5h",
+    "attributes": {
+     "device_class": "timestamp",
+     "friendly_name": "Next sunrise"
+    }
+   },
+   "sensor.last_boot": {
+    "state": "@-2d",
+    "last_changed": "-2d",
+    "attributes": {
+     "device_class": "timestamp",
+     "friendly_name": "Last boot"
+    }
+   },
+   "sensor.router_uptime": {
+    "state": "@-3d",
+    "last_changed": "-3d",
+    "attributes": {
+     "device_class": "uptime",
+     "friendly_name": "Router uptime"
+    }
+   }
+  }
+ }
+}

@@ -206,6 +206,12 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         top.addView(info, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         col.addView(top, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val showForecast = config.raw.optBoolean("show_forecast", true)
+        // HA's weather-forecast card (getForecast, data/weather.ts, frontend 20261125.1): without a `forecast_type` (or
+        // with `legacy`) it asks for no forecast and shows the entity's legacy `forecast` attribute when it has more than
+        // 2 entries; with one, only what `weather/subscribe_forecast` sends. clock-weather-card asks for a daily one.
+        val haForecast = config.type == "weather-forecast"
+        val forecastType = config.raw.optString("forecast_type", "").ifEmpty { null }
+        val legacyOnly = haForecast && (forecastType == null || forecastType == "legacy")
         if (showForecast) {
             // `.forecast` spans the card's width (its 16 px are its own padding), past the column's.
             col.addView(forecastBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -249,24 +255,25 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 lineBox(ctx, tempUnit, unitSize(), 1.2f)
                 updateMetric = { showMetric(s, u, metric, metricIcon, metricRow) }
                 updateMetric()
-                // Older integrations still carry `forecast` as an attribute: show it until the socket answers.
-                if (showForecast && !forecastFromSocket) {
+                // Older integrations still carry `forecast` as an attribute: HA's card shows it when it asks for no type;
+                // clock-weather-card until the socket answers.
+                if (showForecast && !forecastFromSocket && (legacyOnly || !haForecast)) {
                     val legacy = (s?.attributes?.get("forecast") as? List<*>)?.mapNotNull { item ->
                         (item as? Map<*, *>)?.let { m -> ForecastDay.parse(JSONObject(m.mapKeys { it.key.toString() })) }
                     }.orEmpty()
-                    if (legacy.isNotEmpty()) renderForecast(legacy, u)
+                    if (legacy.size > (if (haForecast) 2 else 0)) renderForecast(legacy, u)
                 }
             }
-            if (showForecast) {
-                val type = config.raw.optString("forecast_type", "daily").ifEmpty { "daily" }
+            if (showForecast && !legacyOnly) {
+                val type = forecastType ?: "daily"
                 // Held open while the card shows, as HA's card holds `subscribeForecast`: each list the integration
                 // pushes (most do every half hour or hour) is drawn, so the first column follows the clock. Ended on
                 // detach, asked for again on attach, and sent again by the client on a new connection.
                 renewing {
                     ctx.subscribeForecast(eid, type) { days ->
                         ctx.main.post {
-                            // An empty push keeps what shows: before the first list, the legacy `forecast` attribute;
-                            // after it, the last list the integration sent.
+                            // An empty push keeps what shows: the last list the integration sent, or clock-weather-card's
+                            // legacy attribute before the first one.
                             if (days.isEmpty()) return@post
                             forecastFromSocket = true
                             val u = (ctx.store[eid]?.attributes?.get("temperature_unit") as? String) ?: "°C"
