@@ -44,13 +44,19 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   if (XL_APP.admin) {
     const owner = await p.run(`dpm set-device-owner ${XL_APP.admin}`);
     const first = (s: string) => s.trim().split(/\r?\n/).find((l) => l.trim().length > 0)?.trim() ?? '';
+    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (owner.code === 0 && !/Exception|Error|Not allowed/i.test(owner.out)) {
       r.detail('device owner: ok');
     } else {
-      r.detail(`device owner failed: ${first(owner.out) || `exit ${owner.code}`}; ensuring active admin`);
-      const adm = await p.run(`dpm set-active-admin ${XL_APP.admin}`);
-      if (adm.code === 0 && !/Exception|Error|Not allowed/i.test(adm.out)) r.detail('active admin: ok');
-      else r.detail(`active admin failed: ${first(adm.out) || `exit ${adm.code}`}`);
+      const policy = (await p.run('dumpsys device_policy')).out;
+      if (new RegExp(`Device Owner:[ \\t]*\\r?\\n[ \\t]*admin=ComponentInfo\\{${esc(XL_APP.admin)}\\}`).test(policy)) {
+        r.detail('device owner: already set');
+      } else {
+        r.detail(`device owner failed: ${first(owner.out) || `exit ${owner.code}`}; ensuring active admin`);
+        const adm = await p.run(`dpm set-active-admin ${XL_APP.admin}`);
+        if (adm.code === 0 && !/Exception|Error|Not allowed/i.test(adm.out)) r.detail('active admin: ok');
+        else r.detail(`active admin failed: ${first(adm.out) || `exit ${adm.code}`}`);
+      }
     }
   }
   r.step('Home screen');

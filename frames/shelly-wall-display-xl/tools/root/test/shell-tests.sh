@@ -362,12 +362,12 @@ printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<admins />\n" 
 mock pm 'printf "%s\n" "$*" >> "$T/pm-calls"; case "$1" in path) echo "package:/data/app/base.apk" ;; esac'
 mock am 'printf "%s\n" "$*" >> "$T/am-calls"'
 mock dpm 'printf "%s\n" "$*" >> "$T/dpm-calls"'
-mock dumpsys 'echo "Current Device Policy Manager state:"'
+mock dumpsys 'printf "Current Device Policy Manager state:\n  Enabled Device Admins (User 0, provisioningState: 0):\n    dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver:\n"'
 run_agent_sys
 has "agent owner recovery: disables Stargate" "$(cat "$T/pm-calls")" "disable-user --user 0 cloud.shelly.stargate"
 eq "agent owner recovery: removes device_owner_2.xml placeholder" "$([ -e "$T/sys/device_owner_2.xml" ] && echo yes || echo no)" no
 eq "agent owner recovery: removes device_admins.xml placeholder" "$([ -e "$T/sys/device_admins.xml" ] && echo yes || echo no)" no
-has "agent owner recovery: grants Device Owner to Glassworks" "$(cat "$T/dpm-calls")" "set-device-owner dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver"
+has "agent owner recovery: upgrades active-admin-only panel to Device Owner" "$(cat "$T/dpm-calls")" "set-device-owner dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver"
 rm -rf "$T"
 
 # Case 2 fallback: when set-device-owner fails, agent falls back to set-active-admin

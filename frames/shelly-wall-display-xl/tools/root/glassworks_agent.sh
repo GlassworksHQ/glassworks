@@ -94,7 +94,7 @@ stargate_owner_cleanup() {
     [ -f "$_sys/device_owner_2.xml" ] && grep -qx '<root />' "$_sys/device_owner_2.xml" 2>/dev/null && rm -f "$_sys/device_owner_2.xml"
     [ -f "$_sys/device_admins.xml" ] && grep -qx '<admins />' "$_sys/device_admins.xml" 2>/dev/null && rm -f "$_sys/device_admins.xml"
   fi
-  if ! dumpsys device_policy 2>/dev/null | grep -q "$_admin"; then
+  if ! dumpsys device_policy 2>/dev/null | grep -Fq "admin=ComponentInfo{$_admin}"; then
     if dpm set-device-owner "$_admin" >/dev/null 2>&1; then
       log -t glassworks_agent "granted Device Owner to $_admin" 2>/dev/null
     elif dpm set-active-admin "$_admin" >/dev/null 2>&1; then

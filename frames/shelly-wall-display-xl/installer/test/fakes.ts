@@ -156,13 +156,17 @@ export class FakeXlAndroid implements PanelShell {
     }
     if (cmd.startsWith('dpm set-device-owner')) {
       if (this.o.deviceOwnerFails) return { out: this.o.deviceOwnerFails, code: 1 };
+      if (this.deviceOwner) return { out: 'java.lang.IllegalStateException: Trying to set the device owner, but device owner is already set.\n', code: 1 };
       this.admin = true;
       this.deviceOwner = true;
       return ok();
     }
     if (cmd.startsWith('dpm set-active-admin')) { this.admin = true; return ok(); }
     if (cmd.includes('remove_admin')) { this.admin = false; this.deviceOwner = false; return ok('Starting: Intent\n'); }
-    if (cmd === 'dumpsys device_policy') return ok(this.admin ? `Admin: ${PKG}/dev.glassworks.AdminReceiver\n` : '');
+    if (cmd === 'dumpsys device_policy') {
+      const owner = this.deviceOwner ? `  Device Owner:\n    admin=ComponentInfo{${PKG}/dev.glassworks.AdminReceiver}\n` : '';
+      return ok(this.admin ? `${owner}  Enabled Device Admins:\n    ${PKG}/dev.glassworks.AdminReceiver:\n` : '');
+    }
     if (cmd === 'date +%s') return ok(`${Math.floor(Date.now() / 1000)}\n`);
     if (cmd === 'getprop sys.boot_completed') return ok('1\n');
     if (cmd === `getprop ${UPDATE_SERVICE_PROP}`) return ok(this.o.updates === false ? '\n' : '1\n');

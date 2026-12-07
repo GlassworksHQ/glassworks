@@ -37,6 +37,16 @@ describe('provision', () => {
     expect(details).toContain('active admin: ok');
   });
 
+  it('treats an already-set Glassworks Device Owner as healthy on re-install', async () => {
+    const a = new FakeXlAndroid();
+    await provision(a, { apk });
+    const details: string[] = [];
+    await provision(a, { apk }, (_step, detail) => { if (detail) details.push(detail); });
+    expect(a.deviceOwner).toBe(true);
+    expect(details).toContain('device owner: already set');
+    expect(details.some((d) => d.includes('device owner failed'))).toBe(false);
+  });
+
   it('leaves an already disabled package alone', async () => {
     const a = new FakeXlAndroid();
     a.disabled.add('cloud.shelly.placeholder');
