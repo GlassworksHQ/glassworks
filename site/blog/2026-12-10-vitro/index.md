@@ -192,6 +192,8 @@ You don't need a special wall switch or root access to try Vitro today:
 2. **Install on any Android 6+ tablet (no root), or update your panel.** Grab [Glassworks for Generic Android](../../../frames/generic-android/README.md) for any tablet or wall screen you already have, or update an existing Glassworks 1.0 panel from **Settings → Updates** in Home Assistant.
 3. **Flip the switch in Labs.** Open **Settings → Labs** on your panel (or in Manage) and turn on **Vitro renderer**. It's off by default, has an automatic crash guard that drops back to GeckoView if startup fails repeatedly, and toggles right back anytime without touching Home Assistant.
 
+This is just the beginning. We know Vitro isn't perfect yet, and there is still a lot of work ahead of us. Even so, watching a 2 GB light switch and older Android tablets suddenly feel this fast makes me genuinely believe this can be a fresh start for Android devices in Home Assistant.
+
 Throw your weirdest dashboard at it, tell us when a card looks even a pixel off, and share what you find in [GitHub Discussions](https://github.com/GlassworksHQ/glassworks/discussions) or [Discord](https://discord.gg/hHpf77fBMj). Thank you to everyone running test builds and filing bug reports.
 
 Enjoy 1.1!
