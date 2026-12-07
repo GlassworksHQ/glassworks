@@ -4,9 +4,9 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -15,107 +15,357 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.roundToInt
 
 /**
- * Native `custom:mushroom-media-player-card`: the player icon (or the album art with `use_media_info`), the title
- * and artist, `media_controls` (`on_off`, `shuffle`, `previous`, `play_pause_stop`, `next`, `repeat`) and
- * `volume_controls` (`volume_mute`, `volume_set`, `volume_buttons`); `show_volume_level` adds the level.
+ * Native `custom:mushroom-media-player-card` (Mushroom 5.3.0, `src/cards/media-player-card/`). Every layout, info and
+ * icon type is the shared shell's ([MushroomShellCardView]); this draws what the card adds:
+ *
+ * - The name and state of `utils.ts` (`computeMediaNameDisplay`, `computeMediaStateDisplay`): with `use_media_info`, the
+ *   track's title and HA's `computeMediaDescription` (the artist, the playlist, the series with its season and
+ *   episode, or the app), and the icon of a few apps (`computeMediaIcon`, which drops the card's `icon`).
+ *   `show_volume_level` adds ` ⸱ ` and the volume as HA writes the attribute.
+ * - One control at a time (media-player-card.ts:240-284): the media buttons or the volume control, whichever is
+ *   active, and beside it a button for the other one, which makes it active.
+ * - The media buttons of `computeMediaControls` (utils.ts:114-264) for the state and the features the player has,
+ *   each calling `handleMediaControlClick`'s service (utils.ts:302-332).
+ * - The volume control (controls/media-player-volume-control.ts): the slider, mute, and volume down and up, each only
+ *   if the player supports it, disabled while the player is off or unavailable.
  */
 class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
-    private val useMediaInfo = config.raw.optBoolean("use_media_info", false)
-    private val showVolumeLevel = config.raw.optBoolean("show_volume_level", false)
-    // Each control once: its button owns a single icon view, and a repeated entry would attach that view twice.
-    private val mediaControls = stringList(config.raw, "media_controls").distinct()
-    private val volumeControls = stringList(config.raw, "volume_controls").distinct()
-    private val mediaRow = if (mediaControls.isNotEmpty()) controlRow() else null
-    private val volumeRow = if (volumeControls.isNotEmpty()) controlRow() else null
-    private val playIcon = MdiIconView(ctx.context)
-    private val muteIcon = MdiIconView(ctx.context)
+    /** `--rgb-state-media-player` (`utils/theme.ts:133-136`), read while the card is built. */
+    private val color = mushroomRgb(ctx, listOf("mush-rgb-state-media-player", "mush-rgb-indigo"), MUSH_INDIGO)
+    private val useMediaInfo = truthy(config.raw.opt("use_media_info"))
+    private val showVolumeLevel = truthy(config.raw.opt("show_volume_level"))
+    private val collapsible = truthy(config.raw.opt("collapsible_controls"))
+    private val mediaControls = stringList(config.raw, "media_controls")
+    private val volumeControls = stringList(config.raw, "volume_controls")
+    /** `.fill=${layout !== "horizontal"}` (media-player-card.ts:267, 277). */
+    private val fill = !horizontal
+    /** `.actions`' `gap: var(--control-spacing)`: 12 px, or `--spacing` (10 px) beside the info or with no content. */
+    private val actionsGap = ctx.px(if (horizontal || appearance.noContent) 10f else 12f)
+    private val buttonPx = ctx.px(controlHeight)
+
+    /** media-player-card.ts:111-114 `_onControlTap`'s choice, kept while the state still has it (`updateActiveControl`). */
+    internal var activeControl: String? = null
+        private set
+    private var mediaIcon: String? = null
+    private var shown: EntityState? = null
+
+    /**
+     * `mushroom-media-player-media-control`'s `mushroom-button-group`. Its buttons shrink (`width: 0; flex-shrink: 1`)
+     * and nothing clips their icons: on a narrow card, a button a few px wide still draws its whole icon over its edges
+     * (device parity run 47894086359, `w150/mushroom-media-paused-every-control`), so neither the group nor a button clips.
+     */
+    private val mediaGroup = GapRow(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = groupGravity(); clipChildren = false }
+    /** `mushroom-media-player-volume-control`'s `mushroom-button-group`, unclipped as [mediaGroup]. */
+    private val volumeGroup = GapRow(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = groupGravity(); clipChildren = false }
+    /** What each group draws now: rebuilt only when it changes. */
+    private var mediaKey: List<MediaButton>? = null
+    private var volumeKey: List<String>? = null
     private var slider: HaHorizontalSliderView? = null
-    private var playButton: View? = null
+    private val volumeButtons = HashMap<String, FrameLayout>()
+
+    /** renderOtherControls (media-player-card.ts:240-254): a `mushroom-button` with the other control's icon. */
+    private val switchButtons = linkedMapOf(
+        MEDIA to mushroomButton("mdi:play-pause", "Media controls") { switchTo(MEDIA) },
+        VOLUME to mushroomButton("mdi:volume-high", "Volume controls") { switchTo(VOLUME) },
+    )
 
     init {
-        mediaRow?.let { row ->
-            for (c in mediaControls) when (c) {
-                "on_off" -> addCell(row, mushroomButton("mdi:power", "Power") {
-                    call("media_player", if (current()?.state == "off") "turn_on" else "turn_off")
-                })
-                "shuffle" -> addCell(row, mushroomButton("mdi:shuffle", "Shuffle") {
-                    val on = current()?.attributes?.get("shuffle") == true
-                    call("media_player", "shuffle_set") { it.put("shuffle", !on) }
-                })
-                "previous" -> addCell(row, mushroomButton("mdi:skip-previous", "Previous track") { call("media_player", "media_previous_track") })
-                "play_pause_stop" -> addCell(row, mushroomButton("mdi:play", "Play") { call("media_player", "media_play_pause") }.also { b ->
-                    b.removeAllViews()
-                    b.addView(playIcon, FrameLayout.LayoutParams(controlIconPx, controlIconPx, Gravity.CENTER))
-                    playButton = b
-                })
-                "next" -> addCell(row, mushroomButton("mdi:skip-next", "Next track") { call("media_player", "media_next_track") })
-                "repeat" -> addCell(row, mushroomButton("mdi:repeat", "Repeat") {
-                    val next = when (current()?.attributes?.get("repeat")) { "off" -> "all"; "all" -> "one"; else -> "off" }
-                    call("media_player", "repeat_set") { it.put("repeat", next) }
-                })
+        if (mediaControls.isNotEmpty() || volumeControls.isNotEmpty()) {
+            val row = controlRow() as GapRow
+            // `.actions` (utils/card-styles.ts) clips only at its padding box (`overflow-x: auto`): on a narrow card the
+            // first button's icon spills into its 12 px padding and the last one's into the gap before the other
+            // control's button (device parity run 47904899667, `w150/mushroom-media-paused-every-control`).
+            row.clipChildren = false
+            controls.clipChildren = false
+            controls.clipToPadding = false
+            // The active control is `flex: 1` (media-player-card.ts:298-301); a mushroom-button in `.actions` is a
+            // `--control-height` square that doesn't shrink (shared/button.ts: `flex: none`), `--control-spacing` apart.
+            for (group in listOf(mediaGroup, volumeGroup)) {
+                row.addView(group, LinearLayout.LayoutParams(0, buttonPx, 1f))
+                row.gapBefore[group] = actionsGap
             }
-        }
-        volumeRow?.let { row ->
-            for (c in volumeControls) when (c) {
-                "volume_mute" -> addCell(row, mushroomButton("mdi:volume-high", "Mute") {
-                    val muted = current()?.attributes?.get("is_volume_muted") == true
-                    call("media_player", "volume_mute") { it.put("is_volume_muted", !muted) }
-                }.also { b ->
-                    b.removeAllViews()
-                    b.addView(muteIcon, FrameLayout.LayoutParams(controlIconPx, controlIconPx, Gravity.CENTER))
-                })
-                "volume_set" -> {
-                    val s = HaHorizontalSliderView(ctx, ctx.theme.activeColor("media_player")) { frac ->
-                        // media-player-volume-control.ts: mushroom-slider keeps the dropped volume (callShowing).
-                        val vol = (frac * 100f).roundToInt() / 100.0
-                        callShowing({ it.copy(attributes = it.attributes + ("volume_level" to vol)) }, "media_player", "volume_set") {
-                            it.put("volume_level", vol)
-                        }
-                    }
-                    slider = s
-                    addCell(row, s, 3f, fill = true)
-                }
-                "volume_buttons" -> {
-                    addCell(row, mushroomButton("mdi:volume-minus", "Volume down") { call("media_player", "volume_down") })
-                    addCell(row, mushroomButton("mdi:volume-plus", "Volume up") { call("media_player", "volume_up") })
-                }
+            for (b in switchButtons.values) {
+                row.addView(b, LinearLayout.LayoutParams(buttonPx, buttonPx))
+                row.gapBefore[b] = actionsGap
             }
         }
         start()
     }
 
-    private fun current(): EntityState? = eid?.let { ctx.store[it] }
+    /** `mushroom-button-group`'s `.container { justify-content: flex-end }` beside the info; filled, its cells span it. */
+    private fun groupGravity() = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.END
+
+    private fun switchTo(control: String) {
+        activeControl = control
+        shown?.let { render(it) }
+    }
+
+    override fun nameText(s: EntityState?): String {
+        val name = super.nameText(s)
+        // utils.ts:38-53: the track's title, while the player is neither unavailable, unknown nor off.
+        if (s == null || !useMediaInfo || s.state in NO_MEDIA) return name
+        val title = s.attributes["media_title"]
+        return if (truthy(title)) jsString(title) else name
+    }
+
+    override fun shapeIconName(iconName: String): String = mediaIcon ?: iconName
 
     override fun render(s: EntityState?) {
-        val attrs = s?.attributes.orEmpty()
-        val off = s == null || s.state == "off" || s.isUnavailable
-        val playing = s?.state == "playing"
-        val color = ctx.theme.activeColor("media_player")
-        setShape(MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:speaker", color, !off)
-        setShapePicture(if (useMediaInfo && s != null && !off) s.entityPicture else null)
-        val title = (attrs["media_title"] as? String)?.takeIf { it.isNotBlank() }
-        val artist = (attrs["media_artist"] as? String)?.takeIf { it.isNotBlank() }
-        if (useMediaInfo && title != null) {
-            primary.text = title
+        shown = s
+        if (s == null) {
+            mediaIcon = config.icon
+            setShape("mdi:cast", color, false)
+            setSecondary("…")
+            controls.visibility = GONE
+            return
         }
-        val vol = (attrs["volume_level"] as? Number)?.toDouble()
-        val base = if (useMediaInfo && title != null) artist ?: s?.friendlyName.orEmpty() else s?.formattedState() ?: "…"
-        setSecondary(if (showVolumeLevel && vol != null && !off) "$base · ${(vol * 100).roundToInt()}%" else base)
-        playIcon.setIcon(if (playing) "mdi:pause" else "mdi:play", ctx.theme.primaryTextColor)
-        playButton?.contentDescription = if (playing) "Pause" else "Play"
-        val muted = attrs["is_volume_muted"] == true
-        muteIcon.setIcon(if (muted) "mdi:volume-off" else "mdi:volume-high", ctx.theme.primaryTextColor)
-        if (vol != null) slider?.setValue(vol.toFloat(), active = !muted && vol > 0)
-        // media-player-volume-control.ts: `.disabled=${!isAvailable(entity) || isOff(entity)}`.
-        slider?.isEnabled = !off
-        volumeRow?.visibility = if (off) GONE else VISIBLE
-        collapseWhen(off)
+        // utils.ts:76-107 computeMediaIcon: with use_media_info (and media to show), an app's icon or the state's, never
+        // the card's `icon`; otherwise the card's `icon`. base-card.ts:263-273 renderIcon: `.disabled=${!isActive}`.
+        mediaIcon = if (useMediaInfo && s.state !in NO_MEDIA) APP_ICONS[(s.attributes["app_name"] as? String)?.lowercase()] else config.icon
+        val active = mushroomActive(s)
+        setShape(MdiIcons.resolveIconName(null, s), color, active)
+        // media-player-card.ts:178 computeEntityPicture: the picture only with `icon_type: entity-picture`.
+        if (appearance.iconType == "entity-picture") {
+            setShapePicture((s.attributes["entity_picture_local"] as? String)?.ifEmpty { null } ?: s.entityPicture)
+        }
+        setSecondary(stateLine(s))
+        renderControls(s, active)
+    }
+
+    /** utils.ts:55-68 computeMediaStateDisplay, and media-player-card.ts:185-192's volume. */
+    internal fun stateLine(s: EntityState): String {
+        val state = s.plainState()
+        var line = if (useMediaInfo && s.state !in NO_MEDIA) mediaDescription(s).ifEmpty { state } else state
+        // `this.volume != null`: the volume_level attribute as HA's formatEntityAttributeValue writes it ("31%").
+        val volume = s.attributes["volume_level"]
+        if (showVolumeLevel && volume != null) {
+            line += MUSH_SEPARATOR + HaStateDisplay.attributeValue(s, "volume_level", volume, ctx.haConfig())
+        }
+        return line
+    }
+
+    private fun renderControls(s: EntityState, active: Boolean) {
+        if (mediaControls.isEmpty() && volumeControls.isEmpty()) return
+        val buttons = mediaButtons(s, mediaControls)
+        val volume = volumeItems(s, volumeControls)
+        // media-player-card.ts:96-109 `_controls` and :147-154 updateActiveControl.
+        val available = listOfNotNull(MEDIA.takeIf { buttons.isNotEmpty() }, VOLUME.takeIf { volume.isNotEmpty() })
+        if (activeControl !in available) activeControl = available.firstOrNull()
+        // media-player-card.ts:196-198: `(!collapsible_controls || isActive(stateObj)) && this._controls.length`.
+        val visible = (!collapsible || active) && available.isNotEmpty()
+        controls.visibility = if (visible) VISIBLE else GONE
+        if (!visible) return
+        mediaGroup.visibility = if (activeControl == MEDIA) VISIBLE else GONE
+        volumeGroup.visibility = if (activeControl == VOLUME) VISIBLE else GONE
+        for ((c, b) in switchButtons) b.visibility = if (c in available && c != activeControl) VISIBLE else GONE
+        if (activeControl == MEDIA) renderMedia(buttons) else renderVolume(s, volume, active)
+    }
+
+    /** controls/media-player-media-control.ts:58-77: a button for each of [buttons], in a filled group unless horizontal. */
+    private fun renderMedia(buttons: List<MediaButton>) {
+        if (buttons == mediaKey) return
+        mediaKey = buttons
+        mediaGroup.removeAllViews()
+        for (b in buttons) {
+            val button = mushroomButton(b.icon, b.description) { mediaClick(b.action) }
+            addGroupCell(mediaGroup, button, grow = fill)
+        }
+    }
+
+    /** controls/media-player-volume-control.ts:58-114: the slider, mute, volume down and up the player supports. */
+    private fun renderVolume(s: EntityState, items: List<String>, active: Boolean) {
+        if (items != volumeKey) {
+            volumeKey = items
+            volumeGroup.removeAllViews()
+            volumeButtons.clear()
+            slider = null
+            // `.fill=${this.fill && !displayVolumeSet}`: beside a slider, the buttons keep their size.
+            val grow = fill && "volume_set" !in items
+            for (item in items) when (item) {
+                "volume_set" -> {
+                    val sl = mushroomSlider(color) { frac ->
+                        // mushroom-slider (min 0, max 100, step 1): `volume_set` with `value / 100`, kept on release.
+                        val vol = (frac * 100f).roundToInt() / 100.0
+                        callShowing({ it.copy(attributes = it.attributes + ("volume_level" to vol)) }, "media_player", "volume_set") {
+                            it.put("volume_level", vol)
+                        }
+                    }
+                    slider = sl
+                    // `mushroom-slider { flex: 1 }`.
+                    volumeGroup.addView(sl, LinearLayout.LayoutParams(0, buttonPx, 1f))
+                    volumeGroup.gapBefore[sl] = ctx.px(SPACING)
+                }
+                "volume_mute" -> volumeButtons[item] = mushroomButton("mdi:volume-high", "Mute") { mediaClick("volume_mute") }
+                    .also { addGroupCell(volumeGroup, it, grow) }
+                "volume_down" -> volumeButtons[item] = mushroomButton("mdi:volume-minus", "Volume down") { mediaClick("volume_down") }
+                    .also { addGroupCell(volumeGroup, it, grow) }
+                "volume_up" -> volumeButtons[item] = mushroomButton("mdi:volume-plus", "Volume up") { mediaClick("volume_up") }
+                    .also { addGroupCell(volumeGroup, it, grow) }
+            }
+        }
+        // `.disabled=${!isAvailable(this.entity) || isOff(this.entity)}` on the slider and every button.
+        val enabled = s.state != "unavailable" && s.state != "off"
+        volumeButtons["volume_mute"]?.let { mute ->
+            val muted = s.attributes["is_volume_muted"] == true
+            (mute.getChildAt(0) as? MdiIconView)?.let { it.setIcon(if (muted) "mdi:volume-off" else "mdi:volume-high", it.tintColor) }
+            mute.contentDescription = if (muted) "Unmute" else "Mute"
+        }
+        for (b in volumeButtons.values) setMushroomButtonEnabled(b, enabled)
+        slider?.let { sl ->
+            // `.value=${getVolumeLevel}` (volume_level * 100 of 0..100), `.inactive=${!isActive}`, `showActive`.
+            val level = (s.attributes["volume_level"] as? Number)?.toFloat()?.takeIf { it.isFinite() } ?: 0f
+            sl.setValue(level.coerceIn(0f, 1f), active = active)
+            sl.isEnabled = enabled
+        }
+    }
+
+    /**
+     * A `mushroom-button` in a `mushroom-button-group` (shared/button-group.ts): a `--control-height` basis that shrinks
+     * when the group is too narrow, growing to an equal share when the group fills, `--spacing` apart.
+     */
+    private fun addGroupCell(group: GapRow, button: View, grow: Boolean) {
+        (button as? android.view.ViewGroup)?.clipChildren = false
+        if (grow) {
+            group.addView(button, LinearLayout.LayoutParams(0, buttonPx, 1f))
+        } else {
+            group.addView(button, LinearLayout.LayoutParams(buttonPx, buttonPx))
+            group.flexBasis[button] = buttonPx
+        }
+        group.gapBefore[button] = ctx.px(SPACING)
+    }
+
+    /** utils.ts:302-332 handleMediaControlClick: the action's service, with the toggled shuffle, repeat or mute. */
+    private fun mediaClick(action: String) {
+        val a = eid?.let { ctx.store[it] }?.attributes.orEmpty()
+        call("media_player", action) { data ->
+            when (action) {
+                "shuffle_set" -> data.put("shuffle", !truthy(a["shuffle"]))
+                "repeat_set" -> data.put("repeat", when (a["repeat"]) { "all" -> "one"; "off" -> "all"; else -> "off" })
+                "volume_mute" -> data.put("is_volume_muted", !truthy(a["is_volume_muted"]))
+            }
+        }
+    }
+
+    internal data class MediaButton(val icon: String, val action: String, val description: String)
+
+    internal companion object {
+        const val MEDIA = "media_control"
+        const val VOLUME = "volume_control"
+        /** `--spacing`: the gap between a button group's buttons. */
+        private const val SPACING = 10f
+        /** `[UNAVAILABLE, UNKNOWN, OFF]`: the states with no media info (utils.ts:45, 62, 83). */
+        private val NO_MEDIA = setOf("unavailable", "unknown", "off")
+        /** utils.ts:86-104: the apps `computeMediaIcon` knows, by `app_name` in lower case. */
+        private val APP_ICONS = mapOf(
+            "spotify" to "mdi:spotify", "google podcasts" to "mdi:google-podcast", "plex" to "mdi:plex",
+            "soundcloud" to "mdi:soundcloud", "youtube" to "mdi:youtube", "oto music" to "mdi:music-circle",
+            "netflix" to "mdi:netflix",
+        )
+
+        // HA's MediaPlayerEntityFeature (Mushroom's ha/data/media-player.ts:44-60).
+        private const val PAUSE = 1
+        private const val VOLUME_SET = 4
+        private const val VOLUME_MUTE = 8
+        private const val PREVIOUS_TRACK = 16
+        private const val NEXT_TRACK = 32
+        private const val TURN_ON = 128
+        private const val TURN_OFF = 256
+        private const val VOLUME_BUTTONS = 1024
+        private const val STOP = 4096
+        private const val PLAY = 16384
+        private const val SHUFFLE_SET = 32768
+        private const val REPEAT_SET = 262144
+
+        private fun supports(s: EntityState, feature: Int): Boolean =
+            ((s.attributes["supported_features"] as? Number)?.toLong() ?: 0L) and feature.toLong() != 0L
+
+        /** JavaScript truthiness of a config or attribute value. */
+        private fun truthy(v: Any?): Boolean = when (v) {
+            null, org.json.JSONObject.NULL, false -> false
+            is Number -> v.toDouble().let { it != 0.0 && !it.isNaN() }
+            is String -> v.isNotEmpty()
+            else -> true
+        }
+
+        /** utils.ts:114-264 computeMediaControls: the buttons for [s]'s state and features among [controls]. */
+        internal fun mediaButtons(s: EntityState, controls: List<String>): List<MediaButton> {
+            val state = s.state
+            if (state == "off") {
+                return if (supports(s, TURN_ON) && "on_off" in controls) listOf(MediaButton("mdi:power", "turn_on", "Power")) else emptyList()
+            }
+            val out = ArrayList<MediaButton>()
+            if (supports(s, TURN_OFF) && "on_off" in controls) out += MediaButton("mdi:power", "turn_off", "Power")
+            val assumed = s.attributes["assumed_state"] == true
+            val playingOrPaused = state == "playing" || state == "paused" || assumed
+            if (playingOrPaused && supports(s, SHUFFLE_SET) && "shuffle" in controls) {
+                out += MediaButton(if (s.attributes["shuffle"] == true) "mdi:shuffle" else "mdi:shuffle-disabled", "shuffle_set", "Shuffle")
+            }
+            if (playingOrPaused && supports(s, PREVIOUS_TRACK) && "previous" in controls) {
+                out += MediaButton("mdi:skip-previous", "media_previous_track", "Previous track")
+            }
+            val playPause = "play_pause_stop" in controls
+            if (!assumed && playPause && (
+                    (state == "playing" && (supports(s, PAUSE) || supports(s, STOP))) ||
+                        ((state == "paused" || state == "idle") && supports(s, PLAY)) ||
+                        (state == "on" && (supports(s, PLAY) || supports(s, PAUSE))))
+            ) {
+                val (icon, action) = when {
+                    state == "on" -> "mdi:play-pause" to "media_play"
+                    state != "playing" -> "mdi:play" to "media_play"
+                    supports(s, PAUSE) -> "mdi:pause" to "media_pause"
+                    else -> "mdi:stop" to "media_stop"
+                }
+                out += MediaButton(icon, action, DESCRIPTIONS.getValue(action))
+            }
+            if (assumed && supports(s, PLAY) && playPause) out += MediaButton("mdi:play", "media_play", "Play")
+            if (assumed && supports(s, PAUSE) && playPause) out += MediaButton("mdi:pause", "media_pause", "Pause")
+            if (assumed && supports(s, STOP) && playPause) out += MediaButton("mdi:stop", "media_stop", "Stop")
+            if (playingOrPaused && supports(s, NEXT_TRACK) && "next" in controls) {
+                out += MediaButton("mdi:skip-next", "media_next_track", "Next track")
+            }
+            if (playingOrPaused && supports(s, REPEAT_SET) && "repeat" in controls) {
+                val icon = when (s.attributes["repeat"]) { "all" -> "mdi:repeat"; "one" -> "mdi:repeat-once"; else -> "mdi:repeat-off" }
+                out += MediaButton(icon, "repeat_set", "Repeat")
+            }
+            return out
+        }
+
+        private val DESCRIPTIONS = mapOf("media_play" to "Play", "media_pause" to "Pause", "media_stop" to "Stop")
+
+        /**
+         * controls/media-player-volume-control.ts:58-114 (with `isVolumeControlVisible`, :12-21): what the volume
+         * control draws, in its order: the slider (`volume_set`), mute, and volume down and up (`volume_buttons`).
+         */
+        internal fun volumeItems(s: EntityState, controls: List<String>): List<String> = buildList {
+            if ("volume_set" in controls && supports(s, VOLUME_SET)) add("volume_set")
+            if ("volume_mute" in controls && supports(s, VOLUME_MUTE)) add("volume_mute")
+            if ("volume_buttons" in controls && supports(s, VOLUME_BUTTONS)) { add("volume_down"); add("volume_up") }
+        }
+
+        /**
+         * HA's `computeMediaDescription` (Mushroom's ha/data/media-player.ts:127-155): the artist of music or an image,
+         * the playlist, a TV show's series with " S" and its season and "E" and its episode, else the app's name. As in
+         * JavaScript, a missing series is "undefined" before its season.
+         */
+        internal fun mediaDescription(s: EntityState): String {
+            val a = s.attributes
+            fun str(v: Any?) = if (v == null) "" else jsString(v)
+            return when (a["media_content_type"]) {
+                "music", "image" -> str(a["media_artist"])
+                "playlist" -> str(a["media_playlist"])
+                "tvshow" -> {
+                    var t = a["media_series_title"]?.let { jsString(it) }
+                    if (truthy(a["media_season"])) {
+                        t = (t ?: "undefined") + " S" + jsString(a["media_season"])
+                        if (truthy(a["media_episode"])) t += "E" + jsString(a["media_episode"])
+                    }
+                    t.orEmpty()
+                }
+                else -> a["app_name"]?.takeIf { truthy(it) }?.let { jsString(it) }.orEmpty()
+            }
+        }
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// custom:mushroom-lock-card
-// ---------------------------------------------------------------------------------------------------------------
 
 internal object MushroomMediaPlayerCardSpec : CardSpec(
     type = "custom:mushroom-media-player-card",

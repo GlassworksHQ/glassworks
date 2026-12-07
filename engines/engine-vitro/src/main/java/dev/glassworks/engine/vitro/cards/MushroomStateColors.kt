@@ -27,3 +27,6 @@ internal val MUSH_GREY = Color.rgb(158, 158, 158)
 
 /** `--default-purple`: 146, 107, 199. */
 internal val MUSH_PURPLE = Color.rgb(146, 107, 199)
+
+/** `--default-indigo`: 63, 81, 181 (`--rgb-state-media-player`). */
+internal val MUSH_INDIGO = Color.rgb(63, 81, 181)

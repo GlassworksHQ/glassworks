@@ -52,7 +52,7 @@ Any other feature, `light-color-favorites` included, opens the tile's view in Ho
 - `custom:clock-weather-card` *(not yet compared with HA)*
 - `custom:modern-circular-gauge` (the standard gauge: `min`, `max`, `segments`, `start_from_zero`, `name`, `icon`, `unit`, `decimals`, the `show_*` options; a half or full gauge, `needle`, `smooth_segments`, `secondary`, `tertiary`, `show_graph` and templates go to an island)
 - `custom:bar-card` *(not yet compared with HA)* (`entity` or `entities`, `min`, `max`, `height`, `color`, `severity: [{from, to, color}]`, `positions: {icon, name, value}`)
-- `custom:mushroom-media-player-card` (`use_media_info`, `show_volume_level`, `media_controls`, `volume_controls`)
+- `custom:mushroom-media-player-card` (`use_media_info`, `show_volume_level`, `collapsible_controls`, `media_controls`, `volume_controls`: Mushroom's buttons for what the player supports, one control at a time)
 - `custom:mushroom-lock-card` (Mushroom's buttons for each state: unlock while locked, lock and open while unlocked, a pending clock)
 - `custom:mushroom-alarm-control-panel-card` (`states:` arm pills, disarm)
 - `custom:mushroom-vacuum-card` (`commands`: `on_off`, `start_pause`, `stop`, `locate`, `clean_spot`, `return_home`)

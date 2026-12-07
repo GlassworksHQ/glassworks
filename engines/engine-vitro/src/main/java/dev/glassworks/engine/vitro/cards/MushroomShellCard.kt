@@ -129,7 +129,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
      * `--control-height`: 42 px, or the icon's 36 px beside the info, and in a card with no content (`no-content`, no
      * icon and no info), whose actions alone fill it with `--spacing` all around.
      */
-    private val controlHeight = if (horizontal || appearance.noContent) 36f else 42f
+    protected val controlHeight = if (horizontal || appearance.noContent) 36f else 42f
     /** The control rows, stacked under the header. */
     protected val controls = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val hideName = appearance.primaryInfo == "none"
@@ -377,7 +377,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         }
         renderNotFound(false)
         shownState = s
-        primary.text = config.name(s) ?: s?.displayName ?: eid ?: ""
+        primary.text = nameText(s)
         // mushroom-state-info's `<span class="primary">` with no text (`name: ""`) is an empty block: no line, so the
         // state sits alone beside the shape, as with `hide_name`.
         primary.visibility = if (hideName || primary.text.isEmpty()) GONE else VISIBLE
@@ -405,7 +405,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             return
         }
         val tint = color
-        shapeIcon.setIcon(config.icon ?: iconName, tint)
+        shapeIcon.setIcon(shapeIconName(iconName), tint)
         val radius = mushIconRadiusPx(ctx)
         shape.background = GradientDrawable().apply {
             if (radius != null) {
@@ -459,8 +459,17 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         if (appearance.defaultInfos) secondary.text = text else applyInfos()
     }
 
-    /** The name [renderShell] drew: the card's `name`, else the entity's. */
-    private fun nameText(s: EntityState?): String = config.name(s) ?: s?.displayName ?: eid ?: ""
+    /**
+     * The name the card draws: the card's `name`, else the entity's. A card whose name can be something else (the media
+     * player card's track title with `use_media_info`) overrides it, for the default infos and any other alike.
+     */
+    protected open fun nameText(s: EntityState?): String = config.name(s) ?: s?.displayName ?: eid ?: ""
+
+    /**
+     * The icon the shape draws for [iconName] (the state's): the card's `icon` over it. A card that picks its icon
+     * itself (the media player card's app icon with `use_media_info`, which drops the card's `icon`) overrides it.
+     */
+    protected open fun shapeIconName(iconName: String): String = config.icon ?: iconName
 
     /**
      * Mushroom's `renderStateInfo` with `primary_info` and `secondary_info` other than name over state
@@ -512,7 +521,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     /** Mushroom's `.shape.disabled` (an off light, a closed cover): `--rgb-disabled`, its disc at 20%. */
     protected fun setShapeDisabled(iconName: String) {
         val c = mushroomDisabled
-        shapeIcon.setIcon(config.icon ?: iconName, c)
+        shapeIcon.setIcon(shapeIconName(iconName), c)
         val radius = mushIconRadiusPx(ctx)
         shape.background = GradientDrawable().apply {
             if (radius != null) {
