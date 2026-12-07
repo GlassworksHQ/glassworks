@@ -36,7 +36,7 @@ object ButtonCardTemplates {
         val views = raw.optJSONArray("views") ?: return raw
         if (!mentionsTemplate(views)) return raw
         val copy = JSONObject(raw.toString())
-        copy.put("views", expandIn(copy.getJSONArray("views"), templates) as JSONArray)
+        copy.put("views", expandIn(copy.getJSONArray("views"), templates, emptySet()) as JSONArray)
         return copy
     }
 
@@ -45,27 +45,32 @@ object ButtonCardTemplates {
 
     /**
      * Walks any JSON value, replacing each button-card config that names templates with its merged config. [path] is
-     * the templates the button-cards around this value named: a merged config can hold a button-card (in a custom
-     * field, say) naming one of them again, which button-card would nest without end. That card keeps its `template:`
-     * (an island shows button-card's own answer), so a dashboard with such a loop still parses. Each level down adds a
-     * name, so the walk ends within as many levels as the dashboard has templates.
+     * the templates whose expansion produced this value. A template's content can hold a button-card (in a custom
+     * field, say) that needs that template again, directly or through others, which button-card would nest without
+     * end: that card keeps its `template:` (an island shows button-card's own answer), so the dashboard still parses.
+     * A card the user wrote inside a card's own config isn't produced by its templates, so it merges them as usual,
+     * even the same ones ([expandLevel] walks the two parts apart). Each walk into a template's content adds its name,
+     * so the walk ends within as many levels as the dashboard has templates.
      */
-    private fun expandIn(value: Any?, templates: JSONObject, path: Set<String> = emptySet()): Any? = when (value) {
+    private fun expandIn(value: Any?, templates: JSONObject, path: Set<String>): Any? = when (value) {
         is JSONObject -> {
-            var inner = path
-            val merged = if (value.optString("type") == TYPE && value.has("template")) {
-                val names = templateNames(value.opt("template"))
-                if (names.any { it in path }) value
-                else expand(value, templates)?.also { inner = path + names } ?: value
-            } else value
-            for (k in merged.keys().asSequence().toList()) merged.put(k, expandIn(merged.opt(k), templates, inner))
-            merged
+            val names = if (value.optString("type") == TYPE && value.has("template")) templateNames(value.opt("template")) else null
+            when {
+                names == null -> expandChildren(value, templates, path)
+                names.any { it in path } -> value // a cycle: this card came out of expanding one of these
+                else -> expandWith(value, templates, path) ?: expandChildren(value, templates, path)
+            }
         }
         is JSONArray -> {
             for (i in 0 until value.length()) value.put(i, expandIn(value.opt(i), templates, path))
             value
         }
         else -> value
+    }
+
+    private fun expandChildren(obj: JSONObject, templates: JSONObject, path: Set<String>): JSONObject {
+        for (k in obj.keys().asSequence().toList()) obj.put(k, expandIn(obj.opt(k), templates, path))
+        return obj
     }
 
     /** The template names a `template:` value gives (one name or a list); anything else names none. */
@@ -80,9 +85,12 @@ object ButtonCardTemplates {
      * loop. Templates merge in order, each one first merged with its own templates; the card goes last. Lists
      * concatenate and objects merge deeply ([mergeDeep]); `state:` entries with the same `id` merge ([mergeStatesById]).
      */
-    fun expand(card: JSONObject, templates: JSONObject): JSONObject? {
+    fun expand(card: JSONObject, templates: JSONObject): JSONObject? = expandWith(card, templates, null)
+
+    /** [expand], also merging the button-cards nested in it when [path] isn't null (see [expandIn]). */
+    private fun expandWith(card: JSONObject, templates: JSONObject, path: Set<String>?): JSONObject? {
         val extras = ArrayList<Any>()
-        val result = expandLevel(card, templates, 0, extras) ?: return null
+        val result = expandLevel(card, templates, 0, extras, path, HashSet()) ?: return null
         // button-card takes each level's `extra_styles` out as it merges (`_extraStyles`) and puts them all in the
         // card's <style>, in merge order. One merged config carries them as one sheet, unless one is JavaScript,
         // which has to stay on its own: then the island gets the last one only (a known loss, and it's rare).
@@ -95,13 +103,21 @@ object ButtonCardTemplates {
         return result
     }
 
-    private fun expandLevel(card: JSONObject, templates: JSONObject, depth: Int, extras: MutableList<Any>): JSONObject? {
+    /**
+     * [card] merged with its templates. With a [path], the button-cards nested in each template's content are merged
+     * with that template and its own templates added to [path] (they were produced by expanding it), and the ones in
+     * [card]'s own config with [path] as it is (the user wrote them). [chain] collects the templates merged in.
+     */
+    private fun expandLevel(
+        card: JSONObject, templates: JSONObject, depth: Int, extras: MutableList<Any>, path: Set<String>?, chain: MutableSet<String>,
+    ): JSONObject? {
         if (depth > MAX_DEPTH) return null
         val tpl = card.opt("template")
         val result: JSONObject
         // `if (!tpl)`: no template, an empty name, `false` or `null` merge nothing.
         if (tpl == null || !truthy(tpl)) {
             result = JSONObject(card.toString())
+            if (path != null && depth == 0) expandChildren(result, templates, path)
         } else {
             val names = when (tpl) {
                 is JSONArray -> (0 until tpl.length()).map { tpl.opt(it) }
@@ -112,11 +128,17 @@ object ButtonCardTemplates {
             for (n in names) {
                 val name = n as? String ?: return null
                 val t = templates.optJSONObject(name) ?: return null
-                val res = expandLevel(t, templates, depth + 1, extras) ?: return null
+                val from = HashSet<String>()
+                val res = expandLevel(t, templates, depth + 1, extras, path, from) ?: return null
+                from += name
+                chain += from
+                if (path != null) expandChildren(res, templates, path + from)
                 merged = mergeDeep(merged, res)
                 mergedStates = mergeStatesById(mergedStates, res.optJSONArray("state"))
             }
-            merged = mergeDeep(merged, JSONObject(card.toString()))
+            val own = JSONObject(card.toString())
+            if (path != null && depth == 0) expandChildren(own, templates, path)
+            merged = mergeDeep(merged, own)
             merged.put("state", mergeStatesById(mergedStates, card.optJSONArray("state")))
             result = merged
         }
