@@ -58,7 +58,7 @@ class VitroA11yCorpusTest {
             val renderer = ParityRenderer(activity, frame, root, shared)
             for (case in cases) {
                 val ref = ParityReference.find(root, frame, case)
-                val render = renderer.render(case, ref)
+                val render = renderer.render(case, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false)
                 val view = render.root as VitroView
                 problems += A11yWalk.problems(view).map { "${case.id}: $it" }
                 // Each entity's More Info sheet, over the same view.
