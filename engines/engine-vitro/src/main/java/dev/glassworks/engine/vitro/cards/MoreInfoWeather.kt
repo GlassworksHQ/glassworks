@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaRelease
@@ -485,7 +486,13 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                 gravity = Gravity.CENTER_HORIZONTAL
                 cssWrap()
             }
-            val picture = day.condition?.let { WeatherIconView(ctx.context).apply { themeVars = theme.vars; fallbackColor = theme.stateIconColor } }
+            val picture = day.condition?.let { cond ->
+                WeatherIconView(ctx.context).apply {
+                    themeVars = theme.vars
+                    fallbackColor = theme.stateIconColor
+                    if (cond.isNotEmpty()) contentDescription = conditionLabel(cond)
+                }
+            }
             val temp = text(16f, theme.primaryTextColor).apply { gravity = Gravity.CENTER_HORIZONTAL }
             val low = day.templow?.let { text(14f, theme.secondaryTextColor).apply { gravity = Gravity.CENTER_HORIZONTAL } }
 
@@ -672,6 +679,12 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             }
         }
     }
+
+    /** HA's translated label for a weather condition (`partlycloudy` → "Partly cloudy"), else title-cased. */
+    private fun conditionLabel(condition: String): String =
+        state?.let { HaDisplay.stateLabel(it.copy(state = condition)) }
+            ?: HaDisplay.domainStateLabel("weather", condition)
+            ?: condition.replace('_', ' ').replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
 
     internal fun rowsText(): List<String> = (0 until rows.childCount).map { i ->
         val r = rows.getChildAt(i) as ViewGroup

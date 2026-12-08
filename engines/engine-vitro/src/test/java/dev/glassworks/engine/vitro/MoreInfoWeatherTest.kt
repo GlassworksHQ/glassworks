@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -652,6 +653,42 @@ class MoreInfoWeatherTest {
             assertEquals("Empty subscription answer should show loading spinner like HA", 1, all(v).filterIsInstance<HaSpinner>().size)
             assertFalse("Empty subscription answer should clear previous forecast rows", "24°" in all(v).filterIsInstance<TextView>().map { it.text.toString() })
         } finally {
+            HaLocale.set(prev, notify = false)
+        }
+    }
+
+    @Test
+    fun forecastIconsExposeTranslatedConditionAsContentDescription() {
+        val prev = HaLocale.current
+        HaLocale.set(FrontendLocale(language = "en"), notify = false)
+        HaDisplay.reset()
+        try {
+            // Without loaded translations: falls back to a human-readable condition label.
+            val fallbackDays = listOf(
+                ForecastDay("2026-11-12T12:00:00+00:00", "sunny", 21.0, 12.0, 0.0, null),
+            )
+            val fallbackIcon = all(sheet(1, days = fallbackDays).view()).filterIsInstance<WeatherIconView>().drop(1).single()
+            assertEquals("Sunny", fallbackIcon.contentDescription?.toString())
+
+            // With HA weather translations loaded: exposes the translated condition name for TalkBack.
+            HaDisplay.applyTranslations(
+                JSONObject().put(
+                    "resources",
+                    JSONObject()
+                        .put("component.weather.entity_component._.state.partlycloudy", "Partly cloudy")
+                        .put("component.weather.entity_component._.state.rainy", "Rainy"),
+                ),
+                component = true,
+                requested = listOf("weather"),
+            )
+            val days = listOf(
+                ForecastDay("2026-11-12T12:00:00+00:00", "partlycloudy", 19.0, 11.0, 0.0, null),
+                ForecastDay("2026-11-13T12:00:00+00:00", "rainy", 15.0, 9.0, 3.2, null),
+            )
+            val icons = all(sheet(1, days = days).view()).filterIsInstance<WeatherIconView>().drop(1)
+            assertEquals(listOf("Partly cloudy", "Rainy"), icons.map { it.contentDescription?.toString() })
+        } finally {
+            HaDisplay.reset()
             HaLocale.set(prev, notify = false)
         }
     }
