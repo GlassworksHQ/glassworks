@@ -132,6 +132,9 @@ class NativeOptionsTest {
         }
         val not = org.json.JSONArray("""[{"condition": "not", "conditions": {"condition": "state", "state": "off"}}]""")
         assertTrue(dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(not, "light.a").all { it.evaluate(lookup) })
+        // Two levels deep, each a single object: every level is aimed.
+        val nested = org.json.JSONArray("""[{"condition": "and", "conditions": {"condition": "or", "conditions": {"condition": "state", "state": "on"}}}]""")
+        assertTrue(dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(nested, "light.a").all { it.evaluate(lookup) })
     }
 
     /** HA's normalizeSectionConfig: a section's `title` becomes a heading card ahead of its cards, and goes. */

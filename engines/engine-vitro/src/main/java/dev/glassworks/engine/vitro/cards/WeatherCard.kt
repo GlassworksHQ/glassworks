@@ -266,6 +266,9 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                     // HA's card has no `.forecast` without one: the current conditions alone are centered in the card.
                     if (legacyOnly) forecastBox.visibility = if (shows) VISIBLE else GONE
                     if (shows) renderForecast(legacy, u)
+                    // One that drops to 2 entries or fewer is no forecast: the line under the temperature goes back to
+                    // the humidity, not the high and low of a forecast HA no longer has.
+                    else if (legacyOnly && forecast.isNotEmpty()) { forecast = emptyList(); updateMetric() }
                 }
             }
             if (showForecast && !legacyOnly) {

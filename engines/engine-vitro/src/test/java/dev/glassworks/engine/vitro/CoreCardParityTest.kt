@@ -727,6 +727,23 @@ class CoreCardParityTest {
     }
 
     @Test
+    fun aLegacyForecastThatDropsToTwoEntriesGivesTheLineBackToTheHumidity() {
+        // getLegacyForecast takes a legacy `forecast` of more than 2 entries only: below that HA has no forecast, so the
+        // line under the temperature is the humidity again, not the last forecast's high and low.
+        fun day(n: Int) = mapOf("datetime" to java.time.Instant.ofEpochMilli(NOW + n * 86_400_000L).toString(), "condition" to "sunny",
+            "temperature" to 15.0 + n, "templow" to 8.0)
+        fun weather(days: Int) = put("weather.home", "sunny", "friendly_name" to "Home", "temperature" to 14.2,
+            "temperature_unit" to "°C", "humidity" to 76, "forecast" to (0 until days).map(::day))
+        weather(3)
+        val card = show(WeatherCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home"}"""))), 324, 200)
+        fun texts() = all(card).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+        assertTrue(texts().toString(), texts().any { " / " in it })
+        weather(2)
+        repeat(3) { idle() }
+        assertTrue(texts().toString(), texts().none { " / " in it } && texts().any { "76" in it })
+    }
+
+    @Test
     fun anEntitiesHeaderIconKeepsTheTitlesEllipsisAfterIt() {
         // `.card-header .name` holds the icon and ` Lamps` in one ellipsis line box: where no letter fits, GeckoView
         // keeps the icon and shows the "…" after it, never a bare clip of "La".
