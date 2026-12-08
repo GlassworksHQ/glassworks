@@ -157,4 +157,18 @@ class BarCardModelTest {
         val cfg = """{"entity": "sensor.x", "attribute": "brightness", "severity": [{"from": 0, "to": 50, "color": "red"}, {"from": 51, "to": 255, "color": "green"}, {"text": "on", "color": "blue"}]}"""
         assertEquals("green", render(cfg, state("off")).color)
     }
+
+    @Test
+    fun anArrayAttributeIsComparedAndReadAsItsJavaScriptString() {
+        // bar-card's loose `value == 'unavailable'` and `value == section.text`, and its `Number(value)`, read an array
+        // as its joined text and an object as "[object Object]".
+        val gone = render("""{"entity": "sensor.x", "attribute": "status"}""", state("on", "status" to listOf("unavailable")))
+        assertEquals(0.0, gone.percent, 1e-9)
+        assertEquals("var(--bar-card-disabled-color, ${BarCardModel.DEFAULT_COLOR})", gone.color)
+        // `Number(["0b10"])` is `Number("0b10")`, 2: half of 4.
+        assertEquals(50.0, render("""{"entity": "sensor.x", "attribute": "level", "min": 0, "max": 4}""", state("on", "level" to listOf("0b10"))).percent, 1e-9)
+        // A plain object attribute is "[object Object]" to `==`.
+        val cfg = """{"entity": "sensor.x", "attribute": "mode", "severity": [{"text": "[object Object]", "color": "green"}]}"""
+        assertEquals("green", render(cfg, state("on", "mode" to mapOf("preset" to "eco"))).color)
+    }
 }

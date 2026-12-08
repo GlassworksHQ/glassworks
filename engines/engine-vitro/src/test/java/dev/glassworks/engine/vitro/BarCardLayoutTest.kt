@@ -317,6 +317,75 @@ class BarCardLayoutTest {
     }
 
     @Test
+    fun aHeldBarWithHoldActionNoneDoesNothingNotItsTap() {
+        // bar-card's action handler fires `hold` for a held press whatever the config says (hasHold only gates its
+        // ripple), and handleAction runs `hold_action: none` as nothing: the tap's toggle never runs.
+        val store = EntityStore()
+        store.putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
+        val calls = ArrayList<String>()
+        val opened = ArrayList<String>()
+        val session = testSession(store = store, callService = { d, s, _, _ -> calls += "$d.$s" }, openMoreInfo = { opened += it })
+        val view = BarCardView(testContext(activity, store, session = session), CardConfig("custom:bar-card",
+            JSONObject("""{"type": "custom:bar-card", "entity": "switch.fan", "tap_action": {"action": "toggle"}, "hold_action": {"action": "none"}}""")))
+        activity.setContentView(android.widget.FrameLayout(activity).apply { addView(view, android.widget.FrameLayout.LayoutParams(300, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val card = view.rows.single().card
+        val down = android.os.SystemClock.uptimeMillis()
+        card.dispatchTouchEvent(android.view.MotionEvent.obtain(down, down, android.view.MotionEvent.ACTION_DOWN, 20f, 10f, 0))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(dev.glassworks.engine.vitro.ui.ActionGestures.HOLD_MS + 200, java.util.concurrent.TimeUnit.MILLISECONDS)
+        val up = android.os.SystemClock.uptimeMillis()
+        card.dispatchTouchEvent(android.view.MotionEvent.obtain(down, up, android.view.MotionEvent.ACTION_UP, 20f, 10f, 0))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(emptyList<String>(), calls)
+        assertEquals(emptyList<String>(), opened)
+        // A plain tap still toggles.
+        val t = android.os.SystemClock.uptimeMillis()
+        card.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 20f, 10f, 0))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(40, java.util.concurrent.TimeUnit.MILLISECONDS)
+        card.dispatchTouchEvent(android.view.MotionEvent.obtain(t, android.os.SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, 20f, 10f, 0))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(listOf("switch.toggle"), calls)
+    }
+
+    @Test
+    fun twoBarsForOneEntityShowOneReadingOfIt() {
+        // A state that lands while the bars are drawn (the socket's thread) mustn't give two bars of one entity two
+        // readings: each entity is read once per render, every bar drawn from that.
+        val store = EntityStore()
+        store.putLocal(sensor("sensor.a", "10"))
+        val view = BarCardView(testContext(activity, store), CardConfig("custom:bar-card",
+            JSONObject("""{"type": "custom:bar-card", "entities": ["sensor.a", {"entity": "sensor.a", "name": "Again"}]}""")))
+        var reads = 0
+        // Every read sees a newer state, as reads straddling updates would.
+        view.readState = { id -> reads++; sensor(id, "${reads * 10 + 10}") }
+        store.putLocal(sensor("sensor.a", "40"))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val values = view.rows.map { it.valueView!!.text.toString() }
+        assertEquals(values.toString(), 1, values.distinct().size)
+        assertEquals(1, reads)
+    }
+
+    @Test
+    fun aBarHiddenBySeverityStopsSpillingTheCard() {
+        // A wrapped name taller than the card spills it; once a severity range hides that bar, its lines no longer lay
+        // out, so they let the spill go (the card clips and gets its layer back) until a visible layout spills again.
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.battery_low", "12", mapOf("unit_of_measurement" to "%", "friendly_name" to "Living Room Temperature Sensor")))
+        val view = BarCardView(testContext(activity, store), CardConfig("custom:bar-card", JSONObject(
+            """{"type": "custom:bar-card", "entity": "sensor.battery_low", "height": "24px", "positions": {"icon": "outside"},
+               "severity": [{"from": 50, "to": 100, "hide": true}]}""")))
+        val dp = activity.resources.displayMetrics.density
+        activity.setContentView(android.widget.FrameLayout(activity).apply { addView(view, android.widget.FrameLayout.LayoutParams((150 * dp).toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue("spills while shown", view.contentSpills)
+        store.putLocal(EntityState("sensor.battery_low", "80", mapOf("unit_of_measurement" to "%", "friendly_name" to "Living Room Temperature Sensor")))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(View.GONE, view.rows.single().card.visibility)
+        // The next layout pass has run (the hidden bar's own lines got none).
+        org.junit.Assert.assertFalse("spills once hidden", view.contentSpills)
+    }
+
+    @Test
     fun currentColorPaintsTheBarInTheCardsTextColor() {
         // `--bar-color: currentColor`: the background and the fill take the text color the bar inherits.
         val view = build("""{"type": "custom:bar-card", "entity": "sensor.a", "color": "currentColor"}""", 300, sensor("sensor.a", "40"))
@@ -372,8 +441,14 @@ class BarCardLayoutTest {
         // With the icon off, the outside indicator leads its bar (`left: -6px`): it runs past the line's left edge, so
         // nothing up to the card clips it ([CardSpill]); the -16 px margin hides that from the widths alone.
         val view = build("""{"type": "custom:bar-card", "entity": "sensor.a", "positions": {"icon": "off"}}""", 300, sensor("sensor.a", "5"))
-        val states = view.rows.single().card.parent.parent as android.view.ViewGroup
-        assertEquals(false, states.clipChildren)
+        val line = view.rows.single().card
+        val box = line.getChildAt(0)
+        assertTrue("the indicator's box at ${box.left} + ${box.translationX}", box.left + box.translationX < 0f)
+        // Its line registered the spill with the card (states' own clipChildren is off anyway: not the test).
+        assertTrue(view.contentSpills)
+        // The control: with the icon outside, the indicator follows it inside the line, and nothing spills.
+        val control = build("""{"type": "custom:bar-card", "entity": "sensor.a", "positions": {"icon": "outside"}}""", 300, sensor("sensor.a", "5"))
+        org.junit.Assert.assertFalse(control.contentSpills)
     }
 
     @Test

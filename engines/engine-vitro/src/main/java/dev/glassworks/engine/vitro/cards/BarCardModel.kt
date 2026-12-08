@@ -129,13 +129,13 @@ internal class BarCardModel(raw: JSONObject) {
             val color = Js.lit(bar.opt("color"))
             // `if (color == undefined) color = config.color`: only a range without a color falls back.
             if (Js.truthy(bar.opt("severity"))) return severityField(bar, value, "color").takeIf { it != null && it != JSONObject.NULL }?.let { Js.lit(it) } ?: color
-            if (value == "unavailable") return "var(--bar-card-disabled-color, $color)"
+            if (Js.isUnavailable(value)) return "var(--bar-card-disabled-color, $color)"
             return color
         }
 
         /** `_computePercent`. */
         fun percent(bar: JSONObject, value: Any?): Double {
-            if (value == "unavailable") return 0.0
+            if (Js.isUnavailable(value)) return 0.0
             val n = Js.num(value)
             if (n.isNaN()) return 100.0
             val min = Js.num(bar.opt("min"))
@@ -164,7 +164,7 @@ internal class BarCardModel(raw: JSONObject) {
                     // an attribute that isn't there (undefined) equals a range with no `text` (undefined, or null), so
                     // the last such range wins: a light that's off has no `brightness`.
                     if (value === Js.Undefined) text == null || text == JSONObject.NULL
-                    else text is String && (value is String || value is List<*> || value is JSONArray) && Js.lit(value) == text
+                    else text is String && (value is String || value is List<*> || value is JSONArray || value is Map<*, *> || value is JSONObject) && Js.lit(value) == text
                 } else {
                     n >= Js.num(s.optOrUndefined("from")) && n <= Js.num(s.optOrUndefined("to"))
                 }
@@ -228,13 +228,17 @@ internal class BarCardModel(raw: JSONObject) {
         fun num(v: Any?): Double = when (v) {
             Undefined -> Double.NaN
             null, JSONObject.NULL -> 0.0
-            is JSONArray -> VisibilityCondition.jsToNumber((0 until v.length()).map { v.opt(it) }) ?: Double.NaN
-            is JSONObject -> Double.NaN
+            // An array is its joined text to `Number()` (`["0b10"]` is 2, `[]` is 0, `[1, 2]` NaN), an object NaN.
+            is JSONArray, is List<*> -> dev.glassworks.engine.vitro.data.HaFormat.jsNumber(lit(v)) ?: Double.NaN
+            is JSONObject, is Map<*, *> -> Double.NaN
             // A live state is text: `Number(string)` (trimmed, "" is 0, 0x / 0o / 0b, Infinity), as bar-card's
             // `Number(entityState)` reads it.
             is String -> dev.glassworks.engine.vitro.data.HaFormat.jsNumber(v) ?: Double.NaN
             else -> VisibilityCondition.jsToNumber(v) ?: Double.NaN
         }
+
+        /** `v == 'unavailable'`, loose: a string, or an array whose joined text is it (an attribute's `["unavailable"]`). */
+        fun isUnavailable(v: Any?): Boolean = (v is String || v is List<*> || v is JSONArray) && lit(v) == "unavailable"
 
         fun truthy(v: Any?): Boolean = when (v) {
             Undefined, null, JSONObject.NULL, false -> false

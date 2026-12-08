@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.bindHoldGesture
 import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
@@ -74,6 +75,8 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
     private val iconColor: Int = css("var(--icon-color, var(--paper-item-icon-color))")?.let { ButtonCardCss.color(it, vars) } ?: textColor
     /** The state each bar's entity had when the bars were last drawn: bar-card renders only when one changes. */
     private val drawnStates = HashMap<String, EntityState?>()
+    /** How an entity's state is read (the store; tests stand a state landing mid-render in). */
+    internal var readState: (String) -> EntityState? = { ctx.store[it] }
     private var drawn = false
 
     init {
@@ -177,7 +180,9 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
             setGuardedClickListener { ctx.performAction(action("tap_action"), entity) }
             // bar-card's action handler fires `hold` whenever the press is held (its `hasHold` is never read), and
             // handleAction runs `hold_action`, else more-info: a held switch bar opens More Info, never its tap.
-            bindHoldAction(ctx, action("hold_action"), entity)
+            // `hold_action: none` still takes the press (handleAction runs it as nothing), so a held bar never toggles.
+            val hold = action("hold_action")
+            if (hold.action == "none") bindHoldGesture { } else bindHoldAction(ctx, hold, entity)
             bindDoubleTapAction(ctx, ActionConfig.doubleTap(bar), entity)
         }
         val heightPx = (barHeightCss(bar.opt("height")) * ctx.dp).roundToInt()
@@ -249,15 +254,19 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
 
     /** One render of every bar, as `_createBarArray` runs: only when a bar's entity has a new state object. */
     private fun render() {
-        val changed = !drawn || rows.any { r -> (r.bar.opt("entity") as? String)?.let { ctx.store[it] !== drawnStates[it] } == true }
+        // Each entity read once, every bar drawn from that: a state landing between two reads (the socket's thread)
+        // would give two bars of one entity two readings, and the next render, seeing the later one, would skip them.
+        val snapshot = HashMap<String, EntityState?>()
+        for (r in rows) (r.bar.opt("entity") as? String)?.let { e -> if (e !in snapshot) snapshot[e] = readState(e) }
+        val changed = !drawn || snapshot.any { (e, s) -> s !== drawnStates[e] }
         if (!changed) return
         drawn = true
         drawnStates.clear()
+        drawnStates.putAll(snapshot)
         for ((_, group) in rowViews) {
             for (r in group) {
                 val e = r.bar.opt("entity") as? String
-                val s = e?.let { ctx.store[it] }
-                if (e != null) drawnStates[e] = s
+                val s = e?.let { snapshot[it] }
                 if (s == null) {
                     r.card.visibility = GONE
                     r.warning.visibility = VISIBLE

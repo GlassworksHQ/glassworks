@@ -270,6 +270,15 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
         super.onDetachedFromWindow()
     }
 
+    /**
+     * A line that stops showing (its bar hidden by a severity range, or anything above it gone) no longer lays out, so
+     * it lets its spill go; the next visible layout spills again where its content still runs past the card.
+     */
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility != VISIBLE) spill.unspill()
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val items = shown()
         val line = (b - t) - paddingTop - paddingBottom
