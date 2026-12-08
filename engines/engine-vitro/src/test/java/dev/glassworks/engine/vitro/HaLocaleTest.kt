@@ -295,7 +295,7 @@ class HaLocaleTest {
     @Test
     fun everyKeyVitroUsesIsInHasEnglish() {
         val src = File("src/main/java")
-        val key = Regex("\"((?:state|state_badge|ui)\\.[A-Za-z0-9_\\-]+(?:\\.[A-Za-z0-9_\\-]+)+)\"")
+        val key = Regex("\"((?:state|state_badge|ui)\\.[A-Za-z0-9_\\-]+(?:\\.[A-Za-z0-9_\\-]+)+|panel\\.[A-Za-z0-9_\\-]+)\"")
         val used = src.walkTopDown().filter { it.extension == "kt" }.flatMap { f -> key.findAll(f.readText()).map { it.groupValues[1] } }.toSet()
         assertTrue("the scan found keys", used.size > 20)
         val english = strings("en")

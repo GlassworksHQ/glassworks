@@ -22,7 +22,7 @@ data class HistoryPoint(val epochSec: Double, val value: Double)
 
 /**
  * One entry of a `weather/subscribe_forecast` list: `datetime`, `condition`, high/low temperature and precipitation,
- * and a twice-daily entry's `is_daytime` (null when the entry has none).
+ * and a twice-daily/hourly entry's `is_daytime` (null when the entry has none).
  */
 data class ForecastDay(
     val datetime: String,
@@ -35,8 +35,8 @@ data class ForecastDay(
 ) {
     companion object {
         fun parse(o: JSONObject): ForecastDay = ForecastDay(
-            datetime = o.optString("datetime", ""),
-            condition = o.optString("condition", "").ifEmpty { null },
+            datetime = if (o.isNull("datetime")) "" else o.optString("datetime", ""),
+            condition = if (o.isNull("condition")) null else o.optString("condition", "").ifEmpty { null },
             temperature = o.optNumber("temperature"),
             templow = o.optNumber("templow"),
             precipitation = o.optNumber("precipitation"),
