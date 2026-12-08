@@ -6984,29 +6984,6 @@
      ]
     }
    },
-   "untyped": {
-    "data": [
-     "src/components/tts.js:52",
-     "src/components/tts.js:59",
-     "src/components/tts.js:68",
-     "src/components/tts.js:74",
-     "src/components/tts.js:80",
-     "src/components/tts.js:84",
-     "src/components/tts.js:85",
-     "src/components/tts.js:90"
-    ],
-    "language": [
-     "src/components/tts.js:54",
-     "src/components/tts.js:89"
-    ],
-    "platform": [
-     "src/components/tts.js:55",
-     "src/components/tts.js:96"
-    ],
-    "volume": [
-     "src/components/tts.js:66"
-    ]
-   },
    "escapes": [
     "src/components/powerstrip.js:72 <mmp-media-controls> ${config}",
     "src/config/config.ts:57 return config",
