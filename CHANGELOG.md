@@ -8,6 +8,13 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Added
+- **Vitro draws clock-weather-card natively.** Its header (the weather icon, temperature, condition, clock and date),
+  the hourly or daily forecast strip and the forecast list with its temperature bars, in the card's own words for 42
+  languages and all four icon styles. Vitro draws still icons, so a config is drawn natively with
+  `sections.header.animated_icons: false` (or the header hidden); the animated header icon still goes to the card's
+  own browser view.
+
 ### Changed
 - **Vitro opens Home Assistant's Home panel (`/home`) itself.** While Home Assistant is starting, Vitro draws the
   panel's starting screen natively. Once it's running, the panel's views (the overview, each area, media players and

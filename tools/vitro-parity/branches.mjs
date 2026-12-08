@@ -141,6 +141,7 @@ const MUSHROOM_CHIPS = ["action", "entity", "spacer", "template", "weather"];
  * test/branches.test.mjs fails on any other native target in native-options.json missing from targets().
  */
 export const UNSWEPT = {
+  "card:custom:clock-weather-card": "hand-written clock-weather-card* cases cover its options (source not extracted yet)",
   "card:custom:bar-card": "hand-written bar-card* cases cover its options (source not extracted yet)",
   "card:custom:mini-graph-card": "hand-written mini-graph-card* cases cover its options (source not extracted yet)",
   "card:custom:modern-circular-gauge": "hand-written modern-circular-gauge* cases cover its options (source not extracted yet)",
