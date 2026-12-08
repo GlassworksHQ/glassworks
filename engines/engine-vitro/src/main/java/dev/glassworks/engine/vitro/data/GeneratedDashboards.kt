@@ -107,11 +107,15 @@ internal class GeneratedDashboards(
     /** Tests: runs as [start] begins, before it decides whether its fetch still owns the generation. */
     @Volatile internal var beforeStart: (() -> Unit)? = null
 
-    /** The Home overview's alert entities' subscription (`subscribe_entities`), its ids, and what it knows of them. */
+    /**
+     * The Home overview's alert entities' subscription (`subscribe_entities`), its ids, what it knows of them, and whether
+     * its first answer (every followed state) has come.
+     */
     private var alertSub = -1
     private var alertIds: List<String> = emptyList()
     private var alertsGenerated: HomeOverviewRead.Alerts? = null
     private val alertStates = HashMap<String, Any?>()
+    private var alertsKnown = false
 
     /** The generation run the alert entities' changes start again: the one that followed them, never a later start's. */
     private var alertRun: (() -> Unit)? = null
@@ -124,17 +128,26 @@ internal class GeneratedDashboards(
      */
     private fun followAlerts(mine: Int?, alerts: HomeOverviewRead.Alerts?) {
         val ids = alerts?.ids.orEmpty()
+        var stale: (() -> Unit)? = null
         val (old, subscribe) = lock.locked {
             // [mine]: the generation's start. One that ends after the page left for another dashboard follows nothing:
             // its subscription would outlive it, and its changes would start the other dashboard's generation.
             if (mine != null && mine != epoch) return
             alertsGenerated = alerts
             alertRun = if (mine != null) liveRun else null
-            if (ids == alertIds) return
-            alertIds = ids
-            alertStates.clear()
-            (alertSub.also { alertSub = -1 }) to ids.isNotEmpty()
+            if (ids == alertIds) {
+                // The same entities: the states followed are newer than this generation's read. One that changed while it
+                // was made (and not against the last generation) makes it again; before the first answer, that answer checks.
+                if (alerts != null && alertsKnown && followedSeverities(alerts) != alerts.severities) stale = alertRun
+                -1 to false
+            } else {
+                alertIds = ids
+                alertStates.clear()
+                alertsKnown = false
+                (alertSub.also { alertSub = -1 }) to ids.isNotEmpty()
+            }
         }
+        stale?.invoke()
         if (old >= 0) transport.unsubscribe(old)
         if (!subscribe) return
         val msg = JSONObject().put("type", "subscribe_entities").put("entity_ids", JSONArray().also { a -> ids.forEach { a.put(it) } })
@@ -148,6 +161,7 @@ internal class GeneratedDashboards(
     private fun alertEvent(ids: List<String>, ev: JSONObject) {
         val run = lock.locked {
             if (alertIds !== ids) return
+            alertsKnown = true
             ev.optJSONObject("a")?.let { a -> for (k in a.keys()) alertStates[k] = a.optJSONObject(k)?.optJSONObject("a")?.opt("device_class") }
             ev.optJSONObject("c")?.let { c ->
                 for (k in c.keys()) {
@@ -158,12 +172,15 @@ internal class GeneratedDashboards(
             }
             ev.optJSONArray("r")?.let { r -> for (i in 0 until r.length()) alertStates.remove(r.optString(i)) }
             val generated = alertsGenerated ?: return
-            val now = HomeOverviewStrategy.alertSeverities(generated.strategy, { it in alertStates }, { alertStates[it]?.takeUnless { v -> v == JSONObject.NULL } })
-            if (now == generated.severities) return
+            if (followedSeverities(generated) == generated.severities) return
             alertRun
         }
         run?.invoke()
     }
+
+    /** The severities [alerts]' entities resolve to in the states followed ([alertStates]); under [lock]. */
+    private fun followedSeverities(alerts: HomeOverviewRead.Alerts) =
+        HomeOverviewStrategy.alertSeverities(alerts.strategy, { it in alertStates }, { alertStates[it]?.takeUnless { v -> v == JSONObject.NULL } })
 
     /** Home Assistant's config changed (`core_config_updated`, [HaCoreConfig]): the Home panel's is generated again. */
     fun configChanged() {
