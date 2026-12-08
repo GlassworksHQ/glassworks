@@ -89,6 +89,18 @@ class HaSkeletonTextTest {
         assertEquals("a new loop reads it again", 2, reads)
     }
 
+    @Test fun theWavesShaderKeepsItsMatrixAsItMoves() {
+        // `Shader.setLocalMatrix` drops the native shader on API 29 (the S1's) each time it changes: the canvas moves
+        // under the wave instead, and its shader stays as it was made.
+        val d = skeleton()
+        draw(d, 300, 15)
+        Thread.sleep(20)
+        draw(d, 300, 15)
+        val m = android.graphics.Matrix()
+        val has = d.shader.getLocalMatrix(m)
+        assertTrue("the shader has no matrix of its own: $m", !has || m.isIdentity)
+    }
+
     @Test fun withAnimationsOffThereIsNoSweep() {
         val d = skeleton(animating = false)
         val calls = Calls()

@@ -58,6 +58,9 @@ internal class HaSkeletonTextDrawable(
     /** [animating] as this loop of frames started; null until a draw starts one. */
     private var looping: Boolean? = null
 
+    /** The wave's shader (tests read it). */
+    internal val shader: Shader get() = wave
+
     /** The bar as last drawn. */
     val bar: RectF get() = RectF(rect)
 
