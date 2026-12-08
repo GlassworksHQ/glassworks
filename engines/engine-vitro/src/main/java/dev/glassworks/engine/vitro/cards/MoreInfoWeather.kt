@@ -87,6 +87,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
     private var forecastType: String? = null
     private var forecast: List<ForecastDay>? = null
     private var subscribedTo: String? = null
+    private var subscriptionGen = 0L
     private var unsubscribe: (() -> Unit)? = null
     private val tick = Runnable { bindTime() }
 
@@ -140,10 +141,19 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
     }
 
     fun release() {
+        subscriptionGen++
         unsubscribe?.invoke()
         unsubscribe = null
         subscribedTo = null
         removeCallbacks(tick)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (state != null) {
+            subscribe()
+            bindTime()
+        }
     }
 
     override fun onDetachedFromWindow() {
@@ -164,6 +174,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         val type = forecastType
         val target = type?.let { "$entityId-$it" }
         if (target == subscribedTo) return
+        val gen = ++subscriptionGen
         unsubscribe?.invoke()
         unsubscribe = null
         forecast = null
@@ -171,7 +182,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         if (type == null) return
         unsubscribe = ctx.subscribeForecast(entityId, type) { days ->
             ctx.main.post {
-                if (subscribedTo == target) {
+                if (subscriptionGen == gen && subscribedTo == target) {
                     forecast = days
                     bind()
                 }

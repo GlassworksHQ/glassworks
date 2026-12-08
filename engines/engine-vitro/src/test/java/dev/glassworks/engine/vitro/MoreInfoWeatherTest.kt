@@ -34,6 +34,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.text.SimpleDateFormat
+import java.time.Duration
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -309,6 +310,123 @@ class MoreInfoWeatherTest {
             assertFalse("Daytime twice-daily icon should not be night", forecastIcons[0].isNight)
             assertEquals("partlycloudy", forecastIcons[1].currentCondition)
             assertTrue("Nighttime twice-daily icon should be night", forecastIcons[1].isNight)
+        } finally {
+            HaLocale.set(prev, notify = false)
+        }
+    }
+
+    @Test
+    fun reattachRestoresForecastSubscriptionAndTimeTicker() {
+        val prev = HaLocale.current
+        HaLocale.set(FrontendLocale(language = "en"), notify = false)
+        try {
+            var nowMs = 1_700_000_000_000L
+            val lastChangedSec = (nowMs - 5 * 60_000L) / 1000.0
+            store.putLocal(
+                EntityState(
+                    ID,
+                    "sunny",
+                    mapOf("friendly_name" to "Home", "supported_features" to 1, "temperature" to 21.5, "temperature_unit" to "°C"),
+                    lastChanged = lastChangedSec,
+                    lastUpdated = lastChangedSec,
+                ),
+            )
+            val ctx = VitroCardContext(
+                context = activity, haBase = FakeHaServer.BASE, store = store,
+                theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+                navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                haConfig = { JSONObject().put("version", "2026.12.0").put("unit_system", JSONObject().put("temperature", "°C").put("length", "km")) },
+                now = { nowMs },
+                subscribeForecast = { id, type, _ ->
+                    subscribed += "$id $type"
+                    ({ subscribed += "unsubscribed $type" })
+                },
+            )
+            val sheet = MoreInfoSheet(ctx) {}
+            activity.setContentView(sheet)
+            sheet.show(ID)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            val v = sheet.view()
+            assertEquals(listOf("$ID daily"), subscribed)
+            assertTrue("Expected initial relative time", all(v).filterIsInstance<TextView>().any { it.text.toString() == "5 minutes ago" })
+
+            // Detach the weather view from its parent, simulating temporary detachment.
+            val parent = v.parent as ViewGroup
+            parent.removeView(v)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(listOf("$ID daily", "unsubscribed daily"), subscribed)
+
+            // Advance the clock while detached, then reattach without a new entity update.
+            nowMs += 3 * 60_000L
+            parent.addView(v)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals("Reattach should restore the forecast subscription", listOf("$ID daily", "unsubscribed daily", "$ID daily"), subscribed)
+            assertTrue("Reattach should refresh relative time immediately", all(v).filterIsInstance<TextView>().any { it.text.toString() == "8 minutes ago" })
+
+            // The 60s time ticker must also be running again after reattach.
+            nowMs += 60_000L
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(60))
+            assertTrue("Time ticker should keep updating after reattach", all(v).filterIsInstance<TextView>().any { it.text.toString() == "9 minutes ago" })
+        } finally {
+            HaLocale.set(prev, notify = false)
+        }
+    }
+
+    @Test
+    fun staleForecastCallbackFromEarlierSubscriptionDoesNotOverwriteCurrentForecast() {
+        val prev = HaLocale.current
+        HaLocale.set(FrontendLocale(language = "en"), notify = false)
+        try {
+            val todayIso = SimpleDateFormat("yyyy-MM-dd'T'12:00:00XXX", Locale.US).format(Calendar.getInstance().time)
+            store.putLocal(
+                EntityState(
+                    ID,
+                    "sunny",
+                    mapOf("friendly_name" to "Home", "supported_features" to (1 or 2), "temperature" to 21.5, "temperature_unit" to "°C"),
+                ),
+            )
+            val callbacks = ArrayList<Pair<String, (List<ForecastDay>) -> Unit>>()
+            val ctx = VitroCardContext(
+                context = activity, haBase = FakeHaServer.BASE, store = store,
+                theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+                navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                haConfig = { JSONObject().put("version", "2026.12.0").put("unit_system", JSONObject().put("temperature", "°C").put("length", "km")) },
+                subscribeForecast = { _, type, on ->
+                    callbacks += type to on
+                    ({})
+                },
+            )
+            val sheet = MoreInfoSheet(ctx) {}
+            activity.setContentView(sheet)
+            sheet.show(ID)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            val v = sheet.view()
+            // Switch daily (#0) -> hourly (#1) -> daily (#2), so #0 and #2 share the same "$ID-daily" target.
+            v.selectTab(1)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            v.selectTab(0)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(listOf("daily", "hourly", "daily"), callbacks.map { it.first })
+
+            // Current daily subscription (#2) delivers fresh forecast.
+            callbacks[2].second(listOf(ForecastDay(todayIso, "sunny", 25.0, 15.0, 0.0, null)))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals("25 °C / 15 °C", v.secondaryText)
+            assertTrue("25°" in all(v).filterIsInstance<TextView>().map { it.text.toString() })
+
+            // Delayed stale callbacks from earlier daily (#0) and hourly (#1) subscriptions must be ignored.
+            callbacks[0].second(listOf(ForecastDay(todayIso, "rainy", 9.0, 1.0, 5.0, null)))
+            callbacks[1].second(listOf(ForecastDay(todayIso, "cloudy", 7.0, null, 2.0, null)))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            assertEquals("Stale daily callback must not overwrite current daily forecast", "25 °C / 15 °C", v.secondaryText)
+            val texts = all(v).filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue("Fresh forecast temperature should remain shown, got $texts", "25°" in texts)
+            assertFalse("Stale forecast temperature should not overwrite current forecast, got $texts", "9°" in texts)
         } finally {
             HaLocale.set(prev, notify = false)
         }
