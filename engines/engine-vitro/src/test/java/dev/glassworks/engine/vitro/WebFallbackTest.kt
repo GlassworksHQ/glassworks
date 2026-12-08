@@ -662,7 +662,7 @@ class WebFallbackTest {
             val (path, cardType, tag) = entry
             val url = "$base/wall-test/$path"
             p.load(url)
-            awaitMain("view:$path") { vv.visibility == View.VISIBLE && vv.currentViewIndex == index + 1 }
+            awaitMain("view:$path") { vv.visibility == View.VISIBLE && vv.currentViewIndex == index + 1 && vv.currentViewBuilt }
             val opensBeforeReport = islandOpens()
             val island = islandOf(vv, cardType)
             val owner = cardType.removePrefix("custom:")

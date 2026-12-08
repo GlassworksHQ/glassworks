@@ -322,13 +322,14 @@ private fun otherViewSlots(viewRoot: View): List<View>? {
     return null
 }
 
-/** A panel view's single card (a plain FrameLayout holding the card, or a panel subview's LinearLayout ending in one). */
+/** A panel view's single card (a FrameLayout or PanelScrollView holding the card, or a panel subview's LinearLayout ending in one). */
 private fun panelViewSlots(viewRoot: View): List<View> {
-    if (viewRoot is android.widget.ScrollView || viewRoot is dev.glassworks.engine.vitro.ui.SubviewFrame) return emptyList()
+    val nonPanelScroll = viewRoot is android.widget.ScrollView && viewRoot !is dev.glassworks.engine.vitro.ui.PanelScrollView
+    if (nonPanelScroll || viewRoot is dev.glassworks.engine.vitro.ui.SubviewFrame) return emptyList()
     val frame = (viewRoot as? android.widget.FrameLayout)
         ?: ((viewRoot as? android.widget.LinearLayout)?.takeIf { it.childCount > 0 }?.let { it.getChildAt(it.childCount - 1) } as? android.widget.FrameLayout)
         ?: return emptyList()
-    if (frame is android.widget.ScrollView) return emptyList()
+    if (frame is android.widget.ScrollView && frame !is dev.glassworks.engine.vitro.ui.PanelScrollView) return emptyList()
     return (0 until frame.childCount).map { frame.getChildAt(it) }
         .filter { it.visibility == View.VISIBLE && it.width > 0 && it.height > 0 }
 }

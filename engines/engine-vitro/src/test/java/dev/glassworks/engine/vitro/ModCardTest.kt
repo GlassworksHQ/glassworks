@@ -174,6 +174,15 @@ class ModCardTest {
 
         val fractional = card("""{"type": "custom:mod-card", "report_size": 2.5, "card": {"type": "tile"}}""")
         assertEquals("fractional report_size is kept", 2.5, HaCardSize.of(fractional), 0.0)
+
+        val stringInt = card("""{"type": "custom:mod-card", "report_size": "5", "card": {"type": "tile"}}""")
+        assertEquals("numeric string report_size is parsed", 5.0, HaCardSize.of(stringInt), 0.0)
+
+        val stringFloat = card("""{"type": "custom:mod-card", "report_size": "2.5", "card": {"type": "tile"}}""")
+        assertEquals("numeric decimal string report_size is parsed", 2.5, HaCardSize.of(stringFloat), 0.0)
+
+        val stringZero = card("""{"type": "custom:mod-card", "report_size": "0", "card": {"type": "tile"}}""")
+        assertEquals("numeric string 0 still falls back to 1", 1.0, HaCardSize.of(stringZero), 0.0)
     }
 
     @Test
@@ -485,6 +494,145 @@ class ModCardTest {
         )
         assertEquals("heading honors card_mod height: 36px", ctx.px(36f), view.measuredHeight)
         assertTrue("row pushed toward bottom for justify-content: flex-end", view.paddingTop > ctx.px(10f))
+    }
+
+    @Test
+    fun headingCardResolvesInheritedCardVarsAndRejectsCalcHeight() {
+        val store = EntityStore()
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.holdFirstBuildForStatesMs = 0
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        val dash = LovelaceParser.parseDashboard(
+            JSONObject(
+                """{
+                    "views": [{
+                        "title": "Panel",
+                        "type": "panel",
+                        "cards": [{
+                            "type": "custom:mod-card",
+                            "card_mod": {"style": "ha-card { --heading-height: 36px; background: none; border: none; }"},
+                            "card": {
+                                "type": "heading",
+                                "heading": "Inherited",
+                                "heading_style": "subtitle",
+                                "card_mod": {"style": "ha-card { height: var(--heading-height); }"}
+                            }
+                        }]
+                    }]
+                }""",
+            ),
+        )
+        vv.setDashboard(dash, null)
+        shadowOf(Looper.getMainLooper()).idle()
+        vv.measure(
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+        )
+        vv.layout(0, 0, 400, 480)
+        fun findHeading(v: View): dev.glassworks.engine.vitro.cards.HeadingCardView? {
+            if (v is dev.glassworks.engine.vitro.cards.HeadingCardView) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) findHeading(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        val inherited = findHeading(vv)
+        assertNotNull("mod-card built HeadingCardView", inherited)
+        val dp = activity.resources.displayMetrics.density
+        assertEquals("heading resolves var(--heading-height) from mod-card's cardVars", Math.round(36f * dp), inherited!!.measuredHeight)
+
+        // Unsupported calc() height must NOT apply the first operand (40dp); keep default 24dp.
+        val ctx = context()
+        val calcView = dev.glassworks.engine.vitro.cards.HeadingCardView(
+            ctx,
+            card("""{"type": "heading", "heading": "Calc", "heading_style": "subtitle", "card_mod": {"style": "ha-card { height: calc(40px + 20px); }"}}"""),
+        )
+        calcView.measure(
+            View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        assertEquals("calc() height is ignored instead of taking 40px", ctx.px(24f), calcView.measuredHeight)
+
+        // Literal rem length still works.
+        val remView = dev.glassworks.engine.vitro.cards.HeadingCardView(
+            ctx,
+            card("""{"type": "heading", "heading": "Rem", "heading_style": "subtitle", "card_mod": {"style": "ha-card { height: 2.5rem; }"}}"""),
+        )
+        remView.measure(
+            View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        assertEquals("literal 2.5rem resolves to 40dp", ctx.px(40f), remView.measuredHeight)
+    }
+
+    @Test
+    fun tallNativeModCardInPanelViewScrollsWhileIslandPanelKeepsFullViewportHeight() {
+        val store = EntityStore().apply {
+            for (i in 1..12) putLocal(EntityState("light.room_$i", "on", mapOf("friendly_name" to "Room $i")))
+        }
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.holdFirstBuildForStatesMs = 0
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        val tiles = (1..12).joinToString(",") { """{"type": "tile", "entity": "light.room_$it"}""" }
+        val dash = LovelaceParser.parseDashboard(
+            JSONObject(
+                """{
+                    "views": [{
+                        "title": "Tall Panel",
+                        "type": "panel",
+                        "cards": [{
+                            "type": "custom:mod-card",
+                            "card": {"type": "vertical-stack", "cards": [$tiles]}
+                        }]
+                    }]
+                }""",
+            ),
+        )
+        vv.setDashboard(dash, null)
+        shadowOf(Looper.getMainLooper()).idle()
+        vv.measure(
+            View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+        )
+        vv.layout(0, 0, 960, 480)
+        fun findMod(v: View): ModCardView? {
+            if (v is ModCardView) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) findMod(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        val mod = findMod(vv)
+        assertNotNull("panel view builds native ModCardView", mod)
+        assertTrue("tall native mod-card keeps full content height (> 480px), got ${mod!!.height}", mod.height > 480)
+        val scroller = generateSequence(mod.parent as? View) { it.parent as? View }.filterIsInstance<android.widget.ScrollView>().firstOrNull()
+        assertNotNull("tall native panel card is wrapped in a ScrollView", scroller)
+        assertTrue("scroller can scroll vertically to reveal clipped content", scroller!!.canScrollVertically(1))
+
+        // Full-viewport island panel card still fills the viewport inside a non-scrolling FrameLayout.
+        val islandView = VitroView(activity, store, 0xFF000000.toInt())
+        islandView.holdFirstBuildForStatesMs = 0
+        islandView.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        islandView.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject("""{"views": [{"title": "Island Panel", "type": "panel", "cards": [{"type": "custom:acme-panel-card"}]}]}"""),
+            ),
+            null,
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        islandView.measure(
+            View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+        )
+        islandView.layout(0, 0, 960, 480)
+        fun findIsland(v: View): WebIslandCardView? {
+            if (v is WebIslandCardView) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) findIsland(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        val island = findIsland(islandView)
+        assertNotNull("panel view builds island card", island)
+        assertEquals("island panel card keeps full viewport height", 480, island!!.height)
+        assertTrue(
+            "island panel card is not wrapped in a ScrollView",
+            generateSequence(island.parent as? View) { it.parent as? View }.none { it is android.widget.ScrollView },
+        )
     }
 
     @Test

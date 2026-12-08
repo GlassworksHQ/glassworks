@@ -209,9 +209,12 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         }
         orientation = VERTICAL
         // hui-heading-card's `ha-card { min-height: 24px; justify-content: flex-end }`: with no heading, icon or
-        // badges it still takes its row; a card_mod `height:` on `ha-card` grows the card and keeps the row at the bottom.
-        val modHeight = ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), ctx.theme.vars)
-            .fixedHeight?.let { ThemeResolver.parseDimensionDp(it, -1f) }?.takeIf { it > 0f }
+        // badges it still takes its row; a literal card_mod `height:` on `ha-card` grows the card and keeps the row
+        // at the bottom (inheriting any custom properties set on an enclosing mod-card). Non-literal expressions like
+        // `calc(...)` or `%` are rejected rather than taking the first numeric substring.
+        val vars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
+        val modHeight = ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), vars)
+            .fixedHeight?.let(::parseLiteralHeightDp)
         val cardMinHeight = maxOf(24f, modHeight ?: 0f)
         minimumHeight = (cardMinHeight * ctx.dp).roundToInt()
         val heading = config.raw.optString("heading", config.raw.optString("title", "")).ifEmpty { config.name(null).orEmpty() }
@@ -472,6 +475,18 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 else eid to o?.optString("icon", "")?.ifEmpty { null }
             }
         }
+    }
+}
+
+private val LITERAL_HEIGHT_DP = Regex("""^\s*(\d+(?:\.\d+)?)\s*(px|dp|rem|em)?\s*$""", RegexOption.IGNORE_CASE)
+
+/** Parses a complete positive literal CSS length (`36px`, `2.5rem`, `40`) in dp, rejecting `calc(...)`, `%`, etc. */
+private fun parseLiteralHeightDp(raw: String): Float? {
+    val m = LITERAL_HEIGHT_DP.matchEntire(raw) ?: return null
+    val value = m.groupValues[1].toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: return null
+    return when (m.groupValues[2].lowercase()) {
+        "rem", "em" -> value * 16f
+        else -> value
     }
 }
 

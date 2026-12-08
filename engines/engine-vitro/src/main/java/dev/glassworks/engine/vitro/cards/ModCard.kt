@@ -68,6 +68,11 @@ internal object ModCardSpec : CardSpec(
     // lovelace-card-mod v4.2.1 `src/mod-card.ts` lines 76–84: `if (this._config.report_size) return this._config.report_size;`
     // else `shadowRoot.querySelector("ha-card card-maker")` is null (render() outputs `<ha-card modcard>${this.card}</ha-card>`), returning 1.
     masonry = MasonrySize.Live {
-        (raw.opt("report_size") as? Number)?.toDouble()?.takeIf { it.isFinite() && it != 0.0 } ?: 1.0
+        val parsed = when (val v = raw.opt("report_size")) {
+            is Number -> v.toDouble()
+            is String -> v.trim().toDoubleOrNull()
+            else -> null
+        }
+        parsed?.takeIf { it.isFinite() && it != 0.0 } ?: 1.0
     },
 )
