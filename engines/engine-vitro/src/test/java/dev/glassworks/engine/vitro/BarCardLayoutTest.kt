@@ -499,6 +499,44 @@ class BarCardLayoutTest {
     }
 
     @Test
+    fun spillReevaluatesWhenCardShrinksWithoutRelayingOutUnchangedLine() {
+        // #1688 Codacy: when a second row hides and shrinks the card, the first row's own bounds don't change (so
+        // Android may skip its onLayout), yet its wrapped name now runs past the card's bottom edge and must spill.
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.a", "12", mapOf("unit_of_measurement" to "%", "friendly_name" to "Alpha Beta Gamma Delta Epsilon")))
+        store.putLocal(EntityState("sensor.b", "80", mapOf("unit_of_measurement" to "%", "friendly_name" to "Other")))
+        val view = BarCardView(testContext(activity, store), CardConfig("custom:bar-card", JSONObject(
+            """{"type": "custom:bar-card", "title": "Bars", "entities": [
+               {"entity": "sensor.a", "height": "24px", "positions": {"icon": "off", "value": "off"}},
+               {"entity": "sensor.b", "height": "40px", "positions": {"icon": "off", "name": "off", "value": "off"}, "severity": [{"from": 0, "to": 50, "hide": true}]}]}"""
+        )))
+        val dp = activity.resources.displayMetrics.density
+        activity.setContentView(android.widget.FrameLayout(activity).apply {
+            addView(view, android.widget.FrameLayout.LayoutParams((100 * dp).toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        })
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val name = view.rows[0].nameView!!
+        assertTrue("${name.lineCount} lines", name.lineCount >= 4)
+        // While row 1 is visible below, row 0's overflowing name stays inside the card's bottom edge.
+        var initTop = 0f
+        var p: View = name
+        while (p !== view) { initTop += p.top + p.translationY; p = p.parent as View }
+        org.junit.Assert.assertFalse("row 0 ($initTop..${initTop + name.height}) stays inside card (0..${view.height}) while row 1 is visible", view.contentSpills)
+        // Hide row 1 via severity -> card shrinks while row 0's own bounds stay identical.
+        store.putLocal(EntityState("sensor.b", "10", mapOf("unit_of_measurement" to "%", "friendly_name" to "Other")))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        var top = 0f
+        var c: View = name
+        while (c !== view) { top += c.top + c.translationY; c = c.parent as View }
+        assertTrue("name bottom ${top + name.height} must exceed shrunken card height ${view.height}", top + name.height > view.height + 0.5f)
+        assertTrue("unchanged line must spill once card shrinks past its bottom edge", view.contentSpills)
+        // Restore row 1 -> card grows back and spill clears.
+        store.putLocal(EntityState("sensor.b", "80", mapOf("unit_of_measurement" to "%", "friendly_name" to "Other")))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        org.junit.Assert.assertFalse("spill must clear once card grows back past the line", view.contentSpills)
+    }
+
+    @Test
     fun aDoubleTapActionIsIgnoredAndEachTapRunsTapAction() {
         // #1683: bar-card 3.2.0 passes hasDoubleClick while its actionHandler reads options.hasDoubleTap, so
         // double_tap_action never runs and every tap immediately runs tap_action.

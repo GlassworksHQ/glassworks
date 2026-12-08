@@ -279,8 +279,49 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
     }
 
     private val spill = CardSpill(this)
+    private val observedAncestors = ArrayList<View>(0)
+    private val ancestorLayout = OnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+        if (l != ol || t != ot || r != or || b != ob) updateSpill()
+    }
+
+    private fun observeAncestors() {
+        unobserveAncestors()
+        var p = parent
+        while (p is View) {
+            observedAncestors += p
+            p.addOnLayoutChangeListener(ancestorLayout)
+            if (p is dev.glassworks.engine.vitro.ui.CardSurface) break
+            p = p.parent
+        }
+    }
+
+    private fun unobserveAncestors() {
+        for (v in observedAncestors) v.removeOnLayoutChangeListener(ancestorLayout)
+        observedAncestors.clear()
+    }
+
+    private fun visibleInCard(): Boolean {
+        var c: View = this
+        while (true) {
+            if (c.visibility != VISIBLE) return false
+            val p = c.parent
+            if (p is dev.glassworks.engine.vitro.ui.CardSurface) return p.visibility == VISIBLE
+            c = p as? View ?: return false
+        }
+    }
+
+    private fun updateSpill() {
+        if (!visibleInCard()) return
+        if (pastCard(shown())) spill.spill() else spill.unspill()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        observeAncestors()
+    }
 
     override fun onDetachedFromWindow() {
+        unobserveAncestors()
         spill.unspill()
         super.onDetachedFromWindow()
     }
@@ -339,6 +380,7 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
         // Items past the card's own edges show past it (`ha-card` doesn't clip): "unavailable" in a 150 px bar, a
         // warning's entity id longer than the card, or a name wrapped taller than the card's padding. Content that
         // overflows its bar but stays inside the card keeps the card's clip and hardware layer.
+        if (observedAncestors.isEmpty() && parent is View) observeAncestors()
         if (pastCard(items)) spill.spill() else spill.unspill()
     }
 }
