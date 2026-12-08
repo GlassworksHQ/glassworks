@@ -87,11 +87,25 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         val rawContent = config.raw.optString("content", "")
         if (isTemplate(rawContent)) {
             // HA's card renders with the variables `config` and `user`, the signed-in user's name (`hui-markdown-card.ts`
-            // _subscribeRenderTemplate): HA's own view header greets "Welcome {{ user }}".
-            val user = ctx.haUser().optString("name", "").ifEmpty { null }
-            val template = withTemplateCardVariables(rawContent, null, null, user, config.raw)
-            // HA re-sends a template on reconnects and resubscribes: only a changed text is laid out again.
-            renewing { ctx.subscribeTemplate(template) { rendered -> ctx.main.post { if (rendered != content) { content = rendered; rerender() } } } }
+            // _subscribeRenderTemplate), and subscribes again when `hass.user` changes: HA's own view header greets
+            // "Welcome {{ user }}", and a name changed in HA greets the new one ([VitroCardContext.watchToken] tells
+            // of the user HA sends again). HA re-sends a template on reconnects too: only a changed text is laid out again.
+            renewing {
+                var user: String? = null
+                var unsubscribe: (() -> Unit)? = null
+                var ended = false
+                fun subscribe() {
+                    val name = ctx.haUser().optString("name", "").ifEmpty { null }
+                    if (ended || (unsubscribe != null && name == user)) return
+                    user = name
+                    unsubscribe?.invoke()
+                    val template = withTemplateCardVariables(rawContent, null, null, name, config.raw)
+                    unsubscribe = ctx.subscribeTemplate(template) { rendered -> ctx.main.post { if (rendered != content) { content = rendered; rerender() } } }
+                }
+                subscribe()
+                val unwatch = ctx.watchToken { ctx.main.post { subscribe() } }
+                ({ ended = true; unwatch(); unsubscribe?.invoke(); unsubscribe = null })
+            }
         } else {
             content = rawContent
             rerender()

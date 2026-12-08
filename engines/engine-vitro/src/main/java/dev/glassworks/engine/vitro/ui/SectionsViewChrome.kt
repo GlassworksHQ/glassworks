@@ -23,8 +23,8 @@ import kotlin.math.roundToInt
  * `--column-count` columns wide, centered; in it the view's header ([buildViewHeader], `hui-view-header`, `padding-top:
  * var(--row-gap)`), then the `.container` grid, `--row-gap` above and below: the sections ([buildSectionsLayout]) in
  * `--content-column-count` columns, and the sidebar (`hui-view-sidebar`) in one more column at the end. With a single
- * column (`_maxColumns <= 1`) the two stack, the sidebar under the sections at full width (HA's tab switcher, for a
- * sidebar that labels both tabs, isn't drawn: `sidebar_label` falls back). A sidebar hidden by its `visibility` takes
+ * column (`_maxColumns <= 1`) the two stack, the sidebar under the sections at full width (HA's tab switcher isn't
+ * drawn: any `sidebar_label` sends the view to HA's frontend, native-options.json). A sidebar hidden by its `visibility` takes
  * no column, and the sections take its room.
  *
  * The view's column count is HA's `_maxColumns` (as many columns of `--column-min-width` as fit, at most `max_columns`),
@@ -43,11 +43,13 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     // column of its sections, stacked, their chunks queued with the sections' by their tops.
     val sideSteps = ArrayList<Pair<Int, CardStep>>()
     val sidebar = view.sidebar?.let { sb ->
+        val sideView = view.copy(sections = sb.sections, sidebar = null, header = dev.glassworks.engine.vitro.model.ViewHeader.NONE)
         val sideSlices = if (scheduler.pendingSteps != null && scheduler.sliceSections && sb.sections.isNotEmpty()) {
-            sectionSlices(view.copy(sections = sb.sections, sidebar = null, header = dev.glassworks.engine.vitro.model.ViewHeader.NONE), ctx, { 1 }, rowGap)
+            sectionSlices(sideView, ctx, { 1 }, rowGap)
         } else {
             null
         }
+        val sideViews = ArrayList<HaGridLayout>()
         SidebarColumn(context, px(rowGap)).apply {
             for ((i, sec) in sb.sections.withIndex()) {
                 // A sidebar section is one column wide, whatever its `column_span` (`hui-view-sidebar`'s flex column),
@@ -55,8 +57,11 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
                 val inner = buildSection(sec, ctx, 1, sideSlices?.get(i), sideSteps, outerVisibility = sb.visibility)
                 wrapConditions(sec.visibility, inner, ctx, contentShown = { !sectionContentHidden(sec, inner) }, onRecheck = { r -> inner.onChildVisibilityChanged = { snap -> r(snap) } })
                 addView(inner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                sideViews += inner
             }
             wrapConditions(sb.visibility, this, ctx)
+            // A sidebar section that hid itself as it built: the ones below come up, as the sections' do.
+            if (sideSlices != null) settleHiddenSections(sideView, ctx, { 1 }, rowGap, sideViews, sideSlices, sideSteps)
         }
     }
     var frame: SectionsViewLayout? = null
@@ -111,7 +116,8 @@ internal fun VitroView.buildViewHeader(view: ViewConfig, ctx: VitroCardContext, 
         h.layout == "center" -> Gravity.CENTER_HORIZONTAL
         else -> Gravity.START
     }
-    val badges = if (view.badges.isEmpty()) null else buildBadgeBar(view.badges, ctx, fixedHeight = true, gravity = badgeGravity or Gravity.CENTER_VERTICAL)
+    // `badges_wrap`: HA's default `wrap` goes on to more rows, `scroll` keeps one scrolling row.
+    val badges = if (view.badges.isEmpty()) null else buildBadgeBar(view.badges, ctx, fixedHeight = true, gravity = badgeGravity or Gravity.CENTER_VERTICAL, wrap = h.badgesWrap != "scroll")
     return ViewHeaderLayout(
         context, heading, badges,
         center = h.layout == "center", row = row, badgesTop = h.badgesPosition == "top",
@@ -267,6 +273,16 @@ internal class SectionsViewLayout(
         val own = (content as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt) }.orEmpty()
         val side = (sidebar as? ViewGroup)?.takeIf { sidebarShown() }?.let { g -> (0 until g.childCount).map(g::getChildAt) }.orEmpty()
         return own + side
+    }
+
+    /**
+     * Every section in the order they were built: the sidebar's first ([buildSectionsView] builds it before the grid),
+     * shown or not, then the grid's. Pinned cards enter the overlay in this order ([pinIfFixed]).
+     */
+    fun sectionsInBuildOrder(): List<View> {
+        val own = (content as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt) }.orEmpty()
+        val side = (sidebar as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt) }.orEmpty()
+        return side + own
     }
 
     private fun headerShown() = header != null && header.visibility != View.GONE && (header as? ViewHeaderLayout)?.shown() != false

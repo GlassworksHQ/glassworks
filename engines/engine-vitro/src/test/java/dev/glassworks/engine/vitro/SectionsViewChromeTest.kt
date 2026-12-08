@@ -318,6 +318,93 @@ class SectionsViewChromeTest {
         assertTrue(sent.endsWith("## Welcome {{ user }}"))
     }
 
+    @Test fun theHeaderCardGreetsTheUsersNewNameOnceHaSendsIt() {
+        // HA's markdown card subscribes again when `hass.user` changes: a name changed in HA greets the new one, without
+        // a reconnect or a new dashboard.
+        var name = "Alice"
+        val watchers = CopyOnWriteArrayList<() -> Unit>()
+        val ended = CopyOnWriteArrayList<String>()
+        render(JSONObject().put("sections", JSONArray().put(section(tile("light.a"))))
+            .put("header", JSONObject().put("card", JSONObject().put("type", "markdown").put("text_only", true).put("content", "## Welcome {{ user }}"))),
+            setup = { v ->
+                v.useTestSession(testSession(
+                    store = v.store,
+                    fetchHistory = { _, _, done -> done(emptyMap()) },
+                    haUser = { JSONObject().put("id", "u1").put("name", name) },
+                    subscribeTemplate = { t, _ -> templates += t; { ended += t } },
+                    watchToken = { onChange -> watchers += onChange; { watchers -= onChange } },
+                ))
+            })
+        assertTrue(templates.single { "Welcome" in it }.startsWith("{% set user = \"Alice\" %}"))
+        // HA sends the user again, unchanged (a reconnect): the subscription stays.
+        watchers.forEach { it() }
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, templates.count { "Welcome" in it })
+        name = "Bob"
+        watchers.forEach { it() }
+        ShadowLooper.idleMainLooper()
+        val sent = templates.filter { "Welcome" in it }
+        assertEquals(2, sent.size)
+        assertTrue(sent.last(), sent.last().startsWith("{% set user = \"Bob\" %}"))
+        assertEquals("Alice's subscription ended", listOf(sent.first()), ended)
+    }
+
+    @Test fun aSectionsViewWithOnlyBadgesIsStillDrawnAsOne() {
+        // `sections: []` and badges, no header card or sidebar: HA's sections view, its header holding the badges, and
+        // `view_columns` reading its column count (four fit: a badge for a single column hides).
+        val narrowOnly = JSONObject().put("type", "entity").put("entity", "light.b").put("visibility", viewColumns(max = 1))
+        val vv = render(JSONObject().put("sections", JSONArray())
+            .put("badges", JSONArray().put(JSONObject().put("type", "entity").put("entity", "light.a")).put(narrowOnly)))
+        val header = all(vv).filterIsInstance<ViewHeaderLayout>().firstOrNull()
+        assertTrue("drawn as a sections view, its badges in the header", header != null && all(vv).any { it is SectionsViewLayout })
+        val pills = ((header!!.getChildAt(0) as ViewGroup).getChildAt(0) as ViewGroup)
+        assertEquals("the single-column badge hidden", listOf(View.VISIBLE, View.GONE), (0 until pills.childCount).map { pills.getChildAt(it).visibility })
+    }
+
+    // ---- The header's badges: HA's `badges_wrap` ----
+
+    private fun manyBadges(wrap: String?) = JSONObject()
+        .put("sections", JSONArray().put(section(tile("light.a"))))
+        .put("badges", JSONArray().apply { repeat(12) { put("light.${listOf("a", "b", "c")[it % 3]}") } })
+        .put("header", JSONObject().put("layout", "start").apply { wrap?.let { put("badges_wrap", it) } })
+
+    private fun VitroView.pills(): List<View> {
+        val badges = find<ViewHeaderLayout>().getChildAt(0) as ViewGroup
+        val row = badges.getChildAt(0) as ViewGroup
+        return (0 until row.childCount).map(row::getChildAt)
+    }
+
+    @Test fun theHeadersBadgesWrapOntoMoreRowsByDefault() {
+        // HA's default `badges_wrap: wrap`: `.badges { flex-wrap: wrap; gap: 8px }`, twelve badges on a 500 px column.
+        val vv = render(manyBadges(null))
+        val pills = vv.pills()
+        val rows = pills.map { it.top }.distinct()
+        assertTrue("more than one row: $rows", rows.size > 1)
+        val row = pills.first().parent as View
+        assertTrue("every badge inside the header's width", pills.all { it.right <= row.width })
+        assertEquals("8 px between rows", rows[0] + pills.first().height + 8, rows[1])
+    }
+
+    @Test fun theHeadersBadgesScrollInOneRowWithBadgesWrapScroll() {
+        val vv = render(manyBadges("scroll"))
+        assertEquals("one row", 1, vv.pills().map { it.top }.distinct().size)
+    }
+
+    @Test fun theParitySlotsPairEachPinnedCardWithItsOwnPlaceholder() {
+        // The sidebar is built before the sections, so its pinned card enters the overlay first; the slots list the
+        // sections first, as HA's document does: each placeholder still takes its own card.
+        fun pinned(name: String) = tile("light.a").put("name", name)
+            .put("card_mod", JSONObject().put("style", "ha-card { position: fixed; bottom: 8px; left: 8px; width: 200px; }"))
+        val vv = render(JSONObject().put("sections", JSONArray().put(section(pinned("Main pin"), tile("light.b"))))
+            .put("sidebar", JSONObject().put("sections", JSONArray().put(section(pinned("Side pin"), tile("light.c"))))))
+        val overlay = (0 until vv.overlayLayer.childCount).map { vv.overlayLayer.getChildAt(it) }.first { it.visibility == View.VISIBLE } as ViewGroup
+        val pins = (0 until overlay.childCount).map { overlay.getChildAt(it) }
+        val content = vv.currentScroll()!!.getChildAt(0)
+        val slots = dev.glassworks.engine.vitro.parity.ParityViews.cardSlots(content, pins)
+        fun pinName(v: View) = all(v).filterIsInstance<android.widget.TextView>().map { it.text.toString() }.firstOrNull { it.endsWith(" pin") }
+        assertEquals(listOf("Main pin", "Side pin"), slots.mapNotNull(::pinName))
+    }
+
     @Test fun aSectionsViewWithOnlyAHeaderIsStillDrawnAsOne() {
         val vv = render(JSONObject().put("sections", JSONArray())
             .put("header", JSONObject().put("card", JSONObject().put("type", "markdown").put("content", "# Hi"))))

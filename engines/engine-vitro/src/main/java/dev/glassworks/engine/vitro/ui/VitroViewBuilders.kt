@@ -146,9 +146,19 @@ internal class SubviewFrame(context: android.content.Context, toolbar: View, val
 
 /**
  * HA's view `badges`: a scrollable row of live entity pills above the cards, centered unless [gravity] says otherwise
- * (a sections view's header aligns them by its layout, [buildViewHeader]).
+ * (a sections view's header aligns them by its layout, [buildViewHeader]). With [wrap] (a sections view header's
+ * `badges_wrap: wrap`) the pills go on to more rows instead ([BadgeWrapRow]). Either way the pills' row is the
+ * returned view's first child.
  */
-internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardContext, fixedHeight: Boolean = false, gravity: Int = Gravity.CENTER): View {
+internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardContext, fixedHeight: Boolean = false, gravity: Int = Gravity.CENTER, wrap: Boolean = false): View {
+    if (wrap) {
+        val rows = BadgeWrapRow(context, px(8f), gravity and Gravity.HORIZONTAL_GRAVITY_MASK).apply { setPadding(px(8f), 0, px(8f), 0) }
+        for (badge in badges) {
+            val pill = buildBadge(badge, ctx, fixedHeight) ?: continue
+            rows.addView(wrapVisibility(badge, pill, ctx))
+        }
+        return android.widget.FrameLayout(context).apply { addView(rows, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+    }
     // isFillViewport makes the row at least as wide as the screen, so the gravity places the pills while they fit;
     // once they don't, the row grows and scrolls.
     val row = LinearLayout(context).apply {
