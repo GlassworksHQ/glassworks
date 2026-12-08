@@ -11,7 +11,7 @@ Requires Pillow (`pip install pillow`).
 
 Usage:
   python3 site/blog/2026-12-10-vitro/src/build-parity-mosaic.py
-  python3 site/blog/2026-12-10-vitro/src/build-parity-mosaic.py --ref HEAD --label "2,000+ parity cases  ·  4 widths  ·  12 Android CI shards"
+  python3 site/blog/2026-12-10-vitro/src/build-parity-mosaic.py --ref HEAD --label "2,500+ parity cases  ·  4 widths  ·  12 Android CI shards"
 """
 
 import argparse
@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_OUT = HERE.parent / "parity-cases.webp"
-DEFAULT_LABEL = "2,000+ parity cases  ·  4 widths  ·  12 Android CI shards"
+DEFAULT_LABEL = "2,500+ parity cases  ·  4 widths  ·  12 Android CI shards"
 PARITY_REFS_DIR = "engines/engine-vitro/src/test/parity/refs/s1/"
 
 # Curated, visually diverse set of real parity cases from the Vitro parity suite.
