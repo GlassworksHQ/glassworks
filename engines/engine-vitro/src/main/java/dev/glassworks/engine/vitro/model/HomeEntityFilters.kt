@@ -37,7 +37,7 @@ object HomeEntityFilters {
     class Device(val id: String, val areaId: String? = null, val parentDeviceId: String? = null)
 
     /** One `hass.areas` entry: its floor, and the sensor it shows its temperature from (the overview's area card reads it). */
-    class Area(val id: String, val floorId: String? = null, val temperatureEntityId: String? = null)
+    class Area(val id: String, val floorId: String? = null, val temperatureEntityId: String? = null, val humidityEntityId: String? = null)
 
     /** One `hass.floors` entry: its name, icon and level (the overview's floor heading reads them). */
     class Floor(val id: String, val name: String = "", val icon: String? = null, val level: Int? = null)
@@ -96,7 +96,7 @@ object HomeEntityFilters {
                         )
                     },
                     devices = devices?.each().orEmpty().associate { (id, d) -> id to Device(id, d.text("area_id"), d.text("parent_device_id")) },
-                    areas = areas.mapNotNull { a -> a.text("area_id")?.let { Area(it, a.text("floor_id"), a.text("temperature_entity_id")) } },
+                    areas = areas.mapNotNull { a -> a.text("area_id")?.let { Area(it, a.text("floor_id"), a.text("temperature_entity_id"), a.text("humidity_entity_id")) } },
                     floors = floors.mapNotNull { f ->
                         f.text("floor_id")?.let {
                             // A level is a whole number HA's `switch` can match; any other (none, a fraction, one past

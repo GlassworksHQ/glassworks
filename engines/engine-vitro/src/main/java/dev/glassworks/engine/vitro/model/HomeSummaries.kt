@@ -12,8 +12,9 @@ import org.json.JSONArray
  * HA's home summaries (`strategies/home/helpers/home-summaries.ts`) and what `hui-home-summary-card.ts`
  * (`_computeSummaryState`) says under each one's label, from the frontend the build pins. The entity lists come from
  * the filters HA's own panels use (`lightEntityFilters`, `securityEntityFilters`, `maintenanceEntityFilters`, ...),
- * matched as `generateEntityFilter` matches them (`common/entity/entity_filter.ts`, the keys these filters use:
- * `domain`, `device_class` and `entity_category`; an entity hidden in HA never matches), in `hass.states`' order.
+ * matched as `generateEntityFilter` matches them ([HomeEntityFilters], the port of `common/entity/entity_filter.ts`;
+ * these filters use `domain`, `device_class` and `entity_category`, and an entity hidden in HA never matches), in
+ * `hass.states`' order.
  *
  * `energy` (today's consumption, from HA's energy statistics) isn't worked out here: its card goes to HA's frontend.
  */
@@ -35,7 +36,10 @@ object HomeSummaries {
     )
 
     /** One `EntityFilter` of the keys these summaries use; null matches anything. */
-    data class Filter(val domains: Set<String>? = null, val deviceClasses: Set<String>? = null, val categories: Set<String>? = null)
+    data class Filter(val domains: Set<String>? = null, val deviceClasses: Set<String>? = null, val categories: Set<String>? = null) {
+        /** The same filter as [HomeEntityFilters] takes it. */
+        val entityFilter: HomeEntityFilters.EntityFilter get() = HomeEntityFilters.EntityFilter(domains = domains, deviceClasses = deviceClasses, categories = categories)
+    }
 
     private val NONE = setOf("none")
 
@@ -73,6 +77,18 @@ object HomeSummaries {
     ) {
         val byId: Map<String, EntityState> = states.associateBy { it.entityId }
         operator fun get(entityId: String): EntityState? = byId[entityId]
+
+        /** `hass.entities` as [HomeEntityFilters] reads it (these filters read no device, area or floor). */
+        val registries: HomeEntityFilters.Registries by lazy {
+            HomeEntityFilters.Registries(
+                registry.mapValues { (id, e) -> HomeEntityFilters.Entity(id, deviceId = e.deviceId, areaId = e.areaId, hidden = e.hidden, category = e.category, platform = e.platform) },
+                emptyMap(), emptyList(), emptyList(),
+            )
+        }
+
+        /** [f] as `generateEntityFilter` makes it over these sources. */
+        fun filter(f: Filter): (String) -> Boolean =
+            HomeEntityFilters.filter(f.entityFilter, registries, { id -> byId[id]?.attributes?.get("device_class") }, { id -> id in byId })
     }
 
     /** One of the card's `alert_entities` (`SecurityAlertEntityConfig`): an entity and, optionally, its severity. */
@@ -99,25 +115,11 @@ object HomeSummaries {
     fun label(summary: String, localize: (String) -> String): String = LABEL_KEYS[summary]?.let(localize) ?: ""
 
     /** `generateEntityFilter(...)(entityId)` for [f]. */
-    fun matches(f: Filter, s: EntityState, src: Sources): Boolean {
-        if (f.domains != null && s.entityId.substringBefore('.') !in f.domains) return false
-        if (f.deviceClasses != null) {
-            // `stateObj.attributes.device_class || "none"`.
-            val dc = (s.attributes["device_class"] as? String)?.ifEmpty { null } ?: "none"
-            if (dc !in f.deviceClasses) return false
-        }
-        val entry = src.registry[s.entityId]
-        if (entry != null && entry.hidden) return false
-        if (f.categories != null && (entry?.category ?: "none") !in f.categories) return false
-        return true
-    }
+    fun matches(f: Filter, s: EntityState, src: Sources): Boolean = src.filter(f)(s.entityId)
 
     /** `findEntities`: each filter's matches in states' order, an entity once. */
-    fun findEntities(src: Sources, filters: List<Filter>): List<String> {
-        val out = LinkedHashSet<String>()
-        for (f in filters) for (s in src.states) if (matches(f, s, src)) out += s.entityId
-        return out.toList()
-    }
+    fun findEntities(src: Sources, filters: List<Filter>): List<String> =
+        HomeEntityFilters.findEntities(src.states.map { it.entityId }, filters.map(src::filter))
 
     /** `computeGroupMemberIds` with no registry entry: `group_entities`, else `entity_id`, when it's a list. */
     private fun memberIds(s: EntityState?): List<String>? =
