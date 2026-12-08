@@ -601,9 +601,13 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         private val iconCol = ctx.px(28f)
         /** `grid-auto-rows: minmax(row-height, auto)`: 28 px, or the row's text when a larger font scale needs more. */
         private var rowH = iconCol
-        private var col1 = 0
-        private var col3 = 0
-        private var col5 = 0
+        /**
+         * The max-content columns, px, at the texts' widths in Gecko's advances, as Gecko sizes them: whole-px columns
+         * (Android's advances, each text rounded up) put the w150 lows, the bar and today's dot a device px right of HA's.
+         */
+        private var col1 = 0f
+        private var col3 = 0f
+        private var col5 = 0f
         private val extentLow: Double
         private val range: Double
 
@@ -634,18 +638,25 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             (labels + lows + highs).forEach { it.measure(unspecified, unspecified) }
-            col1 = labels.maxOfOrNull { it.measuredWidth } ?: 0
-            col3 = lows.maxOfOrNull { it.measuredWidth } ?: 0
-            col5 = highs.maxOfOrNull { it.measuredWidth } ?: 0
+            // Gecko's advances (app units, unhinted), not Android's: Android's are whole px on the device ("Today" is
+            // 56 device px there, 55.95 in Gecko).
+            val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(ctx.dp)
+            fun exact(t: TextView): Float {
+                val own = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances(t.text, t.paint, au).sum().toFloat() / au + t.compoundPaddingLeft + t.compoundPaddingRight
+                return if (t.maxWidth in 1 until Int.MAX_VALUE) min(own, t.maxWidth.toFloat()) else own
+            }
+            col1 = labels.maxOfOrNull(::exact) ?: 0f
+            col3 = lows.maxOfOrNull(::exact) ?: 0f
+            col5 = highs.maxOfOrNull(::exact) ?: 0f
             rowH = max(iconCol, (labels + lows + highs).maxOfOrNull { it.measuredHeight } ?: 0)
             icons.forEach { it.measure(MeasureSpec.makeMeasureSpec(iconCol, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(iconCol, MeasureSpec.EXACTLY)) }
             val rows = bars?.size ?: model.listCount
             setMeasuredDimension(w, rows * rowH)
         }
 
-        private val gap get() = ctx.px(8f)
+        private val gap get() = 8f * ctx.dp
         private val barX get() = col1 + gap + iconCol + gap + col3 + gap
-        private val barW get() = max(0, width - barX - gap - col5)
+        private val barW get() = max(0f, width - barX - gap - col5)
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             // The grid's columns run from inline-start: mirrored under RTL.
@@ -657,11 +668,12 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                     val left = if (rtl) width - x - w else x
                     v.layout(left, y, left + w, y + h)
                 }
+                // Each edge rounded where it falls, not each column's width.
                 place(labels[i], 0)
-                place(icons[i], col1 + gap, iconCol, iconCol)
-                place(lows[i], col1 + gap + iconCol + gap + col3 - lows[i].measuredWidth)
+                place(icons[i], (col1 + gap).roundToInt(), iconCol, iconCol)
+                place(lows[i], (col1 + gap + iconCol + gap + col3).roundToInt() - lows[i].measuredWidth)
                 // `1fr` has no least width but 0: past that the highs run on, out of the grid (`.rows` doesn't clip).
-                place(highs[i], barX + barW + gap)
+                place(highs[i], (barX + barW + gap).roundToInt())
             }
             // Past the grid, the highs run past the card too, as HA's do (`ha-card` doesn't clip): "15°C" at w150.
             if (highs.any { it.right > width || it.left < 0 }) spill.spill() else spill.unspill()

@@ -480,6 +480,13 @@ class ClockWeatherCardTest {
         val high = texts.first { it.text.toString() == "15°C" }
         // The bar's column at 0: the high 8 + 8 px after the low.
         assertEquals("low ${low.left}-${low.right}, high ${high.left}", low.right + 16 * dp, high.left.toFloat(), 1f)
+        // Max-content columns at the texts' fractional widths, each edge rounded where it falls: the low ends at
+        // label + 8 + 28 + 8 + low, rounded once (whole-px columns put it a device px right of HA's at w150).
+        val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(dp)
+        fun exactW(t: android.widget.TextView) = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances(t.text, t.paint, au).sum().toFloat() / au
+        val labelsCol = texts.filter { it.text.toString() in listOf("Today", "Fri") }.maxOf(::exactW)
+        val lowsCol = texts.filter { it.text.toString() in listOf("9°C") }.maxOf(::exactW)
+        assertEquals(kotlin.math.round(labelsCol + 44 * dp + lowsCol).toInt(), low.right)
         // `.bar-track { position: relative }`: today's dot paints over the high it overlaps (its fill, not the text).
         val bitmap = android.graphics.Bitmap.createBitmap(grid.width + 200, grid.height, android.graphics.Bitmap.Config.ARGB_8888)
         grid.draw(android.graphics.Canvas(bitmap))
@@ -537,5 +544,40 @@ class ClockWeatherCardTest {
         for (row in listOf(first, last)) assertTrue("${row.javaClass.simpleName}: ${row.height / dp} px", row.height > 14 * dp + 0.5f)
         // The clock between them, 2 px apart: the details are the rows, not 14 + 2 + clock + 2 + 14.
         assertEquals((first.height + last.height + view.timeView.height).toFloat() + 4 * dp, details.height.toFloat(), 1.5f)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "hdpi")
+    fun theListsColumnsAreTheirTextsFractionalWidths() {
+        // The device run's w150 daily list at 1.5x: "Today" is 55.95 device px and "9.1°C" 51.45 in HA's max-content
+        // columns. Each text rounded up first put the lows, the bar and today's dot a device px right of HA's.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 1)))
+        var forecast: ((JSONObject) -> Unit)? = null
+        val session = testSession(store = store, now = { now }, subscribeWs = { _, onEvent, _ -> forecast = onEvent; {} })
+        val view = ClockWeatherCardView(testContext(activity, store, session = session), CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC").put("round_temperatures", false)
+            .put("sections", JSONObject().put("header", JSONObject().put("hide", true)).put("forecast_strip", JSONObject().put("hide", true)))))
+        val dp = activity.resources.displayMetrics.density
+        activity.setContentView(FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams((150 * dp).toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        ShadowLooper.idleMainLooper()
+        forecast!!.invoke(JSONObject().put("forecast", org.json.JSONArray()
+            .put(JSONObject().put("datetime", iso(12)).put("condition", "sunny").put("temperature", 14.7).put("templow", 9.1))
+            .put(JSONObject().put("datetime", "2026-11-13T12:00:00+00:00").put("condition", "rainy").put("temperature", 12.5).put("templow", 8.7))
+            .put(JSONObject().put("datetime", "2026-11-14T12:00:00+00:00").put("condition", "cloudy").put("temperature", 11.2).put("templow", 6.4))))
+        ShadowLooper.idleMainLooper()
+        fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val grid = all(view).single { it.javaClass.simpleName == "ListGrid" } as android.view.ViewGroup
+        val texts = all(grid).filterIsInstance<android.widget.TextView>()
+        val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(dp)
+        fun exactW(t: android.widget.TextView) = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances(t.text, t.paint, au).sum().toFloat() / au
+        val labels = texts.filter { it.text.toString() in listOf("Today", "Fri", "Sat") }
+        val lows = texts.filter { it.text.toString() in listOf("9.1°C", "8.7°C", "6.4°C") }
+        assertEquals(3, lows.size)
+        val end = kotlin.math.round(labels.maxOf(::exactW) + 44 * dp + lows.maxOf(::exactW)).toInt()
+        for (low in lows) assertEquals("${low.text}", end, low.right)
+        // Gecko's widths are fractions of a px (Android's are whole here): the test reads what it means to.
+        assertTrue("${labels.map(::exactW)}", labels.any { exactW(it) % 1f != 0f })
     }
 }
