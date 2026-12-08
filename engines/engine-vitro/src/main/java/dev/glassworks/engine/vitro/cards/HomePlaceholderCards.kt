@@ -50,6 +50,8 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(ctx.px(16f), ctx.px(32f), ctx.px(16f), ctx.px(32f))
+            clipChildren = false
+            clipToPadding = false
         }
         fun gapBefore(): Int = if (column.childCount > 0) ctx.px(16f) else 0
         raw.truthyText("icon")?.let { icon ->
@@ -81,6 +83,8 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
             // `.buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ha-space-2) }`: the buttons
             // that don't fit go on to the next row, each row centered.
             val row = dev.glassworks.engine.vitro.ui.BadgeWrapRow(ctx.context, ctx.px(8f), Gravity.CENTER_HORIZONTAL, boundChildren = true)
+                // A button's wrapped lines spill out of its 40 px pill unclipped (CSS's `overflow: visible`).
+                .apply { clipChildren = false; clipToPadding = false }
             for (i in 0 until buttons.length()) {
                 val b = buttons.optJSONObject(i) ?: continue
                 val tap = ActionConfig.parse(b.optJSONObject("tap_action"), "none")

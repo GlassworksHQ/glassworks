@@ -407,6 +407,8 @@ class HomeAdminCardsTest {
         val label = all(button).filterIsInstance<TextView>().single()
         // At least two of its 14 px lines (`line-height: 1`): one cut line is ~17 px.
         assertTrue("more than one line: ${label.height} px", label.height >= 28)
+        // HA's pill keeps `--wa-form-control-height`: the lines spill out of it, the next row doesn't move.
+        assertEquals("the pill stays 40 px", 40, button.height)
     }
 
     @Test fun theEmptyStatesColumnIsAtMost640PxCentered() {

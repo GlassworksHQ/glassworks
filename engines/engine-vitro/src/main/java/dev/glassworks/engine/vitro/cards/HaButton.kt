@@ -21,7 +21,8 @@ import dev.glassworks.ui.Inter
  * `--ha-color-on-primary-normal`; else `plain`, the label in `--ha-color-on-primary-normal` on nothing. [small] is
  * `size="s"` (32 px, 12 px inside the border), as a timer's actions are. Disabled, each takes HA's disabled colors;
  * loading, the label hides behind a spinner. With [wraps] the label wraps (ha-button's `.button { text-wrap: wrap;
- * line-height: 1 }`): a button its row narrows below its text grows a line, at least 40 px tall.
+ * line-height: 1 }`) and the pill stays `--wa-form-control-height` (40 px) tall: a button its row narrows below its
+ * text keeps its height, and its lines spill out of it above and below, as HA's do (GeckoView, device parity).
  */
 internal class HaButton(
     private val ctx: VitroCardContext,
@@ -37,6 +38,13 @@ internal class HaButton(
         gravity = Gravity.CENTER
     }
     private val wraps = wraps
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!wraps) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // The label as tall as its lines; the pill 40 px, the label centered on it (overflowing it, unclipped).
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        setMeasuredDimension(measuredWidth, ctx.px(40f))
+    }
     private val spinner = HaSpinner(ctx, 14f, small = true)
     private val fill = GradientDrawable().apply { cornerRadius = 999f * ctx.dp }
     private var loading = false
@@ -46,6 +54,7 @@ internal class HaButton(
         setPadding(side, 0, side, 0)
         background = fill
         addView(label, LayoutParams(WRAP_CONTENT, if (wraps) WRAP_CONTENT else MATCH_PARENT, Gravity.CENTER))
+        if (wraps) { clipChildren = false; clipToPadding = false }
         addView(spinner, LayoutParams(ctx.px(14f), ctx.px(14f), Gravity.CENTER))
         isClickable = true
         isFocusable = true
