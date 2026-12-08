@@ -597,10 +597,38 @@ function producedCards(card: Obj, perEntity: boolean): [number, Obj][] {
   return out;
 }
 
+/**
+ * The first built-in HA card type nested under `card:` or `cards:` inside a custom card Vitro doesn't draw natively,
+ * recursively, or null when every nested card is `custom:` (WebFallback.wrappedBuiltIn).
+ */
+function wrappedBuiltIn(card: Obj, depth = 0): string | null {
+  if (depth > 32) return null;
+  const inspect = (child: Obj): string | null => {
+    const childType = typeof child.type === "string" ? child.type.trim() : "";
+    if (childType && !childType.startsWith("custom:")) return childType;
+    return wrappedBuiltIn(child, depth + 1);
+  };
+  if (isObj(card.card)) {
+    const hit = inspect(card.card);
+    if (hit) return hit;
+  }
+  if (Array.isArray(card.cards)) {
+    for (const item of card.cards) {
+      if (isObj(item)) {
+        const hit = inspect(item);
+        if (hit) return hit;
+      }
+    }
+  }
+  return null;
+}
+
 /** True when a card is built in or produces one at any depth: the island can only draw those as summaries. */
 function needsHaFrontend(card: Obj): boolean {
   const type = cardType(card);
-  return !type.startsWith("custom:") || type === "custom:stack-in-card" || producedCards(card, true).some(([, c]) => needsHaFrontend(c));
+  if (!type.startsWith("custom:") || type === "custom:stack-in-card") return true;
+  if (!HACS.has(type) && wrappedBuiltIn(card) !== null) return true;
+  return producedCards(card, true).some(([, c]) => needsHaFrontend(c));
 }
 
 // ---- One card's verdict (CardCompat.check, with every script and card-mod assumed installed) ----
@@ -627,6 +655,8 @@ function verdict(card: Obj): Verdict {
   const own = type === "shortcut" ? shortcutReason(card) : type === "iframe" && sameOriginIframe(optString(card, "url", "")) ? "an `iframe` card of a Home Assistant page" : null;
   if (own) return { native: false, frontend: true, reasons: [own], notes: [] };
   if (!CORE.has(type) && !HACS.has(type)) {
+    const builtIn = wrappedBuiltIn(card);
+    if (builtIn) return { native: false, frontend: true, reasons: [`a \`${type}\` card wrapping the built-in \`${builtIn}\` card`], notes: [] };
     reasons.add(`\`${type}\` is a custom card with no native renderer`);
     return { native: false, reasons: [...reasons], notes: [...notes] };
   }

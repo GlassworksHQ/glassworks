@@ -339,7 +339,15 @@
       "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [], "id": "plan" } },
     { "what": "ha-reads: a custom card isn't HA's, so an unclaimed key still sends it to its island", "route": "island",
       "reason": "`custom:mushroom-entity-card` `id` isn't drawn natively",
-      "card": { "type": "custom:mushroom-entity-card", "entity": "light.a", "id": "m" } }
+      "card": { "type": "custom:mushroom-entity-card", "entity": "light.a", "id": "m" } },
+    { "what": "unknown custom wrapper around a built-in vertical-stack goes straight to HA's frontend", "route": "frontend",
+      "reason": "a `custom:acme-mod-card` card wrapping the built-in `vertical-stack` card",
+      "card": { "type": "custom:acme-mod-card", "card": { "type": "vertical-stack", "cards": [{ "type": "tile", "entity": "light.a" }] } } },
+    { "what": "unknown custom wrapper around only custom cards stays an island", "route": "island",
+      "reason": "`custom:acme-wrapper` is a custom card with no native renderer",
+      "card": { "type": "custom:acme-wrapper", "card": { "type": "custom:mushroom-entity-card", "entity": "light.a" } } },
+    { "what": "native mod-card wrapping a built-in vertical-stack stays native", "route": "native",
+      "card": { "type": "custom:mod-card", "card": { "type": "vertical-stack", "cards": [{ "type": "tile", "entity": "light.a" }] } } }
   ],
   "views": [
     { "what": "I8: a typed badge", "route": "frontend",

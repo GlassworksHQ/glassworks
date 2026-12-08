@@ -969,10 +969,37 @@ def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, 
     return out
 
 
+def wrapped_built_in(card: dict, depth: int = 0) -> str | None:
+    """The first built-in HA card type nested under `card:` or `cards:` inside a custom card Vitro doesn't draw
+    natively, recursively, or None when every nested card is `custom:` (WebFallback.wrappedBuiltIn)."""
+    if depth > 32:
+        return None
+
+    def inspect(child: dict) -> str | None:
+        raw_type = child.get("type")
+        child_type = raw_type.strip() if isinstance(raw_type, str) else ""
+        if child_type and not child_type.startswith("custom:"):
+            return child_type
+        return wrapped_built_in(child, depth + 1)
+
+    nested = card.get("card")
+    if isinstance(nested, dict):
+        hit = inspect(nested)
+        if hit:
+            return hit
+    for item in as_list(card.get("cards")):
+        if isinstance(item, dict):
+            hit = inspect(item)
+            if hit:
+                return hit
+    return None
+
+
 def needs_ha_frontend(card: dict) -> bool:
     """A built-in card, or a card that builds one at any depth: the island would draw those as plain summaries."""
     ctype = card_type_of(card)
     return (not ctype.startswith("custom:") or ctype == "custom:stack-in-card"
+            or (ctype not in NATIVE_HACS_TYPES and wrapped_built_in(card) is not None)
             or any(needs_ha_frontend(c) for _, _, c in produced_cards(card, ctype, True)))
 
 
@@ -1053,6 +1080,11 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         if cm:
             reasons.append(cm)
     elif ctype.startswith("custom:"):
+        built_in = wrapped_built_in(card)
+        if built_in:
+            counts["tier3"] += 1
+            triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a `{ctype}` card wrapping the built-in `{built_in}` card")
+            return
         reasons = ["a custom card with no native renderer"]
     else:
         # A built-in card Vitro has no renderer for (`map`, the energy cards): the island can't draw it, so its view

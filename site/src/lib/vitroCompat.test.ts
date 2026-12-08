@@ -821,4 +821,50 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(r.isFullyNative).toBe(true);
     expect(r.totals.tier1).toBe(1);
   });
+
+  it("routes unknown custom wrappers around built-in cards to HA's frontend, keeps all-custom wrappers as islands, and leaves native wrappers native", () => {
+    // Unknown custom wrappers around built-in HA types (direct or recursive) send the view straight to HA's frontend.
+    frontend(
+      { type: "custom:acme-mod-card", card: { type: "vertical-stack", cards: [{ type: "tile", entity: "light.a" }] } },
+      "wrapping the built-in `vertical-stack` card",
+    );
+    frontend(
+      { type: "custom:acme-wrapper", cards: [{ type: "custom:mushroom-entity-card", entity: "light.a" }, { type: "grid", cards: [] }] },
+      "wrapping the built-in `grid` card",
+    );
+    frontend(
+      { type: "custom:acme-outer", card: { type: "custom:acme-inner", card: { type: "markdown", content: "hi" } } },
+      "wrapping the built-in `markdown` card",
+    );
+    frontend(
+      { type: "custom:acme-wrapper", card: { type: "entities", entities: ["light.a"] } },
+      "wrapping the built-in `entities` card",
+    );
+    // Even inside a native wrapper with unsupported card_mod, the nested unknown wrapper still routes to HA's frontend.
+    frontend(
+      {
+        type: "custom:mod-card",
+        card_mod: { style: "ha-card { filter: blur(4px) }" },
+        card: { type: "custom:acme-wrapper", card: { type: "tile", entity: "light.a" } },
+      },
+      "wrapping the built-in `tile` card",
+    );
+
+    // An unknown custom wrapper whose nested cards are all `custom:` stays an island (not HA's frontend).
+    const allCustom = one({
+      type: "custom:acme-wrapper",
+      cards: [
+        { type: "custom:mushroom-entity-card", entity: "light.a" },
+        { type: "custom:acme-inner", card: { type: "custom:apexcharts-card" } },
+      ],
+    });
+    expect(allCustom.triggers).toHaveLength(1);
+    expect(allCustom.triggers[0].reasons[0]).toBe("`custom:acme-wrapper` is a custom card with no native renderer");
+
+    // Native wrappers Vitro draws recurse as today so their built-in children stay native.
+    expect(native({ type: "custom:mod-card", card: { type: "vertical-stack", cards: [{ type: "tile", entity: "light.a" }] } })).toEqual([]);
+    expect(native({ type: "custom:stack-in-card", cards: [{ type: "tile", entity: "light.a" }, { type: "markdown", content: "hi" }] })).toEqual([]);
+    expect(native({ type: "custom:vertical-stack-in-card", cards: [{ type: "entities", entities: ["light.a"] }] })).toEqual([]);
+    native({ type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ domain: "light" }] } });
+  });
 });
