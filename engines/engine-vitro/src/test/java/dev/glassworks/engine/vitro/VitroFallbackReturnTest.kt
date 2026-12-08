@@ -356,7 +356,7 @@ class VitroFallbackReturnTest {
         val page = readyPage(fb)
         page.load(wall)
         idle()
-        vitroView(page).openMoreInfo("weather.home")
+        vitroView(page).openMoreInfo("valve.main")
         idle()
         val fp = fb.fallbackPage()
         assertFallback(page, fp)

@@ -1,0 +1,661 @@
+{
+ "case": "more-info-weather-unavailable",
+ "frame": "tablet",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 342,
+  "y": 32,
+  "width": 596,
+  "height": 363
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 350,
+   "y": 40,
+   "w": 580,
+   "h": 347,
+   "type": "ha-more-info-dialog",
+   "mode": "dialog"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Roof",
+   "x": 60,
+   "y": 22,
+   "w": 41,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Unavailable",
+   "x": 104,
+   "y": 99.2,
+   "w": 144,
+   "h": 33,
+   "size": 28,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1 hour ago",
+   "x": 104,
+   "y": 132.8,
+   "w": 67,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21 °C",
+   "x": 468,
+   "y": 98.2,
+   "w": 33,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "/",
+   "x": 504,
+   "y": 98.2,
+   "w": 6,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "12 °C",
+   "x": 513,
+   "y": 98.2,
+   "w": 33,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Forecast",
+   "x": 24,
+   "y": 172,
+   "w": 67,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 91,
+   "y": 172,
+   "w": 4,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Thu",
+   "x": 77,
+   "y": 216,
+   "w": 24,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21",
+   "x": 77,
+   "y": 284,
+   "w": 18,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 95,
+   "y": 284,
+   "w": 6,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "12",
+   "x": 78.5,
+   "y": 307,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 94.5,
+   "y": 307,
+   "w": 5,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Fri",
+   "x": 179,
+   "y": 216,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "19.5",
+   "x": 168.5,
+   "y": 284,
+   "w": 31,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 199.5,
+   "y": 284,
+   "w": 6,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "11",
+   "x": 176.5,
+   "y": 307,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 192.5,
+   "y": 307,
+   "w": 5,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Sat",
+   "x": 274.5,
+   "y": 216,
+   "w": 21,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "18",
+   "x": 273,
+   "y": 284,
+   "w": 18,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 291,
+   "y": 284,
+   "w": 6,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10",
+   "x": 274.5,
+   "y": 307,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 290.5,
+   "y": 307,
+   "w": 5,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Sun",
+   "x": 371,
+   "y": 216,
+   "w": 24,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "16.5",
+   "x": 364.5,
+   "y": 284,
+   "w": 31,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 395.5,
+   "y": 284,
+   "w": 6,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "9",
+   "x": 376.5,
+   "y": 307,
+   "w": 8,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 384.5,
+   "y": 307,
+   "w": 5,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Mon",
+   "x": 467,
+   "y": 216,
+   "w": 28,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "15",
+   "x": 469,
+   "y": 284,
+   "w": 18,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 487,
+   "y": 284,
+   "w": 6,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "8",
+   "x": 474.5,
+   "y": 307,
+   "w": 8,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 482.5,
+   "y": 307,
+   "w": 5,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "weather.roof": {
+   "s": "unavailable",
+   "a": {
+    "temperature_unit": "°C",
+    "pressure_unit": "hPa",
+    "wind_speed_unit": "km/h",
+    "visibility_unit": "km",
+    "precipitation_unit": "mm",
+    "supported_features": 1,
+    "friendly_name": "Roof"
+   },
+   "lc": 1794494280,
+   "lu": 1794494280
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "weather.roof",
+    "pl": "met",
+    "en": "Roof"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "weather"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "weather": {
+     "_": {
+      "default": "mdi:weather-partly-cloudy",
+      "state": {
+       "clear-night": "mdi:weather-night",
+       "cloudy": "mdi:weather-cloudy",
+       "exceptional": "mdi:alert-circle-outline",
+       "fog": "mdi:weather-fog",
+       "hail": "mdi:weather-hail",
+       "lightning": "mdi:weather-lightning",
+       "lightning-rainy": "mdi:weather-lightning-rainy",
+       "pouring": "mdi:weather-pouring",
+       "rainy": "mdi:weather-rainy",
+       "snowy": "mdi:weather-snowy",
+       "snowy-rainy": "mdi:weather-snowy-rainy",
+       "sunny": "mdi:weather-sunny",
+       "windy": "mdi:weather-windy",
+       "windy-variant": "mdi:weather-windy-variant"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.weather.entity_component._.state.clear-night": "Clear, night",
+    "component.weather.entity_component._.state.cloudy": "Cloudy",
+    "component.weather.entity_component._.state.exceptional": "Exceptional",
+    "component.weather.entity_component._.state.fog": "Fog",
+    "component.weather.entity_component._.state.hail": "Hail",
+    "component.weather.entity_component._.state.lightning": "Lightning",
+    "component.weather.entity_component._.state.lightning-rainy": "Lightning, rainy",
+    "component.weather.entity_component._.state.partlycloudy": "Partly cloudy",
+    "component.weather.entity_component._.state.pouring": "Pouring",
+    "component.weather.entity_component._.state.rainy": "Rainy",
+    "component.weather.entity_component._.state.snowy": "Snowy",
+    "component.weather.entity_component._.state.snowy-rainy": "Snowy, rainy",
+    "component.weather.entity_component._.state.sunny": "Sunny",
+    "component.weather.entity_component._.state.windy": "Windy",
+    "component.weather.entity_component._.state.windy-variant": "Windy, cloudy",
+    "component.weather.entity_component._.state_attributes.apparent_temperature.name": "Apparent temperature",
+    "component.weather.entity_component._.state_attributes.cloud_coverage.name": "Cloud coverage",
+    "component.weather.entity_component._.state_attributes.dew_point.name": "Dew point temperature",
+    "component.weather.entity_component._.state_attributes.forecast.name": "Forecast",
+    "component.weather.entity_component._.state_attributes.humidity.name": "Humidity",
+    "component.weather.entity_component._.state_attributes.ozone.name": "Ozone",
+    "component.weather.entity_component._.state_attributes.precipitation_unit.name": "Precipitation unit",
+    "component.weather.entity_component._.state_attributes.pressure.name": "Pressure",
+    "component.weather.entity_component._.state_attributes.pressure_unit.name": "Pressure unit",
+    "component.weather.entity_component._.state_attributes.temperature.name": "Temperature",
+    "component.weather.entity_component._.state_attributes.temperature_unit.name": "Temperature unit",
+    "component.weather.entity_component._.state_attributes.uv_index.name": "UV index",
+    "component.weather.entity_component._.state_attributes.visibility.name": "Visibility",
+    "component.weather.entity_component._.state_attributes.visibility_unit.name": "Visibility unit",
+    "component.weather.entity_component._.state_attributes.wind_bearing.name": "Wind bearing",
+    "component.weather.entity_component._.state_attributes.wind_gust_speed.name": "Wind gust speed",
+    "component.weather.entity_component._.state_attributes.wind_speed.name": "Wind speed",
+    "component.weather.entity_component._.state_attributes.wind_speed_unit.name": "Wind speed unit"
+   },
+   "entity": {}
+  }
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "weather.roof"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "weather.roof",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-weather-roof",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Roof",
+    "platform": "met",
+    "translation_key": null,
+    "unique_id": "weather.roof",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
+  {
+   "request": {
+    "type": "weather/subscribe_forecast",
+    "forecast_type": "daily",
+    "entity_id": "weather.roof"
+   },
+   "events": [
+    {
+     "type": "daily",
+     "forecast": [
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-12T12:00:00-06:00",
+       "temperature": 21,
+       "templow": 12,
+       "precipitation": 0,
+       "wind_speed": 10,
+       "humidity": 50
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-13T12:00:00-06:00",
+       "temperature": 19.5,
+       "templow": 11,
+       "precipitation": 0.5,
+       "wind_speed": 11,
+       "humidity": 51
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-14T12:00:00-06:00",
+       "temperature": 18,
+       "templow": 10,
+       "precipitation": 1,
+       "wind_speed": 12,
+       "humidity": 52
+      },
+      {
+       "condition": "cloudy",
+       "datetime": "2026-11-15T12:00:00-06:00",
+       "temperature": 16.5,
+       "templow": 9,
+       "precipitation": 1.5,
+       "wind_speed": 13,
+       "humidity": 53
+      },
+      {
+       "condition": "lightning-rainy",
+       "datetime": "2026-11-16T12:00:00-06:00",
+       "temperature": 15,
+       "templow": 8,
+       "precipitation": 2,
+       "wind_speed": 14,
+       "humidity": 54
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

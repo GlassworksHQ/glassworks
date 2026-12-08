@@ -526,5 +526,53 @@
   "missingText": 0,
   "region": 0.05,
   "reason": "vertical-stack-in-card 1.1.4 holding HA's vertical stack of two bordered tiles and an entities card: at 1.5x the card comes out 2.1 CSS px shorter than HA's (each text 0.5 to 0.7 px higher per box above it). HA keeps each bordered tile 56 px tall while Vitro's snaps the tile's 1 px border to one device px, the drift a plain vertical stack of tiles has too (x-vertical-stack-tile-*), here over three boxes; at 2x it's 0.2 px (2026-12-05, fake HA)"
+ },
+ "s1/more-info-weather-daily": {
+  "pixel": 0.0171,
+  "bounds": 0,
+  "font": 0,
+  "missingText": 10,
+  "region": 0.4,
+  "reason": "GeckoView's `line-height: normal` (#1235): the weather dialog's \"Forecast:\", its forecast entries' label, temperature and low lines and its attribution sit on Android Roboto's 1.32 em line as GeckoView lays them out, about 2.5 CSS px taller each than the Chrome-drawn reference's, so the dialog is taller (on the S1's 432 px sheet that pushes the last forecast lines and the attribution under its bottom edge); the device run judges the look (2026-12-05, fake HA)"
+ },
+ "tablet/more-info-weather-daily": {
+  "pixel": 0.0322,
+  "bounds": 11.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.4,
+  "reason": "GeckoView's `line-height: normal` (#1235): the weather dialog's \"Forecast:\", its forecast entries' label, temperature and low lines and its attribution sit on Android Roboto's 1.32 em line as GeckoView lays them out, about 2.5 CSS px taller each than the Chrome-drawn reference's, so the dialog is taller; the device run judges the look (2026-12-05, fake HA)"
+ },
+ "tablet/more-info-weather-hourly": {
+  "pixel": 0.049,
+  "bounds": 11.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.39,
+  "reason": "GeckoView's `line-height: normal` (#1235): the weather dialog's \"Forecast:\", its forecast entries' wrapped label, temperature and low lines and its attribution sit on Android Roboto's 1.32 em line as GeckoView lays them out, about 2.5 CSS px taller each than the Chrome-drawn reference's, so the dialog is taller; the device run judges the look (2026-12-07, fake HA)"
+ },
+ "tablet/more-info-weather-tabs": {
+  "pixel": 0.045,
+  "bounds": 14.0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.48,
+  "reason": "GeckoView's `line-height: normal` (#1235): the weather dialog's \"Forecast:\", its forecast tabs, its forecast entries' label, temperature and low lines and its attribution sit on Android Roboto's 1.32 em line as GeckoView lays them out, about 2.5 CSS px taller each than the Chrome-drawn reference's, so the dialog is taller; the device run judges the look (2026-12-07, fake HA)"
+ },
+ "tablet/more-info-weather-twice-daily": {
+  "pixel": 0.0293,
+  "bounds": 11.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.45,
+  "reason": "GeckoView's `line-height: normal` (#1235): the weather dialog's \"Forecast:\", its forecast entries' label, temperature and low lines and its attribution sit on Android Roboto's 1.32 em line as GeckoView lays them out, about 2.5 CSS px taller each than the Chrome-drawn reference's, so the dialog is taller; the device run judges the look (2026-12-05, fake HA)"
+ },
+ "tablet/more-info-weather-unavailable": {
+  "pixel": 0.0269,
+  "bounds": 9,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.4,
+  "reason": "GeckoView's `line-height: normal` (#1235): the weather dialog's \"Forecast:\", its forecast entries' label, temperature and low lines and its attribution sit on Android Roboto's 1.32 em line as GeckoView lays them out, about 2.5 CSS px taller each than the Chrome-drawn reference's, so the dialog is taller; the device run judges the look (2026-12-05, fake HA)"
  }
 }
