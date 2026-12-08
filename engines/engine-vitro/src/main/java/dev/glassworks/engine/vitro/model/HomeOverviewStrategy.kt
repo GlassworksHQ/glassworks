@@ -11,9 +11,9 @@ import org.json.JSONObject
  * HA's Home overview (`home-overview-view-strategy.ts`), ported from its frontend (Apache-2.0) at the build the parity
  * harness pins (20261125.1): the view HA's Home panel generates from the `home-overview` view strategy. This part makes
  * its areas (a section per floor, then the other areas and the devices tile), its favorites (the `common-controls`
- * section strategy, or the favorites alone) and its welcome header. The summaries, alerts, shortcuts and administrator
- * tiles, the screen-size sections and the empty state come in the next part; until then the view isn't drawn natively
- * ([HomeDashboardStrategy]'s native views don't list it), so no part of it shows without the rest.
+ * section strategy, or the favorites alone), its summaries (the home summaries each of HA's panels has, the weather,
+ * the user's shortcuts and the administrator tiles) on a small screen's section and a large screen's sidebar, its
+ * alerts, its empty state and its welcome header.
  */
 object HomeOverviewStrategy {
     /** The overview's columns (`maxColumns`). */
@@ -49,6 +49,12 @@ object HomeOverviewStrategy {
         val predictionsLoaded: Boolean,
         /** `getCommonControlsUsagePrediction`'s answer, when it was asked for (null: not asked). */
         val prediction: Prediction?,
+        /** `hass.panels`' url paths: a summary shows only where its panel is. */
+        val panels: Set<String> = emptySet(),
+        /** `energy/get_prefs`, or null (energy not loaded, or not read). */
+        val energyPrefs: JSONObject? = null,
+        /** `hass.user.is_admin`. */
+        val isAdmin: Boolean = false,
     ) {
         private val stateIds = entityIds.toHashSet()
         fun hasState(id: String) = id in stateIds
@@ -98,8 +104,57 @@ object HomeOverviewStrategy {
         val favorites = stringList(pinned).filter(inputs::hasState)
         val favoritesSection = favoritesSection(strategy, favorites, inputs)
 
+        // `config.alert_entities ?? []`, filtered: anything but a list (or none) has no `filter`, and HA's view throws.
+        val alertEntities = when (val a = strategy.opt("alert_entities")) {
+            null, JSONObject.NULL -> JSONArray()
+            is JSONArray -> a
+            else -> throw ConfigError("alert_entities isn't a list")
+        }
+        val alertItems = (0 until alertEntities.length()).map { alertEntities.opt(it) }
+        val alertSeverityEntities = alertItems.filter { severity(it, inputs) == "alert" }
+        val alertActiveConditions = JSONArray().also { a ->
+            alertSeverityEntities.forEach { e ->
+                // `computeAlertActiveStates(undefined)`: an alert with no entity throws in HA's view.
+                val entity = entityOf(e) ?: throw ConfigError("an alert entity has no entity")
+                a.put(JSONObject().put("condition", "and").put("conditions", alertVisibility(entity)))
+            }
+        }
+
+        val summaryCards = summaryCards(strategy, alertEntities, inputs)
+        val hasVisibleSummaryCards = summaryCards.any { !(it.has("hide_empty") && isTruthy(it.opt("hide_empty"))) }
+        fun sized(card: JSONObject, columns: Int) = JSONObject(card.toString()).put("grid_options", JSONObject().put("columns", columns))
+        val summaryHeading = JSONObject().put("type", "heading").put("heading", inputs.ui("ui.panel.lovelace.strategy.home.summaries"))
+            .put("heading_style", "title")
+        val alertsCard = if (alertSeverityEntities.isEmpty()) null else JSONObject().put("type", "home-summary").put("summary", "alerts")
+            .put("alert_entities", JSONArray().also { a -> alertSeverityEntities.forEach { a.put(it) } })
+            .put("tap_action", navigate("/security?historyBack=1"))
+            .put("visibility", JSONArray().put(JSONObject().put("condition", "or").put("conditions", alertActiveConditions)))
+        val mobileAlertsSection = alertsCard?.let {
+            grid(listOf(sized(it, 6))).put("column_span", MAX_COLUMNS).put("visibility", JSONArray().put(smallScreen()))
+        }
+        val mobileSummarySection = if (summaryCards.isEmpty()) null else
+            grid(listOf(summaryHeading) + summaryCards.map { sized(it, 6) }).put("column_span", MAX_COLUMNS).put("visibility", JSONArray().put(smallScreen()))
+        val sidebarSection = if (summaryCards.isEmpty() && alertsCard == null) null else grid(
+            listOf(JSONObject(summaryHeading.toString()).put("grid_options", JSONObject().put("rows", "auto"))) +
+                listOfNotNull(alertsCard?.let { sized(it, 12) }) + summaryCards.map { sized(it, 12) },
+        )
+
+        val emptyState = emptyStateCard(strategy, inputs)
+        // Nothing to show: the empty state, alone, in a panel view.
+        if (floorsSections.isEmpty() && alertsCard == null && favoritesSection == null && !hasVisibleSummaryCards) {
+            return JSONObject().put("type", "panel").put("cards", JSONArray().put(emptyState))
+        }
+        val emptyStateSection = if (floorsSections.isEmpty() && favoritesSection == null && !hasVisibleSummaryCards && alertSeverityEntities.isNotEmpty()) {
+            val notAlerting = JSONObject().put("condition", "not").put("conditions",
+                JSONArray().put(JSONObject().put("condition", "or").put("conditions", alertActiveConditions)))
+            grid(listOf(JSONObject().put("type", "conditional").put("conditions", JSONArray().put(notAlerting)).put("card", emptyState)))
+                .put("column_span", MAX_COLUMNS)
+        } else {
+            null
+        }
+
         val sections = JSONArray()
-        favoritesSection?.let { sections.put(it) }
+        listOfNotNull(emptyStateSection, mobileAlertsSection, favoritesSection, mobileSummarySection).forEach { sections.put(it) }
         floorsSections.forEach { sections.put(it) }
         val view = JSONObject().put("type", "sections").put("max_columns", MAX_COLUMNS).put("sections", sections)
         if (!isTruthy(strategy.opt("hide_welcome_message"))) {
@@ -107,7 +162,172 @@ object HomeOverviewStrategy {
             view.put("header", JSONObject().put("layout", "responsive").put("card",
                 JSONObject().put("type", "markdown").put("text_only", true).put("content", "## $welcome")))
         }
+        sidebarSection?.let {
+            view.put("sidebar", JSONObject().put("sections", JSONArray().put(it)).put("visibility", JSONArray().put(largeScreen())))
+        }
         return view
+    }
+
+    /** `SMALL_SCREEN_CONDITION`. */
+    private fun smallScreen() = JSONObject().put("condition", "view_columns").put("max", 1)
+
+    private fun navigate(path: String) = JSONObject().put("action", "navigate").put("navigation_path", path)
+
+    /** The `entity` of an `alert_entities` item: none for anything but an object. */
+    private fun entityOf(item: Any?): String? = (item as? JSONObject)?.let { if (it.isNull("entity")) null else it.opt("entity") as? String }
+
+    /**
+     * `resolveSecurityAlertSeverity` (`security/strategies/security-alerts.ts`): the item's own `severity` (`??`: any
+     * value but null), else `computeDefaultSecurityAlertSeverity` from its entity's state.
+     */
+    private fun severity(item: Any?, inputs: Inputs): String? {
+        val own = (item as? JSONObject)?.takeIf { it.has("severity") && !it.isNull("severity") }?.opt("severity")
+        if (own != null) return own.toString().takeIf { own is String }
+        val entity = entityOf(item)?.takeIf(inputs::hasState) ?: return "warning"
+        return when (entity.substringBefore('.')) {
+            "alarm_control_panel" -> "alert"
+            "binary_sensor" -> if ((inputs.deviceClass(entity) as? String) in DANGER_CLASSES) "alert" else "warning"
+            else -> "warning"
+        }
+    }
+
+    /** `DANGER_BINARY_SENSOR_DEVICE_CLASSES`. */
+    private val DANGER_CLASSES = setOf("carbon_monoxide", "gas", "glass_break", "moisture", "safety", "smoke")
+
+    /** `computeDefaultSecurityAlertVisibility`: shown while the entity is in an active state (`computeAlertActiveStates`). */
+    private fun alertVisibility(entity: String): JSONArray {
+        val states = HomeSummaries.alertActiveStates(entity)
+        val condition = JSONObject().put("condition", "state").put("entity", entity)
+            .put("state", if (states.size == 1) states[0] else JSONArray().also { a -> states.forEach { a.put(it) } })
+        return JSONArray().put(condition)
+    }
+
+    /** `DEFAULT_SUMMARY_KEYS` (`data/home_shortcuts.ts`). */
+    private val DEFAULT_SUMMARY_KEYS = listOf("light", "climate", "security", "media_players", "maintenance", "weather", "energy")
+
+    /**
+     * `resolveShortcutItems`: the saved items (a summary of a key that isn't a default, or one already listed, dropped),
+     * then each default summary the user didn't list. A truthy value that isn't a list is HA's error ([ConfigError]).
+     */
+    private fun shortcutItems(saved: Any?): List<Any?> {
+        if (isTruthy(saved) && saved !is JSONArray) throw ConfigError("shortcuts isn't a list")
+        val out = ArrayList<Any?>()
+        val seen = HashSet<String>()
+        (saved as? JSONArray)?.let { a ->
+            for (i in 0 until a.length()) {
+                val item = a.opt(i)
+                if (item is JSONObject && item.opt("type") == "summary") {
+                    val key = item.opt("key") as? String
+                    if (key == null || key !in DEFAULT_SUMMARY_KEYS || key in seen) continue
+                    seen += key
+                }
+                out += item
+            }
+        }
+        for (key in DEFAULT_SUMMARY_KEYS) if (key !in seen) out += JSONObject().put("type", "summary").put("key", key)
+        return out
+    }
+
+    /** The administrator tiles, then each shortcut: a summary HA's panel has entities for, or the user's own link. */
+    private fun summaryCards(strategy: JSONObject, alertEntities: JSONArray, inputs: Inputs): List<JSONObject> {
+        val cards = mutableListOf(
+            JSONObject().put("type", "repairs").put("hide_empty", true).put("tap_action", navigate("/config/repairs?historyBack=1")),
+            JSONObject().put("type", "updates").put("hide_empty", true).put("tap_action", navigate("/config/updates?historyBack=1")),
+            JSONObject().put("type", "discovered-devices").put("hide_empty", true),
+        )
+        val builders = summaryBuilders(strategy, alertEntities, inputs)
+        for (item in shortcutItems(strategy.opt("shortcuts"))) {
+            val o = item as? JSONObject
+            if (o != null && o.opt("type") == "summary") {
+                if (isTruthy(o.opt("hidden"))) continue
+                builders[o.opt("key")]?.invoke()?.let { cards += it }
+            } else {
+                // `{label: item.label, icon: item.icon, color: item.color, …}`: a key the item lacks stays out.
+                val card = JSONObject().put("type", "shortcut")
+                for (key in listOf("label", "icon", "color")) o?.opt(key)?.let { card.put(key, it) }
+                val action = JSONObject().put("action", "navigate")
+                o?.opt("path")?.let { action.put("navigation_path", it) }
+                cards += card.put("tap_action", action)
+            }
+        }
+        return cards
+    }
+
+    /** The overview's `summaryCardBuilders`: each summary's card, where its panel and its entities are. */
+    private fun summaryBuilders(strategy: JSONObject, alertEntities: JSONArray, inputs: Inputs): Map<String, () -> JSONObject?> {
+        val reg = inputs.registries
+        fun find(filters: List<HomeSummaries.Filter>) = HomeEntityFilters.findEntities(inputs.entityIds,
+            filters.map { HomeEntityFilters.filter(it.entityFilter, reg, inputs.deviceClass, inputs::hasState) })
+        val panels = inputs.panels
+        val homePanel = isTruthy(strategy.opt("home_panel"))
+        fun summary(key: String, path: String) = JSONObject().put("type", "home-summary").put("summary", key).put("tap_action", navigate(path))
+        val weather = inputs.entityIds.filter(HomeEntityFilters.filter(
+            HomeEntityFilters.EntityFilter(domains = setOf("weather"), categories = setOf("none")), reg, inputs.deviceClass, inputs::hasState,
+        )).sorted().firstOrNull()
+        // `energyPrefs?.energy_sources.some(…)`: a grid source that counts energy from the grid.
+        val energySources = inputs.energyPrefs?.optJSONArray("energy_sources")
+        val hasEnergy = "energy" in panels && energySources != null && (0 until energySources.length()).any { i ->
+            energySources.optJSONObject(i)?.let { it.opt("type") == "grid" && isTruthy(it.opt("stat_energy_from")) } == true
+        }
+        return mapOf(
+            "light" to { summary("light", "/light?historyBack=1").takeIf { "light" in panels && find(HomeSummaries.LIGHT).isNotEmpty() } },
+            "climate" to { summary("climate", "/climate?historyBack=1").takeIf { "climate" in panels && hasClimateEntities(inputs) } },
+            "security" to {
+                if ("security" in panels && find(HomeSummaries.SECURITY).isNotEmpty()) {
+                    summary("security", "/security?historyBack=1").also { if (alertEntities.length() > 0) it.put("alert_entities", alertEntities) }
+                } else {
+                    null
+                }
+            },
+            "media_players" to { summary("media_players", "media-players").takeIf { find(HomeSummaries.MEDIA_PLAYERS).isNotEmpty() } },
+            "maintenance" to {
+                summary("maintenance", if (homePanel) "/maintenance?historyBack=1&backPath=/home" else "/maintenance?historyBack=1")
+                    .takeIf { "maintenance" in panels && find(HomeSummaries.MAINTENANCE).isNotEmpty() }
+            },
+            "weather" to {
+                weather?.let {
+                    JSONObject().put("type", "tile").put("entity", it).put("name", inputs.ui("ui.panel.lovelace.strategy.home.summary_list.weather"))
+                        .put("state_content", JSONArray().put("temperature").put("state"))
+                }
+            },
+            "energy" to {
+                summary("energy", if (homePanel) "/energy?historyBack=1&backPath=/home" else "/energy?historyBack=1").takeIf { hasEnergy }
+            },
+        )
+    }
+
+    /** `climateEntityFilters` (`climate/strategies/climate-view-strategy.ts`). */
+    private val CLIMATE = listOf(
+        HomeSummaries.Filter(setOf("climate"), categories = setOf("none")),
+        HomeSummaries.Filter(setOf("humidifier"), categories = setOf("none")),
+        HomeSummaries.Filter(setOf("fan"), categories = setOf("none")),
+        HomeSummaries.Filter(setOf("water_heater"), categories = setOf("none")),
+        HomeSummaries.Filter(setOf("cover"), setOf("awning", "blind", "curtain", "shade", "shutter", "window", "none"), setOf("none")),
+        HomeSummaries.Filter(setOf("binary_sensor"), setOf("window"), setOf("none")),
+    )
+
+    /** `hasClimateEntities`: an area's temperature or humidity sensor that has a state, else any climate entity. */
+    private fun hasClimateEntities(inputs: Inputs): Boolean {
+        val reg = inputs.registries
+        if (reg.areas.values.any { a -> a.temperatureEntityId?.let(inputs::hasState) == true || a.humidityEntityId?.let(inputs::hasState) == true }) return true
+        return CLIMATE.any { f -> inputs.entityIds.any(HomeEntityFilters.filter(f.entityFilter, reg, inputs.deviceClass, inputs::hasState)) }
+    }
+
+    /** The empty state's card: HA's welcome, with its add-device and edit-areas buttons for an administrator on the Home panel. */
+    private fun emptyStateCard(strategy: JSONObject, inputs: Inputs): JSONObject {
+        val card = JSONObject().put("type", "empty-state").put("icon", "mdi:home-assistant").put("content_only", true)
+            .put("title", inputs.ui("ui.panel.lovelace.strategy.home.welcome_title"))
+            .put("content", inputs.ui("ui.panel.lovelace.strategy.home.welcome_content"))
+        if (isTruthy(strategy.opt("home_panel")) && inputs.isAdmin) {
+            card.put("buttons", JSONArray()
+                .put(JSONObject().put("icon", "mdi:plus").put("text", inputs.ui("ui.panel.lovelace.strategy.home.welcome_add_device"))
+                    .put("appearance", "filled").put("variant", "brand")
+                    .put("tap_action", JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "add_integration"))))
+                .put(JSONObject().put("icon", "mdi:home-edit").put("text", inputs.ui("ui.panel.lovelace.strategy.home.welcome_edit_areas"))
+                    .put("appearance", "plain").put("variant", "brand")
+                    .put("tap_action", navigate("/config/areas/dashboard"))))
+        }
+        return card
     }
 
     /** The favorites' section: the `common-controls` section strategy's, or the favorites alone with the suggestions hidden. */
