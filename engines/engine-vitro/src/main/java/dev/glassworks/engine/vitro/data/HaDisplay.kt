@@ -281,7 +281,7 @@ object HaDisplay {
         val keys = res.keys()
         while (keys.hasNext()) {
             val k = keys.next()
-            if (".state." in k || (".state_attributes." in k && k.endsWith(".name"))) {
+            if (".state." in k || ((".state_attributes." in k || ".entity_component." in k) && k.endsWith(".name"))) {
                 res.optString(k).takeIf { it.isNotEmpty() }?.let { if (stateLabels.put(k, it) != it) labelRevision++ }
             }
         }
@@ -478,6 +478,9 @@ object HaDisplay {
         private set
 
     fun domainStateLabel(domain: String, state: String): String? = stateLabels["component.$domain.entity_component._.state.$state"]
+
+    /** The localized name for [deviceClass] under [domain] (`component.<domain>.entity_component.<deviceClass>.name`), when loaded. */
+    fun deviceClassName(domain: String, deviceClass: String): String? = stateLabels["component.$domain.entity_component.$deviceClass.name"]
 
     fun displayPrecision(entityId: String): Int? = registry[entityId]?.displayPrecision
 

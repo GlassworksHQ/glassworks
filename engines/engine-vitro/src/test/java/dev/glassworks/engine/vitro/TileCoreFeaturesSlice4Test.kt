@@ -19,9 +19,11 @@ import dev.glassworks.engine.vitro.cards.HaControlSelect
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.steppedSliderValue
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -41,6 +43,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowPopupMenu
 import java.util.concurrent.TimeUnit
 
 /**
@@ -60,9 +63,13 @@ class TileCoreFeaturesSlice4Test {
 
     private val calls = ArrayList<Call>()
     private var registryDefaultCode: Map<String, JSONObject> = emptyMap()
+    private var holdWsCallbacks = false
+    private val pendingWs = ArrayList<() -> Unit>()
 
     @After
     fun tearDown() {
+        holdWsCallbacks = false
+        pendingWs.clear()
         HaCodeDialog.closeFor(activity)
         HaCodeDialog.lastShown = null
         HaCodeDialog.lastView = null
@@ -81,12 +88,15 @@ class TileCoreFeaturesSlice4Test {
         fetchHistory = { _, _, _ -> },
         subscribeTemplate = { _, _ -> {} },
         callWs = { req, cb ->
-            if (req.optString("type") == "config/entity_registry/get") {
-                val eid = req.optString("entity_id")
-                cb(true, registryDefaultCode[eid] ?: JSONObject(), null)
-            } else {
-                cb(false, null, null)
+            val run = {
+                if (req.optString("type") == "config/entity_registry/get") {
+                    val eid = req.optString("entity_id")
+                    cb(true, registryDefaultCode[eid] ?: JSONObject(), null)
+                } else {
+                    cb(false, null, null)
+                }
             }
+            if (holdWsCallbacks) pendingWs += run else run()
         },
         haConfig = { JSONObject("""{"unit_system": {"temperature": "°C", "length": "km"}}""") },
     ).apply { this.cardLayout = cardLayout }
@@ -415,13 +425,19 @@ class TileCoreFeaturesSlice4Test {
     @Test
     fun fanSpeedStyleSelectsSliderOrButtonsAccordingToSpeedCount() {
         // 4 speeds (step 33.33): style slider overrides default buttons.
-        val (sliderView, _) = buildTile(
+        val (sliderView, sliderStore) = buildTile(
             """{"type": "tile", "entity": "fan.ceiling", "features": [{"type": "fan-speed", "style": "slider"}]}""",
             fan(33.333333333333336, 67),
         )
         val slider = sliderView.all().filterIsInstance<HaHorizontalSliderView>().firstOrNull { it.isShown }
         assertNotNull("4-speed fan with style: slider shows slider", slider)
         assertTrue(sliderView.shownSelectOptions().isEmpty())
+        val theme = ThemeResolver.resolve(ThemeCatalog(), true)
+        assertEquals(theme.stateInactiveColor, slider!!.inactiveColor)
+        sliderStore.putLocal(fan(33.333333333333336, 67, state = "unavailable"))
+        ShadowLooper.idleMainLooper()
+        assertFalse(slider.isEnabled)
+        assertEquals(theme.disabledTextColor, slider.inactiveColor)
 
         // 8 speeds (step 14.2857, count = 8 in 7..11): style buttons overrides default slider!
         val (btnView, _) = buildTile(
@@ -473,6 +489,15 @@ class TileCoreFeaturesSlice4Test {
         store.putLocal(select.copy(state = "Eco"))
         ShadowLooper.idleMainLooper()
         assertEquals("Eco", valueText.text.toString())
+        // Clicking the dropdown opens PopupMenu with only the filtered options in configured order.
+        box.performClick()
+        val popup = ShadowPopupMenu.getLatestPopupMenu()
+        assertNotNull("select-options dropdown opened PopupMenu", popup)
+        val items = (0 until popup.menu.size()).map { popup.menu.getItem(it).title.toString() }
+        assertEquals(listOf("Boost", "Eco"), items)
+        popup.menu.performIdentifierAction(popup.menu.getItem(0).itemId, 0)
+        assertEquals("input_select.select_option", calls.last().let { "${it.domain}.${it.service}" })
+        assertEquals("Boost", calls.last().data.getString("option"))
 
         // Buttons style draws HaControlSelect with filtered labels in configured order.
         val (btnView, _) = buildTile(
@@ -500,6 +525,11 @@ class TileCoreFeaturesSlice4Test {
 
     @Test
     fun climateHvacModesDropdownShowsLeadingModeIconAndThermostatFallback() {
+        HaDisplay.applyTranslations(
+            JSONObject("""{"resources": {"component.climate.entity_component._.state.heat": "Heat", "component.climate.entity_component._.state.cool": "Cool"}}"""),
+            true,
+            listOf("climate"),
+        )
         val climate = EntityState(
             "climate.hall",
             "heat",
@@ -517,7 +547,16 @@ class TileCoreFeaturesSlice4Test {
         assertEquals("mdi:fire", icons[0].icon)
         assertEquals("mdi:menu-down", icons[1].icon)
         val text = box.all().filterIsInstance<TextView>().single()
-        assertTrue(text.text.toString().equals("Heat", ignoreCase = true))
+        assertEquals("Heat", text.text.toString())
+        // Clicking the dropdown opens PopupMenu with only the configured hvac_modes.
+        box.performClick()
+        val popup = ShadowPopupMenu.getLatestPopupMenu()
+        assertNotNull("climate-hvac-modes dropdown opened PopupMenu", popup)
+        val items = (0 until popup.menu.size()).map { popup.menu.getItem(it).title.toString() }
+        assertEquals(listOf("Heat", "Cool"), items)
+        popup.menu.performIdentifierAction(popup.menu.getItem(1).itemId, 0)
+        assertEquals("climate.set_hvac_mode", calls.last().let { "${it.domain}.${it.service}" })
+        assertEquals("cool", calls.last().data.getString("hvac_mode"))
 
         // State "off" filtered out of configured hvac_modes -> blank text and thermostat fallback icon.
         store.putLocal(climate.copy(state = "off"))
@@ -608,13 +647,202 @@ class TileCoreFeaturesSlice4Test {
         ShadowLooper.idleMainLooper()
         assertFalse(slider.isEnabled)
 
-        // Explicit buttons still draws buttons, no slider.
+        // Explicit buttons still draws buttons, no slider, with single-line value text.
         val (buttonsView, _) = buildTile(
             """{"type": "tile", "entity": "number.volume", "features": [{"type": "numeric-input", "style": "buttons"}]}""",
             number,
         )
         assertTrue(buttonsView.all().filterIsInstance<HaHorizontalSliderView>().none { it.isShown })
-        assertNotNull(buttonsView.shownWith("Increase"))
+        val inc = buttonsView.shownWith("Increase")
+        assertNotNull(inc)
+        val btnValue = (inc!!.parent as ViewGroup).getChildAt(1) as TextView
+        assertEquals(1, btnValue.maxLines)
+
+        // Device-class translation is used for the numeric-input slider description when available.
+        HaDisplay.applyTranslations(
+            JSONObject("""{"resources": {"component.number.entity_component.temperature.name": "Temperature"}}"""),
+            true,
+            listOf("number"),
+        )
+        val tempNum = EntityState(
+            "number.setpoint",
+            "21",
+            mapOf("friendly_name" to "Setpoint", "min" to 10.0, "max" to 30.0, "step" to 1.0, "device_class" to "temperature"),
+        )
+        val (tempView, _) = buildTile(
+            """{"type": "tile", "entity": "number.setpoint", "features": [{"type": "numeric-input"}]}""",
+            tempNum,
+        )
+        val tempSlider = tempView.all().filterIsInstance<HaHorizontalSliderView>().single { it.isShown }
+        assertEquals("Temperature", tempSlider.contentDescription?.toString())
+    }
+
+    @Test
+    fun steppedSliderValueClampsAfterRoundingAndHandlesInvertedBounds() {
+        assertEquals(9.8, steppedSliderValue(1f, min = 1.2, max = 9.8, step = 1.0), 1e-9)
+        assertEquals(1.2, steppedSliderValue(0f, min = 1.2, max = 9.8, step = 1.0), 1e-9)
+        assertEquals(10.0, steppedSliderValue(0.5f, min = 10.0, max = 5.0, step = 1.0), 1e-9)
+        assertEquals(10.0, steppedSliderValue(0.5f, min = 10.0, max = 10.0, step = 1.0), 1e-9)
+        assertEquals(0.3, steppedSliderValue(0.3f, min = 0.0, max = 1.0, step = 0.1), 1e-9)
+    }
+
+    @Test
+    fun targetTemperatureDebounceCancelsOnDetachAndAbortsWhenUnavailableOrModeChanges() {
+        val single = EntityState(
+            "climate.hall",
+            "heat",
+            mapOf("friendly_name" to "Hall", "supported_features" to 1, "temperature" to 22.0, "min_temp" to 16.0, "max_temp" to 28.0, "target_temp_step" to 0.5),
+        )
+        // 1. Detach cancels pending 1000ms debounce (even if re-attached before 1s).
+        val (detachView, _) = buildTile(
+            """{"type": "tile", "entity": "climate.hall", "features": [{"type": "target-temperature", "style": "slider"}]}""",
+            single,
+        )
+        val detachHost = detachView.parent as ViewGroup
+        val detachSlider = detachView.all().filterIsInstance<HaHorizontalSliderView>().single { it.isShown }
+        sliderProgress(detachSlider, 75f)
+        detachHost.removeView(detachView)
+        detachHost.addView(detachView)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        assertTrue("detach cancels debounced set_temperature even after re-attach", calls.isEmpty())
+
+        // 2. Entity becoming unavailable before debounce fires aborts the call.
+        val (unavailView, unavailStore) = buildTile(
+            """{"type": "tile", "entity": "climate.hall", "features": [{"type": "target-temperature", "style": "slider"}]}""",
+            single,
+        )
+        sliderProgress(unavailView.all().filterIsInstance<HaHorizontalSliderView>().single { it.isShown }, 75f)
+        unavailStore.putLocal(single.copy(state = "unavailable"))
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        assertTrue("unavailable entity aborts debounced set_temperature", calls.isEmpty())
+
+        // 3. Entity switching from single target to range mode before debounce fires aborts the stale single call.
+        val (modeView, modeStore) = buildTile(
+            """{"type": "tile", "entity": "climate.hall", "features": [{"type": "target-temperature", "style": "slider"}]}""",
+            single,
+        )
+        sliderProgress(modeView.all().filterIsInstance<HaHorizontalSliderView>().single { it.isShown }, 75f)
+        modeStore.putLocal(
+            EntityState(
+                "climate.hall",
+                "heat_cool",
+                mapOf("friendly_name" to "Hall", "supported_features" to 2, "target_temp_low" to 19.0, "target_temp_high" to 24.0, "min_temp" to 16.0, "max_temp" to 28.0),
+            ),
+        )
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        assertTrue("mode switch aborts stale debounced set_temperature", calls.isEmpty())
+    }
+
+    @Test
+    fun alarmAndLockCodeCallbacksBailWhenDetachedOrUnavailableAndKeepFreshAttributes() {
+        // 1. Alarm WS callback arriving after detach opens no dialog, sends no service call, and reverts highlight.
+        holdWsCallbacks = true
+        val (alarmView, _) = buildTile(
+            """{"type": "tile", "entity": "alarm_control_panel.home", "features": [{"type": "alarm-modes"}]}""",
+            alarm("disarmed", features = 7, codeFormat = "number", codeArmRequired = true),
+        )
+        val opts = alarmView.shownSelectOptions()
+        opts[3].performClick() // Home
+        (alarmView.parent as ViewGroup).removeView(alarmView)
+        pendingWs.toList().forEach { it() }
+        pendingWs.clear()
+        ShadowLooper.idleMainLooper()
+        assertNull("detached alarm does not open code dialog", HaCodeDialog.lastView)
+        assertTrue("detached alarm sends no service call", calls.isEmpty())
+        assertEquals(Color.WHITE, opts[0].all().filterIsInstance<MdiIconView>().single().tintColor)
+
+        // 2. Lock WS callback arriving after detach opens no dialog and sends no service call.
+        val (lockView, _) = buildTile(
+            """{"type": "tile", "entity": "lock.front_door", "features": [{"type": "lock-commands"}]}""",
+            lock("locked", codeFormat = "^\\d{4}$"),
+        )
+        lockView.shownWith("Unlock")!!.performClick()
+        (lockView.parent as ViewGroup).removeView(lockView)
+        pendingWs.toList().forEach { it() }
+        pendingWs.clear()
+        ShadowLooper.idleMainLooper()
+        assertNull("detached lock does not open code dialog", HaCodeDialog.lastView)
+        assertTrue("detached lock sends no service call", calls.isEmpty())
+
+        // 3. Alarm entity becoming unavailable while code dialog is open aborts send on submit.
+        holdWsCallbacks = false
+        val (alarmView2, alarmStore2) = buildTile(
+            """{"type": "tile", "entity": "alarm_control_panel.home", "features": [{"type": "alarm-modes"}]}""",
+            alarm("disarmed", features = 7, codeFormat = "number", codeArmRequired = true),
+        )
+        alarmView2.shownSelectOptions()[3].performClick()
+        ShadowLooper.idleMainLooper()
+        val dialog = HaCodeDialog.lastView!!
+        alarmStore2.putLocal(alarm("unavailable", features = 7, codeFormat = "number", codeArmRequired = true))
+        ShadowLooper.idleMainLooper()
+        dialog.press("1")
+        dialog.press("submit")
+        ShadowLooper.idleMainLooper()
+        assertTrue("unavailable alarm aborts submit", calls.isEmpty())
+
+        // 4. Submitting alarm code uses fresh entity attributes via ctx.proposed instead of stale pre-dialog state.
+        alarmStore2.putLocal(alarm("disarmed", features = 7, codeFormat = "number", codeArmRequired = true))
+        ShadowLooper.idleMainLooper()
+        alarmView2.shownSelectOptions()[3].performClick()
+        ShadowLooper.idleMainLooper()
+        val dialog2 = HaCodeDialog.lastView!!
+        val updated = alarm("disarmed", features = 7, codeFormat = "number", codeArmRequired = true)
+        alarmStore2.putLocal(updated.copy(attributes = updated.attributes + ("changed_by" to "Admin")))
+        ShadowLooper.idleMainLooper()
+        dialog2.press("1")
+        dialog2.press("2")
+        dialog2.press("submit")
+        ShadowLooper.idleMainLooper()
+        assertEquals("alarm_control_panel.alarm_arm_home", calls.single().let { "${it.domain}.${it.service}" })
+        assertEquals("Admin", alarmStore2["alarm_control_panel.home"]!!.attributes["changed_by"])
+    }
+
+    @Test
+    fun inlineAndDropdownControlsUseRelativePaddingForRtl() {
+        val prevFlags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = prevFlags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val dp = activity.resources.displayMetrics.density
+            val rowPad = Math.round(10f * dp)
+            val slotPad = Math.round(12f * dp)
+            val light = EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "brightness" to 128))
+            val (inlineView, _) = buildTile(
+                """{"type": "tile", "entity": "light.desk", "features_position": "inline", "features": [{"type": "toggle"}]}""",
+                light,
+                widthPx = 600,
+            )
+            inlineView.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            inlineView.measure(
+                View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            )
+            inlineView.layout(0, 0, 600, inlineView.measuredHeight)
+            val slot = inlineView.inlineFeatures!!
+            val row = slot.parent as View
+            assertTrue("inline row uses relative padding", row.isPaddingRelative)
+            assertEquals("inline row paddingRight mirrors paddingStart in RTL", rowPad, row.paddingRight)
+            assertEquals("inline row paddingLeft mirrors paddingEnd in RTL", 0, row.paddingLeft)
+            assertTrue("inline slot uses relative padding", slot.isPaddingRelative)
+            assertEquals("inline slot paddingLeft mirrors paddingEnd in RTL", slotPad, slot.paddingLeft)
+            assertEquals("inline slot paddingRight mirrors paddingStart in RTL", 0, slot.paddingRight)
+
+            val (dropView, _) = buildTile(
+                """{"type": "tile", "entity": "input_select.mode", "features": [{"type": "select-options"}]}""",
+                EntityState("input_select.mode", "Eco", mapOf("friendly_name" to "Mode", "options" to listOf("Eco", "Boost"))),
+            )
+            dropView.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            dropView.measure(
+                View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            )
+            dropView.layout(0, 0, 600, dropView.measuredHeight)
+            val box = dropView.all().filterIsInstance<HaSelectMenuBox>().single()
+            assertTrue("dropdown uses relative padding", box.isPaddingRelative)
+            assertEquals("dropdown paddingRight mirrors 20dp paddingStart in RTL", Math.round(20f * dp), box.paddingRight)
+            assertEquals("dropdown paddingLeft mirrors 10dp paddingEnd in RTL", Math.round(10f * dp), box.paddingLeft)
+        } finally {
+            activity.applicationInfo.flags = prevFlags
+        }
     }
 
     // ---- 7. features_position: inline ----

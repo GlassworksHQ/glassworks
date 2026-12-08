@@ -365,13 +365,13 @@ internal fun canUnlock(s: EntityState): Boolean =
 
 /**
  * HA's `ha-control-slider` `steppedValue(percentageToValue(frac))`: `boundedValue(Math.round(raw / step) * step)`
- * (HA snaps to multiples of `step` and clamps to `[min, max]`, not offset by `min`).
+ * (HA snaps to multiples of `step` and clamps last to `[min, max]`, never throwing when `max <= min`).
  */
 internal fun steppedSliderValue(frac: Float, min: Double, max: Double, step: Double): Double {
+    if (max <= min) return min
     val raw = min + frac.coerceIn(0f, 1f).toDouble() * (max - min)
-    val snapped = if (step > 0.0) Math.round(raw / step) * step else raw
-    val bounded = snapped.coerceIn(min, max)
-    return if (step > 0.0) ClimateTargets.roundToStep(bounded, step) else bounded
+    val snapped = if (step > 0.0) ClimateTargets.roundToStep(Math.round(raw / step) * step, step) else raw
+    return snapped.coerceIn(min, max)
 }
 
 /** HA's `--ha-color-border-neutral-quiet`: `--ha-color-neutral-40` (#5e5e5e) on dark, `--ha-color-neutral-90` (#e6e6e6) on light. */

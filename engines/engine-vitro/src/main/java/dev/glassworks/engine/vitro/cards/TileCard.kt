@@ -520,7 +520,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
         val entityId = config.entity
         val features = buildFeatures(row, entityId, pad, vertical) {
-            row.setPadding(pad, 0, 0, 0)
+            row.setPaddingRelative(pad, 0, 0, 0)
             (labels.layoutParams as LinearLayout.LayoutParams).marginEnd = pad
         }
         val rootCol = features.rootCol

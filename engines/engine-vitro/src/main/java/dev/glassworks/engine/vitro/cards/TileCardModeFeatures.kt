@@ -73,7 +73,7 @@ internal fun buildSelectMenuControl(
     val box = HaSelectMenuBox(ctx.context, featureFill(ctx)).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(ctx.px(if (hasLeadingIcon) 10f else 20f), 0, ctx.px(10f), 0)
+        setPaddingRelative(ctx.px(if (hasLeadingIcon) 10f else 20f), 0, ctx.px(10f), 0)
         applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
         isClickable = true
         contentDescription = label
@@ -124,7 +124,12 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
         addView(disarmGroup, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
     var shownModes: List<String>? = null
+    var detached = false
     var bind: (EntityState?) -> Unit = {}
+    renewingSubscription {
+        detached = false
+        { detached = true }
+    }
 
     fun setMode(mode: String, optimistic: Boolean) {
         val cur = ctx.store[entityId] ?: return
@@ -135,10 +140,15 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
             (!disarm && cur.attributes["code_arm_required"] == true && codeFormat != null)
 
         fun send(code: String?) {
+            val latest = ctx.store[entityId]
+            if (detached || latest == null || latest.state == "unavailable") {
+                bind(latest)
+                return
+            }
             val payload = JSONObject().put("entity_id", entityId)
             if (code != null) payload.put("code", code)
             if (optimistic) {
-                ctx.callOptimistic(cur.copy(state = mode), "alarm_control_panel", spec.service, payload)
+                ctx.callOptimistic(ctx.proposed(entityId, mode), "alarm_control_panel", spec.service, payload)
             } else {
                 ctx.callService("alarm_control_panel", spec.service, payload, null)
             }
@@ -149,6 +159,11 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
             return
         }
         checkRegistryDefaultCode(ctx, entityId, "alarm_control_panel") { hasDefaultCode ->
+            val latest = ctx.store[entityId]
+            if (detached || latest == null || latest.state == "unavailable") {
+                bind(latest)
+                return@checkRegistryDefaultCode
+            }
             if (hasDefaultCode) {
                 // HA's setProtectedAlarmControlPanelMode leaves `code` undefined when default_code is configured;
                 // HA Core applies the registry default_code server-side.
@@ -224,10 +239,17 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
  */
 internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
     val group = ButtonGroup(ctx)
+    var detached = false
+    renewingSubscription {
+        detached = false
+        { detached = true }
+    }
 
     fun invokeLock(service: String) {
         val cur = ctx.store[entityId] ?: return
         fun send(code: String?) {
+            val latest = ctx.store[entityId]
+            if (detached || latest == null || latest.state == "unavailable") return
             val payload = JSONObject().put("entity_id", entityId)
             if (code != null) payload.put("code", code)
             ctx.callService("lock", service, payload, null)
@@ -238,6 +260,8 @@ internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
             return
         }
         checkRegistryDefaultCode(ctx, entityId, "lock") { hasDefaultCode ->
+            val latest = ctx.store[entityId]
+            if (detached || latest == null || latest.state == "unavailable") return@checkRegistryDefaultCode
             if (hasDefaultCode) {
                 // HA's callProtectedLockService leaves `code` undefined when default_code is configured;
                 // HA Core applies the registry default_code server-side.

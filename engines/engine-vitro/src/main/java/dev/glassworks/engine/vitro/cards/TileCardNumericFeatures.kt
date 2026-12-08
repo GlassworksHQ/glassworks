@@ -51,6 +51,7 @@ internal fun TileCardView.buildTargetTemperatureFeature(cfg: JSONObject?, entity
     val unit = ThermostatCardView.temperatureUnit(ctx)
     var targets = ClimateTargets(null, null, null)
     var waiting = false
+    var detached = false
     var lastTarget: ClimateHandle? = null
     var show: () -> Unit = {}
 
@@ -63,15 +64,45 @@ internal fun TileCardView.buildTargetTemperatureFeature(cfg: JSONObject?, entity
 
     val send = Runnable {
         waiting = false
-        val st = ctx.store[entityId] ?: return@Runnable
+        if (detached) return@Runnable
+        val st = ctx.store[entityId]
+        if (st == null || st.state == "unavailable") {
+            sync(st)
+            show()
+            return@Runnable
+        }
         val t = targets
+        val asSingle = supportsTarget(st) && num(st, "temperature") != null
+        val asRange = !asSingle && supportsRange(st) && num(st, "target_temp_low") != null && num(st, "target_temp_high") != null
         if (lastTarget != null) {
-            val lo = t.low ?: return@Runnable
-            val hi = t.high ?: return@Runnable
+            val lo = t.low
+            val hi = t.high
+            if (!asRange || lo == null || hi == null) {
+                sync(st)
+                show()
+                return@Runnable
+            }
             ctx.callOptimistic(ClimateTargets.withRange(st, lo, hi), st.domain, "set_temperature", ClimateTargets.rangeData(entityId, lo, hi))
         } else {
-            val v = t.value ?: return@Runnable
+            val v = t.value
+            if (!asSingle || v == null) {
+                sync(st)
+                show()
+                return@Runnable
+            }
             ctx.callOptimistic(ClimateTargets.withValue(st, v), st.domain, "set_temperature", data().put("temperature", v))
+        }
+    }
+    renewingSubscription {
+        detached = false
+        {
+            detached = true
+            ctx.main.removeCallbacks(send)
+            if (waiting) {
+                waiting = false
+                sync(ctx.store[entityId])
+                show()
+            }
         }
     }
 
@@ -319,7 +350,8 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
                 slider.trackColor = color
                 slider.inactiveColor = color
                 slider.isEnabled = s.state != "unavailable"
-                slider.contentDescription = HaText.ui("ui.card.common.value").ifEmpty { "Value" }
+                slider.contentDescription = s.deviceClass?.let { HaDisplay.deviceClassName("number", it) }
+                    ?: HaText.ui("ui.card.common.value").ifEmpty { "Value" }
                 val v = s.state.toDoubleOrNull()
                 val lo = lowOf(s)
                 val hi = highOf(s)
@@ -344,6 +376,7 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
     val value = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
         gravity = Gravity.CENTER
         fontFeatureSettings = "tnum"
+        maxLines = 1
     }
     var pending: Double? = null
     fun step(sign: Int) {
@@ -479,6 +512,7 @@ internal fun TileCardView.buildFanSpeedFeature(cfg: JSONObject?, entityId: Strin
                 select.bind(FanSpeeds.fromPercentage(pct, speeds, st), color, s.state == "unavailable")
             } else {
                 slider.setAccentColor(color)
+                slider.inactiveColor = if (s.state == "unavailable") ctx.theme.disabledTextColor else ctx.theme.stateInactiveColor
                 slider.contentDescription = HaDisplay.attributeName(s, "percentage")
                 val pct = num(s, "percentage")?.takeIf { it > 0.0 }
                 when {

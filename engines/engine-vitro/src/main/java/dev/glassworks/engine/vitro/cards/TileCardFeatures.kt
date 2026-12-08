@@ -148,7 +148,7 @@ internal fun TileCardView.buildFeatures(
             }
         }
         val slot = FrameLayout(ctx.context).apply {
-            setPadding(0, 0, ctx.px(12f), 0)
+            setPaddingRelative(0, 0, ctx.px(12f), 0)
             addView(first, LayoutParams(MATCH_PARENT, inlineHeight, Gravity.CENTER_VERTICAL))
         }
         onInline()
