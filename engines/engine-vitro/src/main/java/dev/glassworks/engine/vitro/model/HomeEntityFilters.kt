@@ -36,11 +36,11 @@ object HomeEntityFilters {
     /** One `hass.devices` entry. */
     class Device(val id: String, val areaId: String? = null, val parentDeviceId: String? = null)
 
-    /** One `hass.areas` entry. */
-    class Area(val id: String, val floorId: String? = null)
+    /** One `hass.areas` entry: its floor, and the sensor it shows its temperature from (the overview's area card reads it). */
+    class Area(val id: String, val floorId: String? = null, val temperatureEntityId: String? = null)
 
-    /** One `hass.floors` entry. */
-    class Floor(val id: String)
+    /** One `hass.floors` entry: its name, icon and level (the overview's floor heading reads them). */
+    class Floor(val id: String, val name: String = "", val icon: String? = null, val level: Int? = null)
 
     /** `getEntityContext`'s answer: each null when there's none (or it isn't in its registry). */
     class Context(val entity: Entity?, val device: Device?, val parentDevice: Device?, val area: Area?, val floor: Floor?)
@@ -96,8 +96,14 @@ object HomeEntityFilters {
                         )
                     },
                     devices = devices?.each().orEmpty().associate { (id, d) -> id to Device(id, d.text("area_id"), d.text("parent_device_id")) },
-                    areas = areas.mapNotNull { a -> a.text("area_id")?.let { Area(it, a.text("floor_id")) } },
-                    floors = floors.mapNotNull { f -> f.text("floor_id")?.let { Floor(it) } },
+                    areas = areas.mapNotNull { a -> a.text("area_id")?.let { Area(it, a.text("floor_id"), a.text("temperature_entity_id")) } },
+                    floors = floors.mapNotNull { f ->
+                        f.text("floor_id")?.let {
+                            // A level is a whole number, or none (`null`).
+                            val level = if (f.isNull("level")) null else (f.opt("level") as? Number)?.toInt()
+                            Floor(it, if (f.isNull("name")) "" else f.optString("name", ""), f.text("icon"), level)
+                        }
+                    },
                 )
             }
         }
