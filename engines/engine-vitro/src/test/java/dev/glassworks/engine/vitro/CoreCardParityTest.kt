@@ -872,7 +872,7 @@ class CoreCardParityTest {
         assertTrue(level.toString(), level.any { it.startsWith("0") })
         put("sensor.blank", "", "friendly_name" to "Blank", "unit_of_measurement" to "kWh")
         val blank = dial("""{"type": "gauge", "entity": "sensor.blank"}""")
-        assertTrue(blank.toString(), blank.any { it.startsWith("0 kWh") })
+        assertTrue(blank.toString(), blank.any { it.startsWith("0\u00A0kWh") })
     }
 
     @Test

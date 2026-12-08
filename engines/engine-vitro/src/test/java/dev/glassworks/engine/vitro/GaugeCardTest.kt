@@ -104,8 +104,8 @@ class GaugeCardTest {
         // formattedState() for tiles/entity rows and on GaugeCard).
         HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray("""[{"ei": "sensor.ink", "dp": 1}]""")))
         val s = EntityState("sensor.ink", "", mapOf("friendly_name" to "Power", "unit_of_measurement" to "W"))
-        assertEquals("0.0 W", s.formattedState())
-        assertEquals("0.0 W", value(card("""{"type": "gauge", "entity": "sensor.ink"}""", state = "", attrs = mapOf("unit_of_measurement" to "W"))))
+        assertEquals("0.0\u00A0W", s.formattedState())
+        assertEquals("0.0\u00A0W", value(card("""{"type": "gauge", "entity": "sensor.ink"}""", state = "", attrs = mapOf("unit_of_measurement" to "W"))))
         // Control: a blank non-numeric sensor (no unit, state_class, or numeric device_class) still shows "0" on the gauge.
         HaDisplay.reset()
         assertEquals("0", value(card("""{"type": "gauge", "entity": "sensor.ink"}""", state = "", attrs = emptyMap())))

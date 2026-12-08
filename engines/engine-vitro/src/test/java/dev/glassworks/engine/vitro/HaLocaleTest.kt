@@ -328,13 +328,13 @@ class HaLocaleTest {
         HaLocale.set(locale("de", number = "decimal_comma"), notify = false)
         installStrings("de")
         val temp = EntityState("sensor.t", "21.5", mapOf("unit_of_measurement" to "°C", "state_class" to "measurement"))
-        assertEquals("21,5 °C", temp.formattedState())
+        assertEquals("21,5\u00A0°C", temp.formattedState())
         val hum = EntityState("sensor.h", "45", mapOf("unit_of_measurement" to "%"))
-        assertEquals("45 %", hum.formattedState())
+        assertEquals("45\u00A0%", hum.formattedState())
         assertEquals("Nicht verfügbar", EntityState("sensor.t", "unavailable", emptyMap()).formattedState())
         assertEquals("Unbekannt", EntityState("sensor.t", "unknown", emptyMap()).formattedState())
         HaLocale.set(locale("fr", number = "space_comma"), notify = false)
-        assertEquals("1 012,5 hPa", EntityState("sensor.p", "1012.5", mapOf("unit_of_measurement" to "hPa")).formattedState())
+        assertEquals("1\u202F012,5\u00A0hPa", EntityState("sensor.p", "1012.5", mapOf("unit_of_measurement" to "hPa")).formattedState())
     }
 
     @Test

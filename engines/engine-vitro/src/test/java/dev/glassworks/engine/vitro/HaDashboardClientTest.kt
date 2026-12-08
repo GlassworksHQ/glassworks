@@ -745,7 +745,7 @@ class HaDashboardClientTest {
         assertFalse(server.commands("subscribe_entities").single().has("entity_ids"))
         awaitCondition("entities") { store.size() == 4 }
         assertEquals("on", store["light.lounge_lamp"]!!.state)
-        assertEquals("21.5 °C", store["sensor.kitchen_temp"]!!.formattedState())
+        assertEquals("21.5\u00A0°C", store["sensor.kitchen_temp"]!!.formattedState())
         assertEquals("Closed", store["binary_sensor.front_door"]!!.formattedState())
     }
 

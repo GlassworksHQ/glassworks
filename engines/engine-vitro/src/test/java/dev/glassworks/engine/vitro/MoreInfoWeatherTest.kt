@@ -111,7 +111,7 @@ class MoreInfoWeatherTest {
     @Test
     fun theAttributesTheEntityReportsHaveARowEach() {
         val v = sheet(1, "pressure" to 1013.2, "humidity" to 52, "wind_speed" to 14.4, "wind_bearing" to 225, "visibility" to 10).view()
-        assertEquals(listOf("Air pressure = 1,013.2 hPa", "Humidity = 52%", "Wind speed = 14.4 km/h (SW)", "Visibility = 10 km"), v.rowsText())
+        assertEquals(listOf("Air pressure = 1,013.2\u00A0hPa", "Humidity = 52%", "Wind speed = 14.4\u00A0km/h (SW)", "Visibility = 10\u00A0km"), v.rowsText())
         assertEquals("21.5 °C", v.temperatureText)
     }
 
@@ -249,7 +249,7 @@ class MoreInfoWeatherTest {
             )
             // Pending subscription (callback not yet delivered): must fall back to the stored legacy forecast attribute.
             val pending = openSheet(days = null).view()
-            assertEquals("24 °C / 13 °C", pending.secondaryText)
+            assertEquals("24\u00A0°C / 13\u00A0°C", pending.secondaryText)
             val texts = all(pending).filterIsInstance<TextView>().map { it.text.toString() }
             assertTrue("Expected legacy forecast high in forecast row, got $texts", "24°" in texts)
             assertTrue("Expected legacy forecast low in forecast row, got $texts", "13°" in texts)
@@ -276,7 +276,7 @@ class MoreInfoWeatherTest {
                 ),
             )
             val precip = openSheet(days = null).view()
-            assertEquals("3.4 mm", precip.secondaryText)
+            assertEquals("3.4\u00A0mm", precip.secondaryText)
         } finally {
             HaLocale.set(prev, notify = false)
         }
@@ -505,7 +505,7 @@ class MoreInfoWeatherTest {
             // Current daily subscription (#2) delivers fresh forecast.
             callbacks[2].second(listOf(ForecastDay(todayIso, "sunny", 25.0, 15.0, 0.0, null)))
             shadowOf(android.os.Looper.getMainLooper()).idle()
-            assertEquals("25 °C / 15 °C", v.secondaryText)
+            assertEquals("25\u00A0°C / 15\u00A0°C", v.secondaryText)
             assertTrue("25°" in all(v).filterIsInstance<TextView>().map { it.text.toString() })
 
             // Delayed stale callbacks from earlier daily (#0) and hourly (#1) subscriptions must be ignored.
@@ -513,7 +513,7 @@ class MoreInfoWeatherTest {
             callbacks[1].second(listOf(ForecastDay(todayIso, "cloudy", 7.0, null, 2.0, null)))
             shadowOf(android.os.Looper.getMainLooper()).idle()
 
-            assertEquals("Stale daily callback must not overwrite current daily forecast", "25 °C / 15 °C", v.secondaryText)
+            assertEquals("Stale daily callback must not overwrite current daily forecast", "25\u00A0°C / 15\u00A0°C", v.secondaryText)
             val texts = all(v).filterIsInstance<TextView>().map { it.text.toString() }
             assertTrue("Fresh forecast temperature should remain shown, got $texts", "25°" in texts)
             assertFalse("Stale forecast temperature should not overwrite current forecast, got $texts", "9°" in texts)
@@ -568,7 +568,7 @@ class MoreInfoWeatherTest {
             val v = sheet.view()
             // Default daily tab: pending subscription may fall back to the legacy daily forecast attribute.
             assertEquals("daily", v.shownType)
-            assertEquals("24 °C / 13 °C", v.secondaryText)
+            assertEquals("24\u00A0°C / 13\u00A0°C", v.secondaryText)
             assertTrue("Expected daily legacy fallback while daily subscription is pending", "24°" in all(v).filterIsInstance<TextView>().map { it.text.toString() })
             assertTrue("Expected no loading spinner when legacy daily fallback is shown", all(v).filterIsInstance<HaSpinner>().isEmpty())
 

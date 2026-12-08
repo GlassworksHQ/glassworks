@@ -153,7 +153,7 @@ class AreaCardTest {
         t("sensor.counter_t", "21.0"); t("sensor.window_t", "19.0"); t("sensor.fridge_t", "22.5"); t("sensor.chip_t", "60"); t("sensor.office_t", "30")
         store.putLocal(EntityState("sensor.hygro_h", "48", mapOf("device_class" to "humidity", "unit_of_measurement" to "%")))
         val card = card("""{"type": "area", "area": "kitchen", "sensor_classes": ["temperature", "humidity"]}""")
-        assertEquals(listOf("Kitchen", "21 °C · 48%"), shownTexts(card))
+        assertEquals(listOf("Kitchen", "21\u00A0°C · 48%"), shownTexts(card))
     }
 
     @Test
