@@ -186,6 +186,33 @@ class ClockWeatherCardTest {
     }
 
     @Test
+    fun theNextTickIsScheduledFromTheTimeTheClockShows() {
+        // One reading for the minute drawn and the next deadline: a tick drawn at 10:08:59.999 whose schedule read
+        // 10:09:00.000 waited a whole minute more, the clock on 10:08 until 10:10.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        var clock = now + 30_000L
+        val reads = ArrayDeque<Long>()
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "cloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 0)))
+        val ctx = testContext(activity, store, session = testSession(store = store, now = { reads.removeFirstOrNull() ?: clock }))
+        val view = ClockWeatherCardView(ctx, CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC")
+            .put("sections", JSONObject().put("header", JSONObject().put("animated_icons", false)))))
+        val host = FrameLayout(activity)
+        activity.setContentView(host)
+        host.addView(view)
+        ShadowLooper.idleMainLooper()
+        assertEquals("10:08 AM", view.timeView.text.toString())
+        val minute = now + 60_000L
+        reads += minute - 1
+        clock = minute
+        ShadowLooper.idleMainLooper(30_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("10:08 AM", view.timeView.text.toString())
+        clock = minute + 2
+        ShadowLooper.idleMainLooper(5L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("10:09 AM", view.timeView.text.toString())
+    }
+
+    @Test
     fun aNarrowCardDrawsAndKeepsItsTemperaturesWhole() {
         // The device run's w150: today's dot is wider than its bar there, which the clamp must keep (Vitro drew an error
         // tile, 184-220 px short of HA's card), and at every width a strip's "12°C" and a list's "9°C" are shown whole
@@ -321,6 +348,99 @@ class ClockWeatherCardTest {
         store.putLocal(EntityState("weather.home", "rainy", mapOf("supported_features" to 1)))
         ShadowLooper.idleMainLooper()
         assertEquals(2, made)
+    }
+
+    @Test
+    fun aRefusalThatLandsAfterTheEntityChangedAsksAgain() {
+        // The refusal is for the state the request was made under: the entity changed before it came back, so the
+        // next render asks once more (recording the newer state as refused never asked again).
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "cloudy", mapOf("supported_features" to 1)))
+        var made = 0
+        var refuse: ((JSONObject?) -> Unit)? = null
+        attached(store, """{"type": "custom:clock-weather-card", "entity": "weather.home", "sections": {"header": {"hide": true}, "forecast_strip": {"hide": true}}}""") { _, _, onError ->
+            made++
+            if (made == 1) refuse = onError
+            val end: () -> Unit = {}
+            end
+        }
+        assertEquals(1, made)
+        store.putLocal(EntityState("weather.home", "rainy", mapOf("supported_features" to 1)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, made)
+        refuse!!(null)
+        ShadowLooper.idleMainLooper()
+        assertEquals(2, made)
+        // Once, not again and again: the state didn't change since.
+        ShadowLooper.idleMainLooper()
+        assertEquals(2, made)
+    }
+
+    @Test
+    fun rowsFromAnotherSourceArentShownAfterTheSourceChanged() {
+        // A daily list from an hourly-only entity shows the hours aggregated into days. Off screen, the entity gains
+        // daily forecasts; back on screen the list waits for the daily ones instead of showing the hourly days.
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "cloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 2)))
+        val pushes = ArrayList<Pair<String, (JSONObject) -> Unit>>()
+        val (view, host) = attached(store, """{"type": "custom:clock-weather-card", "entity": "weather.home", "sections": {"header": {"hide": true}, "forecast_strip": {"hide": true}}}""") { msg, onEvent, _ ->
+            pushes += msg.optString("forecast_type") to onEvent
+            val end: () -> Unit = {}
+            end
+        }
+        fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        fun labels() = all(view).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+        val hours = org.json.JSONArray()
+        for (h in 10..14) hours.put(JSONObject().put("datetime", iso(h)).put("condition", "cloudy").put("temperature", 10.0 + h))
+        pushes.single().also { assertEquals("hourly", it.first) }.second(JSONObject().put("forecast", hours))
+        ShadowLooper.idleMainLooper()
+        assertTrue(labels().toString(), "Today" in labels())
+        host.removeView(view)
+        store.putLocal(EntityState("weather.home", "cloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 3)))
+        ShadowLooper.idleMainLooper()
+        host.addView(view)
+        ShadowLooper.idleMainLooper()
+        assertEquals("daily", pushes.last().first)
+        assertFalse(labels().toString(), "Today" in labels())
+    }
+
+    @Test
+    fun anHourCycleInTheCardsLocaleWinsOverTheProfiles() {
+        // withHourCycle adds the profile's cycle only to a tag without a `-u-` extension: one with it keeps its own
+        // `hc`, or the language's own cycle without one.
+        fun use12h(tag: String?, timeFormat: String) = ClockWeatherCardModel(JSONObject(base).put("time_zone", "UTC").apply { if (tag != null) put("locale", tag) },
+            FrontendLocale(language = "en", timeFormat = timeFormat), JSONObject()).use12h
+        assertFalse(use12h("en-US-u-hc-h23", "12"))
+        assertTrue(use12h("en-GB-u-hc-h12", "24"))
+        assertFalse(use12h("en-GB-u-nu-latn", "12"))
+        assertTrue(use12h("en-US-u-nu-latn", "24"))
+        assertTrue(use12h("de", "12"))
+        assertFalse(use12h(null, "24"))
+        // Vitro's tables are by plain tags: a tag with an extension goes to the island (the `locale` pattern).
+        assertTrue(dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons("custom:clock-weather-card",
+            JSONObject(base).put("locale", "en-US-u-hc-h23").put("sections", JSONObject().put("header", JSONObject().put("hide", true)))).isNotEmpty())
+    }
+
+    @Test
+    fun aTranslucentGradientColorKeepsItsAlpha() {
+        // The bar's stops between its ends are the colors as written (a CSS gradient keeps rgba's alpha); its ends
+        // are interpolated through `toRgb`, which reads three channels: opaque.
+        val m = model("""{"entity": "weather.home", "sections": {"forecast_list": {"gradient": {"0": "#0000ff", "10": "rgba(255, 0, 0, 0.25)", "20": "#00ff00"}}}}""")
+        val stops = m.stops(0.0, 20.0)
+        assertEquals(0x40FF0000, stops[1].second)
+        assertEquals(0xFF, stops[0].second ushr 24)
+        assertEquals(0xFF, m.colorAt(5.0) ushr 24)
+        // Past the last stop, the color as written.
+        assertEquals(0x40FF0000, model("""{"entity": "weather.home", "sections": {"forecast_list": {"gradient": {"0": "#0000ff", "10": "rgba(255, 0, 0, 25%)"}}}}""").colorAt(15.0))
+        assertEquals(0xFFFF0000.toInt(), ClockWeatherCardModel.rgb("rgb(255, 0, 0)"))
+    }
+
+    @Test
+    fun aTapActionThatIsntAnActionIsTheCardsError() {
+        // validateConfig: a `tap_action` that's set must be an object with one of the card's actions.
+        fun reasons(tap: String) = ClockWeatherCardModel.optionReasons(JSONObject("""{"entity": "weather.home", "tap_action": $tap, "sections": {"header": {"hide": true}}}"""))
+        for (bad in listOf("null", "{}", "\"toggle\"", """{"action": ""}""", """{"action": 1}""", """{"action": "dance"}""", "[]")) assertEquals(bad, 1, reasons(bad).size)
+        for (good in listOf("""{"action": "none"}""", """{"action": "more-info"}""", """{"action": "navigate", "navigation_path": "/x"}""")) assertEquals(good, 0, reasons(good).size)
     }
 
     @Test

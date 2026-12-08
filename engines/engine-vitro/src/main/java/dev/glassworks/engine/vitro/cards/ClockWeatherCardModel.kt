@@ -42,11 +42,16 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
     /** `config.locale || hass.language`, without the `-u-hc-…` the card adds (the hour cycle is [use12h]). */
     val localeTag: String = raw.str("locale") ?: locale.language
 
-    /** `withHourCycle`: the user's 12 / 24 h choice, else the locale's own. */
-    val use12h: Boolean = when (locale.timeFormat) {
-        "12" -> true
-        "24" -> false
-        "system" -> HaIntl.of(HaLocale.browserTag(HaLocale.deviceLocale())).amPm
+    /**
+     * `withHourCycle`: the user's 12 / 24 h choice, else the locale's own. The card adds the choice only to a tag with
+     * no `-u-` extension: one with it keeps its own `hc` (`en-US-u-hc-h23`), or its language's cycle without one.
+     */
+    val use12h: Boolean = when {
+        "-u-" in localeTag -> Regex("-u(?:-[a-z0-9]+)*?-hc-(h11|h12|h23|h24)(?:-|$)", RegexOption.IGNORE_CASE).find(localeTag)
+            ?.groupValues?.get(1)?.lowercase()?.let { it == "h11" || it == "h12" } ?: HaIntl.of(localeTag.substringBefore("-u-")).amPm
+        locale.timeFormat == "12" -> true
+        locale.timeFormat == "24" -> false
+        locale.timeFormat == "system" -> HaIntl.of(HaLocale.browserTag(HaLocale.deviceLocale())).amPm
         else -> HaIntl.of(localeTag).amPm
     }
     val numberFormat: String = locale.numberFormat
@@ -312,7 +317,11 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
         private val DEFAULT_GRADIENT = JSONObject()
             .put("-10", "#78A2CC").put("0", "#A4C3D2").put("10", "#79D2B3").put("20", "#FCF570").put("30", "#FF964F").put("40", "#FFC09F")
 
-        /** `toRgb`: `#rgb`, `#rrggbb` or `rgb(…)` only, as the card's own check admits. */
+        /**
+         * `toRgb`: `#rgb`, `#rrggbb` or `rgb(…)` only, as the card's own check admits, with an `rgba()` color's alpha
+         * (`, 0.25` or `, 25%`): the bar's stops between its ends are the colors as written, which CSS draws
+         * translucent. [colorAt]'s interpolation reads three channels, as `toRgb` does: opaque.
+         */
         fun rgb(color: String): Int? {
             val c = color.trim()
             Regex("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$").find(c)?.let { m ->
@@ -324,7 +333,11 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
                 // `[\d.]+` matches "." and "1.2.3" too, which aren't numbers: not a color, never a throw (this runs in
                 // the compat check, outside every card guard).
                 fun v(s: String) = s.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { Math.round(it).toInt().coerceIn(0, 255) }
-                return (0xFF shl 24) or ((v(r) ?: return null) shl 16) or ((v(g) ?: return null) shl 8) or (v(b) ?: return null)
+                val alpha = Regex("""^\s*,\s*(\d+\.?\d*|\.\d+)(%?)\s*\)""").find(c.substring(m.range.last + 1))?.let { a ->
+                    val n = a.groupValues[1].toDouble().let { if (a.groupValues[2] == "%") it / 100 else it }
+                    Math.round(n.coerceIn(0.0, 1.0) * 255).toInt()
+                } ?: 0xFF
+                return (alpha shl 24) or ((v(r) ?: return null) shl 16) or ((v(g) ?: return null) shl 8) or (v(b) ?: return null)
             }
             return null
         }
@@ -355,11 +368,19 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
                 val ok = g is JSONObject && g.keys().asSequence().all { k -> gradientKey(k) != null && (g.opt(k) as? String)?.let(::rgb) != null }
                 if (!ok) out += "clock-weather-card's `gradient` isn't numbers to hex or rgb() colors (the card shows an error)"
             }
+            // validateConfig: a `tap_action` that's set (null too) is an object whose `action` is one of the card's.
+            if (raw.has("tap_action")) {
+                val action = (raw.opt("tap_action") as? JSONObject)?.opt("action")
+                if (action !is String || action !in TAP_ACTIONS) out += "clock-weather-card's `tap_action` isn't an object with one of its actions (the card shows an error)"
+            }
             raw.str("time_zone")?.let { z ->
                 if (zoneId(z) == null) out += "clock-weather-card's `time_zone` isn't a time zone Vitro knows"
             }
             return out
         }
+
+        /** validateConfig's `tap_action.action` values. */
+        private val TAP_ACTIONS = setOf("more-info", "toggle", "navigate", "url", "perform-action", "call-service", "assist", "fire-dom-event", "none")
 
         /** The card's gradient key, `Number(key)` (hex and exponents read; NaN and infinities refused), not an empty key. */
         internal fun gradientKey(k: String): Double? =

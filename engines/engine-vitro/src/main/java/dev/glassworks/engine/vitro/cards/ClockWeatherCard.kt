@@ -67,6 +67,11 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /** Forecast lists by type, as the subscriptions last pushed them; absent until the first push. */
     private val forecasts = HashMap<String, List<ForecastDay>>()
+    /**
+     * The type each of [forecasts] came from ([sourceType]): a daily list made of an hourly-only entity's hours isn't
+     * shown once the entity's daily forecast backs the list ([forecastFor]).
+     */
+    private val forecastSource = HashMap<String, String>()
     private var running = false
     /** The clock's font size, CSS px: `min(1em, 24cqi)` of the header, as last measured. */
     private var clockSize = 56f
@@ -78,6 +83,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     private val failedState = HashMap<String, Any?>()
     /** The forecast type each section's subscription asked HA for ([sourceType]): a change of it subscribes again. */
     private val subscribedSource = HashMap<String, String>()
+
+    /** [forecasts] for a section's [type], if it came from the type that backs the section now. */
+    private fun forecastFor(type: String): List<ForecastDay>? = forecasts[type]?.takeIf { forecastSource[type] == sourceType(type) }
     /**
      * The strip's row and its scroller, kept for the card's life as Lit keeps the card's `.strip`: a render whose items
      * are the same (every minute's tick, most state changes) leaves them be, and new items refill the row in place, so
@@ -234,8 +242,10 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         fun loaded(days: List<ForecastDay>, failed: Boolean) = ctx.main.post {
             if (forecastSubs[type] !== handle) return@post
             guardedCallback("forecast") {
-                if (failed) failedState[type] = ctx.store[model.entity]
+                // The state the request was made under: one that changed since asks again on the next render.
+                if (failed) failedState[type] = state
                 forecasts[type] = if (source == type) days else ForecastMerge.daily(days, source, model)
+                forecastSource[type] = source
                 render()
             }
         }
@@ -267,17 +277,22 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         }
     }
 
-    /** The current time and data drawn, then the next tick, both under the card's guard ([guardedCallback]). */
+    /**
+     * The current time and data drawn, then the next tick, both under the card's guard ([guardedCallback]), from one
+     * reading of the clock: read twice, a minute turning between the reads drew the old minute and waited a whole
+     * minute more to draw the next.
+     */
     private fun redraw(where: String) {
         guardedCallback(where) {
-            render()
-            schedule()
+            val now = ctx.now()
+            render(now)
+            schedule(now)
         }
     }
 
-    private fun schedule() {
+    private fun schedule(now: Long = ctx.now()) {
         ctx.main.removeCallbacks(tick)
-        if (failure == null && running && isShown && !paused) ctx.main.postDelayed(tick, 60_000L - (ctx.now() % 60_000L))
+        if (failure == null && running && isShown && !paused) ctx.main.postDelayed(tick, 60_000L - (now % 60_000L))
     }
 
     override fun onAttachedToWindow() {
@@ -317,8 +332,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
 
     // --- Rendering ------------------------------------------------------------------------------------------------
 
-    private fun render() {
-        val now = ctx.now()
+    private fun render(now: Long = ctx.now()) {
         val weather = ctx.store[model.entity]
         val sun = ctx.store[model.sunEntity]
         // validateConfig's `assertEntityExists`: a missing weather entity, or a `sun_entity` set and missing, replaces
@@ -379,7 +393,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
 
     private fun renderStrip(now: Long, sun: dev.glassworks.engine.vitro.data.EntityState?, source: String?) {
         val supported = sourceType(model.stripType) != null
-        val days = forecasts[model.stripType]
+        val days = forecastFor(model.stripType)
         val items = if (!supported || days == null) null else {
             val rows = model.visibleRows(days, model.stripType == "hourly", model.stripCount, now, sun, source)
             model.stripItems(rows, model.stripType == "daily", sun, now)
@@ -463,7 +477,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             listDrawn = "unsupported"
             return warning(listSection, "Entity \"${model.entity}\" does not support ${model.listType} forecasts")
         }
-        val days = forecasts[model.listType]
+        val days = forecastFor(model.listType)
         val hourly = model.listType == "hourly"
         val bars = days?.let { model.listBars(model.visibleRows(it, hourly, model.listCount, now, sun, source), hourly, model.currentTemperature(weather)) }
         val drawn: Any? = bars ?: "skeleton"

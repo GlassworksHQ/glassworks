@@ -796,6 +796,13 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       const nullFlag = ("round_temperatures" in card && card.round_temperatures === null) ||
         ["header", "forecast_strip", "forecast_list"].some((n) => isObj(sections[n]) && flags.some((f) => f in (sections[n] as Obj) && (sections[n] as Obj)[f] === null));
       if (nullFlag) reasons.add("clock-weather-card's on/off option is null (the card shows an error)");
+      // validateConfig: a `tap_action` that's set (null too) is an object whose `action` is one of the card's.
+      if ("tap_action" in card) {
+        const tap = card.tap_action;
+        const action = isObj(tap) ? tap.action : undefined;
+        const actions = ["more-info", "toggle", "navigate", "url", "perform-action", "call-service", "assist", "fire-dom-event", "none"];
+        if (typeof action !== "string" || !actions.includes(action)) reasons.add("clock-weather-card's `tap_action` isn't an object with one of its actions (the card shows an error)");
+      }
       if (typeof card.time_zone === "string" && card.time_zone !== "") {
         try {
           new Intl.DateTimeFormat("en", { timeZone: card.time_zone });
