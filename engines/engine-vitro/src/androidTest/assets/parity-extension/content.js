@@ -419,10 +419,45 @@
     let sent = '';
     let sentAt = 0;
     let busy = false;
+    // mini-media-player (1.16.12, main.ts) keeps its own measure of the card: \`break\` (narrow, under 390 px) and
+    // \`cardHeight\` (its ha-card's height), which its ResizeObserver takes on an animation frame, throttled to 250 ms.
+    // \`break\` starts false, not unset, so a card whose observer hasn't run yet (an island page that wasn't painting)
+    // draws its wide layout at any width: CI's b135a drew a 150 px card with its name and media on one line and no
+    // power button, or without its info, where HA's page drew it narrow (#1701). Pending while it disagrees with the
+    // card's size; after a second, measured as its observer measures it (at most 3 times a card).
+    const MEDIA_BREAK = 390;
+    const mediaSeen = new WeakMap();
+    const mediaNudges = new WeakMap();
+    // How many times this page measured a card again (the island report's mediaNudged, kept in the screen's
+    // islands.json): a run then tells a card that measured itself from one the harness measured.
+    let mediaNudged = 0;
+    const mediaOff = (e) => {
+      if (e.localName !== 'mini-media-player' || !e.isConnected || !e.shadowRoot) return false;
+      const card = e.shadowRoot.querySelector('ha-card');
+      const w = e.getBoundingClientRect().width;
+      if (!card || !(w > 0)) return false;
+      return e.break !== (w < MEDIA_BREAK) || e.cardHeight !== card.offsetHeight;
+    };
+    const measureMedia = (all) => {
+      for (const e of all) {
+        if (!mediaOff(e)) { mediaSeen.delete(e); continue; }
+        const since = mediaSeen.get(e);
+        if (since === undefined) { mediaSeen.set(e, performance.now()); continue; }
+        if (performance.now() - since < 1000 || (mediaNudges.get(e) || 0) >= 3) continue;
+        mediaNudges.set(e, (mediaNudges.get(e) || 0) + 1);
+        mediaNudged++;
+        mediaSeen.delete(e);
+        try {
+          e.break = e.getBoundingClientRect().width < MEDIA_BREAK;
+          e.measureCard();
+        } catch (err) { /* the card's own to handle */ }
+      }
+    };
     const state = () => {
       const all = [];
       const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
       walk(document);
+      measureMedia(all);
       const iconsPending = all.filter((e) => {
         if (e.localName !== 'ha-icon') return false;
         const [prefix, name] = String(e.icon || e.getAttribute('icon') || '').split(':', 2);
@@ -452,6 +487,7 @@
         hidden: document.visibilityState === 'hidden',
         icons,
         needsFrontend: !!(s && s.needsFrontend), iconsPending,
+        mediaPending: all.filter(mediaOff).length, mediaNudged,
         updating: all.filter((e) => e.isUpdatePending === true).length,
         undefinedElements: all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length,
       };
