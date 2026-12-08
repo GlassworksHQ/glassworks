@@ -1563,9 +1563,11 @@ class VitroEngineTest {
         val html = WebIslandCardView.buildIslandHtml(cardContext(), islandCard())
         // loadCardHelpers for stack-in-card, auto-entities, mod-card and friends.
         assertTrue(html.contains("window.loadCardHelpers = () => Promise.resolve({"))
-        assertTrue(html.contains("createCardElement: vitroCreateCardElement"))
-        assertTrue(html.contains("createHuiElement: (c) => vitroCreateCardElement(c)"))
+        assertTrue(html.contains("createCardElement: (c) => vitroCreateCardElement(c, 'card')"))
+        assertTrue(html.contains("createHuiElement: (c) => vitroCreateCardElement(c, 'element')"))
         assertTrue(html.contains("importMoreInfoControl: () => Promise.resolve()"))
+        assertFalse("built-in cards never render as fallback summaries in an island", html.contains("vitroFallbackCard"))
+        assertTrue(html.contains("function vitroHaCardTag(type, suffix)"))
         assertTrue(html.contains("customElements.whenDefined(t)"))
         // The hass surface real cards read.
         assertTrue(html.contains("callApi: vitroCallApi"))
@@ -1742,7 +1744,10 @@ class VitroEngineTest {
         assertTrue(html.contains("const VITRO_FRONTEND_TAG = /^(?:ha|hui|state|more-info)-"))
         // The report goes over the bridge, and the page says so on `window.__vitroIsland` (the parity harness's shot
         // waits for it there).
-        assertTrue(html.contains("vitroWatchFrontend(cardEl, { report: (tags, cards) => { vitroIslandState.needsFrontend = true; vitroSay({ type: 'needsFrontend', tags, cards }); } });"))
+        assertTrue(html.contains("stopFrontendWatch = vitroWatchFrontend(cardEl, { report: (tags, cards) => vitroReportNeedsFrontend(tags, cards) });"))
+        assertTrue(html.contains("vitroIslandState.needsFrontend = true;"))
+        assertTrue(html.contains("vitroSay({ type: 'needsFrontend', tags, cards: cards || [] });"))
+        assertTrue(html.contains("window.__vitroFrontendElement = (haTag, el) => {"))
         assertTrue(html.contains("const vitroIslandState = window.__vitroIsland = {"))
         assertTrue("the watch is defined before the card's scripts run", html.indexOf("function vitroWatchFrontend") < html.indexOf("<div id=\"mount\">"))
         assertFalse("nothing in it ends the script element", WebIslandCardView.FRONTEND_WATCH_JS.contains("</script", ignoreCase = true))
@@ -1836,15 +1841,15 @@ class VitroEngineTest {
     }
 
     @Test
-    fun theFallbackCardCarriesItsLayoutInlineForShadowRoots() {
+    fun loadCardHelpersHandsOffNativeCardsThroughNeedsFrontend() {
         val html = WebIslandCardView.buildIslandHtml(cardContext(), islandCard())
-        assertTrue(html.contains("card.style.cssText = 'padding:12px 16px;display:block';"))
-        assertTrue(html.contains("<div class=\"vitro-title\" style=\"font-size:1.15em;font-weight:500;padding-bottom:8px\">"))
-        assertTrue(html.contains("<div class=\"vitro-row\" style=\"display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0\">"))
-        assertTrue(html.contains("<span class=\"vitro-state\" style=\"color:var(--secondary-text-color)\">"))
-        // Names and states still only go in as text.
-        assertTrue(html.contains("rowEls[i].children[0].textContent = "))
-        assertTrue(html.contains("rowEls[i].children[1].textContent = "))
+        assertFalse("vitroFallbackCard is removed", html.contains("vitroFallbackCard"))
+        assertTrue(html.contains("function vitroHaCardTag(type, suffix)"))
+        assertTrue(html.contains("const haTag = vitroHaCardTag(type, kind || 'card');"))
+        assertTrue(html.contains("window.__vitroFrontendElement(haTag, el)"))
+        // card-mod v4 bind_template awaits `hc-main $ hc-lovelace` matching location.pathname.
+        assertTrue(html.contains("document.createElement('hc-lovelace')"))
+        assertTrue(html.contains("lovelace.route = { prefix: '', path: (location.pathname || '').replace(/^\\/+/, '') }"))
     }
 
     private fun storeWith(vararg ids: String) = EntityStore().apply {

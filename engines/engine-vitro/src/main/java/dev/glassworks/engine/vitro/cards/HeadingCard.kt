@@ -24,6 +24,7 @@ import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -207,8 +208,15 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             unsubs.clear()
         }
         orientation = VERTICAL
-        // hui-heading-card's `ha-card { min-height: 24px }`: with no heading, icon or badges it still takes its row.
-        minimumHeight = ctx.px(24f)
+        // hui-heading-card's `ha-card { min-height: 24px; justify-content: flex-end }`: with no heading, icon or
+        // badges it still takes its row; a literal card_mod `height:` on `ha-card` grows the card and keeps the row
+        // at the bottom (inheriting any custom properties set on an enclosing mod-card). Non-literal expressions like
+        // `calc(...)` or `%` are rejected rather than taking the first numeric substring.
+        val vars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
+        val modHeight = ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), vars)
+            .fixedHeight?.let(::parseLiteralHeightDp)
+        val cardMinHeight = maxOf(24f, modHeight ?: 0f)
+        minimumHeight = (cardMinHeight * ctx.dp).roundToInt()
         val heading = config.raw.optString("heading", config.raw.optString("title", "")).ifEmpty { config.name(null).orEmpty() }
         val subtitle = config.raw.optString("subtitle", "")
         val isSubtitle = config.raw.optString("heading_style", "title") == "subtitle"
@@ -223,7 +231,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             else -> 20f
         }
         val rowHeight = maxOf(if (isSubtitle) 16.8f else 25.6f, if (config.icon.isNullOrBlank()) 0f else 18f, badgeHeight)
-        setPadding(ctx.px(4f), ((24f - rowHeight).coerceAtLeast(0f) * ctx.dp).roundToInt(), ctx.px(4f), 0)
+        setPadding(ctx.px(4f), ((cardMinHeight - rowHeight).coerceAtLeast(0f) * ctx.dp).roundToInt(), ctx.px(4f), 0)
         val textColor = if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
 
         // HA's `hui-heading-card`: [icon] heading ........ [entity badges]
@@ -467,6 +475,18 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 else eid to o?.optString("icon", "")?.ifEmpty { null }
             }
         }
+    }
+}
+
+private val LITERAL_HEIGHT_DP = Regex("""^\s*(\d+(?:\.\d+)?)\s*(px|dp|rem|em)?\s*$""", RegexOption.IGNORE_CASE)
+
+/** Parses a complete positive literal CSS length (`36px`, `2.5rem`, `40`) in dp, rejecting `calc(...)`, `%`, etc. */
+private fun parseLiteralHeightDp(raw: String): Float? {
+    val m = LITERAL_HEIGHT_DP.matchEntire(raw) ?: return null
+    val value = m.groupValues[1].toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: return null
+    return when (m.groupValues[2].lowercase()) {
+        "rem", "em" -> value * 16f
+        else -> value
     }
 }
 

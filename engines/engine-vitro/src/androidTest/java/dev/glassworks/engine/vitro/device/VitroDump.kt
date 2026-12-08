@@ -68,7 +68,8 @@ object VitroDump {
     /** The top-level card slots, in order, each with the index of its section (-1 outside a Sections view). */
     fun slots(viewRoot: View): List<Pair<View, Int>> {
         otherViewSlots(viewRoot)?.let { return it.map { v -> v to -1 } }
-        val sectionsGrid = all(viewRoot).filterIsInstance<HaGridLayout>().firstOrNull() ?: return emptyList()
+        val sectionsGrid = all(viewRoot).filterIsInstance<HaGridLayout>().firstOrNull()
+            ?: return panelViewSlots(viewRoot).map { v -> v to -1 }
         // The view's sections, then its sidebar's while it shows, as HA's document has them (the host's ParityRender too).
         val sections = all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
             ?.sectionsInDocumentOrder() ?: (0 until sectionsGrid.childCount).map(sectionsGrid::getChildAt)
@@ -104,6 +105,19 @@ object VitroDump {
             ?.takeIf { it.parent is android.widget.ScrollView }
             ?.let { grid -> return grid.tracks.flatMap { kids(it) }.filter(::shownSlot) }
         return null
+    }
+
+    /** A panel view's single card (a FrameLayout or PanelScrollView holding the card, or a panel subview's LinearLayout ending in one). */
+    private fun panelViewSlots(viewRoot: View): List<View> {
+        val root = (viewRoot as? VitroView)?.let { it.viewCache[it.currentViewIndex] } ?: viewRoot
+        val nonPanelScroll = root is android.widget.ScrollView && root !is dev.glassworks.engine.vitro.ui.PanelScrollView
+        if (nonPanelScroll || root is dev.glassworks.engine.vitro.ui.SubviewFrame) return emptyList()
+        val frame = (root as? android.widget.FrameLayout)
+            ?: ((root as? android.widget.LinearLayout)?.takeIf { it.childCount > 0 }?.let { it.getChildAt(it.childCount - 1) } as? android.widget.FrameLayout)
+            ?: return emptyList()
+        if (frame is android.widget.ScrollView && frame !is dev.glassworks.engine.vitro.ui.PanelScrollView) return emptyList()
+        return (0 until frame.childCount).map { frame.getChildAt(it) }
+            .filter { it.visibility == View.VISIBLE && it.width > 0 && it.height > 0 }
     }
 
     /**

@@ -16,8 +16,8 @@ export const VITRO_COMPAT = manifest;
 const CORE = new Set<string>(manifest.nativeCoreTypes);
 const HACS = new Set<string>(manifest.nativeHacsTypes);
 const CONTAINERS = new Set<string>(manifest.containerTypes);
-/** Containers whose children are their `cards:` list (LovelaceParser.CARDS_FIELD_TYPES): all but `conditional`. */
-const CARDS_FIELD = new Set<string>(manifest.containerTypes.filter((t) => t !== "conditional"));
+/** Containers whose children are their `cards:` list (LovelaceParser.CARDS_FIELD_TYPES): all but `conditional` and `custom:mod-card`. */
+const CARDS_FIELD = new Set<string>(manifest.containerTypes.filter((t) => t !== "conditional" && t !== "custom:mod-card"));
 const STACK_TYPES = new Set<string>(manifest.stackTypes);
 /** What each native card draws exactly as HA does: the engine's native-options.json (vitroNativeOptions.ts). */
 const NATIVE_OPTIONS = manifest.nativeOptions as unknown as NativeOptionsSchema;
@@ -34,8 +34,8 @@ const CARD_PROPERTIES = new Set<string>(manifest.cardProperties);
 const CARD_FONT_PROPERTIES = new Set<string>(manifest.cardFontProperties);
 const CARD_SIDE_BORDER_PROPERTIES = new Set<string>(manifest.cardSideBorderProperties);
 const NO_SIDE_BORDER_TYPES = new Set<string>(manifest.noSideBorderTypes);
-/** VitroSupport.drawsSideBorders: the built-in cards whose content sits inside their border. */
-const drawsSideBorders = (type: string) => CORE.has(type) && !NO_SIDE_BORDER_TYPES.has(type);
+/** VitroSupport.drawsSideBorders: the cards whose content sits inside their border (including custom:mod-card). */
+const drawsSideBorders = (type: string) => (CORE.has(type) && !NO_SIDE_BORDER_TYPES.has(type)) || type === "custom:mod-card";
 const STACK_PROPERTIES = new Set<string>(manifest.stackProperties);
 const CARD_VARIABLES = new Set<string>(manifest.cardVariables);
 const CASCADE_PROPERTIES = new Set<string>(manifest.cascadeProperties);
@@ -547,11 +547,11 @@ const gap = (key: string, subject: string) => `${subject}: known gap, ${plain(ha
 
 const LAYOUT_BREAK = "custom:layout-break";
 
-/** The children a container builds, with their index in its `cards:` (a conditional's is its `card:`). */
+/** The children a container builds, with their index in its `cards:` (`conditional` and `custom:mod-card` use `card:`). */
 function builtChildren(card: Obj, type = cardType(card)): [number, Obj][] {
   let all: [number, Obj][] = [];
   if (CARDS_FIELD.has(type)) all = (Array.isArray(card.cards) ? card.cards : []).filter(isObj).map((c, i) => [i, c] as [number, Obj]);
-  else if (type === "conditional" && isObj(card.card)) all = [[0, card.card]];
+  else if ((type === "conditional" || type === "custom:mod-card") && isObj(card.card)) all = [[0, card.card]];
   if (type !== "custom:layout-card") return all;
   const layout = optString(card, "layout_type", "masonry-layout").replace(/^custom:/, "");
   return layout === "vertical-layout" || layout === "vertical" ? all.filter(([, c]) => cardType(c) !== LAYOUT_BREAK) : all;
@@ -601,10 +601,55 @@ function producedCards(card: Obj, perEntity: boolean): [number, Obj][] {
   return out;
 }
 
+/**
+ * The first built-in HA card type nested under any `card:` or `cards:` key inside a custom card Vitro doesn't draw
+ * natively, recursively (including inside nested lists/maps such as `tabs: [{ card: ... }]`), or null when every
+ * nested card is `custom:` (WebFallback.wrappedBuiltIn).
+ */
+function wrappedBuiltIn(card: Obj, depth = 0): string | null {
+  if (depth > 32) return null;
+  const inspectCard = (child: Obj): string | null => {
+    const childType = typeof child.type === "string" ? child.type.trim() : "";
+    if (childType && !childType.startsWith("custom:")) return childType;
+    return wrappedBuiltIn(child, depth + 1);
+  };
+  const walk = (value: unknown, d: number): string | null => {
+    if (d > 32) return null;
+    if (isObj(value)) return wrappedBuiltIn(value, d);
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const hit = walk(item, d + 1);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  };
+  if (isObj(card.card)) {
+    const hit = inspectCard(card.card);
+    if (hit) return hit;
+  }
+  if (Array.isArray(card.cards)) {
+    for (const item of card.cards) {
+      if (isObj(item)) {
+        const hit = inspectCard(item);
+        if (hit) return hit;
+      }
+    }
+  }
+  for (const [k, v] of Object.entries(card)) {
+    if (k === "card" || k === "cards") continue;
+    const hit = walk(v, depth + 1);
+    if (hit) return hit;
+  }
+  return null;
+}
+
 /** True when a card is built in or produces one at any depth: the island can only draw those as summaries. */
 function needsHaFrontend(card: Obj): boolean {
   const type = cardType(card);
-  return !type.startsWith("custom:") || type === "custom:stack-in-card" || producedCards(card, true).some(([, c]) => needsHaFrontend(c));
+  if (!type.startsWith("custom:") || type === "custom:stack-in-card") return true;
+  if (!HACS.has(type) && wrappedBuiltIn(card) !== null) return true;
+  return producedCards(card, true).some(([, c]) => needsHaFrontend(c));
 }
 
 // ---- One card's verdict (CardCompat.check, with every script and card-mod assumed installed) ----
@@ -631,6 +676,8 @@ function verdict(card: Obj): Verdict {
   const own = type === "shortcut" ? shortcutReason(card) : type === "iframe" && sameOriginIframe(optString(card, "url", "")) ? "an `iframe` card of a Home Assistant page" : null;
   if (own) return { native: false, frontend: true, reasons: [own], notes: [] };
   if (!CORE.has(type) && !HACS.has(type)) {
+    const builtIn = wrappedBuiltIn(card);
+    if (builtIn) return { native: false, frontend: true, reasons: [`a \`${type}\` card wrapping the built-in \`${builtIn}\` card`], notes: [] };
     reasons.add(`\`${type}\` is a custom card with no native renderer`);
     return { native: false, reasons: [...reasons], notes: [...notes] };
   }
@@ -639,7 +686,9 @@ function verdict(card: Obj): Verdict {
   const options = cardOptionReasons(NATIVE_OPTIONS, type, card, HA_READS);
   const frontendOnly = staysNative(card, type);
   if (frontendOnly) {
-    const frontend = [...options, ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : [])];
+    const modCardReasons = new Set<string>();
+    if (type === "custom:mod-card") checkCardMod(card, type, modCardReasons, new Set());
+    const frontend = [...options, ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : []), ...modCardReasons];
     if (frontend.length > 0) return { native: false, frontend: true, reasons: frontend, notes: [] };
   } else {
     for (const r of options) reasons.add(r);
@@ -1084,7 +1133,8 @@ function checkSheet(type: string, key: string, rawCss: string, sheet: Sheet, rea
   // Template blocks go; expressions become a placeholder so the shape around them still parses.
   const css = stripCssComments(rawCss).replace(JINJA_BLOCK, " ").replace(JINJA_EXPR, TPL);
   for (const at of topLevelAtRules(css)) {
-    if (!HARMLESS_AT_RULES.has(at)) reasons.add(`card_mod \`@${at}\` rules aren't evaluated natively`);
+    const harmless = type === "custom:mod-card" ? at === "charset" : HARMLESS_AT_RULES.has(at);
+    if (!harmless) reasons.add(`card_mod \`@${at}\` rules aren't evaluated natively`);
   }
   const rules = cssRules(css).map(({ selector, decls }) => ({
     decls,
