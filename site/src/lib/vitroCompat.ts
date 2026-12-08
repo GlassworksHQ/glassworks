@@ -766,6 +766,52 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       if ("card_width" in card) reasons.add("swipe-card `card_width` isn't drawn natively");
       break;
     }
+    // clock-weather-card: what its option lists can't say (ClockWeatherCardModel.optionReasons).
+    case "custom:clock-weather-card": {
+      const sections = isObj(card.sections) ? card.sections : {};
+      const header = isObj(sections.header) ? sections.header : {};
+      if (header.hide !== true && header.animated_icons !== false) reasons.add("clock-weather-card's header icon animates unless `animated_icons: false`, and Vitro draws still icons");
+      for (const name of ["forecast_strip", "forecast_list"]) {
+        const s = sections[name];
+        // A null count is refused too (assertPositiveInteger skips only a missing key).
+        if (!isObj(s) || !("count" in s)) continue;
+        if (typeof s.count !== "number" || !Number.isInteger(s.count) || s.count <= 0) reasons.add("clock-weather-card's `count` isn't a positive whole number (the card shows an error)");
+      }
+      const strip = isObj(sections.forecast_strip) ? sections.forecast_strip : null;
+      if (strip && strip.hide_sunrise_sunset === true && (typeof strip.forecast_type === "string" ? strip.forecast_type : "hourly") !== "hourly") reasons.add("clock-weather-card's `hide_sunrise_sunset` needs an hourly strip (the card shows an error)");
+      const list = isObj(sections.forecast_list) ? sections.forecast_list : null;
+      if (list && "gradient" in list) {
+        const g = list.gradient;
+        // Each channel a number ("." and "1.2.3" aren't), as ClockWeatherCardModel.rgb reads it.
+        // The card's own check (`mu`, `/^rgba?\s*\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i`) reads three numbers and
+        // nothing after them (no closing paren needed); a channel is a number as ClockWeatherCardModel.rgb reads it
+        // (Kotlin's toDoubleOrNull: "1.", ".5", "12.5", never "." or "1.2.3").
+        const num = String.raw`(?:\d+\.?\d*|\.\d+)`;
+        const color = new RegExp(String.raw`^\s*(#([0-9a-f]{3}|[0-9a-f]{6})\s*$|rgba?\s*\(\s*${num}\s*,\s*${num}\s*,\s*${num}(?![\d.]))`, "i");
+        const ok = isObj(g) && Object.entries(g).every(([k, v]) => k.trim() !== "" && Number.isFinite(Number(k)) && typeof v === "string" && color.test(v));
+        if (!ok) reasons.add("clock-weather-card's `gradient` isn't numbers to hex or rgb() colors (the card shows an error)");
+      }
+      // assertBoolean refuses a null on/off option (only a missing key is skipped).
+      const flags = ["hide", "animated_icons", "round_temperatures", "hide_sunrise_sunset", "hide_attribute", "hide_current_temp_indicator"];
+      const nullFlag = ("round_temperatures" in card && card.round_temperatures === null) ||
+        ["header", "forecast_strip", "forecast_list"].some((n) => isObj(sections[n]) && flags.some((f) => f in (sections[n] as Obj) && (sections[n] as Obj)[f] === null));
+      if (nullFlag) reasons.add("clock-weather-card's on/off option is null (the card shows an error)");
+      // validateConfig: a `tap_action` that's set (null too) is an object whose `action` is one of the card's.
+      if ("tap_action" in card) {
+        const tap = card.tap_action;
+        const action = isObj(tap) ? tap.action : undefined;
+        const actions = ["more-info", "toggle", "navigate", "url", "perform-action", "call-service", "assist", "fire-dom-event", "none"];
+        if (typeof action !== "string" || !actions.includes(action)) reasons.add("clock-weather-card's `tap_action` isn't an object with one of its actions (the card shows an error)");
+      }
+      if (typeof card.time_zone === "string" && card.time_zone !== "") {
+        try {
+          new Intl.DateTimeFormat("en", { timeZone: card.time_zone });
+        } catch {
+          reasons.add("clock-weather-card's `time_zone` isn't a time zone Vitro knows");
+        }
+      }
+      break;
+    }
     // bar-card adds `px` to a numeric height only: text without a unit isn't a CSS height (BarCardSpec.optionCheck).
     case "custom:bar-card": {
       const items = [card, ...(Array.isArray(card.entities) ? card.entities.filter(isObj) : [])];

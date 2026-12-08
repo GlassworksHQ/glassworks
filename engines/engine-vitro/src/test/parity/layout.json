@@ -9379,6 +9379,43 @@
    "grid": {}
   },
   {
+   "case": "picture-entity-rows-2",
+   "tag": "hui-picture-entity-card",
+   "config": {
+    "type": "picture-entity",
+    "entity": "light.bedroom_accent",
+    "name": "Accent",
+    "image": "/static/icons/favicon-192x192.png",
+    "grid_options": {
+     "rows": 2,
+     "columns": 6
+    }
+   },
+   "size": 3,
+   "grid": {
+    "rows": 2,
+    "columns": 6
+   }
+  },
+  {
+   "case": "picture-entity-rows-3",
+   "tag": "hui-picture-entity-card",
+   "config": {
+    "type": "picture-entity",
+    "entity": "light.bedroom_accent",
+    "name": "Accent",
+    "image": "/static/icons/favicon-192x192.png",
+    "aspect_ratio": "16:9",
+    "grid_options": {
+     "rows": 3
+    }
+   },
+   "size": 3,
+   "grid": {
+    "rows": 3
+   }
+  },
+  {
    "case": "picture-glance-camera-live",
    "tag": "hui-picture-glance-card",
    "config": {

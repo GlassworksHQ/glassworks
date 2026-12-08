@@ -8,6 +8,13 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Added
+- **Vitro draws clock-weather-card natively.** Its header (the weather icon, temperature, condition, clock and date),
+  the hourly or daily forecast strip and the forecast list with its temperature bars, in the card's own words for 42
+  languages and all four icon styles. Vitro draws still icons, so a config is drawn natively with
+  `sections.header.animated_icons: false` (or the header hidden); the animated header icon still goes to the card's
+  own browser view.
+
 ### Changed
 - **Vitro draws Home Assistant's Home overview natively.** The Home panel's overview, with its areas by floor, favorites,
   summaries, shortcuts and administrator tiles, is generated the way Home Assistant generates it and drawn by Vitro. An
@@ -19,6 +26,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   other devices) still open in Home Assistant's frontend, as before, until Vitro draws them.
 
 ### Fixed
+- **A picture-entity card with fixed grid rows in a sections view keeps to those rows in Vitro.** Its image covers the slot as in Home Assistant, instead of growing to the image's shape and pushing the cards below it down.
 - **Vitro now draws `custom:mod-card` natively, and custom wrappers around HA-native cards fall back to Home Assistant's frontend.** A panel view or container wrapped in `custom:mod-card` keeps its built-in children native instead of collapsing into a single island, Jinja-templated `card_mod` styles now resolve inside islands, unknown custom cards whose config wraps built-in HA cards under `card:` or `cards:` route straight to Home Assistant's frontend up front (in both the app and the site compatibility checker), and any island that builds an HA-native card dynamically through `loadCardHelpers` hands off to Home Assistant's frontend for the session instead of printing a bare card type.
 - **lululemon Mirror microphone, camera, and location permissions on fresh installs.** Kiln now retargets Android's first-boot default permission grants in the Lemon Glass Panes image to Glassworks when replacing lululemon's software, so microphone, camera, and location permissions (needed for Bluetooth proxy scanning) are allowed at boot even if setup is finished from a phone instead of over USB. Reconnecting an already-flashed Mirror to Kiln set-up also repairs any missing runtime grants.
 

@@ -183,9 +183,6 @@ class WeatherCardTest {
             bg.setBounds(0, 0, card.width, card.height)
             val bounds = bg.drawable!!.bounds
             assertEquals((100 * dp).toInt(), bounds.height())
-            // clock-weather-card (drawn by the same view) has no such warning.
-            val clock = card(mapOf("friendly_name" to "Home"), """{"type": "custom:clock-weather-card", "entity": "weather.home"}""", state = "unavailable")
-            assertTrue(texts(clock).toString(), texts(clock).none { "unavailable:" in it })
         } finally {
             HaText.reset()
         }
