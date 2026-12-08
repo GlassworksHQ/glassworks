@@ -81,8 +81,10 @@ object WebFallback {
         CardRouter.viewRoots(view).takeIf { view.isSectionsLayout }
             ?.firstOrNull { root ->
                 val raw = root.card.raw
-                // hui-card's precedence: `grid_options` when there is one, else the legacy `layout_options` migrated.
-                val rows = if (raw.has("grid_options")) raw.optJSONObject("grid_options")?.opt("rows") else raw.optJSONObject("layout_options")?.opt("grid_rows")
+                // hui-card's precedence (`config.grid_options ? … : migrate(layout_options)`): a `grid_options` object when
+                // there is one, else the legacy `layout_options` migrated (a null `grid_options` is none).
+                val g = raw.optJSONObject("grid_options")
+                val rows = if (g != null) g.opt("rows") else raw.optJSONObject("layout_options")?.opt("grid_rows")
                 root.place != CardRouter.Place.HEADER && root.card.type == "picture-entity" && rows is Number
             }
             ?.let { "a picture-entity card with a fixed number of grid rows (Vitro draws it at its image's height: #1685)" }

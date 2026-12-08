@@ -48,6 +48,9 @@ class PictureEntityFixedRowsTest {
         assertNull("legacy auto rows", WebFallback.viewReason(sections(camera(null).put("layout_options", JSONObject().put("grid_rows", "auto")))))
         // grid_options wins when there is one: its columns alone, no rows, so the legacy rows don't count.
         assertNull("grid_options first", WebFallback.viewReason(sections(camera(JSONObject().put("columns", 6)).put("layout_options", JSONObject().put("grid_rows", 2)))))
+        // A null grid_options is none (HA tests it for truth): the legacy rows count.
+        val nullGrid = camera(null).put("grid_options", JSONObject.NULL).put("layout_options", JSONObject().put("grid_rows", 2))
+        assertEquals("a null grid_options", WebFallback.viewReason(sections(camera(JSONObject().put("rows", 2)))), WebFallback.viewReason(sections(nullGrid)))
     }
 
     @Test fun theViewHeadersPictureKeepsItsAspectInHA() {

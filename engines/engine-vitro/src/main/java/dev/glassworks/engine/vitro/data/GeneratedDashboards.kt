@@ -139,14 +139,15 @@ internal class GeneratedDashboards(
         if (!subscribe) return
         val msg = JSONObject().put("type", "subscribe_entities").put("entity_ids", JSONArray().also { a -> ids.forEach { a.put(it) } })
         val id = transport.subscribe(msg) { ev -> alertEvent(ids, ev) }
-        val keep = lock.locked { if (alertIds == ids) { alertSub = id; true } else false }
+        // This follow's own list, not an equal one: a later generation's equal list may have replaced it meanwhile.
+        val keep = lock.locked { if (alertIds === ids) { alertSub = id; true } else false }
         if (!keep && id >= 0) transport.unsubscribe(id)
     }
 
     /** One `subscribe_entities` event for the alert entities [ids]: their presence and device class, and a regeneration when a severity moved. */
     private fun alertEvent(ids: List<String>, ev: JSONObject) {
         val run = lock.locked {
-            if (alertIds != ids) return
+            if (alertIds !== ids) return
             ev.optJSONObject("a")?.let { a -> for (k in a.keys()) alertStates[k] = a.optJSONObject(k)?.optJSONObject("a")?.opt("device_class") }
             ev.optJSONObject("c")?.let { c ->
                 for (k in c.keys()) {
