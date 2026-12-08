@@ -62,10 +62,15 @@ class HomeSummariesTest {
     private fun with(id: String, state: String) = home.map { if (it.entityId == id) it.copy(state = state) else it }
 
     @Test fun aJsonNullSeverityOrEntityIsNoValue() {
-        // `{severity: null}`: the default severity, not the text "null" (an active warning then counts as one).
+        // `{severity: null}`: the default severity, not the text "null" (an active warning then counts as one). The
+        // tests' org.json (json.org's) reads a null as the fallback; Android's, on the panels, as "null": these objects
+        // read it as Android's does.
+        class AndroidJson : org.json.JSONObject() {
+            override fun optString(key: String, defaultValue: String): String = if (has(key) && isNull(key)) "null" else super.optString(key, defaultValue)
+        }
         val parsed = HomeSummaries.alertEntities(org.json.JSONArray()
-            .put(org.json.JSONObject().put("entity", "binary_sensor.garage_door").put("severity", org.json.JSONObject.NULL))
-            .put(org.json.JSONObject().put("entity", org.json.JSONObject.NULL)))
+            .put(AndroidJson().put("entity", "binary_sensor.garage_door").put("severity", org.json.JSONObject.NULL))
+            .put(AndroidJson().put("entity", org.json.JSONObject.NULL)))
         assertEquals(listOf(AlertEntity("binary_sensor.garage_door", null), AlertEntity("", null)), parsed)
         val open = src(home + st("binary_sensor.garage_door", "on", "device_class" to "garage_door"))
         assertTrue(say("security", open, parsed).contains("1 warning"))
