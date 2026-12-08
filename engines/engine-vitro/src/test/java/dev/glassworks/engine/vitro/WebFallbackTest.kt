@@ -93,9 +93,9 @@ class WebFallbackTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     private fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
 
-    private fun page(): Page {
+    private fun page(panel: EngineSettings = settings): Page {
         val engine = VitroEngine(
-            fallback = fallback, settings = { settings }, enabled = { true },
+            fallback = fallback, settings = { panel }, enabled = { true },
             tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
         ).also { engines += it }
         return engine.open(activity, host, Color.BLACK).also {
@@ -157,19 +157,27 @@ class WebFallbackTest {
         assertEquals(View.GONE, vv.visibility)
     }
 
-    /** A cold start on the Home panel is HA's page, as before Vitro drew any of it: Back from it loads nothing. */
+    /**
+     * A panel set to the Home panel starts on HA's page, as before Vitro drew any of it, with its deep link: Back from it
+     * has nowhere to go and loads nothing (it reloaded HA's page).
+     */
     @Test fun aColdStartOnTheHomePanelIsHAsPageAndBackLoadsNothing() {
-        val p = page()
-        p.load("$base/home?more-info-entity-id=light.lounge_lamp")
+        val p = page(settings.copy(dashboard = "$base/home"))
+        p.load("$base/home")
         idle()
         val fp = pageFallback()!!
-        assertEquals("its deep link kept", listOf("$base/home?more-info-entity-id=light.lounge_lamp"), fp.loads.toList())
+        assertEquals(listOf("$base/home"), fp.loads.toList())
+        assertFalse("nowhere to go back to", p.canGoBack)
         p.goBack()
         idle()
         Thread.sleep(200)
         idle()
-        assertEquals("no reload", listOf("$base/home?more-info-entity-id=light.lounge_lamp"), fp.loads.toList())
+        assertEquals("no reload", listOf("$base/home"), fp.loads.toList())
         assertEquals(0, fp.restarts)
+        val deepLink = "$base/home?more-info-entity-id=light.lounge_lamp"
+        p.load(deepLink)
+        idle()
+        assertEquals("its deep link kept", deepLink, fp.loads.last())
     }
 
     /**

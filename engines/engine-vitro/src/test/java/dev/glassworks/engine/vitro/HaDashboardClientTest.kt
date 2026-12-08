@@ -225,16 +225,18 @@ class HaDashboardClientTest {
         // asked for later are in that language.
         assertEquals(
             listOf(
-                "frontend/subscribe_user_data", "get_config", "frontend/get_themes", "subscribe_events", "lovelace/dashboards/list",
-                "lovelace/resources", "lovelace/config", "subscribe_events", "subscribe_entities",
+                "frontend/subscribe_user_data", "get_config", "subscribe_events", "frontend/get_themes", "subscribe_events",
+                "lovelace/dashboards/list", "lovelace/resources", "lovelace/config", "subscribe_events", "subscribe_entities",
             ),
-            sent.take(9).map { it.getString("type") },
+            sent.take(10).map { it.getString("type") },
         )
         assertEquals("language", sent[0].getString("key"))
-        assertEquals((1..9).toList(), sent.take(9).map { it.getInt("id") })
+        // HA's config, followed as home-assistant-js-websocket's subscribeConfig follows it.
+        assertEquals("core_config_updated", sent[2].getString("event_type"))
+        assertEquals((1..10).toList(), sent.take(10).map { it.getInt("id") })
         // After the user's: their panels (what HA's frontend opens for them), and HA's changes to them.
-        assertEquals(listOf("get_panels", "subscribe_events"), sent.drop(12).take(2).map { it.getString("type") })
-        assertEquals("panels_updated", sent[13].getString("event_type"))
+        assertEquals(listOf("get_panels", "subscribe_events"), sent.drop(13).take(2).map { it.getString("type") })
+        assertEquals("panels_updated", sent[14].getString("event_type"))
         // Then the registries native cards draw with, followed on every connection.
         awaitCondition("registry events subscribed") { server.eventSubscriptionId("area_registry_updated") != null }
         assertEquals(
@@ -385,13 +387,13 @@ class HaDashboardClientTest {
     }
 
     @Test
-    fun theUserRequestsComeAfterTheFirstNineStartupRequests() {
+    fun theUserRequestsComeAfterTheFirstTenStartupRequests() {
         connected(connect = userDataConnect(JSONObject(), null))
         awaitCondition("user data asked") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "core" } }
         val types = server.received.toList().drop(1).map { it.getString("type") }
         assertEquals(
             listOf("auth/current_user", "frontend/get_user_data", "frontend/subscribe_user_data"),
-            types.drop(9).take(3),
+            types.drop(10).take(3),
         )
     }
 
@@ -1184,8 +1186,8 @@ class HaDashboardClientTest {
         val c = connected(connect = { url ->
             SpySocket(server.connect(url), before = { msg -> writers += msg.optString("type") to Thread.currentThread().name })
         })
-        // auth + 9 startup requests + 3 user-data requests + the panels and their subscription
-        awaitCondition("startup writes") { writers.size >= 15 }
+        // auth + 10 startup requests + 3 user-data requests + the panels and their subscription
+        awaitCondition("startup writes") { writers.size >= 16 }
         val caller = Thread.currentThread()
 
         c.callService("light", "turn_on")
@@ -1207,7 +1209,7 @@ class HaDashboardClientTest {
         // this test orders.
         val display = setOf("config/entity_registry/list_for_display", "config/device_registry/list", "config/area_registry/list", "frontend/get_icons", "frontend/get_translations")
         val after = server.received.drop(1).filter {
-            it.getInt("id") > 14 && it.getString("type") !in display && !it.optString("event_type").endsWith("_registry_updated")
+            it.getInt("id") > 15 && it.getString("type") !in display && !it.optString("event_type").endsWith("_registry_updated")
         }.map {
             if (it.getString("type") == "call_service") it.getString("service") else it.getString("type")
         }
@@ -1840,9 +1842,9 @@ class HaDashboardClientTest {
 
         // A registry change that leaves the views as they are: generated, and nothing delivered.
         val delivered = listener.configs.size
-        val asked = server.commands("get_config").size
+        val asked = server.commands("frontend/get_system_data").size
         server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
-        awaitCondition("generated again") { server.commands("get_config").size > asked }
+        awaitCondition("generated again") { server.commands("frontend/get_system_data").size > asked }
         Thread.sleep(300)
         assertEquals("the same dashboard isn't delivered again", delivered, listener.configs.size)
 
