@@ -31,7 +31,7 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
  * summary washes the card in its red at 30% (`ha-card.alert::before`). The whole card runs its actions, and is a
  * button only when it has one. `energy` says today's energy use: its `EnergyCollectionController` reads the
  * `energy_home_dashboard` collection ([dev.glassworks.engine.vitro.energy.EnergyCollection]) for today while the card
- * is attached, and the card says nothing more until the collection's first data (HA's `secondaryLoading`).
+ * is attached, and shows HA's skeleton of a line until the collection's first data (`secondaryLoading`).
  */
 class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig) :
     HaTileLikeCardView(ctx, config.raw.optBoolean("vertical", false)) {
@@ -146,8 +146,9 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
     private fun render() {
         val src = HomeSummaries.Sources(ctx.store.ordered(), HaDisplay.registry, HaDisplay.areas.values)
         afterRead?.invoke()
+        val loading = summary == "energy" && energy == null
         val state = if (summary == "energy") {
-            // `formatConsumptionShort(locale, consumption.total.used_total, "kWh")`, nothing until the data is there.
+            // `formatConsumptionShort(locale, consumption.total.used_total, "kWh")`; HA's skeleton until the data is there.
             energy?.let { EnergySums.formatConsumptionShort(HaLocale.current, it.usedTotal(), "kWh") } ?: ""
         } else {
             HomeSummaries.state(
@@ -157,7 +158,7 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
             )
         }
         // ha-tile-info draws no secondary line for an empty one.
-        setLines(label, state.ifEmpty { null })
+        setLines(label, state.ifEmpty { null }, loading)
         // Read out as it's drawn: the label and what it says of the home ("Lights, 2 on"), kept up with it.
         contentDescription = listOf(label, state).filter { it.isNotEmpty() }.joinToString(", ")
     }

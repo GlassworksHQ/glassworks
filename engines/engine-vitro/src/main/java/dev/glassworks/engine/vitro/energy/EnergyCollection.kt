@@ -118,17 +118,33 @@ class EnergyCollection(
         }
         val cold = subscribers.isEmpty()
         subscribers += subscriber
-        // The data the collection has, if it's for its period (a card attached while a new period loads gets none).
-        state?.takeIf { publishedSelectionRevision == selectionRevision }?.let(subscriber)
         if (cold) {
-            // The collection's own subscription (`getCollection`): a fetch now, and again on every new connection.
-            connection = watchConnection { connected -> if (connected) scheduler.schedule(0) { if (isActive) refresh() } }
-            refresh()
-        } else if ((state == null || publishedSelectionRevision != selectionRevision) && pendingRevision != revision) {
-            refresh()
+            val pending = teardown
+            if (pending != null) {
+                // `getCollection`: back within its grace, the subscription it kept, and no fetch for it.
+                pending()
+                teardown = null
+            } else {
+                // The collection's own subscription (`getCollection`): a fetch now and on every new connection; a
+                // connection lost while its grace runs ends it at once (`handleDisconnect`).
+                connection = watchConnection { connected ->
+                    scheduler.schedule(0) {
+                        if (connected) {
+                            if (connection != null) refresh()
+                        } else {
+                            teardown?.let { it(); teardown = null; tearDown() }
+                        }
+                    }
+                }
+                refresh()
+            }
         }
-        if (refreshTimeout == null) scheduleHourlyRefresh()
+        // The data the collection has, on the next turn (`setTimeout(…, 0)`), if it's for its period: a card attached
+        // while a new period loads gets none.
         var done = false
+        if (state != null) scheduler.schedule(0) { if (!done) state?.takeIf { publishedSelectionRevision == selectionRevision }?.let(subscriber) }
+        if ((state == null || publishedSelectionRevision != selectionRevision) && pendingRevision != revision) refresh()
+        if (refreshTimeout == null) scheduleHourlyRefresh()
         return {
             if (!done) {
                 done = true
@@ -137,13 +153,30 @@ class EnergyCollection(
                     refreshTimeout?.invoke()
                     refreshTimeout = null
                     clearUpdatePeriodTimeout()
-                    connection?.invoke()
-                    connection = null
-                    // A fetch still on its way is no one's now.
-                    revision++
+                    // `getCollection` keeps its subscription a while after the last subscriber (`UNSUB_GRACE_PERIOD`).
+                    teardown = scheduler.schedule(UNSUB_GRACE_MS) { teardown = null; tearDown() }
                 }
             }
         }
+    }
+
+    /** Ends the collection's subscription after its grace ([UNSUB_GRACE_MS]); null while none is pending. */
+    private var teardown: (() -> Unit)? = null
+
+    /**
+     * `getCollection`'s `teardownUpdateSubscription`, with the energy collection's own: no fetch on a new connection, a
+     * fetch on its way is no one's, and the data goes (`store.clearState()`), so the next subscriber waits for a new one.
+     */
+    private fun tearDown() {
+        connection?.invoke()
+        connection = null
+        revision++
+        state = null
+    }
+
+    companion object {
+        /** home-assistant-js-websocket 9.9.0's `UNSUB_GRACE_PERIOD`: how long a collection outlives its last subscriber. */
+        const val UNSUB_GRACE_MS = 5_000L
     }
 
     /** HA's `refresh`: the preferences (once), then the data for the period, handed to every subscriber. */
