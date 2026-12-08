@@ -522,6 +522,45 @@ class WeatherCardTest {
         assertEquals("empty forecast_type hides forecastBox even with legacy attr", View.GONE, emptyBox.visibility)
     }
 
+    @Test
+    fun todaysExtremaUsesSlicedForecastToMatchHomeAssistant() {
+        // HA's hui-weather-forecast-card.ts:315-318 slices forecastData.forecast to forecast_slots before passing
+        // that sliced array to getSecondaryWeatherAttribute (line 464-470) -> getWeatherExtrema (data/weather.ts:302-307).
+        val hours = listOf(
+            parseFc(isoAt(0, 11), "partlycloudy", 16.0, null, isDaytime = true),
+            parseFc(isoAt(0, 12), "sunny", 18.0, null, isDaytime = true),
+            parseFc(isoAt(0, 13), "rainy", 25.0, null, isDaytime = true),
+            parseFc(isoAt(0, 14), "cloudy", 5.0, null, isDaytime = true),
+        )
+        val (card, sub) = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "hourly", "forecast_slots": 2}""")
+        sub.second!!(hours)
+        ShadowLooper.idleMainLooper()
+        val shown = texts(card)
+        assertTrue("extrema use the 2 sliced slots (18 °C / 16 °C), got $shown", "18 °C / 16 °C" in shown)
+        assertFalse("unsliced tail (25 °C / 5 °C) does not leak into extrema: $shown", "25 °C / 5 °C" in shown)
+    }
+
+    @Test
+    fun clockWeatherCardPreservesConfiguredForecastType() {
+        val (hourlyCard, hourlySub) = cardWithSub("""{"type": "custom:clock-weather-card", "entity": "weather.home", "forecast_type": "hourly"}""")
+        assertEquals("clock-weather-card with forecast_type: hourly subscribes to hourly", listOf("hourly"), hourlySub.first)
+        hourlySub.second!!(
+            listOf(
+                parseFc(isoAt(0, 13), "sunny", 16.0, null, isDaytime = true),
+                parseFc(isoAt(0, 14), "cloudy", 15.0, null, isDaytime = true),
+                parseFc(isoAt(0, 15), "rainy", 14.0, null, isDaytime = true),
+            ),
+        )
+        ShadowLooper.idleMainLooper()
+        assertTrue("clock-weather-card hourly renders time labels: ${texts(hourlyCard)}", "1:00 PM" in texts(hourlyCard))
+
+        val (_, twiceSub) = cardWithSub("""{"type": "custom:clock-weather-card", "entity": "weather.home", "forecast_type": "twice_daily"}""")
+        assertEquals("clock-weather-card with forecast_type: twice_daily subscribes to twice_daily", listOf("twice_daily"), twiceSub.first)
+
+        val (_, defaultSub) = cardWithSub("""{"type": "custom:clock-weather-card", "entity": "weather.home"}""")
+        assertEquals("clock-weather-card without forecast_type defaults to daily", listOf("daily"), defaultSub.first)
+    }
+
     private companion object {
         // 2026-11-12 10:08 local-ish fixed instant.
         const val FIXED_NOW = 1_794_499_680_000L

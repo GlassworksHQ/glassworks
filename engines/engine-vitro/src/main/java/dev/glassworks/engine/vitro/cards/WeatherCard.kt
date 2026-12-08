@@ -250,7 +250,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             }
             val subTypeWire = when {
                 !showForecast -> null
-                !isHaWeatherCard -> "daily"
+                !isHaWeatherCard -> configuredType?.ifEmpty { null } ?: "daily"
                 configuredType != null && configuredType.isNotEmpty() && configuredType != "legacy" -> configuredType
                 else -> null
             }
@@ -288,6 +288,8 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 WeatherForecastHelpers.ResolvedForecast(it, WeatherForecastHelpers.ForecastType.DAILY)
             }
         }
+        // Matches HA's hui-weather-forecast-card.ts:315-318 & 464-470: HA slices forecastData.forecast to
+        // forecast_slots before passing it to both getSecondaryWeatherAttribute (today's extrema) and the forecast row.
         val sliced = resolved?.items?.take(forecastSlots)
         val hasForecast = sliced != null && sliced.isNotEmpty()
         forecast = sliced.orEmpty()
