@@ -4,8 +4,6 @@
  "w150/entities-special-rows-theme-primary": {"region": "#1305"},
  "w150/m-mushroom-chip-action": {"ink": "pending"},
  "w150/s-bubble-button_type-custom": {"region": "#1221", "shape": "#1221"},
- "w150/s-history-graph-base": {"shape": "#1306"},
- "w150/s-history-graph-expand_legend-false": {"shape": "#1306"},
  "w150/s-picture-entity-name-unset": {"weight": "pending"},
  "w150/s-statistics-graph-base": {"shape": "#1333"},
  "w150/s-statistics-graph-chart_type-line": {"shape": "#1333"},
