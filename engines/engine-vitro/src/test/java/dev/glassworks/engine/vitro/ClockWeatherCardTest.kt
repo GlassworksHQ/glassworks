@@ -943,4 +943,98 @@ class ClockWeatherCardTest {
         assertTrue("the clock's line $clock", clock % 1f != 0f)
         assertEquals("lines $line, clock $clock", Math.round(2 * line + 2 * 2f * 1.5f + clock), details.height)
     }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun listGridReusesPathAndBlurMaskFilterAcrossRowsAndDraws() {
+        // #1684 item 1: drawBars reuses one Path (via reset()) and sets shadowPaint.maskFilter once, not per row per draw.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 1)))
+        var forecast: ((JSONObject) -> Unit)? = null
+        val session = testSession(store = store, now = { now }, subscribeWs = { _, onEvent, _ -> forecast = onEvent; {} })
+        val view = ClockWeatherCardView(testContext(activity, store, session = session), CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC")
+            .put("sections", JSONObject().put("header", JSONObject().put("hide", true)).put("forecast_strip", JSONObject().put("hide", true)))))
+        activity.setContentView(FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams(600, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        ShadowLooper.idleMainLooper()
+        forecast!!.invoke(JSONObject().put("forecast", org.json.JSONArray()
+            .put(JSONObject().put("datetime", iso(12)).put("condition", "sunny").put("temperature", 14.7).put("templow", 9.1))
+            .put(JSONObject().put("datetime", "2026-11-13T12:00:00+00:00").put("condition", "rainy").put("temperature", 12.5).put("templow", 8.7))))
+        ShadowLooper.idleMainLooper()
+        fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val grid = all(view).single { it.javaClass.simpleName == "ListGrid" } as android.view.ViewGroup
+        val paths = ArrayList<android.graphics.Path>()
+        val filters = ArrayList<android.graphics.MaskFilter>()
+        val bitmap = android.graphics.Bitmap.createBitmap(grid.width, grid.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val recording = object : android.graphics.Canvas(bitmap) {
+            @Deprecated("Overrides deprecated Canvas.clipPath")
+            @Suppress("DEPRECATION")
+            override fun clipPath(path: android.graphics.Path, op: android.graphics.Region.Op): Boolean {
+                paths += path
+                return super.clipPath(path, op)
+            }
+            override fun drawRoundRect(rect: android.graphics.RectF, rx: Float, ry: Float, paint: android.graphics.Paint) {
+                paint.maskFilter?.let { filters += it }
+                super.drawRoundRect(rect, rx, ry, paint)
+            }
+        }
+        grid.draw(recording)
+        grid.draw(recording)
+        assertEquals("expected 2 rows x 2 draws of clipPath", 4, paths.size)
+        assertEquals("expected 2 rows x 2 draws of blurred shadow", 4, filters.size)
+        assertTrue("clipPath must reuse one Path instance", paths.all { it === paths.first() })
+        assertTrue("shadowPaint must reuse one BlurMaskFilter instance", filters.all { it === filters.first() })
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun headerIconDrawsAtFractionalOffsetWithoutHalfPixelSnap() {
+        // #1684 item 2: at w=99, h=102, m = 99 * 16/96 = 16.5 px. Blitting the off-screen bitmap at a fractional
+        // coordinate with a null paint snaps up to 0.5 px; shifting the off-screen canvas by frac(left) keeps it exact.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val w = 99
+        val h = 102
+        val icon = dev.glassworks.engine.vitro.cards.MeteoconView(activity).apply { set("fill", "clear-day") }
+        icon.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+        icon.layout(0, 0, w, h)
+        val actual = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        icon.draw(android.graphics.Canvas(actual))
+
+        // Direct vector render at exact (-m, -m) as reference (no intermediate bitmap snapping).
+        val pw = w * 128f / 96f
+        val m = w * 16f / 96f
+        val ref = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(ref).apply {
+            translate(-m, -m)
+            dev.glassworks.engine.vitro.cards.MeteoconSvg.icon("fill", "clear-day")!!.draw(this, pw, pw)
+        }
+
+        fun centroid(bmp: android.graphics.Bitmap): Pair<Double, Double> {
+            var sx = 0.0; var sy = 0.0; var sw = 0.0
+            for (y in 0 until bmp.height) for (x in 0 until bmp.width) {
+                val p = bmp.getPixel(x, y)
+                val r = (p shr 16) and 255; val g = (p shr 8) and 255; val b = p and 255
+                // Warm sun pixels only (excludes the dark drop-shadow halo).
+                val weight = (r - b).coerceAtLeast(0).toDouble()
+                if (weight > 40 && g > 80) { sx += (x + 0.5) * weight; sy += (y + 0.5) * weight; sw += weight }
+            }
+            assertTrue("expected warm icon pixels", sw > 0.0)
+            return (sx / sw) to (sy / sw)
+        }
+        val (refX, refY) = centroid(ref)
+        val (actX, actY) = centroid(actual)
+        assertEquals("header icon X centroid shifted from reference $refX", refX, actX, 0.1)
+        assertEquals("header icon Y centroid shifted from reference $refY", refY, actY, 0.1)
+    }
+
+    @Test
+    fun gradientKeyMatchesJsWhitespaceTrimming() {
+        // #1684 item 4: JS Number() and String.prototype.trim() strip ECMAScript WhiteSpace + LineTerminator (including
+        // U+FEFF BOM and NBSP), not ASCII control characters.
+        assertEquals(16.0, ClockWeatherCardModel.gradientKey("\uFEFF0x10")!!, 0.0)
+        assertEquals(20.0, ClockWeatherCardModel.gradientKey("\u00A020\u2003")!!, 0.0)
+        assertNull(ClockWeatherCardModel.gradientKey("\uFEFF"))
+        assertNull(ClockWeatherCardModel.gradientKey("\u00A0"))
+        assertNull(ClockWeatherCardModel.gradientKey("\u000120"))
+    }
 }
