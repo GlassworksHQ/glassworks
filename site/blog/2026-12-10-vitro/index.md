@@ -167,7 +167,7 @@ To prioritize cards using real data, we ran a census across **60 community Home 
 Next up:
 
 - **Third-party Vitro cards in Glassworks 1.2:** Let HACS card authors ship native Vitro support inside their own cards without needing Android Studio ([follow the design](https://github.com/GlassworksHQ/glassworks/issues/940)).
-- **Lighter islands for web-only cards:** Because Vitro sits behind Glassworks' [`Engine` contract](https://github.com/GlassworksHQ/glassworks/blob/main/docs/engine-contract.md), we can swap in a lighter island engine down the road for `map`, `iframe`, and `energy-*` without touching native cards.
+- **Lighter islands for web-only cards:** Because Vitro sits behind Glassworks' [`Engine` contract](../../../docs/engine-contract.md), we can swap in a lighter island engine down the road for `map`, `iframe`, and `energy-*` without touching native cards.
 
 ## Also in Glassworks 1.1
 
@@ -186,7 +186,7 @@ Shipping alongside Vitro in 1.1:
 
 You don't need a special wall switch or root access to try Vitro today:
 
-1. **Check your dashboard in the browser.** Paste your Lovelace YAML or JSON into the **[Vitro compatibility checker](https://www.glassworks.dev/blueprints#vitro-check)** (runs 100% locally in your browser) to see card by card what draws natively and what opens in an island.
+1. **Check your dashboard in the browser.** Paste your Lovelace YAML or JSON into the **[Vitro compatibility checker](https://www.glassworks.dev/blueprints#vitro-check)** (runs 100% locally in your browser) to see card by card what draws natively and what opens in an island. If a stubborn custom JS card or heavy `card_mod` rule is keeping the browser process alive and you want to go 100% native, the repo also includes a **[`vitro-native-dashboard` agent skill](https://github.com/GlassworksHQ/glassworks/blob/main/.agents/skills/vitro-native-dashboard/SKILL.md)** and Python audit script that pinpoints the blockers and helps convert them while keeping your entities, actions, and layout.
 2. **Install on any Android 6+ tablet (no root), or update your panel.** Grab [Glassworks for Generic Android](../../../frames/generic-android/README.md) for any tablet or wall screen you already have, or update an existing Glassworks 1.0 panel from **Settings → Updates** in Home Assistant.
 3. **Flip the switch in Labs.** Open **Settings → Labs** on your panel (or in Manage) and turn on **Vitro renderer**. It's off by default, has an automatic crash guard that drops back to GeckoView if startup fails repeatedly, and toggles right back anytime without touching Home Assistant.
 
