@@ -375,8 +375,10 @@ function resizeStringData(tmp: Uint8Array, oldItemOff: number, oldItemLen: numbe
   if (!strSec) throw new Error('the dex has no string_data_item section');
   const codeSec = sections.find((s) => s.type === 0x2001);
   if (codeSec && codeSec.oldOff >= strSec.oldOff) throw new Error('code_item sits after string_data_item');
+  const dataSize = u4(0x68);
   const dataOff = u4(0x6c);
   if (dataOff > strSec.oldOff) throw new Error('string_data_item sits before the data section');
+  if (dataSize !== tmp.length - dataOff) throw new Error('data_size does not match the end of the dex');
 
   for (let i = strIdx; i < sections.length; i++) {
     const s = sections[i];
@@ -477,15 +479,16 @@ function resizeStringData(tmp: Uint8Array, oldItemOff: number, oldItemLen: numbe
  * Puts `to` where the string `from` is, in a dex. The string table must stay sorted (ART refuses a
  * dex with "Out-of-order string_ids"), so the string moves to its sorted place, and every reference to
  * a string index (ids, const-string, debug info, static values, annotations) is renumbered in place.
- * When `from` and `to` have the same length, nothing changes size (required by stock-in-place). When
- * they differ, `string_data_item` and the sections after it are relocated and every offset updated.
- * A reference whose new index needs another encoding length is refused. Then the SHA-1 signature and
- * the Adler-32 checksum are recomputed, and the result is read back: every reference must name the
- * same text as before, but `from` → `to`, and the table must be sorted.
+ * By default `from` and `to` must have the same length so nothing changes size (required by stock-in-place).
+ * Pass `{ resize: true }` to allow a length change, relocating `string_data_item` and the sections after
+ * it and updating every offset. A reference whose new index needs another encoding length is refused.
+ * Then the SHA-1 signature and the Adler-32 checksum are recomputed, and the result is read back: every
+ * reference must name the same text as before, but `from` → `to`, and the table must be sorted.
  * `from` and `to`: printable ASCII. Throws, with the input untouched, otherwise.
  */
-export async function replaceDexString(dex: Uint8Array, from: string, to: string, what = 'the image\'s adb key fingerprint'): Promise<Uint8Array> {
+export async function replaceDexString(dex: Uint8Array, from: string, to: string, what = 'the image\'s adb key fingerprint', o: { resize?: boolean } = {}): Promise<Uint8Array> {
   if (!from.length || !to.length || /[^\x20-\x7e]/.test(from + to)) throw new Error('replaceDexString takes two non-empty printable ASCII strings');
+  if (!o.resize && from.length !== to.length) throw new Error('replaceDexString takes two printable ASCII strings of the same length unless resize is enabled');
   await checkHeader(dex);
   const raw = new TextEncoder().encode(from);
   const seen = count(dex, raw);
@@ -663,7 +666,7 @@ export async function trustFingerprint(jar: Uint8Array, to: string, o?: Services
     if (found.length === 0 && count(dex, enc.encode(pkg)) === 1) {
       if (!dexStrings(dex).text.includes(pkg)) throw new Error(`services.jar's classes.dex has ${pkg} only inside a longer string.${done}`);
     } else {
-      dex = await replaceDexString(dex, found[0] ?? fallback, pkg, 'the default-grants package');
+      dex = await replaceDexString(dex, found[0] ?? fallback, pkg, 'the default-grants package', { resize: true });
       changed = true;
     }
   }

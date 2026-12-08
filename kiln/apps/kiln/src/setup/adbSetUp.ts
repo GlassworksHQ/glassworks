@@ -185,12 +185,13 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
   }
 
   /**
-   * Repairs missing runtime grants on a device without a touchscreen, where nobody can answer Android's permission
-   * dialogs: reads `dumpsys package` once and runs `pm grant` only for permissions Android explicitly lists as
-   * `granted=false` without a user-revocation flag (`USER_SET` / `USER_FIXED`). Covers devices flashed before
-   * DefaultPermissionGrantPolicy was retargeted or whose first-start step didn't finish.
+   * Reads `dumpsys package` once and runs `pm grant` for each permission in `perms` that isn't already
+   * granted (`granted=true`) and wasn't explicitly revoked by a user (`USER_SET` / `USER_FIXED`):
+   * - on Android 6, a never-granted runtime permission with no flags is listed under `requested permissions:`
+   *   and omitted from `runtime permissions:`;
+   * - on newer Android (and in fakes), it may be listed explicitly as `granted=false`.
    */
-  private async repairRuntimeGrants(): Promise<void> {
+  private async ensureRuntimeGrants(perms: readonly string[], reason?: (perm: string) => string): Promise<void> {
     const p = this.d.panel();
     const pkg = this.d.appPackage;
     if (!p || !pkg) return;
@@ -206,18 +207,44 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
       this.d.note(`Could not read package permissions (${e instanceof Error ? e.message : String(e)})`);
       return;
     }
-    const lines = out.split(/\r?\n/).map((line) => line.trim());
-    for (const perm of ['RECORD_AUDIO', 'CAMERA', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) {
-      const prefix = `android.permission.${perm}: granted=false`;
-      const match = lines.find((line) => line === prefix || line.startsWith(`${prefix},`) || line.startsWith(`${prefix} `));
-      if (!match) continue;
-      if (match.includes('USER_SET') || match.includes('USER_FIXED')) {
-        this.d.note(`Keeping ${perm} denied (explicitly revoked by user)`);
+    const rawLines = out.split(/\r?\n/);
+    const lines = rawLines.map((line) => line.trim());
+    const requested = new Set<string>();
+    let reqIndent = -1;
+    for (const raw of rawLines) {
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      const indent = raw.length - raw.trimStart().length;
+      if (reqIndent >= 0) {
+        if (indent <= reqIndent) {
+          reqIndent = -1;
+        } else {
+          const name = trimmed.split(/[:\s]/)[0];
+          if (name) requested.add(name);
+          continue;
+        }
+      }
+      if (trimmed === 'requested permissions:') reqIndent = indent;
+    }
+    for (const perm of perms) {
+      const full = `android.permission.${perm}`;
+      const grantedPrefix = `${full}: granted=true`;
+      if (lines.some((line) => line === grantedPrefix || line.startsWith(`${grantedPrefix},`) || line.startsWith(`${grantedPrefix} `))) {
         continue;
       }
-      this.d.note(`The app has no ${perm} grant: granting it (pm grant ${perm})`);
+      const deniedPrefix = `${full}: granted=false`;
+      const denied = lines.find((line) => line === deniedPrefix || line.startsWith(`${deniedPrefix},`) || line.startsWith(`${deniedPrefix} `));
+      if (denied) {
+        if (denied.includes('USER_SET') || denied.includes('USER_FIXED')) {
+          this.d.note(`Keeping ${perm} denied (explicitly revoked by user)`);
+          continue;
+        }
+      } else if (!requested.has(full)) {
+        continue;
+      }
+      this.d.note(reason ? reason(perm) : `The app has no ${perm} grant: granting it (pm grant ${perm})`);
       try {
-        const res = await p.run(`pm grant ${pkg} android.permission.${perm}`, this.d.lid());
+        const res = await p.run(`pm grant ${pkg} ${full}`, this.d.lid());
         if (res.code !== 0 || /Exception|Error/i.test(res.out)) {
           const detail = res.out.trim().split('\n')[0] || `exit ${res.code}`;
           this.d.note(`Could not grant ${perm} (${detail})`);
@@ -229,18 +256,23 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
   }
 
   /**
+   * Repairs missing runtime grants on a device without a touchscreen, where nobody can answer Android's permission
+   * dialogs. Covers devices flashed before DefaultPermissionGrantPolicy was retargeted or whose first-start step
+   * didn't finish.
+   */
+  private async repairRuntimeGrants(): Promise<void> {
+    await this.ensureRuntimeGrants(['RECORD_AUDIO', 'CAMERA', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']);
+  }
+
+  /**
    * The grant the app's Wi-Fi scan needs: without location, Android 6 and later give it no scan results, so the scan
-   * finds nothing (the image path on a run on a real device, 2026-11-20, had no `pm install -g`). Read first
-   * (`dumpsys package`); `pm grant` only when Android lists it as not granted.
+   * finds nothing (the image path on a run on a real device, 2026-11-20, had no `pm install -g`).
    */
   private async scanGrant(): Promise<void> {
-    const p = this.d.panel();
-    const pkg = this.d.appPackage;
-    if (!p || !pkg) return;
-    const out = (await p.run(`dumpsys package ${pkg}`, this.d.lid()).catch(() => ({ out: '' }))).out;
-    if (!/android\.permission\.ACCESS_FINE_LOCATION: granted=false/.test(out)) return;
-    this.d.note('The app has no location grant, so its Wi-Fi scan would find nothing: granting it (pm grant ACCESS_FINE_LOCATION)');
-    await p.run(`pm grant ${pkg} android.permission.ACCESS_FINE_LOCATION`, this.d.lid()).catch(() => {});
+    await this.ensureRuntimeGrants(
+      ['ACCESS_FINE_LOCATION'],
+      () => 'The app has no location grant, so its Wi-Fi scan would find nothing: granting it (pm grant ACCESS_FINE_LOCATION)',
+    );
   }
 
   /** The networks the panel can see, over Improv Serial through adb ("Use another network"). */

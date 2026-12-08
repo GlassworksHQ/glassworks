@@ -137,10 +137,11 @@ describe.each(ENGINE)('set-up on %s', (id) => {
     expect(cmds.filter((c) => c.startsWith('pm grant'))).toEqual([`pm grant ${PACKAGES[id]} android.permission.ACCESS_FINE_LOCATION`]);
   });
 
-  it(touchOf(id) ? 'a frame with touch does not auto-grant mic/camera during Wi-Fi setup' : 'a frame without touch repairs missing mic, camera and location grants during set-up even when already on Wi-Fi, respecting user revocations and logging grant errors', async () => {
+  it(touchOf(id) ? 'a frame with touch does not auto-grant mic/camera during Wi-Fi setup' : 'a frame without touch repairs missing mic, camera and location grants during set-up even when already on Wi-Fi, handling Android 6 omitted runtime lines, user revocations and grant errors', async () => {
     const { p } = shell();
     const streams = withAppStreams(p, { online: true, radio: false });
-    const pkg = PACKAGES[id]!;
+    const pkg = PACKAGES[id];
+    if (!pkg) throw new Error(`missing package for ${id}`);
     const ran: string[] = [];
     const panel: PanelShell = {
       ...streams,
@@ -149,11 +150,19 @@ describe.each(ENGINE)('set-up on %s', (id) => {
         if (cmd === `dumpsys package ${pkg}`) {
           return {
             out: [
-              '  runtime permissions:',
-              '    android.permission.RECORD_AUDIO: granted=false',
-              '    android.permission.CAMERA: granted=false, flags=[ USER_SET ]',
-              '    android.permission.ACCESS_FINE_LOCATION: granted=false',
-              '    android.permission.ACCESS_COARSE_LOCATION: granted=false',
+              '    requested permissions:',
+              '      android.permission.RECORD_AUDIO',
+              '      android.permission.CAMERA',
+              '      android.permission.ACCESS_FINE_LOCATION',
+              '      android.permission.ACCESS_COARSE_LOCATION',
+              '    install permissions:',
+              '      android.permission.INTERNET: granted=true',
+              '    User 0: installed=true',
+              '      runtime permissions:',
+              // Android 6 omits never-granted permissions (RECORD_AUDIO, ACCESS_COARSE_LOCATION) from runtime permissions;
+              // ACCESS_FINE_LOCATION is already granted; CAMERA was explicitly revoked by the user.
+              '        android.permission.ACCESS_FINE_LOCATION: granted=true',
+              '        android.permission.CAMERA: granted=false, flags=[ USER_SET ]',
             ].join('\n') + '\n',
             code: 0,
           };
@@ -172,7 +181,6 @@ describe.each(ENGINE)('set-up on %s', (id) => {
     } else {
       expect(grants).toEqual([
         `pm grant ${pkg} android.permission.RECORD_AUDIO`,
-        `pm grant ${pkg} android.permission.ACCESS_FINE_LOCATION`,
         `pm grant ${pkg} android.permission.ACCESS_COARSE_LOCATION`,
       ]);
       expect(notes).toContain('Keeping CAMERA denied (explicitly revoked by user)');

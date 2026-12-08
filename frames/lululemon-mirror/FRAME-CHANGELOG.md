@@ -12,11 +12,12 @@ is the release notes, and its first line is what Home Assistant's Frame update c
 ## [Unreleased]
 
 ### Fixed
-- **Microphone, camera, and Bluetooth permissions are granted on first boot.** Kiln now retargets the image's default
+- **Microphone, camera, and location permissions are granted on first boot.** Kiln now retargets the image's default
   permission grants (`DefaultPermissionGrantPolicy` in `services.jar`) to Glassworks when replacing lululemon's
-  software, so Android 6 grants microphone, camera, and location permissions at boot even if Kiln's USB first-start
-  step isn't completed afterward. Reconnecting an already-flashed Mirror to Kiln set-up also repairs any missing
-  runtime grants. Takes a fresh flash with Kiln for the image change, or one USB set-up pass on an existing Mirror.
+  software, so Android 6 grants microphone, camera, and location permissions (needed for Bluetooth proxy scanning) at
+  boot even if Kiln's USB first-start step isn't completed afterward. Reconnecting an already-flashed Mirror to Kiln
+  set-up also repairs any missing runtime grants. Takes a fresh flash with Kiln for the image change, or one USB
+  set-up pass on an existing Mirror.
 
 ### Changed
 - **Kiln installs Lemon Glass Panes' newest Mirror image.** Glass Panes is now called Lemon Glass Panes, and Kiln uses
