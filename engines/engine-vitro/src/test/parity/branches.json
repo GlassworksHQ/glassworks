@@ -452,7 +452,10 @@
       }
      ]
     }
-   }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-alert-card.ts:188 {config}"
+   ]
   },
   "card:area": {
    "source": "frontend",
@@ -1455,7 +1458,10 @@
       }
      ]
     }
-   }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-button-card.ts:381 {config}"
+   ]
   },
   "card:calendar": {
    "source": "frontend",
@@ -2621,8 +2627,8 @@
    },
    "escapes": [
     "src/main.ts:86 JSON.stringify(config)",
-    "src/main.ts:193 helpers.createCardElement(config)",
-    "src/main.ts:219 this.card.setConfig(config)"
+    "src/main.ts:93 {config}",
+    "src/main.ts:120 {config}"
    ]
   },
   "card:custom:bubble-card": {
@@ -4605,8 +4611,6 @@
      "src/cards/pop-up/create.js:157",
      "src/cards/pop-up/create.js:162",
      "src/cards/pop-up/editor-mode.js:60",
-     "src/cards/pop-up/editor-mode.js:200",
-     "src/cards/pop-up/editor-mode.js:288",
      "src/cards/pop-up/helpers.js:1435",
      "src/cards/pop-up/helpers.js:1463",
      "src/cards/pop-up/helpers.js:1491",
@@ -5116,7 +5120,7 @@
     ]
    },
    "escapes": [
-    "src/cards/calendar/event-details.js:31 config[…]",
+    "src/cards/calendar/index.js:9 {config}",
     "src/cards/horizontal-buttons-stack/changes.js:102 config[…]",
     "src/cards/horizontal-buttons-stack/changes.js:103 config[…]",
     "src/cards/horizontal-buttons-stack/changes.js:104 config[…]",
@@ -5129,34 +5133,43 @@
     "src/cards/horizontal-buttons-stack/create.js:20 config[…]",
     "src/cards/horizontal-buttons-stack/create.js:21 config[…]",
     "src/cards/horizontal-buttons-stack/create.js:93 config[…]",
+    "src/cards/pop-up/cards/create.js:35 visited.has(config)",
     "src/cards/pop-up/cards/create.js:39 visited.add(config)",
     "src/cards/pop-up/cards/create.js:41 Object.prototype.hasOwnProperty.call(config)",
     "src/cards/pop-up/cards/create.js:45 Array.isArray(config)",
     "src/cards/pop-up/cards/create.js:47 Object.values(config)",
-    "src/cards/pop-up/cards/create.js:199 context._lastCardConfigRefs.push(config)",
+    "src/cards/pop-up/cards/create.js:159 reusableCards?.get(config)",
+    "src/cards/pop-up/cards/create.js:162 reusableCards.delete(config)",
+    "src/cards/pop-up/cards/create.js:170 editorCardSourceConfigs.set(config)",
     "src/cards/pop-up/cards/create.js:200 context._lastRenderedCardConfigs.push(config)",
-    "src/cards/pop-up/cards/create.js:497 context._lastCardConfigRefs.push(config)",
-    "src/cards/pop-up/cards/create.js:551 context._lastCardConfigRefs.push(config)",
     "src/cards/pop-up/cards/create.js:552 context._lastRenderedCardConfigs.push(config)",
     "src/cards/pop-up/cards/create.js:594 context._lastRenderedCardConfigs[entry.wrapperIndex] = config",
     "src/cards/pop-up/cards/create.js:928 _cardHelpers.createCardElement(config)",
     "src/cards/pop-up/cards/create.js:1031 Object.prototype.hasOwnProperty.call(config)",
     "src/cards/pop-up/cards/preload.js:23 Array.isArray(config)",
+    "src/cards/pop-up/cards/preload.js:29 byType.set(config)",
     "src/cards/pop-up/cards/preload.js:54 helpers.createCardElement(config)",
-    "src/cards/pop-up/cards/preload.js:96 preloadQueue.push(config)",
     "src/cards/pop-up/index.js:367 context._lastHeaderConfigRef = config",
     "src/cards/pop-up/index.js:388 context._lastHeaderConfigRef = config",
     "src/cards/pop-up/migration.js:21 structuredClone(config)",
     "src/cards/pop-up/migration.js:24 JSON.stringify(config)",
     "src/cards/pop-up/migration.js:435 return config",
     "src/cards/pop-up/migration.js:439 ...config",
+    "src/cards/pop-up/migration.js:492 [config]",
+    "src/cards/pop-up/migration.js:520 {config}",
+    "src/cards/pop-up/migration.js:521 {config}",
+    "src/cards/pop-up/migration.js:551 {config}",
     "src/cards/pop-up/migration.js:613 lovelace.saveConfig(config)",
+    "src/components/base-card/changes.js:164 {config}",
     "src/editor/standalone-dialog-bridge.js:513 config[…]",
     "src/index.js:69 config[…]",
     "src/index.js:522 config[…]",
     "src/index.js:525 config[…]",
     "src/index.js:526 config[…]",
     "src/index.js:528 config[…]",
+    "src/index.js:605 {config}",
+    "src/modules/install.js:60 {config}",
+    "src/modules/install.js:275 {config}",
     "src/modules/suggestions.js:103 JSON.stringify(config)",
     "src/modules/suggestions.js:296 Array.isArray(config)",
     "src/modules/suggestions.js:306 ...config",
@@ -5165,9 +5178,11 @@
     "src/modules/utils.js:70 schemaDefaults(config): recursive",
     "src/modules/utils.js:74 Object.prototype.hasOwnProperty.call(config)",
     "src/tools/entity-suggestion.js:51 ...config",
+    "src/tools/render-gate.js:198 {config}",
     "src/tools/state-content.js:75 config[…]",
     "src/tools/state-content.js:181 Array.isArray(config)",
     "src/tools/state-content.js:187 config[…]",
+    "src/tools/tap-actions.js:260 {config}",
     "src/tools/tap-actions.js:265 ...config",
     "src/tools/tap-actions.js:267 config[…]",
     "src/tools/tap-actions.js:523 this.sendActionEvent(config)",
@@ -5590,6 +5605,8 @@
     ]
    },
    "escapes": [
+    "src/gap-card.ts:50 {config}",
+    "src/gap-card.ts:60 {config}",
     "src/layout-card.ts:93 cardHelpers.createCardElement(config)",
     "src/layout-card.ts:96 this._rebuildCard(config): recursive"
    ]
@@ -12364,9 +12381,9 @@
    },
    "escapes": [
     "src/cards/template-card/template-card.ts:155 config[…]",
+    "src/cards/template-card/template-card.ts:190 {config}",
     "src/cards/template-card/template-card.ts:202 config[…]",
-    "src/cards/template-card/template-card.ts:338 handleAction(config)",
-    "src/cards/template-card/template-card.ts:349 handleAction(config)"
+    "src/cards/template-card/template-card.ts:338 handleAction(config)"
    ]
   },
   "card:custom:mushroom-title-card": {
@@ -12602,9 +12619,8 @@
     "src/cards/title-card/title-card.ts:74 config[…]",
     "src/cards/title-card/title-card.ts:125 config[…]",
     "src/cards/title-card/title-card.ts:132 config[…]",
-    "src/cards/title-card/title-card.ts:139 handleAction(config)",
-    "src/cards/title-card/title-card.ts:146 handleAction(config)",
     "src/cards/title-card/title-card.ts:250 config[…]",
+    "src/cards/title-card/title-card.ts:253 {config}",
     "src/cards/title-card/title-card.ts:263 config[…]"
    ]
   },
@@ -14367,7 +14383,10 @@
       }
      ]
     }
-   }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-button-card.ts:381 {config}"
+   ]
   },
   "card:entity-filter": {
    "source": "frontend",
@@ -14543,11 +14562,6 @@
       }
      ]
     }
-   },
-   "untyped": {
-    "entity": [
-     "src/panels/lovelace/cards/hui-entity-filter-card.ts:248"
-    ]
    }
   },
   "card:gauge": {
@@ -14984,7 +14998,10 @@
       }
      ]
     }
-   }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-gauge-card.ts:359 {config}"
+   ]
   },
   "card:glance": {
    "source": "frontend",
@@ -16650,7 +16667,10 @@
      "reads": [],
      "arms": []
     }
-   }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-light-card.ts:301 {config}"
+   ]
   },
   "card:logbook": {
    "source": "frontend",
@@ -17127,7 +17147,11 @@
       }
      ]
     }
-   }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-markdown-card.ts:292 {config}",
+    "src/panels/lovelace/cards/hui-markdown-card.ts:328 {config}"
+   ]
   },
   "card:media-control": {
    "source": "frontend",
@@ -17407,7 +17431,10 @@
       }
      ]
     }
-   }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-picture-card.ts:299 {config}"
+   ]
   },
   "card:picture-elements": {
    "source": "frontend",
@@ -18737,7 +18764,10 @@
     "force_dialog": [
      "src/panels/lovelace/cards/hui-picture-glance-card.ts:98"
     ]
-   }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-picture-glance-card.ts:230 <div> ${config}"
+   ]
   },
   "card:plant-status": {
    "source": "frontend",
@@ -19320,9 +19350,6 @@
      "src/panels/lovelace/cards/hui-todo-list-card.ts:902",
      "src/panels/lovelace/cards/hui-todo-list-card.ts:903",
      "src/panels/lovelace/cards/hui-todo-list-card.ts:906"
-    ],
-    "time_zone": [
-     "src/common/datetime/calc_date.ts:43"
     ]
    }
   },
@@ -19593,7 +19620,10 @@
       }
      ]
     }
-   }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-shortcut-card.ts:100 {config}"
+   ]
   },
   "card:statistic": {
    "source": "frontend",
@@ -21325,9 +21355,6 @@
      "src/panels/lovelace/cards/hui-todo-list-card.ts:902",
      "src/panels/lovelace/cards/hui-todo-list-card.ts:903",
      "src/panels/lovelace/cards/hui-todo-list-card.ts:906"
-    ],
-    "time_zone": [
-     "src/common/datetime/calc_date.ts:43"
     ]
    }
   },
@@ -21922,7 +21949,10 @@
       }
      ]
     }
-   }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-weather-forecast-card.ts:563 {config}"
+   ]
   },
   "chip:action": {
    "source": "mushroom",
@@ -22546,6 +22576,7 @@
     "src/cards/chips-card/chips/template-chip.ts:135 config[…]",
     "src/cards/chips-card/chips/template-chip.ts:142 config[…]",
     "src/cards/chips-card/chips/template-chip.ts:233 config[…]",
+    "src/cards/chips-card/chips/template-chip.ts:236 {config}",
     "src/cards/chips-card/chips/template-chip.ts:247 config[…]"
    ]
   },
