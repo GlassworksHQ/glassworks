@@ -1,125 +1,538 @@
-"""tools/vitro-parity/device.sh: Gradle lock/no-daemon wrappers and APK reuse flags.
+"""tools/vitro-parity/device.sh & device-status.sh: slot locking, deadlock-free ordering, timeouts, and status.
 
     python3 -m unittest tools/vitro-parity/test/test_device_sh.py
 """
+import fcntl
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.dirname(HERE)
 DEVICE_SH = os.path.join(TOOL, "device.sh")
+STATUS_SH = os.path.join(TOOL, "device-status.sh")
 
 
 def _write_exec(path, body):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(body)
-    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    os.chmod(path, stat.S_IRWXU)
+
+
+def _write_private(path, body):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(body)
+    os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+
+
+def _is_locked(path):
+    if not os.path.exists(path):
+        return False
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            return False
+        except BlockingIOError:
+            return True
+    finally:
+        os.close(fd)
 
 
 @unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "needs POSIX bash")
 class DeviceShTest(unittest.TestCase):
-    def _run_device_sh(self, args, extra_env=None):
+    def _setup_workspace(self, tmp, *, adb_body=None, node_body=None, gradlew_body=None, corpus_cases=None):
+        repo = os.path.join(tmp, "repo")
+        tools_dir = os.path.join(repo, "tools", "vitro-parity")
+        bin_dir = os.path.join(tmp, "bin")
+        lock_dir = os.path.join(tmp, "locks")
+        log_path = os.path.join(tmp, "calls.log")
+        os.makedirs(tools_dir, exist_ok=True)
+        os.makedirs(bin_dir, exist_ok=True)
+        os.makedirs(lock_dir, exist_ok=True)
+
+        shutil.copy2(DEVICE_SH, os.path.join(tools_dir, "device.sh"))
+        if os.path.exists(STATUS_SH):
+            shutil.copy2(STATUS_SH, os.path.join(tools_dir, "device-status.sh"))
+
+        corpus_dir = os.path.join(repo, "engines", "engine-vitro", "src", "test", "parity", "corpus")
+        os.makedirs(corpus_dir, exist_ok=True)
+        for cid in (corpus_cases or ["tile-light", "clock-weather-card", "clock-weather-card-strip"]):
+            _write_private(os.path.join(corpus_dir, f"{cid}.json"), "{}\n")
+
+        _write_exec(
+            os.path.join(bin_dir, "adb"),
+            adb_body or (
+                f'#!/usr/bin/env bash\n'
+                f'echo "adb:$*" >> "{log_path}"\n'
+                f'case "$*" in\n'
+                f'  *"getprop ro.product.cpu.abi"*) echo x86_64 ;;\n'
+                f'  *"getprop sys.boot_completed"*) echo 1 ;;\n'
+                f'esac\n'
+            ),
+        )
+        # Keep real flock on PATH when testing real kernel locking, and log lock acquisitions via wrapper.
+        real_flock = shutil.which("flock")
+        self.assertIsNotNone(real_flock, "flock is required on Linux/WSL")
+        _write_exec(
+            os.path.join(bin_dir, "flock"),
+            f'#!/usr/bin/env bash\n'
+            f'if [ "${{1:-}}" != "-n" ] && [ "${{1:-}}" != "-w" ] && [ "${{1:-}}" != "-x" ] && ! [[ "${{1:-}}" =~ ^[0-9]+$ ]]; then\n'
+            f'  echo "flock:$1:${{2:-}}" >> "{log_path}"\n'
+            f'fi\n'
+            f'exec "{real_flock}" "$@"\n',
+        )
+        _write_exec(
+            os.path.join(bin_dir, "node"),
+            node_body or (
+                f'#!/usr/bin/env bash\n'
+                f'echo "node:serial=${{ANDROID_SERIAL:-}}:$*" >> "{log_path}"\n'
+                f'echo "device parity: fake draw done"\n'
+            ),
+        )
+        _write_exec(
+            os.path.join(repo, "gradlew"),
+            gradlew_body or (
+                f'#!/usr/bin/env bash\n'
+                f'echo "gradlew:$*" >> "{log_path}"\n'
+            ),
+        )
+
+        env = os.environ.copy()
+        env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
+        env["ADB"] = os.path.join(bin_dir, "adb")
+        env["ANDROID_SERIAL"] = "emulator-5584"
+        env["DEVPARITY_LOCK_DIR"] = lock_dir
+        env["DEVPARITY_WATCH_INTERVAL"] = "0.1"
+        env["DEVPARITY_POLL_INTERVAL"] = "0.1"
+        for k in ("GRADLE_LOCK", "GRADLE_NO_DAEMON", "DEVPARITY_SLOTS", "DEVPARITY_LEGACY_LOCK",
+                  "DEVPARITY_TIMEOUT_BASE", "DEVPARITY_TIMEOUT_PER_CASE", "DEVPARITY_TIMEOUT_MAX",
+                  "DEVPARITY_IDLE_TIMEOUT", "DEVPARITY_HEALTH_TIMEOUT", "VITRO_DEVICE_ABI"):
+            env.pop(k, None)
+        return repo, tools_dir, lock_dir, log_path, env
+
+    def _read_calls(self, log_path):
+        if not os.path.exists(log_path):
+            return []
+        with open(log_path, encoding="utf-8") as f:
+            return f.read().splitlines()
+
+    def test_generated_helpers_are_user_only(self):
         with tempfile.TemporaryDirectory() as tmp:
-            repo = os.path.join(tmp, "repo")
-            tools_dir = os.path.join(repo, "tools", "vitro-parity")
-            bin_dir = os.path.join(tmp, "bin")
-            log_path = os.path.join(tmp, "calls.log")
-            os.makedirs(tools_dir, exist_ok=True)
-            os.makedirs(bin_dir, exist_ok=True)
-
-            shutil.copy2(DEVICE_SH, os.path.join(tools_dir, "device.sh"))
-
-            # Fake adb: answers `shell getprop ro.product.cpu.abi`.
-            _write_exec(
-                os.path.join(bin_dir, "adb"),
-                f'#!/usr/bin/env bash\necho "adb:$*" >> "{log_path}"\necho x86_64\n',
-            )
-            # Fake flock: logs the lock file and execs the wrapped command.
-            _write_exec(
-                os.path.join(bin_dir, "flock"),
-                f'#!/usr/bin/env bash\necho "flock:$1:$2" >> "{log_path}"\nshift\nexec "$@"\n',
-            )
-            # Fake node: logs its arguments (device.mjs invocation).
-            _write_exec(
-                os.path.join(bin_dir, "node"),
-                f'#!/usr/bin/env bash\necho "node:$*" >> "{log_path}"\n',
-            )
-            # Fake gradlew inside the temp repo.
-            _write_exec(
-                os.path.join(repo, "gradlew"),
-                f'#!/usr/bin/env bash\necho "gradlew:$*" >> "{log_path}"\n',
-            )
-
-            env = os.environ.copy()
-            env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
-            env["ADB"] = os.path.join(bin_dir, "adb")
-            env["ANDROID_SERIAL"] = "emulator-5584"
-            env.pop("GRADLE_LOCK", None)
-            env.pop("GRADLE_NO_DAEMON", None)
-            if extra_env:
-                env.update(extra_env)
-
-            proc = subprocess.run(
-                ["bash", os.path.join(tools_dir, "device.sh"), *args],
-                cwd=repo,
-                env=env,
-                capture_output=True,
-                text=True,
-            )
-            if os.path.exists(log_path):
-                with open(log_path, encoding="utf-8") as f:
-                    calls = f.read().splitlines()
-            else:
-                calls = []
-            return proc, calls
+            _, _, _, _, env = self._setup_workspace(tmp)
+            mode = stat.S_IMODE(os.stat(env["ADB"]).st_mode)
+            self.assertEqual(mode, 0o700, oct(mode))
 
     def test_defaults_run_gradlew_without_flock_or_no_daemon(self):
-        proc, calls = self._run_device_sh(["--cases", "tile-light"])
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertFalse(any(c.startswith("flock:") for c in calls), calls)
-        gradlew_calls = [c for c in calls if c.startswith("gradlew:")]
-        self.assertEqual(len(gradlew_calls), 2, calls)
-        self.assertIn("--max-workers=2", gradlew_calls[0])
-        self.assertNotIn("--no-daemon", gradlew_calls[0])
-        self.assertNotIn("--no-daemon", gradlew_calls[1])
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, _, log_path, env = self._setup_workspace(tmp)
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"), "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True,
+            )
+            calls = self._read_calls(log_path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertFalse(any(c.startswith("flock:") for c in calls), calls)
+            gradlew_calls = [c for c in calls if c.startswith("gradlew:")]
+            self.assertEqual(len(gradlew_calls), 2, calls)
+            self.assertIn("--max-workers=2", gradlew_calls[0])
+            self.assertNotIn("--no-daemon", gradlew_calls[0])
+            self.assertNotIn("--no-daemon", gradlew_calls[1])
 
     def test_gradle_lock_and_no_daemon_wrap_only_gradlew_not_device_mjs(self):
-        proc, calls = self._run_device_sh(
-            ["--cases", "tile-light"],
-            extra_env={"GRADLE_LOCK": "/tmp/gw-heavy.lock", "GRADLE_NO_DAEMON": "1"},
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        flock_calls = [c for c in calls if c.startswith("flock:")]
-        self.assertEqual(len(flock_calls), 2, calls)
-        for fc in flock_calls:
-            self.assertTrue(fc.startswith("flock:/tmp/gw-heavy.lock:"), fc)
-            self.assertTrue(fc.endswith("/gradlew"), fc)
-        gradlew_calls = [c for c in calls if c.startswith("gradlew:")]
-        self.assertEqual(len(gradlew_calls), 2, calls)
-        for gc in gradlew_calls:
-            self.assertIn("--max-workers=2", gc)
-            self.assertIn("--no-daemon", gc)
-        # node device.mjs ran outside flock.
-        node_idx = next(i for i, c in enumerate(calls) if c.startswith("node:"))
-        self.assertFalse(calls[node_idx - 1].startswith("flock:"), calls)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, _, log_path, env = self._setup_workspace(tmp)
+            heavy_lock = os.path.join(tmp, "heavy.lock")
+            env["GRADLE_LOCK"] = heavy_lock
+            env["GRADLE_NO_DAEMON"] = "1"
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"), "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True,
+            )
+            calls = self._read_calls(log_path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            flock_calls = [c for c in calls if c.startswith("flock:")]
+            self.assertEqual(len(flock_calls), 2, calls)
+            for fc in flock_calls:
+                self.assertTrue(fc.startswith(f"flock:{heavy_lock}:"), fc)
+                self.assertTrue(fc.endswith("/gradlew"), fc)
+            gradlew_calls = [c for c in calls if c.startswith("gradlew:")]
+            self.assertEqual(len(gradlew_calls), 2, calls)
+            for gc in gradlew_calls:
+                self.assertIn("--max-workers=2", gc)
+                self.assertIn("--no-daemon", gc)
+            node_idx = next(i for i, c in enumerate(calls) if c.startswith("node:"))
+            self.assertFalse(calls[node_idx - 1].startswith("flock:"), calls)
 
     def test_apk_and_no_install_skip_apk_build_and_forward_no_install(self):
-        proc, calls = self._run_device_sh(
-            ["--apk", "/tmp/prebuilt.apk", "--no-install", "--no-compare", "--cases", "tile-light"],
-            extra_env={"GRADLE_LOCK": "/tmp/gw-heavy.lock", "GRADLE_NO_DAEMON": "1"},
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertFalse(any(c.startswith("gradlew:") for c in calls), calls)
-        self.assertFalse(any(c.startswith("flock:") for c in calls), calls)
-        node_calls = [c for c in calls if c.startswith("node:")]
-        self.assertEqual(len(node_calls), 1, calls)
-        self.assertIn("--apk /tmp/prebuilt.apk", node_calls[0])
-        self.assertIn("--no-install", node_calls[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, _, log_path, env = self._setup_workspace(tmp)
+            heavy_lock = os.path.join(tmp, "heavy.lock")
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake-apk\n")
+            env["GRADLE_LOCK"] = heavy_lock
+            env["GRADLE_NO_DAEMON"] = "1"
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-install", "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True,
+            )
+            calls = self._read_calls(log_path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertFalse(any(c.startswith("gradlew:") for c in calls), calls)
+            self.assertFalse(any(c.startswith("flock:") for c in calls), calls)
+            node_calls = [c for c in calls if c.startswith("node:")]
+            self.assertEqual(len(node_calls), 1, calls)
+            self.assertIn(f"--apk {prebuilt_apk}", node_calls[0])
+            self.assertIn("--no-install", node_calls[0])
+
+    def test_builds_apk_before_taking_slot_lock_and_releases_slot_before_compare(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lock_dir = os.path.join(tmp, "locks")
+            log_path = os.path.join(tmp, "calls.log")
+            heavy_lock = os.path.join(tmp, "heavy.lock")
+            slot_a_lock = os.path.join(lock_dir, "gw-devparity-5584.lock")
+            real_flock = shutil.which("flock")
+            # gradlew checks whether the emulator slot lock is held while Gradle runs (must NOT be held!).
+            gradlew_body = (
+                f'#!/usr/bin/env bash\n'
+                f'if [ -e "{slot_a_lock}" ] && ! "{real_flock}" -n "{slot_a_lock}" true 2>/dev/null; then\n'
+                f'  echo "gradlew:SLOT_LOCK_HELD:$*" >> "{log_path}"\n'
+                f'  exit 99\n'
+                f'fi\n'
+                f'echo "gradlew:slot_free:$*" >> "{log_path}"\n'
+            )
+            # node checks that heavy_lock is NOT held and slot_a_lock IS held while drawing!
+            node_body = (
+                f'#!/usr/bin/env bash\n'
+                f'if [ -e "{heavy_lock}" ] && ! "{real_flock}" -n "{heavy_lock}" true 2>/dev/null; then\n'
+                f'  echo "node:HEAVY_LOCK_HELD" >> "{log_path}"\n'
+                f'  exit 98\n'
+                f'fi\n'
+                f'if "{real_flock}" -n "{slot_a_lock}" true 2>/dev/null; then\n'
+                f'  echo "node:SLOT_LOCK_NOT_HELD" >> "{log_path}"\n'
+                f'  exit 97\n'
+                f'fi\n'
+                f'echo "node:serial=${{ANDROID_SERIAL:-}}:slot_locked_heavy_free" >> "{log_path}"\n'
+            )
+            repo, tools_dir, _, _, env = self._setup_workspace(tmp, gradlew_body=gradlew_body, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            env["GRADLE_LOCK"] = heavy_lock
+            env["GRADLE_NO_DAEMON"] = "1"
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"), "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True,
+            )
+            calls = self._read_calls(log_path)
+            self.assertEqual(proc.returncode, 0, f"stderr={proc.stderr}\ncalls={calls}")
+            self.assertIn("node:serial=emulator-5584:slot_locked_heavy_free", calls)
+            self.assertEqual(len([c for c in calls if c.startswith("gradlew:slot_free:")]), 2, calls)
+            self.assertFalse(_is_locked(slot_a_lock), "slot lock must be released after exit")
+
+    def test_picks_slot_b_when_slot_a_is_locked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, lock_dir, log_path, env = self._setup_workspace(tmp)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            slot_a = os.path.join(lock_dir, "gw-devparity-5584.lock")
+            fd = os.open(slot_a, os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                proc = subprocess.run(
+                    ["bash", os.path.join(tools_dir, "device.sh"),
+                     "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                    cwd=repo, env=env, capture_output=True, text=True,
+                )
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                os.close(fd)
+
+            calls = self._read_calls(log_path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue(any("node:serial=emulator-5586:" in c for c in calls), calls)
+
+    def test_picks_slot_b_when_legacy_lock_is_held(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, lock_dir, log_path, env = self._setup_workspace(tmp)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            legacy_lock = os.path.join(lock_dir, "gw-devparity.lock")
+            env["DEVPARITY_LEGACY_LOCK"] = legacy_lock
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            fd = os.open(legacy_lock, os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                proc = subprocess.run(
+                    ["bash", os.path.join(tools_dir, "device.sh"),
+                     "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                    cwd=repo, env=env, capture_output=True, text=True,
+                )
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                os.close(fd)
+
+            calls = self._read_calls(log_path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue(any("node:serial=emulator-5586:" in c for c in calls), calls)
+
+    def test_serial_flag_overrides_slot_pool(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, _, log_path, env = self._setup_workspace(tmp)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--serial", "emulator-5586", "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True,
+            )
+            calls = self._read_calls(log_path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue(any("node:serial=emulator-5586:" in c for c in calls), calls)
+
+    def test_skips_bad_slot_and_fails_clearly_when_all_slots_bad(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, lock_dir, log_path, env = self._setup_workspace(tmp)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            _write_private(os.path.join(lock_dir, "gw-devparity-5584.bad"), "dead during test\n")
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True,
+            )
+            calls = self._read_calls(log_path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue(any("node:serial=emulator-5586:" in c for c in calls), calls)
+
+            _write_private(os.path.join(lock_dir, "gw-devparity-5586.bad"), "also dead\n")
+            proc2 = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True,
+            )
+            self.assertNotEqual(proc2.returncode, 0)
+            self.assertIn("bad", proc2.stderr.lower())
+            self.assertIn("reboot", proc2.stderr.lower())
+
+    def test_total_timeout_marks_dead_emulator_slot_bad_and_releases_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = os.path.join(tmp, "calls.log")
+            # Fake node keeps printing so idle watchdog does NOT fire, hitting total timeout instead.
+            node_body = '#!/usr/bin/env bash\nwhile true; do echo "still working"; sleep 0.2; done\n'
+            # Fake adb fails health check (`sys.boot_completed`).
+            adb_body = (
+                f'#!/usr/bin/env bash\n'
+                f'echo "adb:$*" >> "{log_path}"\n'
+                f'case "$*" in\n'
+                f'  *"getprop sys.boot_completed"*) exit 1 ;;\n'
+                f'  *"getprop ro.product.cpu.abi"*) echo x86_64 ;;\n'
+                f'esac\n'
+            )
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, adb_body=adb_body, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            env["DEVPARITY_TIMEOUT_BASE"] = "1"
+            env["DEVPARITY_TIMEOUT_PER_CASE"] = "1"
+            env["DEVPARITY_TIMEOUT_MAX"] = "2"
+            env["DEVPARITY_IDLE_TIMEOUT"] = "30"
+            env["DEVPARITY_HEALTH_TIMEOUT"] = "2"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=15,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            bad_file = os.path.join(lock_dir, "gw-devparity-5584.bad")
+            self.assertTrue(os.path.exists(bad_file), f"expected bad marker; stderr={proc.stderr}")
+            with open(bad_file, encoding="utf-8") as f:
+                reason = f.read()
+            self.assertIn("emulator-5584", reason)
+            self.assertIn("reboot", proc.stderr.lower())
+            self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
+
+    def test_no_progress_watchdog_kills_stalled_run_and_keeps_healthy_slot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            node_body = '#!/usr/bin/env bash\necho "starting"\nsleep 30\n'
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            env["DEVPARITY_TIMEOUT_BASE"] = "30"
+            env["DEVPARITY_TIMEOUT_PER_CASE"] = "30"
+            env["DEVPARITY_TIMEOUT_MAX"] = "60"
+            env["DEVPARITY_IDLE_TIMEOUT"] = "1"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            t0 = time.monotonic()
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=15,
+            )
+            elapsed = time.monotonic() - t0
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertLess(elapsed, 8.0, f"watchdog should kill stalled run quickly (took {elapsed:.1f}s)")
+            self.assertIn("no progress", proc.stderr.lower())
+            # Healthy emulator answers sys.boot_completed=1, so slot must NOT be marked bad.
+            self.assertFalse(os.path.exists(os.path.join(lock_dir, "gw-devparity-5584.bad")))
+            self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
+
+    def test_sigkill_releases_slot_lock_via_kernel_fd(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ready_file = os.path.join(tmp, "node.ready")
+            node_body = f'#!/usr/bin/env bash\ntouch "{ready_file}"\nsleep 30\n'
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            slot_lock = os.path.join(lock_dir, "gw-devparity-5584.lock")
+            proc = subprocess.Popen(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                start_new_session=True,
+            )
+            try:
+                deadline = time.monotonic() + 10
+                while not os.path.exists(ready_file) and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue(os.path.exists(ready_file), "fake node never started")
+                self.assertTrue(_is_locked(slot_lock), "slot lock should be held while drawing")
+                os.kill(proc.pid, signal.SIGKILL)
+                proc.wait(timeout=5)
+                # Kill any child sleep in the test session after verifying the lock is already free.
+                self.assertFalse(_is_locked(slot_lock), "kernel must drop fd lock immediately on SIGKILL")
+            finally:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.stdout.close()
+                proc.stderr.close()
+
+    def test_device_status_prints_slots_bad_markers_and_waiters(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            slot_a_lock = os.path.join(lock_dir, "gw-devparity-5584.lock")
+            run_log = os.path.join(tmp, "run.log")
+            _write_private(run_log, "some progress\n")
+            now = int(time.time())
+            _write_private(
+                os.path.join(lock_dir, "gw-devparity-5584.meta"),
+                f"pid={os.getpid()}\nserial=emulator-5584\nbranch=feat/bar-card\ncases=bar-card*\ncase_count=3\nstarted_at={now - 42}\nlog_file={run_log}\n",
+            )
+            _write_private(
+                os.path.join(lock_dir, "gw-devparity-5586.bad"),
+                "marked_at=2026-12-08T07:00:00Z\nserial=emulator-5586\nreason=health check failed after idle timeout\n",
+            )
+            _write_private(
+                os.path.join(lock_dir, f"gw-devparity-wait.{os.getpid()}.meta"),
+                f"pid={os.getpid()}\nbranch=feat/waiting-lane\ncase_count=7\nstarted_at={now - 15}\n",
+            )
+
+            fd = os.open(slot_a_lock, os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                proc = subprocess.run(
+                    ["bash", os.path.join(tools_dir, "device-status.sh")],
+                    cwd=repo, env=env, capture_output=True, text=True,
+                )
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                os.close(fd)
+
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            out = proc.stdout
+            self.assertIn("emulator-5584", out)
+            self.assertIn("BUSY", out)
+            self.assertIn(str(os.getpid()), out)
+            self.assertIn("feat/bar-card", out)
+            self.assertIn("cases=3", out)
+            self.assertIn("last_output=", out)
+            self.assertIn("emulator-5586", out)
+            self.assertIn("BAD", out)
+            self.assertIn("health check failed after idle timeout", out)
+            self.assertIn("feat/waiting-lane", out)
+
+    def test_device_status_warns_on_long_heavy_lock_and_lists_orphan_fakeha(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp)
+            heavy_lock = os.path.join(lock_dir, "gw-heavy.lock")
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            env["GRADLE_LOCK"] = heavy_lock
+            env["DEVPARITY_HEAVY_WARN_SEC"] = "2700"
+            env["DEVPARITY_ORPHAN_WARN_SEC"] = "3600"
+
+            # Inject fake lslocks and ps in bin_dir so the test is 100% deterministic without real 60m processes.
+            bin_dir = os.path.join(tmp, "bin")
+            _write_exec(
+                os.path.join(bin_dir, "lslocks"),
+                f'#!/usr/bin/env bash\n'
+                f'echo "424242 WRITE {heavy_lock}"\n'
+                f'echo "424243 WRITE* {heavy_lock}"\n',
+            )
+            _write_exec(
+                os.path.join(bin_dir, "ps"),
+                '#!/usr/bin/env bash\n'
+                'if [[ "$*" == *"-p 424242"* ]]; then\n'
+                '  echo "424242 3100 bash /tmp/lane-spin.sh"\n'
+                'else\n'
+                '  echo "424242 100 3100 bash /tmp/lane-spin.sh"\n'
+                '  echo "515151 1 4200 python3 tools/perf/fakeha.py --port 8123"\n'
+                '  echo "525252 1 120 python3 tools/perf/fakeha.py --port 8124"\n'
+                '  echo "535353 999 4200 python3 tools/perf/fakeha.py --port 8125"\n'
+                'fi\n',
+            )
+
+            fd = os.open(heavy_lock, os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                proc = subprocess.run(
+                    ["bash", os.path.join(tools_dir, "device-status.sh")],
+                    cwd=repo, env=env, capture_output=True, text=True,
+                )
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                os.close(fd)
+
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            out = proc.stdout
+            self.assertIn("WARNING", out)
+            self.assertIn("424242", out)
+            self.assertIn("Waiting on", out)
+            self.assertIn("424243", out)
+            self.assertIn("bash /tmp/lane-spin.sh", out)
+            # Only PID 515151 has PPID=1 AND age > 3600s!
+            self.assertIn("515151", out)
+            self.assertIn("tools/perf/fakeha.py --port 8123", out)
+            self.assertNotIn("525252", out)
+            self.assertNotIn("535353", out)
 
 
 if __name__ == "__main__":
