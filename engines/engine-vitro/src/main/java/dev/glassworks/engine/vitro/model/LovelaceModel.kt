@@ -121,7 +121,20 @@ data class ViewConfig(
     val strategy: Boolean = false,
     /** The view's config as HA stores it: a layout-card view's `layout:` and the like. */
     val raw: JSONObject = JSONObject(),
+    /** A sections view's `sidebar` ([ViewSidebar]), or null. */
+    val sidebar: ViewSidebar? = null,
+    /** A sections view's `header` ([ViewHeader]): its card, and how it and the badges are laid out. */
+    val header: ViewHeader = ViewHeader.NONE,
 ) {
+    /**
+     * Drawn as HA's sections view ([CardRouter.viewRoots], VitroView's `buildViewTree`): sections, a sidebar, a header
+     * card or badges (which HA's sections view draws in its header, laid out by `header` and checked against its columns).
+     */
+    val isSectionsLayout: Boolean get() = type == "sections" && (sections.isNotEmpty() || sidebar != null || header.card != null || badges.isNotEmpty())
+
+    /** The view's sections, then its sidebar's: every section it draws. */
+    val allSections: List<SectionConfig> get() = sections + sidebar?.sections.orEmpty()
+
     /** A layout-card view (`type: custom:masonry-layout`, ...): the layout's name without `custom:`, else null. */
     val layoutCardType: String? get() = type.takeIf { it in LAYOUT_CARD_VIEW_TYPES }?.removePrefix("custom:")
 
@@ -553,6 +566,11 @@ sealed class VisibilityCondition {
         val attribute: String? = null,
     ) : VisibilityCondition()
     data class Screen(val mediaQuery: String) : VisibilityCondition()
+    /**
+     * HA's `view_columns` condition (`validate-condition.ts`): the sections view's column count (as many as fit, at most
+     * its `max_columns`) is at least [min] and at most [max]. True outside a sections view, which gives no count.
+     */
+    data class ViewColumns(val min: Double?, val max: Double?) : VisibilityCondition()
     data class And(val conditions: List<VisibilityCondition>) : VisibilityCondition()
     data class Or(val conditions: List<VisibilityCondition>) : VisibilityCondition()
     data class Not(val conditions: List<VisibilityCondition>) : VisibilityCondition()
@@ -579,12 +597,14 @@ sealed class VisibilityCondition {
         userId: String? = null,
         nowSeconds: Int? = null,
         weekday: Int? = null,
+        viewColumns: Int? = null,
     ): Boolean {
         val now = if (nowSeconds == null || weekday == null) Calendar.getInstance().apply { timeInMillis = VitroClock.now() } else null
         return evaluate3(
             lookup, widthDp, userId,
             nowSeconds ?: secondsOf(now!!),
             weekday ?: now!!.get(Calendar.DAY_OF_WEEK),
+            viewColumns,
         ) == true
     }
 
@@ -593,7 +613,7 @@ sealed class VisibilityCondition {
      * so negating a condition Vitro doesn't understand never turns it into permission to show a card; `and` with a
      * false branch is false, `or` with a true branch is true.
      */
-    private fun evaluate3(lookup: (String) -> EntityState?, widthDp: Int, userId: String?, nowSeconds: Int, weekday: Int): Boolean? =
+    private fun evaluate3(lookup: (String) -> EntityState?, widthDp: Int, userId: String?, nowSeconds: Int, weekday: Int, viewColumns: Int?): Boolean? =
         when (this) {
             is State -> {
                 // Like HA's frontend, a missing entity (or attribute) reads as "unknown": `state_not: off` still shows it.
@@ -627,13 +647,14 @@ sealed class VisibilityCondition {
                 }
             }
             is Screen -> evaluateMediaQuery(mediaQuery, widthDp)
-            is And -> and3(conditions.map { it.evaluate3(lookup, widthDp, userId, nowSeconds, weekday) })
+            is ViewColumns -> viewColumns == null || viewColumns == 0 || ((min == null || viewColumns >= min) && (max == null || viewColumns <= max))
+            is And -> and3(conditions.map { it.evaluate3(lookup, widthDp, userId, nowSeconds, weekday, viewColumns) })
             is Or -> {
-                val r = conditions.map { it.evaluate3(lookup, widthDp, userId, nowSeconds, weekday) }
+                val r = conditions.map { it.evaluate3(lookup, widthDp, userId, nowSeconds, weekday, viewColumns) }
                 if (r.any { it == true }) true else if (r.any { it == null }) null else false
             }
             // HA negates the conjunction of the children (`!checkConditionsMet(conditions)`).
-            is Not -> and3(conditions.map { it.evaluate3(lookup, widthDp, userId, nowSeconds, weekday) })?.not()
+            is Not -> and3(conditions.map { it.evaluate3(lookup, widthDp, userId, nowSeconds, weekday, viewColumns) })?.not()
             is User -> userId != null && userId in users
             is Time -> evaluateTime(nowSeconds, weekday)
             is Unknown -> null
@@ -683,7 +704,7 @@ sealed class VisibilityCondition {
                 aboveEntity?.let { out += it }
                 belowEntity?.let { out += it }
             }
-            is Screen, is User, is Time, is Unknown -> Unit
+            is Screen, is ViewColumns, is User, is Time, is Unknown -> Unit
             is And -> conditions.forEach { it.referencedEntities(out) }
             is Or -> conditions.forEach { it.referencedEntities(out) }
             is Not -> conditions.forEach { it.referencedEntities(out) }
@@ -768,9 +789,10 @@ sealed class VisibilityCondition {
             lookup: (String) -> EntityState?,
             widthDp: Int,
             userId: String?,
+            viewColumns: Int? = null,
         ): Boolean {
             val c = Calendar.getInstance().apply { timeInMillis = nowMs }
-            return condition.evaluate(lookup, widthDp, userId, secondsOf(c), c.get(Calendar.DAY_OF_WEEK))
+            return condition.evaluate(lookup, widthDp, userId, secondsOf(c), c.get(Calendar.DAY_OF_WEEK), viewColumns)
         }
 
         private fun secondsOf(c: Calendar): Int =
@@ -909,6 +931,12 @@ sealed class VisibilityCondition {
                     NumericState(entity, above, below, aboveEntity, belowEntity, o.optString("attribute", "").trim().ifEmpty { null })
                 }
                 "screen" -> Screen(o.optString("media_query", ""))
+                // JavaScript's `>=` / `<=` against a number or numeric text; a limit that's neither can't be told.
+                "view_columns" -> {
+                    val min = if (o.has("min") && !o.isNull("min")) jsToNumber(o.opt("min")) ?: return Unknown(condName) else null
+                    val max = if (o.has("max") && !o.isNull("max")) jsToNumber(o.opt("max")) ?: return Unknown(condName) else null
+                    ViewColumns(min, max)
+                }
                 "user" -> {
                     val users = parseStringList(o, "users") ?: return Unknown(condName)
                     User(users)
@@ -1115,8 +1143,10 @@ object CardRouter {
      */
     fun viewRoots(view: ViewConfig): List<ViewRoot> = when {
         view.type == "panel" && view.cards.isNotEmpty() -> listOf(ViewRoot(null, 0, view.cards.first()))
-        view.type == "sections" && view.sections.isNotEmpty() ->
-            view.sections.flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c) } }
+        // The sidebar's sections number on from the view's; the header's card comes last, in no section.
+        view.isSectionsLayout ->
+            view.allSections.flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c) } } +
+                listOfNotNull(view.header.card?.let { ViewRoot(null, 0, it) })
         // A vertical layout-card view consumes its `custom:layout-break` markers, as the card does.
         view.layoutCardType == "vertical-layout" -> view.cards.withIndex().filter { it.value.type != LAYOUT_BREAK }.map { ViewRoot(null, it.index, it.value) }
         // Masonry, sidebar and the other layout-card views: the view's own cards.
@@ -1138,7 +1168,7 @@ object CardRouter {
             (c.type == "shopping-list" && c.entity == null) ||
             (c.type == "area" && AreaCardConfig.readsAreaEntities(c.raw)) ||
             (c.type.startsWith("custom:") && c.raw.optJSONObject("card")?.optString("type") in FOLLOWS_ALL_TYPES)
-        return view.sections.any { s -> s.cards.any(::walk) } || view.cards.any(::walk)
+        return view.allSections.any { s -> s.cards.any(::walk) } || view.cards.any(::walk) || view.header.card?.let(::walk) == true
     }
 
     /**
@@ -1234,10 +1264,12 @@ object CardRouter {
             scanElements(c.raw.optJSONArray("elements"), out)
             c.childCards.forEach(::walkCard)
         }
-        view.sections.forEach { s ->
+        view.allSections.forEach { s ->
             s.visibility.forEach { it.referencedEntities(out) }
             s.cards.forEach(::walkCard)
         }
+        view.sidebar?.visibility?.forEach { it.referencedEntities(out) }
+        view.header.card?.let(::walkCard)
         view.cards.forEach(::walkCard)
         view.badges.forEach(::walkCard)
         return out
@@ -1294,6 +1326,8 @@ object LovelaceParser {
             backPath = raw.optString("back_path", "").ifEmpty { null },
             strategy = hasStrategy(raw),
             raw = raw,
+            sidebar = ViewSidebar.parse(raw.optJSONObject("sidebar"), ::parseSection),
+            header = ViewHeader.parse(raw.optJSONObject("header"), ::parseCard),
         )
     }
 

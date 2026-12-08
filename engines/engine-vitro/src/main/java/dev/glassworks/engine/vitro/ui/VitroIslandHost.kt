@@ -58,7 +58,7 @@ internal fun VitroView.matchedNeedFrontend(card: CardConfig, reason: String) = i
 
 /** A view [buildViewTree] lays out as masonry (its last case): not a panel, sections, sidebar or layout-card view. */
 internal fun VitroView.isMasonry(v: ViewConfig): Boolean =
-    !(v.type == "panel" && v.cards.isNotEmpty()) && !(v.type == "sections" && v.sections.isNotEmpty()) &&
+    !(v.type == "panel" && v.cards.isNotEmpty()) && !v.isSectionsLayout &&
         v.type != "sidebar" && v.layoutCardType == null
 
 /** True when [card], or a card inside it, has the config [raw]. */

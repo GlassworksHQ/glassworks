@@ -119,6 +119,7 @@
           }
         },
         "screen": {"keys": {"condition": "any", "media_query": "any"}},
+        "view_columns": {"keys": {"condition": "any", "min": {"range": [null, null]}, "max": {"range": [null, null]}}},
         "user": {"keys": {"condition": "any", "users": "any"}},
         "time": {
           "keys": {
@@ -1732,8 +1733,8 @@
     "markdown": {
       "keys": {
         "content": {
-          "pattern": "^(?=[\\s\\S])(?![\\s\\S]*\\{#)(?![\\s\\S]*\\{[{%](?:(?![%}]\\})[\\s\\S])*?\\b(?:user|config)\\b)[\\s\\S]*$",
-          "why": "a template reading `user` or `config`, or a Jinja comment, renders differently without HA's variables"
+          "pattern": "^(?=[\\s\\S])(?![\\s\\S]*\\{#)[\\s\\S]*$",
+          "why": "a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables)"
         },
         "title": "text",
         "text_only": {"values": [true, false]},
@@ -2438,14 +2439,21 @@
       "top_margin": {"values": [false]},
       "header": {
         "keys": {
-          "card": {"gap": "the view header card isn't drawn"},
-          "layout": {"values": ["center"]},
-          "badges_position": {"values": ["bottom"]},
+          "card": {"anyOf": ["any"], "note": "checked as a card of the view's own (CardRouter.viewRoots)"},
+          "layout": {"values": ["center", "start", "responsive"]},
+          "badges_position": {"values": ["bottom", "top"]},
           "badges_wrap": {"values": ["wrap", "scroll"]}
         }
       },
       "footer": {"gap": "the view footer isn't drawn"},
-      "sidebar": {"gap": "the sections view sidebar isn't drawn"}
+      "sidebar": {
+        "keys": {
+          "sections": {"list": "@section"},
+          "visibility": "@visibility",
+          "content_label": "text",
+          "sidebar_label": {"gap": "the single-column tab switcher between the sections and the sidebar isn't drawn"}
+        }
+      }
     }
   }
 }
