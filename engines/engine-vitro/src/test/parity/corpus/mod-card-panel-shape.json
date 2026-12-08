@@ -1,5 +1,5 @@
 {
- "title": "Panel view: mod-card -> vertical-stack -> mod-card(markdown) + 3-col grid of stacks, headings, Mushroom cards and nested mod-card grids (#1656)",
+ "title": "Panel view: mod-card -> vertical-stack -> mod-card(markdown) + 3-col grid of stacks, headings, native & island Mushroom cards and nested mod-card grids (#1656)",
  "frames": [
   "s1"
  ],
@@ -33,16 +33,16 @@
        "card": {
         "type": "markdown",
         "text_only": true,
-        "content": "{% set w = states('weather.studio_forecast') %}{% set wi = {'clear-night':'weather-night','cloudy':'weather-cloudy','partlycloudy':'weather-partly-cloudy','rainy':'weather-rainy','sunny':'weather-sunny'} %}**{{ now().strftime('%H:%M') }}** *{{ now().strftime('%A %d %B') }}* <ha-icon icon=\"mdi:{{ wi.get(w, 'weather-cloudy') }}\"></ha-icon>`{{ w | replace('partlycloudy', 'partly cloudy') }} {{ state_attr('weather.studio_forecast', 'temperature') | float(0) | round(0) | int }}°`{% for p in ['person.alex','person.sam'] %}{% set s = states(p) %}{% if s not in ['home','unknown','unavailable'] %} <ha-icon icon=\"mdi:map-marker-outline\"></ha-icon>`{{ state_attr(p,'friendly_name') }} · {{ 'Away' if s == 'not_home' else s }}`{% endif %}{% endfor %}",
+        "content": "**{{ now().strftime('%H:%M') }}** · {{ now().strftime('%A %d %B') }} · {{ state_attr('weather.studio_forecast', 'temperature') | float(0) | round(0) | int }}°",
         "card_mod": {
          "style": {
-          ".": "ha-card{background:none !important;border:none !important;box-shadow:none !important;padding:0 !important;} ha-markdown{padding:0 !important;} ha-markdown p{display:flex !important;align-items:center !important;height:44px;margin:0 !important;padding:0 !important;white-space:nowrap;} ha-markdown strong{font-size:32px;font-weight:800;line-height:1;letter-spacing:.01em;background:linear-gradient(90deg,#ffffff 0%,#ffd9b0 60%,#c9c0ff 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;} ha-markdown em{font-style:normal;font-size:18px;font-weight:500;line-height:1;color:#8a95a8;margin:0 auto 0 16px;} ha-markdown code{background:none !important;border:none !important;border-radius:0 !important;padding:0 !important;margin:0 !important;font-size:13px !important;font-weight:700 !important;line-height:1 !important;letter-spacing:.14em;text-transform:uppercase;color:#8a95a8 !important;} ha-markdown ha-icon{--mdc-icon-size:18px;display:inline-flex;align-items:center;margin:0 8px 0 28px;color:#8fb8de;} ha-markdown ha-icon[icon='mdi:map-marker-outline']{color:#ffb86b;}",
-          "ha-markdown$": "p{display:flex !important;align-items:center !important;height:44px;margin:0 !important;padding:0 !important;white-space:nowrap;} strong{font-size:32px;font-weight:800;line-height:1;letter-spacing:.01em;background:linear-gradient(90deg,#ffffff 0%,#ffd9b0 60%,#c9c0ff 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;} em{font-style:normal;font-size:18px;font-weight:500;line-height:1;color:#8a95a8;margin:0 auto 0 16px;} code{background:none !important;border:none !important;border-radius:0 !important;padding:0 !important;margin:0 !important;font-size:13px !important;font-weight:700 !important;line-height:1 !important;letter-spacing:.14em;text-transform:uppercase;color:#8a95a8 !important;} ha-icon{--mdc-icon-size:18px;display:inline-flex;align-items:center;margin:0 8px 0 28px;color:#8fb8de;} ha-icon[icon='mdi:map-marker-outline']{color:#ffb86b;}"
+          ".": "ha-card{background:none !important;border:none !important;box-shadow:none !important;padding:0 !important;}",
+          "ha-markdown$": "ha-markdown-element p{margin:0;font-size:18px;font-weight:500;color:#8a95a8;} ha-markdown-element strong{font-size:28px;font-weight:700;color:#ffffff;}"
          }
         }
        },
        "card_mod": {
-        "style": "ha-card{background:none;box-shadow:none;border:none;border-radius:0;padding-bottom:6px;border-bottom:1px solid transparent;border-image:linear-gradient(90deg, rgba(255,184,107,0) 0%, rgba(255,184,107,0.55) 25%, rgba(154,140,255,0.55) 75%, rgba(154,140,255,0) 100%) 1;position:relative;} ha-card::after{content:'';position:absolute;left:0;bottom:-1px;width:25%;height:1px;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(255,236,210,0.85),transparent);animation:sweep 9s steps(108) infinite;will-change:transform;} @keyframes sweep{0%{transform:translateX(-120%)}60%,100%{transform:translateX(420%)}}"
+        "style": "ha-card{background:none;box-shadow:none;border:none;border-radius:0;padding-bottom:6px;border-bottom:1px solid rgba(255,184,107,0.45);}"
        }
       },
       {
@@ -75,7 +75,7 @@
             }
            ],
            "card_mod": {
-            "style": "ha-card{height:36px !important;box-sizing:border-box;letter-spacing:.14em;text-transform:uppercase;--primary-text-color:#8a95a8;--secondary-text-color:#6f7b90;}"
+            "style": "ha-card{height:36px !important;--primary-text-color:#8a95a8;--secondary-text-color:#6f7b90;}"
            }
           },
           {
@@ -84,15 +84,7 @@
            "name": "All Lights",
            "use_light_color": true,
            "show_brightness_control": true,
-           "show_color_control": true,
-           "show_color_temp_control": true,
-           "collapsible_controls": false,
-           "card_mod": {
-            "style": {
-             ".": "{% set on = is_state('light.lounge_lights', 'on') %}{% set c = state_attr('light.lounge_lights', 'rgb_color') or [255, 190, 120] %}{% set rgb = c[0] ~ ',' ~ c[1] ~ ',' ~ c[2] %}ha-card{background:rgba(0,0,0,0.38);border:none;border-radius:2px;box-shadow:none;--slider-bg-color:rgba(255,255,255,0.05);--primary-text-color:#e7ebf1;--secondary-text-color:#7f8a9c;--shape-color:transparent;--icon-size:30px;--card-primary-font-size:13px;--card-primary-font-weight:600;--control-height:44px;--control-border-radius:2px;position:relative;overflow:hidden;} ha-card > *{position:relative;z-index:1;} ha-card::before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(360px 180px at 0% 0%, rgba({{ rgb }},0.24), transparent 72%);opacity:{{ 0.6 if on else 0 }};}",
-             "mushroom-shape-icon$": ".shape{background:none !important;box-shadow:none !important;--shape-color:transparent !important;}"
-            }
-           }
+           "collapsible_controls": false
           },
           {
            "type": "custom:mod-card",
@@ -104,70 +96,26 @@
              {
               "type": "custom:mushroom-entity-card",
               "entity": "automation.lounge_warm",
-              "layout": "vertical",
-              "secondary_info": "none",
-              "icon_color": "#ffb86b",
               "icon": "mdi:weather-sunset",
-              "name": "Warm",
-              "fill_container": true,
-              "icon_type": "none",
-              "card_mod": {
-               "style": {
-                ".": "ha-card{background:#0a0c10;border:none;border-radius:2px;box-shadow:none;height:82px !important;box-sizing:border-box;position:relative;--card-primary-color:#e9edf3;--primary-text-color:#e9edf3;--card-primary-font-size:15px;--card-primary-font-weight:500;} ha-card::after{content:'';position:absolute;left:50%;top:calc(50% + 15px);transform:translateX(-50%);width:18px;height:2px;border-radius:1px;background:#ffb86b;}",
-                "mushroom-shape-icon$": ".shape{background:none !important;box-shadow:none !important;--shape-color:transparent !important;}"
-               }
-              }
+              "name": "Warm"
              },
              {
               "type": "custom:mushroom-entity-card",
               "entity": "automation.lounge_bright",
-              "layout": "vertical",
-              "secondary_info": "none",
-              "icon_color": "#ffd666",
               "icon": "mdi:white-balance-sunny",
-              "name": "Bright",
-              "fill_container": true,
-              "icon_type": "none",
-              "card_mod": {
-               "style": {
-                ".": "ha-card{background:#0a0c10;border:none;border-radius:2px;box-shadow:none;height:82px !important;box-sizing:border-box;position:relative;--card-primary-color:#e9edf3;--primary-text-color:#e9edf3;--card-primary-font-size:15px;--card-primary-font-weight:500;} ha-card::after{content:'';position:absolute;left:50%;top:calc(50% + 15px);transform:translateX(-50%);width:18px;height:2px;border-radius:1px;background:#ffd666;}",
-                "mushroom-shape-icon$": ".shape{background:none !important;box-shadow:none !important;--shape-color:transparent !important;}"
-               }
-              }
+              "name": "Bright"
              },
              {
               "type": "custom:mushroom-entity-card",
               "entity": "automation.lounge_dusk",
-              "layout": "vertical",
-              "secondary_info": "none",
-              "icon_color": "#9a8cff",
               "icon": "mdi:weather-night",
-              "name": "Dusk",
-              "fill_container": true,
-              "icon_type": "none",
-              "card_mod": {
-               "style": {
-                ".": "ha-card{background:#0a0c10;border:none;border-radius:2px;box-shadow:none;height:82px !important;box-sizing:border-box;position:relative;--card-primary-color:#e9edf3;--primary-text-color:#e9edf3;--card-primary-font-size:15px;--card-primary-font-weight:500;} ha-card::after{content:'';position:absolute;left:50%;top:calc(50% + 15px);transform:translateX(-50%);width:18px;height:2px;border-radius:1px;background:#9a8cff;}",
-                "mushroom-shape-icon$": ".shape{background:none !important;box-shadow:none !important;--shape-color:transparent !important;}"
-               }
-              }
+              "name": "Dusk"
              },
              {
               "type": "custom:mushroom-entity-card",
               "entity": "automation.lounge_overhead",
-              "layout": "vertical",
-              "secondary_info": "none",
-              "icon_color": "#dce4f0",
               "icon": "mdi:ceiling-light",
-              "name": "Overhead",
-              "fill_container": true,
-              "icon_type": "none",
-              "card_mod": {
-               "style": {
-                ".": "ha-card{background:#0a0c10;border:none;border-radius:2px;box-shadow:none;height:82px !important;box-sizing:border-box;position:relative;--card-primary-color:#e9edf3;--primary-text-color:#e9edf3;--card-primary-font-size:15px;--card-primary-font-weight:500;} ha-card::after{content:'';position:absolute;left:50%;top:calc(50% + 15px);transform:translateX(-50%);width:18px;height:2px;border-radius:1px;background:#dce4f0;}",
-                "mushroom-shape-icon$": ".shape{background:none !important;box-shadow:none !important;--shape-color:transparent !important;}"
-               }
-              }
+              "name": "Overhead"
              }
             ]
            },
@@ -187,24 +135,16 @@
            "icon": "mdi:ceiling-light-multiple",
            "badges": [],
            "card_mod": {
-            "style": "ha-card{height:36px !important;box-sizing:border-box;letter-spacing:.14em;text-transform:uppercase;--primary-text-color:#8a95a8;--secondary-text-color:#6f7b90;}"
+            "style": "ha-card{height:36px !important;--primary-text-color:#8a95a8;--secondary-text-color:#6f7b90;}"
            }
           },
           {
            "type": "custom:mushroom-light-card",
            "entity": "light.study_lights",
-           "name": "All Lights",
+           "name": "Study Lights",
            "use_light_color": true,
            "show_brightness_control": true,
-           "show_color_control": true,
-           "show_color_temp_control": true,
-           "collapsible_controls": false,
-           "card_mod": {
-            "style": {
-             ".": "{% set on = is_state('light.study_lights', 'on') %}{% set c = state_attr('light.study_lights', 'rgb_color') or [255, 190, 120] %}{% set rgb = c[0] ~ ',' ~ c[1] ~ ',' ~ c[2] %}ha-card{background:rgba(0,0,0,0.38);border:none;border-radius:2px;box-shadow:none;--slider-bg-color:rgba(255,255,255,0.05);--primary-text-color:#e7ebf1;--secondary-text-color:#7f8a9c;--shape-color:transparent;--icon-size:30px;--card-primary-font-size:13px;--card-primary-font-weight:600;--control-height:44px;--control-border-radius:2px;position:relative;overflow:hidden;} ha-card > *{position:relative;z-index:1;} ha-card::before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(360px 180px at 0% 0%, rgba({{ rgb }},0.24), transparent 72%);opacity:{{ 0.6 if on else 0 }};}",
-             "mushroom-shape-icon$": ".shape{background:none !important;box-shadow:none !important;--shape-color:transparent !important;}"
-            }
-           }
+           "collapsible_controls": false
           },
           {
            "type": "custom:mushroom-entity-card",
@@ -231,38 +171,16 @@
             "square": false,
             "cards": [
              {
-              "type": "custom:mushroom-entity-card",
+              "type": "tile",
               "entity": "automation.study_dusk",
-              "layout": "vertical",
-              "secondary_info": "none",
-              "icon_color": "#9a8cff",
-              "icon": "mdi:weather-night",
               "name": "Dusk",
-              "fill_container": true,
-              "icon_type": "none",
-              "card_mod": {
-               "style": {
-                ".": "ha-card{background:#0a0c10;border:none;border-radius:2px;box-shadow:none;height:82px !important;box-sizing:border-box;position:relative;--card-primary-color:#e9edf3;--primary-text-color:#e9edf3;--card-primary-font-size:15px;--card-primary-font-weight:500;} ha-card::after{content:'';position:absolute;left:50%;top:calc(50% + 15px);transform:translateX(-50%);width:18px;height:2px;border-radius:1px;background:#9a8cff;}",
-                "mushroom-shape-icon$": ".shape{background:none !important;box-shadow:none !important;--shape-color:transparent !important;}"
-               }
-              }
+              "icon": "mdi:weather-night"
              },
              {
-              "type": "custom:mushroom-entity-card",
+              "type": "tile",
               "entity": "automation.study_ember",
-              "layout": "vertical",
-              "secondary_info": "none",
-              "icon_color": "#ff6b70",
-              "icon": "mdi:fire",
               "name": "Ember",
-              "fill_container": true,
-              "icon_type": "none",
-              "card_mod": {
-               "style": {
-                ".": "ha-card{background:#0a0c10;border:none;border-radius:2px;box-shadow:none;height:82px !important;box-sizing:border-box;position:relative;--card-primary-color:#e9edf3;--primary-text-color:#e9edf3;--card-primary-font-size:15px;--card-primary-font-weight:500;} ha-card::after{content:'';position:absolute;left:50%;top:calc(50% + 15px);transform:translateX(-50%);width:18px;height:2px;border-radius:1px;background:#ff6b70;}",
-                "mushroom-shape-icon$": ".shape{background:none !important;box-shadow:none !important;--shape-color:transparent !important;}"
-               }
-              }
+              "icon": "mdi:fire"
              }
             ]
            },
@@ -281,7 +199,7 @@
            "heading_style": "subtitle",
            "icon": "mdi:door",
            "card_mod": {
-            "style": "ha-card{height:36px !important;box-sizing:border-box;letter-spacing:.14em;text-transform:uppercase;--primary-text-color:#8a95a8;--secondary-text-color:#6f7b90;}"
+            "style": "ha-card{height:36px !important;--primary-text-color:#8a95a8;--secondary-text-color:#6f7b90;}"
            }
           },
           {
@@ -315,7 +233,7 @@
             }
            ],
            "card_mod": {
-            "style": "ha-card{height:36px !important;box-sizing:border-box;letter-spacing:.14em;text-transform:uppercase;--primary-text-color:#8a95a8;--secondary-text-color:#6f7b90;}"
+            "style": "ha-card{height:36px !important;--primary-text-color:#8a95a8;--secondary-text-color:#6f7b90;}"
            }
           }
          ]
