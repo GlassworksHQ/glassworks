@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "fe80029a6d47a3f1d02f6cc88519d26b6c554e27891a809106a1f46afc398f42",
+  "native-options.json": "89042edeb79a30f5c715def02aa92da19da87b298f06386775ace973592c412a",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -1105,6 +1105,27 @@
       }
      ]
     }
+   },
+   "untyped": {
+    "camera_image": [
+     "src/panels/lovelace/common/handle-action.ts:113"
+    ],
+    "double_tap_action": [
+     "src/panels/lovelace/common/handle-action.ts:42",
+     "src/panels/lovelace/common/handle-action.ts:43"
+    ],
+    "entity": [
+     "src/panels/lovelace/common/handle-action.ts:112",
+     "src/panels/lovelace/common/handle-action.ts:167",
+     "src/panels/lovelace/common/handle-action.ts:168"
+    ],
+    "hold_action": [
+     "src/panels/lovelace/common/handle-action.ts:44",
+     "src/panels/lovelace/common/handle-action.ts:45"
+    ],
+    "image_entity": [
+     "src/panels/lovelace/common/handle-action.ts:114"
+    ]
    }
   },
   "card:button": {
@@ -2662,7 +2683,19 @@
       }
      ]
     }
-   }
+   },
+   "untyped": {
+    "error": [
+     "src/main.ts:204",
+     "src/main.ts:205",
+     "src/main.ts:206"
+    ]
+   },
+   "escapes": [
+    "src/main.ts:86 JSON.stringify(config)",
+    "src/main.ts:193 helpers.createCardElement(config)",
+    "src/main.ts:219 this.card.setConfig(config)"
+   ]
   },
   "card:custom:bar-card": {
    "gap": "Vitro's bars don't match bar-card 3.2.0 in shape, size, colors or title",
@@ -2671,6 +2704,7 @@
   "card:custom:bubble-card": {
    "source": "Bubble-Card",
    "type": null,
+   "fieldsFrom": "native-options.json",
    "files": [
     "src/cards/button/changes.js",
     "src/cards/button/create.js",
@@ -4495,7 +4529,751 @@
       }
      ]
     }
-   }
+   },
+   "untyped": {
+    "allow_light_slider_to_0": [
+     "src/components/slider/changes.js:209"
+    ],
+    "appendTo": [
+     "src/components/base-card/create.js:101",
+     "src/components/base-card/create.js:164",
+     "src/components/base-card/create.js:167"
+    ],
+    "auto_close": [
+     "src/cards/pop-up/helpers.js:1365",
+     "src/cards/pop-up/helpers.js:1367",
+     "src/cards/pop-up/helpers.js:1544",
+     "src/cards/pop-up/helpers.js:1552",
+     "src/cards/pop-up/helpers.js:2431"
+    ],
+    "auto_order": [
+     "src/cards/horizontal-buttons-stack/changes.js:11"
+    ],
+    "backdrop_blur": [
+     "src/cards/pop-up/backdrop.js:142",
+     "src/cards/pop-up/create.js:104"
+    ],
+    "background_update": [
+     "src/cards/pop-up/create.js:157",
+     "src/cards/pop-up/create.js:408",
+     "src/cards/pop-up/create.js:508",
+     "src/cards/pop-up/helpers.js:803",
+     "src/cards/pop-up/helpers.js:1744",
+     "src/cards/pop-up/helpers.js:1835",
+     "src/cards/pop-up/helpers.js:2548",
+     "src/cards/pop-up/index.js:421",
+     "src/cards/pop-up/index.js:436",
+     "src/cards/pop-up/index.js:441",
+     "src/cards/pop-up/index.js:482",
+     "src/cards/pop-up/index.js:498",
+     "src/cards/pop-up/index.js:505",
+     "src/cards/pop-up/index.js:510",
+     "src/cards/pop-up/index.js:606",
+     "src/cards/pop-up/legacy.js:4",
+     "src/cards/pop-up/legacy.js:29",
+     "src/cards/pop-up/legacy.js:51"
+    ],
+    "baseCardStyles": [
+     "src/components/base-card/create.js:86"
+    ],
+    "bg_blur": [
+     "src/cards/pop-up/create.js:110"
+    ],
+    "bg_color": [
+     "src/cards/pop-up/create.js:345"
+    ],
+    "bg_opacity": [
+     "src/cards/pop-up/create.js:347"
+    ],
+    "buttonActions": [
+     "src/components/base-card/create.js:130",
+     "src/components/base-card/create.js:132",
+     "src/components/base-card/create.js:133",
+     "src/components/base-card/create.js:147"
+    ],
+    "buttonDefaultActions": [
+     "src/components/base-card/create.js:131"
+    ],
+    "buttons_position": [
+     "src/cards/pop-up/changes.js:16",
+     "src/cards/pop-up/changes.js:37"
+    ],
+    "card": [
+     "src/cards/pop-up/cards/preload.js:34",
+     "src/cards/pop-up/cards/preload.js:35"
+    ],
+    "cards": [
+     "src/cards/pop-up/cards/create.js:121",
+     "src/cards/pop-up/cards/create.js:428",
+     "src/cards/pop-up/cards/create.js:565",
+     "src/cards/pop-up/cards/create.js:750",
+     "src/cards/pop-up/cards/create.js:1099",
+     "src/cards/pop-up/cards/index.js:59",
+     "src/cards/pop-up/cards/preload.js:31",
+     "src/cards/pop-up/cards/preload.js:32",
+     "src/cards/pop-up/cards/preload.js:85",
+     "src/cards/pop-up/helpers.js:1086",
+     "src/cards/pop-up/helpers.js:1657",
+     "src/cards/pop-up/helpers.js:1893",
+     "src/cards/pop-up/migration.js:184",
+     "src/cards/pop-up/migration.js:193",
+     "src/cards/pop-up/migration.js:198",
+     "src/index.js:171",
+     "src/index.js:409",
+     "src/index.js:549"
+    ],
+    "close_action": [
+     "src/cards/pop-up/helpers.js:1761",
+     "src/cards/pop-up/helpers.js:2875"
+    ],
+    "close_by_clicking_outside": [
+     "src/cards/pop-up/helpers.js:1325"
+    ],
+    "close_on_click": [
+     "src/cards/pop-up/helpers.js:2440"
+    ],
+    "close_service": [
+     "src/cards/cover/create.js:78"
+    ],
+    "close_tilt_service": [
+     "src/cards/cover/changes.js:152",
+     "src/cards/cover/create.js:97"
+    ],
+    "columns": [
+     "src/index.js:564",
+     "src/index.js:589"
+    ],
+    "compact_mode": [
+     "src/cards/sub-buttons/create.js:39"
+    ],
+    "cover_background": [
+     "src/cards/media-player/changes.js:24"
+    ],
+    "cover_slider_type": [
+     "src/components/slider/changes.js:500",
+     "src/components/slider/helpers.js:252",
+     "src/components/slider/helpers.js:390"
+    ],
+    "days": [
+     "src/cards/calendar/changes.js:51",
+     "src/cards/calendar/subscriptions.js:40"
+    ],
+    "entities": [
+     "src/cards/calendar/changes.js:63",
+     "src/cards/calendar/index.js:24",
+     "src/cards/calendar/subscriptions.js:42",
+     "src/index.js:536"
+    ],
+    "error": [
+     "src/index.js:495"
+    ],
+    "event_action": [
+     "src/cards/calendar/changes.js:190"
+    ],
+    "footer_bottom_offset": [
+     "src/cards/sub-buttons/changes.js:18",
+     "src/cards/sub-buttons/changes.js:30",
+     "src/cards/sub-buttons/create.js:58"
+    ],
+    "footer_full_width": [
+     "src/cards/sub-buttons/create.js:52"
+    ],
+    "footer_mode": [
+     "src/cards/sub-buttons/changes.js:85",
+     "src/cards/sub-buttons/changes.js:109",
+     "src/cards/sub-buttons/create.js:43",
+     "src/cards/sub-buttons/create.js:68"
+    ],
+    "footer_width": [
+     "src/cards/sub-buttons/create.js:54",
+     "src/cards/sub-buttons/create.js:55"
+    ],
+    "forEach": [
+     "src/cards/pop-up/cards/preload.js:24"
+    ],
+    "full_width_on_mobile": [
+     "src/cards/pop-up/helpers.js:580"
+    ],
+    "hash": [
+     "src/cards/pop-up/changes.js:190",
+     "src/cards/pop-up/changes.js:202",
+     "src/cards/pop-up/changes.js:212",
+     "src/cards/pop-up/changes.js:221",
+     "src/cards/pop-up/create.js:90",
+     "src/cards/pop-up/create.js:157",
+     "src/cards/pop-up/create.js:162",
+     "src/cards/pop-up/editor-mode.js:60",
+     "src/cards/pop-up/editor-mode.js:200",
+     "src/cards/pop-up/editor-mode.js:288",
+     "src/cards/pop-up/helpers.js:1435",
+     "src/cards/pop-up/helpers.js:1463",
+     "src/cards/pop-up/helpers.js:1491",
+     "src/cards/pop-up/helpers.js:1547",
+     "src/cards/pop-up/helpers.js:2417",
+     "src/cards/pop-up/helpers.js:2587",
+     "src/cards/pop-up/helpers.js:2813",
+     "src/cards/pop-up/helpers.js:3033",
+     "src/cards/pop-up/helpers.js:3097",
+     "src/cards/pop-up/helpers.js:3142",
+     "src/cards/pop-up/index.js:176",
+     "src/cards/pop-up/index.js:188",
+     "src/cards/pop-up/index.js:422",
+     "src/cards/pop-up/index.js:433",
+     "src/cards/pop-up/index.js:498",
+     "src/cards/pop-up/index.js:503",
+     "src/cards/pop-up/index.js:520",
+     "src/cards/pop-up/index.js:607",
+     "src/cards/pop-up/migration.js:808",
+     "src/index.js:166",
+     "src/index.js:172",
+     "src/index.js:410",
+     "src/index.js:514",
+     "src/index.js:608",
+     "src/tools/preview-badge.js:93",
+     "src/tools/render-template.js:76",
+     "src/tools/style-processor.js:780"
+    ],
+    "hide": [
+     "src/cards/media-player/changes.js:610",
+     "src/cards/media-player/changes.js:612",
+     "src/cards/media-player/changes.js:613",
+     "src/cards/media-player/changes.js:615",
+     "src/cards/media-player/changes.js:617",
+     "src/cards/media-player/changes.js:622",
+     "src/cards/media-player/changes.js:625"
+    ],
+    "hide_backdrop": [
+     "src/cards/pop-up/backdrop.js:119",
+     "src/cards/pop-up/create.js:103",
+     "src/cards/pop-up/hass-gate.js:76"
+    ],
+    "hide_button_labels": [
+     "src/cards/sub-buttons/create.js:35"
+    ],
+    "hide_gradient": [
+     "src/cards/horizontal-buttons-stack/create.js:109"
+    ],
+    "hide_main_background": [
+     "src/cards/sub-buttons/create.js:19"
+    ],
+    "hide_target_temp_high": [
+     "src/cards/climate/changes.js:59"
+    ],
+    "hide_target_temp_low": [
+     "src/cards/climate/changes.js:36"
+    ],
+    "hide_temperature": [
+     "src/cards/climate/changes.js:18"
+    ],
+    "highlight_current_view": [
+     "src/cards/horizontal-buttons-stack/highlight.js:34"
+    ],
+    "holdToSlide": [
+     "src/components/base-card/create.js:77",
+     "src/components/slider/create.js:277",
+     "src/components/slider/create.js:611",
+     "src/components/slider/create.js:678",
+     "src/components/slider/create.js:807"
+    ],
+    "hue_force_saturation": [
+     "src/components/slider/changes.js:423"
+    ],
+    "hue_force_saturation_value": [
+     "src/components/slider/changes.js:424"
+    ],
+    "icon_close": [
+     "src/cards/cover/changes.js:189"
+    ],
+    "icon_down": [
+     "src/cards/cover/changes.js:192"
+    ],
+    "icon_open": [
+     "src/cards/cover/changes.js:188"
+    ],
+    "icon_up": [
+     "src/cards/cover/changes.js:191"
+    ],
+    "iconActions": [
+     "src/components/base-card/create.js:123",
+     "src/components/base-card/create.js:125",
+     "src/components/base-card/create.js:126"
+    ],
+    "iconDefaultActions": [
+     "src/components/base-card/create.js:124"
+    ],
+    "insertBefore": [
+     "src/components/slider/create.js:269",
+     "src/components/slider/create.js:270"
+    ],
+    "invert_slider_value": [
+     "src/components/slider/helpers.js:41"
+    ],
+    "labels_below": [
+     "src/cards/sub-buttons/create.js:27"
+    ],
+    "light_slider_type": [
+     "src/components/slider/changes.js:80",
+     "src/components/slider/changes.js:230",
+     "src/components/slider/changes.js:354",
+     "src/components/slider/changes.js:411",
+     "src/components/slider/create.js:82",
+     "src/components/slider/helpers.js:46",
+     "src/components/slider/helpers.js:202"
+    ],
+    "light_transition": [
+     "src/components/slider/changes.js:466"
+    ],
+    "light_transition_time": [
+     "src/components/slider/changes.js:467",
+     "src/components/slider/changes.js:469"
+    ],
+    "limit": [
+     "src/cards/calendar/changes.js:92"
+    ],
+    "main_buttons_alignment": [
+     "src/cards/pop-up/changes.js:41",
+     "src/tools/utils.js:1009"
+    ],
+    "main_buttons_full_width": [
+     "src/cards/pop-up/changes.js:42",
+     "src/tools/utils.js:1011"
+    ],
+    "main_buttons_position": [
+     "src/cards/pop-up/changes.js:40",
+     "src/components/base-card/changes.js:306",
+     "src/components/base-card/changes.js:367",
+     "src/components/base-card/create.js:115",
+     "src/tools/utils.js:1008"
+    ],
+    "margin": [
+     "src/cards/horizontal-buttons-stack/create.js:108",
+     "src/cards/pop-up/create.js:101"
+    ],
+    "margin_top_desktop": [
+     "src/cards/pop-up/create.js:99"
+    ],
+    "margin_top_mobile": [
+     "src/cards/pop-up/create.js:100"
+    ],
+    "max_temp": [
+     "src/cards/climate/create.js:113"
+    ],
+    "max_value": [
+     "src/components/slider/changes.js:460",
+     "src/components/slider/changes.js:481",
+     "src/components/slider/changes.js:503",
+     "src/components/slider/changes.js:536",
+     "src/components/slider/create.js:59",
+     "src/components/slider/helpers.js:142",
+     "src/components/slider/helpers.js:237",
+     "src/components/slider/helpers.js:245",
+     "src/components/slider/helpers.js:258",
+     "src/components/slider/helpers.js:273",
+     "src/components/slider/helpers.js:292",
+     "src/components/slider/helpers.js:322"
+    ],
+    "max_volume": [
+     "src/components/slider/changes.js:482",
+     "src/components/slider/helpers.js:144",
+     "src/components/slider/helpers.js:145",
+     "src/components/slider/helpers.js:246"
+    ],
+    "menu_style": [
+     "src/cards/sub-buttons/create.js:23",
+     "src/cards/sub-buttons/create.js:27"
+    ],
+    "min_temp": [
+     "src/cards/climate/create.js:112"
+    ],
+    "min_value": [
+     "src/components/slider/changes.js:460",
+     "src/components/slider/changes.js:481",
+     "src/components/slider/changes.js:503",
+     "src/components/slider/changes.js:536",
+     "src/components/slider/create.js:58",
+     "src/components/slider/helpers.js:132",
+     "src/components/slider/helpers.js:237",
+     "src/components/slider/helpers.js:245",
+     "src/components/slider/helpers.js:258",
+     "src/components/slider/helpers.js:273",
+     "src/components/slider/helpers.js:292",
+     "src/components/slider/helpers.js:319"
+    ],
+    "min_volume": [
+     "src/components/slider/changes.js:482",
+     "src/components/slider/helpers.js:134",
+     "src/components/slider/helpers.js:135",
+     "src/components/slider/helpers.js:246"
+    ],
+    "open_action": [
+     "src/cards/pop-up/helpers.js:1555"
+    ],
+    "open_service": [
+     "src/cards/cover/create.js:60"
+    ],
+    "open_tilt_service": [
+     "src/cards/cover/changes.js:150",
+     "src/cards/cover/create.js:88"
+    ],
+    "performance_mode": [
+     "src/cards/pop-up/backdrop.js:143",
+     "src/cards/pop-up/changes.js:31",
+     "src/cards/pop-up/helpers.js:566"
+    ],
+    "persistentValueDisplay": [
+     "src/components/slider/create.js:611",
+     "src/components/slider/create.js:679"
+    ],
+    "popup_mode": [
+     "src/cards/pop-up/changes.js:30",
+     "src/cards/pop-up/helpers.js:559",
+     "src/cards/pop-up/helpers.js:560",
+     "src/cards/pop-up/helpers.js:561",
+     "src/cards/pop-up/style.js:29"
+    ],
+    "popup_style": [
+     "src/cards/pop-up/changes.js:33",
+     "src/cards/pop-up/style.js:12",
+     "src/cards/pop-up/style.js:13"
+    ],
+    "read_only_slider": [
+     "src/cards/button/create.js:58",
+     "src/components/slider/create.js:805"
+    ],
+    "readOnlySlider": [
+     "src/components/base-card/create.js:78",
+     "src/components/slider/create.js:807",
+     "src/components/slider/create.js:952"
+    ],
+    "relative_slide": [
+     "src/components/slider/create.js:35"
+    ],
+    "relativeSlide": [
+     "src/components/slider/create.js:561",
+     "src/components/slider/create.js:711",
+     "src/components/slider/create.js:975"
+    ],
+    "rise_animation": [
+     "src/cards/horizontal-buttons-stack/create.js:133"
+    ],
+    "select_attribute": [
+     "src/components/dropdown/changes.js:15",
+     "src/components/dropdown/changes.js:16",
+     "src/components/dropdown/changes.js:74",
+     "src/components/dropdown/changes.js:89",
+     "src/components/dropdown/create.js:399",
+     "src/components/dropdown/helpers.js:200",
+     "src/components/dropdown/helpers.js:221",
+     "src/components/dropdown/helpers.js:256",
+     "src/components/dropdown/helpers.js:267",
+     "src/components/dropdown/helpers.js:278",
+     "src/components/dropdown/helpers.js:295",
+     "src/components/dropdown/helpers.js:307",
+     "src/components/dropdown/helpers.js:318",
+     "src/components/dropdown/helpers.js:329",
+     "src/index.js:539"
+    ],
+    "shadow_opacity": [
+     "src/cards/pop-up/create.js:132"
+    ],
+    "show_close_button": [
+     "src/cards/pop-up/changes.js:13",
+     "src/cards/pop-up/changes.js:36"
+    ],
+    "show_end": [
+     "src/cards/calendar/changes.js:153"
+    ],
+    "show_header": [
+     "src/cards/pop-up/changes.js:11",
+     "src/cards/pop-up/changes.js:34",
+     "src/index.js:514"
+    ],
+    "show_place": [
+     "src/cards/calendar/changes.js:174"
+    ],
+    "show_previous_button": [
+     "src/cards/pop-up/changes.js:12",
+     "src/cards/pop-up/changes.js:35"
+    ],
+    "show_progress": [
+     "src/cards/calendar/changes.js:213",
+     "src/cards/calendar/changes.js:215"
+    ],
+    "show_started_events": [
+     "src/cards/calendar/changes.js:82"
+    ],
+    "slide_to_close": [
+     "src/cards/pop-up/slide-to-close.js:170"
+    ],
+    "slider_fill_orientation": [
+     "src/components/slider/helpers.js:65"
+    ],
+    "slider_live_update": [
+     "src/components/slider/create.js:34"
+    ],
+    "slider_value_position": [
+     "src/components/slider/helpers.js:71"
+    ],
+    "sliderLiveUpdate": [
+     "src/components/slider/create.js:550",
+     "src/components/slider/create.js:775"
+    ],
+    "some": [
+     "src/cards/pop-up/cards/create.js:49"
+    ],
+    "space_between_buttons": [
+     "src/cards/sub-buttons/create.js:31"
+    ],
+    "state_color": [
+     "src/cards/climate/helpers.js:30",
+     "src/cards/climate/helpers.js:54",
+     "src/cards/climate/helpers.js:77",
+     "src/cards/climate/helpers.js:78",
+     "src/cards/climate/helpers.js:93"
+    ],
+    "state_content": [
+     "src/tools/state-content.js:125",
+     "src/tools/state-content.js:140",
+     "src/tools/state-content.js:141",
+     "src/tools/state-content.js:151",
+     "src/tools/state-content.js:182"
+    ],
+    "step": [
+     "src/cards/climate/create.js:144",
+     "src/cards/climate/helpers.js:121",
+     "src/components/slider/create.js:61",
+     "src/components/slider/helpers.js:152",
+     "src/components/slider/helpers.js:325"
+    ],
+    "stop_service": [
+     "src/cards/cover/create.js:69"
+    ],
+    "styles": [
+     "src/components/base-card/create.js:83",
+     "src/components/base-card/create.js:90",
+     "src/components/slider/create.js:76",
+     "src/components/slider/create.js:78",
+     "src/tools/style-processor.js:291"
+    ],
+    "sub_button": [
+     "src/cards/pop-up/changes.js:43",
+     "src/cards/pop-up/create.js:21",
+     "src/cards/pop-up/create.js:187",
+     "src/cards/pop-up/create.js:198",
+     "src/cards/pop-up/create.js:214",
+     "src/cards/pop-up/index.js:198",
+     "src/cards/pop-up/index.js:221",
+     "src/cards/pop-up/index.js:316",
+     "src/cards/sub-buttons/index.js:12",
+     "src/cards/sub-buttons/index.js:16",
+     "src/cards/sub-buttons/index.js:22",
+     "src/components/base-card/changes.js:305",
+     "src/components/sub-button/changes.js:31",
+     "src/components/sub-button/changes.js:195",
+     "src/components/sub-button/changes.js:250",
+     "src/components/sub-button/changes.js:251",
+     "src/components/sub-button/create.js:31",
+     "src/components/sub-button/create.js:32",
+     "src/components/sub-button/create.js:36",
+     "src/components/sub-button/create.js:531",
+     "src/components/sub-button/create.js:532",
+     "src/components/sub-button/index.js:6",
+     "src/components/sub-button/index.js:7",
+     "src/components/sub-button/utils.js:646",
+     "src/index.js:71",
+     "src/tools/preview-badge.js:70",
+     "src/tools/render-gate.js:109",
+     "src/tools/render-gate.js:136",
+     "src/tools/state-content.js:221",
+     "src/tools/state-content.js:236",
+     "src/tools/utils.js:1086"
+    ],
+    "sub_button_justify_content": [
+     "src/components/sub-button/create.js:50",
+     "src/components/sub-button/create.js:51"
+    ],
+    "tap_to_slide": [
+     "src/cards/button/create.js:72",
+     "src/cards/button/create.js:76",
+     "src/components/slider/changes.js:208",
+     "src/components/slider/create.js:277",
+     "src/components/slider/create.js:611",
+     "src/components/slider/create.js:678",
+     "src/components/slider/create.js:807"
+    ],
+    "targetElement": [
+     "src/components/slider/create.js:269",
+     "src/components/slider/create.js:270",
+     "src/components/slider/create.js:272",
+     "src/components/slider/create.js:275",
+     "src/components/slider/create.js:276",
+     "src/components/slider/create.js:278",
+     "src/components/slider/create.js:329",
+     "src/components/slider/create.js:338",
+     "src/components/slider/create.js:414",
+     "src/components/slider/create.js:415",
+     "src/components/slider/create.js:417",
+     "src/components/slider/create.js:422",
+     "src/components/slider/create.js:425",
+     "src/components/slider/create.js:426",
+     "src/components/slider/create.js:427",
+     "src/components/slider/create.js:447",
+     "src/components/slider/create.js:448",
+     "src/components/slider/create.js:449",
+     "src/components/slider/create.js:522",
+     "src/components/slider/create.js:590",
+     "src/components/slider/create.js:648",
+     "src/components/slider/create.js:739",
+     "src/components/slider/create.js:779",
+     "src/components/slider/create.js:783",
+     "src/components/slider/create.js:786",
+     "src/components/slider/create.js:818",
+     "src/components/slider/create.js:822",
+     "src/components/slider/create.js:826",
+     "src/components/slider/create.js:827",
+     "src/components/slider/create.js:841",
+     "src/components/slider/create.js:902",
+     "src/components/slider/create.js:905",
+     "src/components/slider/create.js:906",
+     "src/components/slider/create.js:907",
+     "src/components/slider/create.js:912",
+     "src/components/slider/create.js:923",
+     "src/components/slider/create.js:935",
+     "src/components/slider/create.js:944",
+     "src/components/slider/create.js:953",
+     "src/components/slider/create.js:962",
+     "src/components/slider/create.js:993"
+    ],
+    "tilt_buttons": [
+     "src/cards/cover/changes.js:257",
+     "src/components/sub-button/create.js:66"
+    ],
+    "time_zone": [
+     "src/tools/ha-conditions.js:73"
+    ],
+    "trigger": [
+     "src/cards/pop-up/changes.js:157"
+    ],
+    "trigger_close": [
+     "src/cards/pop-up/changes.js:237",
+     "src/cards/pop-up/changes.js:258"
+    ],
+    "trigger_entity": [
+     "src/cards/pop-up/changes.js:226"
+    ],
+    "trigger_state": [
+     "src/cards/pop-up/changes.js:227"
+    ],
+    "unit_system": [
+     "src/components/base-card/state-line.js:71",
+     "src/tools/ha-conditions.js:469",
+     "src/tools/utils.js:1561"
+    ],
+    "version": [
+     "src/components/dropdown/helpers.js:10",
+     "src/tools/content-inset.js:65",
+     "src/tools/utils.js:108"
+    ],
+    "width_desktop": [
+     "src/cards/horizontal-buttons-stack/create.js:112",
+     "src/cards/pop-up/create.js:367"
+    ],
+    "with_bottom_offset": [
+     "src/cards/pop-up/changes.js:32",
+     "src/cards/pop-up/helpers.js:575"
+    ],
+    "withBackground": [
+     "src/components/base-card/create.js:68"
+    ],
+    "withBaseElements": [
+     "src/components/base-card/create.js:35"
+    ],
+    "withCustomStyle": [
+     "src/components/base-card/create.js:94"
+    ],
+    "withFeedback": [
+     "src/components/base-card/create.js:160"
+    ],
+    "withImage": [
+     "src/components/base-card/create.js:50"
+    ],
+    "withMainContainer": [
+     "src/components/base-card/create.js:31"
+    ],
+    "withSlider": [
+     "src/components/base-card/create.js:75"
+    ],
+    "withState": [
+     "src/components/base-card/create.js:55"
+    ],
+    "withSubButtons": [
+     "src/components/base-card/create.js:99"
+    ],
+    "withValueDisplay": [
+     "src/components/slider/create.js:248"
+    ]
+   },
+   "escapes": [
+    "src/cards/calendar/event-details.js:31 config[…]",
+    "src/cards/horizontal-buttons-stack/changes.js:102 config[…]",
+    "src/cards/horizontal-buttons-stack/changes.js:103 config[…]",
+    "src/cards/horizontal-buttons-stack/changes.js:104 config[…]",
+    "src/cards/horizontal-buttons-stack/changes.js:105 config[…]",
+    "src/cards/horizontal-buttons-stack/changes.js:106 config[…]",
+    "src/cards/horizontal-buttons-stack/changes.js:146 config[…]",
+    "src/cards/horizontal-buttons-stack/create.js:17 config[…]",
+    "src/cards/horizontal-buttons-stack/create.js:18 config[…]",
+    "src/cards/horizontal-buttons-stack/create.js:19 config[…]",
+    "src/cards/horizontal-buttons-stack/create.js:20 config[…]",
+    "src/cards/horizontal-buttons-stack/create.js:21 config[…]",
+    "src/cards/horizontal-buttons-stack/create.js:93 config[…]",
+    "src/cards/pop-up/cards/create.js:39 visited.add(config)",
+    "src/cards/pop-up/cards/create.js:41 Object.prototype.hasOwnProperty.call(config)",
+    "src/cards/pop-up/cards/create.js:45 Array.isArray(config)",
+    "src/cards/pop-up/cards/create.js:47 Object.values(config)",
+    "src/cards/pop-up/cards/create.js:199 context._lastCardConfigRefs.push(config)",
+    "src/cards/pop-up/cards/create.js:200 context._lastRenderedCardConfigs.push(config)",
+    "src/cards/pop-up/cards/create.js:497 context._lastCardConfigRefs.push(config)",
+    "src/cards/pop-up/cards/create.js:551 context._lastCardConfigRefs.push(config)",
+    "src/cards/pop-up/cards/create.js:552 context._lastRenderedCardConfigs.push(config)",
+    "src/cards/pop-up/cards/create.js:594 context._lastRenderedCardConfigs[entry.wrapperIndex] = config",
+    "src/cards/pop-up/cards/create.js:928 _cardHelpers.createCardElement(config)",
+    "src/cards/pop-up/cards/create.js:1031 Object.prototype.hasOwnProperty.call(config)",
+    "src/cards/pop-up/cards/preload.js:23 Array.isArray(config)",
+    "src/cards/pop-up/cards/preload.js:54 helpers.createCardElement(config)",
+    "src/cards/pop-up/cards/preload.js:96 preloadQueue.push(config)",
+    "src/cards/pop-up/index.js:367 context._lastHeaderConfigRef = config",
+    "src/cards/pop-up/index.js:388 context._lastHeaderConfigRef = config",
+    "src/cards/pop-up/migration.js:21 structuredClone(config)",
+    "src/cards/pop-up/migration.js:24 JSON.stringify(config)",
+    "src/cards/pop-up/migration.js:435 return config",
+    "src/cards/pop-up/migration.js:439 ...config",
+    "src/cards/pop-up/migration.js:613 lovelace.saveConfig(config)",
+    "src/editor/standalone-dialog-bridge.js:513 config[…]",
+    "src/index.js:69 config[…]",
+    "src/index.js:522 config[…]",
+    "src/index.js:525 config[…]",
+    "src/index.js:526 config[…]",
+    "src/index.js:528 config[…]",
+    "src/modules/suggestions.js:103 JSON.stringify(config)",
+    "src/modules/suggestions.js:296 Array.isArray(config)",
+    "src/modules/suggestions.js:306 ...config",
+    "src/modules/suggestions.js:411 JSON.stringify(config)",
+    "src/modules/utils.js:61 Array.isArray(config)",
+    "src/modules/utils.js:70 schemaDefaults(config): recursive",
+    "src/modules/utils.js:74 Object.prototype.hasOwnProperty.call(config)",
+    "src/tools/entity-suggestion.js:51 ...config",
+    "src/tools/state-content.js:75 config[…]",
+    "src/tools/state-content.js:181 Array.isArray(config)",
+    "src/tools/state-content.js:187 config[…]",
+    "src/tools/tap-actions.js:265 ...config",
+    "src/tools/tap-actions.js:267 config[…]",
+    "src/tools/tap-actions.js:523 this.sendActionEvent(config)",
+    "src/tools/tap-actions.js:529 this.sendActionEvent(config)",
+    "src/tools/tap-actions.js:534 this.sendActionEvent(config)",
+    "src/tools/tap-actions.js:540 this.sendActionEvent(config)",
+    "src/tools/utils.js:1097 Object.prototype.hasOwnProperty.call(config)"
+   ]
   },
   "card:custom:clock-weather-card": {
    "gap": "Vitro draws HA's weather forecast, without the clock, the date or the temperature bars",
@@ -4902,7 +5680,25 @@
       }
      ]
     }
-   }
+   },
+   "untyped": {
+    "height": [
+     "src/gap-card.ts:8",
+     "src/gap-card.ts:46",
+     "src/gap-card.ts:47",
+     "src/gap-card.ts:69"
+    ],
+    "size": [
+     "src/gap-card.ts:9",
+     "src/gap-card.ts:56",
+     "src/gap-card.ts:57",
+     "src/gap-card.ts:75"
+    ]
+   },
+   "escapes": [
+    "src/layout-card.ts:93 cardHelpers.createCardElement(config)",
+    "src/layout-card.ts:96 this._rebuildCard(config): recursive"
+   ]
   },
   "card:custom:mini-graph-card": {
    "unpinned": "cards.json pins no source for it, so the harness can't load it in HA either",
@@ -5333,7 +6129,35 @@
      "reads": [],
      "arms": []
     }
-   }
+   },
+   "untyped": {
+    "collapsible_controls": [
+     "src/utils/base-card.ts:79",
+     "src/utils/base-card.ts:105",
+     "src/utils/base-card.ts:172"
+    ],
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/alarm-control-panel-card/alarm-control-panel-card.ts:107 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-chips-card": {
    "source": "mushroom",
@@ -5407,6 +6231,51 @@
       }
      ]
     }
+   },
+   "untyped": {
+    "collapsible_controls": [
+     "src/utils/base-card.ts:79",
+     "src/utils/base-card.ts:105",
+     "src/utils/base-card.ts:172"
+    ],
+    "entity": [
+     "src/utils/base-card.ts:45",
+     "src/utils/base-card.ts:47",
+     "src/utils/base-card.ts:254"
+    ],
+    "fill_container": [
+     "src/utils/appearance.ts:15"
+    ],
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "icon_type": [
+     "src/utils/appearance.ts:18"
+    ],
+    "layout": [
+     "src/utils/appearance.ts:14"
+    ],
+    "primary_info": [
+     "src/utils/appearance.ts:16"
+    ],
+    "secondary_info": [
+     "src/utils/appearance.ts:17"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
    }
   },
   "card:custom:mushroom-climate-card": {
@@ -5895,7 +6764,30 @@
      "reads": [],
      "arms": []
     }
-   }
+   },
+   "untyped": {
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/climate-card/climate-card.ts:151 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-cover-card": {
    "source": "mushroom",
@@ -6370,11 +7262,40 @@
      "reads": [],
      "arms": []
     }
-   }
+   },
+   "untyped": {
+    "collapsible_controls": [
+     "src/utils/base-card.ts:79",
+     "src/utils/base-card.ts:105",
+     "src/utils/base-card.ts:172"
+    ],
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/cover-card/cover-card.ts:191 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-empty-card": {
    "source": "mushroom",
    "type": "T",
+   "fieldsFrom": "native-options.json",
    "files": [
     "src/cards/empty-card/empty-card.ts",
     "src/utils/appearance.ts",
@@ -6390,7 +7311,52 @@
     "src/utils/base-card.ts:277 isAvailable",
     "src/utils/info.ts:34 isAvailable"
    ],
-   "fields": {}
+   "fields": {},
+   "untyped": {
+    "collapsible_controls": [
+     "src/utils/base-card.ts:79",
+     "src/utils/base-card.ts:105",
+     "src/utils/base-card.ts:172"
+    ],
+    "entity": [
+     "src/utils/base-card.ts:45",
+     "src/utils/base-card.ts:47",
+     "src/utils/base-card.ts:254"
+    ],
+    "fill_container": [
+     "src/utils/appearance.ts:15"
+    ],
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "icon_type": [
+     "src/utils/appearance.ts:18"
+    ],
+    "layout": [
+     "src/utils/appearance.ts:14"
+    ],
+    "primary_info": [
+     "src/utils/appearance.ts:16"
+    ],
+    "secondary_info": [
+     "src/utils/appearance.ts:17"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   }
   },
   "card:custom:mushroom-entity-card": {
    "source": "mushroom",
@@ -6810,7 +7776,35 @@
      "reads": [],
      "arms": []
     }
-   }
+   },
+   "untyped": {
+    "collapsible_controls": [
+     "src/utils/base-card.ts:79",
+     "src/utils/base-card.ts:105",
+     "src/utils/base-card.ts:172"
+    ],
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/entity-card/entity-card.ts:62 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-fan-card": {
    "source": "mushroom",
@@ -7365,7 +8359,30 @@
      "reads": [],
      "arms": []
     }
-   }
+   },
+   "untyped": {
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/fan-card/fan-card.ts:127 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-humidifier-card": {
    "source": "mushroom",
@@ -7824,7 +8841,30 @@
      "reads": [],
      "arms": []
     }
-   }
+   },
+   "untyped": {
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/humidifier-card/humidifier-card.ts:87 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-light-card": {
    "source": "mushroom",
@@ -8418,7 +9458,30 @@
       }
      ]
     }
-   }
+   },
+   "untyped": {
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/light-card/light-card.ts:177 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-lock-card": {
    "source": "mushroom",
@@ -8803,11 +9866,619 @@
      "reads": [],
      "arms": []
     }
-   }
+   },
+   "untyped": {
+    "collapsible_controls": [
+     "src/utils/base-card.ts:79",
+     "src/utils/base-card.ts:105",
+     "src/utils/base-card.ts:172"
+    ],
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/lock-card/lock-card.ts:72 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-media-player-card": {
-   "gap": "Vitro's controls and layout don't match Mushroom's media player card",
-   "fields": {}
+   "source": "mushroom",
+   "type": "MediaPlayerCardConfig",
+   "files": [
+    "src/cards/media-player-card/media-player-card.ts",
+    "src/cards/media-player-card/utils.ts",
+    "src/utils/appearance.ts",
+    "src/utils/base-card.ts",
+    "src/utils/info.ts",
+    "src/shared/state-info.ts"
+   ],
+   "availability": [
+    "src/cards/media-player-card/media-player-card.ts:197 isActive",
+    "src/cards/media-player-card/utils.ts:45 UNAVAILABLE",
+    "src/cards/media-player-card/utils.ts:62 UNAVAILABLE",
+    "src/cards/media-player-card/utils.ts:83 UNAVAILABLE",
+    "src/utils/base-card.ts:111 isActive",
+    "src/utils/base-card.ts:178 isActive",
+    "src/utils/base-card.ts:264 isActive",
+    "src/utils/base-card.ts:266 disabled",
+    "src/utils/base-card.ts:277 isAvailable",
+    "src/utils/info.ts:34 isAvailable"
+   ],
+   "fields": {
+    "collapsible_controls": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:197",
+      "src/utils/base-card.ts:79",
+      "src/utils/base-card.ts:105",
+      "src/utils/base-card.ts:172"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:197 truthiness",
+        "src/utils/base-card.ts:79 truthiness",
+        "src/utils/base-card.ts:105 truthiness",
+        "src/utils/base-card.ts:172 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:88 editor-option",
+        "src/cards/media-player-card/media-player-card.ts:197 truthiness",
+        "src/utils/base-card.ts:79 truthiness",
+        "src/utils/base-card.ts:105 truthiness",
+        "src/utils/base-card.ts:172 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:88 editor-option",
+        "src/cards/media-player-card/media-player-card.ts:197 truthiness",
+        "src/utils/base-card.ts:79 truthiness",
+        "src/utils/base-card.ts:105 truthiness",
+        "src/utils/base-card.ts:172 truthiness"
+       ]
+      }
+     ]
+    },
+    "double_tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:213"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:213 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:213 read"
+       ]
+      }
+     ]
+    },
+    "entity": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:161",
+      "src/utils/base-card.ts:45",
+      "src/utils/base-card.ts:47",
+      "src/utils/base-card.ts:48",
+      "src/utils/base-card.ts:254"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:161 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:161 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:161 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      }
+     ]
+    },
+    "fill_container": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:15"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:212"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:212 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:212 read"
+       ]
+      }
+     ]
+    },
+    "icon": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/utils.ts:80",
+      "src/cards/media-player-card/utils.ts:106"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/media-player-card/utils.ts:80 read",
+        "src/cards/media-player-card/utils.ts:106 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/utils.ts:80 read",
+        "src/cards/media-player-card/utils.ts:106 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/utils.ts:80 read",
+        "src/cards/media-player-card/utils.ts:106 read"
+       ]
+      }
+     ]
+    },
+    "icon_type": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:18"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:18 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:18 default"
+       ]
+      },
+      {
+       "value": "entity-picture",
+       "from": [
+        "MediaPlayerCardConfig.icon_type: type"
+       ]
+      },
+      {
+       "value": "icon",
+       "from": [
+        "MediaPlayerCardConfig.icon_type: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "MediaPlayerCardConfig.icon_type: type"
+       ]
+      }
+     ]
+    },
+    "layout": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:14"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:14 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:14 default"
+       ]
+      },
+      {
+       "value": "default",
+       "from": [
+        "MediaPlayerCardConfig.layout: type"
+       ]
+      },
+      {
+       "value": "horizontal",
+       "from": [
+        "MediaPlayerCardConfig.layout: type"
+       ]
+      },
+      {
+       "value": "vertical",
+       "from": [
+        "MediaPlayerCardConfig.layout: type"
+       ]
+      }
+     ]
+    },
+    "media_controls": {
+     "kind": "array",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:91",
+      "src/cards/media-player-card/media-player-card.ts:102",
+      "src/cards/media-player-card/media-player-card.ts:257"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:91 length",
+        "src/cards/media-player-card/media-player-card.ts:102 read",
+        "src/cards/media-player-card/media-player-card.ts:257 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:102 read",
+        "src/cards/media-player-card/media-player-card.ts:257 default"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:91 length",
+        "src/cards/media-player-card/media-player-card.ts:102 read"
+       ]
+      }
+     ]
+    },
+    "name": {
+     "kind": "array|object|string",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/utils.ts:43"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/media-player-card/utils.ts:43 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/utils.ts:43 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/utils.ts:43 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/cards/media-player-card/utils.ts:43 read"
+       ]
+      }
+     ]
+    },
+    "primary_info": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:16"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:16 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:16 default"
+       ]
+      },
+      {
+       "value": "last-changed",
+       "from": [
+        "MediaPlayerCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "last-updated",
+       "from": [
+        "MediaPlayerCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "name",
+       "from": [
+        "MediaPlayerCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "MediaPlayerCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "state",
+       "from": [
+        "MediaPlayerCardConfig.primary_info: type"
+       ]
+      }
+     ]
+    },
+    "secondary_info": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:17"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:17 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:17 default"
+       ]
+      },
+      {
+       "value": "last-changed",
+       "from": [
+        "MediaPlayerCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "last-updated",
+       "from": [
+        "MediaPlayerCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "name",
+       "from": [
+        "MediaPlayerCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "MediaPlayerCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "state",
+       "from": [
+        "MediaPlayerCardConfig.secondary_info: type"
+       ]
+      }
+     ]
+    },
+    "show_volume_level": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:185"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:185 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:51 editor-option",
+        "src/cards/media-player-card/media-player-card.ts:185 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:51 editor-option",
+        "src/cards/media-player-card/media-player-card.ts:185 truthiness"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [],
+     "arms": []
+    },
+    "use_media_info": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/utils.ts:46",
+      "src/cards/media-player-card/utils.ts:63",
+      "src/cards/media-player-card/utils.ts:84"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/utils.ts:46 truthiness",
+        "src/cards/media-player-card/utils.ts:63 truthiness",
+        "src/cards/media-player-card/utils.ts:84 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:50 editor-option",
+        "src/cards/media-player-card/utils.ts:46 truthiness",
+        "src/cards/media-player-card/utils.ts:63 truthiness",
+        "src/cards/media-player-card/utils.ts:84 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:50 editor-option",
+        "src/cards/media-player-card/utils.ts:46 truthiness",
+        "src/cards/media-player-card/utils.ts:63 truthiness",
+        "src/cards/media-player-card/utils.ts:84 truthiness"
+       ]
+      }
+     ]
+    },
+    "volume_controls": {
+     "kind": "array",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:92",
+      "src/cards/media-player-card/media-player-card.ts:105",
+      "src/cards/media-player-card/media-player-card.ts:258"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:92 length",
+        "src/cards/media-player-card/media-player-card.ts:105 read",
+        "src/cards/media-player-card/media-player-card.ts:258 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:105 read",
+        "src/cards/media-player-card/media-player-card.ts:258 default"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:92 length",
+        "src/cards/media-player-card/media-player-card.ts:105 read"
+       ]
+      }
+     ]
+    }
+   },
+   "untyped": {
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/media-player-card/media-player-card.ts:157 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-number-card": {
    "source": "mushroom",
@@ -9278,7 +10949,35 @@
      "reads": [],
      "arms": []
     }
-   }
+   },
+   "untyped": {
+    "collapsible_controls": [
+     "src/utils/base-card.ts:79",
+     "src/utils/base-card.ts:105",
+     "src/utils/base-card.ts:172"
+    ],
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/number-card/number-card.ts:77 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-person-card": {
    "source": "mushroom",
@@ -9662,7 +11361,35 @@
      "reads": [],
      "arms": []
     }
-   }
+   },
+   "untyped": {
+    "collapsible_controls": [
+     "src/utils/base-card.ts:79",
+     "src/utils/base-card.ts:105",
+     "src/utils/base-card.ts:172"
+    ],
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/person-card/person-card.ts:69 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-select-card": {
    "source": "mushroom",
@@ -10094,7 +11821,35 @@
      "reads": [],
      "arms": []
     }
-   }
+   },
+   "untyped": {
+    "collapsible_controls": [
+     "src/utils/base-card.ts:79",
+     "src/utils/base-card.ts:105",
+     "src/utils/base-card.ts:172"
+    ],
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/select-card/select-card.ts:74 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-template-card": {
    "source": "mushroom",
@@ -10936,7 +12691,44 @@
       }
      ]
     }
-   }
+   },
+   "untyped": {
+    "collapsible_controls": [
+     "src/utils/base-card.ts:79",
+     "src/utils/base-card.ts:105",
+     "src/utils/base-card.ts:172"
+    ],
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "icon_type": [
+     "src/utils/appearance.ts:18"
+    ],
+    "primary_info": [
+     "src/utils/appearance.ts:16"
+    ],
+    "secondary_info": [
+     "src/utils/appearance.ts:17"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ]
+   },
+   "escapes": [
+    "src/cards/template-card/template-card.ts:155 config[…]",
+    "src/cards/template-card/template-card.ts:202 config[…]",
+    "src/cards/template-card/template-card.ts:338 handleAction(config)",
+    "src/cards/template-card/template-card.ts:349 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-title-card": {
    "source": "mushroom",
@@ -11126,7 +12918,61 @@
       }
      ]
     }
-   }
+   },
+   "untyped": {
+    "collapsible_controls": [
+     "src/utils/base-card.ts:79",
+     "src/utils/base-card.ts:105",
+     "src/utils/base-card.ts:172"
+    ],
+    "entity": [
+     "src/utils/base-card.ts:45",
+     "src/utils/base-card.ts:47",
+     "src/utils/base-card.ts:254"
+    ],
+    "fill_container": [
+     "src/utils/appearance.ts:15"
+    ],
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "icon_type": [
+     "src/utils/appearance.ts:18"
+    ],
+    "layout": [
+     "src/utils/appearance.ts:14"
+    ],
+    "primary_info": [
+     "src/utils/appearance.ts:16"
+    ],
+    "secondary_info": [
+     "src/utils/appearance.ts:17"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/title-card/title-card.ts:74 config[…]",
+    "src/cards/title-card/title-card.ts:125 config[…]",
+    "src/cards/title-card/title-card.ts:132 config[…]",
+    "src/cards/title-card/title-card.ts:139 handleAction(config)",
+    "src/cards/title-card/title-card.ts:146 handleAction(config)",
+    "src/cards/title-card/title-card.ts:250 config[…]",
+    "src/cards/title-card/title-card.ts:263 config[…]"
+   ]
   },
   "card:custom:mushroom-vacuum-card": {
    "source": "mushroom",
@@ -11568,7 +13414,35 @@
      "reads": [],
      "arms": []
     }
-   }
+   },
+   "untyped": {
+    "collapsible_controls": [
+     "src/utils/base-card.ts:79",
+     "src/utils/base-card.ts:105",
+     "src/utils/base-card.ts:172"
+    ],
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/vacuum-card/vacuum-card.ts:82 handleAction(config)"
+   ]
   },
   "card:custom:stack-in-card": {
    "source": "stack-in-card",
@@ -11755,7 +13629,12 @@
       }
      ]
     }
-   }
+   },
+   "escapes": [
+    "src/stack-in-card.ts:153 (await HELPERS).createCardElement(config)",
+    "src/stack-in-card.ts:155 createThing(config)",
+    "src/stack-in-card.ts:165 this._rebuildCard(config): recursive"
+   ]
   },
   "card:custom:swipe-card": {
    "unpinned": "cards.json pins no source for it, so the harness can't load it in HA either",
@@ -12531,6 +14410,22 @@
       }
      ]
     }
+   },
+   "untyped": {
+    "camera_image": [
+     "src/panels/lovelace/common/handle-action.ts:113"
+    ],
+    "footer": [
+     "src/panels/lovelace/cards/hui-entity-card.ts:99",
+     "src/panels/lovelace/cards/hui-entity-card.ts:100"
+    ],
+    "icon_height": [
+     "src/panels/lovelace/cards/hui-entity-card.ts:189",
+     "src/panels/lovelace/cards/hui-entity-card.ts:190"
+    ],
+    "image_entity": [
+     "src/panels/lovelace/common/handle-action.ts:114"
+    ]
    }
   },
   "card:entity-button": {
@@ -13083,6 +14978,11 @@
       }
      ]
     }
+   },
+   "untyped": {
+    "entity": [
+     "src/panels/lovelace/cards/hui-entity-filter-card.ts:248"
+    ]
    }
   },
   "card:gauge": {
@@ -14069,6 +15969,27 @@
       }
      ]
     }
+   },
+   "untyped": {
+    "camera_image": [
+     "src/panels/lovelace/common/handle-action.ts:113"
+    ],
+    "double_tap_action": [
+     "src/panels/lovelace/common/handle-action.ts:42",
+     "src/panels/lovelace/common/handle-action.ts:43"
+    ],
+    "entity": [
+     "src/panels/lovelace/common/handle-action.ts:112",
+     "src/panels/lovelace/common/handle-action.ts:167",
+     "src/panels/lovelace/common/handle-action.ts:168"
+    ],
+    "hold_action": [
+     "src/panels/lovelace/common/handle-action.ts:44",
+     "src/panels/lovelace/common/handle-action.ts:45"
+    ],
+    "image_entity": [
+     "src/panels/lovelace/common/handle-action.ts:114"
+    ]
    }
   },
   "card:history-graph": {
@@ -14395,11 +16316,17 @@
       }
      ]
     }
+   },
+   "untyped": {
+    "components": [
+     "src/panels/lovelace/cards/hui-history-graph-card.ts:268"
+    ]
    }
   },
   "card:horizontal-stack": {
    "source": "frontend",
    "type": "T",
+   "fieldsFrom": "native-options.json",
    "files": [
     "src/panels/lovelace/cards/hui-horizontal-stack-card.ts",
     "src/panels/lovelace/cards/hui-stack-card.ts"
@@ -16155,7 +18082,23 @@
       }
      ]
     }
-   }
+   },
+   "untyped": {
+    "style": [
+     "src/panels/lovelace/cards/picture-elements/create-styled-hui-element.ts:32",
+     "src/panels/lovelace/cards/picture-elements/create-styled-hui-element.ts:33",
+     "src/panels/lovelace/cards/picture-elements/create-styled-hui-element.ts:34"
+    ]
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-picture-elements-card.ts:123 config[…]",
+    "src/panels/lovelace/cards/hui-picture-elements-card.ts:393 this._createElement(config): recursive",
+    "src/panels/lovelace/create-element/create-element-base.ts:163 createErrorBadgeConfig(config): too deep",
+    "src/panels/lovelace/create-element/create-element-base.ts:167 createErrorHeadingBadgeConfig(config): too deep",
+    "src/panels/lovelace/create-element/create-element-base.ts:285 _customCreate(config): too deep",
+    "src/panels/lovelace/create-element/create-element-base.ts:308 _lazyCreate(config): too deep",
+    "src/panels/lovelace/create-element/create-element-base.ts:312 _createElement(config): too deep"
+   ]
   },
   "card:picture-entity": {
    "source": "frontend",
@@ -16630,6 +18573,11 @@
       }
      ]
     }
+   },
+   "untyped": {
+    "image_entity": [
+     "src/panels/lovelace/common/handle-action.ts:114"
+    ]
    }
   },
   "card:picture-glance": {
@@ -17116,6 +19064,11 @@
       }
      ]
     }
+   },
+   "untyped": {
+    "force_dialog": [
+     "src/panels/lovelace/cards/hui-picture-glance-card.ts:98"
+    ]
    }
   },
   "card:plant-status": {
@@ -17451,6 +19404,53 @@
      "reads": [],
      "arms": []
     }
+   },
+   "untyped": {
+    "attribute": [
+     "src/common/entity/compute_entity_unit_display.ts:29",
+     "src/common/entity/compute_entity_unit_display.ts:40",
+     "src/common/entity/compute_entity_unit_display.ts:41",
+     "src/panels/lovelace/cards/hui-entity-card.ts:200",
+     "src/panels/lovelace/cards/hui-entity-card.ts:204"
+    ],
+    "camera_image": [
+     "src/panels/lovelace/common/handle-action.ts:113"
+    ],
+    "double_tap_action": [
+     "src/panels/lovelace/cards/hui-entity-card.ts:175",
+     "src/panels/lovelace/common/handle-action.ts:42",
+     "src/panels/lovelace/common/handle-action.ts:43",
+     "src/panels/lovelace/common/has-action.ts:13"
+    ],
+    "footer": [
+     "src/panels/lovelace/cards/hui-entity-card.ts:99",
+     "src/panels/lovelace/cards/hui-entity-card.ts:100",
+     "src/panels/lovelace/cards/hui-sensor-card.ts:70"
+    ],
+    "hold_action": [
+     "src/panels/lovelace/cards/hui-entity-card.ts:174",
+     "src/panels/lovelace/common/handle-action.ts:44",
+     "src/panels/lovelace/common/handle-action.ts:45",
+     "src/panels/lovelace/common/has-action.ts:12"
+    ],
+    "icon_height": [
+     "src/panels/lovelace/cards/hui-entity-card.ts:189",
+     "src/panels/lovelace/cards/hui-entity-card.ts:190"
+    ],
+    "image_entity": [
+     "src/panels/lovelace/common/handle-action.ts:114"
+    ],
+    "state_color": [
+     "src/panels/lovelace/cards/hui-entity-card.ts:85",
+     "src/panels/lovelace/cards/hui-sensor-card.ts:80"
+    ],
+    "tap_action": [
+     "src/panels/lovelace/cards/hui-entity-card.ts:163",
+     "src/panels/lovelace/common/handle-action.ts:46",
+     "src/panels/lovelace/common/handle-action.ts:47",
+     "src/panels/lovelace/common/has-action.ts:10",
+     "src/panels/lovelace/common/has-action.ts:11"
+    ]
    }
   },
   "card:shopping-list": {
@@ -17663,6 +19663,24 @@
       }
      ]
     }
+   },
+   "untyped": {
+    "display_order": [
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:487",
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:493",
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:500",
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:508",
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:689",
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:690"
+    ],
+    "item_tap_action": [
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:902",
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:903",
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:906"
+    ],
+    "time_zone": [
+     "src/common/datetime/calc_date.ts:43"
+    ]
    }
   },
   "card:shortcut": {
@@ -18181,6 +20199,33 @@
       }
      ]
     }
+   },
+   "untyped": {
+    "entity": [
+     "src/panels/lovelace/cards/hui-statistic-card.ts:152",
+     "src/panels/lovelace/cards/hui-statistic-card.ts:162",
+     "src/panels/lovelace/cards/hui-statistic-card.ts:163",
+     "src/panels/lovelace/cards/hui-statistic-card.ts:164",
+     "src/panels/lovelace/cards/hui-statistic-card.ts:220",
+     "src/panels/lovelace/cards/hui-statistic-card.ts:228",
+     "src/panels/lovelace/cards/hui-statistic-card.ts:232",
+     "src/panels/lovelace/cards/hui-statistic-card.ts:261",
+     "src/panels/lovelace/cards/hui-statistic-card.ts:271",
+     "src/panels/lovelace/cards/hui-statistic-card.ts:334",
+     "src/panels/lovelace/cards/hui-statistic-card.ts:394",
+     "src/panels/lovelace/cards/hui-statistic-card.ts:414",
+     "src/panels/lovelace/cards/hui-statistic-card.ts:422"
+    ],
+    "footer": [
+     "src/panels/lovelace/cards/hui-statistic-card.ts:183",
+     "src/panels/lovelace/cards/hui-statistic-card.ts:184"
+    ],
+    "icon": [
+     "src/panels/lovelace/cards/hui-statistic-card.ts:244"
+    ],
+    "unit": [
+     "src/panels/lovelace/cards/hui-statistic-card.ts:268"
+    ]
    }
   },
   "card:statistics-graph": {
@@ -18762,7 +20807,18 @@
       }
      ]
     }
-   }
+   },
+   "untyped": {
+    "title": [
+     "src/panels/lovelace/cards/hui-statistics-graph-card.ts:156",
+     "src/panels/lovelace/cards/hui-statistics-graph-card.ts:343",
+     "src/panels/lovelace/cards/hui-statistics-graph-card.ts:346",
+     "src/panels/lovelace/cards/hui-statistics-graph-card.ts:363"
+    ]
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-statistics-graph-card.ts:123 => config"
+   ]
   },
   "card:thermostat": {
    "source": "frontend",
@@ -19448,6 +21504,14 @@
       }
      ]
     }
+   },
+   "untyped": {
+    "camera_image": [
+     "src/panels/lovelace/common/handle-action.ts:113"
+    ],
+    "image_entity": [
+     "src/panels/lovelace/common/handle-action.ts:114"
+    ]
    }
   },
   "card:todo-list": {
@@ -19660,6 +21724,24 @@
       }
      ]
     }
+   },
+   "untyped": {
+    "display_order": [
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:487",
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:493",
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:500",
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:508",
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:689",
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:690"
+    ],
+    "item_tap_action": [
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:902",
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:903",
+     "src/panels/lovelace/cards/hui-todo-list-card.ts:906"
+    ],
+    "time_zone": [
+     "src/common/datetime/calc_date.ts:43"
+    ]
    }
   },
   "card:toggle-group": {
@@ -19821,6 +21903,7 @@
   "card:vertical-stack": {
    "source": "frontend",
    "type": "T",
+   "fieldsFrom": "native-options.json",
    "files": [
     "src/panels/lovelace/cards/hui-vertical-stack-card.ts",
     "src/panels/lovelace/cards/hui-stack-card.ts"
@@ -20383,7 +22466,10 @@
      "reads": [],
      "arms": []
     }
-   }
+   },
+   "escapes": [
+    "src/cards/chips-card/chips/action-chip.ts:51 handleAction(config)"
+   ]
   },
   "chip:entity": {
    "source": "mushroom",
@@ -20654,11 +22740,15 @@
       }
      ]
     }
-   }
+   },
+   "escapes": [
+    "src/cards/chips-card/chips/entity-chip.ts:64 handleAction(config)"
+   ]
   },
   "chip:spacer": {
    "source": "mushroom",
    "type": null,
+   "fieldsFrom": "native-options.json",
    "files": [
     "src/cards/chips-card/chips/spacer-chip.ts"
    ],
@@ -20902,7 +22992,15 @@
      "reads": [],
      "arms": []
     }
-   }
+   },
+   "escapes": [
+    "src/cards/chips-card/chips/template-chip.ts:78 config[…]",
+    "src/cards/chips-card/chips/template-chip.ts:131 handleAction(config)",
+    "src/cards/chips-card/chips/template-chip.ts:135 config[…]",
+    "src/cards/chips-card/chips/template-chip.ts:142 config[…]",
+    "src/cards/chips-card/chips/template-chip.ts:233 config[…]",
+    "src/cards/chips-card/chips/template-chip.ts:247 config[…]"
+   ]
   },
   "chip:weather": {
    "source": "mushroom",
@@ -21053,7 +23151,10 @@
      "reads": [],
      "arms": []
     }
-   }
+   },
+   "escapes": [
+    "src/cards/chips-card/chips/weather-chip.ts:53 handleAction(config)"
+   ]
   },
   "feature:alarm-modes": {
    "source": "frontend",
@@ -21098,6 +23199,7 @@
   "feature:climate-hvac-modes": {
    "source": "frontend",
    "type": null,
+   "fieldsFrom": "native-options.json",
    "files": [
     "src/panels/lovelace/card-features/hui-climate-hvac-modes-card-feature.ts"
    ],
@@ -21138,6 +23240,7 @@
   "feature:cover-open-close": {
    "source": "frontend",
    "type": "CoverOpenCloseCardFeatureConfig",
+   "fieldsFrom": "native-options.json",
    "files": [
     "src/panels/lovelace/card-features/hui-cover-open-close-card-feature.ts"
    ],
@@ -21151,6 +23254,7 @@
   "feature:cover-position": {
    "source": "frontend",
    "type": "CoverPositionCardFeatureConfig",
+   "fieldsFrom": "native-options.json",
    "files": [
     "src/panels/lovelace/card-features/hui-cover-position-card-feature.ts"
    ],
@@ -21217,6 +23321,7 @@
   "feature:light-brightness": {
    "source": "frontend",
    "type": "LightBrightnessCardFeatureConfig",
+   "fieldsFrom": "native-options.json",
    "files": [
     "src/panels/lovelace/card-features/hui-light-brightness-card-feature.ts"
    ],
@@ -21229,6 +23334,7 @@
   "feature:light-color-temp": {
    "source": "frontend",
    "type": "LightColorTempCardFeatureConfig",
+   "fieldsFrom": "native-options.json",
    "files": [
     "src/panels/lovelace/card-features/hui-light-color-temp-card-feature.ts"
    ],
@@ -21241,6 +23347,7 @@
   "feature:lock-commands": {
    "source": "frontend",
    "type": "LockCommandsCardFeatureConfig",
+   "fieldsFrom": "native-options.json",
    "files": [
     "src/panels/lovelace/card-features/hui-lock-commands-card-feature.ts"
    ],
@@ -21399,6 +23506,7 @@
   "feature:select-options": {
    "source": "frontend",
    "type": null,
+   "fieldsFrom": "native-options.json",
    "files": [
     "src/panels/lovelace/card-features/hui-select-options-card-feature.ts"
    ],
@@ -21494,6 +23602,7 @@
   "feature:toggle": {
    "source": "frontend",
    "type": "ToggleCardFeatureConfig",
+   "fieldsFrom": "native-options.json",
    "files": [
     "src/panels/lovelace/card-features/hui-toggle-card-feature.ts"
    ],
@@ -21733,6 +23842,44 @@
       }
      ]
     }
+   },
+   "untyped": {
+    "camera_image": [
+     "src/panels/lovelace/common/handle-action.ts:113"
+    ],
+    "color": [
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:89"
+    ],
+    "double_tap_action": [
+     "src/panels/lovelace/common/handle-action.ts:42",
+     "src/panels/lovelace/common/handle-action.ts:43",
+     "src/panels/lovelace/common/has-action.ts:13",
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:76"
+    ],
+    "hold_action": [
+     "src/panels/lovelace/common/handle-action.ts:44",
+     "src/panels/lovelace/common/handle-action.ts:45",
+     "src/panels/lovelace/common/has-action.ts:12",
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:75"
+    ],
+    "image_entity": [
+     "src/panels/lovelace/common/handle-action.ts:114"
+    ],
+    "secondary_info": [
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:65",
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:106",
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:143"
+    ],
+    "state_color": [
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:88"
+    ],
+    "tap_action": [
+     "src/panels/lovelace/common/handle-action.ts:46",
+     "src/panels/lovelace/common/handle-action.ts:47",
+     "src/panels/lovelace/common/has-action.ts:10",
+     "src/panels/lovelace/common/has-action.ts:11",
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:79"
+    ]
    }
   },
   "row:(entity:sensor)": {
@@ -22134,6 +24281,14 @@
      "reads": [],
      "arms": []
     }
+   },
+   "untyped": {
+    "camera_image": [
+     "src/panels/lovelace/common/handle-action.ts:113"
+    ],
+    "image_entity": [
+     "src/panels/lovelace/common/handle-action.ts:114"
+    ]
    }
   },
   "row:button": {
@@ -22340,6 +24495,14 @@
      "reads": [],
      "arms": []
     }
+   },
+   "untyped": {
+    "camera_image": [
+     "src/panels/lovelace/common/handle-action.ts:113"
+    ],
+    "image_entity": [
+     "src/panels/lovelace/common/handle-action.ts:114"
+    ]
    }
   },
   "row:buttons": {
@@ -22580,6 +24743,28 @@
      "reads": [],
      "arms": []
     }
+   },
+   "untyped": {
+    "action": [
+     "src/panels/lovelace/special-rows/hui-call-service-row.ts:18",
+     "src/panels/lovelace/special-rows/hui-call-service-row.ts:25"
+    ],
+    "camera_image": [
+     "src/panels/lovelace/common/handle-action.ts:113"
+    ],
+    "data": [
+     "src/panels/lovelace/special-rows/hui-call-service-row.ts:27"
+    ],
+    "image_entity": [
+     "src/panels/lovelace/common/handle-action.ts:114"
+    ],
+    "service": [
+     "src/panels/lovelace/special-rows/hui-call-service-row.ts:18",
+     "src/panels/lovelace/special-rows/hui-call-service-row.ts:26"
+    ],
+    "service_data": [
+     "src/panels/lovelace/special-rows/hui-call-service-row.ts:27"
+    ]
    }
   },
   "row:conditional": {
@@ -22678,6 +24863,11 @@
      "reads": [],
      "arms": []
     }
+   },
+   "untyped": {
+    "color": [
+     "src/panels/lovelace/special-rows/hui-conditional-row.ts:23"
+    ]
    }
   },
   "row:divider": {
@@ -22918,6 +25108,28 @@
      "reads": [],
      "arms": []
     }
+   },
+   "untyped": {
+    "action": [
+     "src/panels/lovelace/special-rows/hui-call-service-row.ts:18",
+     "src/panels/lovelace/special-rows/hui-call-service-row.ts:25"
+    ],
+    "camera_image": [
+     "src/panels/lovelace/common/handle-action.ts:113"
+    ],
+    "data": [
+     "src/panels/lovelace/special-rows/hui-call-service-row.ts:27"
+    ],
+    "image_entity": [
+     "src/panels/lovelace/common/handle-action.ts:114"
+    ],
+    "service": [
+     "src/panels/lovelace/special-rows/hui-call-service-row.ts:18",
+     "src/panels/lovelace/special-rows/hui-call-service-row.ts:26"
+    ],
+    "service_data": [
+     "src/panels/lovelace/special-rows/hui-call-service-row.ts:27"
+    ]
    }
   },
   "row:text": {
@@ -23168,5 +25380,54 @@
     }
    }
   }
+ },
+ "view": {
+  "types": [
+   "LovelaceViewConfig",
+   "LovelaceStrategyViewConfig"
+  ],
+  "files": {
+   "lovelace-layout-card": [
+    "src/layouts/base-layout.ts",
+    "src/layouts/base-column-layout.ts",
+    "src/layouts/masonry.ts",
+    "src/layouts/horizontal.ts",
+    "src/layouts/vertical.ts",
+    "src/layouts/grid.ts"
+   ]
+  },
+  "keys": [
+   "back_path",
+   "background",
+   "badges",
+   "card_mod",
+   "cards",
+   "dense_section_placement",
+   "disabled",
+   "entity_id",
+   "footer",
+   "grid_options",
+   "header",
+   "icon",
+   "index",
+   "layout",
+   "layout_options",
+   "max_columns",
+   "panel",
+   "path",
+   "sections",
+   "show_icon_and_title",
+   "sidebar",
+   "strategy",
+   "subview",
+   "theme",
+   "title",
+   "top_margin",
+   "type",
+   "view_index",
+   "view_layout",
+   "visibility",
+   "visible"
+  ]
  }
 }

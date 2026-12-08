@@ -98,6 +98,9 @@ class ActionDefaultsAndNamesTest {
 
     private fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
 
+    /** A view badge as the view parses it: a badge isn't a card, so nothing is dropped from it. */
+    private fun badge(json: String) = LovelaceParser.parseCard(JSONObject(json), strip = false)
+
     private fun all(v: View): List<View> =
         listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
@@ -389,7 +392,7 @@ class ActionDefaultsAndNamesTest {
         assertTrue(texts(entities).toString(), "Porch Front door" in texts(entities))
         val glance = GlanceCardView(ctx(), card("""{"type": "glance", "entities": [{"entity": "light.porch", "name": [{"type": "area"}, {"type": "device"}]}]}"""))
         assertTrue(texts(glance).toString(), "Porch Porch lantern" in texts(glance))
-        val badge = card("""{"type": "entity", "entity": "light.porch", "name": {"type": "entity"}, "show_state": false}""")
+        val badge = badge("""{"type": "entity", "entity": "light.porch", "name": {"type": "entity"}, "show_state": false}""")
         assertEquals("Light", VitroView.badgeText(badge, store["light.porch"]))
         for (v in listOf(entities, glance)) assertFalse(texts(v).toString(), texts(v).any { "\"type\"" in it })
     }

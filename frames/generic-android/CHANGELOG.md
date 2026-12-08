@@ -12,6 +12,14 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **1-tap Obtainium install for Android 8+ devices.** Added a pre-configured [Obtainium](https://obtainium.imranr.dev/) install link to `glassworks.dev/frames/generic-android` (and tested Android 8+ device pages) and `frames/generic-android/README.md` that tracks `generic-android-v*` releases and auto-selects `arm64-v8a` or `armeabi-v7a`.
+
+### Fixed
+- **Camera presence no longer triggers on lighting changes.** Switching lights on or off, smart dimmers fading, passing clouds, camera auto-exposure settling, and localized lamps or hallway lights no longer wake the panel or report false presence, while people walking up still trigger as before.
+
+## [1.0.9] - 2026-12-07
+
+### Added
 - **Vitro: an experimental native dashboard renderer, in Settings → Labs.** Vitro draws your Home Assistant
   dashboards with the device's own views instead of a browser. It's meant for low-power panels, where the browser is
   the heaviest thing running. It's off by default. Whatever it can't draw the way Home Assistant does falls back to
@@ -20,6 +28,9 @@ line of each version is what Home Assistant shows on the update card. A change o
   - It draws 40 of Home Assistant's built-in card types and many popular HACS cards natively, including most of
     Mushroom, Bubble Card's buttons and separators, button-card, mini-graph-card, auto-entities, swipe-card,
     stack-in-card, vertical-stack-in-card and layout-card, with your themes, fonts and the card-mod styles it can draw.
+  - **Mushroom's media player card is drawn natively too,** as Mushroom draws it: the track and artist, its play,
+    skip, shuffle, repeat and power buttons for what the player can do, and the volume slider, mute and volume
+    buttons one control at a time, with a button to switch between them.
   - A custom card it can't draw shows in a small browser view of its own, and a view it can't draw, such as one with
     a map, opens in Home Assistant's frontend.
   - Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, timers, automations,
