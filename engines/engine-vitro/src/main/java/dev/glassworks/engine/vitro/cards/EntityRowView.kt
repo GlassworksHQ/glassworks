@@ -605,8 +605,8 @@ internal class EntityRowView(
             val glued: CharSequence = if (!g.isNullOrEmpty() && text.length > g.length && text.endsWith(" $g")) {
                 text.substring(0, text.length - g.length - 1) + "\u00A0" + g
             } else text
-            // HaFormat's ICU tables hold U+202F before AM/PM; GeckoView writes a breakable space (MiniGraphCard.kt:273).
-            layoutText = if (!ellipsize && glued.indexOf('\u202F') >= 0) glued.toString().replace('\u202F', ' ') else glued
+            // HaFormat's ICU tables hold U+202F before AM/PM; keep numeric separators ("1\u202F249 W") non-breaking.
+            layoutText = if (!ellipsize && glued.indexOf('\u202F') >= 0) glued.toString().replace(EntityRowSupport.AMPM_NNBSP, " ") else glued
         }
 
         /**
@@ -710,7 +710,7 @@ internal class EntityRowView(
                 .setTextDirection(dir)
                 .setLineSpacing(0f, 1f)
                 .setIncludePad(false)
-                .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
+                .setBreakStrategy(if (ellipsize) Layout.BREAK_STRATEGY_HIGH_QUALITY else Layout.BREAK_STRATEGY_SIMPLE)
                 .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
             // Ellipsized to one line; else as many as it takes, the first shown (TextView's layout without ellipsis).
             if (ellipsize) b.setEllipsize(TextUtils.TruncateAt.END).setEllipsizedWidth(w).setMaxLines(1)

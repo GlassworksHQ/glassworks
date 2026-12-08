@@ -52,7 +52,6 @@ internal class TwoLineLabels(
                 } else if (v.clip) {
                     v.clip = false
                     v.ellipsize = TextUtils.TruncateAt.END
-                    v.setHorizontallyScrolling(false)
                 }
             } else {
                 // Only a change is set: each asks for a layout again.
@@ -280,7 +279,6 @@ internal class EntityRowLayout(context: Context, private val endPadPx: Int, priv
             } else if (n.clip) {
                 n.clip = false
                 n.ellipsize = TextUtils.TruncateAt.END
-                n.setHorizontallyScrolling(false)
             }
             return
         }

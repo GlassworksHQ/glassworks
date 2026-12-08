@@ -605,6 +605,45 @@ class EntityRows3aTest {
             emptyList<String>(), NativeOptions.cardReasons("entities", raw))
     }
 
+    @Test fun frenchThousandsSeparatorNnbspDoesNotWrapAtNarrowWidth() {
+        put("sensor.power", "1\u202F249", "friendly_name" to "Consommation", "unit_of_measurement" to "W")
+        val c = entities(""""sensor.power"""")
+        layout(c, 150)
+        val row = all(c).filterIsInstance<EntityRowView>().single()
+        val state = row.drawnTexts().last()
+        assertEquals("French U+202F thousands separator stays on 1 line at w150 (text='${state.text}', lines=${state.layout.lineCount})",
+            1, state.layout.lineCount)
+    }
+
+    @Test fun wrappedAttributeTimestampBreaksGreedilyLikeGeckoView() {
+        put("media_player.den", "playing", "friendly_name" to "Den Speaker", "media_position_updated_at" to "2026-11-12T10:07:00+00:00")
+        val c = entities("""{"type": "attribute", "entity": "media_player.den", "attribute": "media_position_updated_at"}""")
+        layout(c, 150)
+        val row = all(c).filterIsInstance<EntityRowView>().single()
+        val l = row.drawnTexts().last().layout
+        val lines = (0 until l.lineCount).map { l.text.subSequence(l.getLineStart(it), l.getLineEnd(it)).toString().trim() }
+        assertTrue("greedy break keeps '12, 2026' together instead of balancing '12,' / '2026 at': $lines",
+            lines.any { it.contains("12, 2026") })
+    }
+
+    @Test fun narrowSecondaryInfoToggleRowDrawsCutNameAcrossEndPadLikeGeckoView() {
+        put("light.kitchen", "on", "friendly_name" to "Kitchen Pendant")
+        val c = entities("""{"entity": "light.kitchen", "secondary_info": "last-changed"}""")
+        // Exercise narrow -> wide -> narrow (same as device relayout when entity arrives or width changes).
+        layout(c, 150)
+        layout(c, 500)
+        layout(c, 150)
+        val nameView = all(c).filterIsInstance<TextView>().first { it.text.toString() == "Kitchen Pendant" }
+        val labels = nameView.parent as View
+        val l = nameView.layout
+        val shown = (l.getLineStart(0) until l.getLineEnd(0)).filter { o ->
+            val (a, b) = ShownChars.span(l, 0, o, 0f, 0f, null)
+            ShownChars.shows(a, b, 0, minOf(nameView.width, labels.width).toFloat())
+        }.map { l.text[it] }.joinToString("").trim()
+        assertEquals("squeezed secondary_info toggle row shows 'Kitc' (lineCount=${l.lineCount}, nameW=${nameView.width}, labelsW=${labels.width}, line0='${l.text.subSequence(l.getLineStart(0), l.getLineEnd(0))}')",
+            "Kitc", shown)
+    }
+
     @Test fun outOfScopeDomainsAndCustomRowsStillFallBackToFrontend() {
         for (domain in listOf("cover.blind", "climate.hall", "media_player.tv", "input_datetime.alarm", "input_text.note")) {
             val view = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": ["$domain"]}]}"""))
