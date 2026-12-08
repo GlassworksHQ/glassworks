@@ -22,119 +22,119 @@
  "slots": [
   {
    "x": 110,
-   "y": 76,
+   "y": 24,
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
   },
   {
    "x": 364,
-   "y": 76,
+   "y": 24,
    "w": 246,
    "h": 120,
    "type": "hui-picture-entity-card"
   },
   {
    "x": 110,
-   "y": 140,
+   "y": 88,
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
   },
   {
    "x": 110,
-   "y": 204,
+   "y": 152,
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
   },
   {
    "x": 364,
-   "y": 204,
+   "y": 152,
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
   },
   {
    "x": 110,
-   "y": 284,
+   "y": 232,
    "w": 500,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
    "x": 110,
-   "y": 317.59,
+   "y": 265.59,
    "w": 246,
    "h": 56,
    "type": "hui-shortcut-card"
   },
   {
    "x": 364,
-   "y": 317.59,
+   "y": 265.59,
    "w": 246,
    "h": 56,
    "type": "hui-home-summary-card"
   },
   {
    "x": 110,
-   "y": 381.59,
+   "y": 329.59,
    "w": 246,
    "h": 56,
    "type": "hui-home-summary-card"
   },
   {
    "x": 364,
-   "y": 381.59,
+   "y": 329.59,
    "w": 246,
    "h": 56,
    "type": "hui-home-summary-card"
   },
   {
    "x": 110,
-   "y": 445.59,
+   "y": 393.59,
    "w": 246,
    "h": 56,
    "type": "hui-home-summary-card"
   },
   {
    "x": 364,
-   "y": 445.59,
+   "y": 393.59,
    "w": 246,
    "h": 56,
    "type": "hui-home-summary-card"
   },
   {
    "x": 110,
-   "y": 525.59,
+   "y": 473.59,
    "w": 499.98,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
    "x": 110,
-   "y": 559.19,
+   "y": 507.19,
    "w": 161.33,
    "h": 120,
    "type": "hui-area-card"
   },
   {
    "x": 279.33,
-   "y": 559.19,
+   "y": 507.19,
    "w": 161.33,
    "h": 120,
    "type": "hui-area-card"
   },
   {
    "x": 110,
-   "y": 703.19,
+   "y": 651.19,
    "w": 500,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
    "x": 110,
-   "y": 736.78,
+   "y": 684.78,
    "w": 161.33,
    "h": 120,
    "type": "hui-tile-card"

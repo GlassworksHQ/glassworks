@@ -1,5 +1,5 @@
 {
- "title": "Home overview: one floor, a camera among its favorites held to its grid rows, the summaries (HA's generated view)",
+ "title": "Home overview: one floor, a camera among its favorites held to its grid rows, no welcome (HA's generated view)",
  "device": false,
  "device_reason": "a whole view on the device sums sub-pixel text offsets, judged per card in #1687",
  "view_config": {
@@ -329,14 +329,6 @@
     ]
    }
   ],
-  "header": {
-   "layout": "responsive",
-   "card": {
-    "type": "markdown",
-    "text_only": true,
-    "content": "## Welcome User {{ user }}"
-   }
-  },
   "sidebar": {
    "sections": [
     {
