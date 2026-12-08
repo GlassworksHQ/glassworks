@@ -133,6 +133,8 @@ val apiVersions = androidComponents.sdkComponents.bootClasspath.map { jars ->
 tasks.withType<Test>().configureEach {
     inputs.file(apiVersions).withPropertyName("apiVersions").withPathSensitivity(PathSensitivity.NONE)
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dglassworks.apiVersions=${apiVersions.get().path}") })
+    // :kiosk runs in its own CI shard with 170+ test files; use up to 3 parallel forks on a 4-core runner.
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 3)
 }
 
 // Open source licences screen (hidden settings → "Open source licences"): the repo's

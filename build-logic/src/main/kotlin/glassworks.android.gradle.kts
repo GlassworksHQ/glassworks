@@ -51,6 +51,13 @@ tasks.withType<Test>().configureEach {
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
 }
 
+// Run test classes in parallel across CPU cores (tests share no ports or files; pr.yml). Capped at 2 by default
+// so multi-module `--parallel` runs (app-tests-others) don't oversubscribe a 4-core runner; single-module shards
+// (:engine-vitro, :kiosk) override this in their own build files.
+tasks.withType<Test>().configureEach {
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 2)
+}
+
 if (!library) {
     tasks.withType<Test>().configureEach {
         // -Ps1MockupDir writes the *Mockups PNGs (a module without mockups then runs none, not fails), and
@@ -60,7 +67,11 @@ if (!library) {
             filter.isFailOnNoMatchingTests = false
         }
         (project.findProperty("s1RegenGolden") as String?)?.let { systemProperty("s1.regenGolden", it) }
-        readsRepoFiles(rootProject.projectDir)
+        // :engine-vitro declares its exact external test inputs in engines/engine-vitro/build.gradle.kts so
+        // unrelated docs, changelog, frame, or pane changes never bust its Gradle build cache.
+        if (project.path != ":engine-vitro") {
+            readsRepoFiles(rootProject.projectDir)
+        }
     }
 }
 
@@ -72,6 +83,7 @@ if (!library) {
  * build cache relocatable.
  */
 fun Test.readsRepoFiles(repo: File) {
+    val readsDocs = project.path in setOf(":glassworks-core", ":pane-camera")
     // ApkAbiListsTest reads the workflows, every frame's frame.json and frame-abis.sh; WakeWordsTest the host
     // fetch script.
     inputs.dir(File(repo, ".github/workflows")).withPropertyName("workflows")
@@ -81,8 +93,10 @@ fun Test.readsRepoFiles(repo: File) {
     inputs.file(File(repo, "tools/voice/fetch-models.sh")).withPropertyName("fetchModels")
         .withPathSensitivity(PathSensitivity.NONE)
     // CaptivePortalTest: the app's portal ports are the S1 radio helper's (#197).
-    inputs.file(File(repo, "frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh")).withPropertyName("radioHelper")
-        .withPathSensitivity(PathSensitivity.NONE)
+    if (project.path == ":glassworks-core") {
+        inputs.file(File(repo, "frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh")).withPropertyName("radioHelper")
+            .withPathSensitivity(PathSensitivity.NONE)
+    }
     val roots = listOf("libs", "core", "pane-api", "engines", "panes", "frames") // RepoFiles.SEARCH, by top folder
     inputs.files(roots.map { dir ->
         fileTree(File(repo, dir)) {
@@ -98,8 +112,10 @@ fun Test.readsRepoFiles(repo: File) {
     }).withPropertyName("oldPackage").withPathSensitivity(PathSensitivity.RELATIVE)
     // DeviceNamesTest reads a frame app's own tests and mockups, and the shots they save (#502): a new Mirror shot,
     // or a shot drawn from another frame, re-runs it instead of taking it UP-TO-DATE.
-    inputs.files(fileTree(File(repo, "frames")) { include("*/android/src/test/**/*.kt") })
-        .withPropertyName("frameAppTests").withPathSensitivity(PathSensitivity.RELATIVE)
+    if (project.path == ":glassworks-core") {
+        inputs.files(fileTree(File(repo, "frames")) { include("*/android/src/test/**/*.kt") })
+            .withPropertyName("frameAppTests").withPathSensitivity(PathSensitivity.RELATIVE)
+    }
     val files = listOf(
         "CHANGELOG.md", "README.md", "THIRD-PARTY-NOTICES.md", "kiln/packages/brand/src/tokens.css",
         "kiln/packages/setup-channel/test/aqara-s1-plus-transcript.json", "branding/glass-tile/bootanimation.zip",
@@ -107,7 +123,14 @@ fun Test.readsRepoFiles(repo: File) {
         "build-logic/src/main/kotlin/glassworks.android.gradle.kts", // LegacyTestAppManifestTest: the default minSdk
         "frames/generic-android/installer/src/devices.ts", // GenericAndroidKnownTest: Kiln's models with a frame
     )
-    inputs.files(files.map { File(repo, it) }, fileTree(File(repo, "LICENSES")), fileTree(File(repo, "docs")) { include("**/*.md") },
-        fileTree(File(repo, "frames")) { include("*/README.md") })
+    // Only :glassworks-core and :pane-camera read Markdown/docs/changelog; keeping them off :kiosk and other
+    // modules lets docs-only PRs hit the Gradle build cache for every unaffected module.
+    val docFiles = setOf("CHANGELOG.md", "README.md")
+    val moduleFiles = if (readsDocs) files else files.filterNot { it in docFiles }
+    inputs.files(moduleFiles.map { File(repo, it) }, fileTree(File(repo, "LICENSES")))
         .withPropertyName("repoFiles").withPathSensitivity(PathSensitivity.RELATIVE)
+    if (readsDocs) {
+        inputs.files(fileTree(File(repo, "docs")) { include("**/*.md") }, fileTree(File(repo, "frames")) { include("*/README.md") })
+            .withPropertyName("repoDocs").withPathSensitivity(PathSensitivity.RELATIVE)
+    }
 }

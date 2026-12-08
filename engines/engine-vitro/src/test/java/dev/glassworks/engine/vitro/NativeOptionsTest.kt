@@ -60,6 +60,79 @@ class NativeOptionsTest {
         for (c in objects(cases.getJSONArray("views"))) checkCase(c.getString("what"), c.getJSONObject("view"), c)
     }
 
+    /**
+     * A key HA never reads is one HA ignores (ha-reads.json, from HA's source): Vitro ignores it too, on a card's or a
+     * view's own config. A key HA does read and Vitro doesn't claim still falls back.
+     */
+    @Test
+    fun aKeyHaNeverReadsIsIgnoredAndOneItReadsStillFallsBack() {
+        fun card(type: String, json: String) = NativeOptions.cardReasons(type, JSONObject(json).put("type", type))
+        assertEquals(emptyList<String>(), card("markdown", """{"content": "Hi", "id": "notes", "name": "Notes"}"""))
+        assertEquals(emptyList<String>(), card("history-graph", """{"entities": ["sensor.a"], "refresh_interval": 30, "id": "g"}"""))
+        assertEquals(emptyList<String>(), card("iframe", """{"url": "https://example.com", "name": "Page"}"""))
+        assertEquals(emptyList<String>(), card("picture-entity", """{"entity": "camera.door", "title": "Door"}"""))
+        assertEquals(emptyList<String>(), card("entity-button", """{"entity": "light.a", "title": "Lamp"}"""))
+        assertEquals(emptyList<String>(), card("glance", """{"entities": ["sensor.a"], "column_width": "25%"}"""))
+        assertEquals(emptyList<String>(), NativeOptions.viewReasons(JSONObject("""{"id": "home", "title": "Home", "cards": []}""")))
+        // HA reads these, and Vitro doesn't draw them: they fall back as before.
+        assertEquals(listOf("`entities` `footer` isn't drawn natively"), card("entities", """{"entities": ["light.a"], "footer": {"type": "buttons", "entities": ["light.a"]}}"""))
+        assertEquals(listOf("`picture-entity` `state_image` isn't drawn natively"), card("picture-entity", """{"entity": "light.a", "state_image": {"on": "/local/on.png"}}"""))
+        // Legacy card-mod read `style:`: it counts as read until that's decided.
+        assertEquals(listOf("`tile` `style` isn't drawn natively"), card("tile", """{"entity": "light.a", "style": "ha-card { color: red; }"}"""))
+        // Only the card's own top level: a feature's, a row's or a section's keys are checked as before.
+        assertEquals(listOf("`tile` `features[0].id` isn't drawn natively"), card("tile", """{"entity": "light.a", "features": [{"type": "toggle", "id": "f"}]}"""))
+        // A card HA's reads aren't fully known for, or a custom card, keeps every key it doesn't claim falling back.
+        assertEquals(listOf("`picture-elements` `id` isn't drawn natively"), card("picture-elements", """{"image": "/local/plan.png", "elements": [], "id": "p"}"""))
+        // The statistics graph hands its config to EnergyCollectionController, which branches.mjs can't follow.
+        assertEquals(listOf("`statistics-graph` `id` isn't drawn natively"), card("statistics-graph", """{"entities": ["sensor.a"], "id": "s"}"""))
+        assertEquals(listOf("`custom:mushroom-entity-card` `id` isn't drawn natively"), card("custom:mushroom-entity-card", """{"entity": "light.a", "id": "m"}"""))
+    }
+
+    /**
+     * A key HA never reads passes only if Vitro's card ignores it too: the parser drops it from a built-in card's
+     * config, so a card that read it for something of its own (a heading's `title`, a tile's `layout`, an entities
+     * card's `state_filter`) can't draw it. A custom card's config is left as it is.
+     */
+    @Test
+    fun theParserDropsWhatHaNeverReadsFromABuiltInCard() {
+        val heading = LovelaceParser.parseCard(JSONObject("""{"type": "heading", "heading": "Lights", "title": "Not shown", "subtitle": "Nor this"}"""))
+        assertEquals(listOf("heading", "type"), heading.raw.keys().asSequence().toList().sorted())
+        val tile = LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.a", "layout": "vertical", "id": "t"}"""))
+        assertFalse(tile.raw.has("layout"))
+        assertFalse(tile.raw.has("id"))
+        assertEquals("light.a", tile.entity)
+        // An entities card's own `state_filter` is a key HA's entities card doesn't read: every row shows.
+        val entities = LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": ["light.a"], "state_filter": ["on"]}"""))
+        assertFalse(entities.raw.has("state_filter"))
+        // Inside a stack too, and the stack's own `id` with it.
+        val stack = LovelaceParser.parseCard(JSONObject("""{"type": "vertical-stack", "id": "s", "cards": [{"type": "markdown", "content": "Hi", "name": "n"}]}"""))
+        assertFalse(stack.raw.has("id"))
+        assertFalse(stack.childCards.single().raw.has("name"))
+        // A legacy `style:` stays, and falls back.
+        assertTrue(LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.a", "style": "x"}""")).raw.has("style"))
+        // A custom card, and a built-in card whose reads aren't all known, keep every key.
+        assertTrue(LovelaceParser.parseCard(JSONObject("""{"type": "custom:mushroom-entity-card", "entity": "light.a", "id": "m"}""")).raw.has("id"))
+        assertTrue(LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/local/a.png", "elements": [], "id": "p"}""")).raw.has("id"))
+        // A config without such keys is the parsed one itself, not a copy.
+        val plain = JSONObject("""{"type": "tile", "entity": "light.a"}""")
+        assertTrue(LovelaceParser.parseCard(plain).raw === plain)
+    }
+
+    /** ha-reads.json names HA's own cards that native-options.json declares, each with every key its spec claims. */
+    @Test
+    fun haReadsListsDeclaredBuiltInCardsOnly() {
+        val cards = NativeOptions.haReads.getJSONObject("cards")
+        assertTrue(cards.length() > 30)
+        for (type in cards.keys()) {
+            assertFalse(type, type.startsWith("custom:"))
+            assertTrue("$type isn't declared", type in NativeOptions.declaredTypes)
+            val keys = cards.getJSONArray(type).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+            assertTrue("$type: style", "style" in keys)
+            assertTrue("$type: type", "type" in keys)
+        }
+        assertTrue(NativeOptions.haReads.getJSONArray("view").toString(), (0 until NativeOptions.haReads.getJSONArray("view").length()).any { NativeOptions.haReads.getJSONArray("view").getString(it) == "sections" })
+    }
+
     /** No regression in native coverage: every committed parity case routes where it says, `native` unless it says not. */
     @Test
     fun everyParityCorpusCaseRoutesWhereItSays() {
@@ -129,8 +202,8 @@ class NativeOptionsTest {
     fun reasonsNameKeysAndKindsNeverTheDashboardsText() {
         val card = JSONObject(
             """{"type": "tile", "entity": "light.secret_room", "color": "red",
-                "tap_action": {"action": "navigate", "navigation_path": "relative/secret-room"},
-                "features": [{"type": "https://example.test/x?token=abc"}], "secret_key{{ x }}": 1}""",
+                "tap_action": {"action": "navigate", "navigation_path": "relative/secret-room", "secret_key{{ x }}": 1},
+                "features": [{"type": "https://example.test/x?token=abc"}]}""",
         )
         val reasons = NativeOptions.cardReasons("tile", card)
         assertTrue(reasons.toString(), reasons.size >= 3)

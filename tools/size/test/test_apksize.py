@@ -483,6 +483,21 @@ class Cli(unittest.TestCase):
         self.assertIn('for f in "$in/size.json" "$in/generic/size.json"', comment)
         self.assertIn('apksize.py render "${reports[@]}"', comment)
 
+    def test_base_json_supplies_base_bytes_and_rows_without_base_apks(self):
+        with tempfile.TemporaryDirectory() as td:
+            base_apk = make_apk(os.path.join(td, "base.apk"), dex=20_000)
+            head_apk = make_apk(os.path.join(td, "head.apk"), dex=25_000)
+            budgets = {"size": {"apk_max_bytes": {"armeabi-v7a": 10_000_000}}}
+            classes = A.parse_classes(CLASSES)
+            base = A.build_report("aqara-s1-plus", {"armeabi-v7a": base_apk}, {}, PARTS, budgets, None, classes_of=lambda _: classes)
+            head = A.build_report("aqara-s1-plus", {"armeabi-v7a": head_apk}, {}, PARTS, budgets, budgets,
+                                  classes_of=lambda _: classes, base_report=base)
+            entry = head["abis"]["armeabi-v7a"]
+            self.assertEqual(entry["base_bytes"], base["abis"]["armeabi-v7a"]["bytes"])
+            self.assertEqual(entry["base_rows"], base["abis"]["armeabi-v7a"]["rows"])
+            self.assertEqual(entry["bytes"] - entry["base_bytes"], 5_000)
+            self.assertNotIn("base_missing", entry)
+
     def test_the_size_job_bundles_what_the_release_does(self):
         """tools/size/radio-bundle.sh and release.yml's "Sign the radio bundle" step bundle the same files."""
         def bundled(text):
