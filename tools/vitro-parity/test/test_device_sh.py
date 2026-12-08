@@ -74,6 +74,7 @@ class DeviceShTest(unittest.TestCase):
                 f'#!/usr/bin/env bash\n'
                 f'echo "adb:$*" >> "{log_path}"\n'
                 f'case "$*" in\n'
+                f'  "devices"*) printf "List of devices attached\\nemulator-5584\\tdevice\\nemulator-5586\\tdevice\\n" ;;\n'
                 f'  *"getprop ro.product.cpu.abi"*) echo x86_64 ;;\n'
                 f'  *"getprop sys.boot_completed"*) echo 1 ;;\n'
                 f'esac\n'
@@ -348,6 +349,7 @@ class DeviceShTest(unittest.TestCase):
                 f'#!/usr/bin/env bash\n'
                 f'echo "adb:$*" >> "{log_path}"\n'
                 f'case "$*" in\n'
+                f'  "devices"*) printf "List of devices attached\\nemulator-5584\\tdevice\\nemulator-5586\\tdevice\\n" ;;\n'
                 f'  *"getprop sys.boot_completed"*) exit 1 ;;\n'
                 f'  *"getprop ro.product.cpu.abi"*) echo x86_64 ;;\n'
                 f'esac\n'
@@ -449,7 +451,7 @@ class DeviceShTest(unittest.TestCase):
             finally:
                 if node_pid is not None:
                     try:
-                        os.kill(node_pid, signal.SIGKILL)
+                        os.killpg(node_pid, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
                 try:
@@ -500,7 +502,7 @@ class DeviceShTest(unittest.TestCase):
             finally:
                 if node_pid is not None:
                     try:
-                        os.kill(node_pid, signal.SIGKILL)
+                        os.killpg(node_pid, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
                 try:
@@ -521,7 +523,10 @@ class DeviceShTest(unittest.TestCase):
                 f'  exit 99\n'
                 f'fi\n'
                 f'echo "adb:clean_fds:$*" >> "{log_path}"\n'
-                f'echo 1\n'
+                f'case "$*" in\n'
+                f'  "devices"*) printf "List of devices attached\\nemulator-5584\\tdevice\\nemulator-5586\\tdevice\\n" ;;\n'
+                f'  *) echo 1 ;;\n'
+                f'esac\n'
             )
             repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, adb_body=adb_body, node_body=node_body)
             env.pop("ANDROID_SERIAL", None)
@@ -679,6 +684,143 @@ class DeviceShTest(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn("--shard", proc.stderr)
+
+    def test_unattached_slot_shows_down_in_status_and_is_skipped_by_device_sh(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = os.path.join(tmp, "calls.log")
+            # Only emulator-5586 is attached; emulator-5584 is DOWN!
+            adb_body = (
+                f'#!/usr/bin/env bash\n'
+                f'echo "adb:$*" >> "{log_path}"\n'
+                f'case "$*" in\n'
+                f'  "devices"*) printf "List of devices attached\\nemulator-5586\\tdevice\\n" ;;\n'
+                f'  *"getprop ro.product.cpu.abi"*) echo x86_64 ;;\n'
+                f'  *"getprop sys.boot_completed"*) echo 1 ;;\n'
+                f'esac\n'
+            )
+            repo, tools_dir, _, _, env = self._setup_workspace(tmp, adb_body=adb_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            st = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device-status.sh")],
+                cwd=repo, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(st.returncode, 0, st.stderr)
+            self.assertRegex(st.stdout, r"emulator-5584\s+DOWN")
+            self.assertRegex(st.stdout, r"emulator-5586\s+FREE")
+
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True,
+            )
+            calls = self._read_calls(log_path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue(any("node:serial=emulator-5586:" in c for c in calls), calls)
+            self.assertFalse(any("node:serial=emulator-5584:" in c for c in calls), calls)
+
+    def test_empty_legacy_lock_env_disables_legacy_check_in_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            env["DEVPARITY_LEGACY_LOCK"] = ""
+            default_legacy = os.path.join(lock_dir, "gw-devparity.lock")
+            fd = os.open(default_legacy, os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                st = subprocess.run(
+                    ["bash", os.path.join(tools_dir, "device-status.sh")],
+                    cwd=repo, env=env, capture_output=True, text=True,
+                )
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                os.close(fd)
+            self.assertEqual(st.returncode, 0, st.stderr)
+            self.assertRegex(st.stdout, r"emulator-5584\s+FREE")
+
+    def test_slot_mode_isolates_default_out_dir_per_slot_and_expands_cases_file_globs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, _, log_path, env = self._setup_workspace(
+                tmp, corpus_cases=["tile-light", "clock-weather-card", "clock-weather-card-strip", "clock-weather-card-de"]
+            )
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+            cases_file = os.path.join(tmp, "cases.txt")
+            _write_private(cases_file, "clock-weather-card*\n")
+
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases-file", cases_file, "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True,
+            )
+            calls = self._read_calls(log_path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            # 3 clock-weather-card* matches + 1 tile-light = 4 cases total!
+            self.assertIn("for 4 case(s)", proc.stdout)
+            # Default --out in slot mode is scoped per slot to prevent concurrent runs overwriting manifests.
+            node_call = next(c for c in calls if c.startswith("node:"))
+            self.assertIn("vitro-parity-device-5584", node_call)
+
+    def test_kill_group_kills_descendant_even_when_leader_exits_on_sigterm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            child_pid_file = os.path.join(tmp, "grandchild.pid")
+            # Fake node spawns a descendant that ignores SIGTERM, while leader exits immediately on SIGTERM.
+            node_body = (
+                f'#!/usr/bin/env bash\n'
+                f'(trap "" TERM; echo $BASHPID > "{child_pid_file}"; sleep 30) &\n'
+                f'trap "exit 0" TERM\n'
+                f'echo "started"\n'
+                f'while true; do sleep 0.2; done\n'
+            )
+            repo, tools_dir, _, _, env = self._setup_workspace(tmp, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            env["DEVPARITY_IDLE_TIMEOUT"] = "1"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=15,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertTrue(os.path.exists(child_pid_file), "grandchild never started")
+            with open(child_pid_file, encoding="utf-8") as f:
+                gpid = int(f.read().strip())
+            try:
+                with self.assertRaises(ProcessLookupError, msg="grandchild ignoring SIGTERM must be SIGKILLed"):
+                    os.kill(gpid, 0)
+            finally:
+                try:
+                    os.kill(gpid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+    def test_closed_stdout_pipe_does_not_abort_watchdog_cleanup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            node_body = '#!/usr/bin/env bash\nfor i in 1 2 3 4 5; do echo "line $i"; sleep 0.1; done\n'
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            proc = subprocess.Popen(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            # Close stdout reader immediately to trigger EPIPE in the supervisor!
+            proc.stdout.close()
+            _, err = proc.communicate(timeout=10)
+            self.assertEqual(proc.returncode, 0, err.decode("utf-8", errors="replace"))
+            self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
 
     def test_device_status_prints_slots_bad_markers_and_waiters(self):
         with tempfile.TemporaryDirectory() as tmp:

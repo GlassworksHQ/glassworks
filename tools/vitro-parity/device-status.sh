@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Queue and health visibility for local device parity runs (MIT).
-# Prints each emulator slot (FREE/BUSY/BAD, holder PID, lane/branch, case count, elapsed time, last output time),
-# the shared Gradle lock (with a warning past the 45 min hold ceiling), waiting lanes, and orphan fakeha/perf
+# Prints each emulator slot (FREE/BUSY/BAD/DOWN, holder PID, lane/branch, case count, elapsed time, last output time),
+# the shared Gradle lock (with a warning past the 45 min ceiling), waiting lanes, and orphan fakeha/perf
 # server candidates (parent PID 1, older than 60 min).
 #
 #   tools/vitro-parity/device-status.sh
@@ -9,10 +9,12 @@ set -euo pipefail
 
 LOCK_DIR=${DEVPARITY_LOCK_DIR:-/tmp}
 SLOTS_SPEC=${DEVPARITY_SLOTS:-emulator-5584,emulator-5586}
-LEGACY_LOCK=${DEVPARITY_LEGACY_LOCK:-$LOCK_DIR/gw-devparity.lock}
+# Preserve an explicitly empty DEVPARITY_LEGACY_LOCK="" as disabling legacy coordination (matching device.sh).
+LEGACY_LOCK=${DEVPARITY_LEGACY_LOCK-$LOCK_DIR/gw-devparity.lock}
 HEAVY_LOCK=${GRADLE_LOCK:-$LOCK_DIR/gw-heavy.lock}
 HEAVY_WARN_SEC=${DEVPARITY_HEAVY_WARN_SEC:-2700}
 ORPHAN_WARN_SEC=${DEVPARITY_ORPHAN_WARN_SEC:-3600}
+ADB=${ADB:-adb}
 
 now=$(date +%s)
 
@@ -49,20 +51,56 @@ is_file_locked() {
   return 0
 }
 
+run_with_timeout_cmd() {
+  local secs=$1; shift
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$secs" "$@"
+  else
+    python3 - "$secs" "$@" <<'PY'
+import subprocess, sys
+secs = float(sys.argv[1])
+try:
+    p = subprocess.run(sys.argv[2:], timeout=secs)
+    sys.exit(p.returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(124)
+PY
+  fi
+}
+
+# Check which emulator serials are currently attached on the isolated adb port (default 5081, USB/mDNS off so
+# device-status.sh never touches a USB panel on 5037 or Clarity on 5071).
+adb_checked=0
+attached_devs=""
+if command -v "$ADB" >/dev/null 2>&1 || [ -x "$ADB" ]; then
+  adb_port=${ANDROID_ADB_SERVER_PORT:-5081}
+  if [ "$adb_port" != "5037" ] && [ "$adb_port" != "5071" ]; then
+    adb_out=$(ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT="$adb_port" \
+      run_with_timeout_cmd 5 "$ADB" devices </dev/null 2>/dev/null || true)
+    if printf '%s\n' "$adb_out" | grep -q "List of devices attached"; then
+      adb_checked=1
+      attached_devs=$(printf '%s\n' "$adb_out" | awk 'NR > 1 && $2 == "device" { print $1 }')
+    fi
+  fi
+fi
+
+has_lslocks=0
 lslocks_out=""
 if command -v lslocks >/dev/null 2>&1; then
-  lslocks_out=$(lslocks --output PID,MODE,PATH --noheadings --raw 2>/dev/null || true)
+  if lslocks_out=$(lslocks --output PID,MODE,PATH --noheadings --raw 2>/dev/null); then
+    has_lslocks=1
+  fi
 fi
 
 lock_holder_pids() {
   local path=$1
-  [ -n "$lslocks_out" ] || return 0
+  [ "$has_lslocks" = 1 ] || return 0
   printf '%s\n' "$lslocks_out" | awk -v p="$path" '$3 == p && $2 !~ /\*$/ { print $1 }'
 }
 
 lock_waiter_pids() {
   local path=$1
-  [ -n "$lslocks_out" ] || return 0
+  [ "$has_lslocks" = 1 ] || return 0
   printf '%s\n' "$lslocks_out" | awk -v p="$path" '$3 == p && $2 ~ /\*$/ { print $1 }'
 }
 
@@ -88,6 +126,13 @@ for s in ${slots[@]+"${slots[@]}"}; do
     continue
   fi
 
+  attached=1
+  if [ "$adb_checked" = 1 ]; then
+    if ! printf '%s\n' "$attached_devs" | grep -qxF "$s"; then
+      attached=0
+    fi
+  fi
+
   busy=0
   legacy_busy=0
   if is_file_locked "$lock_file"; then
@@ -97,10 +142,17 @@ for s in ${slots[@]+"${slots[@]}"}; do
     legacy_busy=1
   fi
 
+  if [ "$attached" = 0 ] && [ "$busy" = 0 ]; then
+    echo "  $s  DOWN  (not attached on adb port ${ANDROID_ADB_SERVER_PORT:-5081})"
+    continue
+  fi
+
   if [ "$busy" = 1 ]; then
+    down_note=""
+    [ "$attached" = 0 ] && down_note="  [emulator DOWN!]"
     if [ "$legacy_busy" = 1 ]; then
       hpids=$(lock_holder_pids "$LEGACY_LOCK" | tr '\n' ' ' | sed 's/ *$//')
-      echo "  $s  BUSY (legacy $LEGACY_LOCK)  pid=${hpids:-unknown}"
+      echo "  $s  BUSY (legacy $LEGACY_LOCK)  pid=${hpids:-unknown}${down_note}"
     else
       pid=$(read_meta_val "$meta_file" pid)
       branch=$(read_meta_val "$meta_file" branch)
@@ -118,7 +170,7 @@ for s in ${slots[@]+"${slots[@]}"}; do
           last_out="$(fmt_dur $((now - mtime))) ago"
         fi
       fi
-      echo "  $s  BUSY  pid=${pid:-unknown}  branch=${branch:-unknown}  cases=${cases:-?}  elapsed=${elapsed}  last_output=${last_out}"
+      echo "  $s  BUSY  pid=${pid:-unknown}  branch=${branch:-unknown}  cases=${cases:-?}  elapsed=${elapsed}  last_output=${last_out}${down_note}"
     fi
   else
     echo "  $s  FREE"
@@ -127,7 +179,8 @@ done
 
 echo ""
 echo "Gradle lock ($HEAVY_LOCK, ceiling $(fmt_dur "$HEAVY_WARN_SEC")):"
-if is_file_locked "$HEAVY_LOCK"; then
+# Derive busy state and holder PID from one lslocks snapshot when available; fall back to flock probe without PID.
+if [ "$has_lslocks" = 1 ]; then
   holders=$(lock_holder_pids "$HEAVY_LOCK")
   if [ -n "$holders" ]; then
     while IFS= read -r hpid; do
@@ -136,21 +189,25 @@ if is_file_locked "$HEAVY_LOCK"; then
       if [ -n "$pinfo" ]; then
         hetimes=$(printf '%s\n' "$pinfo" | awk '{print $2}')
         hcmd=$(printf '%s\n' "$pinfo" | awk '{$1=""; $2=""; sub(/^[[:space:]]+/, ""); print}')
-        echo "  BUSY  pid=$hpid  elapsed=$(fmt_dur "${hetimes:-0}")  cmd=$hcmd"
+        echo "  BUSY  pid=$hpid  proc_age=$(fmt_dur "${hetimes:-0}")  cmd=$hcmd"
         if [[ "${hetimes:-}" =~ ^[0-9]+$ ]] && [ "$hetimes" -gt "$HEAVY_WARN_SEC" ]; then
-          echo "  WARNING: $HEAVY_LOCK held for $(fmt_dur "$hetimes") (> $(fmt_dur "$HEAVY_WARN_SEC") ceiling) by pid=$hpid: $hcmd"
+          echo "  WARNING: $HEAVY_LOCK holder pid=$hpid proc_age=$(fmt_dur "$hetimes") (> $(fmt_dur "$HEAVY_WARN_SEC") ceiling): $hcmd"
         fi
       else
         echo "  BUSY  pid=$hpid"
       fi
     done <<< "$holders"
+    hwaiters=$(lock_waiter_pids "$HEAVY_LOCK")
+    if [ -n "$hwaiters" ]; then
+      echo "  Waiting on $HEAVY_LOCK: $(printf '%s' "$hwaiters" | tr '\n' ' ' | sed 's/ *$//')"
+    fi
+  elif is_file_locked "$HEAVY_LOCK"; then
+    echo "  BUSY  (holder pid unavailable in lslocks snapshot)"
   else
-    echo "  BUSY  (holder pid unavailable; lslocks not installed or different namespace)"
+    echo "  FREE"
   fi
-  hwaiters=$(lock_waiter_pids "$HEAVY_LOCK")
-  if [ -n "$hwaiters" ]; then
-    echo "  Waiting on $HEAVY_LOCK: $(printf '%s' "$hwaiters" | tr '\n' ' ' | sed 's/ *$//')"
-  fi
+elif is_file_locked "$HEAVY_LOCK"; then
+  echo "  BUSY  (holder pid unavailable; lslocks not installed)"
 else
   echo "  FREE"
 fi

@@ -406,9 +406,9 @@ setsid -f "$ANDROID_HOME/emulator/emulator" \
 tools/vitro-parity/device-status.sh
 ```
 
-`device-status.sh` shows each slot (`FREE`, `BUSY` with holder PID, branch, case count, elapsed time, and last output time, or `BAD` with marker reason), the `/tmp/gw-heavy.lock` holder (warning past its **45 min** hold ceiling), any queued waiters, and orphan `fakeha`/`tools/perf` server candidates (`PPID=1`, older than 60 min).
+`device-status.sh` shows each slot (`FREE`, `BUSY` with holder PID, branch, case count, elapsed time, and last output time, `BAD` with marker reason, or `DOWN` when the emulator is not attached on adb port `5081`), the `/tmp/gw-heavy.lock` holder (warning past its **45 min** ceiling), any queued waiters, and orphan `fakeha`/`tools/perf` server candidates (`PPID=1`, older than 60 min).
 
-**Run selected cases (one command — never wrap `device.sh` in an outer flock):** `device.sh` avoids lock deadlocks by building the APK under `GRADLE_LOCK` (`/tmp/gw-heavy.lock`) *first*, releasing that lock, acquiring whichever healthy slot is free first via kernel fd-based `flock` (dropped automatically even on `SIGKILL`, and coordinating with the legacy `/tmp/gw-devparity.lock` on slot A while it exists), releasing the slot lock, and only then running `DeviceParityReportTest` under `GRADLE_LOCK`. Pass `--serial emulator-5586` to override slot auto-selection.
+**Run selected cases (one command — never wrap `device.sh` in an outer flock):** `device.sh` avoids lock deadlocks by building the APK under `GRADLE_LOCK` (`/tmp/gw-heavy.lock`) *first*, releasing that lock, acquiring whichever healthy attached slot is free first via kernel fd-based `flock` (dropped automatically even on `SIGKILL`, and coordinating with the legacy `/tmp/gw-devparity.lock` on slot A while it exists), releasing the slot lock, and only then running `DeviceParityReportTest` under `GRADLE_LOCK`. Pass `--serial emulator-5586` to override slot auto-selection.
 
 > **Never run the full corpus on METIS.** Always narrow with `--cases` or `--cases-file` (from `affected.py`). The full 2,500-case corpus is for CI's 12-shard job.
 
@@ -417,10 +417,14 @@ tools/vitro-parity/device-status.sh
 tools/vitro-parity/device.sh --cases 'clock-weather-card*'
 
 # Or the cases your branch's diff affects (commit changes first: affected.py diffs committed revisions):
+mkdir -p build
 python3 tools/vitro-parity/affected.py --base origin/main \
   --cases-file build/devparity-cases.txt --affected-file build/devparity-affected.txt
-tools/vitro-parity/device.sh \
-  --cases-file build/devparity-cases.txt --affected build/devparity-affected.txt
+# Run device.sh only when build/devparity-cases.txt is non-empty (stop on `skip`; use CI for `full`):
+if [ -s build/devparity-cases.txt ]; then
+  tools/vitro-parity/device.sh \
+    --cases-file build/devparity-cases.txt --affected build/devparity-affected.txt
+fi
 ```
 
 Commit your changes before running `affected.py` (`affected.py` reads committed revisions `--base ... --head HEAD`, while Gradle builds the working tree). Writing the selection files under `build/` keeps paths shared inside the repo if you ever need to run `affected.py` from Windows Python in a Windows-created `.t3` worktree whose `.git` holds a `C:/...` `gitdir`; in a WSL-native checkout everything runs directly in `Ubuntu-24.04`.
@@ -433,7 +437,7 @@ tools/vitro-parity/device.sh --apk "$APK" --cases 'clock-weather-card*'
 tools/vitro-parity/device.sh --serial emulator-5586 --apk "$APK" --no-install --cases 'clock-weather-card*'
 ```
 
-**Timeouts, watchdogs, and rebooting a bad slot:** `device.sh` bounds every draw with a total timeout of `180 s + 60 s × cases` (capped at `30 min`; prints a `--shard i/n` hint when a large selection hits the cap) and a `5 min` no-progress watchdog (kills the run if `device.mjs` produces no new output for 5 min). On any timeout it checks `adb -s <serial> shell getprop sys.boot_completed` (15 s timeout); if the emulator doesn't answer `1`, `device.sh` marks `/tmp/gw-devparity-<port>.bad` so subsequent runs skip that slot. Reboot a bad slot and clear its marker:
+**Timeouts, watchdogs, and rebooting a bad slot:** `device.sh` bounds every draw with a total timeout of `360 s + 60 s × cases` (capped at `30 min`; prints a `--shard i/n` hint when a large selection hits the cap) and a `5 min` no-progress watchdog (kills the run if `device.mjs` produces no new output for 5 min). On any timeout it checks `adb -s <serial> shell getprop sys.boot_completed` (15 s timeout); if the emulator doesn't answer `1`, `device.sh` marks `/tmp/gw-devparity-<port>.bad` so subsequent runs skip that slot. Reboot a bad slot and clear its marker:
 
 ```sh
 "$ADB" -s emulator-5586 emu kill </dev/null || true
@@ -449,7 +453,7 @@ rm -f /tmp/gw-devparity-5586.bad
 **Lock & server hygiene:**
 - Never wrap `device.sh` in an outer `flock /tmp/gw-devparity.lock` (holding an emulator lock while waiting on `/tmp/gw-heavy.lock` deadlocks or stalls the queue).
 - Never wait on other lanes' processes while holding a shared lock (`/tmp/gw-heavy.lock` or an emulator slot lock). Keep `/tmp/gw-heavy.lock` holds under **45 min**.
-- Always run test servers (`fakeha.py`, `tools/perf` helpers) under a `trap` and `timeout` so they cannot become orphans (`PPID=1`).
+- Run test servers (`fakeha.py`, `tools/perf` helpers) under a `trap` and `timeout` as cleanup safeguards (note that `trap` cannot run on `SIGKILL` — use `device-status.sh` to detect any surviving `PPID=1` processes).
 - Stop idle emulators when all lanes finish (`"$ADB" -s emulator-5584 emu kill </dev/null; "$ADB" -s emulator-5586 emu kill </dev/null`).
 
 Start the emulator with the canvas as its display, as CI does (`emulator -avd <avd> -skin 1620x8100 -no-snapshot …`). The run lays the page out at 1620×8100 either way, but the screenshots follow the display: an AVD made at the S1's 1440×3600 captures 1620×7200, so every screen whose cards run past that is drawn again in halves, and the cards' neighbors differ from CI's. `device.mjs` warns when the display isn't the canvas. HA's page draws its charts on GeckoView's software canvas (`gfx.canvas.accelerated` off, the run's only Gecko pref of its own): the accelerated one put a chart label a device row off on some canvases and not others.

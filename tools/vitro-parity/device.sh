@@ -17,12 +17,12 @@
 #
 # Environment:
 #   ADB: adb binary (default: adb). ANDROID_SERIAL: target emulator serial (when --serial and DEVPARITY_SLOTS are unset).
-#   DEVPARITY_SLOTS: comma-separated emulator serials (e.g. emulator-5584,emulator-5586); picks whichever healthy slot is
-#     free first using kernel fd-based flock under DEVPARITY_LOCK_DIR (default /tmp). Never wrap device.sh in an outer
-#     emulator lock: device.sh builds the APK under GRADLE_LOCK first, releases it, then acquires an emulator slot.
+#   DEVPARITY_SLOTS: comma-separated emulator serials (e.g. emulator-5584,emulator-5586); picks whichever healthy attached
+#     slot is free first using kernel fd-based flock under DEVPARITY_LOCK_DIR (default /tmp). Never wrap device.sh in an
+#     outer emulator lock: device.sh builds the APK under GRADLE_LOCK first, releases it, then acquires an emulator slot.
 #   GRADLE_LOCK: optional lockfile path for `flock` around Gradle invocations only (never held while device.mjs draws).
 #   GRADLE_NO_DAEMON=1: pass --no-daemon to Gradle (recommended on shared machines).
-#   DEVPARITY_TIMEOUT_BASE / _PER_CASE / _MAX: draw timeout formula (default 180 + 60*cases, capped at 1800 s).
+#   DEVPARITY_TIMEOUT_BASE / _PER_CASE / _MAX: draw timeout formula (default 360 + 60*cases, capped at 1800 s).
 #   DEVPARITY_IDLE_TIMEOUT: no-progress watchdog seconds (default 300 s).
 #   DEVPARITY_HEALTH_TIMEOUT: adb boot_completed health check timeout on draw timeout (default 15 s).
 #
@@ -39,16 +39,18 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 out="$repo/build/vitro-parity-device"
+out_explicit=0
 apk=""
 serial_override=""
 cases_arg=""
 cases_file=""
+shard_arg=""
 known=0 prune=0 affected=""
 compare=1 draw=1
 pass=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --out) out=$2; shift 2 ;;
+    --out) out=$2; out_explicit=1; shift 2 ;;
     --apk) apk=$2; shift 2 ;;
     --serial) serial_override=$2; shift 2 ;;
     --update-known) known=1; shift ;;
@@ -59,7 +61,8 @@ while [ $# -gt 0 ]; do
     --no-install) pass+=("$1"); shift ;;
     --cases) cases_arg=$2; pass+=("$1" "$2"); shift 2 ;;
     --cases-file) cases_file=$2; pass+=("$1" "$2"); shift 2 ;;
-    --shard|--max-cards|--max-islands|--max-island-area|--timeout) pass+=("$1" "$2"); shift 2 ;;
+    --shard) shard_arg=$2; pass+=("$1" "$2"); shift 2 ;;
+    --max-cards|--max-islands|--max-island-area|--timeout) pass+=("$1" "$2"); shift 2 ;;
     -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
@@ -69,7 +72,7 @@ case "$out" in /*) ;; *) out="$PWD/$out" ;; esac
 
 ADB=${ADB:-adb}
 LOCK_DIR=${DEVPARITY_LOCK_DIR:-/tmp}
-TIMEOUT_BASE=${DEVPARITY_TIMEOUT_BASE:-180}
+TIMEOUT_BASE=${DEVPARITY_TIMEOUT_BASE:-360}
 TIMEOUT_PER_CASE=${DEVPARITY_TIMEOUT_PER_CASE:-60}
 TIMEOUT_MAX=${DEVPARITY_TIMEOUT_MAX:-1800}
 IDLE_TIMEOUT=${DEVPARITY_IDLE_TIMEOUT:-300}
@@ -101,7 +104,7 @@ slot_reboot_hint() {
   avd=$(slot_avd_name "$key")
   bad="$LOCK_DIR/gw-devparity-${key}.bad"
   cat <<EOF
-To reboot slot $s and clear its bad marker:
+To boot/reboot slot $s and clear any bad marker:
   "\$ADB" -s $s emu kill </dev/null || true
   setsid -f "\$ANDROID_HOME/emulator/emulator" -avd $avd -port $key -cores 3 -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago </dev/null >/tmp/gw-devparity-emu-${key}.log 2>&1
   "\$ADB" -s $s wait-for-device </dev/null
@@ -114,34 +117,52 @@ run_with_timeout_cmd() {
   if command -v timeout >/dev/null 2>&1; then
     timeout "$secs" "$@"
   else
-    "$@"
+    python3 - "$secs" "$@" <<'PY'
+import subprocess, sys
+secs = float(sys.argv[1])
+try:
+    p = subprocess.run(sys.argv[2:], timeout=secs)
+    sys.exit(p.returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(124)
+PY
   fi
 }
 
+attached_devices() {
+  run_with_timeout_cmd "$HEALTH_TIMEOUT" "$ADB" devices </dev/null 2>/dev/null 8>&- 9>&- |
+    awk 'NR > 1 && $2 == "device" { print $1 }' || true
+}
+
+is_slot_attached() {
+  local target=$1 dev_list=$2
+  printf '%s\n' "$dev_list" | grep -qxF "$target"
+}
+
 count_selected_cases() {
-  if [ -n "$cases_file" ] && [ -f "$cases_file" ]; then
-    local n
-    n=$(grep -cvE '^[[:space:]]*(#|$)' "$cases_file" || true)
-    echo "${n:-1}"
-    return
-  fi
-  if [ -n "$cases_arg" ] && command -v python3 >/dev/null 2>&1; then
-    python3 - "$repo/engines/engine-vitro/src/test/parity/corpus" "$cases_arg" <<'PY'
+  local corpus_dir="$repo/engines/engine-vitro/src/test/parity/corpus"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$corpus_dir" "$cases_arg" "$cases_file" <<'PY'
 import fnmatch, os, sys
-corpus_dir, spec = sys.argv[1], sys.argv[2]
-pats = [p.strip() for p in spec.split(",") if p.strip()]
+corpus_dir, cases_arg, cases_file = sys.argv[1], sys.argv[2], sys.argv[3]
+pats = []
+if cases_arg:
+    pats.extend(p.strip() for p in cases_arg.split(",") if p.strip())
+if cases_file and os.path.isfile(cases_file):
+    with open(cases_file, encoding="utf-8") as fh:
+        for line in fh:
+            s = line.strip()
+            if s and not s.startswith("#"):
+                pats.append(s)
 ids = []
 if os.path.isdir(corpus_dir):
     ids = [f[:-5] for f in os.listdir(corpus_dir) if f.endswith(".json")]
-matched = [cid for cid in ids if any(fnmatch.fnmatchcase(cid, p) for p in pats)]
-print(len(matched) if matched else max(1, len(pats)))
+if pats:
+    matched = [cid for cid in ids if any(fnmatch.fnmatchcase(cid, p) for p in pats)]
+    print(len(matched) if matched else max(1, len(pats)))
+else:
+    print(len(ids) if ids else 100)
 PY
-    return
-  fi
-  if [ -d "$repo/engines/engine-vitro/src/test/parity/corpus" ]; then
-    local total
-    total=$(find "$repo/engines/engine-vitro/src/test/parity/corpus" -maxdepth 1 -name '*.json' 2>/dev/null | wc -l | tr -d ' ')
-    echo "${total:-100}"
     return
   fi
   echo 100
@@ -202,7 +223,7 @@ if [ "$use_slots" = 1 ]; then
   fi
 fi
 
-# Determine a healthy serial to probe ABI (read-only) before taking any emulator lock.
+# Determine a healthy attached serial to probe ABI (read-only) before taking any emulator lock.
 probe_abi() {
   if [ -n "${VITRO_DEVICE_ABI:-}" ]; then
     printf '%s' "$VITRO_DEVICE_ABI"
@@ -210,15 +231,15 @@ probe_abi() {
   fi
   local candidates=()
   if [ "$use_slots" = 1 ]; then
+    local attached
+    attached=$(attached_devices)
     for s in ${slots[@]+"${slots[@]}"}; do
       local key
       key=$(slot_key "$s")
       [ -f "$LOCK_DIR/gw-devparity-${key}.bad" ] && continue
+      is_slot_attached "$s" "$attached" || continue
       candidates+=("$s")
     done
-    if [ "${#candidates[@]}" -eq 0 ]; then
-      candidates=(${slots[@]+"${slots[@]}"})
-    fi
   elif [ -n "${ANDROID_SERIAL:-}" ]; then
     candidates=("$ANDROID_SERIAL")
   else
@@ -238,9 +259,11 @@ probe_abi() {
 }
 
 # Phase 1: Build APK FIRST under GRADLE_LOCK only — never while holding an emulator slot lock.
+built_abi=""
 if [ "$draw" = 1 ] && [ -z "$apk" ]; then
   abi=$(probe_abi || true)
   [ -n "$abi" ] || { echo "no emulator answers (ANDROID_SERIAL=${ANDROID_SERIAL:-unset}, DEVPARITY_SLOTS=${DEVPARITY_SLOTS:-unset})" >&2; exit 2; }
+  built_abi=$abi
   "${gradle[@]}" -q :engine-vitro:assembleDebugAndroidTest "-PvitroDeviceAbi=$abi"
   apk="$repo/engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk"
 fi
@@ -261,9 +284,11 @@ on_term() {
 }
 trap cleanup_meta EXIT
 trap on_term TERM INT HUP
+# Ignore SIGPIPE so a caller closing stdout mid-run never aborts supervisor cleanup or lock release.
+trap '' PIPE
 
-# Phase 2: Acquire a free healthy emulator slot (fd-based flock, kernel-released on exit/SIGKILL), then draw under
-# total timeout + no-progress watchdog. Never hold GRADLE_LOCK here.
+# Phase 2: Acquire a free healthy attached emulator slot (fd-based flock, kernel-released on exit/SIGKILL), then draw
+# under total timeout + no-progress watchdog. Never hold GRADLE_LOCK here.
 if [ "$draw" = 1 ]; then
   case_count=$(count_selected_cases)
   raw_timeout=$((TIMEOUT_BASE + TIMEOUT_PER_CASE * case_count))
@@ -295,25 +320,32 @@ if [ "$draw" = 1 ]; then
     )
 
     while true; do
+      attached=$(attached_devices)
       healthy=()
       for s in ${slots[@]+"${slots[@]}"}; do
         key=$(slot_key "$s")
         [ -f "$LOCK_DIR/gw-devparity-${key}.bad" ] && continue
+        is_slot_attached "$s" "$attached" || continue
         healthy+=("$s")
       done
 
       if [ "${#healthy[@]}" -eq 0 ]; then
-        echo "device parity: all configured emulator slots are marked bad:" >&2
+        echo "device parity: no healthy attached emulator slot available:" >&2
         for s in ${slots[@]+"${slots[@]}"}; do
           key=$(slot_key "$s")
-          echo "  --- $s ($LOCK_DIR/gw-devparity-${key}.bad) ---" >&2
-          sed 's/^/  /' "$LOCK_DIR/gw-devparity-${key}.bad" >&2 || true
+          if [ -f "$LOCK_DIR/gw-devparity-${key}.bad" ]; then
+            echo "  --- $s BAD ($LOCK_DIR/gw-devparity-${key}.bad) ---" >&2
+            sed 's/^/  /' "$LOCK_DIR/gw-devparity-${key}.bad" >&2 || true
+          else
+            echo "  --- $s DOWN (not attached in adb devices) ---" >&2
+          fi
           slot_reboot_hint "$s" >&2
         done
         exit 2
       fi
 
       acquired=0
+      abi_mismatch_only=0
       for s in ${healthy[@]+"${healthy[@]}"}; do
         key=$(slot_key "$s")
         lock_file="$LOCK_DIR/gw-devparity-${key}.lock"
@@ -324,6 +356,15 @@ if [ "$draw" = 1 ]; then
           if [ -f "$LOCK_DIR/gw-devparity-${key}.bad" ]; then
             exec 8>&-
             continue
+          fi
+          # Verify the slot's ABI matches the built APK (keeps Phase 1 build outside the slot lock).
+          if [ -n "$built_abi" ]; then
+            slot_abi=$(run_with_timeout_cmd "$HEALTH_TIMEOUT" "$ADB" -s "$s" shell getprop ro.product.cpu.abi </dev/null 2>/dev/null 8>&- 9>&- | tr -d '\r' || true)
+            if [ -n "$slot_abi" ] && [ "$slot_abi" != "$built_abi" ]; then
+              abi_mismatch_only=1
+              exec 8>&-
+              continue
+            fi
           fi
           # For slot A (port 5584 only), also take legacy /tmp/gw-devparity.lock if present
           # so queued legacy runs drain safely without colliding with this slot.
@@ -351,14 +392,24 @@ if [ "$draw" = 1 ]; then
       done
 
       [ "$acquired" = 1 ] && break
+      if [ "$abi_mismatch_only" = 1 ] && [ "${#healthy[@]}" -eq 1 ]; then
+        echo "device parity: no healthy slot matches built APK ABI ($built_abi)" >&2
+        exit 2
+      fi
       sleep "$POLL_INTERVAL"
     done
 
     rm -f "$wait_meta"
     wait_meta=""
     export ANDROID_SERIAL="$target_serial"
+    # Isolate default --out per slot when --out and --shard weren't explicitly given so concurrent runs in one
+    # checkout cannot overwrite each other's run-0-of-1.json manifest.
+    if [ "$out_explicit" = 0 ] && [ -z "$shard_arg" ]; then
+      out="$repo/build/vitro-parity-device-${chosen_key}"
+    fi
     mkdir -p "$out"
-    run_log="$out/device.log"
+    run_log="$LOCK_DIR/gw-devparity-${chosen_key}.log"
+    timeout_reason_file="$LOCK_DIR/gw-devparity-${chosen_key}.timeout.$$"
     ( umask 077; : > "$run_log" )
     slot_meta="$LOCK_DIR/gw-devparity-${chosen_key}.meta"
     (
@@ -375,23 +426,23 @@ if [ "$draw" = 1 ]; then
         echo "log_file=$run_log"
       } > "$slot_meta"
     )
-    echo "device parity: acquired slot $target_serial (timeout ${draw_timeout}s for ${case_count} case(s), idle watchdog ${IDLE_TIMEOUT}s)"
+    echo "device parity: acquired slot $target_serial (timeout ${draw_timeout}s for ${case_count} case(s), idle watchdog ${IDLE_TIMEOUT}s)" || true
   else
     mkdir -p "$out"
     run_log="$out/device.log"
+    timeout_reason_file="$out/.timeout-reason.$$"
     ( umask 077; : > "$run_log" )
   fi
 
   # Launch the Python supervisor WITH fds 8 and 9 inherited so the slot lock stays held for the exact lifetime of the
   # supervised draw (Popen's close_fds=True keeps fds 8 and 9 away from device.mjs). PR_SET_PDEATHSIG + TERM/INT/HUP
-  # handlers + try/finally ensure device.mjs and its children are always killed before the lock is released.
-  timeout_reason_file="$out/.timeout-reason"
+  # handlers + try/finally ensure device.mjs and its entire process group are killed before the lock is released.
   rm -f "$timeout_reason_file"
   set +e
   python3 - "$run_log" "$draw_timeout" "$IDLE_TIMEOUT" "$WATCH_INTERVAL" "$timeout_reason_file" "$$" \
     node "$here/device.mjs" --apk "$apk" --out "$out" ${pass[@]+"${pass[@]}"} \
     </dev/null <<'PY' &
-import ctypes, os, select, signal, subprocess, sys, time
+import ctypes, errno, os, select, signal, subprocess, sys, time
 
 PR_SET_PDEATHSIG = 1
 
@@ -411,6 +462,7 @@ run_log, draw_timeout, idle_timeout, watch_interval, reason_file, parent_pid = (
 )
 cmd = sys.argv[7:]
 
+signal.signal(signal.SIGPIPE, signal.SIG_IGN)
 terminated_sig = None
 def _on_signal(signum, _frame):
     global terminated_sig
@@ -438,22 +490,55 @@ proc = subprocess.Popen(
 os.close(w_fd)
 os.set_blocking(r_fd, False)
 
+stdout_open = True
+try:
+    os.set_blocking(1, False)
+except OSError:
+    pass
+
+def forward_stdout(chunk):
+    global stdout_open
+    if not stdout_open or not chunk:
+        return
+    try:
+        # Non-blocking forward so a stalled stdout consumer never delays watchdog deadline checks.
+        _, wready, _ = select.select([], [1], [], 0)
+        if wready:
+            os.write(1, chunk)
+    except (BlockingIOError, BrokenPipeError, OSError) as e:
+        if isinstance(e, BrokenPipeError) or getattr(e, "errno", None) == errno.EPIPE:
+            stdout_open = False
+
 start = time.monotonic()
 last_progress = start
 reason = None
 
+def _pgroup_alive(pgid):
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
 def kill_group():
-    for sig in (signal.SIGTERM, signal.SIGKILL):
-        try:
-            os.killpg(proc.pid, sig)
-        except ProcessLookupError:
-            break
-        if sig == signal.SIGTERM:
-            deadline = time.monotonic() + 1.0
-            while proc.poll() is None and time.monotonic() < deadline:
-                time.sleep(0.05)
-            if proc.poll() is not None:
-                break
+    pgid = proc.pid
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    deadline = time.monotonic() + 1.0
+    while time.monotonic() < deadline:
+        proc.poll()
+        if not _pgroup_alive(pgid):
+            return
+        time.sleep(0.05)
+    # Escalate to SIGKILL for the entire process group even if the leader exited on SIGTERM (descendants may remain).
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 
 try:
     with open(run_log, "wb") as lf:
@@ -473,8 +558,7 @@ try:
                 if chunk:
                     lf.write(chunk)
                     lf.flush()
-                    sys.stdout.buffer.write(chunk)
-                    sys.stdout.buffer.flush()
+                    forward_stdout(chunk)
                     last_progress = time.monotonic()
                 elif proc.poll() is not None:
                     break
@@ -488,8 +572,7 @@ try:
                         break
                     lf.write(chunk)
                     lf.flush()
-                    sys.stdout.buffer.write(chunk)
-                    sys.stdout.buffer.flush()
+                    forward_stdout(chunk)
                 break
             now = time.monotonic()
             if now - start >= draw_timeout:
@@ -501,7 +584,7 @@ try:
                 kill_group()
                 break
 finally:
-    if proc.poll() is None:
+    if proc.poll() is None or _pgroup_alive(proc.pid):
         kill_group()
     rc = proc.wait()
     os.close(r_fd)
