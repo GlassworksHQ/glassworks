@@ -63,7 +63,7 @@ object HomeOverviewStrategy {
 
     /** Whether the overview asks HA for its predicted common controls: unless the strategy hides the suggestions. */
     fun asksForPrediction(strategy: JSONObject, predictionsLoaded: Boolean): Boolean =
-        predictionsLoaded && !isTruthy(strategy.opt("hide_suggested_entities"))
+        predictionsLoaded && !jsTruthy(strategy.opt("hide_suggested_entities"))
 
     /** `HomeOverviewViewStrategy.generate` for the `home-overview` [strategy], this part's sections. Throws [ConfigError] where HA's throws. */
     fun generate(strategy: JSONObject, inputs: Inputs): JSONObject {
@@ -100,7 +100,7 @@ object HomeOverviewStrategy {
 
         // `(config.favorite_entities || []).filter(…)`: a truthy value that isn't a list has no `filter`, and HA's view throws.
         val pinned = strategy.opt("favorite_entities")
-        if (isTruthy(pinned) && pinned !is JSONArray) throw ConfigError("favorite_entities isn't a list")
+        if (jsTruthy(pinned) && pinned !is JSONArray) throw ConfigError("favorite_entities isn't a list")
         val favorites = stringList(pinned).filter(inputs::hasState)
         val favoritesSection = favoritesSection(strategy, favorites, inputs)
 
@@ -157,7 +157,7 @@ object HomeOverviewStrategy {
         listOfNotNull(emptyStateSection, mobileAlertsSection, favoritesSection, mobileSummarySection).forEach { sections.put(it) }
         floorsSections.forEach { sections.put(it) }
         val view = JSONObject().put("type", "sections").put("max_columns", MAX_COLUMNS).put("sections", sections)
-        if (!isTruthy(strategy.opt("hide_welcome_message"))) {
+        if (!jsTruthy(strategy.opt("hide_welcome_message"))) {
             val welcome = inputs.localize("ui.panel.lovelace.strategy.home.welcome_user", mapOf("user" to "{{ user }}"))
             view.put("header", JSONObject().put("layout", "responsive").put("card",
                 JSONObject().put("type", "markdown").put("text_only", true).put("content", "## $welcome")))
@@ -348,13 +348,13 @@ object HomeOverviewStrategy {
             .put("heading_style", "title")
             .put("visibility", JSONArray().put(largeScreen()))
             .put("grid_options", JSONObject().put("rows", "auto"))
-        if (isTruthy(strategy.opt("hide_suggested_entities"))) {
+        if (jsTruthy(strategy.opt("hide_suggested_entities"))) {
             if (favorites.isEmpty()) return null
             return grid(listOf(heading) + favorites.map(::favoriteCard)).put("column_span", MAX_COLUMNS)
         }
         val limit = maxOf(8, favoritesSize(favorites))
         val generated = commonControls(limit, favorites, heading, inputs)
-        if (isTruthy(generated.opt("disabled"))) return null
+        if (jsTruthy(generated.opt("disabled"))) return null
         return generated.put("column_span", MAX_COLUMNS)
     }
 
@@ -447,12 +447,4 @@ object HomeOverviewStrategy {
     private fun stringList(v: Any?): List<String> =
         (v as? JSONArray)?.let { a -> (0 until a.length()).mapNotNull { a.opt(it) as? String } }.orEmpty()
 
-    /** JavaScript's truthiness of a config value. */
-    private fun isTruthy(v: Any?): Boolean = when (v) {
-        null, JSONObject.NULL -> false
-        is Boolean -> v
-        is String -> v.isNotEmpty()
-        is Number -> v.toDouble().let { it != 0.0 && !it.isNaN() }
-        else -> true
-    }
 }

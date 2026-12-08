@@ -5,7 +5,6 @@
   "s1"
  ],
  "islands": true,
- "route": "island",
  "card": {
   "type": "custom:bar-card",
   "entity": "sensor.sensor_battery_low",

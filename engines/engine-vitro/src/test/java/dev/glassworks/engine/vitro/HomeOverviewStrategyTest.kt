@@ -158,12 +158,12 @@ class HomeOverviewStrategyTest {
     @Test fun thePredictionsFillOnlyTheFreeSlots() {
         val many = Registries((1..12).map { Entity("light.l$it") }.associateBy { it.entityId } + mapOf("camera.a" to Entity("camera.a")),
             emptyMap(), emptyList(), emptyList())
-        val pinned = JSONArray().apply { (1..7).forEach { put("light.l$it") } }
+        val pinned = JSONArray().apply { for (i in 1..7) put("light.l$i") }
         val c = cards(sections(HomeOverviewStrategy.generate(strategy("favorite_entities" to pinned),
             inputs(many, prediction = Prediction.Entities(listOf("camera.a", "light.l8", "light.l9"))))).single())
         assertEquals("one slot left: the camera doesn't fit, the next light does", (1..8).map { "light.l$it" }, c.drop(1).map { it.getString("entity") })
         // More pinned than 8: the limit grows to them, and nothing is predicted.
-        val all = JSONArray().apply { (1..10).forEach { put("light.l$it") } }
+        val all = JSONArray().apply { for (i in 1..10) put("light.l$i") }
         val d = cards(sections(HomeOverviewStrategy.generate(strategy("favorite_entities" to all),
             inputs(many, prediction = Prediction.Entities(listOf("light.l11"))))).single())
         assertEquals((1..10).map { "light.l$it" }, d.drop(1).map { it.getString("entity") })
@@ -186,7 +186,7 @@ class HomeOverviewStrategyTest {
 
     @Test fun pinnedFavoritesFillingTheLimitNeverAskForThePrediction() {
         val many = Registries((1..10).map { Entity("light.l$it") }.associateBy { it.entityId }, emptyMap(), emptyList(), emptyList())
-        val pinned = JSONArray().apply { (1..10).forEach { put("light.l$it") } }
+        val pinned = JSONArray().apply { for (i in 1..10) put("light.l$i") }
         val c = cards(sections(HomeOverviewStrategy.generate(strategy("favorite_entities" to pinned), inputs(many, prediction = Prediction.Failed))).single())
         assertEquals("the pinned, no error section", (1..10).map { "light.l$it" }, c.drop(1).map { it.getString("entity") })
         assertEquals("<favorites>", c[0].getString("heading"))

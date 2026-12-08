@@ -4099,6 +4099,162 @@
           }
         ]
       },
+      "barCardColor": {
+        "pattern": "^\\s*(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\\(\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*(,\\s*[\\d.]+%?\\s*)?\\)|hsla?\\(\\s*[\\d.]+(deg)?\\s*,\\s*[\\d.]+%\\s*,\\s*[\\d.]+%\\s*(,\\s*[\\d.]+%?\\s*)?\\)|[a-zA-Z]+|var\\(\\s*--[A-Za-z0-9_-]+\\s*(,\\s*(#[0-9a-fA-F]{3,8}|[a-zA-Z]+|var\\(\\s*--[A-Za-z0-9_-]+\\s*\\))\\s*)?\\))\\s*$",
+        "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma rgb()/hsl(), CSS names and a var() of the theme"
+      },
+      "barCardHeight": {
+        "anyOf": [
+          {
+            "range": [
+              0,
+              null
+            ]
+          },
+          {
+            "pattern": "^\\s*\\d+(\\.\\d+)?px\\s*$"
+          }
+        ],
+        "why": "a bar's height as a number or in px"
+      },
+      "barCardSeverity": {
+        "note": "bar-card 3.2.0's severity range: `from`, `to`, `color`, `icon`, `hide`, and `text` for a state that isn't a number. The last range that matches wins. `value` is bar-card 1.x's key, which 3.2.0 doesn't read: such a range never matches",
+        "keys": {
+          "from": {
+            "range": [
+              null,
+              null
+            ]
+          },
+          "to": {
+            "range": [
+              null,
+              null
+            ]
+          },
+          "color": "@barCardColor",
+          "icon": "@icon",
+          "hide": "any",
+          "text": "text",
+          "value": "any"
+        }
+      },
+      "barCardPositions": {
+        "keys": {
+          "icon": {
+            "values": [
+              "outside",
+              "inside",
+              "off"
+            ]
+          },
+          "indicator": {
+            "values": [
+              "outside",
+              "inside",
+              "off"
+            ]
+          },
+          "name": {
+            "values": [
+              "outside",
+              "inside",
+              "off"
+            ]
+          },
+          "value": {
+            "values": [
+              "outside",
+              "inside",
+              "off"
+            ]
+          },
+          "minmax": {
+            "values": [
+              "off"
+            ],
+            "why": "Vitro doesn't draw bar-card's min and max"
+          }
+        }
+      },
+      "barCardEntity": {
+        "anyOf": [
+          {
+            "entity": [
+              "*"
+            ]
+          },
+          {
+            "keys": {
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "name": "text",
+              "icon": "@icon",
+              "color": "@barCardColor",
+              "min": {
+                "range": [
+                  null,
+                  null
+                ]
+              },
+              "max": {
+                "range": [
+                  null,
+                  null
+                ]
+              },
+              "unit_of_measurement": "text",
+              "decimal": {
+                "range": [
+                  0,
+                  20
+                ]
+              },
+              "height": "@barCardHeight",
+              "severity": {
+                "list": "@barCardSeverity",
+                "array": true,
+                "why": "bar-card calls severity.forEach: a single range isn't a list"
+              },
+              "positions": "@barCardPositions",
+              "direction": {
+                "values": [
+                  "right",
+                  "right-reverse",
+                  "left-reverse",
+                  "up-reverse",
+                  "down-reverse"
+                ],
+                "why": "Vitro draws bar-card's horizontal bars only (`direction: up` stands them up)"
+              },
+              "attribute": "text",
+              "limit_value": "any",
+              "complementary": "any",
+              "animation": {
+                "keys": {
+                  "state": {
+                    "values": [
+                      "off"
+                    ],
+                    "why": "Vitro doesn't run bar-card's change animation"
+                  },
+                  "speed": "any"
+                }
+              },
+              "tap_action": "@action",
+              "hold_action": "@action",
+              "double_tap_action": "@action",
+              "title": "any"
+            },
+            "required": [
+              "entity"
+            ]
+          }
+        ]
+      },
       "modCardChild": {
         "note": "A card mod-card 4.2.1 holds: built with helpers.createCardElement, not hui-card (src/mod-card.ts:46), so HA reads no `visibility` on it; the card's own keys are its own spec's",
         "keys": {
@@ -7060,7 +7216,95 @@
         }
       },
       "custom:bar-card": {
-        "gap": "Vitro's bars don't match bar-card 3.2.0 in shape, size, colors or title"
+        "note": "bar-card 3.2.0 (BarCardView, cards/BarCard.kt and cards/BarCardModel.kt, ported from its source at the 3.2.0 tag): the header, the bars in rows of `columns`, each with its icon, indicator, name and value inside, outside or off, the value as bar-card keeps it (the state's own digits, `decimal`'s toFixed, `limit_value`, `complementary`, a space before the unit), the last matching severity range's color, icon and `hide`, and a full bar for a state that isn't a number. Parity cases bar-card*. `animation`, `target`, `minmax`, `width`, `stack`, `entity_row` and `direction: up` go to the island. `align`, `title_position`, `padding`, `show_icon`, `rounding` and `entity_config` are bar-card 1.x keys 3.2.0 doesn't read",
+        "keys": {
+          "entity": {
+            "entity": [
+              "*"
+            ]
+          },
+          "name": "text",
+          "icon": "@icon",
+          "color": "@barCardColor",
+          "min": {
+            "range": [
+              null,
+              null
+            ]
+          },
+          "max": {
+            "range": [
+              null,
+              null
+            ]
+          },
+          "unit_of_measurement": "text",
+          "decimal": {
+            "range": [
+              0,
+              20
+            ]
+          },
+          "height": "@barCardHeight",
+          "severity": {
+            "list": "@barCardSeverity",
+            "array": true,
+            "why": "bar-card calls severity.forEach: a single range isn't a list"
+          },
+          "positions": "@barCardPositions",
+          "direction": {
+            "values": [
+              "right",
+              "right-reverse",
+              "left-reverse",
+              "up-reverse",
+              "down-reverse"
+            ],
+            "why": "Vitro draws bar-card's horizontal bars only (`direction: up` stands them up)"
+          },
+          "attribute": "text",
+          "limit_value": "any",
+          "complementary": "any",
+          "animation": {
+            "keys": {
+              "state": {
+                "values": [
+                  "off"
+                ],
+                "why": "Vitro doesn't run bar-card's change animation"
+              },
+              "speed": "any"
+            }
+          },
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action",
+          "entities": {
+            "list": "@barCardEntity",
+            "array": true,
+            "why": "bar-card loops over entities: a single entity there isn't a list"
+          },
+          "title": "text",
+          "columns": {
+            "values": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8
+            ],
+            "why": "a whole number of bars per row"
+          },
+          "align": "any",
+          "title_position": "any",
+          "padding": "any",
+          "show_icon": "any",
+          "rounding": "any",
+          "entity_config": "any"
+        }
       },
       "custom:mini-media-player": {
         "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Not drawn: artwork material (colors from the art), adaptive_color, info scroll, background, speaker_group, shortcuts, tts, sound_mode, icon_image, idle_view after, hide.sound_mode false",
