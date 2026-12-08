@@ -3954,7 +3954,9 @@
               },
               "height": "@barCardHeight",
               "severity": {
-                "list": "@barCardSeverity"
+                "list": "@barCardSeverity",
+                "array": true,
+                "why": "bar-card calls severity.forEach: a single range isn't a list"
               },
               "positions": "@barCardPositions",
               "direction": {
@@ -6785,7 +6787,9 @@
           },
           "height": "@barCardHeight",
           "severity": {
-            "list": "@barCardSeverity"
+            "list": "@barCardSeverity",
+            "array": true,
+            "why": "bar-card calls severity.forEach: a single range isn't a list"
           },
           "positions": "@barCardPositions",
           "direction": {
@@ -6816,7 +6820,9 @@
           "hold_action": "@action",
           "double_tap_action": "@action",
           "entities": {
-            "list": "@barCardEntity"
+            "list": "@barCardEntity",
+            "array": true,
+            "why": "bar-card loops over entities: a single entity there isn't a list"
           },
           "title": "text",
           "columns": {
