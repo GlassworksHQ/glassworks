@@ -884,6 +884,54 @@ class EntityRows3aTest {
         assertEquals("multi-view non-input row lays out state LTR in RTL", Layout.DIR_LEFT_TO_RIGHT, multiVal.layout.getParagraphDirection(0))
     }
 
+    @Test fun wrappedStateAlignsLeftInRtlAndRightInLtr() {
+        // #1673: HA uses `.value { direction: ltr }` + `.state { text-align: var(--float-end) }`: in RTL, wrapped lines
+        // align on the left (`ALIGN_NORMAL` / `Gravity.LEFT`), while in LTR they align on the right.
+        put("sensor.alarm", "Armed away now", "friendly_name" to "Alarm")
+        val savedFlags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = savedFlags or ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val dp = activity.resources.displayMetrics.density
+            val rtlRoot = FrameLayout(activity).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            activity.setContentView(rtlRoot)
+            val rtlCard = entities(
+                """"sensor.alarm"""",
+                """{"entity": "sensor.alarm", "secondary_info": "last_changed"}""",
+            )
+            rtlRoot.addView(rtlCard, FrameLayout.LayoutParams((150 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+            idle()
+            val flatRtl = all(rtlCard).filterIsInstance<EntityRowView>().single().drawnTexts().last().layout
+            assertTrue("flat RTL state wraps (${flatRtl.lineCount})", flatRtl.lineCount >= 2)
+            assertEquals("flat RTL state uses ALIGN_NORMAL with LTR text", Layout.Alignment.ALIGN_NORMAL, flatRtl.alignment)
+            for (i in 0 until flatRtl.lineCount) {
+                assertEquals("flat RTL wrapped line $i aligns left", 0f, flatRtl.getLineLeft(i), 0.5f)
+            }
+            val multiRtl = all(rtlCard).filterIsInstance<TextView>().first { it.text.toString().contains("Armed") }
+            assertTrue("multi-view RTL state wraps (${multiRtl.layout.lineCount})", multiRtl.layout.lineCount >= 2)
+            for (i in 0 until multiRtl.layout.lineCount) {
+                assertEquals("multi-view RTL wrapped line $i aligns left", 0f, multiRtl.layout.getLineLeft(i), 0.5f)
+            }
+            // Control: in LTR, wrapped lines still align to the right edge (`var(--float-end)`).
+            val ltrRoot = FrameLayout(activity).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
+            activity.setContentView(ltrRoot)
+            val ltrCard = entities(
+                """"sensor.alarm"""",
+                """{"entity": "sensor.alarm", "secondary_info": "last_changed"}""",
+            )
+            ltrRoot.addView(ltrCard, FrameLayout.LayoutParams((150 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+            idle()
+            val flatLtr = all(ltrCard).filterIsInstance<EntityRowView>().single().drawnTexts().last().layout
+            assertTrue("flat LTR state wraps (${flatLtr.lineCount})", flatLtr.lineCount >= 2)
+            assertEquals("flat LTR state uses ALIGN_OPPOSITE", Layout.Alignment.ALIGN_OPPOSITE, flatLtr.alignment)
+            assertTrue("flat LTR last line aligns right", flatLtr.getLineLeft(flatLtr.lineCount - 1) > 1f)
+            val multiLtr = all(ltrCard).filterIsInstance<TextView>().first { it.text.toString().contains("Armed") }
+            assertTrue("multi-view LTR state wraps (${multiLtr.layout.lineCount})", multiLtr.layout.lineCount >= 2)
+            assertTrue("multi-view LTR last line aligns right", multiLtr.layout.getLineLeft(multiLtr.layout.lineCount - 1) > 1f)
+        } finally {
+            activity.applicationInfo.flags = savedFlags
+        }
+    }
+
     @Test fun nestedGroupWatcherDoesNotReplayStaleAfterDetachAndHandlesWorkerThreadUpdates() {
         put("sensor.x", "1", "friendly_name" to "X")
         put("light.lamp", "on", "friendly_name" to "Lamp")
@@ -899,7 +947,9 @@ class EntityRows3aTest {
         val worker = Thread { put("group.leaf", "on", "friendly_name" to "Leaf", "entity_id" to listOf("light.lamp")) }
         worker.start(); worker.join()
         idle()
+        assertEquals("nested update queued while paused", 1, c.nestedStaleCount)
         activity.setContentView(FrameLayout(activity))
+        assertEquals("detach clears queued nested refresh", 0, c.nestedStaleCount)
         c.setViewHidden(false)
         idle()
         assertEquals("stale nested update does not run while detached", 0, switches(c).size)
@@ -908,6 +958,11 @@ class EntityRows3aTest {
         idle()
         layout(c)
         assertEquals("re-attach catches up to toggleable nested group", 1, switches(c).size)
+        // Hiding and un-hiding while attached has no stale entry left to replay.
+        c.setViewHidden(true)
+        c.setViewHidden(false)
+        idle()
+        assertEquals(0, c.nestedStaleCount)
     }
 
     @Test fun tickersStopWhenRowBecomesMissingOrFilteredOut() {

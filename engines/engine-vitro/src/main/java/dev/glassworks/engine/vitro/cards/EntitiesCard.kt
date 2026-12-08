@@ -60,6 +60,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
     private val timedRows = ArrayList<() -> Unit>()
     /** Nested group membership refreshes deferred while [paused]. */
     private val nestedStale = ArrayList<() -> Unit>()
+    internal val nestedStaleCount: Int get() = nestedStale.size
 
     /** Checks [timedRows] each second while the card is attached and doesn't wait ([paused]). */
     private val timedTick = object : Runnable {

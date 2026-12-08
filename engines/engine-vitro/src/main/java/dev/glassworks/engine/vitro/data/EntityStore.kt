@@ -100,7 +100,8 @@ data class EntityState(
         val u = unit
         // Numeric states (a unit, a state class, or a number domain) go through formatNumber with the registry's
         // display precision, in the user's number format; the unit follows with HA's blankBeforeUnit.
-        if (numericDisplay && state.isNotBlank() && HaFormat.jsNumber(state)?.isNaN() == false) {
+        // A blank state too: `Number("")` is 0, so a sensor with state "" and display_precision: 1 shows "0.0 W".
+        if (numericDisplay && HaFormat.jsNumber(state)?.isNaN() == false) {
             val n = HaDisplay.formatState(state, HaDisplay.displayPrecision(entityId), (attributes["step"] as? Number)?.toDouble())
             return if (u == null) n else "$n${HaFormat.blankBeforeUnit(u)}$u"
         }

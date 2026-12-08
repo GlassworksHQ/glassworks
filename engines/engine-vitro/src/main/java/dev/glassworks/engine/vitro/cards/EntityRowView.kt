@@ -352,6 +352,7 @@ internal class EntityRowView(
         }
         val dir = stateDir()
         val st = state!!
+        st.alignment = if (stateAlignStart || (rtl && dir === TextDirectionHeuristics.LTR)) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
         val content = (w - padStart - padEnd).coerceAtLeast(0)
         val full = st.desiredWidth(dir)
         val widest = st.minContentWidth()
