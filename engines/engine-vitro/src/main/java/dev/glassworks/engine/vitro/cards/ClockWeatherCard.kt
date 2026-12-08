@@ -414,6 +414,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 gravity = Gravity.CENTER_VERTICAL
                 alpha = 0.65f
                 minimumHeight = em(size)
+                exacts.setMin(this, size * ctx.theme.fontScale * ctx.dp)
             }
             item.attribute?.let { v ->
                 row.addView(MdiIconView(ctx.context).apply { setIcon("mdi:water", color); exacts.set(this, size * ctx.theme.fontScale * ctx.dp) }, LinearLayout.LayoutParams(em(size), em(size)).apply { marginEnd = ctx.px(2f) })

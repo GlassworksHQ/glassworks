@@ -11,6 +11,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.view.View
 import dev.glassworks.engine.vitro.data.ForecastDay
+import kotlin.math.max
 
 /** One Meteocon in its box: the picture fills it, or, as the header's does, overflows it by [crop] (left, top, right, bottom fractions). */
 internal class MeteoconView(context: Context) : View(context) {
@@ -100,7 +101,12 @@ internal object ForecastMerge {
 internal class ExactHeights(private val maxOfChildren: (View) -> Boolean) {
     private val leaves = java.util.WeakHashMap<View, Float>()
 
+    private val mins = java.util.WeakHashMap<View, Float>()
+
     fun set(v: View, h: Float) { leaves[v] = h }
+
+    /** [v]'s least height before rounding (CSS `min-height`), where it has one. */
+    fun setMin(v: View, h: Float) { mins[v] = h }
 
     fun of(v: View): Float {
         if (v.visibility == View.GONE) return 0f
@@ -108,11 +114,13 @@ internal class ExactHeights(private val maxOfChildren: (View) -> Boolean) {
         val g = v as? android.view.ViewGroup ?: return v.height.toFloat()
         val kids = (0 until g.childCount).map { g.getChildAt(it) }.filter { it.visibility != View.GONE }
         val pads = (g.paddingTop + g.paddingBottom).toFloat()
-        return when {
+        val own = when {
             g is android.widget.LinearLayout && g.orientation == android.widget.LinearLayout.VERTICAL -> pads + kids.sumOf { outer(it).toDouble() }.toFloat()
             g is android.widget.LinearLayout || g is android.widget.HorizontalScrollView || maxOfChildren(g) -> pads + (kids.maxOfOrNull(::outer) ?: 0f)
-            else -> v.height.toFloat()
+            else -> return v.height.toFloat()
         }
+        // A `min-height` (an empty strip attribute row is its 1em): the exact one where recorded, else the view's.
+        return max(own, mins[v] ?: g.minimumHeight.toFloat())
     }
 
     private fun outer(c: View): Float {
