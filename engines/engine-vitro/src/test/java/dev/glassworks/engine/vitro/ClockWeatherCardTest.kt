@@ -588,4 +588,62 @@ class ClockWeatherCardTest {
         val r = dev.glassworks.engine.vitro.cards.snapped(android.graphics.RectF(), 210.4f, 12.6f, 247.6f, 49.5f)
         assertEquals(android.graphics.RectF(210f, 13f, 248f, 50f), r)
     }
+
+    @Test
+    fun exactHeightsSumAColumnAndKeepARowsLeastHeight() {
+        // A column of a 16.8 px line, a 3 px margin and a 25.2 px line is 45 px before rounding, not the views' 17 + 3 + 25;
+        // an empty row with a 15.12 px min-height is 15.12; the second line's exact top is 19.8.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val exacts = dev.glassworks.engine.vitro.cards.ExactHeights { false }
+        val a = android.view.View(activity)
+        val b = android.view.View(activity)
+        val empty = android.widget.LinearLayout(activity)
+        val column = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(a, android.widget.LinearLayout.LayoutParams(10, 17))
+            addView(b, android.widget.LinearLayout.LayoutParams(10, 25).apply { topMargin = 3 })
+            addView(empty, android.widget.LinearLayout.LayoutParams(10, 15))
+        }
+        exacts.set(a, 16.8f)
+        exacts.set(b, 25.2f)
+        exacts.setMin(empty, 15.12f)
+        assertEquals(15.12f, exacts.of(empty), 1e-4f)
+        assertEquals(16.8f + 3f + 25.2f + 15.12f, exacts.of(column), 1e-3f)
+        assertEquals(19.8f, exacts.top(b, column), 1e-4f)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "hdpi")
+    fun theListsBarsStartWhereGeckosExactTopPutsThem() {
+        // The daily strip above the list is 98.48 px before rounding (4 + 11.2 + 40 + 14 + 2 + 11.2 + 2 + 10.08 + 4,
+        // every part a fixed line or size) and the list's divider 5 px: at 1.5x the list starts 155.22 px below the
+        // strip's top, where Vitro's whole px put it at 155. A bar's 16.8 px track is snapped from 8.4 px into its row:
+        // HA's first fill starts at row 9, Vitro's whole-px rows put it at 8 (the w150 device run's last difference).
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 1)))
+        val pushes = ArrayList<(JSONObject) -> Unit>()
+        val session = testSession(store = store, now = { now }, subscribeWs = { _, onEvent, _ -> pushes += onEvent; {} })
+        val view = ClockWeatherCardView(testContext(activity, store, session = session), CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC").put("round_temperatures", false)
+            .put("sections", JSONObject().put("header", JSONObject().put("hide", true)).put("forecast_strip", JSONObject().put("forecast_type", "daily")).put("forecast_list", JSONObject().put("hide_current_temp_indicator", true)))))
+        activity.setContentView(FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams(486, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        ShadowLooper.idleMainLooper()
+        val days = org.json.JSONArray()
+            .put(JSONObject().put("datetime", iso(12)).put("condition", "sunny").put("temperature", 14.7).put("templow", 9.1))
+            .put(JSONObject().put("datetime", "2026-11-13T12:00:00+00:00").put("condition", "rainy").put("temperature", 12.5).put("templow", 8.7))
+        pushes.forEach { it(JSONObject().put("forecast", days)) }
+        ShadowLooper.idleMainLooper()
+        fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        fun topIn(v: android.view.View): Int { var y = 0; var c: android.view.View? = v; while (c != null && c !== view) { y += c.top; c = c.parent as? android.view.View }; return y }
+        val grid = all(view).single { it.javaClass.simpleName == "ListGrid" } as android.view.ViewGroup
+        val strip = all(view).single { it.javaClass.simpleName == "SpaceBetween" }
+        val shift = topIn(strip) + 98.48f * 1.5f + 7.5f - topIn(grid)
+        val bitmap = android.graphics.Bitmap.createBitmap(grid.width, grid.height, android.graphics.Bitmap.Config.ARGB_8888)
+        grid.draw(android.graphics.Canvas(bitmap))
+        // The first row's fill: the first pixel row with a saturated colour, in the bar's middle.
+        val x = grid.width - (grid.width - 1) / 3
+        val first = (0 until 42).first { y -> val p = bitmap.getPixel(x, y); val r = (p shr 16) and 255; val g = (p shr 8) and 255; val b = p and 255; maxOf(r, g, b) - minOf(r, g, b) > 50 }
+        assertEquals("the grid ${shift} px below its whole-px top", Math.round(shift + 8.4f), first)
+    }
 }
