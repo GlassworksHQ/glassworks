@@ -580,4 +580,12 @@ class ClockWeatherCardTest {
         // Gecko's widths are fractions of a px (Android's are whole here): the test reads what it means to.
         assertTrue("${labels.map(::exactW)}", labels.any { exactW(it) % 1f != 0f })
     }
+
+    @Test
+    fun theListsBoxesAreSnappedToDevicePxAsGeckoPaintsThem() {
+        // Gecko rounds each edge of a box to the nearest device px before it paints it: today's dot at 210.4 px is drawn
+        // from 210, not smeared over 210 and 211 (the w150 device run's last non-text difference).
+        val r = dev.glassworks.engine.vitro.cards.snapped(android.graphics.RectF(), 210.4f, 12.6f, 247.6f, 49.5f)
+        assertEquals(android.graphics.RectF(210f, 13f, 248f, 50f), r)
+    }
 }

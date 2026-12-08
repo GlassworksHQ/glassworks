@@ -702,7 +702,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             for (i in 0 until rows) {
                 val cy = i * rowH + rowH / 2f
                 val x0 = barX.toFloat()
-                rect.set(x0, cy - thickness / 2f, x0 + barW, cy + thickness / 2f)
+                snapped(rect, x0, cy - thickness / 2f, x0 + barW, cy + thickness / 2f)
                 paint.shader = null
                 paint.style = Paint.Style.FILL
                 paint.color = track
@@ -714,7 +714,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 val from = x0 + barW * percent(span.first) / 100f
                 val to = x0 + barW * percent(span.second) / 100f
                 if (to > from) {
-                    rect.set(from, cy - thickness / 2f, to, cy + thickness / 2f)
+                    snapped(rect, from, cy - thickness / 2f, to, cy + thickness / 2f)
                     val stops = model.stops(span.first, span.second)
                     paint.shader = LinearGradient(from, 0f, to, 0f, stops.map { it.second }.toIntArray(), stops.map { it.first }.toFloatArray(), Shader.TileMode.CLAMP)
                     canvas.drawRoundRect(rect, thickness / 2f, thickness / 2f, paint)
@@ -726,15 +726,25 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 // the dot (a 150 px card), where coerceIn would throw.
                 val cx = max(x0 + dot / 2f, min(x0 + barW * percent(current) / 100f, x0 + barW - dot / 2f))
                 paint.color = ctx.theme.cardBackgroundColor
-                canvas.drawCircle(cx, cy, dot / 2f, paint)
+                snapped(rect, cx - dot / 2f, cy - dot / 2f, cx + dot / 2f, cy + dot / 2f)
+                canvas.drawOval(rect, paint)
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 2f * ctx.dp
                 paint.color = text
-                canvas.drawCircle(cx, cy, dot / 2f - ctx.dp, paint)
+                rect.inset(ctx.dp, ctx.dp)
+                canvas.drawOval(rect, paint)
             }
         }
     }
 }
+
+/**
+ * A box's edges snapped to device px, as Gecko snaps a box before painting its background and border (each edge to
+ * the nearest px): the list's track, fill and today's dot drawn at a fraction of a px smeared their edges across two
+ * columns, the w150 device run's last non-text difference.
+ */
+internal fun snapped(out: RectF, l: Float, t: Float, r: Float, b: Float): RectF =
+    out.apply { set(Math.round(l).toFloat(), Math.round(t).toFloat(), Math.round(r).toFloat(), Math.round(b).toFloat()) }
 
 internal object ClockWeatherCardSpec : CardSpec(
     type = "custom:clock-weather-card",
