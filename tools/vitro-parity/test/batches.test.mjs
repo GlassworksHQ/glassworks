@@ -238,6 +238,8 @@ test("frontend cases are not drawn on the device; More Info, stylesheet and tran
   assert.equal(skipReason({ more_info: 'light.x' }), null);
   assert.equal(skipReason({ resources: [{ type: 'css', url: '/local/vitro-harness-fixtures/fonts/a.css' }] }), null);
   assert.match(skipReason({ route: 'frontend' }), /frontend/);
+  assert.match(skipReason({ view_config: { type: 'sections' }, device: false }), /host.*#1687/);
+  assert.equal(skipReason({ view_config: { type: 'sections' }, device: true }), null);
   assert.equal(skipReason({ route: 'island' }), null);
   assert.equal(skipReason({ transition: { states: { 'light.x': null } } }), null);
 });
