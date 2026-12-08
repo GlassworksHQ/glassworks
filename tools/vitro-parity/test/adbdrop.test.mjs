@@ -5,7 +5,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  AdbWatch, MAX_ADB_REDRAWS, adbGiveUp, adbRecord, adbRunner, adbStep, isAdbDrop, noteAdbRedraw, reconnect,
+  AdbWatch, MAX_ADB_REDRAWS, adbGiveUp, adbRecord, adbRunner, adbStep, isAdbDrop, noteAdbRedraw, reconnect, settleDrops,
 } from '../lib/adbdrop.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -211,6 +211,70 @@ test('a device adb lists in another state than `device` (offline) is a drop too'
   } finally {
     adb.done();
   }
+});
+
+test("only adb's own lines are a drop: a test's stack that says the same words isn't", () => {
+  const instrument = [
+    'INSTRUMENTATION_STATUS: stack=java.net.ConnectException: Failed to connect to /127.0.0.1:46333: Connection refused',
+    '\tat okhttp3.internal.connection.RealConnection.connect(RealConnection.kt:1)',
+    'Caused by: java.io.IOException: Broken pipe',
+    'java.net.SocketException: Connection reset by peer',
+    'INSTRUMENTATION_RESULT: shortMsg=Process crashed.',
+  ].join('\n');
+  assert.ok(!isAdbDrop(instrument));
+  const watch = new AdbWatch();
+  assert.equal(watch.note(instrument), false);
+  assert.equal(watch.note(`${instrument}\nerror: closed`), true);
+  assert.deepEqual(watch.drops.map((d) => d.what), ['error: closed']);
+});
+
+test('a get-state that only times out (a busy emulator) is not a drop on its own', async () => {
+  const watch = new AdbWatch();
+  await watch.check(() => Promise.reject(new Error('no answer in 5 s')));
+  assert.deepEqual(watch.drops, []);
+  await watch.check(() => Promise.reject(Object.assign(new Error('Command failed: adb get-state'), { stderr: 'error: device offline\n' })));
+  assert.deepEqual(watch.drops.map((d) => d.what), ['adb get-state: error: device offline']);
+});
+
+test('settleDrops: a redraw is queued once, a give-up fails its cards, and adb is recovered either way (#1695 review)', async () => {
+  const drops = [{ at: 1, what: 'error: device offline' }];
+  const queue = [];
+  const failures = {};
+  const adbScreens = {};
+  let recovered = 0;
+  const recover = async () => { recovered++; };
+  const batch = { id: 'b002', cases: ['s-mini-media-player-sound_mode-full', 'tile-light'], blank: true, overflow: true };
+  const args = { queue, failures, adbScreens, recover };
+  // No drop: nothing done.
+  assert.equal(await settleDrops({ batch, drops: [], ...args }), false);
+  assert.equal(recovered, 0);
+  // A drop: queued again, its flags from the dropped draw cleared, adb recovered.
+  assert.equal(await settleDrops({ batch, drops, ...args }), true);
+  assert.deepEqual(queue, [batch]);
+  assert.equal(batch.adbRedraws, 1);
+  assert.equal(batch.blank, false);
+  assert.equal(batch.overflow, false);
+  assert.equal(recovered, 1);
+  // The same draw ending a second way (its late /result after the app start's end): not queued or counted twice.
+  assert.equal(await settleDrops({ batch, drops, ...args }), true);
+  assert.deepEqual(queue, [batch]);
+  assert.equal(batch.adbRedraws, 1);
+  // Drawn again and dropped again, then a third time: its cards fail, and adb is recovered for the screens after it.
+  queue.length = 0;
+  await settleDrops({ batch, drops, ...args });
+  queue.length = 0;
+  const before = recovered;
+  assert.equal(await settleDrops({ batch, drops, ...args }), true);
+  assert.deepEqual(queue, []);
+  assert.equal(recovered, before + 1);
+  assert.deepEqual(Object.keys(failures), batch.cases);
+  assert.match(failures['tile-light'].why, /dropped during each of its 3 draws/);
+  assert.equal(failures['tile-light'].attempts, 3);
+  assert.equal(adbScreens.b002.gaveUp, true);
+  // Between screens (no screen current): adb is recovered all the same, so the next app start reaches the run.
+  const between = recovered;
+  assert.equal(await settleDrops({ batch: null, drops, ...args }), true);
+  assert.equal(recovered, between + 1);
 });
 
 test('a burst of failing calls in the same second is one drop', () => {

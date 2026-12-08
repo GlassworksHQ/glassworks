@@ -16,14 +16,20 @@ export const ADB_DROP = /device offline|device '[^']*' not found|device not foun
 /** How many times a screen is drawn again after an adb drop, before its cards fail. */
 export const MAX_ADB_REDRAWS = 2;
 
-/** Whether [text] (adb's output or error) says the connection dropped. */
-export const isAdbDrop = (text) => ADB_DROP.test(String(text ?? ''));
+/**
+ * A line adb itself writes (`error: …`, `adb: …`, `* daemon …`): only those can say the connection dropped. Its words
+ * ("Connection refused", "Broken pipe") also show in a test's stack in `am instrument`'s output, which is the app's.
+ */
+const ADB_OWN = /^(adb: |error: |\* daemon |- waiting for )/;
 
-/** The line of [text] that says so, trimmed, for the log and the report. */
+/** The line of [text] (adb's output or error) that says the connection dropped, trimmed, or null. */
 export function dropLine(text) {
-  const line = String(text ?? '').split('\n').find((l) => ADB_DROP.test(l)) || String(text ?? '');
-  return line.trim().slice(0, 200);
+  const line = String(text ?? '').split('\n').map((l) => l.trim()).find((l) => ADB_OWN.test(l) && ADB_DROP.test(l));
+  return line ? line.slice(0, 200) : null;
 }
+
+/** Whether [text] (adb's output or error) says the connection dropped, on a line of adb's own. */
+export const isAdbDrop = (text) => dropLine(text) !== null;
 
 /**
  * The drops the run has seen, each with when (epoch ms): from adb calls that failed ([note]) and from a poll of
@@ -42,10 +48,10 @@ export class AdbWatch {
    * [force]; true if it was recorded.
    */
   note(text, at = this.now(), force = false) {
-    if (!force && !isAdbDrop(text)) return false;
+    const what = force ? String(text).trim().slice(0, 200) : dropLine(text);
+    if (!what) return false;
     // A burst of failing calls is one drop for the report: one entry per second is plenty.
     const last = this.drops[this.drops.length - 1];
-    const what = dropLine(text);
     if (last && at - last.at < 1000 && last.what === what) return true;
     this.drops.push({ at, what });
     if (this.drops.length > 500) this.drops.shift();
@@ -59,7 +65,8 @@ export class AdbWatch {
 
   /**
    * One check of the connection: [getState] is `adb get-state` (its output, `device` when it's up), which can throw.
-   * Anything else than `device` counts as a drop.
+   * Another state counts as a drop, and so does a failure adb says is one; a call that only timed out doesn't (a busy
+   * emulator answers late, and its screen is then judged on its own merits).
    */
   async check(getState) {
     let text;
@@ -68,7 +75,9 @@ export class AdbWatch {
       if (s === 'device') return;
       text = `adb get-state: ${s || 'no state'}`;
     } catch (e) {
-      text = `adb get-state: ${dropLine([e?.stderr, e?.message].filter(Boolean).join('\n')) || 'no answer'}`;
+      const line = dropLine([e?.stderr, e?.message].filter(Boolean).join('\n'));
+      if (!line) return;
+      text = `adb get-state: ${line}`;
     }
     this.note(text, this.now(), true);
   }
@@ -138,6 +147,33 @@ export function adbGiveUp(batch, drops) {
 export function adbRecord(batch) {
   if (!batch.adbRedraws) return null;
   return { redraws: batch.adbRedraws, drops: [...new Set(batch.adbDrops || [])] };
+}
+
+/**
+ * device.mjs's handling of a draw that ended (its `/result`, or its app start's end) with [drops] since it started:
+ * false with none. Screen [batch] is queued again, its flags from the dropped draw cleared, or past [MAX_ADB_REDRAWS]
+ * its cards fail into [failures] (and [adbScreens]); a screen [queue] already holds (the same draw ending both ways: its
+ * late `/result` after its app start ended) isn't queued or counted again. Either way, and between screens ([batch]
+ * null), adb is [recover]ed: a server that restarted lost the reverse ports, and the next app start couldn't reach the
+ * run without them.
+ */
+export async function settleDrops({ batch, drops, queue, failures, adbScreens, recover, warn = () => {} }) {
+  if (!drops || !drops.length) return false;
+  if (batch && !queue.includes(batch)) {
+    if (adbStep(batch, drops) === 'redraw') {
+      warn(noteAdbRedraw(batch, drops));
+      batch.blank = false;
+      batch.overflow = false;
+      queue.unshift(batch);
+    } else {
+      const why = adbGiveUp(batch, drops);
+      for (const id of batch.cases) failures[id] = { why, batch: batch.id, attempts: (batch.adbRedraws || 0) + 1, log: '' };
+      adbScreens[batch.id] = { ...adbRecord(batch), gaveUp: true };
+      warn(`${batch.id}: ${why}: its cards fail`);
+    }
+  }
+  await recover();
+  return true;
 }
 
 /**

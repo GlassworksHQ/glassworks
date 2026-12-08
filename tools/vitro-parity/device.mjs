@@ -43,7 +43,7 @@ import { heightOf as planHeightOf, loadCases as loadCorpusCases, refOf as corpus
 import { prepareEmulator } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
-import { AdbWatch, adbGiveUp, adbRecord, adbRunner, adbStep, noteAdbRedraw, reconnect } from './lib/adbdrop.mjs';
+import { AdbWatch, adbRecord, adbRunner, reconnect, settleDrops } from './lib/adbdrop.mjs';
 
 const run = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -487,12 +487,20 @@ async function main() {
         const batch = u.searchParams.get('batch') || '';
         const engine = u.searchParams.get('engine') || '';
         if (!views.has(batch) || !['web', 'vitro'].includes(engine)) return send(res, 400, 'unknown batch or engine');
+        // Only the current screen's: a late one would overwrite its next draw's (see /result).
+        if (!current || current.id !== batch) return send(res, 200, {});
         mkdirSync(join(out, batch), { recursive: true });
         writeFileSync(join(out, batch, `${engine}.png`), await body(req));
         return send(res, 200, {});
       }
       if (req.method === 'POST' && u.pathname === '/result') {
         const r = JSON.parse(await body(req));
+        // A result for a screen that isn't the current one any more (a late one from an app start that already ended,
+        // its screen queued again after an adb drop) is dropped: the screen's next draw writes its own.
+        if (!current || current.id !== r.batch) {
+          console.warn(`  ${r.batch} ${r.engine}: a result for a screen not being drawn now: dropped`);
+          return send(res, 200, {});
+        }
         const dir = join(out, r.batch);
         mkdirSync(dir, { recursive: true });
         if (r.png) writeFileSync(join(dir, `${r.engine}.png`), Buffer.from(r.png, 'base64'));
@@ -522,25 +530,14 @@ async function main() {
           (batch.loads ||= []).push(load);
           // First of all: a draw that saw the emulator's adb connection drop (#1691). Its pages lost the fake HA and this
           // server with the reverse ports, so its capture shows that, not the cards: drawn again once adb is back, at most
-          // MAX_ADB_REDRAWS times, its flags from this draw (blank, overflow) dropped with it. Never judged.
+          // MAX_ADB_REDRAWS times, its flags from this draw (blank, overflow) dropped with it. Never judged. The connection
+          // is checked once more first, for a drop in the draw's last seconds, which the poll may not have seen yet.
+          await adbWatch.check(() => withTimeout(adb('get-state'), 15000));
           const drops = adbWatch.since(drawStart);
-          const adbNext = adbStep(batch, drops);
-          if (adbNext === 'redraw') {
-            console.warn(`  ${noteAdbRedraw(batch, drops)}`);
-            batch.blank = false;
-            batch.overflow = false;
-            await recoverAdb();
-            queue.unshift(batch);
+          if (drops.length) {
+            // The screen is claimed before any wait: its app start ending meanwhile mustn't queue it a second time.
             current = null;
-            return send(res, 200, {});
-          }
-          if (adbNext === 'give-up') {
-            const why = adbGiveUp(batch, drops);
-            for (const id of batch.cases) failures[id] = { why, batch: batch.id, attempts: (batch.adbRedraws || 0) + 1, log: '' };
-            adbScreens[batch.id] = { ...adbRecord(batch), gaveUp: true };
-            console.warn(`  ${batch.id}: ${why}: its cards fail`);
-            await recoverAdb();
-            current = null;
+            await settleDrops({ batch, drops, queue, failures, adbScreens, recover: recoverAdb, warn: (m) => console.warn(`  ${m}`) });
             return send(res, 200, {});
           }
           // What to do with the result, in lib/redraw.mjs's order: drawn once more (at most once a screen) for a capture
@@ -664,6 +661,7 @@ async function main() {
   try {
     while (queue.length || current) {
       launches++;
+      const launchStart = Date.now();
       await shell(`am force-stop ${PKG}`).catch(() => {});
       const child = spawn(ADB, adbArgs(['shell', 'am', 'instrument', '-w', '-r', '-e', 'control', `http://127.0.0.1:${controlPort}`, '-e', 'class', TEST, RUNNER]), { stdio: ['ignore', 'pipe', 'pipe'] });
       let log = '';
@@ -697,8 +695,9 @@ async function main() {
       adbWatch.note(log);
       // And the connection checked now: an adb server or transport that went away ends `am instrument` at once, before
       // any other call or the poll could see it (the next call starts the server again, saying so on stderr).
-      if (current) await adbWatch.check(() => withTimeout(adb('get-state'), 15000));
-      const screenDrops = current ? adbWatch.since(drawStart) : [];
+      await adbWatch.check(() => withTimeout(adb('get-state'), 15000));
+      // The current screen's draw's, or between screens this app start's: either way adb is recovered below.
+      const screenDrops = adbWatch.since(current ? drawStart : launchStart);
       const crashed = /INSTRUMENTATION_RESULT: shortMsg=Process crashed|Process crashed|FAILURES!!!|INSTRUMENTATION_FAILED/.test(log);
       // This start's log, before a system restart below can lose it; then cleared for the next start.
       const launchLog = await withTimeout(shell(LAUNCH_LOG), 20000).catch(() => '');
@@ -715,23 +714,21 @@ async function main() {
           await setClock(nowEpoch);
         }
       }
-      if (current && screenDrops.length) {
-        // The screen ended without its result while adb's connection dropped: the drop, not the card. Drawn again as it
-        // is (no split, no crash counted) once adb is back, at most MAX_ADB_REDRAWS times (lib/adbdrop.mjs).
+      if (screenDrops.length) {
+        // The app start ended while adb's connection dropped: the drop, not the card. The screen it was drawing is drawn
+        // again as it is (no split, no crash counted) once adb is back, at most MAX_ADB_REDRAWS times, or fails past
+        // that; between screens adb is recovered all the same (lib/adbdrop.mjs, settleDrops). What the app and
+        // `am instrument` said is kept next to the screen anyway, in case the app crashed too.
         const b = current;
-        if (adbStep(b, screenDrops) === 'redraw') {
-          console.warn(`  ${noteAdbRedraw(b, screenDrops)}`);
-          b.blank = false;
-          b.overflow = false;
-          await recoverAdb();
-          queue.unshift(b);
-        } else {
-          const why = adbGiveUp(b, screenDrops);
-          for (const id of b.cases) failures[id] = { why, batch: b.id, attempts: (b.adbRedraws || 0) + 1, log: '' };
-          adbScreens[b.id] = { ...adbRecord(b), gaveUp: true };
-          console.warn(`  ${b.id}: ${why}: its cards fail`);
-        }
         current = null;
+        if (b) {
+          const dir = join(out, b.id);
+          mkdirSync(dir, { recursive: true });
+          const n = (b.adbRedraws || 0) + 1;
+          writeFileSync(join(dir, `adb-logcat-${n}.txt`), launchLog);
+          writeFileSync(join(dir, `adb-instrument-${n}.txt`), log);
+        }
+        await settleDrops({ batch: b, drops: screenDrops, queue, failures, adbScreens, recover: recoverAdb, warn: (m) => console.warn(`  ${m}`) });
       } else if (current) {
         const b = current;
         const why = stopped || !crashed ? 'timeout' : 'crash';
