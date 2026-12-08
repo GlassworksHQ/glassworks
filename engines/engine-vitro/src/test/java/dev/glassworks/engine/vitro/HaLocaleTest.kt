@@ -191,9 +191,18 @@ class HaLocaleTest {
     @Test
     fun theUnitFollowsBlankBeforeUnit() {
         assertEquals("45%", HaFormat.formatNumberWithUnit("45", "%", locale()))
-        assertEquals("45 %", HaFormat.formatNumberWithUnit("45", "%", locale("de")))
-        assertEquals("21,5 °C", HaFormat.formatNumberWithUnit("21.5", "°C", locale("de")))
+        assertEquals("45\u00A0%", HaFormat.formatNumberWithUnit("45", "%", locale("de")))
+        assertEquals("21,5\u00A0°C", HaFormat.formatNumberWithUnit("21.5", "°C", locale("de")))
+        assertEquals("1.82\u00A0kWh", HaFormat.formatNumberWithUnit("1.82", "kWh", locale()))
         assertEquals("21°", HaFormat.formatNumberWithUnit("21", "°", locale("de")))
+        for (lang in listOf("cs", "de", "fi", "fr", "sk", "sv")) {
+            assertEquals("language $lang", "\u00A0", HaFormat.blankBeforePercent(locale(lang)))
+            assertEquals("language $lang", "\u00A0", HaFormat.blankBeforeUnit("%", locale(lang)))
+        }
+        assertEquals("", HaFormat.blankBeforePercent(locale("en")))
+        assertEquals("\u00A0", HaFormat.blankBeforeUnit("%", null))
+        assertEquals("", HaFormat.blankBeforeUnit("°", null))
+        assertEquals("\u00A0", HaFormat.blankBeforeUnit("kWh", locale("en")))
     }
 
     // ---- time formats
