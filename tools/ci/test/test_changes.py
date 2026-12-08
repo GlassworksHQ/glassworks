@@ -246,7 +246,7 @@ class PrYmlFollowsTheTable(unittest.TestCase):
 
     def test_draft_prs_skip_device_parity_and_ready_for_review_runs_it(self):
         on = self.yml.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
-        self.assertIn('  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review]\n', on)
+        self.assertIn('  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]\n', on)
         for job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity'):
             job_if = re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)
             self.assertIn('github.event.pull_request.draft != true', job_if, job)

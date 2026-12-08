@@ -60,8 +60,9 @@ name: PR checks
 
 on:
   # ready_for_review too: draft PRs skip the Vitro device parity run, and marking a draft ready starts a run with it.
+  # converted_to_draft: a new run in the same concurrency group cancels the device run already going.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # exp/vitro too: Vitro's parity harness lives there until it reaches main, and vitro-parity-issues files its
   # differences from a push's run (the nightly only runs main's workflow). A push run checks only what it changed.
   push:
