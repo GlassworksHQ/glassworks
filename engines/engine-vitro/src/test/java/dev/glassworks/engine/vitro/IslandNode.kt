@@ -40,7 +40,7 @@ internal object IslandNode {
      * Kills [p]'s descendants. Through `ProcessHandle` by reflection: android.jar, which the unit tests compile
      * against, has no `Process.toHandle()`, while the JDK they run on (17) does.
      */
-    private fun killDescendants(p: Process) {
+    internal fun killDescendants(p: Process) {
         runCatching {
             val handleType = Class.forName("java.lang.ProcessHandle")
             val handle = Process::class.java.getMethod("toHandle").invoke(p)

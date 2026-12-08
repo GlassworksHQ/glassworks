@@ -47,13 +47,18 @@ const schema: SanitizeSchema = {
   // keep GitHub's anchors as written, so #links into the page work
   clobberPrefix: "",
   clobber: [],
-  tagNames: [...(defaultSchema.tagNames ?? []), "picture", "source"],
+  tagNames: [...(defaultSchema.tagNames ?? []), "picture", "source", "video"],
   attributes: {
     ...defaultSchema.attributes,
     "*": [...(defaultSchema.attributes?.["*"] ?? []), "align", "id", "name"],
     img: [...(defaultSchema.attributes?.img ?? []), "width", "height", "align"],
-    source: ["srcSet", "media"],
+    source: ["srcSet", "media", "src", "type"],
+    video: ["controls", "playsInline", "muted", "loop", "preload", "poster", "src", "width", "height", "ariaLabel"],
     code: [["className", /^language-/]],
+  },
+  protocols: {
+    ...defaultSchema.protocols,
+    poster: ["http", "https"],
   },
 };
 

@@ -104,6 +104,9 @@ NATIVE_HACS_TYPES = {
 NATIVE_OPTIONS_FILE = (Path(__file__).resolve().parents[4]
                        / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json")
 NATIVE_OPTIONS = json.loads(NATIVE_OPTIONS_FILE.read_text(encoding="utf-8"))
+# What HA's code reads from each built-in card's config and a view's: a key HA never reads passes, as HA ignores it.
+HA_READS = json.loads((Path(__file__).resolve().parents[4]
+                       / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json").read_text(encoding="utf-8"))
 
 # Values a reason may name: a key, a type, an enum value. Never a path, a URL or an entity id.
 SAFE = re.compile(r"^[A-Za-z0-9_:+\-]{1,48}$")
@@ -115,8 +118,10 @@ NUMBER = re.compile(r"^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$")
 class _Walk:
     """One check against the declaration (NativeOptions.Walk): the reasons it found, worded for `subject`."""
 
-    def __init__(self, subject: str):
+    def __init__(self, subject: str, read=None):
         self.subject = subject
+        # The keys HA reads from the config's top level, or None when that isn't known.
+        self.read = read
         self.reasons: list[str] = []
 
     def fail(self, path: str, detail=None, why=None):
@@ -186,6 +191,9 @@ class _Walk:
                 if sub is None:
                     sub = spec.get("others")
                 at = f"{path}.{k}" if path else str(k)
+                # A top-level key HA never reads: HA ignores it, and so does Vitro.
+                if sub is None and not path and self.read is not None and k not in self.read:
+                    continue
                 if sub is None:
                     self.fail(at if isinstance(k, str) and SAFE.match(k) else _join(path, "an option"), why=why)
                 else:
@@ -200,7 +208,7 @@ class _Walk:
         elif "anyOf" in spec:
             tries = []
             for option in spec["anyOf"]:
-                w = _Walk(self.subject)
+                w = _Walk(self.subject, self.read)
                 w.check(value, option, path, extra)
                 tries.append(w)
             if any(not w.reasons for w in tries):
@@ -286,14 +294,15 @@ def native_option_reasons(card: dict, ctype: str) -> list[str]:
         return []
     if isinstance(card, _Inner):
         card = {k: v for k, v in card.items() if k not in card.written}
-    w = _Walk(f"`{ctype}`")
+    reads = HA_READS["cards"].get(ctype)
+    w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None)
     w.check(card, spec, "", NATIVE_OPTIONS["common"])
     return w.reasons
 
 
 def view_option_reasons(view: dict) -> list[str]:
     """What a view's own config holds that Vitro doesn't draw as HA does (NativeOptions.viewReasons)."""
-    w = _Walk("the view")
+    w = _Walk("the view", set(HA_READS["view"]) if "view" in HA_READS else None)
     w.check(view, NATIVE_OPTIONS["view"], "", None)
     return w.reasons
 

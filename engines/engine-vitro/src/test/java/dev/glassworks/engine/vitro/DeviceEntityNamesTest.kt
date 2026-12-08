@@ -74,6 +74,9 @@ class DeviceEntityNamesTest {
 
     private fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
 
+    /** A view badge as the view parses it: a badge isn't a card, so nothing is dropped from it. */
+    private fun badge(json: String) = LovelaceParser.parseCard(JSONObject(json), strip = false)
+
     @Test
     fun theCardsNameTheDeviceThenTheEntity() {
         val thermostat = texts(ThermostatCardView(ctx(), card("""{"type": "thermostat", "entity": "climate.hall"}""")))
@@ -95,7 +98,7 @@ class DeviceEntityNamesTest {
         assertTrue(alarm.toString(), "Hallway Alarm" in alarm)
         val weather = texts(WeatherCardView(ctx(), card("""{"type": "weather-forecast", "entity": "weather.hall", "show_forecast": false}""")))
         assertTrue(weather.toString(), "Hallway Forecast" in weather)
-        val badge = card("""{"type": "entity", "entity": "sensor.hall_t", "show_name": true}""")
+        val badge = badge("""{"type": "entity", "entity": "sensor.hall_t", "show_name": true}""")
         assertEquals("Hallway Temperature", VitroView.badgeLines(badge, store["sensor.hall_t"]).first)
         assertTrue(VitroView.badgeText(badge, store["sensor.hall_t"]).startsWith("Hallway Temperature · "))
         // A configured name still wins.

@@ -12,6 +12,14 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **1-tap Obtainium install for Android 8+ devices.** Added a pre-configured [Obtainium](https://obtainium.imranr.dev/) install link to `glassworks.dev/frames/generic-android` (and tested Android 8+ device pages) and `frames/generic-android/README.md` that tracks `generic-android-v*` releases and auto-selects `arm64-v8a` or `armeabi-v7a`.
+
+### Fixed
+- **Camera presence no longer triggers on lighting changes.** Switching lights on or off, smart dimmers fading, passing clouds, camera auto-exposure settling, and localized lamps or hallway lights no longer wake the panel or report false presence, while people walking up still trigger as before.
+
+## [1.0.9] - 2026-12-07
+
+### Added
 - **Vitro: an experimental native dashboard renderer, in Settings → Labs.** Vitro draws your Home Assistant
   dashboards with the device's own views instead of a browser. It's meant for low-power panels, where the browser is
   the heaviest thing running. It's off by default. Whatever it can't draw the way Home Assistant does falls back to

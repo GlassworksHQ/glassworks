@@ -136,25 +136,13 @@ object ParityCompare {
         }
     }
 
-    fun measure(case: ParityCase, frame: ParityFrame, ref: ParityReference, render: VitroRender): Pair<ParityMeasure, Bitmap> {
-        val d = frame.density
-        val refBmp = BitmapFactory.decodeFile(ref.png.path) ?: error("can't decode ${ref.png}")
-        val clip = ref.clip
-        val cx = (clip.x * d).roundToInt()
-        val cy = (clip.y * d).roundToInt()
-        val vitroCrop = ParityDiff.crop(render.bitmap, cx, cy, refBmp.width, refBmp.height)
-        val sw = max(1, (refBmp.width / d).roundToInt())
-        val sh = max(1, (refBmp.height / d).roundToInt())
-        val haSlots = ref.slots
-        val anchor = haSlots.firstOrNull()
-        val masks = if (anchor == null) emptyList() else case.masks.map { (m, _) ->
-            // A negative x counts from the slot's right edge (ParityCase.masks).
-            val x = anchor.x + (if (m.x < 0) anchor.w + m.x else m.x) - clip.x
-            val y = anchor.y + m.y - clip.y
-            Rect(x.toInt(), y.toInt(), (x + m.w).roundToInt(), (y + m.h).roundToInt())
-        }
-        val pixel = ParityDiff.compare(refBmp, vitroCrop, sw, sh, masks)
+    private val emptyPixelDiff: PixelDiff by lazy {
+        PixelDiff(0.0, 0.0, 0.0, Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
+    }
 
+    /** Structural comparison only (bounds, slots, texts): skips decoding ref.png and computing the pixel diff bitmap. */
+    fun measureStructure(case: ParityCase, ref: ParityReference, render: VitroRender): ParityMeasure {
+        val haSlots = ref.slots
         val n = minOf(haSlots.size, render.slots.size)
         // A card case needs its one card on both sides; a dashboard compares the slots both have (counts go in the notes).
         // A transition can hide the card (a conditional card whose condition core now says fails): HA's reference then
@@ -210,8 +198,36 @@ object ParityCompare {
             val slotAt = render.slots[t.slot]
             texts += TextCheck(t.text, t.size, size, (x - slotAt.x) - t.box.x, (center - slotAt.y) - (t.box.y + t.box.h / 2))
         }
+        return ParityMeasure(emptyPixelDiff, bounds, haSlots, render.slots, texts)
+    }
+
+    /** Visual diff and HA | Vitro | diff strip for the report. */
+    fun measureVisual(case: ParityCase, frame: ParityFrame, ref: ParityReference, render: VitroRender): Pair<PixelDiff, Bitmap> {
+        val d = frame.density
+        val refBmp = BitmapFactory.decodeFile(ref.png.path) ?: error("can't decode ${ref.png}")
+        val clip = ref.clip
+        val cx = (clip.x * d).roundToInt()
+        val cy = (clip.y * d).roundToInt()
+        val vitroCrop = ParityDiff.crop(render.bitmap, cx, cy, refBmp.width, refBmp.height)
+        val sw = max(1, (refBmp.width / d).roundToInt())
+        val sh = max(1, (refBmp.height / d).roundToInt())
+        val haSlots = ref.slots
+        val anchor = haSlots.firstOrNull()
+        val masks = if (anchor == null) emptyList() else case.masks.map { (m, _) ->
+            // A negative x counts from the slot's right edge (ParityCase.masks).
+            val x = anchor.x + (if (m.x < 0) anchor.w + m.x else m.x) - clip.x
+            val y = anchor.y + m.y - clip.y
+            Rect(x.toInt(), y.toInt(), (x + m.w).roundToInt(), (y + m.h).roundToInt())
+        }
+        val pixel = ParityDiff.compare(refBmp, vitroCrop, sw, sh, masks)
         val side = ParityDiff.sideBySide(refBmp, vitroCrop, pixel.image, "${pct(pixel.tolerant)} differ", d)
-        return ParityMeasure(pixel, bounds, haSlots, render.slots, texts) to side
+        return pixel to side
+    }
+
+    fun measure(case: ParityCase, frame: ParityFrame, ref: ParityReference, render: VitroRender): Pair<ParityMeasure, Bitmap> {
+        val structural = measureStructure(case, ref, render)
+        val (pixel, side) = measureVisual(case, frame, ref, render)
+        return structural.copy(pixel = pixel) to side
     }
 }
 
