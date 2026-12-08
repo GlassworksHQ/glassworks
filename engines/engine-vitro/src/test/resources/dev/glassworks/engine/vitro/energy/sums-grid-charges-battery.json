@@ -22,6 +22,11 @@
     "number_energy_price_export": null
    },
    {
+    "type": "solar",
+    "stat_energy_from": "sensor.solar",
+    "config_entry_solar_forecast": null
+   },
+   {
     "type": "battery",
     "stat_energy_from": "sensor.bat_out",
     "stat_energy_to": "sensor.bat_in",
@@ -46,7 +51,7 @@
    {
     "start": 1794445200000,
     "end": 1794448800000,
-    "change": 2.2
+    "change": 2.5
    },
    {
     "start": 1794448800000,
@@ -58,12 +63,12 @@
    {
     "start": 1794441600000,
     "end": 1794445200000,
-    "change": 0
+    "change": 1
    },
    {
     "start": 1794445200000,
     "end": 1794448800000,
-    "change": 0
+    "change": 0.5
    },
    {
     "start": 1794448800000,
@@ -71,7 +76,7 @@
     "change": 0
    }
   ],
-  "sensor.bat_in": [
+  "sensor.solar": [
    {
     "start": 1794441600000,
     "end": 1794445200000,
@@ -80,7 +85,24 @@
    {
     "start": 1794445200000,
     "end": 1794448800000,
-    "change": 1.5
+    "change": 1
+   },
+   {
+    "start": 1794448800000,
+    "end": 1794452400000,
+    "change": 0.3
+   }
+  ],
+  "sensor.bat_in": [
+   {
+    "start": 1794441600000,
+    "end": 1794445200000,
+    "change": 3
+   },
+   {
+    "start": 1794445200000,
+    "end": 1794448800000,
+    "change": 2
    },
    {
     "start": 1794448800000,
@@ -106,16 +128,19 @@
    }
   ]
  },
+ "frontend": "20261125.1",
  "expected": {
   "referenced": [
    "sensor.grid_in",
    "sensor.grid_out",
+   "sensor.solar",
    "sensor.bat_out",
    "sensor.bat_in"
   ],
   "referenced_energy": [
    "sensor.grid_in",
    "sensor.grid_out",
+   "sensor.solar",
    "sensor.bat_out",
    "sensor.bat_in"
   ],
@@ -127,8 +152,11 @@
    "grid": [
     0
    ],
-   "battery": [
+   "solar": [
     1
+   ],
+   "battery": [
+    2
    ]
   },
   "batteries": [
@@ -147,9 +175,10 @@
   ],
   "summed": {
    "total": {
-    "from_grid": 5.6000000000000005,
-    "to_grid": 0,
-    "to_battery": 3.5,
+    "from_grid": 5.9,
+    "to_grid": 1.5,
+    "solar": 3.3,
+    "to_battery": 5,
     "from_battery": 0.7
    },
    "timestamps": [
@@ -159,17 +188,22 @@
    ],
    "from_grid": {
     "1794441600000": 3,
-    "1794445200000": 2.2,
+    "1794445200000": 2.5,
     "1794448800000": 0.4
    },
    "to_grid": {
-    "1794441600000": 0,
-    "1794445200000": 0,
+    "1794441600000": 1,
+    "1794445200000": 0.5,
     "1794448800000": 0
    },
-   "to_battery": {
+   "solar": {
     "1794441600000": 2,
-    "1794445200000": 1.5,
+    "1794445200000": 1,
+    "1794448800000": 0.3
+   },
+   "to_battery": {
+    "1794441600000": 3,
+    "1794445200000": 2,
     "1794448800000": 0
    },
    "from_battery": {
@@ -182,57 +216,56 @@
   "consumption": {
    "used_total": {
     "1794441600000": 1,
-    "1794445200000": 0.8000000000000003,
-    "1794448800000": 1
+    "1794445200000": 1.1,
+    "1794448800000": 1.2999999999999998
    },
    "grid_to_battery": {
     "1794441600000": 2,
-    "1794445200000": 1.5,
+    "1794445200000": 1.4,
     "1794448800000": 0
    },
    "battery_to_grid": {
     "1794441600000": 0,
-    "1794445200000": 0,
+    "1794445200000": 0.1,
     "1794448800000": 0
    },
    "solar_to_battery": {
-    "1794441600000": 0,
-    "1794445200000": 0,
+    "1794441600000": 1,
+    "1794445200000": 0.6000000000000001,
     "1794448800000": 0
    },
    "solar_to_grid": {
-    "1794441600000": 0,
-    "1794445200000": 0,
+    "1794441600000": 1,
+    "1794445200000": 0.3999999999999999,
     "1794448800000": 0
    },
    "used_solar": {
     "1794441600000": 0,
     "1794445200000": 0,
-    "1794448800000": 0
+    "1794448800000": 0.3
    },
    "used_grid": {
     "1794441600000": 1,
-    "1794445200000": 0.7000000000000002,
-    "1794448800000": 0.4
+    "1794445200000": 1.1,
+    "1794448800000": 0.3999999999999998
    },
    "used_battery": {
     "1794441600000": 0,
-    "1794445200000": 0.1,
+    "1794445200000": 0,
     "1794448800000": 0.6
    },
    "total": {
-    "used_total": 2.8000000000000003,
-    "grid_to_battery": 3.5,
-    "battery_to_grid": 0,
-    "solar_to_battery": 0,
-    "solar_to_grid": 0,
-    "used_solar": 0,
-    "used_grid": 2.1,
-    "used_battery": 0.7
+    "used_total": 3.4,
+    "grid_to_battery": 3.4,
+    "battery_to_grid": 0.1,
+    "solar_to_battery": 1.6,
+    "solar_to_grid": 1.4,
+    "used_solar": 0.3,
+    "used_grid": 2.5,
+    "used_battery": 0.6
    }
   },
   "compare_consumption": null,
-  "formatted": "2.8 kWh"
- },
- "frontend": "20261125.1"
+  "formatted": "3.4 kWh"
+ }
 }
