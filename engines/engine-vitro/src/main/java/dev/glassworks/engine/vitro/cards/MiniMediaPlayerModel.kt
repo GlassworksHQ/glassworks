@@ -35,7 +35,7 @@ internal class MmpConfig(private val raw: JSONObject) {
     val replaceMute: String? = raw.opt("replace_mute") as? String
     /** `source`: `icon` draws the source menu as its chevron alone (powerstrip.js:37-39). */
     val sourceMode: String = (raw.opt("source") as? String) ?: "default"
-    /** mediaControls.js:37-39: `jump_amount || 10`. */
+    /** mediaControls.js:36-38: `jump_amount || 10`. */
     val jumpAmount: Double = number(raw.opt("jump_amount"))?.takeIf { it != 0.0 && !it.isNaN() } ?: 10.0
     /** config.ts:33: `toggle_power: true` unless the config says otherwise. */
     val togglePower: Boolean = if (raw.has("toggle_power")) truthy(raw.opt("toggle_power")) else true
