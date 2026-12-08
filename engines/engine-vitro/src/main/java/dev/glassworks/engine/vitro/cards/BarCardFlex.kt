@@ -128,65 +128,17 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
             MeasureSpec.UNSPECIFIED -> maxContent()
             else -> MeasureSpec.getSize(widthMeasureSpec)
         }
-        // Gecko's fraction of the width given, while it is the same width (a stale one is a px or more off).
+        // Gecko's fraction of the width given, while it is the same width (a stale one is a px or more off). It moves
+        // only the reading ([exactShiftOf], a bare-cut name): the boxes drawn come from the whole px given, so a card
+        // measured at 81 px with an exact 81.5 never lays a child out to 82.
         val exactW = exactWidth?.takeIf { MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY && kotlin.math.abs(it - w) < 1f } ?: w.toFloat()
-        val avail = exactW - paddingLeft - paddingRight
         val n = items.size
-        val base = FloatArray(n)
-        val min = FloatArray(n)
-        val margins = FloatArray(n)
-        for ((i, v) in items.withIndex()) {
+        val intrinsics = items.map { v ->
             val lp = v.layoutParams as Lp
-            val (maxC, minC) = if (lp.basis == Basis.CONTENT || lp.min == Min.CONTENT) intrinsic(v) else 0 to 0
-            base[i] = when (lp.basis) {
-                Basis.CONTENT -> maxC.toFloat()
-                Basis.FIXED -> lp.basisValue
-                Basis.PERCENT -> avail * lp.basisValue
-            }
-            // An explicit width caps the automatic minimum (`min(specified, content)`).
-            min[i] = when (lp.min) {
-                Min.ZERO -> 0f
-                Min.FIXED -> lp.minPx.toFloat()
-                Min.CONTENT -> if (lp.basis == Basis.FIXED) minOf(lp.basisValue, minC.toFloat()) else minC.toFloat()
-            }
-            margins[i] = (lp.leftMargin + lp.rightMargin).toFloat()
+            if (lp.basis == Basis.CONTENT || lp.min == Min.CONTENT) intrinsic(v) else 0 to 0
         }
-        val target = FloatArray(n) { max(base[it], min[it]) }
-        val free = avail - (0 until n).sumOf { (target[it] + margins[it]).toDouble() }.toFloat()
-        autoSpace = 0
-        exactAuto = 0f
-        if (free > 0f) {
-            val growSum = items.sumOf { (it.layoutParams as Lp).grow.toDouble() }.toFloat()
-            if (growSum > 0f) {
-                for ((i, v) in items.withIndex()) target[i] += free * (v.layoutParams as Lp).grow / growSum
-            } else {
-                val autos = items.count { (it.layoutParams as Lp).autoStart }
-                if (autos > 0) {
-                    autoSpace = (free / autos).roundToInt()
-                    exactAuto = free / autos
-                }
-            }
-        } else if (free < 0f) {
-            // §9.7: shrink by flex-shrink × base size, freezing items at their minimum, until none is under it.
-            val frozen = BooleanArray(n) { (items[it].layoutParams as Lp).shrink == 0f || base[it] < min[it] }
-            while (true) {
-                val used = (0 until n).sumOf { (if (frozen[it]) target[it] else base[it]).toDouble() + margins[it] }.toFloat()
-                val remaining = avail - used
-                val scaledSum = (0 until n).filter { !frozen[it] }.sumOf { ((items[it].layoutParams as Lp).shrink * base[it]).toDouble() }.toFloat()
-                if (scaledSum <= 0f) break
-                var violation = false
-                for (i in 0 until n) if (!frozen[i]) {
-                    val t = base[i] + remaining * (items[i].layoutParams as Lp).shrink * base[i] / scaledSum
-                    target[i] = t
-                }
-                for (i in 0 until n) if (!frozen[i] && target[i] < min[i]) {
-                    target[i] = min[i]
-                    frozen[i] = true
-                    violation = true
-                }
-                if (!violation) break
-            }
-        }
+        val (target, auto) = resolve(items, intrinsics, (w - paddingLeft - paddingRight).toFloat())
+        autoSpace = auto.roundToInt()
         // Whole px by rounding each item's far edge, not its width: eight 12.5 px bars fill 100 px, not 104.
         var edge = 0f
         var last = 0
@@ -195,7 +147,9 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
             val e = edge.roundToInt()
             (e - last).also { last = e }
         }
-        exactTargets = FloatArray(n) { target[it].coerceAtLeast(0f) }
+        val (exact, exactAutoSpace) = if (exactW == w.toFloat()) target to auto else resolve(items, intrinsics, exactW - paddingLeft - paddingRight)
+        exactTargets = FloatArray(n) { exact[it].coerceAtLeast(0f) }
+        exactAuto = exactAutoSpace
         // Each item's exact width, for a line or a bare-cut name inside it.
         for ((i, v) in items.withIndex()) giveExact(v, exactTargets[i])
         // Cross sizes: the items not stretched first, then the line's height.
@@ -223,6 +177,78 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
             }
         }
         setMeasuredDimension(w, if (exactH) MeasureSpec.getSize(heightMeasureSpec) else line + paddingTop + paddingBottom)
+    }
+
+    /**
+     * The items' main sizes in a line [avail] px wide, before rounding (CSS Flexbox §9.7), and the space each
+     * `margin-left: auto` takes when nothing grows.
+     */
+    private fun resolve(items: List<View>, intrinsics: List<Pair<Int, Int>>, avail: Float): Pair<FloatArray, Float> {
+        val n = items.size
+        val base = FloatArray(n)
+        val min = FloatArray(n)
+        val margins = FloatArray(n)
+        for ((i, v) in items.withIndex()) {
+            val lp = v.layoutParams as Lp
+            val (maxC, minC) = intrinsics[i]
+            base[i] = when (lp.basis) {
+                Basis.CONTENT -> maxC.toFloat()
+                Basis.FIXED -> lp.basisValue
+                Basis.PERCENT -> avail * lp.basisValue
+            }
+            // An explicit width caps the automatic minimum (`min(specified, content)`).
+            min[i] = when (lp.min) {
+                Min.ZERO -> 0f
+                Min.FIXED -> lp.minPx.toFloat()
+                Min.CONTENT -> if (lp.basis == Basis.FIXED) minOf(lp.basisValue, minC.toFloat()) else minC.toFloat()
+            }
+            margins[i] = (lp.leftMargin + lp.rightMargin).toFloat()
+        }
+        val target = FloatArray(n) { max(base[it], min[it]) }
+        val free = avail - (0 until n).sumOf { (target[it] + margins[it]).toDouble() }.toFloat()
+        var auto = 0f
+        if (free > 0f) {
+            val growSum = items.sumOf { (it.layoutParams as Lp).grow.toDouble() }.toFloat()
+            if (growSum > 0f) {
+                for ((i, v) in items.withIndex()) target[i] += free * (v.layoutParams as Lp).grow / growSum
+            } else {
+                val autos = items.count { (it.layoutParams as Lp).autoStart }
+                if (autos > 0) auto = free / autos
+            }
+        } else if (free < 0f) {
+            // §9.7: shrink by flex-shrink × base size, freezing items at their minimum, until none is under it.
+            val frozen = BooleanArray(n) { (items[it].layoutParams as Lp).shrink == 0f || base[it] < min[it] }
+            while (true) {
+                val used = (0 until n).sumOf { (if (frozen[it]) target[it] else base[it]).toDouble() + margins[it] }.toFloat()
+                val remaining = avail - used
+                val scaledSum = (0 until n).filter { !frozen[it] }.sumOf { ((items[it].layoutParams as Lp).shrink * base[it]).toDouble() }.toFloat()
+                if (scaledSum <= 0f) break
+                var violation = false
+                for (i in 0 until n) if (!frozen[i]) target[i] = base[i] + remaining * (items[i].layoutParams as Lp).shrink * base[i] / scaledSum
+                for (i in 0 until n) if (!frozen[i] && target[i] < min[i]) {
+                    target[i] = min[i]
+                    frozen[i] = true
+                    violation = true
+                }
+                if (!violation) break
+            }
+        }
+        return target to auto
+    }
+
+    /**
+     * Whether [v] (laid out in this line) runs past the top or the bottom of its card ([dev.glassworks.engine.vitro.ui.CardSurface]),
+     * not just past this line: a name overflowing its 24 px bar but inside the card's padding keeps the card's layer.
+     */
+    private fun pastCardVertically(v: View): Boolean {
+        var top = v.top + v.translationY
+        var c: View = this
+        while (true) {
+            top += c.top + c.translationY
+            val p = c.parent
+            if (p is dev.glassworks.engine.vitro.ui.CardSurface) return top < -0.5f || top + v.height > p.height + 0.5f
+            c = p as? View ?: return false
+        }
     }
 
     /** [v]'s width before rounding: to a line inside it (directly, or filling a box that holds it) or a name. */
@@ -279,7 +305,9 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
         }
         // Items past the line's edges show past the card too (`ha-card` doesn't clip): "unavailable" in a 150 px bar, a
         // warning's entity id longer than the card, an outside indicator first in its line (`left: -6px`).
-        if (minLeft < -0.5f || maxRight > (r - l) + 0.5f) spill.spill() else spill.unspill()
+        // And above or below the card: a name wrapped taller than the card's padding runs past its top or bottom in HA.
+        val vertical = items.any { pastCardVertically(it) }
+        if (minLeft < -0.5f || maxRight > (r - l) + 0.5f || vertical) spill.spill() else spill.unspill()
     }
 }
 

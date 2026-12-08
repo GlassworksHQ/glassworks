@@ -152,6 +152,30 @@ class BarCardLayoutTest {
     }
 
     @Test
+    fun aWrappedNameTallerThanTheCardsPaddingRunsPastTheCard() {
+        // No title, a 24 px bar beside an outside icon, a name wrapped to three lines in a narrow card: the lines run
+        // past the card's top and bottom, which `ha-card` (no `overflow`) shows. The card spills (no clip, no layer).
+        val view = build(
+            """{"type": "custom:bar-card", "entity": "sensor.battery_low", "height": "24px", "positions": {"icon": "outside"}}""",
+            150, EntityState("sensor.battery_low", "12", mapOf("unit_of_measurement" to "%", "friendly_name" to "Living Room Temperature Sensor")),
+        )
+        val name = view.rows.single().nameView!!
+        assertTrue("${name.lineCount} lines", name.lineCount >= 3)
+        var top = 0f
+        var c: View = name
+        while (c !== view) { top += c.top + c.translationY; c = c.parent as View }
+        assertTrue("the name starts at $top", top < 0f || top + name.height > view.height)
+        assertTrue(view.contentSpills)
+        // A name that overflows its bar but stays inside the card doesn't make it spill (the census case keeps its layer).
+        val inside = build(
+            """{"type": "custom:bar-card", "entity": "sensor.battery_low", "align": "center-split", "title": " ",
+               "title_position": "inside", "height": "24px", "padding": "0px"}""",
+            150, EntityState("sensor.battery_low", "12", mapOf("unit_of_measurement" to "%", "friendly_name" to "Living Room Temperature")),
+        )
+        org.junit.Assert.assertFalse(inside.contentSpills)
+    }
+
+    @Test
     @Config(qualifiers = "hdpi")
     fun aNameInABarBesideAnOutsideIconKeepsItsFirstLetter() {
         // The device run's w150 bar-card-positions: in the second column, Porch's bar (its icon outside, no value)
@@ -188,6 +212,16 @@ class BarCardLayoutTest {
         val exactWidth = (name as dev.glassworks.engine.vitro.cards.BarNameView).exactWidth!!
         assertEquals(194f - exactWidth, viewLeft + exact.drawnX(0)!!, 0.01f)
         assertTrue("an exact box, not Vitro's whole px: $exactWidth", kotlin.math.abs(exactWidth - kotlin.math.round(exactWidth)) > 0.01f)
+        // The boxes drawn keep Vitro's whole px: Porch's bar ends inside its 81 px card.
+        for (r in view.rows) {
+            val bar = r.fill.parent as View
+            assertTrue("a bar ends at ${bar.right} in a ${r.card.width} px card", bar.right <= r.card.width)
+        }
+        fun over(v: View): List<String> = ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).map { g.getChildAt(it) }.filter { it.visibility == View.VISIBLE }.flatMap { c ->
+            (if (c.left + c.translationX < -0.5f || c.right + c.translationX > g.width + 0.5f) listOf("${c.javaClass.simpleName} ${c.left}+${c.translationX}..${c.right} in ${g.javaClass.simpleName} ${g.width} " + ((c as? TextView)?.text ?: "")) else emptyList()) + over(c) } } ?: emptyList())
+        // Nothing in Porch's card runs past its box, so nothing of it spills. (Kitchen's does, as HA's does: its 20.67 px
+        // bar holds a 24 px icon that can't shrink further, and the name's 8 px of margins.)
+        assertEquals(emptyList<String>(), over(porch))
     }
 
     @Test
@@ -297,6 +331,13 @@ class BarCardLayoutTest {
         val row = view.rows.first().card.parent as View
         val right = view.rows.maxOf { it.card.right }
         assertTrue("cards end at $right in a ${row.width} px row", right <= row.width)
+        // Each bar inside its card: the exact (fractional) widths move only the reading, never a drawn box past its
+        // card's whole px (an 81 px card's bar grown to 82, which also made the card spill).
+        for (r in view.rows) {
+            val bar = r.fill.parent as View
+            assertTrue("a bar ends at ${bar.right} in a ${r.card.width} px card", bar.right <= r.card.width)
+        }
+        org.junit.Assert.assertFalse(view.contentSpills)
     }
 
     @Test
