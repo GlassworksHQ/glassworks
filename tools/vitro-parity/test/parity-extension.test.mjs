@@ -507,6 +507,11 @@ test("an island's mini-media-player that kept a measure from another width is pe
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(posts.at(-1).state.mediaPending, 1);
   assert.deepEqual(mmp.calls, []);
+  // Half a second on, it's given its observer's time: not measured yet.
+  t = 500;
+  report.fn();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(mmp.calls, []);
   // Still off a second later: measured as the card's observer measures it (break under 390 px, then measureCard).
   t = 1200;
   report.fn();
@@ -520,6 +525,21 @@ test("an island's mini-media-player that kept a measure from another width is pe
   assert.equal(posts.at(-1).state.mediaPending, 0);
   // One that measured itself as it's drawn is left alone.
   assert.deepEqual(settled.calls, []);
+});
+
+test("an island mini-media-player narrow as it should be but with its card's old height is pending too", async () => {
+  // `cardHeight` sizes its art and its background's gradient (main.ts:246-263): measured before the card's last
+  // layout, they're drawn at the old height.
+  const stale = miniMediaPlayer({ width: 150, height: 175, broke: true, cardHeight: 90 });
+  const { context, timers } = boot({ pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123', elements: [stale], stored: { gw_control: 'http://127.0.0.1:18444' } });
+  await new Promise((r) => setTimeout(r, 0));
+  const posts = [];
+  context.fetch = (url, init) => { posts.push(JSON.parse(init.body)); return Promise.resolve({}); };
+  context.window.__vitroIsland = { settled: true };
+  context.customElements = { get: () => true };
+  timers.find((x) => x.ms === 400).fn();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(posts.at(-1).state.mediaPending, 1);
 });
 
 test("a wide island mini-media-player is not narrow, and one with no card drawn yet is nothing to measure", async () => {
