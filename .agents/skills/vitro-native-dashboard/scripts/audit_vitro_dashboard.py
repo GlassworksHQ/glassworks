@@ -110,6 +110,202 @@ SAFE = re.compile(r"^[A-Za-z0-9_:+\-]{1,48}$")
 NUMBER = re.compile(r"^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$")
 
 
+# The `dataImage` spec (compat/DataImages.kt, site/src/lib/vitroDataImages.ts): whether a `data:` image is one Vitro
+# draws exactly. Same steps, same order, same words as the engine and the site, so all three name the same first problem.
+# XML's own whitespace (space, tab, CR, LF), spelled out: the three checkers' `\s` differ.
+_SVG_TAG = re.compile(r"""<(/?)([A-Za-z][A-Za-z0-9:_.-]*)((?:[ \t\r\n]+[^ \t\r\n=/>]+[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'))*)[ \t\r\n]*(/?)>""")
+_SVG_ATTR = re.compile(r"""([^ \t\r\n=/>]+)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')""")
+_SVG_PROLOG = re.compile(r"""<\?xml(?:[ \t\r\n]+[A-Za-z]+[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'))*[ \t\r\n]*\?>""")
+_SVG_ENTITY = re.compile(r"&(?:amp|lt|gt|quot|apos|#[0-9]{1,7}|#x[0-9a-fA-F]{1,6});")
+_SVG_SAFE = re.compile(r"^[A-Za-z0-9_:-]{1,32}$")
+_SVG_BLANK = re.compile(r"^[ \t\r\n]*$")
+_B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+
+def _is_data_uri(value) -> bool:
+    return isinstance(value, str) and value[:5].lower() == "data:"
+
+
+def _svg_named(what: str, name: str) -> str:
+    return f"SVG {what} `{name}`" if _SVG_SAFE.match(name) else f"an SVG {what}"
+
+
+def _decode_base64(s: str):
+    """The browser's forgiving base64, without its whitespace removal (DataImages.decodeBase64); None if it doesn't decode."""
+    t = s
+    if len(t) % 4 == 0:
+        t = t[:-1] if t.endswith("=") else t
+        t = t[:-1] if t.endswith("=") else t
+    if len(t) % 4 == 1:
+        return None
+    out = bytearray()
+    buf = bits = 0
+    for c in t:
+        v = _B64.find(c)
+        if v < 0:
+            return None
+        buf = ((buf << 6) | v) & 0xFFFFFF
+        bits += 6
+        if bits >= 8:
+            bits -= 8
+            out.append((buf >> bits) & 0xFF)
+    return bytes(out)
+
+
+def _percent_decode(s: str) -> str:
+    """Percent-decoding as the browser reads a data URI: `%XX` is a byte, `+` stays a plus, anything else UTF-8."""
+    if "%" not in s:
+        return s
+    out = bytearray()
+    i = 0
+    while i < len(s):
+        if s[i] == "%" and i + 2 < len(s) and all(c in "0123456789abcdefABCDEF" for c in s[i + 1:i + 3]):
+            out.append(int(s[i + 1:i + 3], 16))
+            i += 3
+            continue
+        out += s[i].encode("utf-8", "replace")
+        i += 1
+    return out.decode("utf-8", "replace")
+
+
+def _data_url(uri: str) -> str:
+    """`uri` as the browser's URL parser leaves it: every tab and newline dropped, and its `#fragment` cut off."""
+    return uri.replace("\t", "").replace("\n", "").replace("\r", "").split("#", 1)[0]
+
+
+def _data_image_problem(raw_uri: str, spec) -> str | None:
+    """The first reason `raw_uri` isn't drawn natively, as a reason's detail, or None when it's drawn exactly."""
+    if len(raw_uri.encode("utf-16-le")) // 2 > spec["maxChars"]:
+        return "too large"
+    uri = _data_url(raw_uri)
+    comma = uri.find(",")
+    if comma < 0:
+        return "not an image Vitro draws"
+    header = uri[:comma].lower()
+    body = uri[comma + 1:]
+    params = header[len("data:"):].split(";")
+    kind = params[0]
+    base64 = len(params) > 1 and params[-1] == "base64"
+    if kind in ["image/" + r for r in spec["raster"]]:
+        if not base64:
+            return "not base64"
+        return "base64 that doesn't decode" if _decode_base64(body) is None else None
+    if kind != "image/svg+xml":
+        return "not an image Vitro draws"
+    if base64:
+        raw = _decode_base64(body)
+        if raw is None:
+            return "base64 that doesn't decode"
+        xml = raw.decode("utf-8", "replace")
+    else:
+        xml = _percent_decode(body)
+    return _svg_problem(xml, spec["svg"])
+
+
+def _svg_problem(xml: str, svg) -> str | None:
+    """The first problem in `xml` against the `svg` list, or None when the engine draws all of it as a browser does."""
+    elements = svg["elements"]
+    values = svg["values"]
+
+    def value_problem(element, name, value):
+        pattern = values.get(f"{element} {name}") or values.get(name) or ""
+        if not pattern or not re.search(pattern, value):
+            return _svg_named("value of", name)
+        return None
+
+    m = _SVG_PROLOG.match(xml)
+    pos = m.end() if m else 0
+    stack: list[tuple[str, bool, bool]] = []
+    root_done = False
+    while True:
+        lt = xml.find("<", pos)
+        chunk = xml[pos:] if lt < 0 else xml[pos:lt]
+        if chunk:
+            if stack and stack[-1][0] in svg["texts"]:
+                if "&" in _SVG_ENTITY.sub("", chunk):
+                    return "malformed SVG"
+            elif not _SVG_BLANK.match(chunk):
+                return "malformed SVG"
+        if lt < 0:
+            break
+        m = _SVG_TAG.match(xml, lt)
+        if not m:
+            return "malformed SVG"
+        pos = m.end()
+        slash, name, attrs, self_close = m.group(1), m.group(2), m.group(3), m.group(4) == "/"
+        if slash == "/":
+            if attrs or self_close or not stack or stack[-1][0] != name:
+                return "malformed SVG"
+            stack.pop()
+            if not stack:
+                root_done = True
+            continue
+        if root_done:
+            return "malformed SVG"
+        parent = stack[-1] if stack else None
+        if parent is None and name != "svg":
+            return "malformed SVG"
+        if parent is not None and parent[0] not in svg["containers"]:
+            return _svg_named("element inside text or a shape:", name)
+        if name not in elements or (name == "svg" and parent is not None):
+            return _svg_named("element", name)
+        own = set(elements[name])
+        seen: set[str] = set()
+        font = parent is not None and parent[1]
+        dash = parent is not None and parent[2]
+        for a in _SVG_ATTR.finditer(attrs):
+            attr = a.group(1)
+            value = a.group(2) if a.group(2) else (a.group(3) or "")
+            if attr in seen:
+                return "malformed SVG"
+            seen.add(attr)
+            if "<" in value or "&" in value:
+                return _svg_named("value of", attr)
+            if not (attr in own or (name not in svg["unstyled"] and attr in svg["presentation"])):
+                return _svg_named("attribute", attr)
+            if attr == "style":
+                for decl in value.split(";"):
+                    if _SVG_BLANK.match(decl):
+                        continue
+                    colon = decl.find(":")
+                    if colon < 0:
+                        return _svg_named("value of", "style")
+                    prop = decl[:colon].strip()
+                    v = decl[colon + 1:]
+                    # An empty declaration is ignored, by the browser and by the engine (a theme without the color).
+                    if _SVG_BLANK.match(v):
+                        continue
+                    if prop not in svg["style"] and not (parent is None and prop in svg["rootStyle"]):
+                        return _svg_named("style property", prop)
+                    problem = value_problem(name, prop, v)
+                    if problem:
+                        return problem
+                    if prop == "font-family":
+                        font = True
+                continue
+            problem = value_problem(name, attr, value)
+            if problem:
+                return problem
+            if attr == "font-family":
+                font = True
+            if attr == "stroke-dasharray":
+                dash = value.strip() != "none"
+        if parent is None and "xmlns" not in seen:
+            return _svg_named("attribute missing:", "xmlns")
+        if name == "text" and not font:
+            return "SVG text without a font-family"
+        # The engine strokes text solid: a dash pattern it inherits isn't drawn.
+        if name == "text" and dash:
+            return "SVG text with a dashed stroke"
+        if not self_close:
+            stack.append((name, font, dash))
+        elif parent is None:
+            root_done = True
+    if not root_done or stack:
+        return "malformed SVG"
+    return None
+
+
 class _Walk:
     """One check against the declaration (NativeOptions.Walk): the reasons it found, worded for `subject`."""
 
@@ -151,6 +347,14 @@ class _Walk:
         elif "values" in spec:
             if not any(_same(v, value) for v in spec["values"]):
                 self.fail(_join(path, _shown(value)), why=why)
+        elif "dataImage" in spec:
+            image = spec["dataImage"]
+            if _is_data_uri(value):
+                problem = _data_image_problem(value, image)
+                if problem is not None:
+                    self.fail(path, problem, why)
+            else:
+                self.check(value, image["otherwise"], path, extra)
         elif "pattern" in spec:
             if not isinstance(value, str) or not re.search(spec["pattern"], value):
                 self.fail(path, why=why)
@@ -248,6 +452,8 @@ class _Walk:
             return isinstance(value, list)
         if "anyOf" in s:
             return any(self.fits(value, o) for o in s["anyOf"])
+        if "dataImage" in s:
+            return _is_data_uri(value) or self.fits(value, s["dataImage"]["otherwise"])
         return scalar
 
 

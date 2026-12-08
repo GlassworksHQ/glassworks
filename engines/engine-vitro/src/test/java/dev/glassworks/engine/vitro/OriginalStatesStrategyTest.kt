@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.GeneratedDashboards
 import dev.glassworks.engine.vitro.model.HaStringCompare
 import dev.glassworks.engine.vitro.model.JsSort
@@ -13,6 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
@@ -97,13 +99,20 @@ class OriginalStatesStrategyTest {
     }
 
     @Test
-    fun aPersonWithNoPictureSendsTheViewToHaFrontendUntilVitroDrawsInitials() {
-        // HA's initials are a `data:image/svg+xml` picture, which Vitro's picture card doesn't load yet: the card isn't
-        // claimed natively, so the view goes to HA's frontend (WebFallback). A person's own picture stays native.
-        val cards = generated("groups").second.toString()
-        val grid = Regex(""""image":"(data:[^"]+)"""").find(cards)!!.groupValues[1]
+    fun aPersonWithNoPictureKeepsTheViewNativeWithHaInitials() {
+        // HA's initials are a `data:image/svg+xml` picture that MdSvg draws exactly (#1603): the card is claimed
+        // natively, and so is the whole generated view. Another data: image MdSvg can't draw still sends it to HA.
+        val generatedView = generated("groups").second
+        val grid = Regex(""""image":"(data:[^"]+)"""").find(generatedView.toString())!!.groupValues[1]
         val initials = JSONObject().put("type", "picture-entity").put("entity", "person.sam").put("image", grid)
-        assertTrue(dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons("picture-entity", initials).isNotEmpty())
+        assertEquals(emptyList<String>(), dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons("picture-entity", initials))
+        // The generated grid of pictures, initials included, keeps its view native (the fixture's other cards test
+        // other paths, a legacy group's header toggle among them).
+        val cards = generatedView.getJSONArray("cards")
+        val personGrid = (0 until cards.length()).map { cards.getJSONObject(it) }.single { it.optString("type") == "grid" }
+        assertNull(WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject().put("cards", JSONArray().put(personGrid)))))
+        val filtered = JSONObject(initials.toString()).put("image", grid.replace("%3Cg%3E", "%3Cg filter='url(%23x)'%3E"))
+        assertTrue(dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons("picture-entity", filtered).isNotEmpty())
         val picture = JSONObject(initials.toString()).put("image", "/api/image/serve/abc/512x512")
         assertEquals(emptyList<String>(), dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons("picture-entity", picture))
     }
