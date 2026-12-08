@@ -405,7 +405,8 @@ class HomeAdminCardsTest {
         assertTrue("within the row: ${button.left}..${button.right} of ${row.width}", button.left >= 0 && button.right <= row.width)
         // Two 14 px lines still fit the 40 px pill: the label's own lines say it wrapped.
         val label = all(button).filterIsInstance<TextView>().single()
-        assertTrue("more than one line: ${label.lineCount}", label.lineCount > 1)
+        // At least two of its 14 px lines (`line-height: 1`): one cut line is ~17 px.
+        assertTrue("more than one line: ${label.height} px", label.height >= 28)
     }
 
     @Test fun theEmptyStatesColumnIsAtMost640PxCentered() {
