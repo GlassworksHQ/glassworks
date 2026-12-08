@@ -4,8 +4,8 @@
 // from someone's guess at which edge cases matter.
 //
 // What it touches: `fetch` clones the upstream sources at their pins into ~/.cache/glassworks-perf/src (network,
-// read-only upstream). Without it, reads those clones and engines/engine-vitro's native-options.json, and writes only
-// engines/engine-vitro/src/test/parity/branches.json. No HA, no device.
+// read-only upstream). Without it, reads only those clones and tools/vitro-parity/cards.json, and writes
+// engines/engine-vitro/src/test/parity/branches.json and compat/ha-reads.json. No HA, no device.
 //
 //     node tools/vitro-parity/branches.mjs fetch     clone each source at its pin (once per pin)
 //     node tools/vitro-parity/branches.mjs           write branches.json
@@ -40,7 +40,6 @@ import ts from "typescript";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..", "..");
 const OUT = path.join(REPO, "engines/engine-vitro/src/test/parity/branches.json");
-const NATIVE = path.join(REPO, "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json");
 export const HA_READS = path.join(REPO, "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json");
 const CACHE = path.join(process.env.GW_PERF_CACHE || path.join(os.homedir(), ".cache", "glassworks-perf"), "src");
 export const MARK = "tools/vitro-parity/branches.mjs";
@@ -68,15 +67,6 @@ const CUSTOM = {
   "custom:auto-entities": "lovelace-auto-entities",
   "custom:layout-card": "lovelace-layout-card",
   "custom:stack-in-card": "stack-in-card",
-};
-
-/**
- * Community cards Vitro draws whose source this extractor doesn't read yet: cards.json pins them, and hand-written parity
- * cases (`modern-circular-gauge*`, `vertical-stack-in-card*`) cover their options until it does.
- */
-const UNSWEPT = {
-  "custom:modern-circular-gauge": "branches.mjs doesn't read modern-circular-gauge's source yet: the modern-circular-gauge* cases cover its options",
-  "custom:vertical-stack-in-card": "branches.mjs doesn't read vertical-stack-in-card's source yet: the vertical-stack-in-card* cases cover its options",
 };
 
 export function sources() {
@@ -115,9 +105,59 @@ function fetchSources() {
 
 const commitOf = (dir) => execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 
-// ---- the targets: what Vitro draws natively, from native-options.json
+// ---- the targets: the upstream cards, rows, tile features and Mushroom chips this extractor reads
 
 const FE = "src/panels/lovelace";
+/** Built-in HA frontend cards extracted from home-assistant/frontend. */
+const BUILTIN_CARDS = [
+  "alarm-panel", "alert", "area", "button", "calendar", "clock", "conditional", "date", "discovered-devices",
+  "empty-state", "entities", "entity", "entity-button", "entity-filter", "gauge", "glance", "grid",
+  "heading", "history-graph", "horizontal-stack", "humidifier", "iframe", "light", "logbook", "markdown",
+  "media-control", "picture", "picture-elements", "picture-entity", "picture-glance", "plant-status",
+  "repairs", "section", "sensor", "shopping-list", "shortcut", "starting", "statistic", "statistics-graph",
+  "thermostat", "tile", "todo-list", "toggle-group", "updates", "vertical-stack", "weather-forecast",
+];
+/** Mushroom cards extracted from piitaya/lovelace-mushroom (without the `custom:mushroom-` prefix or `-card` suffix). */
+const MUSHROOM_CARDS = [
+  "alarm-control-panel", "chips", "climate", "cover", "empty", "entity", "fan", "humidifier",
+  "light", "lock", "media-player", "number", "person", "select", "template", "title", "vacuum",
+];
+/** Tile features extracted from home-assistant/frontend. */
+const TILE_FEATURES = [
+  "climate-hvac-modes", "cover-open-close", "cover-position", "fan-speed", "light-brightness",
+  "light-color-temp", "media-player-playback", "media-player-volume-slider", "numeric-input",
+  "select-options", "target-temperature", "toggle", "vacuum-commands",
+];
+/** Mushroom chips extracted from piitaya/lovelace-mushroom. */
+const MUSHROOM_CHIPS = ["action", "entity", "spacer", "template", "weather"];
+/**
+ * Native targets whose upstream source this extractor doesn't read yet, with why:
+ * test/branches.test.mjs fails on any other native target in native-options.json missing from targets().
+ */
+export const UNSWEPT = {
+  "card:custom:mini-graph-card": "hand-written mini-graph-card* cases cover its options (source not extracted yet)",
+  "card:custom:modern-circular-gauge": "hand-written modern-circular-gauge* cases cover its options (source not extracted yet)",
+  "card:custom:swipe-card": "cards.json pins no source for it, so the harness can't load it in HA either",
+  "card:custom:vertical-stack-in-card": "hand-written vertical-stack-in-card* cases cover its options (source not extracted yet)",
+  "card:custom:weather-card": "cards.json pins no source for it, so the harness can't load it in HA either",
+};
+/**
+ * Config fields for untyped targets that can't be derived from configReads(root, files) alone:
+ * - Bubble Card is pure JS whose configReads finds 150+ keys across all card types (most unsupported);
+ * - climate-hvac-modes and select-options inherit `style` from hui-mode-select-card-feature-base.ts.
+ * Kept here so branches.json never depends on native-options.json; test/branches.test.mjs fails if
+ * native-options.json claims a field on an untyped target that is neither derived nor listed here.
+ */
+export const UNTYPED_FIELDS = {
+  "card:custom:bubble-card": [
+    "attribute", "button_action", "button_type", "card_layout", "card_type", "double_tap_action",
+    "entity", "force_icon", "hold_action", "icon", "modules", "name", "rows", "scrolling_effect",
+    "show_attribute", "show_icon", "show_last_changed", "show_last_updated", "show_name",
+    "show_state", "tap_action", "use_accent_color",
+  ],
+  "feature:climate-hvac-modes": ["style"],
+  "feature:select-options": ["style"],
+};
 /** Cards whose file doesn't follow hui-<type>-card.ts. */
 const CARD_FILES = {
   "vertical-stack": [`${FE}/cards/hui-vertical-stack-card.ts`, `${FE}/cards/hui-stack-card.ts`],
@@ -150,35 +190,34 @@ const ROW_FILES = {
   divider: [`${FE}/special-rows/hui-divider-row.ts`],
 };
 
-/** Every target native-options.json declares, with the source files its render path is in. */
-export function targets(native) {
+/** Every upstream target this extractor reads, with the source files its render path is in. */
+export function targets() {
   const out = {};
-  for (const [type, spec] of Object.entries(native.cards)) {
-    // A card native-options.json marks as a gap always falls back: Vitro draws none of it.
-    if (spec.gap) { out[`card:${type}`] = { gap: spec.gap }; continue; }
-    if (UNSWEPT[type]) {
-      out[`card:${type}`] = { unpinned: UNSWEPT[type] };
-    } else if (CUSTOM[type]) {
-      out[`card:${type}`] = { source: CUSTOM[type], files: "src", js: type === "custom:bubble-card" };
-    } else if (type.startsWith("custom:") && !type.startsWith("custom:mushroom-")) {
-      out[`card:${type}`] = { unpinned: "cards.json pins no source for it, so the harness can't load it in HA either" };
-    } else if (type.startsWith("custom:mushroom-")) {
-      const n = type.slice("custom:mushroom-".length).replace(/-card$/, "");
-      const d = `src/cards/${n}-card`;
-      out[`card:${type}`] = { source: "mushroom", files: [`${d}/${n}-card.ts`, ...(MUSHROOM_HELPERS[n] || []), ...MUSHROOM_SHARED], types: [`${d}/${n}-card-config.ts`], editors: [`${d}/${n}-card-editor.ts`] };
-    } else {
-      const files = CARD_FILES[type] || [`${FE}/cards/hui-${type}-card.ts`];
-      out[`card:${type}`] = { source: "frontend", files, editors: [`${FE}/editor/config-elements/hui-${type}-card-editor.ts`] };
-    }
+  for (const type of BUILTIN_CARDS) {
+    const files = CARD_FILES[type] || [`${FE}/cards/hui-${type}-card.ts`];
+    out[`card:${type}`] = { source: "frontend", files, editors: [`${FE}/editor/config-elements/hui-${type}-card-editor.ts`] };
   }
-  for (const row of Object.keys(native.defs.rowConfig.cases).concat(["(entity:sensor)"])) {
-    out[`row:${row}`] = { source: "frontend", files: ROW_FILES[row] || [`${FE}/special-rows/hui-${row}-row.ts`] };
+  for (const n of MUSHROOM_CARDS) {
+    const d = `src/cards/${n}-card`;
+    // EmptyCard extends MushroomBaseElement (no config at all), not MushroomBaseCard.
+    const shared = n === "empty" ? [] : MUSHROOM_SHARED;
+    out[`card:custom:mushroom-${n}-card`] = {
+      source: "mushroom",
+      files: [`${d}/${n}-card.ts`, ...(MUSHROOM_HELPERS[n] || []), ...shared],
+      types: [`${d}/${n}-card-config.ts`],
+      editors: [`${d}/${n}-card-editor.ts`],
+    };
   }
-  for (const f of Object.keys(native.defs.tileFeature.cases)) {
+  for (const [type, source] of Object.entries(CUSTOM)) {
+    out[`card:${type}`] = { source, files: "src", js: type === "custom:bubble-card" };
+  }
+  for (const [row, files] of Object.entries(ROW_FILES)) {
+    out[`row:${row}`] = { source: "frontend", files };
+  }
+  for (const f of TILE_FEATURES) {
     out[`feature:${f}`] = { source: "frontend", files: [`${FE}/card-features/hui-${f}-card-feature.ts`], editors: [`${FE}/editor/config-elements/hui-${f}-card-feature-editor.ts`] };
   }
-  for (const [chip, spec] of Object.entries(native.defs.mushroomChipInner.cases)) {
-    if (spec.gap) continue;
+  for (const chip of MUSHROOM_CHIPS) {
     out[`chip:${chip}`] = { source: "mushroom", files: [`src/cards/chips-card/chips/${chip}-chip.ts`], types: ["src/utils/lovelace/chip/types.ts"], editors: [`src/cards/chips-card/chips/${chip}-chip-editor.ts`] };
   }
   return out;
@@ -253,7 +292,7 @@ export function typeIndex(root, dirs) {
 }
 
 /** Fields every card config has, from LovelaceCardConfig: not the card's own. */
-const BASE_FIELDS = new Set(["type", "index", "view_index", "view_layout", "layout_options", "grid_options", "visibility", "disabled", "card_mod", "theme", "entity_id"]);
+export const BASE_FIELDS = new Set(["type", "index", "view_index", "view_layout", "layout_options", "grid_options", "visibility", "disabled", "card_mod", "theme", "entity_id"]);
 
 function literalValue(n) {
   if (!n) return undefined;
@@ -1037,9 +1076,7 @@ function editorValues(sf, fields) {
 const key = (v) => JSON.stringify(v);
 
 /** One target's fields and their arms, with where in the source each comes from. */
-export function extractTarget(id, t, root, idx, native) {
-  if (t.gap) return { gap: t.gap, fields: {} };
-  if (t.unpinned) return { unpinned: t.unpinned, fields: {} };
+export function extractTarget(id, t, root, idx) {
   if (t.files === "src") t = { ...t, files: sourceFiles(root) };
   const files = t.files.filter((f) => fs.existsSync(path.join(root, f)));
   const missing = t.files.filter((f) => !fs.existsSync(path.join(root, f)));
@@ -1050,11 +1087,26 @@ export function extractTarget(id, t, root, idx, native) {
     for (const f of files) { typeName = configTypeOf(parse(path.join(root, f))); if (typeName) break; }
     if (typeName) fieldsOf(typeName, idx, fields);
   }
-  // A JS card (or a type the parser can't follow) reads the fields native-options.json names for it: the list Vitro
-  // claims, checked against the source's own reads below.
-  const declared = nativeKeys(id, native);
+  // The keys it reads that its type doesn't declare, and where the whole config goes that configReads can't follow.
+  const cr = configReads(root, files);
+  // Untyped TypeScript targets derive their fields from what the upstream render path actually reads (configReads),
+  // plus any non-derivable fields listed in UNTYPED_FIELDS. JS targets (Bubble Card) use UNTYPED_FIELDS directly so
+  // unsupported card types don't flood the sweep. Either way, branches.json never depends on native-options.json.
   const typed = fields.size > 0;
-  if (!typed) for (const k of declared) if (!BASE_FIELDS.has(k)) fields.set(k, { kinds: new Set(["any"]), values: [], optional: true });
+  let fieldsFrom = null;
+  if (!typed) {
+    if (t.js) {
+      for (const k of UNTYPED_FIELDS[id] || []) if (!BASE_FIELDS.has(k)) fields.set(k, { kinds: new Set(["any"]), values: [], optional: true });
+      if (fields.size) fieldsFrom = "branches.mjs";
+    } else {
+      const derived = [...cr.reads.keys()].filter((k) => !BASE_FIELDS.has(k));
+      for (const k of derived) fields.set(k, { kinds: new Set(["any"]), values: [], optional: true });
+      const extra = (UNTYPED_FIELDS[id] || []).filter((k) => !BASE_FIELDS.has(k) && !fields.has(k));
+      for (const k of extra) fields.set(k, { kinds: new Set(["any"]), values: [], optional: true });
+      if (derived.length) fieldsFrom = "configReads";
+      else if (extra.length) fieldsFrom = "branches.mjs";
+    }
+  }
   const names = new Set(fields.keys());
   const arms = new Map(); // field -> Map(key -> arm)
   const readAt = new Map();
@@ -1145,7 +1197,6 @@ export function extractTarget(id, t, root, idx, native) {
       kind: [...kind.kinds].sort().join("|"),
       ...(kind.optional === false ? { required: true } : {}),
       ...(kind.deprecated ? { deprecated: true } : {}),
-      claimed: declared.has(f),
     };
     if (!readAt.has(f)) { entry.reads = []; entry.arms = []; out[f] = entry; continue; }
     entry.reads = [...new Set(readAt.get(f))].sort(sortLoc);
@@ -1161,11 +1212,9 @@ export function extractTarget(id, t, root, idx, native) {
       .sort((a, b) => key(a.value).localeCompare(key(b.value)));
     out[f] = entry;
   }
-  // The keys it reads that its type doesn't declare, and where the whole config goes that configReads can't follow.
-  const cr = configReads(root, files);
   const others = Object.fromEntries([...cr.reads].filter(([k]) => !names.has(k) && !BASE_FIELDS.has(k)));
   return {
-    source: t.source, type: typeName, ...(typed ? {} : { fieldsFrom: "native-options.json" }), files, ...(missing.length ? { missing } : {}),
+    source: t.source, type: typeName, ...(fieldsFrom ? { fieldsFrom } : {}), files, ...(missing.length ? { missing } : {}),
     availability: [...new Set(availability)].sort(sortLoc), fields: out,
     ...(Object.keys(others).length ? { untyped: others } : {}), ...(cr.escapes.length ? { escapes: cr.escapes } : {}),
   };
@@ -1177,29 +1226,7 @@ const sortLoc = (a, b) => {
   return fa === fb ? Number(la) - Number(lb) || a.localeCompare(b) : fa.localeCompare(fb);
 };
 
-/** The keys native-options.json lets a target use (what Vitro claims), for the coverage's `claimed`. */
-function nativeKeys(id, native) {
-  const [kind, name] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
-  const resolve = (spec) => (typeof spec === "string" && spec.startsWith("@") ? native.defs[spec.slice(1)] : spec);
-  let spec;
-  if (kind === "card") spec = native.cards[name];
-  else if (kind === "row") spec = resolve(native.defs.rowConfig.cases[name.startsWith("(entity") ? "(entity)" : name]);
-  else if (kind === "feature") spec = native.defs.tileFeature.cases[name];
-  else if (kind === "chip") spec = native.defs.mushroomChipInner.cases[name];
-  const keys = new Set();
-  const collect = (s) => {
-    s = resolve(s);
-    if (!s || typeof s !== "object") return;
-    if (s.keys) Object.keys(s.keys).forEach((k) => keys.add(k));
-    if (s.cases) Object.values(s.cases).forEach(collect);
-    if (s.anyOf) s.anyOf.forEach(collect);
-  };
-  collect(spec);
-  return keys;
-}
-
 export function extract() {
-  const native = JSON.parse(fs.readFileSync(NATIVE, "utf8"));
   const src = sources();
   const roots = {};
   const meta = {};
@@ -1212,18 +1239,18 @@ export function extract() {
   const indexes = {};
   for (const id of Object.keys(roots)) indexes[id] = typeIndex(roots[id], id === "frontend" ? ["src/panels/lovelace", "src/data"] : ["src"]);
   const out = {
-    _comment: "Generated by tools/vitro-parity/branches.mjs from the upstream sources at their pins: every config field the render path of each card, row, tile feature and chip Vitro draws natively reads, and each branch arm on it (a value, `$unset` for the field left out, `$set` for any value). `claimed`: native-options.json lets the target use the field. tools/vitro-parity/sweep.py makes the parity cases. Don't edit by hand.",
+    _comment: "Generated by tools/vitro-parity/branches.mjs from the upstream sources at their pins: every config field the render path of each card, row, tile feature and chip reads, and each branch arm on it (a value, `$unset` for the field left out, `$set` for any value). Depends only on the upstream sources at their pins and branches.mjs; whether Vitro claims a field is read from native-options.json at read time. tools/vitro-parity/sweep.py makes the parity cases. Don't edit by hand.",
     generated: MARK,
     sources: meta,
-    // What the targets and the card pins come from: test_sweep.py fails when either changed since this was written.
-    inputs: Object.fromEntries([["native-options.json", NATIVE], ["cards.json", path.join(HERE, "cards.json")]]
+    // What the card pins come from: test_sweep.py fails when it changed since this was written.
+    inputs: Object.fromEntries([["cards.json", path.join(HERE, "cards.json")]]
       .map(([k, f]) => [k, createHash("sha256").update(fs.readFileSync(f)).digest("hex")])),
     targets: {},
   };
-  const all = targets(native);
+  const all = targets();
   for (const id of Object.keys(all).sort()) {
     const t = all[id];
-    out.targets[id] = extractTarget(id, t, roots[t.source], indexes[t.source] || new Map(), native);
+    out.targets[id] = extractTarget(id, t, roots[t.source], indexes[t.source] || new Map());
   }
   out.view = viewReads(roots, indexes);
   return out;

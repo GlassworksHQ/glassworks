@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HA_READS, configReads, dumpReads, extractTarget, haReads, typeIndex } from '../branches.mjs';
+import { BASE_FIELDS, HA_READS, UNSWEPT, UNTYPED_FIELDS, configReads, dumpReads, extractTarget, haReads, targets, typeIndex } from '../branches.mjs';
 
 const TYPES = `
 import { MODES } from "./values";
@@ -102,12 +102,42 @@ test('a length gives an empty list', () => {
   assert.ok(extract().fields.entities.arms.some((a) => Array.isArray(a.value) && a.value.length === 0));
 });
 
-test('a field the render never reads has no arms; claimed follows native-options', () => {
+test('a field the render never reads has no arms and no claimed flag is emitted', () => {
   const r = extract();
   assert.deepEqual(r.fields.unused.arms, []);
-  assert.equal(r.fields.icon.claimed, true);
-  assert.equal(r.fields.layout.claimed, false);
+  assert.equal('claimed' in r.fields.icon, false);
+  assert.equal('claimed' in r.fields.layout, false);
   assert.equal(r.fields.entity.required, true);
+});
+
+test('changing native-options does not change extracted output or branches.json', () => {
+  const root = mkdtempSync(join(tmpdir(), 'branches-native-'));
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src/types.ts'), TYPES);
+  writeFileSync(join(root, 'src/values.ts'), VALUES);
+  writeFileSync(join(root, 'src/demo-card.ts'), CARD);
+  writeFileSync(join(root, 'src/demo-card-editor.ts'), EDITOR);
+  const idx = typeIndex(root, ['src']);
+  const t = { source: 'demo', files: ['src/demo-card.ts'], editors: ['src/demo-card-editor.ts'] };
+  const nativeA = { cards: { 'custom:demo-card': { keys: { entity: 'any', icon: 'any' } } }, defs: {} };
+  const nativeB = { cards: { 'custom:demo-card': { keys: { entity: 'any', icon: 'any', layout: 'any', mode: 'any', show_state: 'any' } } }, defs: {} };
+  const a = extractTarget('card:custom:demo-card', t, root, idx, nativeA);
+  const b = extractTarget('card:custom:demo-card', t, root, idx, nativeB);
+  const c = extractTarget('card:custom:demo-card', t, root, idx);
+  assert.deepEqual(a, b);
+  assert.deepEqual(a, c);
+  for (const field of Object.values(a.fields)) assert.equal('claimed' in field, false);
+
+  const here = dirname(fileURLToPath(import.meta.url));
+  const branches = JSON.parse(readFileSync(join(here, '../../../engines/engine-vitro/src/test/parity/branches.json'), 'utf8'));
+  assert.equal('native-options.json' in branches.inputs, false);
+  for (const [id, target] of Object.entries(branches.targets)) {
+    assert.notEqual(target.fieldsFrom, 'native-options.json', id);
+    assert.equal('gap' in target, false, id);
+    for (const [name, field] of Object.entries(target.fields || {})) {
+      assert.equal('claimed' in field, false, `${id}.${name}`);
+    }
+  }
 });
 
 test('a constant array in a file with no types gives the values of a type that reads it', () => {
@@ -243,4 +273,114 @@ test('the committed ha-reads.json is what the committed branches.json gives', ()
   const here = dirname(fileURLToPath(import.meta.url));
   const branches = JSON.parse(readFileSync(join(here, '../../../engines/engine-vitro/src/test/parity/branches.json'), 'utf8'));
   assert.equal(readFileSync(HA_READS, 'utf8'), dumpReads(haReads(branches)), 'run node tools/vitro-parity/branches.mjs');
+});
+
+test('an untyped TypeScript target derives its fields from configReads', () => {
+  const root = mkdtempSync(join(tmpdir(), 'branches-untyped-'));
+  mkdirSync(join(root, 'src'));
+  writeFileSync(
+    join(root, 'src/generic-card.ts'),
+    `export class GenericCard<T> extends LitElement {
+      setConfig(config: T) { this._config = config; }
+      render() { return this._config.heading ? html\`<h1>\${this._config.heading}</h1>\` : this._config.cards; }
+    }`,
+  );
+  const r = extractTarget('card:generic', { source: 'demo', files: ['src/generic-card.ts'] }, root, typeIndex(root, ['src']));
+  assert.equal(r.fieldsFrom, 'configReads');
+  assert.deepEqual(Object.keys(r.fields).sort(), ['cards', 'heading']);
+  assert.ok(values(r.fields.heading).includes('$unset'));
+  assert.ok(values(r.fields.heading).includes('$set'));
+});
+
+// ---- completeness against native-options.json (test-time only; branches.json stays HA-only)
+
+function loadNativeAndBranches() {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const repo = join(here, '../../..');
+  const native = JSON.parse(readFileSync(join(repo, 'engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json'), 'utf8'));
+  const branches = JSON.parse(readFileSync(join(repo, 'engines/engine-vitro/src/test/parity/branches.json'), 'utf8'));
+  return { native, branches };
+}
+
+function nativeTargets(native) {
+  const out = new Set();
+  for (const [type, spec] of Object.entries(native.cards)) {
+    if (!spec?.gap) out.add(`card:${type}`);
+  }
+  for (const row of Object.keys(native.defs.rowConfig.cases)) out.add(`row:${row}`);
+  for (const f of Object.keys(native.defs.tileFeature.cases)) out.add(`feature:${f}`);
+  for (const [chip, spec] of Object.entries(native.defs.mushroomChipInner.cases)) {
+    if (!spec?.gap) out.add(`chip:${chip}`);
+  }
+  return out;
+}
+
+function claimedKeys(id, native) {
+  const [kind, name] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)];
+  const resolve = (spec) => (typeof spec === 'string' && spec.startsWith('@') ? native.defs[spec.slice(1)] : spec);
+  let spec;
+  if (kind === 'card') spec = native.cards[name];
+  else if (kind === 'row') spec = resolve(native.defs.rowConfig.cases[name.startsWith('(entity') ? '(entity)' : name]);
+  else if (kind === 'feature') spec = native.defs.tileFeature.cases[name];
+  else if (kind === 'chip') spec = native.defs.mushroomChipInner.cases[name];
+  const keys = new Set();
+  const collect = (s) => {
+    s = resolve(s);
+    if (!s || typeof s !== 'object') return;
+    if (s.keys) Object.keys(s.keys).forEach((k) => keys.add(k));
+    if (s.cases) Object.values(s.cases).forEach(collect);
+    if (s.anyOf) s.anyOf.forEach(collect);
+  };
+  collect(spec);
+  return keys;
+}
+
+test('every native target in native-options.json is in branches.mjs or UNSWEPT', () => {
+  const { native, branches } = loadNativeAndBranches();
+  const catalog = targets();
+  const claimed = nativeTargets(native);
+
+  const missing = [...claimed].filter((id) => !(id in catalog) && !(id in UNSWEPT)).sort();
+  assert.deepEqual(
+    missing,
+    [],
+    `native-options.json claims target(s) missing from branches.mjs's catalog and UNSWEPT: ${missing.join(', ')}`,
+  );
+
+  const overlap = Object.keys(UNSWEPT).filter((id) => id in catalog).sort();
+  assert.deepEqual(overlap, [], `UNSWEPT target(s) already in branches.mjs's catalog: ${overlap.join(', ')}`);
+
+  const staleUnswept = Object.keys(UNSWEPT).filter((id) => !claimed.has(id) || !UNSWEPT[id]?.trim()).sort();
+  assert.deepEqual(staleUnswept, [], `stale or undocumented UNSWEPT target(s): ${staleUnswept.join(', ')}`);
+
+  const missingFromBranches = Object.keys(catalog).filter((id) => !(id in branches.targets)).sort();
+  assert.deepEqual(
+    missingFromBranches,
+    [],
+    `targets() entries missing from committed branches.json (run node tools/vitro-parity/branches.mjs): ${missingFromBranches.join(', ')}`,
+  );
+});
+
+test('every claimed field on an untyped target is covered by configReads or UNTYPED_FIELDS', () => {
+  const { native, branches } = loadNativeAndBranches();
+  const missing = [];
+  for (const [id, target] of Object.entries(branches.targets)) {
+    // Untyped targets: no concrete TypeScript config interface resolved (fieldsFrom set, null type, or generic T).
+    const isUntyped = Boolean(target.fieldsFrom) || !target.type || target.type === 'T';
+    if (!isUntyped) continue;
+    const fields = new Set(Object.keys(target.fields || {}));
+    const listed = new Set(UNTYPED_FIELDS[id] || []);
+    for (const k of claimedKeys(id, native)) {
+      if (BASE_FIELDS.has(k)) continue;
+      if (!fields.has(k)) missing.push(`${id}.${k} (not in branches.json fields)`);
+      else if ((target.fieldsFrom === 'branches.mjs' || (target.fields[k]?.reads?.length ?? 0) === 0) && !listed.has(k)) {
+        missing.push(`${id}.${k} (not in UNTYPED_FIELDS)`);
+      }
+    }
+  }
+  assert.deepEqual(
+    missing,
+    [],
+    `untyped target(s) claim field(s) in native-options.json that are neither derived from configReads nor listed in UNTYPED_FIELDS: ${missing.join(', ')}`,
+  );
 });

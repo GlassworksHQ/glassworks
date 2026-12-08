@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -107,6 +108,61 @@ class MushroomMediaPlayerNarrowTest {
         val (rx, _) = origin(card, repeat)
         val right = lit(bmp, (gx + group.width + 1)..(rx + repeat.width / 2 + (icon / 2).toInt() - 1), cy)
         assertTrue("the repeat icon draws right of the button group, in the gap before the volume button ($right lit columns)", right >= 3)
+    }
+
+    /**
+     * A filled button group whose buttons come out a fraction of a px wide: at a 324 px card (density 1.5) mushroom-card's
+     * host starts at -0.5 px and is 487 px wide, so the actions' content runs from 17.5 px for 451 px and its four buttons
+     * are (451 - 3 x 15) / 4 = 101.5 px. GeckoView snaps each box's edges to the nearest px (half up): from the group's
+     * left, 0, 116, 233 and 349 (HA's icons 116, 117 and 116 px apart on the device). Android's weights truncate each
+     * share and give the rest to the last cell: 0, 116, 232 and 349, the third button and its icon a px left of HA's
+     * (device parity run 47921266114, `w324/s-mushroom-media-player-media_controls-…`, ink 19.5 %).
+     */
+    @Test fun filledButtonsSnapTheirEdgesAsGeckoViewDoes() {
+        store.putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den Speaker", "supported_features" to 152511)))
+        val ctx = ctx()
+        val card = MushroomMediaPlayerCardView(ctx, LovelaceParser.parseCard(JSONObject(
+            """{"type": "custom:mushroom-media-player-card", "entity": "media_player.den",
+               "media_controls": ["on_off", "shuffle", "previous", "play_pause_stop", "next", "repeat"]}""")))
+        ShadowLooper.idleMainLooper()
+        val w = ctx.px(324f)
+        card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, w, card.measuredHeight)
+        val icons = listOf("mdi:power", "mdi:skip-previous", "mdi:pause", "mdi:skip-next")
+        val buttons = icons.map { card.button(it) }
+        val group = buttons.first().parent as ViewGroup
+        assertEquals("the group's width", 451, group.width - group.paddingLeft - group.paddingRight)
+        assertEquals("each button's edges, snapped half up", listOf(0 to 101, 116 to 218, 233 to 334, 349 to 451),
+            buttons.map { (it.left - group.paddingLeft) to (it.right - group.paddingLeft) })
+        // Each icon is laid out in its button's snapped width.
+        buttons.forEach { b -> assertEquals(b.width, b.getChildAt(0).width) }
+    }
+
+    /**
+     * The same snapping beside the other control's button: the group gives up that button (`--control-height`) and the
+     * `--control-spacing` before it, whose exact sizes aren't whole px at every density. At 1.75, a 324 px card's host
+     * starts at -0.75 px and is 568.5 px wide, its actions' content 526.5 px from 20.25 px; the volume button (73.5 px)
+     * and its 21 px gap leave the group 432 px, four 94.875 px buttons 17.5 px apart from 0.25 px in: 0, 113, 225 and
+     * 337 from the group's left. Vitro reserves a 73 px button, so a group sized from the whole actions' correction is
+     * half a px wider and its last button starts at 338 (Greptile on #1641).
+     */
+    @Test @Config(qualifiers = "280dpi")
+    fun filledButtonsBesideTheOtherControlsButtonSnapFromTheGroupsExactWidth() {
+        store.putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den Speaker", "supported_features" to 152511,
+            "volume_level" to 0.3)))
+        val ctx = ctx()
+        assertEquals("the test runs at density 1.75", 1.75f, ctx.dp, 0f)
+        val card = MushroomMediaPlayerCardView(ctx, LovelaceParser.parseCard(JSONObject(
+            """{"type": "custom:mushroom-media-player-card", "entity": "media_player.den",
+               "media_controls": ["on_off", "previous", "play_pause_stop", "next"], "volume_controls": ["volume_set"]}""")))
+        ShadowLooper.idleMainLooper()
+        val w = (324 * ctx.dp).toInt()
+        card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, w, card.measuredHeight)
+        val buttons = listOf("mdi:power", "mdi:skip-previous", "mdi:pause", "mdi:skip-next").map { card.button(it) }
+        val group = buttons.first().parent as ViewGroup
+        assertEquals("each button's edges, snapped half up", listOf(0 to 95, 113 to 208, 225 to 320, 337 to 432),
+            buttons.map { (it.left - group.paddingLeft) to (it.right - group.paddingLeft) })
     }
 
     @Test fun aSliverOfAButtonStillDrawsItsWholeIcon() {
