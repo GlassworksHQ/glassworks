@@ -186,7 +186,7 @@ class LayoutCardView(
         val widthDp = ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024
         val uid = ctx.haUser().optString("id", "").ifEmpty { null }
         val nowMs = ctx.now()
-        return conds.all { VisibilityCondition.evaluateAt(it, nowMs, { id -> ctx.store[id] }, widthDp, uid) }
+        return conds.all { VisibilityCondition.evaluateAt(it, nowMs, { id -> ctx.store[id] }, widthDp, uid, ctx.scope.viewColumns) }
     }
 
     /**
