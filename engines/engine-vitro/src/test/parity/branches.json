@@ -7105,7 +7105,37 @@
       }
      ]
     }
-   }
+   },
+   "untyped": {
+    "data": [
+     "src/components/tts.js:52",
+     "src/components/tts.js:59",
+     "src/components/tts.js:68",
+     "src/components/tts.js:74",
+     "src/components/tts.js:80",
+     "src/components/tts.js:84",
+     "src/components/tts.js:85",
+     "src/components/tts.js:90"
+    ],
+    "language": [
+     "src/components/tts.js:54",
+     "src/components/tts.js:89"
+    ],
+    "platform": [
+     "src/components/tts.js:55",
+     "src/components/tts.js:96"
+    ],
+    "volume": [
+     "src/components/tts.js:66"
+    ]
+   },
+   "escapes": [
+    "src/components/powerstrip.js:72 <mmp-media-controls> ${config}",
+    "src/config/config.ts:57 return config",
+    "src/main.ts:180 <mmp-powerstrip> ${config}",
+    "src/main.ts:190 <mmp-media-controls> ${config}",
+    "src/main.ts:280 handleClick(config)"
+   ]
   },
   "card:custom:modern-circular-gauge": {
    "unpinned": "branches.mjs doesn't read modern-circular-gauge's source yet: the modern-circular-gauge* cases cover its options",
@@ -11854,7 +11884,30 @@
       }
      ]
     }
-   }
+   },
+   "untyped": {
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/media-player-card/media-player-card.ts:157 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-number-card": {
    "source": "mushroom",
