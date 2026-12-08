@@ -1,0 +1,111 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * HA's Home panel's dashboard ([HomeDashboardStrategy]), as `home-dashboard-strategy.ts` and `ha-panel-home.ts`
+ * generate it at frontend 20261125.1.
+ */
+class HomeDashboardStrategyTest {
+    private val localize: (String) -> String = { "<$it>" }
+
+    private fun inputs(running: Boolean = true, recovery: Boolean = false, areas: JSONArray = JSONArray()) =
+        HomeDashboardStrategy.Inputs(running, recovery, HomeDashboardStrategy.areasOf(areas), localize)
+
+    private fun area(id: String, name: String) = JSONObject().put("area_id", id).put("name", name)
+
+    private fun strategy(home: JSONObject? = null, security: JSONObject? = null) =
+        HomeDashboardStrategy.config(home, security).getJSONObject("strategy")
+
+    /** [o] with its objects' keys sorted: JSON compared by content (the unit tests' org.json keeps no key order). */
+    private fun canon(o: Any?): Any? = when (o) {
+        is JSONObject -> o.keys().asSequence().toList().associateWith { canon(o.get(it)) }.toSortedMap()
+        is JSONArray -> (0 until o.length()).map { canon(o.get(it)) }
+        else -> o
+    }
+
+    private fun assertJson(expected: String, actual: Any) =
+        assertEquals(canon(if (expected.startsWith("[")) JSONArray(expected) else JSONObject(expected)), canon(actual))
+
+    private fun views(config: JSONObject) = config.getJSONArray("views").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+
+    @Test fun whileHomeAssistantStartsItsOnlyViewIsTheStartingCard() {
+        val v = views(HomeDashboardStrategy.generate(strategy(), inputs(running = false, recovery = true)))
+        assertEquals(1, v.size)
+        assertEquals("sections", v[0].getString("type"))
+        assertJson("""[{"cards":[{"type":"starting"}]}]""", v[0].getJSONArray("sections"))
+        assertFalse("no path, no strategy: ${v[0]}", v[0].has("path") || v[0].has("strategy"))
+    }
+
+    @Test fun inRecoveryModeItsOnlyViewIsTheRecoveryModeCard() {
+        val v = views(HomeDashboardStrategy.generate(strategy(), inputs(recovery = true)))
+        assertJson("""[{"cards":[{"type":"recovery-mode"}]}]""", v.single().getJSONArray("sections"))
+    }
+
+    @Test fun theOverviewThenASubviewPerAreaThenTheMediaPlayersAndTheOtherDevices() {
+        val areas = JSONArray().put(area("kitchen", "Kitchen")).put(area("lounge", "Lounge"))
+        val v = views(HomeDashboardStrategy.generate(strategy(), inputs(areas = areas)))
+        assertEquals(listOf("overview", "areas-kitchen", "areas-lounge", "media-players", "other-devices"), v.map { it.getString("path") })
+        assertEquals(listOf("home-overview", "home-area", "home-area", "home-media-players", "home-other-devices"),
+            v.map { it.getJSONObject("strategy").getString("type") })
+        assertEquals("the overview is the only view that isn't a subview", listOf(false, true, true, true, true), v.map { it.optBoolean("subview", false) })
+        assertEquals(listOf("mdi:home", null, null, "mdi:multimedia", "mdi:devices"), v.map { it.optString("icon", "").ifEmpty { null } })
+        assertEquals(
+            listOf(null, "Kitchen", "Lounge", "<ui.panel.lovelace.strategy.home.summary_list.media_players>", "<ui.panel.lovelace.strategy.home.devices>"),
+            v.map { it.optString("title", "").ifEmpty { null } },
+        )
+        assertJson("""{"type":"home-area","area":"kitchen","home_panel":true}""", v[1].getJSONObject("strategy"))
+        assertJson("""{"type":"home-other-devices","home_panel":true}""", v[4].getJSONObject("strategy"))
+        assertJson("""{"type":"home-media-players"}""", v[3].getJSONObject("strategy"))
+    }
+
+    @Test fun anAreaIdThatIsAnArrayIndexComesFirstAsAJavaScriptObjectListsIt() {
+        val areas = JSONArray().put(area("lounge", "Lounge")).put(area("10", "Ten")).put(area("2", "Two")).put(area("02", "Zero two"))
+        assertEquals(listOf("2", "10", "lounge", "02"), HomeDashboardStrategy.areasOf(areas).map { it.id })
+    }
+
+    @Test fun theSystemDataOptionsGoToTheOverviewsStrategy() {
+        val home = JSONObject().put("favorite_entities", JSONArray().put("light.lounge_lamp")).put("hide_welcome_message", true)
+            .put("shortcuts", JSONArray().put(JSONObject().put("type", "area").put("area", "lounge"))).put("welcome_banner_dismissed", true)
+        val security = JSONObject().put("alert_entities", JSONArray().put(JSONObject().put("entity", "binary_sensor.door")))
+            .put("favorite_entities", JSONArray().put("lock.front"))
+        val s = strategy(home, security)
+        assertJson("""{"type":"home","alert_entities":[{"entity":"binary_sensor.door"}],"favorite_entities":["light.lounge_lamp"],""" +
+                """"home_panel":true,"hide_welcome_message":true,"shortcuts":[{"type":"area","area":"lounge"}]}""", s)
+        val overview = views(HomeDashboardStrategy.generate(s, inputs()))[0].getJSONObject("strategy")
+        assertJson("""{"type":"home-overview","alert_entities":[{"entity":"binary_sensor.door"}],"favorite_entities":["light.lounge_lamp"],""" +
+                """"home_panel":true,"hide_welcome_message":true,"shortcuts":[{"type":"area","area":"lounge"}]}""", overview)
+        // No system data: only what the panel sets.
+        assertJson("""{"type":"home","home_panel":true}""", strategy())
+    }
+
+    @Test fun vitroDrawsOnlyTheStartingViewOfTheHomePanelForNow() {
+        val running = JSONObject().put("state", "RUNNING")
+        for (path in listOf(null, "overview", "areas-lounge", "media-players", "other-devices", "nowhere")) {
+            assertFalse("HA's frontend's while running: $path", HomeDashboardStrategy.drawsView(path, running))
+        }
+        assertTrue(HomeDashboardStrategy.drawsView(null, JSONObject().put("state", "NOT_RUNNING")))
+        assertFalse("not known yet", HomeDashboardStrategy.drawsView(null, JSONObject()))
+        assertFalse("not known yet", HomeDashboardStrategy.drawsView(null, null))
+        assertFalse("a config with no state is a running Home Assistant's", HomeDashboardStrategy.drawsView(null, JSONObject().put("time_zone", "UTC")))
+        assertTrue("not known yet: HA's page, as before", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home", null))
+        // HA's page going to the panel stays there whatever the state, while Vitro draws none of the running panel's views.
+        assertTrue(HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home", JSONObject().put("state", "NOT_RUNNING"), handBack = true))
+        assertFalse("recovery mode", HomeDashboardStrategy.drawsView(null, JSONObject().put("state", "RUNNING").put("recovery_mode", true)))
+        val base = "http://192.0.2.10:8123"
+        assertTrue(HomeDashboardStrategy.webOnly("$base/home/areas-lounge", running))
+        assertTrue(HomeDashboardStrategy.webOnly("$base/home?edit=1", running))
+        assertFalse("not the Home panel", HomeDashboardStrategy.webOnly("$base/wall-test/living", running))
+        assertFalse("starting", HomeDashboardStrategy.webOnly("$base/home", JSONObject().put("state", "NOT_RUNNING")))
+    }
+}

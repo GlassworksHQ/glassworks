@@ -79,7 +79,8 @@
     "custom:button-card",
     "custom:mushroom-empty-card",
     "custom:swipe-card",
-    "custom:weather-card"
+    "custom:weather-card",
+    "custom:mod-card"
   ],
   "containerTypes": [
     "grid",
@@ -89,7 +90,8 @@
     "custom:stack-in-card",
     "custom:vertical-stack-in-card",
     "custom:layout-card",
-    "custom:swipe-card"
+    "custom:swipe-card",
+    "custom:mod-card"
   ],
   "stackTypes": [
     "vertical-stack",
@@ -802,6 +804,97 @@
     "version": 1,
     "about": "What each card Vitro draws natively supports: every option and value it draws exactly as Home Assistant does. A card whose config has anything else falls back (an island for a custom card, HA's frontend for a built-in one). Read by compat/NativeOptions.kt in the engine, site/src/lib/vitroCompat.ts and the audit script; the format is in NativeOptions.kt.",
     "defs": {
+      "cwcList": {
+        "keys": {
+          "hide": "@bool",
+          "forecast_type": {
+            "values": [
+              "daily",
+              "hourly"
+            ]
+          },
+          "count": {
+            "range": [
+              1,
+              1000
+            ]
+          },
+          "animated_icons": {
+            "values": [
+              false
+            ],
+            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
+          },
+          "round_temperatures": "@bool",
+          "weather_icon_type": {
+            "values": [
+              "fill",
+              "flat",
+              "line",
+              "monochrome"
+            ]
+          },
+          "hide_current_temp_indicator": "@bool",
+          "gradient": "any"
+        },
+        "note": "The temperature bars at the default row height, bar thickness, font size and time pattern. `gradient`'s keys and colors are checked by ClockWeatherCardSpec.optionCheck"
+      },
+      "cwcStrip": {
+        "keys": {
+          "hide": "@bool",
+          "forecast_type": {
+            "values": [
+              "hourly",
+              "daily"
+            ]
+          },
+          "count": {
+            "range": [
+              1,
+              1000
+            ]
+          },
+          "animated_icons": {
+            "values": [
+              false
+            ],
+            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
+          },
+          "round_temperatures": "@bool",
+          "weather_icon_type": {
+            "values": [
+              "fill",
+              "flat",
+              "line",
+              "monochrome"
+            ]
+          },
+          "hide_sunrise_sunset": "@bool",
+          "hide_attribute": "@bool"
+        },
+        "note": "The default attribute (the precipitation chance), time pattern and font size only"
+      },
+      "cwcHeader": {
+        "keys": {
+          "hide": "@bool",
+          "animated_icons": {
+            "values": [
+              false
+            ],
+            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
+          },
+          "weather_icon_type": {
+            "values": [
+              "fill",
+              "flat",
+              "line",
+              "monochrome"
+            ]
+          },
+          "round_temperatures": "@bool"
+        },
+        "note": "The default rows only: `rows` and `weather_icon_size` go to the island. `animated_icons` defaults to true, which ClockWeatherCardSpec.optionCheck sends to the island unless the header is hidden"
+      },
       "configString": {
         "pattern": "^",
         "why": "HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it"
@@ -4097,96 +4190,18 @@
           }
         ]
       },
-      "cwcHeader": {
+      "modCardChild": {
+        "note": "A card mod-card 4.2.1 holds: built with helpers.createCardElement, not hui-card (src/mod-card.ts:46), so HA reads no `visibility` on it; the card's own keys are its own spec's",
         "keys": {
-          "hide": "@bool",
-          "animated_icons": {
-            "values": [
-              false
-            ],
-            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
-          },
-          "weather_icon_type": {
-            "values": [
-              "fill",
-              "flat",
-              "line",
-              "monochrome"
-            ]
-          },
-          "round_temperatures": "@bool"
+          "type": "text",
+          "visibility": {
+            "gap": "mod-card builds its card without hui-card, so HA shows it whatever its visibility says"
+          }
         },
-        "note": "The default rows only: `rows` and `weather_icon_size` go to the island. `animated_icons` defaults to true, which ClockWeatherCardSpec.optionCheck sends to the island unless the header is hidden"
-      },
-      "cwcStrip": {
-        "keys": {
-          "hide": "@bool",
-          "forecast_type": {
-            "values": [
-              "hourly",
-              "daily"
-            ]
-          },
-          "count": {
-            "range": [
-              1,
-              1000
-            ]
-          },
-          "animated_icons": {
-            "values": [
-              false
-            ],
-            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
-          },
-          "round_temperatures": "@bool",
-          "weather_icon_type": {
-            "values": [
-              "fill",
-              "flat",
-              "line",
-              "monochrome"
-            ]
-          },
-          "hide_sunrise_sunset": "@bool",
-          "hide_attribute": "@bool"
-        },
-        "note": "The default attribute (the precipitation chance), time pattern and font size only"
-      },
-      "cwcList": {
-        "keys": {
-          "hide": "@bool",
-          "forecast_type": {
-            "values": [
-              "daily",
-              "hourly"
-            ]
-          },
-          "count": {
-            "range": [
-              1,
-              1000
-            ]
-          },
-          "animated_icons": {
-            "values": [
-              false
-            ],
-            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
-          },
-          "round_temperatures": "@bool",
-          "weather_icon_type": {
-            "values": [
-              "fill",
-              "flat",
-              "line",
-              "monochrome"
-            ]
-          },
-          "hide_current_temp_indicator": "@bool",
-          "gradient": "any"
-        },
-        "note": "The temperature bars at the default row height, bar thickness, font size and time pattern. `gradient`'s keys and colors are checked by ClockWeatherCardSpec.optionCheck"
+        "required": [
+          "type"
+        ],
+        "others": "any"
       },
       "vsicCard": {
         "note": "A card vertical-stack-in-card 1.1.4 holds: built with helpers.createCardElement, not hui-card (vertical-stack-in-card.js:199-218), so HA reads no `visibility` on it. Cards Vitro builds another way than HA's DOM does (a divider row, conditional, entity-filter and the custom containers whose shadow roots _styleCard walks differently) go to the fallback; the card's own keys are its own spec's",
@@ -7656,6 +7671,19 @@
             ]
           },
           "keep": "@stackInCardKeep"
+        }
+      },
+      "custom:mod-card": {
+        "note": "lovelace-card-mod v4.2.1 (ModCardView, cards/ModCard.kt; src/mod-card.ts:4-85): wraps `card` in `<ha-card modcard>` with `NO_STYLE` prepended to `card_mod.style`; `getCardSize` returns `report_size` when truthy, else 1. Legacy top-level `style` falls back.",
+        "keys": {
+          "card": "@modCardChild",
+          "report_size": {
+            "range": [
+              0,
+              null
+            ],
+            "why": "mod-card returns report_size from getCardSize as a number"
+          }
         }
       },
       "custom:layout-card": {

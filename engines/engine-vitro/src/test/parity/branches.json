@@ -32,6 +32,11 @@
    "ref": "0.2.0",
    "commit": "6d8401dd2c90f25565bfc5e913dff262ddd331ef"
   },
+  "lovelace-card-mod": {
+   "repo": "thomasloven/lovelace-card-mod",
+   "ref": "v4.2.1",
+   "commit": "11005313b240da0f7880b95aedc5a9876c293b83"
+  },
   "mini-media-player": {
    "repo": "kalkih/mini-media-player",
    "ref": "v1.16.12",
@@ -6990,6 +6995,83 @@
     "src/main.ts:180 <mmp-powerstrip> ${config}",
     "src/main.ts:190 <mmp-media-controls> ${config}",
     "src/main.ts:280 handleClick(config)"
+   ]
+  },
+  "card:custom:mod-card": {
+   "source": "lovelace-card-mod",
+   "type": null,
+   "fieldsFrom": "configReads",
+   "files": [
+    "src/mod-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "card": {
+     "kind": "any",
+     "reads": [
+      "src/mod-card.ts:38"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/mod-card.ts:38 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/mod-card.ts:38 read"
+       ]
+      }
+     ]
+    },
+    "report_size": {
+     "kind": "any",
+     "reads": [
+      "src/mod-card.ts:77"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/mod-card.ts:77 read",
+        "src/mod-card.ts:77 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/mod-card.ts:77 read",
+        "src/mod-card.ts:77 truthiness"
+       ]
+      }
+     ]
+    },
+    "style": {
+     "kind": "any",
+     "reads": [
+      "src/mod-card.ts:21"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/mod-card.ts:21 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/mod-card.ts:21 truthiness"
+       ]
+      }
+     ]
+    }
+   },
+   "escapes": [
+    "src/mod-card.ts:20 JSON.stringify(config)",
+    "src/mod-card.ts:46 helpers.createCardElement(config)"
    ]
   },
   "card:custom:mushroom-alarm-control-panel-card": {

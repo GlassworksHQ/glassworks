@@ -656,12 +656,14 @@ class LovelaceModelTest {
 
     /**
      * HA 2026.11's Home panel (`/home`, its default panel) isn't Overview: HA's router sends a route the user has no
-     * panel for there (`/home?external_auth=1`), and Vitro drawing Overview in its place stranded the Mirror there.
+     * panel for there (`/home?external_auth=1`), and Vitro drawing Overview in its place stranded the Mirror there. It's
+     * the Home panel's own dashboard, generated from its `home` strategy ([HomeDashboardStrategy]), never Overview's.
      */
     @Test
-    fun homeIsHomeAssistantsHomePanelNotADashboard() {
+    fun homeIsHomeAssistantsHomePanelNotOverview() {
         for (u in listOf("http://192.0.2.10:8123/home", "http://192.0.2.10:8123/home?external_auth=1", "http://192.0.2.10:8123/home/kitchen")) {
-            assertFalse(u, LovelaceParser.isDashboardUrl(u))
+            assertTrue(u, LovelaceParser.isDashboardUrl(u))
+            assertEquals("the Home panel, not Overview (null): $u", "home", LovelaceParser.parseRoute(u).first)
         }
         assertEquals("home" to "kitchen", LovelaceParser.parseRoute("http://192.0.2.10:8123/home/kitchen"))
         // A dashboard's view named home is still the dashboard's.
