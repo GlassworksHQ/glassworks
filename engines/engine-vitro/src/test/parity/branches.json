@@ -22731,6 +22731,45 @@
     "src/cards/chips-card/chips/weather-chip.ts:53 handleAction(config)"
    ]
   },
+  "feature:alarm-modes": {
+   "source": "frontend",
+   "type": "AlarmModesCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-alarm-modes-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-alarm-modes-card-feature.ts:193 disabled",
+    "src/panels/lovelace/card-features/hui-alarm-modes-card-feature.ts:193 UNAVAILABLE"
+   ],
+   "fields": {
+    "modes": {
+     "kind": "array",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-alarm-modes-card-feature.ts:162"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-alarm-modes-card-feature.ts:162 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-alarm-modes-card-feature.ts:162 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/card-features/hui-alarm-modes-card-feature.ts:162 read"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "feature:climate-hvac-modes": {
    "source": "frontend",
    "type": null,
@@ -22869,6 +22908,18 @@
    "availability": [
     "src/panels/lovelace/card-features/hui-light-color-temp-card-feature.ts:125 UNAVAILABLE",
     "src/panels/lovelace/card-features/hui-light-color-temp-card-feature.ts:133 disabled"
+   ],
+   "fields": {}
+  },
+  "feature:lock-commands": {
+   "source": "frontend",
+   "type": "LockCommandsCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-lock-commands-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-lock-commands-card-feature.ts:112 disabled",
+    "src/panels/lovelace/card-features/hui-lock-commands-card-feature.ts:120 disabled"
    ],
    "fields": {}
   },

@@ -319,9 +319,11 @@ class CompatCheckerTest {
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "tile", "entity": "input_select.a", "features": [{"type": "select-options"}]}""")))
         // fan-speed draws HA's slider or its speed buttons, as the fan's step decides (tile-fan, tile-fan-speeds).
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "tile", "entity": "fan.a", "features": [{"type": "fan-speed"}, {"type": "toggle"}]}""")))
-        // Inline features aren't compared with HA yet, and alarm-modes isn't drawn.
-        assertFrontend("""{"type": "tile", "entity": "light.desk", "features_position": "inline", "features": [{"type": "light-brightness"}]}""", "`features_position: inline`")
-        assertFrontend("""{"type": "tile", "entity": "alarm_control_panel.a", "features": [{"type": "alarm-modes"}, {"type": "toggle"}]}""", "`features[0].type: alarm-modes`")
+        // Inline features, alarm-modes, lock-commands and the slice-4 styles are native; light-effect isn't drawn yet.
+        assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "tile", "entity": "light.desk", "features_position": "inline", "features": [{"type": "light-brightness"}]}""")))
+        assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "tile", "entity": "alarm_control_panel.a", "features": [{"type": "alarm-modes"}, {"type": "toggle"}]}""")))
+        assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "tile", "entity": "lock.front", "features": [{"type": "lock-commands"}]}""")))
+        assertFrontend("""{"type": "tile", "entity": "light.desk", "features": [{"type": "light-effect"}]}""", "`features[0].type: light-effect`")
     }
 
     @Test

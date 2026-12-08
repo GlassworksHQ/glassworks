@@ -13,7 +13,6 @@
  "expect": {
   "climate.climate_heat": "heat"
  },
- "route": "frontend",
  "card": {
   "type": "tile",
   "entity": "climate.climate_heat",

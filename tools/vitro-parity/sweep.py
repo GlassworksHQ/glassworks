@@ -216,6 +216,8 @@ def bases():
         "feature:target-temperature": ({"type": "target-temperature"}, ("climate", "heat")),
         "feature:cover-position": ({"type": "cover-position"}, ("cover", "open-position")),
         "feature:light-color-temp": ({"type": "light-color-temp"}, ("light", "on-ct")),
+        "feature:alarm-modes": ({"type": "alarm-modes"}, ("alarm_control_panel", "disarmed")),
+        "feature:lock-commands": ({"type": "lock-commands"}, ("lock", "unlocked")),
         "feature:media-player-volume-slider": ({"type": "media-player-volume-slider"}, ("media_player", "playing")),
         "feature:media-player-playback": ({"type": "media-player-playback"}, ("media_player", "playing")),
         "feature:vacuum-commands": ({"type": "vacuum-commands"}, ("vacuum", "cleaning")),
@@ -327,6 +329,7 @@ FIELD_SAMPLES = {
     # HA's tile features: the modes, controls and commands each shows instead of its defaults (the base climate has
     # off, heat, cool and heat_cool; the base player plays and supports every control; the base vacuum every command)
     ("feature:climate-hvac-modes", "hvac_modes"): ["heat", "off"],
+    ("feature:alarm-modes", "modes"): ["armed_home", "disarmed"],
     ("feature:media-player-playback", "controls"): ["media_play_pause", "media_stop", "volume_mute", "shuffle"],
     ("feature:vacuum-commands", "commands"): ["start_pause", "clean_spot", "locate"],
     # hui-alarm-panel-card.ts: the buttons instead of the ones the entity supports

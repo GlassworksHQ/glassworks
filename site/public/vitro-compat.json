@@ -1676,7 +1676,13 @@
           },
           "fan-speed": {
             "keys": {
-              "type": "any"
+              "type": "any",
+              "style": {
+                "values": [
+                  "buttons",
+                  "slider"
+                ]
+              }
             }
           },
           "select-options": {
@@ -1684,22 +1690,23 @@
               "type": "any",
               "style": {
                 "values": [
-                  "dropdown"
-                ],
-                "why": "Vitro draws the dropdown only"
+                  "dropdown",
+                  "buttons"
+                ]
+              },
+              "options": {
+                "list": "text"
               }
             }
           },
           "numeric-input": {
-            "by": "style",
-            "default": "(unset)",
-            "why": "without a style HA draws a slider; Vitro draws the buttons",
-            "cases": {
-              "buttons": {
-                "keys": {
-                  "type": "any",
-                  "style": "any"
-                }
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "buttons",
+                  "slider"
+                ]
               }
             }
           },
@@ -1708,9 +1715,9 @@
               "type": "any",
               "style": {
                 "values": [
-                  "icons"
-                ],
-                "why": "Vitro draws the icons only"
+                  "icons",
+                  "dropdown"
+                ]
               },
               "hvac_modes": {
                 "list": {
@@ -1732,9 +1739,9 @@
               "type": "any",
               "style": {
                 "values": [
-                  "buttons"
-                ],
-                "why": "Vitro draws the buttons only"
+                  "buttons",
+                  "slider"
+                ]
               }
             }
           },
@@ -1744,6 +1751,28 @@
             }
           },
           "light-color-temp": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "alarm-modes": {
+            "keys": {
+              "type": "any",
+              "modes": {
+                "list": {
+                  "values": [
+                    "armed_home",
+                    "armed_away",
+                    "armed_night",
+                    "armed_vacation",
+                    "armed_custom_bypass",
+                    "disarmed"
+                  ]
+                }
+              }
+            }
+          },
+          "lock-commands": {
             "keys": {
               "type": "any"
             }
@@ -4205,9 +4234,9 @@
           },
           "features_position": {
             "values": [
-              "bottom"
-            ],
-            "why": "inline features aren't compared with HA yet"
+              "bottom",
+              "inline"
+            ]
           },
           "tap_action": "@action",
           "hold_action": "@action",

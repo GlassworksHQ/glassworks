@@ -352,24 +352,32 @@
         "light-brightness": {"keys": {"type": "any"}},
         "toggle": {"keys": {"type": "any"}},
         "cover-open-close": {"keys": {"type": "any"}},
-        "fan-speed": {"keys": {"type": "any"}},
-        "select-options": {"keys": {"type": "any", "style": {"values": ["dropdown"], "why": "Vitro draws the dropdown only"}}},
-        "numeric-input": {
-          "by": "style",
-          "default": "(unset)",
-          "why": "without a style HA draws a slider; Vitro draws the buttons",
-          "cases": {"buttons": {"keys": {"type": "any", "style": "any"}}}
+        "fan-speed": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
+        "select-options": {
+          "keys": {
+            "type": "any",
+            "style": {"values": ["dropdown", "buttons"]},
+            "options": {"list": "text"}
+          }
         },
+        "numeric-input": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
         "climate-hvac-modes": {
           "keys": {
             "type": "any",
-            "style": {"values": ["icons"], "why": "Vitro draws the icons only"},
+            "style": {"values": ["icons", "dropdown"]},
             "hvac_modes": {"list": {"values": ["auto", "heat_cool", "heat", "cool", "dry", "fan_only", "off"]}}
           }
         },
-        "target-temperature": {"keys": {"type": "any", "style": {"values": ["buttons"], "why": "Vitro draws the buttons only"}}},
+        "target-temperature": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
         "cover-position": {"keys": {"type": "any"}},
         "light-color-temp": {"keys": {"type": "any"}},
+        "alarm-modes": {
+          "keys": {
+            "type": "any",
+            "modes": {"list": {"values": ["armed_home", "armed_away", "armed_night", "armed_vacation", "armed_custom_bypass", "disarmed"]}}
+          }
+        },
+        "lock-commands": {"keys": {"type": "any"}},
         "media-player-volume-slider": {"keys": {"type": "any", "show_mute_button": {"values": [true, false]}}},
         "media-player-playback": {
           "keys": {
@@ -1509,7 +1517,7 @@
         "hide_state": {"values": [true, false]},
         "show_entity_picture": {"values": [true, false]},
         "features": {"list": "@tileFeature"},
-        "features_position": {"values": ["bottom"], "why": "inline features aren't compared with HA yet"},
+        "features_position": {"values": ["bottom", "inline"]},
         "tap_action": "@action",
         "hold_action": "@action",
         "icon_tap_action": "@action",
