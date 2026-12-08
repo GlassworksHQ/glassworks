@@ -63,31 +63,10 @@ object WebFallback {
         if (view.type !in NATIVE_VIEW_TYPES) return "a `${view.type}` view (a layout Vitro doesn't draw)"
         if (view.allSections.any { it.strategy }) return "a strategy section (HA's frontend generates its cards)"
         NativeOptions.viewReasons(view.raw).firstOrNull()?.let { return it }
-        fixedRowsPicture(view)?.let { return it }
         // Only the cards the view builds: a panel view's first card, a sections view's section cards.
         for (root in CardRouter.viewRoots(view)) cardReason(root.card, learned)?.let { return it }
         return null
     }
-
-    /**
-     * A sections view whose section holds a picture-entity card with a fixed number of rows (`grid_options.rows` a
-     * number, as HA's Home overview gives a favorite camera): HA keeps it to those rows, Vitro draws it at its image's
-     * height (#1685), so the view goes to HA's frontend whole. A legacy `layout_options.grid_rows` is the same (hui-card
-     * migrates it to `grid_options.rows`). Grid options only place a section's own cards (the sidebar's too): the view
-     * header's card isn't laid out on the grid, so HA keeps its picture's aspect there. Anywhere else, and without fixed
-     * rows, picture-entity is Vitro's.
-     */
-    private fun fixedRowsPicture(view: ViewConfig): String? =
-        CardRouter.viewRoots(view).takeIf { view.isSectionsLayout }
-            ?.firstOrNull { root ->
-                val raw = root.card.raw
-                // hui-card's precedence (`config.grid_options ? … : migrate(layout_options)`): a `grid_options` object when
-                // there is one, else the legacy `layout_options` migrated (a null `grid_options` is none).
-                val g = raw.optJSONObject("grid_options")
-                val rows = if (g != null) g.opt("rows") else raw.optJSONObject("layout_options")?.opt("grid_rows")
-                root.place != CardRouter.Place.HEADER && root.card.type == "picture-entity" && rows is Number
-            }
-            ?.let { "a picture-entity card with a fixed number of grid rows (Vitro draws it at its image's height: #1685)" }
 
     /**
      * Why [card], or a card it builds, needs HA's frontend, or null when Vitro or an island draws all of it.
