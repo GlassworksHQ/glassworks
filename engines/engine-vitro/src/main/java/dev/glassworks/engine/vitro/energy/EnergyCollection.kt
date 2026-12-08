@@ -198,7 +198,7 @@ class EnergyCollection(
                 val energyIds = EnergyStatIds.referencedStatisticIds(prefs, info, EnergyRequests.ENERGY_TYPES)
                 val withMeta = { meta: Map<String, JSONObject> ->
                     val z = zones()
-                    val period = EnergyPeriod.suggestedPeriod(start, end ?: now(), z.local)
+                    val period = EnergyPeriod.suggestedPeriod(start, end, z.local, now())
                     // `getStatisticsRange`: HA's own calendar for days and months; hours and 5 minutes as they are.
                     val shift = { t: Long -> if (period == "5minute" || period == "hour") t else EnergyPeriod.shiftToServerTimeZone(t, z) }
                     val gasUnit = EnergyRequests.gasUnit(prefs, meta, stateUnit, metricLength())
