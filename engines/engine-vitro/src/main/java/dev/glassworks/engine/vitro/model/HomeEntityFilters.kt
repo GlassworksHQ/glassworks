@@ -207,7 +207,7 @@ object HomeEntityFilters {
         }
         if (f.deviceClasses != null) {
             // `stateObj.attributes.device_class || "none"`.
-            val dc = deviceClass(id).let { v -> if (isTruthy(v)) v.toString() else "none" }
+            val dc = deviceClass(id).let { v -> if (jsTruthy(v)) v.toString() else "none" }
             if (dc !in f.deviceClasses) return false
         }
         val ctx = reg.context(id)
@@ -227,14 +227,6 @@ object HomeEntityFilters {
         return true
     }
 
-    /** JavaScript's truthiness of an attribute value. */
-    private fun isTruthy(v: Any?): Boolean = when (v) {
-        null, JSONObject.NULL -> false
-        is Boolean -> v
-        is String -> v.isNotEmpty()
-        is Number -> v.toDouble().let { it != 0.0 && !it.isNaN() }
-        else -> true
-    }
 
     /** `findEntities`: each filter's matches among [entities] in their order, an entity once. */
     fun findEntities(entities: List<String>, filters: List<(String) -> Boolean>): List<String> {
