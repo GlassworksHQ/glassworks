@@ -343,13 +343,14 @@ class HomeSummaryCardTest {
         val ha = EnergyHa().apply { hold = true }
         val vv = renderWith(ha, summary("energy"))
         val card = cards(vv).single()
-        assertEquals("nothing but its label while the data is on its way", 1, lines(card).size)
+        assertTrue("HA's skeleton of a line while the data is on its way", card.secondaryLoading)
         ha.release()
         draw(vv)
         // Repeated as answers come: each one asked for posts the next.
         repeat(4) { ha.release(); draw(vv) }
         val used = dev.glassworks.engine.vitro.energy.EnergySums.formatConsumptionShort(dev.glassworks.engine.vitro.data.HaLocale.current, 1.75, "kWh")
         assertEquals(listOf(lines(card).first(), used), lines(card))
+        assertFalse("the skeleton goes with the data", card.secondaryLoading)
         assertEquals(listOf("energy/get_prefs", "energy/info", "recorder/get_statistics_metadata", "recorder/statistics_during_period"),
             ha.calls.map { it.getString("type") })
     }

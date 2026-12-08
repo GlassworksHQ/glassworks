@@ -11,6 +11,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -156,10 +157,17 @@ class EnergyCollectionTest {
         assertEquals(3, statisticsCalls().size)
         unsubscribe()
         assertFalse(c.isActive)
+        // Within `getCollection`'s grace its subscription stays: a new connection still fetches.
+        advanceTo(clock + 1_000)
+        val inGrace = statisticsCalls().size
+        onConnection!!.invoke(true)
+        runDue()
+        assertEquals(inGrace + 1, statisticsCalls().size)
+        // After it, nothing listens and nothing is asked.
+        advanceTo(clock + EnergyCollection.UNSUB_GRACE_MS)
+        assertNull("no connection watch after the grace", onConnection)
         val before = calls.size
         advanceTo(ms("2026-11-13T12:00:00Z"))
-        onConnection?.invoke(true)
-        runDue()
         assertEquals("nothing once no one subscribes", before, calls.size)
     }
 
@@ -186,6 +194,29 @@ class EnergyCollectionTest {
         assertEquals("nothing before 02:20 CET", 1, statisticsCalls().size)
         advanceTo(ms("2026-10-25T01:20:00Z"))
         assertEquals(2, statisticsCalls().size)
+    }
+
+    @Test fun aSubscriberWithinTheGraceGetsTheDataKeptAndOneAfterItWaitsForANewFetch() {
+        val c = collection()
+        val first = c.subscribe {}
+        runDue()
+        first()
+        advanceTo(clock + 4_000)
+        val got = ArrayList<EnergyData>()
+        val again = c.subscribe { got += it }
+        runDue()
+        assertEquals("the data kept, and no fetch", 1 to 1, statisticsCalls().size to got.size)
+        again()
+        advanceTo(clock + EnergyCollection.UNSUB_GRACE_MS)
+        assertNull("after the grace the data is gone (store.clearState())", c.state)
+        hold = true
+        val later = ArrayList<EnergyData>()
+        c.subscribe { later += it }
+        runDue()
+        assertTrue("nothing until the new fetch", later.isEmpty())
+        release()
+        runDue()
+        assertEquals(1, later.size)
     }
 
     @Test fun aNewConnectionFetchesAgain() {
