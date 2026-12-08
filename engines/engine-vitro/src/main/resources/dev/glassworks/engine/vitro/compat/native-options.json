@@ -2,6 +2,7 @@
   "version": 1,
   "about": "What each card Vitro draws natively supports: every option and value it draws exactly as Home Assistant does. A card whose config has anything else falls back (an island for a custom card, HA's frontend for a built-in one). Read by compat/NativeOptions.kt in the engine, site/src/lib/vitroCompat.ts and the audit script; the format is in NativeOptions.kt.",
   "defs": {
+    "configString": {"pattern": "^", "why": "HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it"},
     "action": {
       "by": "action",
       "default": "(default)",
@@ -1573,8 +1574,7 @@
         "hours_to_show": {"range": [0, null]},
         "limits": {"keys": {"min": {"range": [null, null]}, "max": {"range": [null, null]}}},
         "state_color": {"values": [false]},
-        "unit": "text",
-        "attribute": "text",
+        "unit": "@configString",
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action"
@@ -1586,8 +1586,7 @@
         "name": "@name",
         "icon": "@icon",
         "state_color": {"values": [false]},
-        "unit": "text",
-        "attribute": "text",
+        "unit": "@configString",
         "footer": "@graphFooter",
         "tap_action": "@action",
         "hold_action": "@action",
@@ -1649,8 +1648,8 @@
           "keys": {"green": {"range": [null, null]}, "yellow": {"range": [null, null]}, "red": {"range": [null, null]}}
         },
         "segments": {"list": {"keys": {"from": {"range": [null, null]}, "color": "@cssHexColor", "label": "text"}}},
-        "unit": "text",
-        "attribute": "text",
+        "unit": "@configString",
+        "attribute": "@configString",
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action"

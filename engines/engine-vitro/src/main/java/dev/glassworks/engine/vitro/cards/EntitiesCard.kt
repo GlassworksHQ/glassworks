@@ -228,8 +228,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         val filterConditions = filter?.optJSONArray("conditions")?.takeIf { stateFilter == null }
         val rowFilter: ((String, EntityState?) -> Boolean)? = when {
             stateFilter != null -> { _, st -> st != null && st.state in stateFilter }
-            filterConditions != null -> { id, st ->
-                st != null && EntityFilterConfig.conditionsFor(filterConditions, id).all { it.evaluate({ ctx.store[it] }) } }
+            filterConditions != null -> HashMap<String, List<dev.glassworks.engine.vitro.model.VisibilityCondition>>().let { aimed -> { id, st -> // each row's aimed once
+                st != null && aimed.getOrPut(id) { EntityFilterConfig.conditionsFor(filterConditions, id) }.all { it.evaluate({ ctx.store[it] }) } } }
             else -> null
         }
         val rowViews = ArrayList<View>()

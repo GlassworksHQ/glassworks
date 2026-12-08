@@ -875,6 +875,24 @@ class CoreCardParityTest {
     }
 
     @Test
+    fun aLegacyForecastIsTypedAsHaGuessesIt() {
+        // getLegacyForecast's guess from entries 1 and 2: under 8 h apart hourly (times), under 24 h twice_daily
+        // (Day/Night), else daily (weekdays). A 3-hourly 21:00/00:00/03:00 isn't read as days.
+        fun typed(vararg iso: String) = dev.glassworks.engine.vitro.cards.WeatherForecastHelpers.resolveLegacyForecast(
+            mapOf("forecast" to iso.map { mapOf("datetime" to it, "condition" to "sunny", "temperature" to 15.0) }))?.type
+        assertEquals(dev.glassworks.engine.vitro.cards.WeatherForecastHelpers.ForecastType.HOURLY, typed("2026-12-07T21:00:00+00:00", "2026-12-08T00:00:00+00:00", "2026-12-08T03:00:00+00:00"))
+        assertEquals(dev.glassworks.engine.vitro.cards.WeatherForecastHelpers.ForecastType.TWICE_DAILY, typed("2026-12-08T06:00:00+00:00", "2026-12-08T18:00:00+00:00", "2026-12-09T06:00:00+00:00"))
+        assertEquals(dev.glassworks.engine.vitro.cards.WeatherForecastHelpers.ForecastType.DAILY, typed("2026-12-08T12:00:00+00:00", "2026-12-09T12:00:00+00:00", "2026-12-10T12:00:00+00:00"))
+    }
+
+    @Test
+    fun aBlankStateOnHasNumericPathIsZero() {
+        // computeStateToParts' formatNumber(""), `Number("")` being 0: "0 W", not a bare unit.
+        put("sensor.watts", "", "friendly_name" to "Watts", "unit_of_measurement" to "W")
+        assertEquals("0" to "W", EntityCardView.valueAndUnit(JSONObject(), store.get("sensor.watts")))
+    }
+
+    @Test
     fun aNullInAFilterConditionIsNoValue() {
         // checkConditionsMet's default and addEntityToCondition's `?? "state"`: a null `condition` is a state one, a
         // null `entity` takes the row's (`entity || entityId`), a null `entity_id` gives way to `entity`.

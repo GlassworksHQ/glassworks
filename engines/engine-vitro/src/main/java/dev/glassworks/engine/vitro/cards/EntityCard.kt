@@ -239,7 +239,9 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
          */
         fun stateValue(s: EntityState): String {
             if (!s.numericDisplay) return s.plainState()
-            if (s.state.isNotBlank() && HaFormat.jsNumber(s.state)?.isNaN() == false) {
+            val n = HaFormat.jsNumber(s.state)
+            // A blank state too: `Number("")` is 0, and formatNumber("") is "0".
+            if (n != null && !n.isNaN()) {
                 return HaDisplay.formatState(s.state, HaDisplay.displayPrecision(s.entityId), (s.attributes["step"] as? Number)?.toDouble())
             }
             return s.state
