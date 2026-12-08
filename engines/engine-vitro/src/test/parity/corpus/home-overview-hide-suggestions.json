@@ -1,6 +1,7 @@
 {
  "title": "Home overview: floors, the other areas and devices, the favorites alone, the summaries (HA's generated view)",
  "device": false,
+ "device_reason": "a whole view on the device sums sub-pixel text offsets, judged per card in #1687",
  "view_config": {
   "type": "sections",
   "max_columns": 3,

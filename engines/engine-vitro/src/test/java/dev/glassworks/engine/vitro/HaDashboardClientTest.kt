@@ -1979,12 +1979,69 @@ class HaDashboardClientTest {
             m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).map { a.getString(it) } } == listOf("binary_sensor.smoke")
         }
         assertTrue("the alert entities followed: ${server.commands("subscribe_entities")}", sub != null)
-        // Its state comes, a smoke detector's: an alert. No registry event.
-        server.initialEntities.put("binary_sensor.smoke", JSONObject().put("s", "off").put("a", JSONObject().put("device_class", "smoke")))
+        // A state that leaves its severity as it was (a door sensor's: a warning, as with none): not generated again.
+        val asked = server.commands("get_states").size
         server.pushEvent(sub!!.getInt("id"), JSONObject().put("a", JSONObject().put("binary_sensor.smoke",
-            JSONObject().put("s", "off").put("a", JSONObject().put("device_class", "smoke")))))
+            JSONObject().put("s", "off").put("a", JSONObject().put("device_class", "door")))))
+        Thread.sleep(400)
+        assertEquals("the same severity: nothing generated", asked, server.commands("get_states").size)
+        // It becomes a smoke detector: an alert. No registry event.
+        server.initialEntities.put("binary_sensor.smoke", JSONObject().put("s", "off").put("a", JSONObject().put("device_class", "smoke")))
+        server.pushEvent(sub.getInt("id"), JSONObject().put("c", JSONObject().put("binary_sensor.smoke",
+            JSONObject().put("+", JSONObject().put("a", JSONObject().put("device_class", "smoke"))))))
         awaitCondition("the alerts summary") { "\"summary\":\"alerts\"" in overview() }
+        // Another dashboard: the alert entities aren't followed any more.
+        c.fetchDashboard("wall-test")
+        awaitCondition("unsubscribed") { server.commands("unsubscribe_events").any { it.optInt("subscription") == sub.getInt("id") } }
     }
+
+    /**
+     * A Home generation that ends after the page left for another dashboard follows no alert entity: its subscription
+     * would outlive it, and its changes would start the other dashboard's generation again and again.
+     */
+    @Test
+    fun aHomeGenerationEndingAfterThePageLeftFollowsNoAlerts() {
+        server.systemData["security"] = JSONObject().put("alert_entities", org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke")))
+        val c = connected(dashboardPath = "wall-test")
+        server.holdTypes += "get_states"
+        val asked = server.commands("get_states").size
+        c.fetchDashboard("home")
+        awaitCondition("the overview's states asked for") { server.commands("get_states").size > asked }
+        val shown = listener.configs.count { it.first == "wall-test" }
+        c.fetchDashboard("wall-test")
+        awaitCondition("back on the other dashboard") { listener.configs.count { it.first == "wall-test" } > shown }
+        server.release("get_states")
+        Thread.sleep(500)
+        fun smokeSubs() = server.commands("subscribe_entities").filter { m ->
+            m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).any { a.getString(it) == "binary_sensor.smoke" } } == true
+        }
+        val ended = server.commands("unsubscribe_events").map { it.optInt("subscription") }.toSet()
+        assertTrue("no alert subscription left: ${smokeSubs()} ended $ended", smokeSubs().all { it.getInt("id") in ended })
+        val configs = listener.configs.size
+        smokeSubs().forEach { server.pushEvent(it.getInt("id"), JSONObject().put("a", JSONObject().put("binary_sensor.smoke",
+            JSONObject().put("s", "on").put("a", JSONObject().put("device_class", "smoke"))))) }
+        Thread.sleep(400)
+        assertEquals("the other dashboard isn't generated again", configs, listener.configs.size)
+        assertTrue(listener.configs.none { it.first == "home" })
+    }
+
+    /** A connection that drops while the overview is read sends nothing: the overview is made once it's back, never kept a strategy. */
+    @Test
+    fun aDroppedConnectionWhileTheOverviewIsReadDeliversNothingThenTheOverview() {
+        server.holdTypes += "get_states"
+        val c = newClient()
+        c.subscribeViewEntities(emptySet())
+        c.start("home")
+        awaitCondition("the overview's states asked for") { server.commands("get_states").isNotEmpty() }
+        server.holdTypes -= "get_states"
+        server.dropConnection()
+        awaitCondition("the overview after the reconnect") {
+            listener.configs.lastOrNull()?.let { (path, cfg) -> path == "home" && cfg.views.firstOrNull()?.strategy == false } == true
+        }
+        assertTrue("never the overview kept a strategy: ${listener.configs.map { it.first to it.second.views.firstOrNull()?.strategy }}",
+            listener.configs.none { (path, cfg) -> path == "home" && cfg.views.firstOrNull()?.path == "overview" && cfg.views.first().strategy })
+    }
+
 
     /** Without `hass.states` there's no overview to make: it keeps its strategy, and goes to HA's frontend whole. */
     @Test

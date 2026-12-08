@@ -113,16 +113,23 @@ internal class GeneratedDashboards(
     private var alertsGenerated: HomeOverviewRead.Alerts? = null
     private val alertStates = HashMap<String, Any?>()
 
+    /** The generation run the alert entities' changes start again: the one that followed them, never a later start's. */
+    private var alertRun: (() -> Unit)? = null
+
     /**
      * Follows the states of the alert entities the Home overview was generated with ([alerts]; null: none), as HA's
      * `shouldRegenerate` does: when an entity's resolved severity changes (its state appears or goes, or its device
      * class changes), the overview is generated again. A smoke sensor whose state comes after the overview was made
      * thus brings its red alerts summary, without waiting for a registry change.
      */
-    private fun followAlerts(alerts: HomeOverviewRead.Alerts?) {
+    private fun followAlerts(mine: Int?, alerts: HomeOverviewRead.Alerts?) {
         val ids = alerts?.ids.orEmpty()
         val (old, subscribe) = lock.locked {
+            // [mine]: the generation's start. One that ends after the page left for another dashboard follows nothing:
+            // its subscription would outlive it, and its changes would start the other dashboard's generation.
+            if (mine != null && mine != epoch) return
             alertsGenerated = alerts
+            alertRun = if (mine != null) liveRun else null
             if (ids == alertIds) return
             alertIds = ids
             alertStates.clear()
@@ -152,7 +159,7 @@ internal class GeneratedDashboards(
             val generated = alertsGenerated ?: return
             val now = HomeOverviewStrategy.alertSeverities(generated.strategy, { it in alertStates }, { alertStates[it]?.takeUnless { v -> v == JSONObject.NULL } })
             if (now == generated.severities) return
-            liveRun
+            alertRun
         }
         run?.invoke()
     }
@@ -202,7 +209,7 @@ internal class GeneratedDashboards(
         // The feed calls back at once when it has the registries, and again on every change: each is a generation.
         val feed = watchRegistries { reg -> registries = reg; run() }
         val sub = if (!home) -1 else transport.subscribe(JSONObject().put("type", "frontend/subscribe_system_data").put("key", "security")) { _ -> run() }
-        val handle = { if (onConfigChange === run) onConfigChange = null; feed(); if (sub >= 0) transport.unsubscribe(sub); followAlerts(null) }
+        val handle = { if (onConfigChange === run) onConfigChange = null; feed(); if (sub >= 0) transport.unsubscribe(sub); followAlerts(null, null) }
         val keep = lock.locked { if (epoch == mine) { unwatch = handle; true } else false }
         if (!keep) handle()
     }
@@ -236,7 +243,7 @@ internal class GeneratedDashboards(
         if (!go) return
         val home = HomeDashboardStrategy.uses(raw)
         val made = { done: (JSONObject?, String?) -> Unit ->
-            if (home) readHome(raw, done) else read { inputs, error -> done(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
+            if (home) readHome(mine, raw, done) else read { inputs, error -> done(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
         }
         made { config, error ->
             var same = false
@@ -265,7 +272,7 @@ internal class GeneratedDashboards(
      * `hass.areas`, then the `home` strategy. An area list Home Assistant didn't give is the last one it did; with none
      * yet, [done] gets the read's error code, and the panel goes to HA's frontend (Vitro's again on the next connection).
      */
-    private fun readHome(raw: JSONObject, done: (JSONObject?, String?) -> Unit) {
+    private fun readHome(mine: Int, raw: JSONObject, done: (JSONObject?, String?) -> Unit) {
         val commands = linkedMapOf(
             "home" to JSONObject().put("type", "frontend/get_system_data").put("key", "home"),
             "security" to JSONObject().put("type", "frontend/get_system_data").put("key", "security"),
@@ -297,7 +304,7 @@ internal class GeneratedDashboards(
                 ))
                 // Its overview generated as HA's `hui-root` generates it ([HomeOverviewRead]).
                 val known = HomeOverviewRead.Known(registries, areas, config, panels().orEmpty(), currentUser().optBoolean("is_admin", false))
-                HomeOverviewRead.expand(transport, dashboard, known) { d, alerts -> followAlerts(alerts); done(d, null) }
+                HomeOverviewRead.expand(transport, dashboard, known) { d, alerts -> followAlerts(mine, alerts); done(d, null) }
             }
         }
         for ((key, msg) in commands) if (transport.request(msg) { settle(key, it) } < 0) settle(key, null)
