@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -231,15 +232,16 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
          * ha-attribute-value.ts, frontend 20261125.1). [haConfig]: HA's config, for an attribute's unit system.
          */
         /**
-         * formatEntityStateToParts' value part: the number as HA formats it (display precision, grouping); a state that
-         * isn't a number as it is on an entity with a unit or state class (HA's numeric path), else translated ("On").
-         * Never the unit.
+         * formatEntityStateToParts' value part, never with the unit. On HA's numeric path (the entity's own unit, a
+         * state class or a number domain, compute_state_display.ts): a number as HA formats it, else the state as it is.
+         * Off it: the translated state ("On"), a number-like one untouched ("01234").
          */
         fun stateValue(s: EntityState): String {
-            s.state.trim().toBigDecimalOrNull()?.let {
+            if (!s.numericDisplay) return s.plainState()
+            if (s.state.isNotBlank() && HaFormat.jsNumber(s.state)?.isNaN() == false) {
                 return HaDisplay.formatState(s.state, HaDisplay.displayPrecision(s.entityId), (s.attributes["step"] as? Number)?.toDouble())
             }
-            return if (s.unit != null || s.attributes["state_class"] != null) s.state else s.plainState()
+            return s.state
         }
 
         fun valueAndUnit(raw: JSONObject, s: EntityState?, haConfig: JSONObject = JSONObject()): Pair<String, String> {

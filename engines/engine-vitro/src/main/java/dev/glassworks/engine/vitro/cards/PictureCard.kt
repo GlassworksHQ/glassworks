@@ -187,7 +187,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             addView(bar, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         }
 
-        val staticImage = config.raw.optString("image", "").ifEmpty { null }
+        val staticImage = config.raw.text("image")
         // hui-picture-card's `image_entity` (frontend 20261125.1): the picture comes from the entity instead.
         val imageEntity = if (config.type == "picture") config.raw.text("image_entity") else null
         if (staticImage != null && imageEntity == null) {

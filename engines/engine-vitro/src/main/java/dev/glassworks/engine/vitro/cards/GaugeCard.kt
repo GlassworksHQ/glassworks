@@ -163,7 +163,8 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val text = when {
             // A custom unit can't keep a locale's position: the value alone (`valueFromParts`), then the unit (HA's
             // ha-gauge `label`).
-            customUnit != null -> parts.first.trim() + if (customUnit == "%") "%" else " $customUnit"
+            // ha-gauge's `valueText || formatNumber(value)`: an empty text shows the gauge's number ("0" for "").
+            customUnit != null -> parts.first.trim().ifEmpty { HaFormat.formatNumber(value) } + if (customUnit == "%") "%" else " $customUnit"
             attribute != null -> if (parts.second.isEmpty()) parts.first else parts.first + HaFormat.blankBeforeUnit(parts.second) + parts.second
             else -> s.formattedState()
         }

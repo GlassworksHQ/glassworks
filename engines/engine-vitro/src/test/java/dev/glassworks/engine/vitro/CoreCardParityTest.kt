@@ -827,6 +827,26 @@ class CoreCardParityTest {
     }
 
     @Test
+    fun aStateOffHasNumericPathIsLeftAsItIs() {
+        // computeStateToParts formats a number only on its numeric path (the entity's unit, a state class, a number
+        // domain): a plain sensor's "01234" stays "01234", the config's unit after it.
+        put("sensor.code", "01234", "friendly_name" to "Code")
+        put("sensor.points", "1500", "friendly_name" to "Points")
+        assertEquals("01234" to "pts", EntityCardView.valueAndUnit(JSONObject("""{"unit": "pts"}"""), store.get("sensor.code")))
+        assertEquals("1500" to "pts", EntityCardView.valueAndUnit(JSONObject("""{"unit": "pts"}"""), store.get("sensor.points")))
+        // ha-gauge's `valueText || formatNumber(value)`: an empty state (the number 0) still shows its number.
+        put("sensor.empty", "", "friendly_name" to "Empty", "unit_of_measurement" to "kWh")
+        val gauge = show(dev.glassworks.engine.vitro.cards.GaugeCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "gauge", "entity": "sensor.empty", "unit": "kWh"}"""))))
+        val dial = all(gauge).filter { it !is ViewGroup && !it.contentDescription.isNullOrBlank() }.map { it.contentDescription.toString() }
+        assertTrue(dial.toString(), dial.any { it.startsWith("0 kWh") })
+        // A picture's null `image` is no image: an `image_entity` without a picture of its own shows none, not "null".
+        put("sensor.cam", "on", "friendly_name" to "Cam")
+        val picture = show(dev.glassworks.engine.vitro.cards.PictureCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "picture", "image": null, "image_entity": "sensor.cam"}"""))))
+        val latest = dev.glassworks.engine.vitro.cards.PictureCardView::class.java.getDeclaredField("latestPicture").apply { isAccessible = true }
+        assertEquals(null, latest.get(picture))
+    }
+
+    @Test
     fun aNullInAFilterConditionIsNoValue() {
         // checkConditionsMet's default and addEntityToCondition's `?? "state"`: a null `condition` is a state one, a
         // null `entity` takes the row's (`entity || entityId`), a null `entity_id` gives way to `entity`.

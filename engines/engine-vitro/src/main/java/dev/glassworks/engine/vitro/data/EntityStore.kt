@@ -80,14 +80,16 @@ data class EntityState(
         return kelvin?.let { LightColor.kelvinToArgb(it.toInt()) }
     }
 
+    /** HA's numeric display path (`isNumericFromAttributes` or a number domain): a number state is number-formatted. */
+    val numericDisplay: Boolean get() = unit != null || attributes["state_class"] != null || domain in NUMBER_DOMAINS
+
     fun formattedState(): String {
         // HA's computeStateDisplay: "Unavailable" and "Unknown" are the frontend's own words.
         if (isUnavailable) return HaText.ui(if (state == "unknown") "state.default.unknown" else "state.default.unavailable")
         val u = unit
         // Numeric states (a unit, a state class, or a number domain) go through formatNumber with the registry's
         // display precision, in the user's number format; the unit follows with HA's blankBeforeUnit.
-        val numeric = u != null || attributes["state_class"] != null || domain in NUMBER_DOMAINS
-        if (numeric && state.isNotBlank() && HaFormat.jsNumber(state)?.isNaN() == false) {
+        if (numericDisplay && state.isNotBlank() && HaFormat.jsNumber(state)?.isNaN() == false) {
             val n = HaDisplay.formatState(state, HaDisplay.displayPrecision(entityId), (attributes["step"] as? Number)?.toDouble())
             return if (u == null) n else "$n${HaFormat.blankBeforeUnit(u)}$u"
         }
