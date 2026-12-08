@@ -368,7 +368,7 @@ internal fun VitroView.conditionsHoldNow(conds: List<VisibilityCondition>, ctx: 
     val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
     val userId = ctx.haUser().optString("id", "").ifEmpty { null }
     val nowMs = ctx.now()
-    return conds.all { VisibilityCondition.evaluateAt(it, nowMs, store::get, widthDp, userId) }
+    return conds.all { VisibilityCondition.evaluateAt(it, nowMs, store::get, widthDp, userId, ctx.scope.viewColumns) }
 }
 
 internal fun VitroView.wrapVisibility(
@@ -446,7 +446,7 @@ internal fun VitroView.wrapConditions(
         val userId = ctx.haUser().optString("id", "").ifEmpty { null }
         val nowMs = ctx.now()
         val contentMet = contentShown?.invoke() ?: true
-        val visible = contentMet && conds.all { VisibilityCondition.evaluateAt(it, nowMs, store::get, widthDp, userId) }
+        val visible = contentMet && conds.all { VisibilityCondition.evaluateAt(it, nowMs, store::get, widthDp, userId, ctx.scope.viewColumns) }
         if (visible != shown) {
             shown = visible
             // HA hides a section whose cards are all hidden with no fade of its own.

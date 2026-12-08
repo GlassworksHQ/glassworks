@@ -563,7 +563,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val widthDp = (ctx.context.resources.displayMetrics.widthPixels / ctx.dp).toInt()
             val update = {
                 val userId = ctx.haUser().optString("id", "").ifEmpty { null }
-                val shown = rowCfg.conditions.all { VisibilityCondition.evaluateAt(it, ctx.now(), ctx.store::get, widthDp, userId) }
+                val shown = rowCfg.conditions.all { VisibilityCondition.evaluateAt(it, ctx.now(), ctx.store::get, widthDp, userId, ctx.scope.viewColumns) }
                 val want = if (shown) VISIBLE else GONE
                 if (holder.visibility != want) {
                     holder.visibility = want
