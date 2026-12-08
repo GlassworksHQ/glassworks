@@ -93,13 +93,15 @@ export class AdbWatch {
 /**
  * device.mjs's adb call: `adb(...args)` runs [bin] with [args] (the serial added) and resolves to its output without
  * carriage returns; the promise carries the process (`child`, for a timeout to stop). A call that fails because the
- * connection dropped is noted in [watch].
+ * connection dropped, or succeeds saying so on stderr (a server started again), is noted in [watch].
  */
 export function adbRunner({ bin, args = (a) => a, watch }) {
   const run = promisify(execFile);
   return (...a) => {
     const p = run(bin, args(a), { maxBuffer: 64 * 1024 * 1024 });
-    p.catch((e) => watch?.note([e?.stderr, e?.message].filter(Boolean).join('\n')));
+    // A call that succeeds can still say the connection went: adb starts again a server that went away
+    // (`* daemon not running; starting now`), and the reverse ports went with the old one.
+    p.then(({ stderr }) => { if (stderr) watch?.note(String(stderr)); }, (e) => watch?.note([e?.stderr, e?.message].filter(Boolean).join('\n')));
     const out = p.then(({ stdout }) => String(stdout).replace(/\r/g, ''));
     out.child = p.child;
     return out;

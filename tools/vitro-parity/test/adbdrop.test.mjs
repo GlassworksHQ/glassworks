@@ -29,6 +29,7 @@ const a = process.argv.slice(2).filter((x, i, all) => !(x === '-s' || all[i - 1]
 fs.appendFileSync(${JSON.stringify(log)}, a.join(' ') + '\\n');
 const st = fs.readFileSync(${JSON.stringify(state)}, 'utf8').trim();
 const up = st === 'up';
+if (st === 'restarted') { fs.writeFileSync(${JSON.stringify(state)}, 'up'); process.stderr.write('* daemon not running; starting now at tcp:5081\\n* daemon started successfully\\n'); process.stdout.write('ok\\n'); process.exit(0); }
 if (st === 'stale' && a[0] === 'get-state') { process.stdout.write('offline\\n'); process.exit(0); }
 if (a[0] === 'reconnect' || a[0] === 'wait-for-device') { fs.writeFileSync(${JSON.stringify(state)}, 'up'); process.exit(0); }
 if (!up) { process.stderr.write(a[0] === 'reverse' ? "adb: error: could not connect to TCP port 5554: Connection refused\\n" : 'error: device offline\\n'); process.exit(1); }
@@ -41,6 +42,7 @@ process.stdout.write('ok\\r\\n');
     drop: () => writeFileSync(state, 'down'),
     back: () => writeFileSync(state, 'up'),
     stale: () => writeFileSync(state, 'stale'),
+    restarted: () => writeFileSync(state, 'restarted'),
     calls: () => readFileSync(log, 'utf8').split('\n').filter(Boolean),
     done: () => rmSync(dir, { recursive: true, force: true }),
   };
@@ -152,6 +154,25 @@ test('an adb call that fails because the connection dropped is noted, with no po
     await assert.rejects(call('reverse', 'tcp:1', 'tcp:1'));
     await sleep(20);
     assert.deepEqual(watch.since(start).map((d) => d.what), ['adb: error: could not connect to TCP port 5554: Connection refused']);
+  } finally {
+    adb.done();
+  }
+});
+
+test('a call that succeeds after adb started its server again is a drop: the reverse ports went with the old one', async () => {
+  const adb = fakeAdb();
+  const watch = new AdbWatch();
+  const call = adbRunner({ bin: adb.bin, watch });
+  try {
+    const start = Date.now();
+    adb.restarted();
+    assert.equal(await call('shell', 'date +%s'), 'ok\n');
+    await sleep(20);
+    assert.deepEqual(watch.since(start).map((d) => d.what), ['* daemon not running; starting now at tcp:5081']);
+    // A call with nothing on stderr notes nothing.
+    await call('shell', 'echo');
+    await sleep(20);
+    assert.equal(watch.since(start).length, 1);
   } finally {
     adb.done();
   }
