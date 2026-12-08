@@ -240,9 +240,27 @@ class PrYmlFollowsTheTable(unittest.TestCase):
                     )
                     self.assertEqual(job_if, expected, job)
                     continue
-                # The device parity run also skips when its case selection finds nothing drawn changed (affected.py).
-                more = " && needs.vitro-parity-select.outputs.mode != 'skip'" if job == 'vitro-parity' else ''
+                # The device parity run also skips on draft PRs and when its case selection finds nothing drawn changed (affected.py).
+                more = " && github.event.pull_request.draft != true && needs.vitro-parity-select.outputs.mode != 'skip'" if job == 'vitro-parity' else ''
                 self.assertEqual(job_if, f"${{{{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.{key} != 'false'){more} }}}}", job)
+
+    def test_draft_prs_skip_device_parity_and_ready_for_review_runs_it(self):
+        on = self.yml.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
+        self.assertIn('  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review]\n', on)
+        for job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity'):
+            job_if = re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)
+            self.assertIn('github.event.pull_request.draft != true', job_if, job)
+        for job in ('vitro-parity-apk', 'vitro-parity'):
+            job_if = re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)
+            self.assertIn("needs.vitro-parity-select.outputs.mode != 'skip'", job_if, job)
+        self.assertIn('Device parity skipped: draft PR. Mark it ready for review to run it.', self.jobs['changes'])
+        # Required checks and host parity jobs still run on drafts and never wait on the device run.
+        for job in ('app', 'web', 'scripts', 'root', 'wake-word', 'app-tests-vitro', 'vitro-parity-generated', 'vitro-parity-coverage'):
+            body = self.jobs[job]
+            self.assertNotIn('pull_request.draft', body, job)
+            needs = re.findall(r'[a-z0-9-]+', re.search(r'^    needs: (.*)$', body, re.M).group(1))
+            for dev_job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity'):
+                self.assertNotIn(dev_job, needs, f'{job} must not depend on {dev_job}')
 
 
 class GeneratedParityShards(unittest.TestCase):
