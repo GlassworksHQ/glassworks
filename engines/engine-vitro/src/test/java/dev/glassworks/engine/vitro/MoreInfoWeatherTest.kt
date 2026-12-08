@@ -8,7 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
-import android.widget.HorizontalScrollView
+import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.HaSpinner
@@ -318,21 +318,96 @@ class MoreInfoWeatherTest {
     }
 
     @Test
-    fun reattachRestoresForecastSubscriptionAndTimeTicker() {
+    fun reattachRestoresForecastSubscriptionTimeTickerAndLoadingState() {
         val prev = HaLocale.current
         HaLocale.set(FrontendLocale(language = "en"), notify = false)
         try {
             var nowMs = 1_700_000_000_000L
             val lastChangedSec = (nowMs - 5 * 60_000L) / 1000.0
-            store.putLocal(
-                EntityState(
-                    ID,
-                    "sunny",
-                    mapOf("friendly_name" to "Home", "supported_features" to 1, "temperature" to 21.5, "temperature_unit" to "°C"),
-                    lastChanged = lastChangedSec,
-                    lastUpdated = lastChangedSec,
-                ),
+            val todayIso = SimpleDateFormat("yyyy-MM-dd'T'12:00:00XXX", Locale.US).format(Calendar.getInstance().time)
+            val entity = EntityState(
+                ID,
+                "sunny",
+                mapOf("friendly_name" to "Home", "supported_features" to 1, "temperature" to 21.5, "temperature_unit" to "°C"),
+                lastChanged = lastChangedSec,
+                lastUpdated = lastChangedSec,
             )
+            val callbacks = ArrayList<(List<ForecastDay>) -> Unit>()
+            val ctx = VitroCardContext(
+                context = activity, haBase = FakeHaServer.BASE, store = store,
+                theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+                navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                haConfig = { JSONObject().put("version", "2026.12.0").put("unit_system", JSONObject().put("temperature", "°C").put("length", "km")) },
+                now = { nowMs },
+                subscribeForecast = { id, type, on ->
+                    subscribed += "$id $type"
+                    callbacks += on
+                    ({ subscribed += "unsubscribed $type" })
+                },
+            )
+            // Plain FrameLayout (no MoreInfoSheet clockTick) so only MoreInfoWeatherView's own 60 s ticker can update timeAgo.
+            val host = FrameLayout(activity)
+            activity.setContentView(host)
+            val v = MoreInfoWeatherView(ctx, ID)
+            host.addView(v)
+            v.update(entity)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            assertEquals(listOf("$ID daily"), subscribed)
+            assertTrue("Expected initial relative time", all(v).filterIsInstance<TextView>().any { it.text.toString() == "5 minutes ago" })
+
+            // Deliver a forecast before detaching so we can verify detach doesn't flash a spinner and reattach clears stale rows.
+            callbacks.last().invoke(listOf(ForecastDay(todayIso, "sunny", 24.0, 13.0, 0.0, null)))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue("Expected delivered forecast row", "24°" in all(v).filterIsInstance<TextView>().map { it.text.toString() })
+            assertTrue("Delivered forecast should clear spinner", all(v).filterIsInstance<HaSpinner>().isEmpty())
+
+            // Detach: unsubscribes without flashing a spinner on dismiss/detach.
+            host.removeView(v)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(listOf("$ID daily", "unsubscribed daily"), subscribed)
+            assertTrue("Detach/release should not flash a loading spinner", all(v).filterIsInstance<HaSpinner>().isEmpty())
+
+            // Idle 60 s while detached: neither the time ticker nor a forecast subscription may fire.
+            nowMs += 60_000L
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(60))
+            assertTrue("Detached view must not tick relative time", all(v).filterIsInstance<TextView>().any { it.text.toString() == "5 minutes ago" })
+            assertEquals("Detached view must not resubscribe", listOf("$ID daily", "unsubscribed daily"), subscribed)
+
+            // Advance the clock further and reattach without a new entity update:
+            // must resubscribe, refresh timeAgo immediately, and replace stale forecast rows with the loading spinner.
+            nowMs += 2 * 60_000L
+            host.addView(v)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals("Reattach should restore the forecast subscription", listOf("$ID daily", "unsubscribed daily", "$ID daily"), subscribed)
+            assertTrue("Reattach should refresh relative time immediately", all(v).filterIsInstance<TextView>().any { it.text.toString() == "8 minutes ago" })
+            val textsOnReattach = all(v).filterIsInstance<TextView>().map { it.text.toString() }
+            assertFalse("Reattach must clear stale forecast rows while resubscribing, got $textsOnReattach", "24°" in textsOnReattach)
+            assertEquals("Reattach should show loading spinner until new forecast arrives", 1, all(v).filterIsInstance<HaSpinner>().size)
+
+            // MoreInfoWeatherView's own 60 s ticker must be running again after reattach.
+            nowMs += 60_000L
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(60))
+            assertTrue("View's own 60 s time ticker should update after reattach", all(v).filterIsInstance<TextView>().any { it.text.toString() == "9 minutes ago" })
+        } finally {
+            HaLocale.set(prev, notify = false)
+        }
+    }
+
+    @Test
+    fun detachedWeatherViewDoesNotLeakForecastSubscriptionOnStoreUpdateOrClockTick() {
+        val prev = HaLocale.current
+        HaLocale.set(FrontendLocale(language = "en"), notify = false)
+        try {
+            var nowMs = 1_700_000_000_000L
+            val initial = EntityState(
+                ID,
+                "sunny",
+                mapOf("friendly_name" to "Home", "supported_features" to 1, "temperature" to 21.5, "temperature_unit" to "°C"),
+                lastChanged = (nowMs - 5 * 60_000L) / 1000.0,
+            )
+            store.putLocal(initial)
             val ctx = VitroCardContext(
                 context = activity, haBase = FakeHaServer.BASE, store = store,
                 theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
@@ -345,32 +420,44 @@ class MoreInfoWeatherTest {
                     ({ subscribed += "unsubscribed $type" })
                 },
             )
-            val sheet = MoreInfoSheet(ctx) {}
-            activity.setContentView(sheet)
-            sheet.show(ID)
+
+            // Leak 1: a store update already queued on ctx.main runs after MoreInfoSheet detaches (without dismissed=true).
+            val sheet1 = MoreInfoSheet(ctx) {}
+            activity.setContentView(sheet1)
+            sheet1.show(ID)
             shadowOf(android.os.Looper.getMainLooper()).idle()
-
-            val v = sheet.view()
             assertEquals(listOf("$ID daily"), subscribed)
-            assertTrue("Expected initial relative time", all(v).filterIsInstance<TextView>().any { it.text.toString() == "5 minutes ago" })
 
-            // Detach the weather view from its parent, simulating temporary detachment.
-            val parent = v.parent as ViewGroup
-            parent.removeView(v)
+            // Queue a store update onto ctx.main, detach the sheet before the posted update drains, then drain the looper.
+            store.putLocal(initial.copy(state = "cloudy", attributes = initial.attributes + ("temperature" to 19.0)))
+            (sheet1.parent as ViewGroup).removeView(sheet1)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(
+                "Queued store update after sheet detach must not open a new forecast subscription",
+                listOf("$ID daily", "unsubscribed daily"),
+                subscribed,
+            )
+
+            // Leak 2: MoreInfoSheet's 30 s clockTick calls update() while MoreInfoWeatherView itself is detached.
+            subscribed.clear()
+            val sheet2 = MoreInfoSheet(ctx) {}
+            activity.setContentView(sheet2)
+            sheet2.show(ID)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(listOf("$ID daily"), subscribed)
+
+            val v2 = sheet2.view()
+            (v2.parent as ViewGroup).removeView(v2)
             shadowOf(android.os.Looper.getMainLooper()).idle()
             assertEquals(listOf("$ID daily", "unsubscribed daily"), subscribed)
 
-            // Advance the clock while detached, then reattach without a new entity update.
-            nowMs += 3 * 60_000L
-            parent.addView(v)
-            shadowOf(android.os.Looper.getMainLooper()).idle()
-            assertEquals("Reattach should restore the forecast subscription", listOf("$ID daily", "unsubscribed daily", "$ID daily"), subscribed)
-            assertTrue("Reattach should refresh relative time immediately", all(v).filterIsInstance<TextView>().any { it.text.toString() == "8 minutes ago" })
-
-            // The 60s time ticker must also be running again after reattach.
-            nowMs += 60_000L
-            shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(60))
-            assertTrue("Time ticker should keep updating after reattach", all(v).filterIsInstance<TextView>().any { it.text.toString() == "9 minutes ago" })
+            nowMs += 30_000L
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
+            assertEquals(
+                "Sheet clockTick while weather view is detached must not open a new forecast subscription",
+                listOf("$ID daily", "unsubscribed daily"),
+                subscribed,
+            )
         } finally {
             HaLocale.set(prev, notify = false)
         }
@@ -511,10 +598,11 @@ class MoreInfoWeatherTest {
     }
 
     @Test
-    fun emptyForecastSubscriptionClearsLoadingSpinnerInsteadOfSpinningForever() {
+    fun emptyForecastSubscriptionShowsLoadingSpinnerLikeHa() {
         val prev = HaLocale.current
         HaLocale.set(FrontendLocale(language = "en"), notify = false)
         try {
+            val todayIso = SimpleDateFormat("yyyy-MM-dd'T'12:00:00XXX", Locale.US).format(Calendar.getInstance().time)
             store.applyStatesArray(
                 JSONArray(
                     """
@@ -525,8 +613,7 @@ class MoreInfoWeatherTest {
                             "friendly_name": "Home",
                             "supported_features": 1,
                             "temperature": 21.5,
-                            "temperature_unit": "°C",
-                            "forecast": []
+                            "temperature_unit": "°C"
                         }
                     }]
                     """.trimIndent(),
@@ -550,17 +637,20 @@ class MoreInfoWeatherTest {
             shadowOf(android.os.Looper.getMainLooper()).idle()
 
             val v = sheet.view()
-            // Pending subscription (forecast == null, empty legacy attribute): must show loading spinner.
+            // Pending subscription: shows loading spinner.
             assertEquals("Pending subscription should show loading spinner", 1, all(v).filterIsInstance<HaSpinner>().size)
 
-            // Subscription answers with an empty list: must clear spinner instead of spinning forever.
-            deliver!!.invoke(emptyList())
+            // Non-empty answer replaces spinner with forecast rows.
+            deliver!!.invoke(listOf(ForecastDay(todayIso, "sunny", 24.0, 13.0, 0.0, null)))
             shadowOf(android.os.Looper.getMainLooper()).idle()
-            assertTrue("Empty subscription answer must not show loading spinner", all(v).filterIsInstance<HaSpinner>().isEmpty())
+            assertTrue("Non-empty forecast should clear loading spinner", all(v).filterIsInstance<HaSpinner>().isEmpty())
+            assertTrue("24°" in all(v).filterIsInstance<TextView>().map { it.text.toString() })
 
-            layoutWeather(v)
-            val forecastBox = all(v).filterIsInstance<HorizontalScrollView>().single()
-            assertEquals("Empty forecast should collapse to zero height without stray padding", 0, forecastBox.measuredHeight)
+            // Empty [] answer matches HA 20261125.1 (`forecast?.length ? ... : <ha-spinner>`): shows loading spinner again.
+            deliver.invoke(emptyList())
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals("Empty subscription answer should show loading spinner like HA", 1, all(v).filterIsInstance<HaSpinner>().size)
+            assertFalse("Empty subscription answer should clear previous forecast rows", "24°" in all(v).filterIsInstance<TextView>().map { it.text.toString() })
         } finally {
             HaLocale.set(prev, notify = false)
         }

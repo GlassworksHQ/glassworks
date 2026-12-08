@@ -140,11 +140,16 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         tv.gravity = tv.gravity or Gravity.CENTER_VERTICAL
     }
 
-    fun release() {
+    private fun unsubscribeForecast() {
         subscriptionGen++
         unsubscribe?.invoke()
         unsubscribe = null
         subscribedTo = null
+        forecast = null
+    }
+
+    fun release() {
+        unsubscribeForecast()
         removeCallbacks(tick)
     }
 
@@ -152,7 +157,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         super.onAttachedToWindow()
         if (state != null) {
             subscribe()
-            bindTime()
+            bind()
         }
     }
 
@@ -172,14 +177,15 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
 
     private fun subscribe() {
         val type = forecastType
-        val target = type?.let { "$entityId-$it" }
+        if (!isAttachedToWindow || type == null) {
+            unsubscribeForecast()
+            return
+        }
+        val target = "$entityId-$type"
         if (target == subscribedTo) return
-        val gen = ++subscriptionGen
-        unsubscribe?.invoke()
-        unsubscribe = null
-        forecast = null
+        unsubscribeForecast()
+        val gen = subscriptionGen
         subscribedTo = target
-        if (type == null) return
         unsubscribe = ctx.subscribeForecast(entityId, type) { days ->
             ctx.main.post {
                 if (subscriptionGen == gen && subscribedTo == target) {
@@ -190,9 +196,9 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         }
     }
 
-    /** `getForecast`: the subscription's list, else a non-empty legacy `forecast` attribute for daily or legacy-only entities. */
+    /** `getForecast`: the subscription's list, else the legacy `forecast` attribute for daily or legacy-only entities. */
     private fun forecastNow(): List<ForecastDay>? = forecast ?: if (forecastType == null || forecastType == "daily") {
-        ForecastDay.parseAttribute(state?.attributes?.get("forecast"))?.takeIf { it.isNotEmpty() }
+        ForecastDay.parseAttribute(state?.attributes?.get("forecast"))
     } else {
         null
     }
@@ -524,13 +530,9 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             removeAllViews()
             groups = emptyList()
             loading = null
-            if (list == null) {
-                // .loading: a 120 px box with a spinner while the subscription is pending.
+            if (list.isNullOrEmpty()) {
+                // .loading: a 120 px box with a spinner (HA 20261125.1 checks `forecast?.length`, showing the spinner on both pending and empty).
                 loading = HaSpinner(ctx, 32f).also { addView(it) }
-                requestLayout()
-                return
-            }
-            if (list.isEmpty()) {
                 requestLayout()
                 return
             }
@@ -587,10 +589,6 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             if (loading != null) {
                 loading!!.measure(MeasureSpec.makeMeasureSpec(ctx.px(32f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ctx.px(32f), MeasureSpec.EXACTLY))
                 setMeasuredDimension(box, ctx.px(120f) + pad)
-                return
-            }
-            if (groups.isEmpty()) {
-                setMeasuredDimension(box, 0)
                 return
             }
             // Measure every text once to read its widths.
