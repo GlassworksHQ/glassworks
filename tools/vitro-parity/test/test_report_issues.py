@@ -1214,13 +1214,13 @@ class WorkflowTest(unittest.TestCase):
 
     def test_pull_requests_get_a_dry_run_in_the_summary(self):
         jobs = self.jobs()
-        for name, out in (("app-tests", "vitro-parity"), ("vitro-parity-generated", "vitro-parity"), ("vitro-parity", "vitro-parity-device")):
+        for name, out in (("app-tests-vitro", "vitro-parity"), ("vitro-parity-generated", "vitro-parity"), ("vitro-parity", "vitro-parity-device")):
             body = jobs[name]
             when = body.split("Vitro parity issues (dry run)", 1)[1].split("run:", 1)[0]
             self.assertIn("github.event_name == 'pull_request'", when, name)
-            if name == "app-tests":
-                # Only app-tests' engine-vitro shards run the harness and write its report.
-                self.assertIn("startsWith(matrix.shard, 'engine-vitro')", when, name)
+            if name == "app-tests-vitro":
+                # Only app-tests-vitro's parity shard runs the harness and writes its report.
+                self.assertIn("matrix.shard == 'engine-vitro-parity'", when, name)
             self.assertIn(f'report_issues.py engines/engine-vitro/build/reports/{out} >> "$GITHUB_STEP_SUMMARY"', body, name)
 
 

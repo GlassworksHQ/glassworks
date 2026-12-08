@@ -83,8 +83,6 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private val hideCompleted = config.raw.optBoolean("hide_completed", false)
     /** `hide_create: true` drops the add-item row (display-only dashboards). */
     private val hideCreate = config.raw.optBoolean("hide_create", false)
-    /** `max_items` caps the active rows; the rest collapse into a "+ N more" line. 0 shows them all. */
-    private val maxItems = config.raw.optInt("max_items", 0).coerceAtLeast(0)
     private val addRow: LinearLayout
     private val plus: View
 
@@ -413,7 +411,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      * `round(bottom) - round(top)` tall: 81.6 px rows (122.4 device px at 1.5) come out 122 and 123 in turn, not 122
      * each, which put the last rows up to 3 device px above HA's. Gives each header, row and the divider its snapped
      * height (and the divider its margins) from one fractional cursor down the card. A box with another line in it
-     * ("+ 2 more", "No unchecked items") ends the walk: the boxes after it go back to their own rounded heights, which an
+     * ("No unchecked items") ends the walk: the boxes after it go back to their own rounded heights, which an
      * earlier walk over a list without that line may have snapped otherwise.
      */
     private fun snapList() {
@@ -479,16 +477,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         rowTexts.clear()
         val active = items.filter { !it.completed }
         val done = items.filter { it.completed }
-        val shown = if (maxItems > 0) active.take(maxItems) else active
-        shown.forEach { activeBox.addView(itemRow(it), LinearLayout.LayoutParams(MATCH_PARENT, rowHeight(it))) }
-        activeRowsCss = FloatArray(shown.size) { rowHeightCss(shown[it]) }
-        val hidden = active.size - shown.size
-        if (hidden > 0) {
-            activeBox.addView(extLabel(ctx, 12f, ctx.theme.secondaryTextColor).apply {
-                text = "+ $hidden more"
-                setPadding(ctx.px(48f), ctx.px(2f), 0, ctx.px(4f))
-            })
-        }
+        active.forEach { activeBox.addView(itemRow(it), LinearLayout.LayoutParams(MATCH_PARENT, rowHeight(it))) }
+        activeRowsCss = FloatArray(active.size) { rowHeightCss(active[it]) }
         activeHeader.visibility = if (active.isNotEmpty()) VISIBLE else GONE
         if (active.isEmpty()) {
             activeBox.addView(extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply {
@@ -663,7 +653,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 if (abs(css[i] - h) <= 0.01f) continue
                 css[i] = h
                 changed = true
-                // Its own rounded height, for a list [snapList] doesn't walk (one with a "+ N more" line); a walk
+                // Its own rounded height, for a list [snapList] doesn't walk (one with another line in a box); a walk
                 // snaps it after.
                 (row.layoutParams as LinearLayout.LayoutParams).height = (h * ctx.dp).roundToInt()
             }
@@ -725,7 +715,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         return label to (dueMs < now)
     }
 
-    /** Test hooks: whether the add row shows, and the active box's rows (items plus any "+ N more" line). */
+    /** Test hooks: whether the add row shows, and the active box's rows. */
     internal val addRowVisible: Boolean get() = addRow.visibility == VISIBLE
     internal val activeRowCount: Int get() = activeBox.childCount
 
