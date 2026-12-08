@@ -785,7 +785,7 @@ test("moreInfo: a spinner showing in the dialog is a dialog still loading (dialo
       sec.attachShadow({ mode: 'open' }).innerHTML = '<div class="container"><div class="card" style="width:100px;height:80px"><hui-card><div>Update</div><ha-spinner></ha-spinner></hui-card></div></div>';
       document.querySelector('home-assistant').addEventListener('hass-more-info', () => {
         const mi = document.createElement('ha-more-info-dialog');
-        mi.attachShadow({ mode: 'open' }).innerHTML = '<wa-dialog><more-info-update><div>Home Assistant Core</div><div id="notes"><ha-spinner></ha-spinner></div></more-info-update></wa-dialog>';
+        mi.attachShadow({ mode: 'open' }).innerHTML = '<wa-dialog><more-info-update><div>Home Assistant Core</div><div id="notes"><ha-spinner style="display:block;width:40px;height:40px"></ha-spinner></div></more-info-update></wa-dialog>';
         const wa = mi.shadowRoot.querySelector('wa-dialog');
         wa.attachShadow({ mode: 'open' }).innerHTML = '<dialog open style="position:fixed;left:200px;top:40px;width:500px;height:300px;margin:0;padding:0;border:0"><slot></slot></dialog>';
         document.body.appendChild(mi);

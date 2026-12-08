@@ -476,7 +476,7 @@ class DeviceParityReportTest {
             val n = known.prune(verdicts)
             println("Vitro device parity: dropped ${n.first} stale check(s), ${n.second} whole entr${if (n.second == 1) "y" else "ies"}, from ${knownFile.name}")
         }
-        write(outDir, cards, verdicts, skipped, staleFails, affected != null)
+        write(outDir, cards, verdicts, skipped, staleFails, affected != null, adbRedrawn)
         if (known.pending > 0) println("Vitro device parity: ${known.pending} known check(s) wait for the issue CI files for their card type (\"pending\" in ${knownFile.name})")
         val counts = verdicts.values.groupingBy { it.status }.eachCount()
         println("Vitro device parity: ${cards.size} cards; " + counts.entries.joinToString { "${it.value} ${it.key}" } +
@@ -585,7 +585,7 @@ class DeviceParityReportTest {
     }
 
     private fun write(dir: File, cards: List<Card>, verdicts: Map<Card, DeviceKnown.Verdict>, skipped: Map<String, String>,
-                      staleFails: Set<Card> = emptySet(), staleFailsRun: Boolean = false) {
+                      staleFails: Set<Card> = emptySet(), staleFailsRun: Boolean = false, adbRedrawn: Map<String, String> = emptyMap()) {
         val order = listOf("error", "regression", "open", "borderline", "unsettled", "match")
         val sorted = cards.sortedWith(compareBy<Card> { order.indexOf(verdicts.getValue(it).status) }.thenBy { it.case }.thenBy { it.width ?: Int.MAX_VALUE }.thenBy { it.dialog })
         // The host harness's shape too (`results`, with a status per card), for tools/vitro-parity/summary.py and

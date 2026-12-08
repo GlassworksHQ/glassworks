@@ -49,7 +49,7 @@ process.stdout.write('ok\\r\\n');
 test('what adb and the emulator say when the connection drops is a drop; a crash is not', () => {
   for (const s of ['adb: device offline', 'error: device offline', "error: device 'emulator-5554' not found",
     'adb: error: could not connect to TCP port 5554: Connection refused', 'error: no devices/emulators found', 'error: closed',
-    'error: connect failed: Connection refused']) {
+    'error: connect failed: Connection refused', '* daemon not running; starting now at tcp:5081', 'error: cannot connect to daemon']) {
     assert.ok(isAdbDrop(s), s);
   }
   for (const s of ['INSTRUMENTATION_RESULT: shortMsg=Process crashed.', 'FAILURES!!!', 'device', '']) assert.ok(!isAdbDrop(s), s);

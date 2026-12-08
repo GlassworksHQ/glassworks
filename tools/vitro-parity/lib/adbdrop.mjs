@@ -11,7 +11,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 /** What adb or the emulator says when the connection to the device has dropped. */
-export const ADB_DROP = /device offline|device '[^']*' not found|device not found|no devices\/emulators found|connection refused|could not connect to TCP port|error: closed|protocol fault|connection reset by peer|broken pipe/i;
+export const ADB_DROP = /device offline|device '[^']*' not found|device not found|no devices\/emulators found|connection refused|could not connect to TCP port|error: closed|protocol fault|connection reset by peer|broken pipe|daemon not running|cannot connect to daemon/i;
 
 /** How many times a screen is drawn again after an adb drop, before its cards fail. */
 export const MAX_ADB_REDRAWS = 2;
