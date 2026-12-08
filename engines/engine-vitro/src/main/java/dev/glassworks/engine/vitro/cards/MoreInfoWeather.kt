@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaRelease
@@ -87,6 +88,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
     private var forecastType: String? = null
     private var forecast: List<ForecastDay>? = null
     private var subscribedTo: String? = null
+    private var subscriptionGen = 0L
     private var unsubscribe: (() -> Unit)? = null
     private val tick = Runnable { bindTime() }
 
@@ -139,11 +141,25 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         tv.gravity = tv.gravity or Gravity.CENTER_VERTICAL
     }
 
-    fun release() {
+    private fun unsubscribeForecast() {
+        subscriptionGen++
         unsubscribe?.invoke()
         unsubscribe = null
         subscribedTo = null
+        forecast = null
+    }
+
+    fun release() {
+        unsubscribeForecast()
         removeCallbacks(tick)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (state != null) {
+            subscribe()
+            bind()
+        }
     }
 
     override fun onDetachedFromWindow() {
@@ -162,16 +178,18 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
 
     private fun subscribe() {
         val type = forecastType
-        val target = type?.let { "$entityId-$it" }
+        if (!isAttachedToWindow || type == null) {
+            unsubscribeForecast()
+            return
+        }
+        val target = "$entityId-$type"
         if (target == subscribedTo) return
-        unsubscribe?.invoke()
-        unsubscribe = null
-        forecast = null
+        unsubscribeForecast()
+        val gen = subscriptionGen
         subscribedTo = target
-        if (type == null) return
         unsubscribe = ctx.subscribeForecast(entityId, type) { days ->
             ctx.main.post {
-                if (subscribedTo == target) {
+                if (subscriptionGen == gen && subscribedTo == target) {
                     forecast = days
                     bind()
                 }
@@ -179,8 +197,12 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         }
     }
 
-    /** `getForecast`: the subscription's list, else the entity's legacy `forecast` attribute. */
-    private fun forecastNow(): List<ForecastDay>? = forecast ?: ForecastDay.parseAttribute(state?.attributes?.get("forecast"))
+    /** `getForecast`: the subscription's list, else the legacy `forecast` attribute for daily or legacy-only entities. */
+    private fun forecastNow(): List<ForecastDay>? = forecast ?: if (forecastType == null || forecastType == "daily") {
+        ForecastDay.parseAttribute(state?.attributes?.get("forecast"))
+    } else {
+        null
+    }
 
     private fun bind() {
         val s = state
@@ -464,7 +486,13 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                 gravity = Gravity.CENTER_HORIZONTAL
                 cssWrap()
             }
-            val picture = day.condition?.let { WeatherIconView(ctx.context).apply { themeVars = theme.vars; fallbackColor = theme.stateIconColor } }
+            val picture = day.condition?.let { cond ->
+                WeatherIconView(ctx.context).apply {
+                    themeVars = theme.vars
+                    fallbackColor = theme.stateIconColor
+                    if (cond.isNotEmpty()) contentDescription = conditionLabel(cond)
+                }
+            }
             val temp = text(16f, theme.primaryTextColor).apply { gravity = Gravity.CENTER_HORIZONTAL }
             val low = day.templow?.let { text(14f, theme.secondaryTextColor).apply { gravity = Gravity.CENTER_HORIZONTAL } }
 
@@ -510,7 +538,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             groups = emptyList()
             loading = null
             if (list.isNullOrEmpty()) {
-                // .loading: a 120 px box with a spinner.
+                // .loading: a 120 px box with a spinner (HA 20261125.1 checks `forecast?.length`, showing the spinner on both pending and empty).
                 loading = HaSpinner(ctx, 32f).also { addView(it) }
                 requestLayout()
                 return
@@ -651,6 +679,12 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             }
         }
     }
+
+    /** HA's translated label for a weather condition (`partlycloudy` → "Partly cloudy"), else title-cased. */
+    private fun conditionLabel(condition: String): String =
+        state?.let { HaDisplay.stateLabel(it.copy(state = condition)) }
+            ?: HaDisplay.domainStateLabel("weather", condition)
+            ?: condition.replace('_', ' ').replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
 
     internal fun rowsText(): List<String> = (0 until rows.childCount).map { i ->
         val r = rows.getChildAt(i) as ViewGroup
