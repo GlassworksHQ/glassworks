@@ -107,13 +107,7 @@ internal object EntityRowSupport {
             spec in SECONDARY_SUBSTITUTIONS -> listOf(SECONDARY_SUBSTITUTIONS.getValue(spec))
             else -> listOf(spec)
         }
-        is List<*> -> spec.mapNotNull { it?.toString() }.map { s ->
-            when (s) {
-                "last-changed" -> "last_changed"
-                "last-updated" -> "last_updated"
-                else -> s
-            }
-        }
+        is List<*> -> spec.mapNotNull { it?.toString() }.map { s -> SECONDARY_SUBSTITUTIONS[s] ?: s }
         else -> null
     }
 
@@ -162,9 +156,24 @@ internal object EntityRowSupport {
         return walk(s.attributes["entity_id"] as? List<*>)
     }
 
-    /** Nested group ids directly referenced by [s], so a group row can observe them when they arrive or change. */
-    fun nestedGroupIds(s: EntityState?): List<String> =
-        (s?.attributes?.get("entity_id") as? List<*>)?.mapNotNull { (it as? String)?.takeIf { id -> id.startsWith("group.") } }.orEmpty()
+    /** Every nested group id reachable from [s], so a group row re-evaluates toggleability when deep membership changes. */
+    fun nestedGroupIds(store: EntityStore, s: EntityState?): Set<String> {
+        if (s == null) return emptySet()
+        val found = LinkedHashSet<String>()
+        val seen = HashSet<String>().apply { add(s.entityId) }
+        fun walk(entityIds: List<*>?) {
+            if (entityIds == null) return
+            for (item in entityIds) {
+                val id = item as? String ?: continue
+                if (id.startsWith("group.") && seen.add(id)) {
+                    found += id
+                    walk(store[id]?.attributes?.get("entity_id") as? List<*>)
+                }
+            }
+        }
+        walk(s.attributes["entity_id"] as? List<*>)
+        return found
+    }
 
     /**
      * `ha-entity-toggle.ts:111-125`: calls `homeassistant.turn_on`/`turn_off` for `group`,

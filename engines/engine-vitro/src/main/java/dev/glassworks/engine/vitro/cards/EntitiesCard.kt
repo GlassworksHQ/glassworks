@@ -241,7 +241,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         }
         fun refreshFilter() {
             if (building) return
-            rowViews.forEachIndexed { i, row -> row.visibility = if (rowVisible[i]) VISIBLE else GONE }
+            if (stateFilter != null) rowViews.forEachIndexed { i, row -> row.visibility = if (rowVisible[i]) VISIBLE else GONE }
             fixGaps()
             refreshMaster()
         }
@@ -258,7 +258,13 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val missing = stateFilter == null && (entityId.isEmpty() || (ctx.store[entityId] == null && ctx.store.isMissing(entityId)))
             var warning = rowWarnings[row]
             if (warning == null) {
-                if (!missing) return false
+                if (!missing) {
+                    if (row.visibility == GONE && stateFilter == null) {
+                        row.visibility = VISIBLE
+                        fixGaps()
+                    }
+                    return false
+                }
                 val parent = row.parent as? ViewGroup
                 if (parent == null) {
                     row.visibility = GONE
@@ -317,7 +323,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 }
                 if (!rowNotFound(row, rowCfg.entity)) {
                     watchedNested?.let { seen ->
-                        for (gid in EntityRowSupport.nestedGroupIds(s)) {
+                        for (gid in EntityRowSupport.nestedGroupIds(ctx.store, s)) {
                             if (seen.add(gid)) observe(gid) { bindState(ctx.store[rowCfg.entity]) }
                         }
                     }
@@ -502,7 +508,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 }
                 if (!rowNotFound(row, rowCfg.entity)) {
                     watchedNested?.let { seen ->
-                        for (gid in EntityRowSupport.nestedGroupIds(s)) {
+                        for (gid in EntityRowSupport.nestedGroupIds(ctx.store, s)) {
                             if (seen.add(gid)) observe(gid) { onEntity(ctx.store[rowCfg.entity]) }
                         }
                     }

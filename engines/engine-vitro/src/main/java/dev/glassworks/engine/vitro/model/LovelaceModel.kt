@@ -436,14 +436,14 @@ data class EntityRowConfig(
             // placeholder, so a name made only of entity parts doesn't drop it; text and weblink rows keep null.
             val text = HaEntityName.format(spec, null, null)?.ifEmpty { null }
                 ?: "".takeIf { item.optString("type", "") in NAME_SPEC_ROWS }
-            return parseRow(item, text)?.let { if (it.isEntity || it.rowType == "button") it.copy(nameSpec = spec) else it }
+            return parseRow(item, text, spec)
         }
 
         /** A row whose `hui-*-row` refuses its config: HA's `createRowElement` puts `hui-error-card` in its place. */
         private fun errorRow(message: String, item: JSONObject) =
             EntityRowConfig(entity = "", name = message, rowType = ERROR_ROW, raw = item)
 
-        private fun parseRow(item: JSONObject, name: String?): EntityRowConfig? {
+        private fun parseRow(item: JSONObject, name: String?, nameSpec: Any? = null): EntityRowConfig? {
             val icon = item.str("icon")
             return when (val type = item.optString("type", "")) {
                 "divider" -> EntityRowConfig(entity = "", rowType = "divider", raw = item)
@@ -459,13 +459,13 @@ data class EntityRowConfig(
                         if (!has("tap_action")) put("tap_action", tap)
                         put("type", "button")
                     }
-                    parseRow(merged, name)
+                    parseRow(merged, name, nameSpec)
                 }
                 "button" -> {
                     val entity = item.str("entity")
                     if ((name == null || item.emptyName()) && entity == null) return null
                     EntityRowConfig(
-                        entity = entity.orEmpty(), name = name, icon = icon, rowType = "button", raw = item,
+                        entity = entity.orEmpty(), name = name, nameSpec = nameSpec, icon = icon, rowType = "button", raw = item,
                         tapAction = ActionConfig.parse(item.optJSONObject("tap_action"), ActionConfig.defaultTap(entity)),
                         holdAction = ActionConfig.parse(item.optJSONObject("hold_action"), "more-info"),
                         doubleTapAction = ActionConfig.doubleTap(item),
@@ -514,16 +514,16 @@ data class EntityRowConfig(
                     // hui-attribute-row's setConfig throws without entity or attribute -> HA's error card.
                     val id = item.str("entity") ?: return errorRow("Entity not specified", item)
                     if (item.str("attribute") == null) return errorRow("Attribute not specified", item)
-                    entityRowConfig(id, item, name, icon, "attribute")
+                    entityRowConfig(id, item, name, nameSpec, icon, "attribute")
                 }
                 "simple-entity", "toggle-entity" -> {
                     // hui-simple-entity-row / hui-toggle-entity-row don't throw on missing `entity`;
                     // `hass.states[config.entity]` is undefined -> `<hui-warning>Entity not found</hui-warning>`.
-                    entityRowConfig(item.str("entity").orEmpty(), item, name, icon, type)
+                    entityRowConfig(item.str("entity").orEmpty(), item, name, nameSpec, icon, type)
                 }
                 else -> {
                     val id = item.str("entity") ?: return null
-                    entityRowConfig(id, item, name, icon, "entity", keepRaw = type.isNotEmpty())
+                    entityRowConfig(id, item, name, nameSpec, icon, "entity", keepRaw = type.isNotEmpty())
                 }
             }
         }
@@ -532,13 +532,14 @@ data class EntityRowConfig(
             id: String,
             item: JSONObject,
             name: String?,
+            nameSpec: Any?,
             icon: String?,
             rowType: String,
             keepRaw: Boolean = true,
         ): EntityRowConfig {
             val secSpec = item.secondarySpec()
             return EntityRowConfig(
-                entity = id, name = name, icon = icon,
+                entity = id, name = name, nameSpec = nameSpec, icon = icon,
                 secondaryInfo = secSpec as? String, secondaryInfoSpec = secSpec,
                 timeFormat = item.rowTimeFormat(), actionName = item.str("action_name"),
                 tapAction = item.optJSONObject("tap_action")?.let { ActionConfig.parse(it) },

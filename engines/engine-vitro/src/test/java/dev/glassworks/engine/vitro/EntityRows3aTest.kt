@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityRowSupport
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
@@ -496,6 +497,61 @@ class EntityRows3aTest {
         val spanned = nameLayout.text as? Spanned
         val markers = spanned?.getSpans(0, spanned.length, GeckoMarkerRun::class.java).orEmpty()
         assertTrue("ellipsized 'P…' isolates ellipsis in GeckoMarkerRun (text='${nameLayout.text}')", markers.isNotEmpty())
+    }
+
+    @Test fun rowVisibilityRestoresWhenEntityArrivesBeforeDeferredMissingCallback() {
+        store.markSnapshot(emptySet())
+        val c = entities(""""sensor.late"""")
+        val row = all(c).filterIsInstance<EntityRowView>().single()
+        assertEquals("missing row starts GONE before deferred callback", View.GONE, row.visibility)
+        // Entity arrives before the deferred missing-entity runnable executes on main looper.
+        put("sensor.late", "42", "friendly_name" to "Late Sensor")
+        activity.setContentView(c)
+        idle()
+        layout(c)
+        assertEquals("row visibility restores to VISIBLE when entity arrives before deferred callback", View.VISIBLE, row.visibility)
+        assertTrue("row shows arrived entity state: ${texts(c)}", texts(c).contains("42"))
+    }
+
+    @Test fun deeplyNestedGroupMembershipChangeUpdatesRootRowControl() {
+        put("sensor.temp", "21", "friendly_name" to "Temp")
+        put("light.lamp", "on", "friendly_name" to "Lamp")
+        put("group.leaf", "on", "friendly_name" to "Leaf", "entity_id" to listOf("sensor.temp"))
+        put("group.mid", "on", "friendly_name" to "Mid", "entity_id" to listOf("group.leaf"))
+        put("group.root", "on", "friendly_name" to "Root", "entity_id" to listOf("group.mid"))
+        val c = entities(""""group.root"""")
+        activity.setContentView(c)
+        idle()
+        layout(c)
+        assertEquals("non-toggleable deep group starts without a switch", 0, switches(c).size)
+        // Updating the leaf group (2 levels deep) must re-evaluate the root row's toggleability.
+        put("group.leaf", "on", "friendly_name" to "Leaf", "entity_id" to listOf("light.lamp"))
+        idle()
+        layout(c)
+        assertEquals("root group row switches to a toggle after deep membership change", 1, switches(c).size)
+    }
+
+    @Test fun attributeSimpleAndToggleRowsHonorStructuredNames() {
+        put("light.desk", "on", "friendly_name" to "Desk Lamp", "brightness" to 128)
+        val spec = """[{"type": "entity"}, {"type": "text", "text": "custom"}]"""
+        val c = entities(
+            """{"type": "attribute", "entity": "light.desk", "attribute": "brightness", "name": $spec}""",
+            """{"type": "simple-entity", "entity": "light.desk", "name": $spec}""",
+            """{"type": "toggle-entity", "entity": "light.desk", "name": $spec}""",
+        )
+        layout(c)
+        val names = all(c).filterIsInstance<EntityRowView>().map { it.nameText.toString() }
+        assertEquals(listOf("Desk Lamp custom", "Desk Lamp custom", "Desk Lamp custom"), names)
+    }
+
+    @Test fun secondaryInfoListNormalizesEveryLegacyAlias() {
+        val migrated = EntityRowSupport.migrateSecondaryInfo(
+            listOf("last-changed", "last-updated", "last-triggered", "position", "tilt-position", "area"),
+        )
+        assertEquals(
+            listOf("last_changed", "last_updated", "last_triggered", "current_position", "current_tilt_position", "area_name"),
+            migrated,
+        )
     }
 
     @Test fun outOfScopeDomainsAndCustomRowsStillFallBackToFrontend() {
