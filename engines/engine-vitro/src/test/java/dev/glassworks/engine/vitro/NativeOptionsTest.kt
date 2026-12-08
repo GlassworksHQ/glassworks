@@ -135,6 +135,14 @@ class NativeOptionsTest {
         // Two levels deep, each a single object: every level is aimed.
         val nested = org.json.JSONArray("""[{"condition": "and", "conditions": {"condition": "or", "conditions": {"condition": "state", "state": "on"}}}]""")
         assertTrue(dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(nested, "light.a").all { it.evaluate(lookup) })
+        // A single-object group inside a list inside another single-object group: the innermost state is aimed too.
+        val deep = org.json.JSONArray("""[{"condition": "and", "conditions": {"condition": "or", "conditions": [
+            {"condition": "not", "conditions": {"condition": "state", "state": "off"}}]}}]""")
+        assertTrue(dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(deep, "light.a").all { it.evaluate(lookup) })
+        // And one that must not match: aimed at the row, `on` isn't `off`.
+        val deepMiss = org.json.JSONArray("""[{"condition": "and", "conditions": {"condition": "or", "conditions": [
+            {"condition": "and", "conditions": {"condition": "state", "state": "off"}}]}}]""")
+        assertFalse(dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(deepMiss, "light.a").all { it.evaluate(lookup) })
     }
 
     /** HA's normalizeSectionConfig: a section's `title` becomes a heading card ahead of its cards, and goes. */
