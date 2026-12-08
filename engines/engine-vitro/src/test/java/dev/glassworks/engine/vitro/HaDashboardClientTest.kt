@@ -240,7 +240,7 @@ class HaDashboardClientTest {
         // Then the registries native cards draw with, followed on every connection.
         awaitCondition("registry events subscribed") { server.eventSubscriptionId("area_registry_updated") != null }
         assertEquals(
-            listOf("themes_updated", "lovelace_updated", "panels_updated", "entity_registry_updated", "device_registry_updated", "area_registry_updated"),
+            listOf("core_config_updated", "themes_updated", "lovelace_updated", "panels_updated", "entity_registry_updated", "device_registry_updated", "area_registry_updated"),
             server.commands("subscribe_events").map { it.getString("event_type") },
         )
     }
@@ -1861,6 +1861,10 @@ class HaDashboardClientTest {
         server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("asked again") { server.commands("get_config").size > configAsked }
+        // A generation while the area list fails (the security system data's event starts one): the last list it gave.
+        val areasAsked = server.commands("config/area_registry/list").size
+        server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", JSONObject.NULL))
+        awaitCondition("generated while failing") { server.commands("config/area_registry/list").size > areasAsked }
         Thread.sleep(300)
         assertEquals("nothing generated from an error", beforeFailures, listener.configs.size)
         assertEquals("RUNNING", c.haConfig.optString("state"))
