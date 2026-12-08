@@ -140,4 +140,23 @@ class BarCardLayoutTest {
         // "Humidity" doesn't fit the room "30 %" leaves it, and is cut, not shown whole.
         assertTrue(view.rows[2].nameView!!.text.toString(), view.rows[2].nameView!!.text.endsWith("…"))
     }
+
+    @Test
+    fun aNamesCutSurvivesAnotherMeasureOfItsLine() {
+        // The device run's w150 bar-card after b094b6c: "Black" was dumped whole and shown clipped ("Bla") where HA shows
+        // "Bl…". The row's next pass measured the name for its max-content width (with no width), which put the whole
+        // name back, and the bar's own measure, unchanged, didn't run again to cut it.
+        val view = build("""{"type": "custom:bar-card", "entities": [{"entity": "sensor.a", "name": "Humidity"}]}""", 180, sensor("sensor.a", "30"))
+        val name = view.rows.single().nameView!!
+        val cut = name.text.toString()
+        assertTrue(cut, cut.endsWith("…"))
+        val dp = activity.resources.displayMetrics.density
+        // The line's max-content query, then a layout at the same width with no new measure of the name (as when a
+        // parent measures inside its own layout and the name's request to lay out again is deferred): the cut holds.
+        val (l, t, r, b) = listOf(name.left, name.top, name.right, name.bottom)
+        name.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        name.layout(l, t, r, b)
+        assertEquals(cut, name.text.toString())
+        assertTrue(dp > 0f)
+    }
 }

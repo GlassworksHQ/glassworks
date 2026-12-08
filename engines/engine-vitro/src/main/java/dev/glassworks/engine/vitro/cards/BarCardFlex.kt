@@ -53,6 +53,8 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
     /** A child's max-content and min-content widths, px. */
     private fun intrinsic(v: View): Pair<Int, Int> = when (v) {
         is BarCardFlex -> v.maxContent() to v.minContent()
+        // `overflow: hidden`: its least width is 0, whatever its text.
+        is BarNameView -> v.maxContentWidth() to 0
         is TextView -> {
             v.measure(unspecified, unspecified)
             val full = v.measuredWidth
@@ -250,9 +252,19 @@ internal class BarNameView(context: Context, private val relayout: (TextView) ->
         }
     }
 
+    /** The name on one line, px: its max-content width, which the flex line sizes it from. */
+    fun maxContentWidth(): Int = kotlin.math.ceil(paint.measureText(full).toDouble()).toInt() + paddingLeft + paddingRight
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val text = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) full
-        else lines((MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).toFloat()).joinToString("\n")
+        // Asked with no width (a max-content query): answered from the whole name, the text shown left as it is. A
+        // query that put the whole name back could be followed by a layout with no new measure (a parent measuring
+        // inside its own layout defers the name's request), which showed "Black" clipped where HA shows "Bl…".
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            setMeasuredDimension(maxContentWidth(), measuredHeight)
+            return
+        }
+        val text = lines((MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).toFloat()).joinToString("\n")
         if (text != shown) {
             shown = text
             setText(text)
