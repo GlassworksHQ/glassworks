@@ -363,7 +363,7 @@ class HomeSummaryCardTest {
     @Test fun theEnergySummaryReadsItsCollectionOnlyWhileAttached() {
         val ha = EnergyHa()
         val vv = renderWith(ha, summary("energy"), summary("energy"))
-        val collection = vv.session.energyCollection(HomeSummaryCardView.ENERGY_COLLECTION_KEY)
+        val collection = vv.session!!.energyCollection(HomeSummaryCardView.ENERGY_COLLECTION_KEY)
         assertTrue(collection.isActive)
         assertEquals("two summaries, one fetch", 1, ha.calls.count { it.getString("type") == "recorder/statistics_during_period" })
         activity.setContentView(android.widget.FrameLayout(activity))
