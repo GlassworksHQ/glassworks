@@ -35,8 +35,8 @@ data class ForecastDay(
 ) {
     companion object {
         fun parse(o: JSONObject): ForecastDay = ForecastDay(
-            datetime = o.optString("datetime", ""),
-            condition = o.optString("condition", "").ifEmpty { null },
+            datetime = if (o.isNull("datetime")) "" else o.optString("datetime", ""),
+            condition = if (o.isNull("condition")) null else o.optString("condition", "").ifEmpty { null },
             temperature = o.optNumber("temperature"),
             templow = o.optNumber("templow"),
             precipitation = o.optNumber("precipitation"),

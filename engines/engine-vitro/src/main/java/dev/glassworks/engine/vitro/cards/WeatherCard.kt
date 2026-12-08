@@ -77,15 +77,18 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     private val isHaWeatherCard = config.type == "weather-forecast"
     private val showCurrent = config.raw.optBoolean("show_current", true)
     private val showForecast = config.raw.optBoolean("show_forecast", true)
-    private val hasConfiguredType = config.raw.has("forecast_type") && !config.raw.isNull("forecast_type")
-    private val configuredType: String? = if (hasConfiguredType) config.raw.optString("forecast_type", "") else null
+    // HA `getForecast` (`data/weather.ts:693`) checks `forecast_type === undefined`: JSON `null` is defined-but-null
+    // (no subscription and no legacy fallback), whereas omitting the key allows legacy `attributes.forecast`.
+    private val hasConfiguredType = config.raw.has("forecast_type")
+    private val configuredType: String? =
+        if (hasConfiguredType && !config.raw.isNull("forecast_type")) config.raw.optString("forecast_type", "") else null
     private val forecastSlots = WeatherForecastHelpers.parseForecastSlots(config.raw)
     private val roundTemperature = config.raw.optBoolean("round_temperature", false)
-    // Matches HA's hui-weather-forecast-card.ts:414 (`this._config.secondary_info_attribute !== undefined`): an empty
-    // string still takes the attribute branch and renders "Unknown" (compute_attribute_display.ts:61-62), not extrema.
+    // Matches HA's hui-weather-forecast-card.ts:414 (`this._config.secondary_info_attribute !== undefined`): both an
+    // empty string and JSON `null` still take the attribute branch and render "Unknown" (compute_attribute_display.ts:61-62).
     private val secondaryInfoAttribute: String? =
-        if (config.raw.has("secondary_info_attribute") && !config.raw.isNull("secondary_info_attribute")) {
-            config.raw.optString("secondary_info_attribute", "")
+        if (config.raw.has("secondary_info_attribute")) {
+            if (config.raw.isNull("secondary_info_attribute")) "" else config.raw.optString("secondary_info_attribute", "")
         } else {
             null
         }
@@ -116,11 +119,11 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     private val narrow get() = widthClass != WidthClass.REGULAR
 
     private val headerIcon = WeatherIconView(ctx.context).apply { themeVars = ctx.theme.vars; fallbackColor = ctx.theme.primaryTextColor }
-    private val condition = graphLabel(ctx, 24f, ctx.theme.primaryTextColor, cut = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-    private val temp = graphLabel(ctx, 24f, ctx.theme.primaryTextColor).apply {
-        layoutParams = ViewGroup.LayoutParams(WRAP_CONTENT, (28.8f * ctx.dp).roundToInt())
+    private val condition = cssText(ctx, 24f, ctx.theme.primaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    private val temp = cssText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+        layoutParams = ViewGroup.LayoutParams(WRAP_CONTENT, (24f * 1.2f * ctx.dp * ctx.theme.fontScale).roundToInt())
     }
-    private val tempUnit = graphLabel(ctx, 24f, ctx.theme.primaryTextColor).apply { maxLines = 1 }
+    private val tempUnit = cssText(ctx, 24f, ctx.theme.primaryTextColor).apply { maxLines = 1 }
 
     /** `.temp`: the number, then its `margin-right`, where `.temp span` (the unit) sits absolutely, 1 px down. */
     private val tempBox = TempWithUnit(ctx.context, temp, tempUnit).apply { marginEnd = ctx.px(24f) }
@@ -144,7 +147,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         clipToPadding = false
     }
     private val nameState = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    private val name = graphLabel(ctx, 14f, ctx.theme.secondaryTextColor, cut = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    private val name = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private val nameLine: View
 
     /** `.temp-attribute`: the temperature over the line under it ([metricRow]). */
@@ -178,15 +181,15 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             clipToPadding = false
             clipChildren = false
         }
-        val metric = graphLabel(ctx, 14f, ctx.theme.secondaryTextColor).apply { gravity = Gravity.END }
+        val metric = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { gravity = Gravity.END; maxLines = 1 }
         val metricIcon = MdiIconView(ctx.context)
         fun line(view: View, heightDp: Float) = FrameLayout(ctx.context).apply {
             addView(view, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             minimumHeight = ctx.px(heightDp)
         }
         content.addView(headerIcon, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)).apply { marginEnd = ctx.px(16f) })
-        nameLine = line(name, 16.8f)
-        nameState.addView(condition, LinearLayout.LayoutParams(WRAP_CONTENT, (28.8f * ctx.dp).roundToInt()))
+        nameLine = line(name, 16.8f * ctx.theme.fontScale)
+        nameState.addView(condition, LinearLayout.LayoutParams(WRAP_CONTENT, (24f * 1.2f * ctx.dp * ctx.theme.fontScale).roundToInt()))
         nameState.addView(nameLine)
         info.addView(nameState, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         condition.gravity = Gravity.CENTER_VERTICAL
@@ -194,6 +197,8 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         metricRow = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP or Gravity.END
+            // HA `.attribute { direction: ltr }` (`hui-weather-forecast-card.ts:861-864`).
+            layoutDirection = LAYOUT_DIRECTION_LTR
             addView(metricIcon, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply {
                 marginEnd = metric.paint.measureText(" ").roundToInt()
             })
@@ -241,7 +246,12 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 val u = s?.let { WeatherForecastHelpers.weatherUnit(ctx.haConfig(), it, "temperature") }?.ifEmpty { null } ?: "°C"
                 lastUnit = u
                 temp.text = if (t != null) {
-                    val formatted = (t as? Number)?.let { WeatherForecastHelpers.formatTemperatureNumber(it.toDouble(), roundTemperature) } ?: t.toString()
+                    val num = when (t) {
+                        is Number -> t.toDouble()
+                        is String -> t.trim().toDoubleOrNull()
+                        else -> null
+                    }?.takeIf { it.isFinite() }
+                    val formatted = num?.let { WeatherForecastHelpers.formatTemperatureNumber(it, roundTemperature) } ?: t.toString()
                     "$formatted "
                 } else {
                     "–"
@@ -259,14 +269,22 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             if (subTypeWire != null) {
                 val parsedSubType = WeatherForecastHelpers.ForecastType.fromWire(subTypeWire)
                 renewing {
-                    ctx.subscribeForecast(eid, subTypeWire) { days ->
+                    val active = java.util.concurrent.atomic.AtomicBoolean(true)
+                    val unsub = ctx.subscribeForecast(eid, subTypeWire) { days ->
                         ctx.main.post {
-                            if (days.isEmpty()) return@post
-                            forecastFromSocket = true
-                            socketForecast = days
-                            socketForecastType = parsedSubType ?: WeatherForecastHelpers.ForecastType.DAILY
-                            refreshForecast()
+                            if (!active.get()) return@post
+                            guarded("forecast") {
+                                if (days.isEmpty()) return@guarded
+                                forecastFromSocket = true
+                                socketForecast = days
+                                socketForecastType = parsedSubType ?: WeatherForecastHelpers.ForecastType.DAILY
+                                refreshForecast()
+                            }
                         }
+                    }
+                    return@renewing {
+                        active.set(false)
+                        unsub()
                     }
                 }
             }
@@ -436,13 +454,13 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         updateMetric()
         val big = if (!tall) 24f else if (narrow) 20f else 28f
         for (v in listOf(condition, temp)) {
-            v.textSize = ctx.scaledSp(big)
-            v.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(big))
-            v.layoutParams = v.layoutParams.apply { height = (big * 1.2f * ctx.dp).roundToInt() }
+            v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, big * ctx.theme.fontScale)
+            v.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, big * ctx.theme.fontScale)
+            v.layoutParams = v.layoutParams.apply { height = (big * 1.2f * ctx.dp * ctx.theme.fontScale).roundToInt() }
         }
         val unit = unitSize()
-        tempUnit.textSize = ctx.scaledSp(unit)
-        tempUnit.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(unit))
+        tempUnit.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, unit * ctx.theme.fontScale)
+        tempUnit.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, unit * ctx.theme.fontScale)
         lineBox(ctx, tempUnit, unit, 1.2f)
         tempBox.marginEnd = ctx.px(if (narrow) 16f else 24f)
         updateForecastTopMargin()
@@ -499,12 +517,13 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             for (i in 0 until childCount) used += getChildAt(i).measuredWidth
             val free = (r - l - paddingLeft - paddingRight - used).coerceAtLeast(0).toFloat()
             val around = if (childCount > 0) free / childCount else 0f
-            var x = paddingLeft + around / 2f
+            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            var x = if (rtl) (r - l - paddingRight) - around / 2f else paddingLeft + around / 2f
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
-                val left = Math.round(x)
+                val left = Math.round(if (rtl) x - c.measuredWidth else x)
                 c.layout(left, paddingTop, left + c.measuredWidth, paddingTop + c.measuredHeight)
-                x += c.measuredWidth + around
+                x += if (rtl) -(c.measuredWidth + around) else (c.measuredWidth + around)
             }
         }
     }

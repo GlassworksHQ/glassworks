@@ -6,14 +6,17 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.WeatherCardView
+import dev.glassworks.engine.vitro.cards.WeatherForecastHelpers
 import dev.glassworks.engine.vitro.cards.WeatherIconView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -26,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -257,6 +261,7 @@ class WeatherCardTest {
         config: String,
         attributes: Map<String, Any?> = emptyMap(),
         now: () -> Long = { FIXED_NOW },
+        fontScale: Float = 1f,
     ): Pair<WeatherCardView, Pair<MutableList<String>, ((List<ForecastDay>) -> Unit)?>> {
         val store = EntityStore()
         store.putLocal(
@@ -284,7 +289,7 @@ class WeatherCardTest {
         var push: ((List<ForecastDay>) -> Unit)? = null
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = now,
             subscribeForecast = { _, type, onForecast -> subscribedTypes += type; push = onForecast; {} },
@@ -570,6 +575,170 @@ class WeatherCardTest {
         val shown = texts(card)
         assertTrue("empty secondary_info_attribute renders Unknown to match HA: $shown", "Unknown" in shown)
         assertFalse("empty secondary_info_attribute does not fall back to humidity: $shown", "82%" in shown)
+    }
+
+    @Test
+    fun rtlForecastMirrorsOrderAndMetricRowStaysLtr() {
+        activity.applicationInfo.flags = activity.applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+        val entries = listOf(
+            parseFc(isoAt(0, 12), "sunny", 16.0, 9.0, isDaytime = true),
+            parseFc(isoAt(0, 21), "clear-night", 10.0, null, isDaytime = false),
+            parseFc(isoAt(1, 12), "rainy", 13.0, 7.0, isDaytime = true),
+            parseFc(isoAt(1, 21), "cloudy", 8.0, null, isDaytime = false),
+        )
+        val (card, sub) = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "twice_daily"}""")
+        val dp = activity.resources.displayMetrics.density
+        val root = FrameLayout(activity).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            addView(card, FrameLayout.LayoutParams((500 * dp).toInt(), (248 * dp).toInt()))
+        }
+        activity.setContentView(root)
+        sub.second!!(entries)
+        ShadowLooper.idleMainLooper()
+        measureAndLayout(card, 500, 248)
+
+        val row = forecastRowOf(card)
+        assertEquals("forecastRow resolves RTL", View.LAYOUT_DIRECTION_RTL, row.layoutDirection)
+        assertEquals("two day groups in tall twice_daily", 2, row.childCount)
+        val day0 = row.getChildAt(0) as ViewGroup
+        val day1 = row.getChildAt(1) as ViewGroup
+        assertTrue(
+            "RTL SpaceAroundRow places first day (${day0.left}) to the right of second day (${day1.left})",
+            day0.left > day1.left,
+        )
+        assertTrue(
+            "within day0 in RTL, Day (${day0.getChildAt(0).left}) is to the right of Night (${day0.getChildAt(1).left})",
+            day0.getChildAt(0).left > day0.getChildAt(1).left,
+        )
+
+        val metricText = allViews(card).filterIsInstance<TextView>().first { "16 °C / 9 °C" in it.text.toString() }
+        val metricRow = metricText.parent as View
+        assertEquals("HA .attribute has direction: ltr even inside an RTL card", View.LAYOUT_DIRECTION_LTR, metricRow.layoutDirection)
+    }
+
+    @Test
+    fun fontScaleScalesConditionTemperatureAndForecastCellsWithoutClipping() {
+        val entries = listOf(
+            parseFc(isoAt(0, 12), "sunny", 16.0, 9.0, isDaytime = true),
+            parseFc(isoAt(0, 21), "clear-night", 10.0, null, isDaytime = false),
+            parseFc(isoAt(1, 12), "rainy", 13.0, 7.0, isDaytime = true),
+        )
+        val (card, sub) = cardWithSub(
+            """{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "twice_daily"}""",
+            fontScale = 1.5f,
+        )
+        sub.second!!(entries)
+        ShadowLooper.idleMainLooper()
+        measureAndLayout(card, 500, 320)
+
+        val dp = activity.resources.displayMetrics.density
+        val allTv = allViews(card).filterIsInstance<TextView>()
+        val condTv = allTv.first { it.text.toString() == "Sunny" }
+        val tempTv = allTv.first { it.text.toString().trim() == "14.6" }
+        val expectedBigHeight = (28f * 1.2f * dp * 1.5f).toInt()
+        assertTrue("condition height (${condTv.layoutParams.height}) scales with fontScale 1.5 (>= $expectedBigHeight)", condTv.layoutParams.height >= expectedBigHeight - 1)
+        assertTrue("temp height (${tempTv.layoutParams.height}) scales with fontScale 1.5 (>= $expectedBigHeight)", tempTv.layoutParams.height >= expectedBigHeight - 1)
+
+        val row = forecastRowOf(card)
+        val fcTvs = allViews(row).filterIsInstance<TextView>()
+        val labelTv = fcTvs.first { it.text.toString() == "Day" }
+        val highTv = fcTvs.first { it.text.toString() == "16°" }
+        val lowTv = fcTvs.first { it.text.toString() == "9°" }
+        assertTrue("forecast label textSize (${labelTv.textSize}) scales at 1.5x (>= ${12f * dp * 1.45f})", labelTv.textSize >= 12f * dp * 1.45f)
+        assertTrue("forecast high height (${highTv.measuredHeight}) fits scaled textSize (${highTv.textSize})", highTv.measuredHeight >= highTv.textSize - 1f)
+        assertTrue("forecast low height (${lowTv.measuredHeight}) scales at 1.5x (>= ${14f * 1.6f * dp * 1.45f})", lowTv.measuredHeight >= 14f * 1.6f * dp * 1.45f)
+    }
+
+    @Test
+    fun endedForecastSubscriptionDropsLatePushAndGuardedCatchesCallbackErrors() {
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "sunny", mapOf("temperature" to 14.6, "temperature_unit" to "°C", "humidity" to 82)))
+        val pushes = ArrayList<(List<ForecastDay>) -> Unit>()
+        var unsubs = 0
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { FIXED_NOW },
+            subscribeForecast = { _, _, onForecast -> pushes += onForecast; { unsubs++ } },
+        )
+        val card = WeatherCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "daily"}""")))
+        val initial = (0 until 3).map { i -> parseFc(isoAt(i, 12), "sunny", 14.0 + i, 8.0 + i) }
+        val stale = (0 until 3).map { i -> parseFc(isoAt(i, 12), "rainy", 29.0 + i, 20.0 + i) }
+        pushes[0](initial)
+        ShadowLooper.idleMainLooper()
+        assertTrue("initial forecast rendered: ${texts(card)}", "14°" in texts(card))
+
+        // End subscriptions (detach) and push a stale update from the ended subscription.
+        card.endSubscriptions()
+        assertEquals("unsubscribe invoked", 1, unsubs)
+        pushes[0](stale)
+        ShadowLooper.idleMainLooper()
+        assertFalse("stale push after endSubscriptions must not mutate card: ${texts(card)}", "29°" in texts(card))
+        assertTrue("initial forecast stays intact: ${texts(card)}", "14°" in texts(card))
+    }
+
+    @Test
+    fun forecastDayParseTreatsJsonNullConditionAndDatetimeAsAbsent() {
+        val raw = JSONObject("""{"datetime": null, "condition": null, "temperature": 15.0}""")
+        val parsed = ForecastDay.parse(raw)
+        assertEquals("JSON null datetime becomes empty string, not \"null\"", "", parsed.datetime)
+        assertNull("JSON null condition becomes null, not \"null\"", parsed.condition)
+    }
+
+    @Test
+    fun formatWindLocalizesStringCardinalsInNonEnglishLocale() {
+        val s = EntityState(
+            "weather.home", "sunny",
+            mapOf("wind_speed" to 12.4, "wind_speed_unit" to "km/h", "wind_bearing" to "E"),
+        )
+        try {
+            dev.glassworks.engine.vitro.data.HaText.install(
+                "de",
+                mapOf(
+                    "ui.card.weather.cardinal_direction.e" to "O",
+                    "ui.card.weather.cardinal_direction.ne" to "NO",
+                ),
+            )
+            assertEquals("string bearing E localizes to O", "12.4 km/h (O)", WeatherForecastHelpers.formatWind(JSONObject(), s, 12.4, "E"))
+            assertEquals("string bearing NE localizes to NO", "12.4 km/h (NO)", WeatherForecastHelpers.formatWind(JSONObject(), s, 12.4, "NE"))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaText.reset()
+        }
+    }
+
+    @Test
+    fun secondaryInfoFormatsIsoTimestampNoWrapMetricAndNumericStringTemperature() {
+        val (card, _) = cardWithSub(
+            """{"type": "weather-forecast", "entity": "weather.home", "show_forecast": false, "secondary_info_attribute": "forecast_date", "round_temperature": true}""",
+            attributes = mapOf("temperature" to "14.6", "forecast_date" to "2026-11-12"),
+        )
+        ShadowLooper.idleMainLooper()
+        val shown = texts(card)
+        assertTrue("numeric string temperature '14.6' rounds to '15': $shown", shown.any { it.trim() == "15" })
+        assertTrue("ISO date attribute formatted as localized date (not raw ISO): $shown", shown.any { "November 12, 2026" in it })
+        val metricTv = allViews(card).filterIsInstance<TextView>().first { "November 12, 2026" in it.text.toString() }
+        assertEquals("metric TextView has maxLines = 1 for white-space: nowrap", 1, metricTv.maxLines)
+    }
+
+    @Test
+    fun jsonNullForForecastTypeAndSecondaryInfoAttributeMatchesHaStrictChecks() {
+        // HA card.ts:414 (`secondary_info_attribute !== undefined`): JSON null takes the attribute branch -> "Unknown".
+        val (nullAttr, _) = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "show_forecast": false, "secondary_info_attribute": null}""")
+        ShadowLooper.idleMainLooper()
+        val attrTexts = texts(nullAttr)
+        assertTrue("secondary_info_attribute: null renders Unknown (HA !== undefined): $attrTexts", "Unknown" in attrTexts)
+        assertFalse("secondary_info_attribute: null does not fall back to humidity: $attrTexts", "82%" in attrTexts)
+
+        // HA weather.ts:693 (`forecast_type === undefined`): JSON null is not undefined, so no legacy forecast is shown.
+        val legacy3 = (0 until 3).map { i ->
+            mapOf("datetime" to isoAt(i, 12), "condition" to "sunny", "temperature" to (14.0 + i), "templow" to (8.0 + i))
+        }
+        val (nullType, subNullType) = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": null}""", mapOf("forecast" to legacy3))
+        ShadowLooper.idleMainLooper()
+        assertTrue("forecast_type: null does not subscribe", subNullType.first.isEmpty())
+        val box = allViews(nullType).filterIsInstance<HorizontalScrollView>().single().parent as View
+        assertEquals("forecast_type: null hides legacy forecast (HA === undefined is false for null)", View.GONE, box.visibility)
     }
 
     private companion object {

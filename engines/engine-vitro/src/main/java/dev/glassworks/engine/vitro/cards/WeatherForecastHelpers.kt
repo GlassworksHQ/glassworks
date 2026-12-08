@@ -13,7 +13,6 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
-import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
@@ -252,22 +251,9 @@ internal object WeatherForecastHelpers {
     ): String {
         val raw = if (overrideValue === UNSET) state.attributes[attribute] else overrideValue
         if (raw == null) return HaText.ui("state.default.unknown").ifEmpty { "Unknown" }
-        if (raw is Number) {
-            val d = raw.toDouble()
-            if (!d.isFinite()) return raw.toString()
-            val unit = weatherUnit(haConfig, state, attribute)
-            return HaFormat.formatNumberWithUnit(d, unit.ifEmpty { null })
-        }
-        if (raw is List<*>) {
-            if (raw.any { it is Map<*, *> || it is JSONObject || it is List<*> || it is JSONArray }) {
-                return JSONArray(raw).toString()
-            }
-            return raw.joinToString(", ") { item -> formatWeatherAttributeValue(haConfig, state, attribute, item) }
-        }
-        if (raw is Map<*, *>) return JSONObject(raw.mapKeys { it.key.toString() }).toString()
+        if (raw is Number && !raw.toDouble().isFinite()) return raw.toString()
         if (raw is JSONObject || raw is JSONArray) return raw.toString()
-        val str = raw.toString()
-        return HaDisplay.attributeLabel(state, attribute, str) ?: str
+        return HaStateDisplay.attributeValue(state, attribute, raw, haConfig)
     }
 
     /** `getWind` (`data/weather.ts:235-255`) and `getWindBearingText` (`data/weather.ts:199-226`). */
@@ -279,14 +265,15 @@ internal object WeatherForecastHelpers {
             is String -> parseLeadingInt(bearing)?.toDouble()
             else -> null
         }?.takeIf { it.isFinite() }
-        val localized = if (deg != null) {
+        val cardinal = if (deg != null) {
             val rawIdx = ((deg + 11.25) / 22.5).toInt()
             val idx = ((rawIdx % 16) + 16) % 16
-            val (code, key) = CARDINAL_DIRECTIONS[idx]
-            HaText.ui(key).ifEmpty { code }
+            CARDINAL_DIRECTIONS[idx].first
         } else {
             bearing.toString()
         }
+        val key = "ui.card.weather.cardinal_direction.${cardinal.lowercase(Locale.ROOT)}"
+        val localized = HaText.ui(key).ifEmpty { cardinal }
         return "$speedText ($localized)"
     }
 
@@ -471,13 +458,16 @@ internal object WeatherForecastHelpers {
         gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
         setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
         minimumWidth = ctx.px(48f + 16f)
+        clipChildren = false
+        clipToPadding = false
         addView(
-            graphLabel(ctx, 12f, ctx.theme.secondaryTextColor, boldWeight).apply {
+            cssText(ctx, 12f, ctx.theme.secondaryTextColor, boldWeight).apply {
                 text = label
                 maxLines = 1
                 gravity = Gravity.CENTER
+                lineBox(ctx, this, 12f, 1f)
             },
-            LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(12f)),
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT),
         )
     }
 
@@ -504,15 +494,21 @@ internal object WeatherForecastHelpers {
         }
         val gap = ctx.px(4f)
         if (showDayHeader) {
-            val slot = FrameLayout(ctx.context).apply { minimumHeight = ctx.px(16f) }
+            // HA `.forecast-day-header-slot`: `min-height: calc(var(--ha-font-size-s) + var(--ha-space-1))`.
+            val slot = FrameLayout(ctx.context).apply {
+                minimumHeight = (12f * ctx.theme.fontScale * ctx.dp + ctx.px(4f)).roundToInt()
+                clipChildren = false
+                clipToPadding = false
+            }
             if (dayHeader != null) {
                 slot.addView(
-                    graphLabel(ctx, 12f, ctx.theme.secondaryTextColor, boldWeight).apply {
+                    cssText(ctx, 12f, ctx.theme.secondaryTextColor, boldWeight).apply {
                         text = dayHeader
                         maxLines = 1
                         gravity = Gravity.CENTER
+                        lineBox(ctx, this, 12f, 1f)
                     },
-                    FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(12f), Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply {
+                    FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply {
                         bottomMargin = ctx.px(4f)
                     },
                 )
@@ -525,7 +521,7 @@ internal object WeatherForecastHelpers {
                 ?: day.datetime.take(10)
         }
         cell.addView(
-            graphLabel(ctx, 12f, ctx.theme.secondaryTextColor).apply {
+            cssText(ctx, 12f, ctx.theme.secondaryTextColor).apply {
                 text = labelText
                 maxLines = 1
                 gravity = Gravity.CENTER
@@ -547,29 +543,32 @@ internal object WeatherForecastHelpers {
             )
         }
         cell.addView(
-            graphLabel(ctx, 16f, ctx.theme.primaryTextColor).apply {
+            cssText(ctx, 16f, ctx.theme.primaryTextColor).apply {
                 text = day.temperature?.let { formatTemperatureNumber(it, roundTemperature) + "°" } ?: "—"
                 maxLines = 1
                 gravity = Gravity.CENTER
+                lineBox(ctx, this, 16f, 1f)
             },
-            LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(16f)).apply { topMargin = gap },
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
         )
         when {
             day.templow != null -> cell.addView(
-                graphLabel(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+                cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
                     text = formatTemperatureNumber(day.templow, roundTemperature) + "°"
                     maxLines = 1
                     gravity = Gravity.CENTER
+                    lineBox(ctx, this, 14f, 1.6f)
                 },
-                LinearLayout.LayoutParams(WRAP_CONTENT, (22.4f * ctx.dp).roundToInt()).apply { topMargin = gap },
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
             )
             !hourly -> cell.addView(
-                graphLabel(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+                cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
                     text = "—"
                     maxLines = 1
                     gravity = Gravity.CENTER
+                    lineBox(ctx, this, 14f, 1.6f)
                 },
-                LinearLayout.LayoutParams(WRAP_CONTENT, (22.4f * ctx.dp).roundToInt()).apply { topMargin = gap },
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
             )
             else -> cell.addView(View(ctx.context), LinearLayout.LayoutParams(0, 0).apply { topMargin = gap })
         }
