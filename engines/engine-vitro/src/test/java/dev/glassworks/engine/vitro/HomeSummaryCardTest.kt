@@ -167,6 +167,22 @@ class HomeSummaryCardTest {
         assertEquals("centered in its box", (label.width - label.totalPaddingLeft - label.totalPaddingRight - layout.getLineWidth(0)) / 2f, layout.getLineLeft(0), 0.01f)
     }
 
+    /**
+     * A vertical summary's column is centered in the card, so its height places the icon and both lines. GeckoView
+     * snaps each line box's edges where they fall: 22.4 px and 14.4 px lines at 1.5 end at 33.6 and 55.2 device px,
+     * 34 and 55, so the second line is 21 px. Rounded one at a time (34 + 22) the column was 0.8 px taller, and the
+     * icon and "Lights" a device px higher than GeckoView's (device run, `w324/s-home-summary-vertical-true`).
+     */
+    @Config(qualifiers = "w800dp-h600dp-land-hdpi")
+    @Test fun aVerticalSummarysLinesEndWhereGeckoViewSnapsThem() {
+        put("light.kitchen", "on")
+        val vv = render(summary("light").put("vertical", true))
+        val card = cards(vv).single()
+        val texts = all(card).filterIsInstance<TextView>().associateBy { it.text.toString() }
+        assertEquals("22.4 px at 1.5: 33.6, its end snapped to 34", 34, texts.getValue("Lights").height)
+        assertEquals("ends at 55.2, snapped to 55", 21, texts.getValue("1 on").height)
+    }
+
     @Test fun aSummaryHaDoesNotKnowDrawsNoIconAndNoText() {
         // No `summary`: HA's card has no icon (`HOME_SUMMARIES_ICONS[undefined]`), no label and no line: an empty tile.
         val vv = render(JSONObject().put("type", "home-summary"))

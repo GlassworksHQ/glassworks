@@ -156,6 +156,28 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         primary.visibility = if (first.isNotEmpty()) VISIBLE else if (vertical && fixedInfoHeight) INVISIBLE else GONE
         secondary.text = second.orEmpty()
         secondary.visibility = if (second == null) GONE else VISIBLE
+        if (vertical) snapSecondaryLine()
+    }
+
+    /**
+     * A vertical card's column is centered in the card, so its height places everything in it. GeckoView snaps each
+     * line box's edges where they fall, the second line's end at the first's exact height plus its own: the
+     * second line is that end, rounded, less where it starts here (22.4 + 14.4 px at 1.5: 55 - 34 = 21, not 22).
+     */
+    private fun snapSecondaryLine() {
+        val lp = secondary.layoutParams as LinearLayout.LayoutParams
+        val firstCss = when {
+            primary.visibility == GONE -> 0f
+            fixedInfoApplied -> maxOf(22.4f, 32f)
+            else -> 22.4f
+        }
+        val startPx = if (primary.visibility == GONE) 0 else (primary.layoutParams.height + lp.topMargin)
+        val startCss = firstCss + if (primary.visibility == GONE) 0f else lp.topMargin / ctx.dp
+        val height = ((startCss + 14.4f) * ctx.dp).roundToInt() - startPx
+        if (lp.height != height) {
+            lp.height = height
+            secondary.layoutParams = lp
+        }
     }
 }
 
