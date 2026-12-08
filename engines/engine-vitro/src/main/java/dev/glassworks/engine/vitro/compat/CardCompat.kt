@@ -380,8 +380,7 @@ object CardCompat {
         // Template blocks go; expressions become a placeholder so the shape around them still parses.
         val css = JINJA_EXPR.replace(JINJA_BLOCK.replace(ThemeResolver.stripCssComments(rawCss), " "), TPL)
         topLevelAtRules(css).forEach { at ->
-            val harmless = if (type == "custom:mod-card") at == "charset" else at in HARMLESS_AT_RULES
-            if (!harmless) reasons += "card_mod `@$at` rules aren't evaluated natively"
+            if (at !in HARMLESS_AT_RULES) reasons += "card_mod `@$at` rules aren't evaluated natively"
         }
         val rules = ThemeResolver.cssRulesImportant(css).map { (selector, decls) ->
             val parts = CssSelector.splitTopLevel(selector, ',').map { it.trim() }.filter { it.isNotEmpty() }

@@ -30,7 +30,7 @@ internal class HaButton(
     small: Boolean = false,
     private val filled: Boolean = false,
     wraps: Boolean = false,
-) : FrameLayout(ctx.context) {
+) : FrameLayout(ctx.context), dev.glassworks.engine.vitro.ui.FlexMinWidth {
     // One line cut as HA's `white-space: nowrap` text is (GeckoCutText), or lines broken between words as CSS breaks
     // them (CssBlockText) for a button whose text wraps.
     private val label: android.widget.TextView = (if (wraps) cssBlockText(ctx, 14f, Color.WHITE, Inter.MEDIUM) else cssText(ctx, 14f, Color.WHITE, Inter.MEDIUM)).apply {
@@ -38,6 +38,20 @@ internal class HaButton(
         gravity = Gravity.CENTER
     }
     private val wraps = wraps
+
+    override fun minContentWidth(): Int {
+        if (!wraps) return 0
+        val t = label.text.toString()
+        var widest = 0f
+        var start = 0
+        for (i in 0..t.length) {
+            if (i == t.length || Character.isWhitespace(t[i])) {
+                if (i > start) widest = maxOf(widest, label.paint.measureText(t, start, i))
+                start = i + 1
+            }
+        }
+        return kotlin.math.ceil(widest.toDouble()).toInt() + paddingLeft + paddingRight
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (!wraps) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)

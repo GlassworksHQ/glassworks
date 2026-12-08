@@ -1185,8 +1185,7 @@ function checkSheet(type: string, key: string, rawCss: string, sheet: Sheet, rea
   // Template blocks go; expressions become a placeholder so the shape around them still parses.
   const css = stripCssComments(rawCss).replace(JINJA_BLOCK, " ").replace(JINJA_EXPR, TPL);
   for (const at of topLevelAtRules(css)) {
-    const harmless = type === "custom:mod-card" ? at === "charset" : HARMLESS_AT_RULES.has(at);
-    if (!harmless) reasons.add(`card_mod \`@${at}\` rules aren't evaluated natively`);
+    if (!HARMLESS_AT_RULES.has(at)) reasons.add(`card_mod \`@${at}\` rules aren't evaluated natively`);
   }
   const rules = cssRules(css).map(({ selector, decls }) => ({
     decls,
