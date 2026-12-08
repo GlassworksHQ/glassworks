@@ -79,6 +79,18 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         }
     }
 
+    /** Whether the media line holds its parts as one cut run ([MmpSeparatorSpan]) or as text with its " - ". */
+    private var shownCut: Boolean? = null
+
+    private fun setMediaText(cut: Boolean) {
+        if (shownCut == cut) return
+        shownCut = cut
+        val parts = shownParts.orEmpty()
+        mediaView.text = if (cut) MmpSeparatorSpan.join(parts) else parts.joinToString(" - ")
+        // `.entity__info__media`'s lines are HA's 1.6 line height, each with its leading split above and below.
+        lineBox(ctx, mediaView, fontCss / ctx.theme.fontScale, 1.6f, cumulative = true)
+    }
+
     /** The media line's parts and cut as last set (its text is made again only when they change). */
     private var shownParts: List<String>? = null
     private var shownShort = false
@@ -215,10 +227,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             // text of the page: the separators are drawn ([MmpSeparatorSpan]), not written, so the line reads (and cuts)
             // as GeckoView's does ("Evening TideThe Placeholder T…"). A wrapping line keeps them as text, where it
             // breaks after the dash as the browser does.
-            mediaView.text = if (short) MmpSeparatorSpan.join(parts) else parts.joinToString(" - ")
+            shownCut = null
+            setMediaText(cut = short)
             mediaView.contentDescription = parts.joinToString(" - ")
-            // `.entity__info__media`'s lines are HA's 1.6 line height, each with its leading split above and below.
-            lineBox(ctx, mediaView, fontCss / ctx.theme.fontScale, 1.6f, cumulative = true)
         }
         mediaView.maxLines = if (short) 1 else Int.MAX_VALUE
         if (!short) { mediaView.ellipsize = null; mediaView.setHorizontallyScrolling(false) } else if (mediaView.ellipsize == null) mediaView.ellipsize = TextUtils.TruncateAt.END
@@ -522,6 +533,12 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             }
             // The media line's box is its text's width when it fits: rounded down, its last glyph would go to an ellipsis.
             val w = if (v === mediaView) Math.ceil((b.w * ctx.dp).toDouble()).toInt() else px(b.w)
+            // A short line that fits reads as the page's spans do, each part its own text with the " - " between
+            // ("Evening Tide", "The Placeholder Trio"); only a line its box cuts is one run, as Gecko cuts it.
+            if (v === mediaView && shownShort) {
+                val plain = shownParts.orEmpty().joinToString(" - ")
+                setMediaText(cut = Layout.getDesiredWidth(plain, mediaView.paint) > w)
+            }
             v.measure(MeasureSpec.makeMeasureSpec(w.coerceAtLeast(0), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(b.h).coerceAtLeast(0), MeasureSpec.EXACTLY))
         }
         setMeasuredDimension(wPx, hPx)

@@ -316,10 +316,17 @@ class MiniMediaPlayerCardTest {
     fun aShortLineHoldsOnlyItsPartsCharacters() {
         // The " - " between the parts is each span's `::before`, not text: the device run read the page's cut line as
         // "Evening TideThe Placeholder T…" (mini-media-player-hide-controls, -idle-view-paused, s-…-info-short).
-        val v = laidOut(card(store(entity("playing", *playing)), """, "info": "short""""), 500f)
+        val v = laidOut(card(store(entity("playing", *playing)), """, "hide": {"volume": true}"""), 324f)
         val media = v.all().filterIsInstance<TextView>().single { it.text.startsWith("Evening") }
         assertEquals("Evening TideThe Placeholder Trio", media.text.toString())
         assertEquals("Evening Tide - The Placeholder Trio", media.contentDescription)
+        // A short line that fits reads part by part, as the page's spans: "Evening Tide" and "The Placeholder Trio"
+        // (s-mini-media-player-info-short w498 and w672, device run 47953829703: Vitro read "Evening TideThe Placeholder
+        // Trio" there).
+        for (w in listOf(498f, 672f)) {
+            val f = laidOut(card(store(entity("playing", *playing)), """, "info": "short""""), w)
+            assertEquals("at $w", "Evening Tide - The Placeholder Trio", f.all().filterIsInstance<TextView>().single { it.text.startsWith("Evening") }.text.toString())
+        }
         // A wrapping line keeps its separators as text, where it breaks after the dash as the page does.
         val w = laidOut(card(store(entity("playing", *playing))), 500f)
         assertTrue(w.all().filterIsInstance<TextView>().any { it.text.toString() == "Evening Tide - The Placeholder Trio" })
