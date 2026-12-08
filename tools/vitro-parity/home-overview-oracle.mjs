@@ -95,7 +95,7 @@ const STUBS = {
       const { strategy, ...base } = config;
       let generated;
       try { generated = await CommonControlsSectionStrategy.generate(strategy, hass); }
-      catch (err) { console.error("section strategy:", err); generated = { cards: [{ type: "markdown", content: \`Error loading the section strategy:\n> \${err}\` }] }; }
+      catch (err) { if (err?.constructor?.name === "HarnessError") throw err; console.error("section strategy:", err); generated = { cards: [{ type: "markdown", content: \`Error loading the section strategy:\n> \${err}\` }] }; }
       return { ...base, ...generated };
     };`,
   // src/common/entity/alert_active.ts: the two functions security-alerts.ts calls (its color helper pulls in HA's CSS).
@@ -153,6 +153,9 @@ function expandEntities(display) {
 const keyed = (list, key) => Object.fromEntries(list.map((x) => [x[key], x]));
 const fill = (s, args) => (s || "").replace(/\{(\w+)\}/g, (_, k) => (args && k in args ? String(args[k]) : ""));
 
+/** The oracle's own failure (a command the fixture doesn't serve): never recorded as HA's error. */
+class HarnessError extends Error {}
+
 function hassOf(fx) {
   return {
     states: Object.fromEntries(fx.states.map((s) => [s.entity_id, s])),
@@ -172,7 +175,7 @@ function hassOf(fx) {
         if (fx.prediction_error) throw { code: "unknown_error", message: "Failed" };
         return { entities: fx.prediction || [] };
       }
-      throw new Error("not served: " + msg.type);
+      throw new HarnessError("not served: " + msg.type);
     },
   };
 }
@@ -186,8 +189,13 @@ for (const name of fs.readdirSync(FIXTURES).filter((f) => f.endsWith(".json")).s
   try {
     expected = JSON.parse(JSON.stringify(await HomeOverviewViewStrategy.generate(fx.strategy, hassOf(fx))));
   } catch (err) {
+    // The oracle's own failure isn't HA's answer: stop, and fix the fixture or the stand-ins.
+    if (err instanceof HarnessError || err?.code === "ERR_MODULE_NOT_FOUND") {
+      console.error(`${name}: the oracle failed, not HA: ${err.message}`);
+      process.exit(3);
+    }
     // HA's view strategy throws: `generateLovelaceViewStrategy` shows its error card; Vitro sends the view to HA's page.
-    expected = { error: true };
+    expected = { error: true, message: String(err?.message ?? err) };
   }
   if (check) {
     if (JSON.stringify(expected) !== JSON.stringify(fx.expected)) { differ++; console.error(`${name}: HA generates something else`); }

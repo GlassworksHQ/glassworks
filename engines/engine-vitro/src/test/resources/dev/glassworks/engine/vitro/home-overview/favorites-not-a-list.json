@@ -239,7 +239,8 @@
   "sun.sun"
  ],
  "expected": {
-  "error": true
+  "error": true,
+  "message": "(config.favorite_entities || []).filter is not a function"
  },
  "frontend": "20261125.1"
 }

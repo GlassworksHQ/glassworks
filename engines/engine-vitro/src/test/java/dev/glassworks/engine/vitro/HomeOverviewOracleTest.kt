@@ -63,8 +63,11 @@ class HomeOverviewOracleTest {
     @Test fun eachFixtureGeneratesWhatHAsFrontendDoes() {
         val files = dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().sortedBy { it.name }
         assertTrue("the fixtures are there: ${dir.absolutePath}", files.size >= 8)
+        // The frontend the parity harness pins (ha-reads.json names it): a fixture written at another one is stale.
+        val pin = JSONObject(File("src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json").readText()).getString("frontend")
         for (f in files) {
             val fx = JSONObject(f.readText())
+            assertEquals("${f.name}: HA's answer is the pinned frontend's (rerun home-overview-oracle.mjs)", pin, fx.optString("frontend"))
             val expected = fx.getJSONObject("expected")
             if (expected.optBoolean("error", false)) {
                 try {
