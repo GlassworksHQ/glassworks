@@ -230,6 +230,18 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
          * `unit`, else the attribute's (or the state's) own (hui-entity-card.ts, compute_entity_unit_display.ts,
          * ha-attribute-value.ts, frontend 20261125.1). [haConfig]: HA's config, for an attribute's unit system.
          */
+        /**
+         * formatEntityStateToParts' value part: the number as HA formats it (display precision, grouping); a state that
+         * isn't a number as it is on an entity with a unit or state class (HA's numeric path), else translated ("On").
+         * Never the unit.
+         */
+        fun stateValue(s: EntityState): String {
+            s.state.trim().toBigDecimalOrNull()?.let {
+                return HaDisplay.formatState(s.state, HaDisplay.displayPrecision(s.entityId), (s.attributes["step"] as? Number)?.toDouble())
+            }
+            return if (s.unit != null || s.attributes["state_class"] != null) s.state else s.plainState()
+        }
+
         fun valueAndUnit(raw: JSONObject, s: EntityState?, haConfig: JSONObject = JSONObject()): Pair<String, String> {
             if (s == null) return "–" to ""
             val unitCfg = raw.text("unit").orEmpty()
@@ -257,14 +269,10 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             // computeEntityUnitDisplay: no unit for a duration (HA formats it whole), else the config's, else the state's.
             val unit = if (s.deviceClass == "duration") "" else unitCfg.ifEmpty { s.unit.orEmpty() }
             if (unit.isNotEmpty() && !s.isUnavailable) {
-                // formatEntityStateToParts: the number as HA formats it (display precision, grouping), the unit apart;
-                // a state that isn't a number is its translated state ("On"), the config's unit after it.
-                val number = s.state.trim().toBigDecimalOrNull()?.let {
-                    HaDisplay.formatState(s.state, HaDisplay.displayPrecision(s.entityId), (s.attributes["step"] as? Number)?.toDouble())
-                }
-                return (number ?: s.plainState()) to unit
+                return stateValue(s) to unit
             }
-            // formatEntityStateToParts: HA's formatEntityState, without the tile's extras ("On", not "65%").
+            // formatEntityStateToParts: HA's formatEntityState, without the tile's extras ("On", not "65%"); a duration
+            // whole, its unit in it (HA writes it with formatDuration, which Vitro doesn't yet).
             return s.plainState() to ""
         }
     }

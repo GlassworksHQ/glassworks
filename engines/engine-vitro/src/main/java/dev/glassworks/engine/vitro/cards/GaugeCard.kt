@@ -156,7 +156,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         // HA's parts: formatEntityAttributeValueToParts for an `attribute` (its domain's formatter and unit, a light's
         // brightness in percent), else formatEntityStateToParts; a null attribute is "Unknown".
         val parts: Pair<String, String> = when {
-            attribute == null -> EntityCardView.valueAndUnit(JSONObject(), s, ctx.haConfig())
+            attribute == null -> EntityCardView.stateValue(s) to "" // the bare number, for a custom unit
             rawValue == null -> HaText.ui("state.default.unknown") to ""
             else -> HaStateDisplay.attributeValueParts(s, attribute, rawValue, ctx.haConfig())
         }

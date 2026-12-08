@@ -785,6 +785,40 @@ class CoreCardParityTest {
     }
 
     @Test
+    fun aValueKeepsOneUnit() {
+        // formatEntityStateToParts' value part never holds the unit: a non-numeric state on an entity with a unit is as
+        // it is, the unit (the entity's or the config's) after it once.
+        put("sensor.plug", "standby", "friendly_name" to "Plug", "unit_of_measurement" to "W")
+        assertEquals("standby" to "W", EntityCardView.valueAndUnit(JSONObject(), store.get("sensor.plug")))
+        assertEquals("standby" to "kW", EntityCardView.valueAndUnit(JSONObject("""{"unit": "kW"}"""), store.get("sensor.plug")))
+        // A gauge's custom unit follows the bare number, not a duration's own unit.
+        put("sensor.run", "1.5", "friendly_name" to "Run", "unit_of_measurement" to "h", "device_class" to "duration")
+        val gauge = show(dev.glassworks.engine.vitro.cards.GaugeCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "gauge", "entity": "sensor.run", "unit": "hours"}"""))))
+        val dial = all(gauge).filter { it !is ViewGroup && !it.contentDescription.isNullOrBlank() }.map { it.contentDescription.toString() }
+        assertTrue(dial.toString(), dial.any { it.startsWith("1.5 hours") })
+    }
+
+    @Test
+    fun aNullInAFilterConditionIsNoValue() {
+        // checkConditionsMet's default and addEntityToCondition's `?? "state"`: a null `condition` is a state one, a
+        // null `entity` takes the row's (`entity || entityId`), a null `entity_id` gives way to `entity`.
+        val on = EntityState("light.a", "on", emptyMap())
+        val lookup: (String) -> EntityState? = { if (it == "light.a") on else null }
+        val filters = org.json.JSONArray("""[{"condition": null, "state": "on"}, {"entity": null, "state": "on"}]""")
+        val aimed = dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(filters, "light.a")
+        assertTrue(aimed.toString(), aimed.size == 2 && aimed.all { it.evaluate(lookup) })
+        val core = dev.glassworks.engine.vitro.model.VisibilityCondition.parse(JSONObject("""{"condition": "state", "entity_id": null, "entity": "light.a", "state": "on"}"""))
+        assertTrue(core.toString(), core.evaluate(lookup))
+        val time = dev.glassworks.engine.vitro.model.VisibilityCondition.parse(JSONObject("""{"condition": "time", "after": null, "before": null}"""))
+        assertTrue(time.toString(), time is dev.glassworks.engine.vitro.model.VisibilityCondition.Time)
+        // A markdown card's null `card_size` adds nothing to its masonry column (HA's `columnSizes[i] += null`).
+        assertEquals(0.0, dev.glassworks.engine.vitro.model.HaCardSize.of(LovelaceParser.parseCard(JSONObject("""{"type": "markdown", "content": "a
+b
+c
+d", "card_size": null}"""))), 0.0)
+    }
+
+    @Test
     fun anEntityCardsUnitFollowsComputeEntityUnitDisplay() {
         // hui-entity-card: the value is formatEntityStateToParts' ("On", not "on"), the config's unit after it; a
         // duration keeps no unit (computeEntityUnitDisplay).

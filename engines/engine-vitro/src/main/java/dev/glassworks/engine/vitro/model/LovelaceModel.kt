@@ -407,7 +407,6 @@ data class EntityRowConfig(
 
         private val NAME_SPEC_ROWS = setOf("call-service", "perform-action", "button")
 
-        private fun JSONObject.str(key: String): String? = if (isNull(key)) null else optString(key, "").ifEmpty { null }
 
         /** `name: ""`, which a row that requires a name refuses (`!config.name`); `[]` and a part are truthy in JS. */
         private fun JSONObject.emptyName(): Boolean = opt("name") == ""
@@ -430,15 +429,15 @@ data class EntityRowConfig(
             EntityRowConfig(entity = "", name = message, rowType = ERROR_ROW, raw = item)
 
         private fun parseRow(item: JSONObject, name: String?): EntityRowConfig? {
-            val icon = item.str("icon")
+            val icon = item.text("icon")
             return when (val type = item.optString("type", "")) {
                 "divider" -> EntityRowConfig(entity = "", rowType = "divider", raw = item)
-                "section" -> EntityRowConfig(entity = "", name = item.str("label"), rowType = "section", raw = item)
+                "section" -> EntityRowConfig(entity = "", name = item.text("label"), rowType = "section", raw = item)
                 // hui-call-service-row: a button row whose tap runs its `action` (or `service`) with its data.
                 // hui-call-service-row: its setConfig throws without a name or an action, and HA draws its error card.
                 "call-service", "perform-action" -> {
                     if (name == null || item.emptyName()) return errorRow("No name specified", item)
-                    val service = item.str("action") ?: item.str("service") ?: return errorRow("No action specified", item)
+                    val service = item.text("action") ?: item.text("service") ?: return errorRow("No action specified", item)
                     val tap = JSONObject().put("action", "perform-action").put("perform_action", service)
                     (item.optJSONObject("data") ?: item.optJSONObject("service_data"))?.let { tap.put("data", it) }
                     val merged = JSONObject(item.toString()).apply {
@@ -448,7 +447,7 @@ data class EntityRowConfig(
                     parseRow(merged, name)
                 }
                 "button" -> {
-                    val entity = item.str("entity")
+                    val entity = item.text("entity")
                     if ((name == null || item.emptyName()) && entity == null) return null
                     EntityRowConfig(
                         entity = entity.orEmpty(), name = name, icon = icon, rowType = "button", raw = item,
@@ -459,11 +458,11 @@ data class EntityRowConfig(
                 }
                 // hui-text-row: both are required (`!config.name`: an empty name too), and without either HA draws its
                 // error card as the row.
-                "text" -> if (name == null || item.emptyName() || item.str("text") == null) errorRow("Name and text required", item)
+                "text" -> if (name == null || item.emptyName() || item.text("text") == null) errorRow("Name and text required", item)
                     else EntityRowConfig(entity = "", name = name, icon = icon, rowType = "text", raw = item)
                 "weblink" -> {
                     // hui-weblink-row's setConfig throws without a url, and HA draws its error card as the row.
-                    val url = item.str("url") ?: return errorRow("URL required", item)
+                    val url = item.text("url") ?: return errorRow("URL required", item)
                     // HA refuses a scheme that would run script (`javascript:`, `data:`, `vbscript:`).
                     if (unsafeUrl(url)) return errorRow("Invalid URL", item)
                     EntityRowConfig(entity = "", name = name ?: url, icon = icon ?: "mdi:link", rowType = "weblink", raw = item)
@@ -497,20 +496,20 @@ data class EntityRowConfig(
                     )
                 }
                 else -> {
-                    val id = item.str("entity") ?: return null
+                    val id = item.text("entity") ?: return null
                     // Any other row with an entity is parsed as an entity row. One Vitro doesn't draw as HA does (an
                     // `attribute` row, a custom row, a domain whose control it lacks) sends its view to HA's frontend.
                     EntityRowConfig(
                         entity = id,
                         name = name,
                         icon = icon,
-                        secondaryInfo = item.str("secondary_info"),
-                        actionName = item.str("action_name"),
+                        secondaryInfo = item.text("secondary_info"),
+                        actionName = item.text("action_name"),
                         tapAction = item.optJSONObject("tap_action")?.let { ActionConfig.parse(it) },
                         holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it) },
                         doubleTapAction = ActionConfig.doubleTap(item),
                         raw = if (type.isEmpty()) null else item,
-                        timeFormat = item.str("time_format"),
+                        timeFormat = item.text("time_format"),
                     )
                 }
             }
@@ -851,7 +850,7 @@ sealed class VisibilityCondition {
 
         /** The condition's target: core's `entity_id` before Lovelace's `entity`, as HA's frontend reads it. */
         private fun conditionEntity(o: JSONObject): String =
-            o.optString("entity_id", "").trim().ifEmpty { o.optString("entity", "").trim() }
+            o.text("entity_id")?.trim()?.ifEmpty { null } ?: o.text("entity")?.trim().orEmpty()
 
         /** A numeric bound: a number (or numeric string), or else the entity id whose state is the bound. */
         private fun bound(o: JSONObject, key: String): Pair<Double?, String?> {
@@ -897,7 +896,7 @@ sealed class VisibilityCondition {
 
         /** Parses one condition. Anything Vitro can't evaluate becomes [Unknown], which hides the card. */
         fun parse(o: JSONObject): VisibilityCondition {
-            val condName = o.optString("condition", "state")
+            val condName = o.text("condition") ?: "state" // HA: a null condition is a state one
             return when (condName) {
                 "state" -> {
                     val entity = conditionEntity(o).ifEmpty { return Unknown(condName) }
@@ -919,8 +918,8 @@ sealed class VisibilityCondition {
                 }
                 "time" -> {
                     // `after`/`before` may also name an input_datetime; Vitro can't read those yet, so they fail closed.
-                    val after = o.optString("after", "").ifBlank { null }?.let { parseTimeOfDay(it) ?: return Unknown(condName) }
-                    val before = o.optString("before", "").ifBlank { null }?.let { parseTimeOfDay(it) ?: return Unknown(condName) }
+                    val after = o.text("after")?.ifBlank { null }?.let { parseTimeOfDay(it) ?: return Unknown(condName) }
+                    val before = o.text("before")?.ifBlank { null }?.let { parseTimeOfDay(it) ?: return Unknown(condName) }
                     val weekdays = parseStringList(o, "weekdays")?.let { days ->
                         days.map { WEEKDAYS[it.trim().lowercase(Locale.ROOT)] ?: return Unknown(condName) }.toSet()
                     }
@@ -1508,8 +1507,8 @@ object EntityFilterConfig {
             out.put("conditions", JSONArray((0 until list.length()).mapNotNull { list.optJSONObject(it)?.let { k -> aimAt(k, id) } }))
             return out
         }
-        val type = out.optString("condition", "state")
-        if ((type == "state" || type == "numeric_state") && !out.has("entity_id") && out.optString("entity").isEmpty()) out.put("entity", id)
+        val type = out.text("condition") ?: "state"
+        if ((type == "state" || type == "numeric_state") && !out.has("entity_id") && out.text("entity") == null) out.put("entity", id)
         return out
     }
 
