@@ -42,13 +42,17 @@ internal class HaButton(
     override fun minContentWidth(): Int {
         if (!wraps) return 0
         val t = label.text.toString()
+        val bi = java.text.BreakIterator.getLineInstance(java.util.Locale.ROOT)
+        bi.setText(t)
         var widest = 0f
-        var start = 0
-        for (i in 0..t.length) {
-            if (i == t.length || Character.isWhitespace(t[i])) {
-                if (i > start) widest = maxOf(widest, label.paint.measureText(t, start, i))
-                start = i + 1
-            }
+        var start = bi.first()
+        var end = bi.next()
+        while (end != java.text.BreakIterator.DONE) {
+            var trimEnd = end
+            while (trimEnd > start && Character.isWhitespace(t[trimEnd - 1])) trimEnd--
+            if (trimEnd > start) widest = maxOf(widest, label.paint.measureText(t, start, trimEnd))
+            start = end
+            end = bi.next()
         }
         return kotlin.math.ceil(widest.toDouble()).toInt() + paddingLeft + paddingRight
     }

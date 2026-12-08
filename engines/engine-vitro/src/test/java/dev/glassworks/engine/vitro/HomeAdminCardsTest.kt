@@ -455,6 +455,31 @@ class HomeAdminCardsTest {
         assertTrue("button width ${button.width} spills past narrow row ${row.width}", button.width > row.width)
     }
 
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun aButtonsMinContentWidthBreaksAtHyphensAndCjkSegments() {
+        // #1697 Codacy: CSS min-content breaks at Unicode UAX #14 line-break opportunities (hyphens and between CJK
+        // characters), not only whitespace.
+        val hyphenated = "Auto-configure-integration"
+        val hyphenCard = EmptyStateCardView(ctx(), LovelaceParser.parseCard(raw("empty-state")
+            .put("buttons", JSONArray().put(JSONObject().put("text", hyphenated).put("appearance", "filled"))))).also { lay(it, 150) }
+        val hyphenBtn = all(hyphenCard).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>().single()
+        val hyphenLabel = all(hyphenBtn).filterIsInstance<TextView>().single()
+        val wholeHyphen = kotlin.math.ceil(hyphenLabel.paint.measureText(hyphenated).toDouble()).toInt() + hyphenBtn.paddingLeft + hyphenBtn.paddingRight
+        val longestSeg = kotlin.math.ceil(hyphenLabel.paint.measureText("integration").toDouble()).toInt() + hyphenBtn.paddingLeft + hyphenBtn.paddingRight
+        assertEquals("hyphenated min-content width matches widest UAX #14 segment", longestSeg, hyphenBtn.minContentWidth())
+        assertTrue("hyphenated min-content ${hyphenBtn.minContentWidth()} < whole $wholeHyphen", hyphenBtn.minContentWidth() < wholeHyphen)
+        assertTrue("hyphenated button ${hyphenBtn.width} fits inside row ${(hyphenBtn.parent as View).width}", hyphenBtn.width <= (hyphenBtn.parent as View).width)
+
+        val cjk = "添加设备集成配置"
+        val cjkCard = EmptyStateCardView(ctx(), LovelaceParser.parseCard(raw("empty-state")
+            .put("buttons", JSONArray().put(JSONObject().put("text", cjk).put("appearance", "filled"))))).also { lay(it, 110) }
+        val cjkBtn = all(cjkCard).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>().single()
+        val cjkLabel = all(cjkBtn).filterIsInstance<TextView>().single()
+        val wholeCjk = kotlin.math.ceil(cjkLabel.paint.measureText(cjk).toDouble()).toInt() + cjkBtn.paddingLeft + cjkBtn.paddingRight
+        assertTrue("CJK min-content ${cjkBtn.minContentWidth()} < whole $wholeCjk", cjkBtn.minContentWidth() < wholeCjk)
+        assertTrue("CJK button ${cjkBtn.width} fits inside row ${(cjkBtn.parent as View).width}", cjkBtn.width <= (cjkBtn.parent as View).width)
+    }
+
     @Test fun theEmptyStatesColumnIsAtMost640PxCentered() {
         // `.container { max-width: 640px; margin: 0 auto }`.
         val card = EmptyStateCardView(ctx(), LovelaceParser.parseCard(raw("empty-state").put("title", "Welcome home"))).also { lay(it, 1000) }

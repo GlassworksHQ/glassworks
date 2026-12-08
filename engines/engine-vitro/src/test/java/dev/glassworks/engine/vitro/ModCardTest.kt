@@ -724,30 +724,31 @@ class ModCardTest {
         )
     }
 
+    private fun buildDashboardView(dashboardJson: String, vararg states: EntityState): VitroView {
+        val store = EntityStore().apply { states.forEach(::putLocal) }
+        return VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(accessToken = { FakeHaServer.TOKEN })
+            setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboardJson)), null)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
     @Test
     fun panelViewGivesNativeModCardContentHeightNotViewportHeight() {
-        val store = EntityStore().apply {
-            putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
-        }
-        val vv = VitroView(activity, store, 0xFF000000.toInt())
-        vv.holdFirstBuildForStatesMs = 0
-        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
-        val dash = LovelaceParser.parseDashboard(
-            JSONObject(
-                """{
-                    "views": [{
-                        "title": "Panel",
-                        "type": "panel",
-                        "cards": [{
-                            "type": "custom:mod-card",
-                            "card": {"type": "tile", "entity": "light.desk"}
-                        }]
+        val vv = buildDashboardView(
+            """{
+                "views": [{
+                    "title": "Panel",
+                    "type": "panel",
+                    "cards": [{
+                        "type": "custom:mod-card",
+                        "card": {"type": "tile", "entity": "light.desk"}
                     }]
-                }""",
-            ),
+                }]
+            }""",
+            EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")),
         )
-        vv.setDashboard(dash, null)
-        shadowOf(Looper.getMainLooper()).idle()
         vv.measure(
             View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
@@ -805,57 +806,48 @@ class ModCardTest {
     fun modCardDirectSwipeAndLayoutCardChildrenIgnoreTheirOwnCardMod() {
         // #1677: HA creates mod-card's direct child via createCardElement (no hui-card wrapper), so direct children
         // without their own ha-card (such as swipe-card and layout-card) have their own card_mod ignored in HA.
-        val store = EntityStore().apply {
-            putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
-            putLocal(EntityState("light.lamp", "off", mapOf("friendly_name" to "Lamp")))
-        }
-        val vv = VitroView(activity, store, 0xFF000000.toInt())
-        vv.holdFirstBuildForStatesMs = 0
-        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
-        val dash = LovelaceParser.parseDashboard(
-            JSONObject(
-                """{
-                    "views": [{
-                        "title": "Test",
-                        "cards": [
-                            {
-                                "type": "custom:mod-card",
-                                "card_mod": {"style": "ha-card { --vertical-stack-card-gap: 14px; }"},
-                                "card": {
-                                    "type": "custom:swipe-card",
-                                    "card_mod": {"style": ":host { opacity: 0.3; margin: 20px; --vertical-stack-card-gap: 4px; }"},
-                                    "cards": [{
-                                        "type": "vertical-stack",
-                                        "cards": [
-                                            {"type": "tile", "entity": "light.desk"},
-                                            {"type": "tile", "entity": "light.lamp"}
-                                        ]
-                                    }]
-                                }
-                            },
-                            {
-                                "type": "custom:mod-card",
-                                "card_mod": {"style": "ha-card { --vertical-stack-card-gap: 14px; }"},
-                                "card": {
-                                    "type": "custom:layout-card",
-                                    "layout_type": "vertical-layout",
-                                    "card_mod": {"style": ":host { margin: 20px; --vertical-stack-card-gap: 4px; }"},
-                                    "cards": [{
-                                        "type": "vertical-stack",
-                                        "cards": [
-                                            {"type": "tile", "entity": "light.desk"},
-                                            {"type": "tile", "entity": "light.lamp"}
-                                        ]
-                                    }]
-                                }
+        val vv = buildDashboardView(
+            """{
+                "views": [{
+                    "title": "Test",
+                    "cards": [
+                        {
+                            "type": "custom:mod-card",
+                            "card_mod": {"style": "ha-card { --vertical-stack-card-gap: 14px; }"},
+                            "card": {
+                                "type": "custom:swipe-card",
+                                "card_mod": {"style": ":host { opacity: 0.3; margin: 20px; --vertical-stack-card-gap: 4px; }"},
+                                "cards": [{
+                                    "type": "vertical-stack",
+                                    "cards": [
+                                        {"type": "tile", "entity": "light.desk"},
+                                        {"type": "tile", "entity": "light.lamp"}
+                                    ]
+                                }]
                             }
-                        ]
-                    }]
-                }""",
-            ),
+                        },
+                        {
+                            "type": "custom:mod-card",
+                            "card_mod": {"style": "ha-card { --vertical-stack-card-gap: 14px; }"},
+                            "card": {
+                                "type": "custom:layout-card",
+                                "layout_type": "vertical-layout",
+                                "card_mod": {"style": ":host { margin: 20px; --vertical-stack-card-gap: 4px; }"},
+                                "cards": [{
+                                    "type": "vertical-stack",
+                                    "cards": [
+                                        {"type": "tile", "entity": "light.desk"},
+                                        {"type": "tile", "entity": "light.lamp"}
+                                    ]
+                                }]
+                            }
+                        }
+                    ]
+                }]
+            }""",
+            EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")),
+            EntityState("light.lamp", "off", mapOf("friendly_name" to "Lamp")),
         )
-        vv.setDashboard(dash, null)
-        shadowOf(Looper.getMainLooper()).idle()
         fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         val mods = all(vv).filterIsInstance<ModCardView>()
         assertEquals(2, mods.size)
