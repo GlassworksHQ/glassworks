@@ -261,8 +261,9 @@ class DeviceParityRun {
                     // Loaded: on the web, HA has drawn its view (the probe's `loaded`); in Vitro, the page said so.
                     loaded = if (engine == "web") d.optBoolean("loaded") else host.loaded
                     // HA's page draws the batch's color scheme first: it can start in the one the storage held for the
-                    // screen before, until the extension's settheme lands (null: HA isn't up yet, or an older probe).
-                    if (engine == "web" && d.has("dark") && !d.isNull("dark") && d.optBoolean("dark") != dark) continue
+                    // screen before, or with hass.themes.darkMode undefined when get_themes arrives ahead of get_config,
+                    // until the extension's settheme lands (dark is null until HA has applied a boolean darkMode).
+                    if (engine == "web" && d.has("dark") && (if (d.isNull("dark")) loaded else d.optBoolean("dark") != dark)) continue
                     // HA's page still loading its icons' chunks or with a Lit update queued: it can hold still between two
                     // screenshots meanwhile, so it isn't ready (up to the budget; then whatever there is, as before).
                     // Nor while a card's card-mod styles haven't landed (cardModPending): until then the card stands in its
