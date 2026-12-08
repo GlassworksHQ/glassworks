@@ -36,11 +36,11 @@ object HomeEntityFilters {
     /** One `hass.devices` entry. */
     class Device(val id: String, val areaId: String? = null, val parentDeviceId: String? = null)
 
-    /** One `hass.areas` entry. */
-    class Area(val id: String, val floorId: String? = null)
+    /** One `hass.areas` entry: its floor, and the sensor it shows its temperature from (the overview's area card reads it). */
+    class Area(val id: String, val floorId: String? = null, val temperatureEntityId: String? = null)
 
-    /** One `hass.floors` entry. */
-    class Floor(val id: String)
+    /** One `hass.floors` entry: its name, icon and level (the overview's floor heading reads them). */
+    class Floor(val id: String, val name: String = "", val icon: String? = null, val level: Int? = null)
 
     /** `getEntityContext`'s answer: each null when there's none (or it isn't in its registry). */
     class Context(val entity: Entity?, val device: Device?, val parentDevice: Device?, val area: Area?, val floor: Floor?)
@@ -96,8 +96,16 @@ object HomeEntityFilters {
                         )
                     },
                     devices = devices?.each().orEmpty().associate { (id, d) -> id to Device(id, d.text("area_id"), d.text("parent_device_id")) },
-                    areas = areas.mapNotNull { a -> a.text("area_id")?.let { Area(it, a.text("floor_id")) } },
-                    floors = floors.mapNotNull { f -> f.text("floor_id")?.let { Floor(it) } },
+                    areas = areas.mapNotNull { a -> a.text("area_id")?.let { Area(it, a.text("floor_id"), a.text("temperature_entity_id")) } },
+                    floors = floors.mapNotNull { f ->
+                        f.text("floor_id")?.let {
+                            // A level is a whole number HA's `switch` can match; any other (none, a fraction, one past
+                            // an Int) matches no case there, as none matches none here.
+                            val level = if (f.isNull("level")) null else (f.opt("level") as? Number)?.toDouble()
+                                ?.takeIf { it == Math.floor(it) && it >= Int.MIN_VALUE && it <= Int.MAX_VALUE }?.toInt()
+                            Floor(it, if (f.isNull("name")) "" else f.optString("name", ""), f.text("icon"), level)
+                        }
+                    },
                 )
             }
         }
@@ -199,7 +207,7 @@ object HomeEntityFilters {
         }
         if (f.deviceClasses != null) {
             // `stateObj.attributes.device_class || "none"`.
-            val dc = deviceClass(id).let { v -> if (isTruthy(v)) v.toString() else "none" }
+            val dc = deviceClass(id).let { v -> if (jsTruthy(v)) v.toString() else "none" }
             if (dc !in f.deviceClasses) return false
         }
         val ctx = reg.context(id)
@@ -219,14 +227,6 @@ object HomeEntityFilters {
         return true
     }
 
-    /** JavaScript's truthiness of an attribute value. */
-    private fun isTruthy(v: Any?): Boolean = when (v) {
-        null, JSONObject.NULL -> false
-        is Boolean -> v
-        is String -> v.isNotEmpty()
-        is Number -> v.toDouble().let { it != 0.0 && !it.isNaN() }
-        else -> true
-    }
 
     /** `findEntities`: each filter's matches among [entities] in their order, an entity once. */
     fun findEntities(entities: List<String>, filters: List<(String) -> Boolean>): List<String> {
