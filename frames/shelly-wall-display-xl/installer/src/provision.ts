@@ -34,13 +34,36 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'copy' });
   await r.install('glassworks', o.apk, true, () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }));
   o.onPhase?.({ step: 'home' });
+  r.step('Shelly\'s launcher');
+  for (const pkg of VENDOR_APPS) await r.disable(pkg);
   await grantPermissions(r, XL_APP);
   // Android 11 restricts WifiManager.addNetwork() to the device owner (SYSTEM_ALERT_WINDOW is no longer enough, unlike
   // Android 10). Stock Blake has zero accounts and device_admin enabled, so Improv joins Wi-Fi directly without waiting
-  // on suggestions; `remove_admin` clears device owner on Undo.
-  if (XL_APP.admin) await r.try(`dpm set-device-owner ${XL_APP.admin}`);
-  r.step('Shelly\'s launcher');
-  for (const pkg of VENDOR_APPS) await r.disable(pkg);
+  // on suggestions; `remove_admin` clears device owner on Undo. Log any failure and retry active admin so screen-off
+  // (`dpm.lockNow()`) is never silently left broken.
+  if (XL_APP.admin) {
+    const owner = await p.run(`dpm set-device-owner ${XL_APP.admin}`);
+    const first = (s: string) => s.trim().split(/\r?\n/).find((l) => l.trim().length > 0)?.trim() ?? '';
+    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (owner.code === 0 && !/Exception|Error|Not allowed/i.test(owner.out)) {
+      r.detail('device owner: ok');
+    } else {
+      const policy = (await p.run('dumpsys device_policy')).out;
+      if (new RegExp(`Device Owner:[ \\t]*\\r?\\n[ \\t]*admin=ComponentInfo\\{${esc(XL_APP.admin)}\\}`).test(policy)) {
+        r.detail('device owner: already set');
+      } else {
+        r.detail(`device owner failed: ${first(owner.out) || `exit ${owner.code}`}; ensuring active admin`);
+        const adm = await p.run(`dpm set-active-admin ${XL_APP.admin}`);
+        if (adm.code === 0 && !/Exception|Error|Not allowed/i.test(adm.out)) {
+          r.detail('active admin: ok');
+        } else {
+          const reason = first(adm.out) || `exit ${adm.code}`;
+          r.detail(`active admin failed: ${reason}`);
+          throw new Error(`Glassworks could not obtain device admin (${reason})`);
+        }
+      }
+    }
+  }
   r.step('Home screen');
   await r.run(`cmd package set-home-activity ${HOME}`);
   const home = await homeActivity(p);

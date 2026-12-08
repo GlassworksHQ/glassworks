@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /*
- * Renders the Vitro post's two diagrams from the HTML beside this script:
+ * Renders the Vitro post's diagrams from the HTML beside this script:
+ *   headline-stats.html         → ../headline-stats.webp         (1200×250)
  *   performance-comparison.html → ../performance-comparison.webp (1200×700)
  *   architecture.html           → ../architecture.webp           (1200×680)
  *
@@ -19,7 +20,7 @@
  * stacks. If JetBrains Mono isn't installed, set GW_FONT_DIR to a folder holding its TTFs
  * (JetBrainsMono-Regular.ttf, -Medium, -SemiBold, -Bold); they're loaded for the render only.
  *
- * Usage: node render.mjs [performance-comparison|architecture]   (no argument renders both)
+ * Usage: node render.mjs [headline-stats|performance-comparison|architecture]   (no argument renders all)
  */
 import { readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -27,6 +28,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const IMAGES = {
+  "headline-stats": { width: 1200, height: 250 },
   "performance-comparison": { width: 1200, height: 700 },
   architecture: { width: 1200, height: 680 },
 };
