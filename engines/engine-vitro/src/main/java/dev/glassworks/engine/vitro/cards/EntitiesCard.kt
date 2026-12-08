@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -39,6 +40,7 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.ui.Inter
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -56,6 +58,8 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val filter: JSONObject? = null) : CardSurface(ctx) {
     /** The rows whose conditions read the clock or the user: checked each second, and at once as the card resumes. */
     private val timedRows = ArrayList<() -> Unit>()
+    /** Nested group membership refreshes deferred while [paused]. */
+    private val nestedStale = ArrayList<() -> Unit>()
 
     /** Checks [timedRows] each second while the card is attached and doesn't wait ([paused]). */
     private val timedTick = object : Runnable {
@@ -72,6 +76,11 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
      */
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
+        if (!paused && isAttachedToWindow && nestedStale.isNotEmpty()) {
+            val due = nestedStale.toList()
+            nestedStale.clear()
+            due.forEach { it() }
+        }
         if (timedRows.isEmpty()) return
         ctx.main.removeCallbacks(timedTick)
         if (!paused && isAttachedToWindow) {
@@ -175,12 +184,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     if (ids.isEmpty()) return@setGuardedClickListener
                     val turnOn = !masterSwitch.isOn
                     masterSwitch.setOn(turnOn)
-                    ctx.callService(
-                        "homeassistant",
-                        if (turnOn) "turn_on" else "turn_off",
-                        JSONObject().put("entity_id", JSONArray(ids)),
-                        null,
-                    )
+                    ctx.callService("homeassistant", if (turnOn) "turn_on" else "turn_off", JSONObject().put("entity_id", JSONArray(ids)), null)
                 }
                 // `.card-header` is a space-between flex row of the `.name` and `hui-entities-toggle` (a flex box of the
                 // 38 px `ha-switch`), with no gap or margin between them (hui-entities-card.ts and
@@ -261,7 +265,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         }
         fun refreshFilter() {
             if (building) return
-            rowViews.forEachIndexed { i, row -> row.visibility = if (rowVisible[i]) VISIBLE else GONE }
+            if (rowFilter != null) rowViews.forEachIndexed { i, row -> row.visibility = if (rowVisible[i]) VISIBLE else GONE }
             fixGaps()
             refreshMaster()
         }
@@ -275,12 +279,19 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
          */
         val rowWarnings = HashMap<View, View>()
         fun rowNotFound(row: View, entityId: String): Boolean {
-            val missing = rowFilter == null && ctx.store[entityId] == null && ctx.store.isMissing(entityId)
+            val missing = rowFilter == null && (entityId.isEmpty() || (ctx.store[entityId] == null && ctx.store.isMissing(entityId)))
             var warning = rowWarnings[row]
             if (warning == null) {
-                if (!missing) return false
+                if (!missing) {
+                    if (row.visibility == GONE && rowFilter == null) {
+                        row.visibility = VISIBLE
+                        fixGaps()
+                    }
+                    return false
+                }
                 val parent = row.parent as? ViewGroup
                 if (parent == null) {
+                    row.visibility = GONE
                     ctx.main.post { if (rowNotFound(row, entityId)) row.visibility = GONE }
                     return true
                 }
@@ -297,14 +308,55 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             return missing
         }
 
+        val cardStateColor = EntityRowConfig.explicitStateColor(config.raw) ?: RowStateColor.STATE
+        fun resolveRowTint(rowCfg: EntityRowConfig, s: EntityState?, control: EntityRowControls.Control?, mode: EntityRowSupport.RowMode, hasAttrAffix: Boolean): Int {
+            val colored = when (rowCfg.stateColor ?: cardStateColor) {
+                RowStateColor.STATE -> true
+                RowStateColor.NONE -> false
+                RowStateColor.UNSET -> s?.domain == "light"
+            }
+            if (!colored) return if (s?.state == "unavailable") HaStateColor.of(ctx, s) ?: ctx.theme.stateIconColor else ctx.theme.stateIconColor
+            return if (control != null && mode != EntityRowSupport.RowMode.EVENT && !hasAttrAffix) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
+        }
+
+        /** Renewing manager for nested `group.*` memberships (avoids dynamic [observe] CME and non-renewable drop). */
+        fun nestedGroupWatcher(onUpdate: () -> Unit): (EntityState?) -> Unit {
+            val active = AtomicBoolean(true); val posted = AtomicBoolean(false)
+            val watched = LinkedHashSet<String>(); val handles = HashMap<String, () -> Unit>()
+            val replay: () -> Unit = { if (active.get()) guarded("update") { onUpdate() } }
+            fun sub(gid: String) {
+                if (!active.get() || gid in handles) return
+                handles[gid] = ctx.store.subscribe(gid) { _ ->
+                    if (!active.get() || !posted.compareAndSet(false, true)) return@subscribe
+                    ctx.main.post {
+                        posted.set(false)
+                        if (!active.get()) return@post
+                        if (paused) { if (replay !in nestedStale) nestedStale += replay } else replay()
+                    }
+                }
+            }
+            renewing {
+                active.set(true); watched.forEach(::sub)
+                ({ active.set(false); nestedStale -= replay; handles.values.forEach { runCatching { it() } }; handles.clear() })
+            }
+            return { s ->
+                val wanted = EntityRowSupport.nestedGroupIds(ctx.store, s)
+                for (old in watched.toList()) if (old !in wanted) { watched -= old; handles.remove(old)?.let { runCatching { it() } } }
+                for (gid in wanted) { watched += gid; sub(gid) }
+            }
+        }
+
         /**
          * A row with a toggle or its state at the end and nothing else ([EntityRowView]): one view, the toggle its only
          * child. It reads, taps and updates as [entityRow]'s row of views does.
          */
-        fun flatEntityRow(rowCfg: EntityRowConfig, isSwitchable: Boolean): View {
+        fun flatEntityRow(rowCfg: EntityRowConfig, mode: EntityRowSupport.RowMode): View {
             val idx = rowViews.size
-            val switchView = if (isSwitchable) HaSwitchView(ctx) else null
-            val row = EntityRowView(ctx, rowPaint, switchView).apply {
+            val hasSwitch = mode == EntityRowSupport.RowMode.STATIC_TOGGLE || mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP
+            val dynamicSwitch = mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP
+            val switchView = if (hasSwitch) HaSwitchView(ctx) else null
+            val alignStart = EntityRowSupport.alignsStateStart(mode, rowCfg.entity)
+            val row = EntityRowView(ctx, rowPaint, switchView, allowStateWithSwitch = dynamicSwitch, stateAlignStart = alignStart).apply {
                 isClickable = true
                 applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
             }
@@ -316,55 +368,81 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
             switchView?.apply {
                 isClickable = true
-                setGuardedClickListener { ctx.performAction(ActionConfig("toggle"), rowCfg.entity) }
+                setGuardedClickListener { EntityRowSupport.toggleRowEntity(ctx, rowCfg.entity, ctx.store[rowCfg.entity]) }
             }
-            // The state, set here and by hui-timestamp-display's ticker, which sets it each second for a timestamp. A
-            // ticker's set lays the row out itself; a render's sets (name and state) lay it out once, at its end.
             val getState = { row.stateText }
             var rendering = false
             val setState = { t: CharSequence -> if (row.setState(t) && !rendering) row.commit() }
-            observe(rowCfg.entity) { s ->
+            val stopTickers = { TimestampText.show(row, getState, setState, null, "", ctx.now, { ctx.store[it] }, ctx.main) { _, _ -> null } }
+            val stateTicker: (EntityState, Long) -> String? = { st, nowMs ->
+                EntityRowSupport.rowStateDisplay(mode, rowCfg, st, nowMs, ctx.haConfig()).takeIf { it.tickMs != null }?.text
+            }
+            lateinit var bindState: (EntityState?) -> Unit
+            val syncNested = if (mode == EntityRowSupport.RowMode.GROUP) nestedGroupWatcher { bindState(ctx.store[rowCfg.entity]) } else null
+            bindState = { s ->
                 if (rowFilter != null) {
                     rowVisible[idx] = rowFilter(rowCfg.entity, s)
                     refreshFilter()
-                }
-                if (rowNotFound(row, rowCfg.entity)) return@observe
-                val active = s?.isActive == true
-                row.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), rowBadgeTint(ctx, s))
-                val setsBefore = row.textSets
-                rendering = true
-                try {
-                    row.spokenName = s?.displayName ?: rowCfg.entity
-                    row.setName(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
-                    if (switchView != null) {
-                        // ha-entity-toggle's label: "Toggle Desk lamp".
-                        switchView.contentDescription = "Toggle ${row.accessibleName}"
-                        switchView.setOn(active)
-                        // ha-entity-toggle: `.disabled=${stateObj.state === UNAVAILABLE}`.
-                        switchView.isEnabled = s?.state != "unavailable"
-                    } else {
-                        // hui-sensor-entity-row and hui-simple-entity-row draw a timestamp with hui-timestamp-display.
-                        row.stateUnit = s?.unit
-                        TimestampText.showRowState(row, getState, setState, s, s?.formattedState() ?: "…", ctx.now, { ctx.store[it] }, ctx.main, rowCfg.timeFormat)
+                    if (!rowVisible[idx]) {
+                        stopTickers()
+                        syncNested?.invoke(null)
                     }
-                } finally {
-                    rendering = false
                 }
-                if (row.textSets != setsBefore) row.commit()
+                if ((rowFilter == null || rowVisible[idx]) && !rowNotFound(row, rowCfg.entity)) {
+                    syncNested?.invoke(s)
+                    val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
+                    row.setPicture(picUrl, EntityRowSupport.isSquareBadge(rowCfg.entity))
+                    if (picUrl == null) {
+                        row.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, null, mode, false))
+                    }
+                    val setsBefore = row.textSets
+                    rendering = true
+                    try {
+                        row.spokenName = s?.displayName ?: rowCfg.entity
+                        row.setName(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
+                        val showSwitch = when (mode) {
+                            EntityRowSupport.RowMode.STATIC_TOGGLE -> true
+                            EntityRowSupport.RowMode.DYNAMIC_TOGGLE -> EntityRowSupport.isToggleStateShown(s)
+                            EntityRowSupport.RowMode.GROUP -> EntityRowSupport.groupCanToggle(ctx.store, s)
+                            else -> false
+                        }
+                        if (dynamicSwitch) row.setSwitchVisible(showSwitch)
+                        if (showSwitch && switchView != null) {
+                            switchView.contentDescription = "Toggle ${row.accessibleName}"
+                            switchView.setOn(EntityRowSupport.isToggleChecked(s))
+                            switchView.isEnabled = s?.state != "unavailable"
+                            if (dynamicSwitch) stopTickers()
+                        } else {
+                            row.stateUnit = if (mode == EntityRowSupport.RowMode.PLAIN_STATE || mode == EntityRowSupport.RowMode.SIMPLE_ENTITY ||
+                                mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP) s?.unit else null
+                            val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
+                            TimestampText.show(row, getState, setState, s, disp.text, ctx.now, { ctx.store[it] }, ctx.main, stateTicker)
+                        }
+                    } finally {
+                        rendering = false
+                    }
+                    if (row.textSets != setsBefore) row.commit()
+                } else if (rowFilter == null) {
+                    stopTickers()
+                    syncNested?.invoke(null)
+                }
             }
+            observe(rowCfg.entity, bindState)
             gapRows += row
             return row
         }
 
         fun entityRow(rowCfg: EntityRowConfig): View {
-            val isSwitchable = rowCfg.entity.substringBefore('.') in SWITCH_DOMAINS
-            if (EntityRowView.enabled && !rowCfg.entity.startsWith("cover.") && rowCfg.secondaryInfo in NO_SECONDARY_INFO &&
-                !EntityRowControls.hasControl(rowCfg.entity)
-            ) {
-                return flatEntityRow(rowCfg, isSwitchable)
+            val mode = EntityRowSupport.rowMode(rowCfg)
+            val hasSecondary = EntityRowSupport.hasSecondaryLine(rowCfg)
+            val hasDomainControl = rowCfg.rowType == "entity" && EntityRowControls.hasControl(rowCfg.entity)
+            val isCover = rowCfg.rowType == "entity" && rowCfg.entity.startsWith("cover.")
+            val hasAttrAffix = EntityRowSupport.hasAttributeAffix(rowCfg)
+            if (EntityRowView.enabled && !isCover && !hasSecondary && !hasDomainControl && mode != EntityRowSupport.RowMode.EVENT && !hasAttrAffix) {
+                return flatEntityRow(rowCfg, mode)
             }
             val idx = rowViews.size
-            val row = EntityRowLayout(ctx.context, ctx.px(8f)).apply {
+            val row = EntityRowLayout(ctx.context, ctx.px(8f), ctx.theme.fontScale).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = ctx.px(40f)
@@ -375,57 +453,41 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             rowViews += row
             rowVisible += (rowFilter == null)
             val iconView = MdiIconView(ctx.context)
-            val nameView = textView(ctx, 14f, ctx.theme.primaryTextColor).apply {
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-            }
-            val isCover = rowCfg.entity.startsWith("cover.")
-            // A slider, a dropdown or HA's plain buttons (EntityRowControls), for the domains HA draws with one.
-            // The label TalkBack and the controls use: the drawn name, or the entity's when `name: ""` hides it.
+            val nameView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             var spokenName = rowCfg.entity
-            val control = EntityRowControls.build(ctx, rowCfg, { nameView.text.toString().ifEmpty { spokenName } }, { row.contentWidth })
-            // The row's end: its control, a toggle, cover buttons or the state text. Only the one it shows is made.
-            val switchView = if (control == null && isSwitchable) HaSwitchView(ctx) else null
-            val valueView = if (control == null && !isSwitchable && !isCover) {
-                textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
-                    maxLines = 1
-                    gravity = Gravity.END
-                }
-            } else {
-                null
+            val control = when {
+                mode == EntityRowSupport.RowMode.EVENT -> EntityRowSupport.buildEventControl(ctx, rowCfg)
+                hasAttrAffix -> EntityRowSupport.buildAttributeControl(ctx, rowCfg)
+                hasDomainControl -> EntityRowControls.build(ctx, rowCfg, { nameView.text.toString().ifEmpty { spokenName } }, { row.contentWidth })
+                else -> null
             }
-            // HA's `.secondary` line: 14 px, as HA's page draws it (the locale-* cases measure it).
-            val secondaryView = if (control?.hideName != true && rowCfg.secondaryInfo !in NO_SECONDARY_INFO) {
-                textView(ctx, 14f, ctx.theme.secondaryTextColor).apply {
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                }
-            } else {
-                null
+            val hasSwitch = control == null && (mode == EntityRowSupport.RowMode.STATIC_TOGGLE || mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP)
+            val dynamicSwitch = control == null && (mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP)
+            val switchView = if (hasSwitch) HaSwitchView(ctx) else null
+            val alignStart = EntityRowSupport.alignsStateStart(mode, rowCfg.entity)
+            val valueView = if (control == null && !isCover && (!hasSwitch || dynamicSwitch)) EntityRowSupport.buildRowValueView(ctx, alignStart) else null
+            val secondaryView = if (control?.hideName != true && hasSecondary) {
+                textView(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            } else null
+            val secSpec = rowCfg.secondaryInfoSpec ?: rowCfg.secondaryInfo
+            val secondaryTicker: ((EntityState, Long) -> String?) = { st, nowMs ->
+                EntityRowSupport.secondaryDisplay(st, secSpec, nowMs, ctx.haConfig(), nameView.text.toString(), rowCfg.timeFormat)
+                    ?.takeIf { it.tickMs != null }?.text
             }
-            // A secondary line that is a relative time: the same instance each render, so its ticker carries on.
-            val secondaryRelative: ((EntityState, Long) -> String?)? =
-                if (rowCfg.secondaryInfo in EntityRowControls.RELATIVE_SECONDARY_INFO) {
-                    { st, now -> EntityRowControls.secondaryText(st, rowCfg.secondaryInfo, now, rowCfg.timeFormat) }
-                } else {
-                    null
-                }
+            val stateTicker: ((EntityState, Long) -> String?) = { st, nowMs ->
+                EntityRowSupport.rowStateDisplay(mode, rowCfg, st, nowMs, ctx.haConfig()).takeIf { it.tickMs != null }?.text
+            }
             control?.rowHeightDp?.let { row.minimumHeight = ctx.px(it) }
             row.clipsEnd = control?.clipsRowEnd == true
 
-            // state-badge: a 24 px icon in a 40 px box, then the name 16 px after it (a dropdown takes the name's
-            // place right after the box: HA's `hide-name`).
             row.addView(iconView, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply {
                 marginStart = ctx.px(8f); marginEnd = ctx.px(if (control?.hideName == true) 8f else 24f)
             })
             if (control?.hideName == true) {
                 row.addView(control.view, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             } else if (secondaryView != null) {
-                // HA's name and `.secondary` lines as its page lays them out (the locale-* and entities-secondary-info
-                // cases measure them), placed at fractional positions so no density rounds a row off.
-                // The labels take `.info`'s 8 px end padding into their box: a squeezed name is drawn across it.
                 val labels = TwoLineLabels(ctx, nameView, secondaryView, ctx.px(8f))
-                row.addView(labels, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                row.addView(labels, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
                 row.labels = labels
             } else {
                 row.addView(nameView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
@@ -435,24 +497,17 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 control != null -> if (!control.hideName) {
                     row.addView(control.view, (control.view.layoutParams as? LinearLayout.LayoutParams)
                         ?: LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                    if (mode == EntityRowSupport.RowMode.EVENT) row.wrapEnd = control.view
                 }
-                isSwitchable -> row.addView(switchView!!, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-                // ha-cover-controls: 48 px icon buttons (24 px icons) with a space between them (inline buttons), the
-                // group 8 px into the row's end padding, so a cover row is 48 px tall where a plain one is 40.
                 isCover -> COVER_BUTTONS.forEachIndexed { i, (iconName, service) ->
                     val btn = android.widget.FrameLayout(ctx.context).apply {
                         isClickable = true
                         contentDescription = service.substringBefore('_').replaceFirstChar { it.titlecase(Locale.ROOT) }
-                        background = GradientDrawable().apply {
-                            shape = GradientDrawable.OVAL
-                            setColor(Color.TRANSPARENT)
-                        }
+                        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT) }
                         applyHaRipple(this, 999f, ctx.theme.dark)
                         addView(MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.primaryTextColor) },
                             android.widget.FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-                        setGuardedClickListener {
-                            ctx.callService("cover", service, JSONObject().put("entity_id", rowCfg.entity), null)
-                        }
+                        setGuardedClickListener { ctx.callService("cover", service, JSONObject().put("entity_id", rowCfg.entity), null) }
                     }
                     row.addView(btn, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)).apply {
                         if (i > 0) marginStart = nameView.paint.measureText(" ").roundToInt()
@@ -460,62 +515,85 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     })
                 }
                 else -> {
-                    row.addView(valueView!!, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-                    row.value = valueView
+                    switchView?.let { row.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
+                    valueView?.let { row.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)); row.value = it; row.wrapEnd = it }
                 }
             }
 
-            // HA's entity rows: the row opens more-info; only the switch itself toggles.
             val tap = rowCfg.tapAction ?: ActionConfig("more-info")
             row.setGuardedClickListener { ctx.performAction(tap, rowCfg.entity) }
             row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("more-info"), rowCfg.entity)
             row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
             switchView?.apply {
                 isClickable = true
-                setGuardedClickListener { ctx.performAction(ActionConfig("toggle"), rowCfg.entity) }
+                setGuardedClickListener { EntityRowSupport.toggleRowEntity(ctx, rowCfg.entity, ctx.store[rowCfg.entity]) }
+            }
+
+            val stopTickers = {
+                secondaryView?.let { ctx.showRelativeOr(it, null, "", secondaryTicker) }
+                valueView?.let { ctx.showRelativeOr(it, null, "", stateTicker) }
+                if (mode == EntityRowSupport.RowMode.EVENT || hasAttrAffix) control?.update?.invoke(null)
             }
 
             fun renderRow(s: EntityState?) {
-                val active = s?.isActive == true
-                val tint = if (control != null) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
-                iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), tint)
-                // Only a text that changed is set: setText lays the row out again even for the same words.
+                val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
+                row.setPicture(ctx, picUrl, EntityRowSupport.isSquareBadge(rowCfg.entity))
+                iconView.visibility = if (picUrl != null) INVISIBLE else VISIBLE
+                if (picUrl == null) iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, control, mode, hasAttrAffix))
                 nameView.setTextIfChanged(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                 spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
-                // ha-entity-toggle's label: "Toggle Desk lamp".
                 switchView?.contentDescription = "Toggle $spokenName"
-                // A dropdown row shows its name in the field (HA's `hide-name`): the row, which opens More Info,
-                // is named by it for TalkBack.
                 if (control?.hideName == true) row.contentDescription = spokenName
-                // A relative time (last-changed, …) keeps counting each second while shown, as HA's
-                // `hui-timestamp-display` does; TimestampText sets only a text that changed.
                 if (secondaryView != null) {
-                    if (secondaryRelative != null) ctx.showRelativeOr(secondaryView, s, "", secondaryRelative)
-                    else secondaryView.setTextIfChanged(EntityRowControls.secondaryText(s, rowCfg.secondaryInfo, ctx.now(), rowCfg.timeFormat).orEmpty())
+                    val disp = EntityRowSupport.secondaryDisplay(s, secSpec, ctx.now(), ctx.haConfig(), nameView.text.toString(), rowCfg.timeFormat)
+                    ctx.showRelativeOr(secondaryView, s, disp?.text.orEmpty(), secondaryTicker)
                 }
                 when {
                     control != null -> control.update(s)
-                    // The header switch follows its entities through its own subscriptions (below), not the rows'.
-                    switchView != null -> {
-                        switchView.setOn(active)
-                        // ha-entity-toggle: `.disabled=${stateObj.state === UNAVAILABLE}`.
-                        switchView.isEnabled = s?.state != "unavailable"
-                    }
                     isCover -> Unit
-                    // hui-sensor-entity-row and hui-simple-entity-row draw a timestamp with hui-timestamp-display.
-                    valueView != null -> ctx.showTimestampOr(valueView, s, s?.formattedState() ?: "…", format = rowCfg.timeFormat)
+                    else -> {
+                        val showSwitch = when (mode) {
+                            EntityRowSupport.RowMode.STATIC_TOGGLE -> true
+                            EntityRowSupport.RowMode.DYNAMIC_TOGGLE -> EntityRowSupport.isToggleStateShown(s)
+                            EntityRowSupport.RowMode.GROUP -> EntityRowSupport.groupCanToggle(ctx.store, s)
+                            else -> false
+                        }
+                        switchView?.visibility = if (showSwitch) VISIBLE else GONE
+                        valueView?.visibility = if (showSwitch) GONE else VISIBLE
+                        if (showSwitch && switchView != null) {
+                            switchView.setOn(EntityRowSupport.isToggleChecked(s))
+                            switchView.isEnabled = s?.state != "unavailable"
+                            valueView?.let { ctx.showRelativeOr(it, null, "", stateTicker) }
+                        } else if (valueView != null) {
+                            valueView.tag = if (mode == EntityRowSupport.RowMode.PLAIN_STATE || mode == EntityRowSupport.RowMode.SIMPLE_ENTITY ||
+                                mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP) s?.unit else null
+                            val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
+                            ctx.showRelativeOr(valueView, s, disp.text, stateTicker)
+                        }
+                    }
                 }
             }
 
-            observe(rowCfg.entity) { s ->
+            lateinit var onEntity: (EntityState?) -> Unit
+            val syncNested = if (mode == EntityRowSupport.RowMode.GROUP) nestedGroupWatcher { onEntity(ctx.store[rowCfg.entity]) } else null
+            onEntity = { s ->
                 if (rowFilter != null) {
                     rowVisible[idx] = rowFilter(rowCfg.entity, s)
                     refreshFilter()
+                    if (!rowVisible[idx]) {
+                        stopTickers()
+                        syncNested?.invoke(null)
+                    }
                 }
-                if (rowNotFound(row, rowCfg.entity)) return@observe
-                // What follows changes only the row's content: the row's own visibility (the filter's) is set above.
-                row.updateContent { renderRow(s) }
+                if ((rowFilter == null || rowVisible[idx]) && !rowNotFound(row, rowCfg.entity)) {
+                    syncNested?.invoke(s)
+                    row.updateContent { renderRow(s) }
+                } else if (rowFilter == null) {
+                    stopTickers()
+                    syncNested?.invoke(null)
+                }
             }
+            observe(rowCfg.entity, onEntity)
             gapRows += row
             return row
         }
@@ -527,22 +605,13 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val built = when {
                 inner.isEntity -> entityRow(inner)
                 inner.rowType == "conditional" -> specialRow(inner)
-                // A divider or a section heading, as the row loop draws them.
-                inner.rowType == "divider" || inner.rowType == "section" -> LinearLayout(ctx.context).apply {
+                inner.rowType == "divider" -> LinearLayout(ctx.context).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(dividerLine(ctx), LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
                         marginStart = ctx.px(16f); marginEnd = ctx.px(16f)
-                        if (inner.rowType == "section") topMargin = ctx.px(8f)
                     })
-                    if (inner.rowType == "section") inner.name?.let { label ->
-                        addView(textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-                            text = label
-                            maxLines = 1
-                            ellipsize = TextUtils.TruncateAt.END
-                            setPadding(ctx.px(16f), ctx.px(14f), ctx.px(16f), ctx.px(6f))
-                        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                    }
                 }
+                inner.rowType == "section" -> EntityRowSupport.buildSectionRow(ctx, inner.name, isFirstWithoutHeader = false)
                 else -> SpecialRows.build(ctx, inner) { id, cb -> observe(id, cb) }
             } ?: return null
             gapRows -= built
@@ -609,37 +678,21 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 continue
             }
             if (rowCfg.rowType == "section") {
-                if (!prevWasDivider) {
-                    val line = dividerLine(ctx)
-                    col.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
-                        marginStart = ctx.px(16f); marginEnd = ctx.px(16f)
-                        topMargin = ctx.px(8f)
-                    })
-                    col.exactHeight(line) { ctx.dp }
-                }
-                // After a divider, its line stands in for the section's own, the card's 8 px gap between them.
-                val gapAfterDivider = prevWasDivider
-                rowCfg.name?.let { label ->
-                    col.addView(textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-                        text = label
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
-                        setPadding(ctx.px(16f), ctx.px(14f), ctx.px(16f), ctx.px(6f))
-                    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (gapAfterDivider) topMargin = ctx.px(8f) })
-                }
+                val firstNoHeader = headerView == null && col.childCount == 0
+                val sec = EntityRowSupport.buildSectionRow(ctx, rowCfg.name, firstNoHeader)
+                val gapAbove = prevWasRow
                 prevWasDivider = false
-                prevWasRow = false
+                prevWasRow = true
+                gapRows += sec
+                col.addView(sec, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (gapAbove) topMargin = ctx.px(8f) })
                 continue
             }
             if (!rowCfg.isEntity) {
                 val built = specialRow(rowCfg) ?: continue
-                // A conditional section brings its own margins, as the plain one does; a divider takes the row gap.
-                val structural = rowCfg.inner?.rowType == "section"
                 prevWasDivider = false
-                val gapAbove = prevWasRow && !structural
-                prevWasRow = !structural
-                if (!structural) gapRows += built
-                // A conditional divider is a divider: it takes the gap after a section heading too, as a plain one does.
+                val gapAbove = prevWasRow
+                prevWasRow = true
+                gapRows += built
                 if (rowCfg.inner?.rowType == "divider") dividerRows += built
                 col.addView(built, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (gapAbove) topMargin = ctx.px(8f) })
                 continue
@@ -663,11 +716,6 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
     }
 
     private companion object {
-        val SWITCH_DOMAINS = setOf("light", "switch", "input_boolean", "fan", "automation", "humidifier", "siren")
-
-        /** A row's `secondary_info` that shows no secondary line. */
-        val NO_SECONDARY_INFO = setOf(null, "", "none")
-
         /**
          * state-badge's icon color on a row with a control: `--state-unavailable-color` when unavailable, else HA's
          * `stateColorCss` for the state-colored domains among them (a lock's locked, unlocked and jammed colors, a
@@ -704,223 +752,6 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         val COVER_BUTTONS = listOf("mdi:arrow-up" to "open_cover", "mdi:stop" to "stop_cover", "mdi:arrow-down" to "close_cover")
 
         fun dividerLine(ctx: VitroCardContext): View = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
-    }
-}
-
-/**
- * `hui-generic-entity-row`'s `.info` with a `.secondary` line, as HA's page lays it out: a 44.78 px box with the name's
- * 16 px line 3 px down and the secondary's 6.39 px under it (line boxes that grow with the theme's text size). Each
- * line is centered where HA's is, at fractional positions. The box includes `.info`'s [endPad] (its 8 px end padding):
- * the lines are laid out inside it, but a line too narrow for its first letter and the ellipsis is drawn without one,
- * cut, as GeckoView draws it ([EntityRowView.squeezes]): the name across the padding (`.info` clips there), the
- * secondary line at its own box (`.info > *` clips it).
- */
-private class TwoLineLabels(
-    private val ctx: VitroCardContext,
-    private val first: TextView,
-    private val second: TextView,
-    private val endPad: Int,
-) : ViewGroup(ctx.context) {
-    init {
-        addView(first)
-        addView(second)
-    }
-
-    private val line: Float get() = 16f * ctx.theme.fontScale
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = MeasureSpec.getSize(widthMeasureSpec)
-        val content = (w - endPad).coerceAtLeast(0)
-        val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
-        for ((v, shown) in listOf(first to w, second to content)) {
-            val squeezed = EntityRowView.squeezes(v.text, v.paint, content, rtl)
-            // Only a change is set: each asks for a layout again.
-            val ellipsize = if (squeezed) null else TextUtils.TruncateAt.END
-            if (v.ellipsize != ellipsize) v.ellipsize = ellipsize
-            v.setHorizontallyScrolling(squeezed)
-            v.measure(MeasureSpec.makeMeasureSpec(if (squeezed) shown else content, MeasureSpec.EXACTLY), unspecified)
-        }
-        setMeasuredDimension(w, ((3f + line + 6.39f + line + 3.39f) * ctx.dp).roundToInt())
-    }
-
-    /**
-     * The box's height as GeckoView stacks it, unrounded, in px: the two lines and 12.8 px, 44.8 at the default text
-     * size (67.2 device px at 1.5: the device run's `entities-secondary-info` has its rows' names exactly 79.2 px apart,
-     * the row and the 8 px gap, where a whole 67 put the seventh row's name 1.4 px high). Chromium makes it 44.78.
-     */
-    val exactHeight: Float get() = (line + line + 12.8f) * ctx.dp
-
-    /**
-     * Puts the two lines on the baselines GeckoView draws them at, from the row's unrounded top [exactAu] (app units
-     * from this box's top) in a row [boxAu] tall: `.info` is two lines of half its height each (22.4 px at the default
-     * text size), centered in the row, and each baseline is snapped to the nearest device px ([GeckoSnap]). In
-     * `entities-secondary-info` the rows are 79.2 px apart, so their tops' fractions run .0 .2 .4 .6 .8: the web's
-     * secondary lines sit 57.4 px under each top and its names 23.8, and three secondaries ("Off" twice,
-     * "switch.coffee_maker") and a name ("Desk lamp") snapped to the other px than this box's centering in whole px.
-     */
-    fun snap(exactAu: Int, boxAu: Int) {
-        val dp = ctx.dp
-        val info = GeckoSnap.au(exactHeight, dp)
-        val lineAu = info / 2
-        val lineTop = exactAu + (boxAu - info) / 2
-        if (first.layout != null) first.baselineAt(GeckoSnap.snap(lineTop + GeckoSnap.baselineInLine(first.paint, lineAu, dp), dp))
-        if (second.layout != null) second.baselineAt(GeckoSnap.snap(lineTop + lineAu + GeckoSnap.baselineInLine(second.paint, lineAu, dp), dp))
-    }
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        fun place(v: View, centerCss: Float) {
-            val top = (centerCss * ctx.dp - v.measuredHeight / 2f).roundToInt()
-            // From the start edge: the end padding is on the left of a right-to-left row.
-            val left = if (layoutDirection == LAYOUT_DIRECTION_RTL) (r - l) - v.measuredWidth else 0
-            v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
-        }
-        place(first, 3f + line / 2f)
-        place(second, 3f + line + 6.39f + line / 2f)
-    }
-}
-
-/**
- * An entities-card row as hui-generic-entity-row lays it out. Its `.info` (`flex: 1 1 30%`) shrinks down to its
- * padding when the controls need the room, and the controls run on past the row: nothing is clipped to the row's
- * padding. A name too narrow for its first letter and the ellipsis is drawn whole across its box and the 8 px
- * [endPadPx] after it, clipped, with no ellipsis, as GeckoView draws it ([EntityRowView.squeezes]).
- */
-private class EntityRowLayout(context: android.content.Context, private val endPadPx: Int) : LinearLayout(context), FractionalHeight {
-    var name: TextView? = null
-
-    /** The toggle's touch target, a little larger than it ([SwitchTouchTarget]). */
-    private val switchTarget = SwitchTouchTarget()
-
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean =
-        switchTarget.dispatch(this, ev) ?: super.dispatchTouchEvent(ev)
-
-    /** The state at the row's end, for a row that shows it as text. */
-    var value: TextView? = null
-
-    /**
-     * How far the row's unrounded top lies below the whole px it was laid out at, app units, in a card's column
-     * ([placeAt]); null elsewhere. Kept for a row that lays itself out again alone ([updateContent]).
-     */
-    private var exactAu: Int? = null
-
-    /**
-     * The row is a flex row whose `.info`, state and buttons are centered on their 1.6 lines: GeckoView snaps each
-     * baseline to the device px nearest its place from the row's unrounded top, as [EntityRowView] puts its own
-     * ([GeckoSnap.centeredBaseline]); two lines with a secondary one are stacked from it ([TwoLineLabels.snap]).
-     */
-    override fun placeAt(exactTop: Float, top: Int) {
-        val dp = resources.displayMetrics.density
-        exactAu = GeckoSnap.au(exactTop, dp) - top * GeckoSnap.perPx(dp)
-        snapTexts()
-    }
-
-    private fun snapTexts() {
-        val e = exactAu ?: return
-        val dp = resources.displayMetrics.density
-        val box = GeckoSnap.au(fractionalHeight(), dp)
-        fun centered(t: TextView) = GeckoSnap.centeredBaseline(e, box, GeckoSnap.lineAu(t.paint, dp), t.paint, dp)
-        for (t in listOfNotNull(name, value)) if (t.visibility == VISIBLE && t.layout != null) t.baselineAt(centered(t))
-        // The state badge's icon and the toggle at the px nearest their unrounded tops, as [EntityRowView] puts its own.
-        for (i in 0 until childCount) {
-            val c = getChildAt(i)
-            if ((c is MdiIconView || c is HaSwitchView) && c.visibility != GONE && c.height > 0) {
-                c.offsetTopAndBottom(GeckoSnap.centeredTop(e, box, c.height, dp) - c.top)
-            }
-        }
-        labels?.let { if (it.visibility == VISIBLE) it.snap(e - it.top * GeckoSnap.perPx(dp), box) }
-        fun walk(v: View) {
-            if (v is RowButtonLabel) {
-                if (v.visibility == VISIBLE && v.layout != null) v.baselineAt(centered(v) - GeckoSnap.topIn(v.parent as View, this))
-                return
-            }
-            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-        }
-        for (i in 0 until childCount) walk(getChildAt(i))
-    }
-
-    /** The name and its secondary line, when the row has one: the row is then as tall as they are, unrounded. */
-    var labels: TwoLineLabels? = null
-
-    /**
-     * The row's height in the card's column ([FractionalColumn]): its two lines' unrounded box when they make it (a row
-     * no control makes taller), else its own whole px.
-     */
-    override fun fractionalHeight(): Float {
-        val exact = labels?.exactHeight ?: return measuredHeight.toFloat()
-        return if (kotlin.math.abs(exact - measuredHeight) < 1f) exact else measuredHeight.toFloat()
-    }
-
-    /**
-     * Whether what's inside is clipped at the row's end edge (inside its padding), as HA clips a block host with
-     * `overflow: clip visible`: only sideways, so a thumb or a box may still reach past the row above and below.
-     */
-    var clipsEnd = false
-        set(v) {
-            field = v
-            // Only that edge: a number's field runs out of its box's start over the name, and a slider's thumb past
-            // the row above and below, inside the column.
-            clipChildren = !v
-        }
-
-    override fun dispatchDraw(canvas: android.graphics.Canvas) {
-        if (!clipsEnd) return super.dispatchDraw(canvas)
-        canvas.save()
-        canvas.clipRect(-1e5f, -1e5f, (width - paddingRight).toFloat(), 1e5f)
-        super.dispatchDraw(canvas)
-        canvas.restore()
-    }
-
-    /** The row's width inside its padding, as last measured: what HA's flex row shares between a name and a slider. */
-    var contentWidth: Int = 0
-        private set
-
-    /** Null while LinearLayout's constructor runs (it asks for a layout before this class is set up). */
-    private var local: LocalRelayout? = null
-
-    init {
-        local = LocalRelayout(this)
-        clipToPadding = false
-    }
-
-    /**
-     * Runs [update], a state change to what's inside the row (its icon, texts, control): a value whose width changes
-     * lays out this row again, not the dashboard, as long as the row keeps its height ([LocalRelayout]).
-     */
-    fun updateContent(update: () -> Unit) {
-        val l = local
-        if (l == null) update() else l.run(update)
-    }
-
-    override fun requestLayout() {
-        if (local?.take() != true) super.requestLayout()
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        local?.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        contentWidth = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-    }
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        super.onLayout(changed, l, t, r, b)
-        squeezeName()
-        // Laid out alone or by the column: the texts go back on Gecko's baselines from the last exact top.
-        snapTexts()
-    }
-
-    private fun squeezeName() {
-        val n = name ?: return
-        val boxWidth = n.width
-        val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, layoutDirection == LAYOUT_DIRECTION_RTL)
-        // Each change asks for one more layout; the next pass finds it already set.
-        n.ellipsize = if (squeezed) null else TextUtils.TruncateAt.END
-        n.setHorizontallyScrolling(squeezed)
-        if (squeezed) {
-            val shown = boxWidth + endPadPx
-            n.measure(MeasureSpec.makeMeasureSpec(shown, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(n.height, MeasureSpec.EXACTLY))
-            n.layout(n.left, n.top, n.left + shown, n.bottom)
-        }
     }
 }
 

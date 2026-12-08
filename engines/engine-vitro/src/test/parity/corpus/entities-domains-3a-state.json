@@ -1,0 +1,212 @@
+{
+ "title": "Entities: device_tracker, person, timer, update and event rows",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   "device_tracker.phone",
+   "device_tracker.tablet",
+   "person.sam",
+   "person.alex",
+   "timer.pasta",
+   "timer.tea",
+   "timer.oven",
+   "update.speaker_firmware",
+   "update.installing",
+   "update.skipped",
+   "event.doorbell",
+   "event.gone"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "device_tracker.phone": {
+    "state": "home",
+    "last_changed": "-2h",
+    "attributes": {
+     "source_type": "gps",
+     "friendly_name": "Phone"
+    }
+   },
+   "device_tracker.tablet": {
+    "state": "not_home",
+    "last_changed": "-5h",
+    "attributes": {
+     "source_type": "router",
+     "friendly_name": "Tablet"
+    }
+   },
+   "person.sam": {
+    "state": "home",
+    "last_changed": "-3h",
+    "attributes": {
+     "editable": true,
+     "id": "sam",
+     "entity_picture": "/local/vitro-harness-fixtures/images/person.png",
+     "friendly_name": "Sam"
+    }
+   },
+   "person.alex": {
+    "state": "Work",
+    "last_changed": "-1h",
+    "attributes": {
+     "editable": true,
+     "id": "alex",
+     "friendly_name": "Alex"
+    }
+   },
+   "timer.pasta": {
+    "state": "active",
+    "last_changed": "-5m",
+    "attributes": {
+     "duration": "0:10:00",
+     "remaining": "0:10:00",
+     "finishes_at": "@+4m30s",
+     "friendly_name": "Pasta"
+    }
+   },
+   "timer.tea": {
+    "state": "paused",
+    "last_changed": "-2m",
+    "attributes": {
+     "duration": "0:05:00",
+     "remaining": "0:02:00",
+     "friendly_name": "Tea"
+    }
+   },
+   "timer.oven": {
+    "state": "idle",
+    "last_changed": "-1h",
+    "attributes": {
+     "duration": "0:30:00",
+     "remaining": "0:30:00",
+     "friendly_name": "Oven"
+    }
+   },
+   "update.speaker_firmware": {
+    "state": "on",
+    "last_changed": "-26h",
+    "attributes": {
+     "installed_version": "1.4.2",
+     "latest_version": "1.5.0",
+     "in_progress": false,
+     "supported_features": 23,
+     "device_class": "firmware",
+     "friendly_name": "Speaker Firmware"
+    }
+   },
+   "update.installing": {
+    "state": "on",
+    "last_changed": "-1m",
+    "attributes": {
+     "installed_version": "1.0.0",
+     "latest_version": "1.1.0",
+     "in_progress": true,
+     "update_percentage": 40,
+     "display_precision": 0,
+     "supported_features": 4,
+     "friendly_name": "Hub Update"
+    }
+   },
+   "update.skipped": {
+    "state": "off",
+    "last_changed": "-3h",
+    "attributes": {
+     "installed_version": "1.0.0",
+     "latest_version": "2.0.0",
+     "skipped_version": "2.0.0",
+     "in_progress": false,
+     "supported_features": 0,
+     "friendly_name": "Addon Update"
+    }
+   },
+   "event.doorbell": {
+    "state": "@-5m",
+    "last_changed": "-5m",
+    "attributes": {
+     "event_types": [
+      "ring",
+      "motion"
+     ],
+     "event_type": "ring",
+     "device_class": "doorbell",
+     "friendly_name": "Front Doorbell"
+    }
+   },
+   "event.gone": {
+    "state": "unavailable",
+    "last_changed": "-20m",
+    "attributes": {
+     "event_types": [
+      "press"
+     ],
+     "friendly_name": "Patio Button"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "device_tracker.phone",
+    "pl": "mobile_app",
+    "en": "Phone"
+   },
+   {
+    "ei": "device_tracker.tablet",
+    "pl": "unifi",
+    "en": "Tablet"
+   },
+   {
+    "ei": "person.sam",
+    "pl": "person",
+    "en": "Sam"
+   },
+   {
+    "ei": "person.alex",
+    "pl": "person",
+    "en": "Alex"
+   },
+   {
+    "ei": "timer.pasta",
+    "pl": "timer",
+    "en": "Pasta"
+   },
+   {
+    "ei": "timer.tea",
+    "pl": "timer",
+    "en": "Tea"
+   },
+   {
+    "ei": "timer.oven",
+    "pl": "timer",
+    "en": "Oven"
+   },
+   {
+    "ei": "update.speaker_firmware",
+    "pl": "zha",
+    "en": "Speaker Firmware"
+   },
+   {
+    "ei": "update.installing",
+    "pl": "zha",
+    "en": "Hub Update"
+   },
+   {
+    "ei": "update.skipped",
+    "pl": "zha",
+    "en": "Addon Update"
+   },
+   {
+    "ei": "event.doorbell",
+    "pl": "demo",
+    "en": "Front Doorbell"
+   },
+   {
+    "ei": "event.gone",
+    "pl": "demo",
+    "en": "Patio Button"
+   }
+  ]
+ }
+}
