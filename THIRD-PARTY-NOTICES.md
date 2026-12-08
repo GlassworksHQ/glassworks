@@ -329,9 +329,10 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   - Upstream: https://pictogrammers.com/library/mdi/
   - Source: https://github.com/Templarian/MaterialDesign-SVG (npm `@mdi/svg` 7.4.47)
   - Used by Vitro to draw the same icons Home Assistant shows.
-- `dev/glassworks/engine/vitro/meteocons/` (Java resources, in APKs that carry the Vitro engine): **Meteocons**,
+- `dev/glassworks/engine/vitro/meteocons.txt` (a Java resource, in APKs that carry the Vitro engine): **Meteocons**,
   `@meteocons/svg-static` 3.0.0-next.10 (the version clock-weather-card 3.1.0 bundles), the 22 weather icons
-  clock-weather-card shows in each of its four styles (`fill`, `flat`, `line`, `monochrome`), 88 SVG files, unmodified.
+  clock-weather-card shows in each of its four styles (`fill`, `flat`, `line`, `monochrome`), 88 SVG files, unmodified,
+  in one file (each after a `#meteocon <style>/<name>` line).
   - Licence: MIT (`LICENSES/MIT.txt`)
   - Copyright: (c) 2020-present Bas Milius
   - Upstream: https://github.com/basmilius/meteocons (npm `@meteocons/svg-static`)

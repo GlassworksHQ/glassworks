@@ -167,7 +167,7 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
     /** One forecast entry's time and its local day. */
     class Timed(val forecast: ForecastDay, val ms: Long)
 
-    class Row(val forecast: ForecastDay, val ms: Long, val isCurrent: Boolean, val label: String, val isNight: Boolean)
+    data class Row(val forecast: ForecastDay, val ms: Long, val isCurrent: Boolean, val label: String, val isNight: Boolean)
 
     private fun dayKey(ms: Long): Int = Calendar.getInstance(timeZone).run { timeInMillis = ms; get(Calendar.YEAR) * 1000 + get(Calendar.DAY_OF_YEAR) }
 
@@ -197,7 +197,7 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
         f.copy(temperature = f.temperature?.let { convert(it, source) }, templow = f.templow?.let { convert(it, source) })
 
     /** One row of the list: its labels, the bar's span in °C and the current temperature's dot, or null. */
-    class ListBar(val row: Row, val low: String?, val high: String?, val span: Pair<Double, Double>?, val current: Double?)
+    data class ListBar(val row: Row, val low: String?, val high: String?, val span: Pair<Double, Double>?, val current: Double?)
 
     fun listBars(rows: List<Row>, hourly: Boolean, currentRaw: Double?): List<ListBar> = rows.mapIndexed { i, row ->
         val values = (if (hourly) listOf(row.forecast.temperature, if (i == 0) currentRaw ?: row.forecast.temperature else rows[i - 1].forecast.temperature)
@@ -235,7 +235,7 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
     }
 
     /** One item of the strip: a forecast hour (or day), or the sun rising or setting. */
-    class StripItem(
+    data class StripItem(
         val ms: Long,
         val label: String,
         val condition: String,

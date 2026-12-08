@@ -646,4 +646,60 @@ class ClockWeatherCardTest {
         val first = (0 until 42).first { y -> val p = bitmap.getPixel(x, y); val r = (p shr 16) and 255; val g = (p shr 8) and 255; val b = p and 255; maxOf(r, g, b) - minOf(r, g, b) > 50 }
         assertEquals("the grid ${shift} px below its whole-px top", Math.round(shift + 8.4f), first)
     }
+
+    @Test
+    fun aScrolledStripKeepsItsPlaceThroughAMinutesTick() {
+        // Lit re-renders the card's `.strip` in place, so its scrollLeft survives a render; Vitro rebuilt the strip (and a
+        // new scroller) on every tick, snapping a scrolled strip back to "Now" and cutting a drag off.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "cloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 2)))
+        val pushes = ArrayList<(JSONObject) -> Unit>()
+        var clock = now
+        val session = testSession(store = store, now = { clock }, subscribeWs = { _, onEvent, _ -> pushes += onEvent; {} })
+        val view = ClockWeatherCardView(testContext(activity, store, session = session), CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC")
+            .put("sections", JSONObject().put("header", JSONObject().put("animated_icons", false)).put("forecast_strip", JSONObject().put("count", 8)).put("forecast_list", JSONObject().put("hide", true)))))
+        val host = FrameLayout(activity)
+        activity.setContentView(host)
+        host.addView(view, FrameLayout.LayoutParams(300, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        ShadowLooper.idleMainLooper()
+        val hours = org.json.JSONArray()
+        for (h in 10..18) hours.put(JSONObject().put("datetime", iso(h)).put("condition", "cloudy").put("temperature", 13.0).put("precipitation_probability", 40))
+        pushes.forEach { it(JSONObject().put("forecast", hours)) }
+        ShadowLooper.idleMainLooper()
+        fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val scroll = all(view).filterIsInstance<android.widget.HorizontalScrollView>().single()
+        scroll.scrollTo(60, 0)
+        assertEquals(60, scroll.scrollX)
+        val firstItem = ((scroll.getChildAt(0) as android.view.ViewGroup).getChildAt(0))
+        // The next minute's tick (10:09, the same hour: the same items).
+        clock += 60_000L
+        ShadowLooper.idleMainLooper(61, java.util.concurrent.TimeUnit.SECONDS)
+        val after = all(view).filterIsInstance<android.widget.HorizontalScrollView>().single()
+        assertTrue("the strip was rebuilt", after === scroll)
+        assertTrue("its items were rebuilt", (after.getChildAt(0) as android.view.ViewGroup).getChildAt(0) === firstItem)
+        assertEquals(60, after.scrollX)
+        assertEquals("10:09 AM", view.timeView.text.toString().replace(' ', ' '))
+    }
+
+    @Test
+    fun aNewSourceTypeSubscribesAgain() {
+        // The daily list on an hourly-only entity is fed from hourly data; once the entity supports daily forecasts, the
+        // hourly subscription ends and a daily one is made (the card's service follows `_sourceForecastType`).
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "cloudy", mapOf("supported_features" to 2)))
+        val asked = ArrayList<String>()
+        var open = 0
+        attached(store, """{"type": "custom:clock-weather-card", "entity": "weather.home", "sections": {"header": {"hide": true}, "forecast_strip": {"hide": true}}}""") { msg, _, _ ->
+            asked += msg.optString("forecast_type"); open++
+            val end: () -> Unit = { open-- }
+            end
+        }
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("hourly"), asked)
+        store.putLocal(EntityState("weather.home", "cloudy", mapOf("supported_features" to 3)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("hourly", "daily"), asked)
+        assertEquals(1, open)
+    }
 }

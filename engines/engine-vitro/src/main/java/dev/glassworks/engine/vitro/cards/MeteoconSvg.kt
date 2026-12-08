@@ -163,10 +163,23 @@ internal class MeteoconSvg private constructor(private val viewBox: RectF, priva
          */
         fun icon(type: String, name: String): MeteoconSvg? = synchronized(cache) {
             val key = "$type/$name"
-            cache.getOrPut(key) {
-                MeteoconSvg::class.java.getResourceAsStream("/dev/glassworks/engine/vitro/meteocons/$key.svg")
-                    ?.use { parse(it.readBytes().toString(Charsets.UTF_8)) }
-            }
+            cache.getOrPut(key) { files()[key]?.let(::parse) }
+        }
+
+        /**
+         * The 88 icons' files, unmodified, from one resource (`meteocons.txt`: each a `#meteocon type/name` line, then its
+         * SVG). One deflated entry is 18 kB where 88 were 77 kB: their shared markup compresses together, and the APK
+         * carries one zip entry, not 88 (the arm64 APK's size budget).
+         */
+        private var pack: Map<String, String>? = null
+
+        private fun files(): Map<String, String> = pack ?: run {
+            val text = MeteoconSvg::class.java.getResourceAsStream("/dev/glassworks/engine/vitro/meteocons.txt")
+                ?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+            text.split("#meteocon ").filter { it.isNotBlank() }.associate { entry ->
+                val nl = entry.indexOf('\n')
+                entry.substring(0, nl).trim() to entry.substring(nl + 1).trimEnd()
+            }.also { pack = it }
         }
 
         /** Parses one icon's file, or null when it isn't an SVG this reads. */

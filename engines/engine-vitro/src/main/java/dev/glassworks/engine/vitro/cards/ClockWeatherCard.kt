@@ -74,6 +74,24 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     private val forecastSubs = HashMap<String, () -> Unit>()
     /** The weather entity's state when a section's subscription was refused: asked again once it changes. */
     private val failedState = HashMap<String, Any?>()
+    /** The forecast type each section's subscription asked HA for ([sourceType]): a change of it subscribes again. */
+    private val subscribedSource = HashMap<String, String>()
+    /**
+     * The strip's row and its scroller, kept for the card's life as Lit keeps the card's `.strip`: a render whose items
+     * are the same (every minute's tick, most state changes) leaves them be, and new items refill the row in place, so
+     * a scrolled strip keeps its place and a drag isn't cut off.
+     */
+    private val stripRow by lazy { SpaceBetween() }
+    private val stripScroll by lazy {
+        HorizontalScrollView(ctx.context).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = true
+            addView(stripRow, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+    }
+    /** What the strip and the list last drew, to leave them be when a render computes the same again. */
+    private var stripDrawn: Any? = Unit
+    private var listDrawn: Any? = Unit
     /** The card's error in place of its content ("Referenced entity … does not exist"), while one is shown. */
     private var entityError: View? = null
     /** Each box's height before rounding ([ExactHeights]), for the list's rows. */
@@ -201,8 +219,15 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             forecastSubs.remove(type)?.invoke()
             failedState.remove(type)
         }
-        if (type in forecastSubs) return
-        val source = sourceType(type) ?: return
+        // The entity's features changed which type backs the section (hourly support appearing or going): the old
+        // subscription ends and one for the new type is made, as the card's service does on a new source type.
+        val source = sourceType(type)
+        if (type in forecastSubs && subscribedSource[type] != source) {
+            forecastSubs.remove(type)?.invoke()
+            subscribedSource.remove(type)
+            forecasts.remove(type)
+        }
+        if (type in forecastSubs || source == null) return
         lateinit var handle: () -> Unit
         // A push for a subscription already ended (detached, or replaced) is dropped.
         fun loaded(days: List<ForecastDay>, failed: Boolean) = ctx.main.post {
@@ -216,12 +241,14 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         val msg = org.json.JSONObject().put("type", "weather/subscribe_forecast").put("entity_id", model.entity).put("forecast_type", source)
         handle = ctx.subscribeWs(msg, { ev -> loaded(ForecastDay.parseList(ev.optJSONArray("forecast")).filter { EntityStoreIso.valid(it.datetime) }, false) }, { loaded(emptyList(), true) })
         forecastSubs[type] = handle
+        subscribedSource[type] = source
     }
 
     private fun unsubscribeAll() {
         val handles = forecastSubs.values.toList()
         forecastSubs.clear()
         failedState.clear()
+        subscribedSource.clear()
         handles.forEach { runCatching { it() } }
     }
 
@@ -350,22 +377,25 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     }
 
     private fun renderStrip(now: Long, sun: dev.glassworks.engine.vitro.data.EntityState?, source: String?) {
-        if (sourceType(model.stripType) == null) return warning(stripSection, "Entity \"${model.entity}\" does not support ${model.stripType} forecasts")
+        val supported = sourceType(model.stripType) != null
         val days = forecasts[model.stripType]
-        stripSection.removeAllViews()
-        val items = if (days == null) null else {
+        val items = if (!supported || days == null) null else {
             val rows = model.visibleRows(days, model.stripType == "hourly", model.stripCount, now, sun, source)
-            model.stripItems(rows, model.stripType == "daily", sun, now).also { if (it.isEmpty()) return }
+            model.stripItems(rows, model.stripType == "daily", sun, now)
         }
-        stripSection.addView(divider(stripSection), dividerParams())
-        val strip = SpaceBetween()
-        if (items == null) repeat(model.stripCount) { strip.addView(skeletonItem()) }
-        else items.forEachIndexed { i, item -> strip.addView(stripItem(item, i == 0, i == items.lastIndex)) }
-        stripSection.addView(HorizontalScrollView(ctx.context).apply {
-            isHorizontalScrollBarEnabled = false
-            isFillViewport = true
-            addView(strip, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val drawn: Any? = if (!supported) "unsupported" else items ?: "skeleton"
+        if (drawn == stripDrawn) return
+        stripDrawn = drawn
+        if (!supported) return warning(stripSection, "Entity \"${model.entity}\" does not support ${model.stripType} forecasts")
+        if (items != null && items.isEmpty()) return stripSection.removeAllViews()
+        if (stripScroll.parent !== stripSection) {
+            stripSection.removeAllViews()
+            stripSection.addView(divider(stripSection), dividerParams())
+            stripSection.addView(stripScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        stripRow.removeAllViews()
+        if (items == null) repeat(model.stripCount) { stripRow.addView(skeletonItem()) }
+        else items.forEachIndexed { i, item -> stripRow.addView(stripItem(item, i == 0, i == items.lastIndex)) }
     }
 
     private fun stripItem(item: ClockWeatherCardModel.StripItem, first: Boolean, last: Boolean): View = LinearLayout(ctx.context).apply {
@@ -427,10 +457,17 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     private fun skeletonItem(): View = View(ctx.context).apply { minimumWidth = ctx.px(54f); minimumHeight = ctx.px(rem * 0.8f + 40f + rem + 4f + 8f) }
 
     private fun renderList(now: Long, sun: dev.glassworks.engine.vitro.data.EntityState?, weather: dev.glassworks.engine.vitro.data.EntityState?, source: String?) {
-        if (sourceType(model.listType) == null) return warning(listSection, "Entity \"${model.entity}\" does not support ${model.listType} forecasts")
+        if (sourceType(model.listType) == null) {
+            if (listDrawn == "unsupported") return
+            listDrawn = "unsupported"
+            return warning(listSection, "Entity \"${model.entity}\" does not support ${model.listType} forecasts")
+        }
         val days = forecasts[model.listType]
         val hourly = model.listType == "hourly"
         val bars = days?.let { model.listBars(model.visibleRows(it, hourly, model.listCount, now, sun, source), hourly, model.currentTemperature(weather)) }
+        val drawn: Any? = bars ?: "skeleton"
+        if (drawn == listDrawn) return
+        listDrawn = drawn
         listSection.removeAllViews()
         if (bars != null && bars.isEmpty()) return
         listSection.addView(divider(listSection), dividerParams())
