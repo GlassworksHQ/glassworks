@@ -91,6 +91,25 @@ internal fun buildSelectMenuControl(
 }
 
 /**
+ * Checks whether HA's entity registry has a non-empty `options.<domainKey>.default_code` for [entityId], matching
+ * HA's `setProtectedAlarmControlPanelMode` (`data/alarm_control_panel.ts`) and `callProtectedLockService`
+ * (`data/lock.ts`). When true, HA skips `showEnterCodeDialog` and leaves `code` omitted from the service payload so
+ * HA Core applies the stored `default_code` server-side (also matching `EntityRowControls.kt` and `MoreInfoSheet.kt`).
+ */
+private fun checkRegistryDefaultCode(
+    ctx: VitroCardContext,
+    entityId: String,
+    domainKey: String,
+    onResult: (hasDefaultCode: Boolean) -> Unit,
+) {
+    ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, _ ->
+        val hasDefault = ok && (result as? JSONObject)?.optJSONObject("options")?.optJSONObject(domainKey)
+            ?.opt("default_code")?.let { it != JSONObject.NULL && it.toString().isNotEmpty() } == true
+        ctx.main.post { onResult(hasDefault) }
+    }
+}
+
+/**
  * `hui-alarm-modes-card-feature.ts`: for an `alarm_control_panel`, shows a single Disarm `ha-control-button` while
  * `triggered`, `arming` or `pending`, and an `ha-control-select` of the supported modes in HA's reversed order
  * (filtered by `modes` when configured) otherwise. Asks for a code via [HaCodeDialog] when `setProtectedAlarmControlPanelMode`
@@ -129,24 +148,22 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
             send(null)
             return
         }
-        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, _ ->
-            val defaultCode = (result as? JSONObject)?.optJSONObject("options")?.optJSONObject("alarm_control_panel")
-                ?.opt("default_code")?.takeIf { ok && it != JSONObject.NULL && it.toString().isNotEmpty() }
-            ctx.main.post {
-                if (defaultCode != null) {
-                    send(null)
-                } else {
-                    val title = HaText.ui(if (disarm) "ui.card.alarm_control_panel.disarm" else "ui.card.alarm_control_panel.arm")
-                        .ifEmpty { if (disarm) "Disarm" else "Arm" }
-                    HaCodeDialog.ask(
-                        ctx = ctx,
-                        codeFormat = codeFormat,
-                        title = title,
-                        submitText = title,
-                        onCancel = { bind(ctx.store[entityId]) },
-                        onCode = { code -> send(code) },
-                    )
-                }
+        checkRegistryDefaultCode(ctx, entityId, "alarm_control_panel") { hasDefaultCode ->
+            if (hasDefaultCode) {
+                // HA's setProtectedAlarmControlPanelMode leaves `code` undefined when default_code is configured;
+                // HA Core applies the registry default_code server-side.
+                send(null)
+            } else {
+                val title = HaText.ui(if (disarm) "ui.card.alarm_control_panel.disarm" else "ui.card.alarm_control_panel.arm")
+                    .ifEmpty { if (disarm) "Disarm" else "Arm" }
+                HaCodeDialog.ask(
+                    ctx = ctx,
+                    codeFormat = codeFormat,
+                    title = title,
+                    submitText = title,
+                    onCancel = { bind(ctx.store[entityId]) },
+                    onCode = { code -> send(code) },
+                )
             }
         }
     }
@@ -220,17 +237,15 @@ internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
             send(null)
             return
         }
-        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, _ ->
-            val defaultCode = (result as? JSONObject)?.optJSONObject("options")?.optJSONObject("lock")
-                ?.opt("default_code")?.takeIf { ok && it != JSONObject.NULL && it.toString().isNotEmpty() }
-            ctx.main.post {
-                if (defaultCode != null) {
-                    send(null)
-                } else {
-                    val label = HaText.ui(if (service == "unlock") "ui.card.lock.unlock" else "ui.card.lock.lock")
-                        .ifEmpty { if (service == "unlock") "Unlock" else "Lock" }
-                    HaCodeDialog.ask(ctx, codeFormat = "text", title = label, submitText = label) { code -> send(code) }
-                }
+        checkRegistryDefaultCode(ctx, entityId, "lock") { hasDefaultCode ->
+            if (hasDefaultCode) {
+                // HA's callProtectedLockService leaves `code` undefined when default_code is configured;
+                // HA Core applies the registry default_code server-side.
+                send(null)
+            } else {
+                val label = HaText.ui(if (service == "unlock") "ui.card.lock.unlock" else "ui.card.lock.lock")
+                    .ifEmpty { if (service == "unlock") "Unlock" else "Lock" }
+                HaCodeDialog.ask(ctx, codeFormat = "text", title = label, submitText = label) { code -> send(code) }
             }
         }
     }

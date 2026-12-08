@@ -363,7 +363,10 @@ internal fun canLock(s: EntityState): Boolean =
 internal fun canUnlock(s: EntityState): Boolean =
     s.state != "unavailable" && (s.attributes["assumed_state"] == true || (s.state != "unlocked" && s.state !in LOCK_WAITING_STATES))
 
-/** HA's `ha-control-slider` `steppedValue(percentageToValue(frac))`: snapped to [step] and bounded to `[min, max]`. */
+/**
+ * HA's `ha-control-slider` `steppedValue(percentageToValue(frac))`: `boundedValue(Math.round(raw / step) * step)`
+ * (HA snaps to multiples of `step` and clamps to `[min, max]`, not offset by `min`).
+ */
 internal fun steppedSliderValue(frac: Float, min: Double, max: Double, step: Double): Double {
     val raw = min + frac.coerceIn(0f, 1f).toDouble() * (max - min)
     val snapped = if (step > 0.0) Math.round(raw / step) * step else raw

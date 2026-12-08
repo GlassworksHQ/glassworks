@@ -337,6 +337,73 @@ class TileCoreFeaturesSlice4Test {
         assertEquals("4321", calls.single().data.getString("code"))
     }
 
+    @Test
+    fun alarmAndLockDefaultCodeOmitsCodeLikeHaAndEmptyDefaultCodeStillPrompts() {
+        // HA's setProtectedAlarmControlPanelMode (data/alarm_control_panel.ts) & callProtectedLockService (data/lock.ts)
+        // skip showEnterCodeDialog when default_code is truthy and leave `code` undefined so HA Core applies the
+        // server-side registry default.
+        registryDefaultCode = mapOf(
+            "alarm_control_panel.home" to JSONObject("""{"options": {"alarm_control_panel": {"default_code": "9999"}}}"""),
+            "lock.front_door" to JSONObject("""{"options": {"lock": {"default_code": "9999"}}}"""),
+        )
+        // Alarm arm + disarm with default_code -> no dialog, no code in payload.
+        val (alarmView, alarmStore) = buildTile(
+            """{"type": "tile", "entity": "alarm_control_panel.home", "features": [{"type": "alarm-modes"}]}""",
+            alarm("disarmed", features = 7, codeFormat = "number", codeArmRequired = true),
+        )
+        val alarmOpts = alarmView.shownSelectOptions()
+        alarmOpts[2].performClick() // Away
+        ShadowLooper.idleMainLooper()
+        assertNull("alarm arm skips dialog with default_code", HaCodeDialog.lastView)
+        assertEquals("alarm_control_panel.alarm_arm_away", calls.single().let { "${it.domain}.${it.service}" })
+        assertFalse(calls.single().data.has("code"))
+
+        calls.clear()
+        alarmStore.putLocal(alarm("armed_away", features = 7, codeFormat = "number", codeArmRequired = true))
+        ShadowLooper.idleMainLooper()
+        alarmOpts[0].performClick() // Disarmed
+        ShadowLooper.idleMainLooper()
+        assertNull("alarm disarm skips dialog with default_code", HaCodeDialog.lastView)
+        assertEquals("alarm_control_panel.alarm_disarm", calls.single().let { "${it.domain}.${it.service}" })
+        assertFalse(calls.single().data.has("code"))
+
+        // Lock unlock + lock with default_code -> no dialog, no code in payload.
+        calls.clear()
+        val (lockView, lockStore) = buildTile(
+            """{"type": "tile", "entity": "lock.front_door", "features": [{"type": "lock-commands"}]}""",
+            lock("locked", codeFormat = "^\\d{4}$"),
+        )
+        lockView.shownWith("Unlock")!!.performClick()
+        ShadowLooper.idleMainLooper()
+        assertNull("lock unlock skips dialog with default_code", HaCodeDialog.lastView)
+        assertEquals("lock.unlock", calls.single().let { "${it.domain}.${it.service}" })
+        assertFalse(calls.single().data.has("code"))
+
+        calls.clear()
+        lockStore.putLocal(lock("unlocked", codeFormat = "^\\d{4}$"))
+        ShadowLooper.idleMainLooper()
+        lockView.shownWith("Lock")!!.performClick()
+        ShadowLooper.idleMainLooper()
+        assertNull("lock lock skips dialog with default_code", HaCodeDialog.lastView)
+        assertEquals("lock.lock", calls.single().let { "${it.domain}.${it.service}" })
+        assertFalse(calls.single().data.has("code"))
+
+        // Empty default_code string in registry must still prompt and send the entered code.
+        calls.clear()
+        registryDefaultCode = mapOf(
+            "lock.front_door" to JSONObject("""{"options": {"lock": {"default_code": ""}}}"""),
+        )
+        lockView.shownWith("Lock")!!.performClick()
+        ShadowLooper.idleMainLooper()
+        val dialog = HaCodeDialog.lastView
+        assertNotNull("empty default_code still opens dialog", dialog)
+        dialog!!.codeInput.setText("2468")
+        dialog.submitButton!!.performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals("lock.lock", calls.single().let { "${it.domain}.${it.service}" })
+        assertEquals("2468", calls.single().data.getString("code"))
+    }
+
     // ---- 3. fan-speed with style ----
 
     private fun fan(step: Double, pct: Int, state: String = "on") = EntityState(
@@ -599,6 +666,76 @@ class TileCoreFeaturesSlice4Test {
         // Wide last below feature spans full width (matches pairRow's full width, much wider than a single column).
         val firstColWidth = pairRow.getChildAt(0).width
         assertTrue("wide last feature (${wideChild.width}) > half column ($firstColWidth)", wideChild.width > firstColWidth * 1.5f)
+    }
+
+    @Test
+    fun duplicateLightBrightnessSlidersAllBindToStateUpdates() {
+        val light = EntityState(
+            "light.desk",
+            "on",
+            mapOf("friendly_name" to "Desk", "brightness" to 128, "supported_color_modes" to listOf("brightness")),
+        )
+        val (view, store) = buildTile(
+            """{"type": "tile", "entity": "light.desk",
+               "features": [{"type": "light-brightness"}, {"type": "light-brightness"}]}""",
+            light,
+        )
+        val sliders = view.all().filterIsInstance<HaHorizontalSliderView>()
+        assertEquals(2, sliders.size)
+        for ((i, s) in sliders.withIndex()) {
+            assertEquals("slider $i visible", View.VISIBLE, s.visibility)
+            assertTrue("slider $i enabled", s.isEnabled)
+            assertEquals("slider $i initial brightness", 128f / 255f, s.value, 0.03f)
+        }
+        store.putLocal(light.copy(attributes = light.attributes + ("brightness" to 255)))
+        ShadowLooper.idleMainLooper()
+        for ((i, s) in sliders.withIndex()) {
+            assertEquals("slider $i updated brightness", 1f, s.value, 0.03f)
+        }
+        store.putLocal(light.copy(state = "unavailable"))
+        ShadowLooper.idleMainLooper()
+        for ((i, s) in sliders.withIndex()) {
+            assertFalse("slider $i disabled when unavailable", s.isEnabled)
+        }
+    }
+
+    @Test
+    fun inlineFeaturePairRowAndDividerHideWhenChildrenAreGone() {
+        val light = EntityState(
+            "light.desk",
+            "on",
+            mapOf("friendly_name" to "Desk", "brightness" to 166, "supported_color_modes" to listOf("color_temp"), "color_mode" to "color_temp", "color_temp_kelvin" to 3500),
+        )
+        val (view, store) = buildTile(
+            """{"type": "tile", "entity": "light.desk", "features_position": "inline",
+               "features": [{"type": "toggle"}, {"type": "light-brightness"}, {"type": "light-color-temp"}]}""",
+            light,
+            widthPx = 600,
+            cardLayout = "grid",
+        )
+        val rootCol = view.inlineFeatures!!.parent.parent as ViewGroup
+        val pairRow = rootCol.getChildAt(1) as ViewGroup
+        val gutter = pairRow.getChildAt(1)
+        assertEquals(View.VISIBLE, pairRow.visibility)
+        assertEquals(View.VISIBLE, gutter.visibility)
+
+        // Only brightness supported -> divider hides, row stays visible for brightness slider.
+        store.putLocal(light.copy(attributes = light.attributes + ("supported_color_modes" to listOf("brightness"))))
+        ShadowLooper.idleMainLooper()
+        assertEquals(View.VISIBLE, pairRow.visibility)
+        assertEquals(View.GONE, gutter.visibility)
+
+        // Neither brightness nor color_temp supported -> entire pair row hides.
+        store.putLocal(light.copy(attributes = mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"))))
+        ShadowLooper.idleMainLooper()
+        assertEquals(View.GONE, pairRow.visibility)
+        assertEquals(View.GONE, gutter.visibility)
+
+        // Restoring color_temp brings both row and divider back.
+        store.putLocal(light)
+        ShadowLooper.idleMainLooper()
+        assertEquals(View.VISIBLE, pairRow.visibility)
+        assertEquals(View.VISIBLE, gutter.visibility)
     }
 
     // ---- Compat claims ----

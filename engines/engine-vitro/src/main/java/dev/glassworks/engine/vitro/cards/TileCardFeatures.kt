@@ -98,11 +98,10 @@ internal fun TileCardView.buildFeatures(
         bottomMargin = ctx.px(12f)
     }
 
-    var brightnessSlider: HaHorizontalSliderView? = null
     val built = ArrayList<View>()
     if (entityId != null) {
         for ((cfg, type) in entries) {
-            val view = buildFeatureView(type, cfg, entityId) { sb -> brightnessSlider = sb }
+            val view = buildFeatureView(type, cfg, entityId)
             if (view != null) {
                 view.tag = FEATURE_TAG + type
                 built += view
@@ -113,6 +112,7 @@ internal fun TileCardView.buildFeatures(
     // `features_position: inline`: HA shows the first feature beside the info (36 px tall, or 42 px with features
     // below in a fixed-height grid), and the rest below it in up to two columns with a centered 1 px divider, a lone
     // last feature spanning full width (ha-tile-container.ts & hui-card-features.ts).
+    val inlinePairs = ArrayList<InlineFeaturePair>()
     if (!vertical && config.raw.optString("features_position") == "inline" && built.isNotEmpty()) {
         val first = built.first()
         val rest = built.drop(1)
@@ -130,18 +130,19 @@ internal fun TileCardView.buildFeatures(
                     // `.wide { grid-column: 1 / -1 }`: a lone last feature spans the full width.
                     rootCol.addView(pair[0], featureLp())
                 } else {
+                    val gutter = FrameLayout(ctx.context).apply {
+                        addView(
+                            View(ctx.context).apply { setBackgroundColor(dividerColor) },
+                            LayoutParams(dividerW, MATCH_PARENT, Gravity.CENTER_HORIZONTAL),
+                        )
+                    }
                     val line = LinearLayout(ctx.context).apply {
                         orientation = LinearLayout.HORIZONTAL
                         addView(pair[0], LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-                        val gutter = FrameLayout(ctx.context).apply {
-                            addView(
-                                View(ctx.context).apply { setBackgroundColor(dividerColor) },
-                                LayoutParams(dividerW, MATCH_PARENT, Gravity.CENTER_HORIZONTAL),
-                            )
-                        }
                         addView(gutter, LinearLayout.LayoutParams(gutterW, MATCH_PARENT))
                         addView(pair[1], LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                     }
+                    inlinePairs += InlineFeaturePair(line, pair[0], gutter, pair[1])
                     rootCol.addView(line, featureLp())
                 }
             }
@@ -156,35 +157,18 @@ internal fun TileCardView.buildFeatures(
     } else {
         for (v in built) rootCol.addView(v, featureLp())
     }
-    return TileFeatureViews(rootCol, brightnessSlider)
+    return TileFeatureViews(rootCol, inlinePairs)
 }
 
 /** Keeps [features] ([buildFeatures]) current with [s], the entity's state. */
 internal fun TileCardView.bindFeatures(features: TileFeatureViews, s: EntityState?) {
-    features.brightnessSlider?.let { sb ->
-        // HA draws the feature only for a light that can dim (supportsLightBrightnessCardFeature); without
-        // it the info row takes the whole card, centred.
-        sb.visibility = if (s != null && lightSupportsBrightness(s)) VISIBLE else GONE
-        // HA's feature color: the tile's (`--feature-color: var(--tile-color)`).
-        sb.setAccentColor(if (tintsFeatures) featureColor(s) else s?.lightTintColor() ?: ctx.theme.activeColor("light"))
-        sb.inactiveColor = if (s?.state == "unavailable") ctx.theme.disabledTextColor else ctx.theme.stateInactiveColor
-        val on = s?.isActive == true
-        sb.showHandle = on
-        // HA's `.disabled=${stateObj.state === UNAVAILABLE}`: no drag, nothing sent.
-        sb.isEnabled = s?.state != "unavailable"
-        val bri = (s?.attributes?.get("brightness") as? Number)?.toInt()?.takeIf { it in 1..255 }
-        when {
-            !on -> sb.setValue(0f, active = false)
-            bri != null -> {
-                lastBrightness = bri
-                sb.setValue(brightnessFraction(bri), active = true)
-            }
-            // An optimistic `on` before HA reports `brightness`: restore the last level, or hold
-            // still until the real value lands, never flash to 100%.
-            else -> sb.setValue(lastBrightness?.let { brightnessFraction(it) } ?: sb.value, active = true)
-        }
-    }
     featureBinders.forEach { it(s) }
+    for (p in features.inlinePairs) {
+        val leftVis = p.left.visibility == VISIBLE
+        val rightVis = p.right.visibility == VISIBLE
+        p.line.visibility = if (leftVis || rightVis) VISIBLE else GONE
+        p.gutter.visibility = if (leftVis && rightVis) VISIBLE else GONE
+    }
     // A feature the entity doesn't support draws nothing; with none shown, HA's features box stays, empty,
     // with its 12 px bottom padding, and the info centres above it.
     if (inlineFeatures == null && features.rootCol.childCount > 1) {
@@ -198,7 +182,6 @@ private fun TileCardView.buildFeatureView(
     type: String,
     cfg: JSONObject,
     entityId: String,
-    onBrightnessSlider: (HaHorizontalSliderView) -> Unit,
 ): View? {
     fun data() = JSONObject().put("entity_id", entityId)
     fun num(s: EntityState?, key: String): Double? = (s?.attributes?.get(key) as? Number)?.toDouble()
@@ -214,7 +197,7 @@ private fun TileCardView.buildFeatureView(
         "fan-speed" -> buildFanSpeedFeature(cfg, entityId)
         "light-brightness" -> {
             // HA's brightness feature is a 1..100 slider of brightness_pct.
-            HaHorizontalSliderView(
+            val sb = HaHorizontalSliderView(
                 ctx = ctx,
                 accentColor = ctx.theme.activeColor("light"),
                 haGeometry = true,
@@ -230,7 +213,31 @@ private fun TileCardView.buildFeatureView(
                         )
                     }
                 },
-            ).also(onBrightnessSlider)
+            )
+            featureBinders += { s ->
+                // HA draws the feature only for a light that can dim (supportsLightBrightnessCardFeature); without
+                // it the info row takes the whole card, centred.
+                sb.visibility = if (s != null && lightSupportsBrightness(s)) VISIBLE else GONE
+                // HA's feature color: the tile's (`--feature-color: var(--tile-color)`).
+                sb.setAccentColor(if (tintsFeatures) featureColor(s) else s?.lightTintColor() ?: ctx.theme.activeColor("light"))
+                sb.inactiveColor = if (s?.state == "unavailable") ctx.theme.disabledTextColor else ctx.theme.stateInactiveColor
+                val on = s?.isActive == true
+                sb.showHandle = on
+                // HA's `.disabled=${stateObj.state === UNAVAILABLE}`: no drag, nothing sent.
+                sb.isEnabled = s?.state != "unavailable"
+                val bri = (s?.attributes?.get("brightness") as? Number)?.toInt()?.takeIf { it in 1..255 }
+                when {
+                    !on -> sb.setValue(0f, active = false)
+                    bri != null -> {
+                        lastBrightness = bri
+                        sb.setValue(brightnessFraction(bri), active = true)
+                    }
+                    // An optimistic `on` before HA reports `brightness`: restore the last level, or hold
+                    // still until the real value lands, never flash to 100%.
+                    else -> sb.setValue(lastBrightness?.let { brightnessFraction(it) } ?: sb.value, active = true)
+                }
+            }
+            sb
         }
         "cover-open-close" -> {
             // hui-cover-open-close-card-feature: an ha-control-button-group of the open, stop and close buttons the
@@ -604,8 +611,16 @@ internal fun TileCardView.featureColor(s: EntityState?): Int =
 /** [c] as an `rgb_color` attribute: `[r, g, b]`. */
 internal fun rgbList(c: Int): List<Int> = listOf(LightColor.red(c), LightColor.green(c), LightColor.blue(c))
 
-/** What [buildFeatures] made: the card's column, and the brightness slider [bindFeatures] keeps current itself. */
+/** A 2-column row under an inline feature so [bindFeatures] can hide the divider or row when children hide. */
+internal class InlineFeaturePair(
+    val line: LinearLayout,
+    val left: View,
+    val gutter: View,
+    val right: View,
+)
+
+/** What [buildFeatures] made: the card's column and any inline 2-column feature rows. */
 internal class TileFeatureViews(
     val rootCol: LinearLayout,
-    val brightnessSlider: HaHorizontalSliderView?,
+    val inlinePairs: List<InlineFeaturePair>,
 )
