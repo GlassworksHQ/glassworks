@@ -488,10 +488,10 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /**
      * The header's first row, `display: flex; align-items: center`: the thermometer (`1em`, its own width as its least
-     * width), the temperature 4 px after it, a `flex: 1` spacer, and the condition 16 px after that. Both texts are
-     * `overflow: hidden` segments, so their least width is 0: in a row too narrow for them they shrink in proportion
-     * to their widths (`flex-shrink: 1`) and are cut with an ellipsis, rather than the condition running out and
-     * being clipped. Mirrored under RTL.
+     * width), the temperature 4 px after it, a `flex: 1` spacer, and the condition 16 px after that. The temperature never
+     * shrinks (`clock-weather-card-weather-segment[attribute] { flex-shrink: 0 }`: "the condition text gives way
+     * instead"); the condition, an `overflow: hidden` segment, shrinks to 0 and is cut with an ellipsis, rather than
+     * running out and being clipped. Mirrored under RTL.
      */
     private inner class TemperatureRow(private val icon: View) : ViewGroup(ctx.context) {
         private val tempGap = ctx.px(4f)
@@ -518,21 +518,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val content = iconSize + tempGap + temp + condGap + cond
             val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) content else MeasureSpec.getSize(widthMeasureSpec)
             val over = content - w
-            var tempW = temp
-            var condW = cond
-            if (over > 0 && temp + cond > 0) {
-                // Each text gives up its share of the overflow, weighted by its width; neither goes below 0.
-                tempW = (temp - over.toDouble() * temp / (temp + cond)).roundToInt().coerceIn(0, temp)
-                condW = (temp + cond - over - tempW).coerceIn(0, cond)
-            }
-            fun exact(v: View, width: Int) = v.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), unspecified)
-            if (tempW != temp) {
-                // One line cut at the segment's end: the unit goes first, then the value.
-                val valueW = min(value.measuredWidth, tempW)
-                exact(value, valueW)
-                exact(unit, tempW - valueW)
-            }
-            if (condW != cond) exact(conditionView, condW)
+            // Only the condition gives up the overflow, down to 0; past that the row runs on (the header clips it).
+            val condW = if (over > 0) (cond - over).coerceIn(0, cond) else cond
+            if (condW != cond) conditionView.measure(MeasureSpec.makeMeasureSpec(condW, MeasureSpec.EXACTLY), unspecified)
             setMeasuredDimension(w, maxOf(icon.measuredHeight, value.measuredHeight, conditionView.measuredHeight))
         }
 
@@ -625,6 +613,13 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             }
         }
 
+        private val spill = dev.glassworks.engine.vitro.ui.CardSpill(this)
+
+        override fun onDetachedFromWindow() {
+            spill.unspill()
+            super.onDetachedFromWindow()
+        }
+
         private fun percent(v: Double): Float = if (range == 0.0) 50f else (((v - extentLow) / range) * 100).coerceIn(0.0, 100.0).toFloat()
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -660,6 +655,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 // `1fr` has no least width but 0: past that the highs run on, out of the grid (`.rows` doesn't clip).
                 place(highs[i], barX + barW + gap)
             }
+            // Past the grid, the highs run past the card too, as HA's do (`ha-card` doesn't clip): "15°C" at w150.
+            if (highs.any { it.right > width || it.left < 0 }) spill.spill() else spill.unspill()
         }
 
         override fun onDraw(canvas: Canvas) {

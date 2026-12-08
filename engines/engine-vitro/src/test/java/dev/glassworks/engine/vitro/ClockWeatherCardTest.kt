@@ -372,8 +372,9 @@ class ClockWeatherCardTest {
     @Test
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun aNarrowHeaderShrinksItsConditionInsteadOfClippingIt() {
-        // The temperature and the condition are `overflow: hidden` flex items (least width 0): in a row too narrow for
-        // both they shrink, by their widths, and end inside the row; the condition never runs past its end.
+        // The condition is an `overflow: hidden` flex item (least width 0): in a row too narrow for it, it shrinks and
+        // ends inside the row, never running past its end. The temperature never shrinks (`flex-shrink: 0`, "the
+        // condition text gives way instead"): the device run's w150 showed HA's "12°C" whole, Vitro's cut to "1".
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val store = EntityStore()
         store.putLocal(EntityState("weather.home", "lightning-rainy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 0)))
@@ -390,6 +391,13 @@ class ClockWeatherCardTest {
         assertTrue("condition ${condition.left}-${condition.right} in a ${row.width} px row", condition.right <= row.width)
         assertTrue("condition ${condition.width} of $whole px: '${condition.text}' ${condition.javaClass.simpleName}", condition.width < whole)
         assertTrue("temperature ends at ${view.temperatureUnitView.right}, condition starts at ${condition.left}", view.temperatureUnitView.right <= condition.left)
+        // At 150 px the condition gives way entirely; the temperature stays whole.
+        view.measure(android.view.View.MeasureSpec.makeMeasureSpec(150, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        for (t in listOf(view.temperatureView, view.temperatureUnitView)) {
+            assertEquals(t.text.toString(), shown(t))
+            assertTrue("${t.text}: ${t.width} px", t.width >= t.paint.measureText(t.text.toString()) - 0.5f)
+        }
     }
 
     /** What a text view shows: a GeckoCutText's cut, else its text, "…" where Android ellipsized it. */
@@ -472,6 +480,12 @@ class ClockWeatherCardTest {
         val high = texts.first { it.text.toString() == "15°C" }
         // The bar's column at 0: the high 8 + 8 px after the low.
         assertEquals("low ${low.left}-${low.right}, high ${high.left}", low.right + 16 * dp, high.left.toFloat(), 1f)
+        // And nothing between the grid and the card clips them (the card's padding included): HA reads "15°C" whole.
+        var p: android.view.ViewParent? = grid
+        while (p is android.view.ViewGroup && p !== view) {
+            assertFalse("${p.javaClass.simpleName} clips", p.clipChildren || p.clipToPadding)
+            p = p.parent
+        }
     }
 
     @Test
