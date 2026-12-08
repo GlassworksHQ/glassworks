@@ -494,7 +494,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             val line = fontCss * 1.6f
             if (short) return line
             val px = (width * ctx.dp).toInt().coerceAtLeast(1)
-            val l = StaticLayout.Builder.obtain(mediaView.text, 0, mediaView.text.length, mediaView.paint, px)
+            val plain = shownParts.orEmpty().joinToString(" - ")
+            breakWordLines(plain, mediaView.paint, Math.ceil((width * ctx.dp).toDouble()).toFloat())?.let { return it.size * line }
+            val l = StaticLayout.Builder.obtain(plain, 0, plain.length, mediaView.paint, px)
                 .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
                 .setIncludePad(false).build()
             return l.lineCount * line
@@ -540,6 +542,15 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             if (v === mediaView && shownShort) {
                 val plain = shownParts.orEmpty().joinToString(" - ")
                 setMediaText(cut = Layout.getDesiredWidth(plain, mediaView.paint) > w)
+            } else if (v === mediaView) {
+                // `word-break: break-word`: a word wider than the box breaks between letters, as Gecko breaks it.
+                val plain = shownParts.orEmpty().joinToString(" - ")
+                val want = breakWordLines(plain, mediaView.paint, w.toFloat())?.joinToString("\n") ?: plain
+                if (mediaView.text.toString() != want) {
+                    mediaView.text = want
+                    lineBox(ctx, mediaView, fontCss / ctx.theme.fontScale, 1.6f, cumulative = true)
+                    shownCut = null
+                }
             }
             v.measure(MeasureSpec.makeMeasureSpec(w.coerceAtLeast(0), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(b.h).coerceAtLeast(0), MeasureSpec.EXACTLY))
         }
@@ -607,6 +618,40 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         art.playerTop = (r.player.y - border) * ctx.dp
         art.playerBottom = (r.player.bottom - border) * ctx.dp
         progress.radiusPx = radius
+    }
+
+    /**
+     * `.entity__info__media { word-break: break-word }` (style.ts:317-324) as GeckoView lays it out in [boxPx]: words go
+     * on a line while they fit, and a word wider than the box breaks between letters, as many on each line as fit (at
+     * least one). Null when no word is wider than the box, where Android's own breaker already breaks at the spaces as
+     * Gecko does. The lines are measured with the paint the line draws with, so each holds as many letters as that paint fits
+     * (mini-media-player-long-title w150, where Android's breaker drew "a", "t" and GeckoView "at").
+     */
+    private fun breakWordLines(text: String, paint: android.graphics.Paint, boxPx: Float): List<String>? {
+        val words = text.split(' ').filter { it.isNotEmpty() }
+        if (words.none { paint.measureText(it) > boxPx }) return null
+        val space = paint.measureText(" ")
+        val lines = ArrayList<String>()
+        var line = StringBuilder()
+        var width = 0f
+        for (word in words) {
+            val ww = paint.measureText(word)
+            if (line.isNotEmpty() && width + space + ww <= boxPx) {
+                line.append(' ').append(word); width += space + ww
+                continue
+            }
+            if (line.isNotEmpty()) { lines += line.toString(); line = StringBuilder(); width = 0f }
+            var rest = word
+            while (paint.measureText(rest) > boxPx) {
+                var n = 1
+                while (n < rest.length && paint.measureText(rest, 0, n + 1) <= boxPx) n++
+                lines += rest.substring(0, n)
+                rest = rest.substring(n)
+            }
+            line.append(rest); width = paint.measureText(rest)
+        }
+        if (line.isNotEmpty()) lines += line.toString()
+        return lines
     }
 
     /** Gecko's TextOverflow keeps no character of [tv]'s line in [boxCss]: its first one and the "…" are wider. */

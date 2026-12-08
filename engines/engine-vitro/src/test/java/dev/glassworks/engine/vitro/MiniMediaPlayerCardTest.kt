@@ -408,4 +408,35 @@ class MiniMediaPlayerCardTest {
         ShadowLooper.idleMainLooper(5_000, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals("the tick stopped", after, reads)
     }
+
+    @Test
+    fun aWordWiderThanTheLineBreaksBetweenLettersAsManyAsFit() {
+        // `.entity__info__media { word-break: break-word }` (style.ts:317-324): words wrap at spaces, and only a word
+        // wider than the line on its own breaks between letters, each line holding as many as fit
+        // (mini-media-player-long-title w150). A 324 px card's info is 186 px wide; "Supercalifragilisticexpialidocious" is
+        // wider than that in any Roboto.
+        org.robolectric.RuntimeEnvironment.setQualifiers("+hdpi")
+        val v = laidOut(card(store(entity("playing", *playing, "media_title" to "Supercalifragilisticexpialidocious and more",
+            "media_artist" to "Trio"))), 324f)
+        val media = v.all().filterIsInstance<TextView>().single { it.contentDescription?.startsWith("Supercali") == true }
+        val l = media.layout
+        val box = (media.width - media.totalPaddingLeft - media.totalPaddingRight).toFloat()
+        val lines = (0 until l.lineCount).map { media.text.substring(l.getLineStart(it), l.getLineEnd(it)).trim() }
+        val word = "Supercalifragilisticexpialidocious"
+        // The word's pieces, in order, each as many letters as fit; its last piece starts the line the rest wraps on.
+        var at = 0
+        var i = 0
+        var tail = ""
+        while (at < word.length) {
+            val line = lines[i]
+            val rest = word.substring(at)
+            if (line.startsWith(rest)) { tail = line.substring(rest.length).trim(); at = word.length; i++; break }
+            assertTrue("line $i \"$line\" is the word's next letters ($lines)", rest.startsWith(line) && line.isNotEmpty())
+            at += line.length
+            assertTrue("line $i could hold one more letter ($lines, box $box px)", media.paint.measureText(word, at - line.length, at + 1) > box)
+            i++
+        }
+        assertTrue("the word was broken ($lines)", i > 1)
+        assertEquals("the words after it wrap at spaces ($lines)", "and more - Trio", (listOf(tail) + lines.drop(i)).filter { it.isNotEmpty() }.joinToString(" "))
+    }
 }
