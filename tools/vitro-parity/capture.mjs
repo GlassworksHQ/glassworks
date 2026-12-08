@@ -41,7 +41,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
-import { parseArgs, pick } from './lib/args.mjs';
+import { checkCorpusWrite, isCommittedCorpus, parseArgs, pick } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { imageOutcomes, noteSaved } from './lib/images.mjs';
@@ -91,7 +91,8 @@ try {
 if (!['prepare', 'capture'].includes(args.cmd)) fail(USAGE);
 
 const corpusRoot = resolve(args.root || DEFAULT_CORPUS);
-const committed = corpusRoot === DEFAULT_CORPUS;
+// Any checkout's, through any path or symlink: its rules below hold whatever names it.
+const committed = isCommittedCorpus(corpusRoot);
 // The committed corpus is always drawn from the fake HA: its references must not depend on anyone's real home.
 if (committed && args['real-ha']) fail('--real-ha: the committed corpus is captured from the fake HA only (its fixtures); a real HA is for a local corpus (--root)');
 const fakeMode = committed || Boolean(args.fakeha);
@@ -1333,6 +1334,8 @@ async function capture() {
   // One generation: the cases' files, their images and the shared inputs are written together, and only when every
   // selected capture succeeded. A failure leaves the corpus as it was (a retry then compares against the same inputs).
   if (failures) fail(`${failures} capture(s) failed: nothing was written`);
+  // Again where it's written: a committed corpus takes only the fake HA's captures, whatever the checks above became.
+  try { checkCorpusWrite(corpusRoot, { fake: fakeMode }); } catch (e) { fail(e.message); }
   for (const [path, data] of staged) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, data);
