@@ -752,16 +752,27 @@ class MiniMediaPlayerCardTest {
 
     @Test
     fun aLongUnbrokenTitleBreaksInLinearTime() {
-        // #1674: a 300k-char word at one char per line breaks in linear time with prefix sums (quadratic summing takes >10s).
-        // Measure wall time directly because RobolectricTestRunner does not enforce JUnit's @Test(timeout = ...).
+        // #1674 / #1700: a 1M-char word at one char per line breaks in linear time with prefix sums (~0.3 s), whereas
+        // quadratic summing takes >100 s. Enforce the 3 s limit preemptively on a worker thread because
+        // RobolectricTestRunner ignores JUnit 4's @Test(timeout = ...).
         val paint = android.text.TextPaint().apply { textSize = 21f }
-        val word = "W".repeat(300_000)
-        val t0 = System.nanoTime()
-        val lines = dev.glassworks.engine.vitro.cards.breakWordLines(word, paint, 10f, 1.5f)!!
-        val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
+        val word = "W".repeat(1_000_000)
+        val exec = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "mmp-linear-time").apply { isDaemon = true }
+        }
+        val future = exec.submit<List<String>?> {
+            dev.glassworks.engine.vitro.cards.breakWordLines(word, paint, 10f, 1.5f)
+        }
+        val lines = try {
+            future.get(3, java.util.concurrent.TimeUnit.SECONDS)!!
+        } catch (e: java.util.concurrent.TimeoutException) {
+            future.cancel(true)
+            throw AssertionError("breakWordLines exceeded 3000ms for ${word.length} chars", e)
+        } finally {
+            exec.shutdownNow()
+        }
         assertEquals(word.length, lines.size)
         assertEquals(word, lines.joinToString(""))
-        assertTrue("breakWordLines took ${elapsedMs}ms for ${word.length} chars (expected < 5000ms)", elapsedMs < 5_000L)
     }
 
     @Test
