@@ -179,7 +179,7 @@ class HomeOverviewSummariesTest {
     private val empty = Registries(emptyMap(), emptyMap(), emptyList(), emptyList())
 
     @Test fun anEmptyHomeIsTheEmptyStateInAPanelView() {
-        val view = HomeOverviewStrategy.generate(strategy(), inputs(ids = emptyList(), registries = empty, admin = true))
+        val view = HomeOverviewStrategy.generate(strategy(), inputs(ids = emptyList(), registries = empty, energy = null, admin = true))
         assertEquals("panel", view.getString("type"))
         assertFalse("no header on the panel view", view.has("header"))
         val card = cards(view).single()
@@ -191,12 +191,12 @@ class HomeOverviewSummariesTest {
         assertEquals("filled", buttons.getJSONObject(0).getString("appearance"))
         assertEquals("add_integration", buttons.getJSONObject(0).getJSONObject("tap_action").getJSONObject("home_panel").getString("type"))
         assertEquals("/config/areas/dashboard", buttons.getJSONObject(1).getJSONObject("tap_action").getString("navigation_path"))
-        assertFalse("no buttons for anyone else", cards(HomeOverviewStrategy.generate(strategy(), inputs(ids = emptyList(), registries = empty))).single().has("buttons"))
+        assertFalse("no buttons for anyone else", cards(HomeOverviewStrategy.generate(strategy(), inputs(ids = emptyList(), registries = empty, energy = null))).single().has("buttons"))
         assertFalse("none off the Home panel", cards(HomeOverviewStrategy.generate(strategy("home_panel" to false),
-            inputs(ids = emptyList(), registries = empty, admin = true))).single().has("buttons"))
+            inputs(ids = emptyList(), registries = empty, energy = null, admin = true))).single().has("buttons"))
         // A shortcut is something to show: a sections view.
         val shortcut = JSONArray().put(JSONObject().put("type", "custom").put("path", "/x"))
-        assertEquals("sections", HomeOverviewStrategy.generate(strategy("shortcuts" to shortcut), inputs(ids = emptyList(), registries = empty)).getString("type"))
+        assertEquals("sections", HomeOverviewStrategy.generate(strategy("shortcuts" to shortcut), inputs(ids = emptyList(), registries = empty, energy = null)).getString("type"))
     }
 
     @Test fun anEmptyHomeWithAlertsShowsTheEmptyStateWhileNoneIsActive() {
