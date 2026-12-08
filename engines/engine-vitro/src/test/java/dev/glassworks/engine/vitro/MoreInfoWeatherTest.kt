@@ -8,8 +8,10 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.HorizontalScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoWeatherView
 import dev.glassworks.engine.vitro.cards.WeatherIconView
@@ -427,6 +429,138 @@ class MoreInfoWeatherTest {
             val texts = all(v).filterIsInstance<TextView>().map { it.text.toString() }
             assertTrue("Fresh forecast temperature should remain shown, got $texts", "25°" in texts)
             assertFalse("Stale forecast temperature should not overwrite current forecast, got $texts", "9°" in texts)
+        } finally {
+            HaLocale.set(prev, notify = false)
+        }
+    }
+
+    @Test
+    fun pendingHourlyAndTwiceDailySubscriptionsDoNotFallBackToLegacyDailyForecast() {
+        val prev = HaLocale.current
+        HaLocale.set(FrontendLocale(language = "en"), notify = false)
+        try {
+            val todayIso = SimpleDateFormat("yyyy-MM-dd'T'12:00:00XXX", Locale.US).format(Calendar.getInstance().time)
+            store.applyStatesArray(
+                JSONArray(
+                    """
+                    [{
+                        "entity_id": "$ID",
+                        "state": "partlycloudy",
+                        "attributes": {
+                            "friendly_name": "Home",
+                            "supported_features": 7,
+                            "temperature": 21.5,
+                            "temperature_unit": "°C",
+                            "humidity": 48,
+                            "forecast": [
+                                {"datetime": "$todayIso", "condition": "sunny", "temperature": 24.0, "templow": 13.0, "precipitation": 0.0}
+                            ]
+                        }
+                    }]
+                    """.trimIndent(),
+                ),
+            )
+            val callbacks = ArrayList<Pair<String, (List<ForecastDay>) -> Unit>>()
+            val ctx = VitroCardContext(
+                context = activity, haBase = FakeHaServer.BASE, store = store,
+                theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+                navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                haConfig = { JSONObject().put("version", "2026.12.0").put("unit_system", JSONObject().put("temperature", "°C").put("length", "km")) },
+                subscribeForecast = { _, type, on ->
+                    callbacks += type to on
+                    ({})
+                },
+            )
+            val sheet = MoreInfoSheet(ctx) {}
+            activity.setContentView(sheet)
+            sheet.show(ID)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            val v = sheet.view()
+            // Default daily tab: pending subscription may fall back to the legacy daily forecast attribute.
+            assertEquals("daily", v.shownType)
+            assertEquals("24 °C / 13 °C", v.secondaryText)
+            assertTrue("Expected daily legacy fallback while daily subscription is pending", "24°" in all(v).filterIsInstance<TextView>().map { it.text.toString() })
+            assertTrue("Expected no loading spinner when legacy daily fallback is shown", all(v).filterIsInstance<HaSpinner>().isEmpty())
+
+            // Twice-daily tab while pending: must NOT reuse the legacy daily rows under Day/Night labels.
+            v.selectTab(1)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals("twice_daily", v.shownType)
+            val twiceDailyTexts = all(v).filterIsInstance<TextView>().map { it.text.toString() }
+            assertFalse("Pending twice_daily must not render legacy daily rows, got $twiceDailyTexts", "24°" in twiceDailyTexts)
+            assertEquals("Pending twice_daily should show loading spinner", 1, all(v).filterIsInstance<HaSpinner>().size)
+
+            // Hourly tab while pending: must NOT reuse the legacy daily rows under hourly time labels.
+            v.selectTab(2)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals("hourly", v.shownType)
+            val hourlyTexts = all(v).filterIsInstance<TextView>().map { it.text.toString() }
+            assertFalse("Pending hourly must not render legacy daily rows, got $hourlyTexts", "24°" in hourlyTexts)
+            assertEquals("Pending hourly should show loading spinner", 1, all(v).filterIsInstance<HaSpinner>().size)
+
+            // Once the hourly subscription responds, the spinner clears and hourly rows appear.
+            callbacks.last().second(listOf(ForecastDay(todayIso, "cloudy", 18.0, null, 0.0, null)))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue("Hourly response should clear loading spinner", all(v).filterIsInstance<HaSpinner>().isEmpty())
+            assertTrue("18°" in all(v).filterIsInstance<TextView>().map { it.text.toString() })
+        } finally {
+            HaLocale.set(prev, notify = false)
+        }
+    }
+
+    @Test
+    fun emptyForecastSubscriptionClearsLoadingSpinnerInsteadOfSpinningForever() {
+        val prev = HaLocale.current
+        HaLocale.set(FrontendLocale(language = "en"), notify = false)
+        try {
+            store.applyStatesArray(
+                JSONArray(
+                    """
+                    [{
+                        "entity_id": "$ID",
+                        "state": "sunny",
+                        "attributes": {
+                            "friendly_name": "Home",
+                            "supported_features": 1,
+                            "temperature": 21.5,
+                            "temperature_unit": "°C",
+                            "forecast": []
+                        }
+                    }]
+                    """.trimIndent(),
+                ),
+            )
+            var deliver: ((List<ForecastDay>) -> Unit)? = null
+            val ctx = VitroCardContext(
+                context = activity, haBase = FakeHaServer.BASE, store = store,
+                theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+                navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                haConfig = { JSONObject().put("version", "2026.12.0").put("unit_system", JSONObject().put("temperature", "°C").put("length", "km")) },
+                subscribeForecast = { _, _, on ->
+                    deliver = on
+                    ({})
+                },
+            )
+            val sheet = MoreInfoSheet(ctx) {}
+            activity.setContentView(sheet)
+            sheet.show(ID)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            val v = sheet.view()
+            // Pending subscription (forecast == null, empty legacy attribute): must show loading spinner.
+            assertEquals("Pending subscription should show loading spinner", 1, all(v).filterIsInstance<HaSpinner>().size)
+
+            // Subscription answers with an empty list: must clear spinner instead of spinning forever.
+            deliver!!.invoke(emptyList())
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue("Empty subscription answer must not show loading spinner", all(v).filterIsInstance<HaSpinner>().isEmpty())
+
+            layoutWeather(v)
+            val forecastBox = all(v).filterIsInstance<HorizontalScrollView>().single()
+            assertEquals("Empty forecast should collapse to zero height without stray padding", 0, forecastBox.measuredHeight)
         } finally {
             HaLocale.set(prev, notify = false)
         }
