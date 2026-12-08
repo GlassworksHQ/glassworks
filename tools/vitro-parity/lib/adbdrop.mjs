@@ -1,0 +1,156 @@
+// The emulator's adb connection dropping while a device-parity screen draws (#1691), and what device.mjs does then.
+// Pure apart from the timer [AdbWatch.start] sets: test/adbdrop.test.mjs runs it with a fake adb, no emulator.
+//
+// Both engines' pages reach the fake HA and the run's control server through `adb reverse` ports, which an adb
+// connection that drops (`adb: device offline`, `could not connect to TCP port 5554`) takes down with it: a page then
+// loads half its data, an island lays out without its card's script, a More Info dialog never gets its notes, and the
+// capture is of that. CI judged those captures as mismatches on cases a pull request couldn't touch. A screen whose
+// draw saw the connection drop is drawn again once adb is back (at most [MAX_ADB_REDRAWS] times), its capture never
+// judged; past that its cards fail as the run's own failure, never as a mismatch or a pass.
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+/** What adb or the emulator says when the connection to the device has dropped. */
+export const ADB_DROP = /device offline|device '[^']*' not found|device not found|no devices\/emulators found|connection refused|could not connect to TCP port|error: closed|protocol fault|connection reset by peer|broken pipe/i;
+
+/** How many times a screen is drawn again after an adb drop, before its cards fail. */
+export const MAX_ADB_REDRAWS = 2;
+
+/** Whether [text] (adb's output or error) says the connection dropped. */
+export const isAdbDrop = (text) => ADB_DROP.test(String(text ?? ''));
+
+/** The line of [text] that says so, trimmed, for the log and the report. */
+export function dropLine(text) {
+  const line = String(text ?? '').split('\n').find((l) => ADB_DROP.test(l)) || String(text ?? '');
+  return line.trim().slice(0, 200);
+}
+
+/**
+ * The drops the run has seen, each with when (epoch ms): from adb calls that failed ([note]) and from a poll of
+ * `adb get-state` while screens draw ([start]). A screen asks for the ones since it started ([since]).
+ */
+export class AdbWatch {
+  constructor({ now = () => Date.now() } = {}) {
+    this.now = now;
+    this.drops = [];
+    this.timer = null;
+    this.polling = false;
+  }
+
+  /**
+   * Records [text] (an adb call's output or error) if it says the connection dropped, or whatever it says with
+   * [force]; true if it was recorded.
+   */
+  note(text, at = this.now(), force = false) {
+    if (!force && !isAdbDrop(text)) return false;
+    // A burst of failing calls is one drop for the report: one entry per second is plenty.
+    const last = this.drops[this.drops.length - 1];
+    const what = dropLine(text);
+    if (last && at - last.at < 1000 && last.what === what) return true;
+    this.drops.push({ at, what });
+    if (this.drops.length > 500) this.drops.shift();
+    return true;
+  }
+
+  /** The drops at or after [t] (epoch ms). */
+  since(t) {
+    return this.drops.filter((d) => d.at >= t);
+  }
+
+  /**
+   * One check of the connection: [getState] is `adb get-state` (its output, `device` when it's up), which can throw.
+   * Anything else than `device` counts as a drop.
+   */
+  async check(getState) {
+    let text;
+    try {
+      const s = String(await getState()).trim();
+      if (s === 'device') return;
+      text = `adb get-state: ${s || 'no state'}`;
+    } catch (e) {
+      text = `adb get-state: ${dropLine([e?.stderr, e?.message].filter(Boolean).join('\n')) || 'no answer'}`;
+    }
+    this.note(text, this.now(), true);
+  }
+
+  /** Checks every [everyMs] until [stop]; one check at a time. */
+  start(getState, everyMs = 3000) {
+    this.stop();
+    this.timer = setInterval(() => {
+      if (this.polling) return;
+      this.polling = true;
+      this.check(getState).finally(() => { this.polling = false; });
+    }, everyMs);
+    this.timer.unref?.();
+  }
+
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+}
+
+/**
+ * device.mjs's adb call: `adb(...args)` runs [bin] with [args] (the serial added) and resolves to its output without
+ * carriage returns; the promise carries the process (`child`, for a timeout to stop). A call that fails because the
+ * connection dropped is noted in [watch].
+ */
+export function adbRunner({ bin, args = (a) => a, watch }) {
+  const run = promisify(execFile);
+  return (...a) => {
+    const p = run(bin, args(a), { maxBuffer: 64 * 1024 * 1024 });
+    p.catch((e) => watch?.note([e?.stderr, e?.message].filter(Boolean).join('\n')));
+    const out = p.then(({ stdout }) => String(stdout).replace(/\r/g, ''));
+    out.child = p.child;
+    return out;
+  };
+}
+
+/**
+ * What to do with screen [batch] whose draw saw [drops] (the watch's since the draw started): `keep` with none,
+ * `redraw` while [batch].adbRedraws is under [max], else `give-up`.
+ */
+export function adbStep(batch, drops, max = MAX_ADB_REDRAWS) {
+  if (!drops || !drops.length) return 'keep';
+  return (batch.adbRedraws || 0) < max ? 'redraw' : 'give-up';
+}
+
+/**
+ * Records a redraw of [batch] for [drops]: its count goes up and the drops are kept for its batch.json (`adb`), which
+ * the report shows on each of its cards. Returns the log line.
+ */
+export function noteAdbRedraw(batch, drops, max = MAX_ADB_REDRAWS) {
+  batch.adbRedraws = (batch.adbRedraws || 0) + 1;
+  (batch.adbDrops ||= []).push(...drops.map((d) => d.what));
+  const what = [...new Set(drops.map((d) => d.what))].join('; ');
+  return `${batch.id}: the emulator's adb connection dropped while it drew (${what}): drawing it again once adb is back (${batch.adbRedraws} of ${max})`;
+}
+
+/** Why [batch]'s cards fail when adb dropped on every draw ([adbStep] `give-up`). */
+export function adbGiveUp(batch, drops) {
+  const what = [...new Set([...(batch.adbDrops || []), ...drops.map((d) => d.what)])].join('; ');
+  return `the emulator's adb connection dropped during each of its ${(batch.adbRedraws || 0) + 1} draws (${what}): not compared`;
+}
+
+/** What [batch]'s batch.json says of its redraws (`adb`), or null when adb never dropped while it drew. */
+export function adbRecord(batch) {
+  if (!batch.adbRedraws) return null;
+  return { redraws: batch.adbRedraws, drops: [...new Set(batch.adbDrops || [])] };
+}
+
+/**
+ * Brings adb back after a drop: `adb reconnect offline`, then waits for the device, then [after] (the run's reverse
+ * ports and clock, which a dropped connection loses). [adb] is device.mjs's call, [withTimeout] its bound. Never
+ * throws: a device that doesn't come back fails the next app start, which the run handles.
+ */
+export async function reconnect({ adb, withTimeout, after = async () => {}, warn = () => {} }) {
+  await withTimeout(adb('reconnect', 'offline'), 15000).catch(() => {});
+  try {
+    await withTimeout(adb('wait-for-device'), 120000);
+    await after();
+    return true;
+  } catch (e) {
+    warn(`adb didn't come back after the drop (${e.message}): the next app start sets the emulator up again`);
+    return false;
+  }
+}

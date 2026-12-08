@@ -1,0 +1,185 @@
+// lib/adbdrop.mjs (#1691) against a fake adb whose connection drops mid-capture: no emulator.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  AdbWatch, MAX_ADB_REDRAWS, adbGiveUp, adbRecord, adbRunner, adbStep, isAdbDrop, noteAdbRedraw, reconnect,
+} from '../lib/adbdrop.mjs';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`no answer in ${ms} ms`)), ms).unref())]);
+
+/**
+ * A fake adb: `get-state` answers `device` while the state file says `up`, and fails as adb does on a dropped
+ * emulator (`error: device offline`) while it says `down`; `shell` likewise; `reconnect` and `wait-for-device` bring
+ * it back up. Every call is logged.
+ */
+function fakeAdb() {
+  const dir = mkdtempSync(join(tmpdir(), 'fake-adb-'));
+  const state = join(dir, 'state');
+  const log = join(dir, 'calls');
+  writeFileSync(state, 'up');
+  writeFileSync(log, '');
+  const bin = join(dir, 'adb');
+  writeFileSync(bin, `#!/usr/bin/env node
+const fs = require('fs');
+const a = process.argv.slice(2).filter((x, i, all) => !(x === '-s' || all[i - 1] === '-s'));
+fs.appendFileSync(${JSON.stringify(log)}, a.join(' ') + '\\n');
+const st = fs.readFileSync(${JSON.stringify(state)}, 'utf8').trim();
+const up = st === 'up';
+if (st === 'stale' && a[0] === 'get-state') { process.stdout.write('offline\\n'); process.exit(0); }
+if (a[0] === 'reconnect' || a[0] === 'wait-for-device') { fs.writeFileSync(${JSON.stringify(state)}, 'up'); process.exit(0); }
+if (!up) { process.stderr.write(a[0] === 'reverse' ? "adb: error: could not connect to TCP port 5554: Connection refused\\n" : 'error: device offline\\n'); process.exit(1); }
+if (a[0] === 'get-state') { process.stdout.write('device\\r\\n'); process.exit(0); }
+process.stdout.write('ok\\r\\n');
+`);
+  chmodSync(bin, 0o755);
+  return {
+    bin,
+    drop: () => writeFileSync(state, 'down'),
+    back: () => writeFileSync(state, 'up'),
+    stale: () => writeFileSync(state, 'stale'),
+    calls: () => readFileSync(log, 'utf8').split('\n').filter(Boolean),
+    done: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
+test('what adb and the emulator say when the connection drops is a drop; a crash is not', () => {
+  for (const s of ['adb: device offline', 'error: device offline', "error: device 'emulator-5554' not found",
+    'adb: error: could not connect to TCP port 5554: Connection refused', 'error: no devices/emulators found', 'error: closed',
+    'error: connect failed: Connection refused']) {
+    assert.ok(isAdbDrop(s), s);
+  }
+  for (const s of ['INSTRUMENTATION_RESULT: shortMsg=Process crashed.', 'FAILURES!!!', 'device', '']) assert.ok(!isAdbDrop(s), s);
+});
+
+test('a screen whose connection dropped mid-capture is drawn again once adb is back, then kept', async () => {
+  const adb = fakeAdb();
+  const watch = new AdbWatch();
+  const call = adbRunner({ bin: adb.bin, args: (a) => ['-s', 'emulator-5584', ...a], watch });
+  watch.start(() => call('get-state'), 40);
+  try {
+    const batch = { id: 'b007', cases: ['s-mini-media-player-sound_mode-full'] };
+    // The first draw: the connection drops while it captures, and comes back before its result.
+    const first = Date.now();
+    await sleep(100);
+    adb.drop();
+    // A call the run makes meanwhile (the clock pin's `date`) fails as adb does.
+    await assert.rejects(call('shell', 'date +%s'));
+    await sleep(150);
+    adb.back();
+    const drops = watch.since(first);
+    assert.ok(drops.length >= 1, 'the drop is seen');
+    assert.ok(drops.some((d) => /device offline/.test(d.what)), JSON.stringify(drops));
+    assert.equal(adbStep(batch, drops), 'redraw');
+    assert.match(noteAdbRedraw(batch, drops), /^b007: the emulator's adb connection dropped while it drew \(.*device offline.*\): drawing it again once adb is back \(1 of 2\)$/);
+    // Back: reconnected, waited for, and the reverse ports set again.
+    let restored = 0;
+    adb.drop();
+    assert.equal(await reconnect({ adb: call, withTimeout, after: async () => { await call('reverse', 'tcp:1', 'tcp:1'); restored++; } }), true);
+    assert.equal(restored, 1);
+    const calls = adb.calls();
+    assert.ok(calls.includes('reconnect offline') && calls.includes('wait-for-device') && calls.includes('reverse tcp:1 tcp:1'), calls.join('|'));
+    // The second draw sees no drop: kept, with the first draw's drop in its record for the report.
+    await sleep(60);
+    const second = Date.now();
+    await sleep(150);
+    assert.deepEqual(watch.since(second), []);
+    assert.equal(adbStep(batch, watch.since(second)), 'keep');
+    const record = adbRecord(batch);
+    assert.equal(record.redraws, 1);
+    assert.ok(record.drops.some((d) => /device offline/.test(d)));
+  } finally {
+    watch.stop();
+    adb.done();
+  }
+});
+
+test('a screen without a drop is kept as it is: a real mismatch is still judged', async () => {
+  const adb = fakeAdb();
+  const watch = new AdbWatch();
+  const call = adbRunner({ bin: adb.bin, watch });
+  watch.start(() => call('get-state'), 40);
+  try {
+    const start = Date.now();
+    await sleep(200);
+    assert.equal(await call('shell', 'echo'), 'ok\n');
+    const batch = { id: 'b001', cases: ['tile-light'] };
+    assert.equal(adbStep(batch, watch.since(start)), 'keep');
+    assert.equal(adbRecord(batch), null);
+  } finally {
+    watch.stop();
+    adb.done();
+  }
+});
+
+test(`a screen that drops on every draw gives up after ${MAX_ADB_REDRAWS} redraws, as a failure`, async () => {
+  const adb = fakeAdb();
+  const watch = new AdbWatch();
+  const call = adbRunner({ bin: adb.bin, watch });
+  watch.start(() => call('get-state'), 30);
+  try {
+    const batch = { id: 'b012', cases: ['more-info-update-notes'] };
+    const steps = [];
+    for (let draw = 0; draw <= MAX_ADB_REDRAWS; draw++) {
+      const start = Date.now();
+      adb.drop();
+      await sleep(120);
+      adb.back();
+      const drops = watch.since(start);
+      const step = adbStep(batch, drops);
+      steps.push(step);
+      if (step === 'redraw') noteAdbRedraw(batch, drops);
+      else assert.match(adbGiveUp(batch, drops), /^the emulator's adb connection dropped during each of its 3 draws \(.*\): not compared$/);
+      await sleep(80);
+    }
+    assert.deepEqual(steps, ['redraw', 'redraw', 'give-up']);
+  } finally {
+    watch.stop();
+    adb.done();
+  }
+});
+
+test('an adb call that fails because the connection dropped is noted, with no poll running', async () => {
+  const adb = fakeAdb();
+  const watch = new AdbWatch();
+  const call = adbRunner({ bin: adb.bin, watch });
+  try {
+    const start = Date.now();
+    adb.drop();
+    await assert.rejects(call('reverse', 'tcp:1', 'tcp:1'));
+    await sleep(20);
+    assert.deepEqual(watch.since(start).map((d) => d.what), ['adb: error: could not connect to TCP port 5554: Connection refused']);
+  } finally {
+    adb.done();
+  }
+});
+
+test('a device adb lists in another state than `device` (offline) is a drop too', async () => {
+  const adb = fakeAdb();
+  const watch = new AdbWatch();
+  const call = adbRunner({ bin: adb.bin, watch });
+  try {
+    const start = Date.now();
+    adb.stale();
+    await watch.check(() => call('get-state'));
+    assert.deepEqual(watch.since(start).map((d) => d.what), ['adb get-state: offline']);
+  } finally {
+    adb.done();
+  }
+});
+
+test('a burst of failing calls in the same second is one drop', () => {
+  let t = 1000;
+  const watch = new AdbWatch({ now: () => t });
+  watch.note('error: device offline');
+  t += 200;
+  watch.note('error: device offline');
+  t += 2000;
+  watch.note('error: device offline');
+  watch.note('Process crashed');
+  assert.equal(watch.drops.length, 2);
+  assert.deepEqual(watch.since(1500).map((d) => d.at), [3200]);
+});

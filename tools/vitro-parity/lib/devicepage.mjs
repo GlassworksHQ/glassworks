@@ -155,10 +155,23 @@ export async function pageProbe(opts, topLevelViewCards) {
   const owners = new Map();
   const sections = all.filter((e) => e.localName === 'hui-grid-section');
   const dialogMode = !!(opts && opts.moreInfo);
+  // A More Info dialog still loading what it shows: HA draws a spinner over or in place of it meanwhile (an update's
+  // release notes, fetched after the dialog opens), and a dialog can hold still between two screenshots while it waits
+  // (CI caught `more-info-update-notes` captured with its notes missing). The run waits for none
+  // (DeviceParityRun: `dialogPending`). Spinners count where they show inside the dialog's box.
+  let dialogPending = 0;
   if (dialogMode && opts.dialog) {
     const r = opts.dialog.el.getBoundingClientRect();
     owners.set(opts.dialog.el, 0);
     slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: 'ha-more-info-dialog', mode: opts.dialog.mode, section: -1 });
+    dialogPending = all.filter((e) => {
+      if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress') return false;
+      const b = e.getBoundingClientRect();
+      if (!(b.width > 0 && b.height > 0)) return false;
+      const st = getComputedStyle(e);
+      if (st.visibility === 'hidden' || st.display === 'none' || st.opacity === '0') return false;
+      return b.x < r.x + r.width && b.x + b.width > r.x && b.y < r.y + r.height && b.y + b.height > r.y;
+    }).length;
   }
   if (!dialogMode) sections.forEach((sec, si) => {
     if (!sec.shadowRoot) return;
@@ -799,7 +812,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     };
   });
   return {
-    loaded, slots, texts, textMasks, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, textMasks, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }
