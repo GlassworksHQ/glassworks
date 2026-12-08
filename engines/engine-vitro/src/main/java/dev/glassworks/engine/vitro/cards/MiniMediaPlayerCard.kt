@@ -283,7 +283,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             flow = c.flow,
         )
         updateProgress()
-        setTicking(p.isPlaying && p.isActive && p.hasProgress && isAttachedToWindow && isShown && !paused)
+        setTicking(shouldTick())
         requestLayout()
         invalidate()
     }
