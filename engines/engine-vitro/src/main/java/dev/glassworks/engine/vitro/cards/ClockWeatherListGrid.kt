@@ -166,7 +166,10 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
             // `box-shadow: 0 0 1px rgb(0 0 0 / 0.35)`: the track's shape blurred by a 1 px radius, outside it only.
             if (rect.width() > 0f) {
                 val clip = canvas.save()
-                canvas.clipOutPath(android.graphics.Path().apply { addRoundRect(rect, thickness / 2f, thickness / 2f, android.graphics.Path.Direction.CW) })
+                val shape = android.graphics.Path().apply { addRoundRect(rect, thickness / 2f, thickness / 2f, android.graphics.Path.Direction.CW) }
+                // Outside the track only. `clipPath(…, DIFFERENCE)` is in every Android this runs on (API 23 up; later
+                // versions keep DIFFERENCE, refusing only the expanding ops), where `clipOutPath` is API 26.
+                @Suppress("DEPRECATION") canvas.clipPath(shape, android.graphics.Region.Op.DIFFERENCE)
                 shadowPaint.maskFilter = android.graphics.BlurMaskFilter(MeteoconView.blurRadius(0.5f * ctx.dp), android.graphics.BlurMaskFilter.Blur.NORMAL)
                 canvas.drawRoundRect(rect, thickness / 2f, thickness / 2f, shadowPaint)
                 canvas.restoreToCount(clip)
