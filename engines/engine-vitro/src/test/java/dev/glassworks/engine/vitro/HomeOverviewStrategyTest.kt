@@ -101,6 +101,8 @@ class HomeOverviewStrategyTest {
         assertEquals("one floor and an area on none: the floor's name", listOf("Ground", "<other_areas>"),
             headings(listOf(Area("k", "g"), Area("x")), one, devices = false))
         assertEquals("nothing", emptyList<String?>(), headings(emptyList(), emptyList(), devices = false))
+        assertEquals("two floors, one empty: the other's name (the count is of floors, not of their sections)", listOf("Ground"),
+            headings(listOf(Area("k", "g")), one + Floor("e", "Empty"), devices = false))
     }
 
     @Test fun aFloorsDefaultIconIsItsLevels() {
@@ -117,6 +119,11 @@ class HomeOverviewStrategyTest {
         assertEquals("", b.name)
         assertNull(b.level)
         assertNull("an empty icon is none", b.icon)
+        // A level HA's `switch` matches no case for: its default icon, never another level's.
+        val odd = Registries.of(AndroidJson(), AndroidJson(), emptyList(), listOf(
+            AndroidJson().put("floor_id", "huge").put("level", 4294967296L), AndroidJson().put("floor_id", "half").put("level", 1.5),
+        ))
+        assertEquals(listOf("mdi:home", "mdi:home"), listOf("huge", "half").map { HomeOverviewStrategy.floorDefaultIcon(odd.floors.getValue(it).level) })
     }
 
     private val home = Registries(
@@ -171,6 +178,26 @@ class HomeOverviewStrategyTest {
             """{"cards":[{"type":"markdown","content":"Error loading the section strategy:\n> [object Object]"}],"column_span":3}""",
             failed,
         )
+    }
+
+    @Test fun pinnedFavoritesFillingTheLimitNeverAskForThePrediction() {
+        val many = Registries((1..10).map { Entity("light.l$it") }.associateBy { it.entityId }, emptyMap(), emptyList(), emptyList())
+        val pinned = JSONArray().apply { (1..10).forEach { put("light.l$it") } }
+        val c = cards(sections(HomeOverviewStrategy.generate(strategy("favorite_entities" to pinned), inputs(many, prediction = Prediction.Failed))).single())
+        assertEquals("the pinned, no error section", (1..10).map { "light.l$it" }, c.drop(1).map { it.getString("entity") })
+        assertEquals("<favorites>", c[0].getString("heading"))
+    }
+
+    @Test fun favoritesThatArentAListAreHAsErrorNotNoFavorites() {
+        for (bad in listOf("light.a", 5, true, JSONObject())) {
+            try {
+                HomeOverviewStrategy.generate(strategy("favorite_entities" to bad), inputs(home))
+                throw AssertionError("no error for $bad")
+            } catch (_: HomeOverviewStrategy.ConfigError) {
+            }
+        }
+        // A falsy value is none, as `|| []` makes it.
+        for (none in listOf("", 0, false, null)) HomeOverviewStrategy.generate(strategy("favorite_entities" to none), inputs(home))
     }
 
     @Test fun withTheSuggestionsHiddenTheFavoritesAlone() {

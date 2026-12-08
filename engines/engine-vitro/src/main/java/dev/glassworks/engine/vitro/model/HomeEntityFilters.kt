@@ -99,8 +99,10 @@ object HomeEntityFilters {
                     areas = areas.mapNotNull { a -> a.text("area_id")?.let { Area(it, a.text("floor_id"), a.text("temperature_entity_id")) } },
                     floors = floors.mapNotNull { f ->
                         f.text("floor_id")?.let {
-                            // A level is a whole number, or none (`null`).
-                            val level = if (f.isNull("level")) null else (f.opt("level") as? Number)?.toInt()
+                            // A level is a whole number HA's `switch` can match; any other (none, a fraction, one past
+                            // an Int) matches no case there, as none matches none here.
+                            val level = if (f.isNull("level")) null else (f.opt("level") as? Number)?.toDouble()
+                                ?.takeIf { it == Math.floor(it) && it >= Int.MIN_VALUE && it <= Int.MAX_VALUE }?.toInt()
                             Floor(it, if (f.isNull("name")) "" else f.optString("name", ""), f.text("icon"), level)
                         }
                     },

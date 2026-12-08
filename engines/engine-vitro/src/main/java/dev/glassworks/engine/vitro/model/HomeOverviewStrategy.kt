@@ -30,6 +30,12 @@ object HomeOverviewStrategy {
         object Failed : Prediction()
     }
 
+    /**
+     * The `home-overview` config HA's view strategy throws on (`generateStrategy` then shows its error card instead of the
+     * view): Vitro doesn't make that card, so the view goes to HA's frontend.
+     */
+    class ConfigError(message: String) : IllegalArgumentException(message)
+
     /** What the overview reads from `hass`. */
     class Inputs(
         /** `Object.keys(hass.states)`. */
@@ -53,7 +59,7 @@ object HomeOverviewStrategy {
     fun asksForPrediction(strategy: JSONObject, predictionsLoaded: Boolean): Boolean =
         predictionsLoaded && !isTruthy(strategy.opt("hide_suggested_entities"))
 
-    /** `HomeOverviewViewStrategy.generate` for the `home-overview` [strategy], this part's sections. */
+    /** `HomeOverviewViewStrategy.generate` for the `home-overview` [strategy], this part's sections. Throws [ConfigError] where HA's throws. */
     fun generate(strategy: JSONObject, inputs: Inputs): JSONObject {
         val reg = inputs.registries
         val home = HomeEntityFilters.hierarchy(reg)
@@ -86,7 +92,10 @@ object HomeOverviewStrategy {
             floorsSections += grid(headingCards + cards).put("column_span", MAX_COLUMNS)
         }
 
-        val favorites = stringList(strategy.opt("favorite_entities")).filter(inputs::hasState)
+        // `(config.favorite_entities || []).filter(…)`: a truthy value that isn't a list has no `filter`, and HA's view throws.
+        val pinned = strategy.opt("favorite_entities")
+        if (isTruthy(pinned) && pinned !is JSONArray) throw ConfigError("favorite_entities isn't a list")
+        val favorites = stringList(pinned).filter(inputs::hasState)
         val favoritesSection = favoritesSection(strategy, favorites, inputs)
 
         val sections = JSONArray()
