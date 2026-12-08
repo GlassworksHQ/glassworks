@@ -177,7 +177,7 @@ class ClockWeatherCardTest {
         }
         fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         // The header's own temperature is a segment the card does cut (`text-overflow: ellipsis`); the rest aren't.
-        val temps = all(view).filterIsInstance<android.widget.TextView>().filter { it.text.endsWith("°C") && it !== view.temperatureView }
+        val temps = all(view).filterIsInstance<android.widget.TextView>().filter { it.text.endsWith("°C") && it !== view.temperatureUnitView }
         assertTrue(temps.map { it.text }.toString(), temps.size >= 4)
         for (t in temps) assertFalse("${t.text} is cut by GeckoView's ellipsis rule", t is dev.glassworks.engine.vitro.ui.GeckoCutText)
     }
@@ -389,6 +389,110 @@ class ClockWeatherCardTest {
         val row = condition.parent as android.view.View
         assertTrue("condition ${condition.left}-${condition.right} in a ${row.width} px row", condition.right <= row.width)
         assertTrue("condition ${condition.width} of $whole px: '${condition.text}' ${condition.javaClass.simpleName}", condition.width < whole)
-        assertTrue("temperature ends at ${view.temperatureView.right}, condition starts at ${condition.left}", view.temperatureView.right <= condition.left)
+        assertTrue("temperature ends at ${view.temperatureUnitView.right}, condition starts at ${condition.left}", view.temperatureUnitView.right <= condition.left)
+    }
+
+    /** What a text view shows: a GeckoCutText's cut, else its text, "…" where Android ellipsized it. */
+    private fun shown(t: android.widget.TextView): String {
+        val text = (t.transformationMethod?.getTransformation(t.text, t) ?: t.text).toString()
+        val l = t.layout ?: return text
+        val cut = if (l.lineCount > 0) l.getEllipsisCount(0) else 0
+        return if (cut > 0) text.substring(0, l.getEllipsisStart(0)) + "…" else text
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aStripsItemsKeepTheirWholeTimesAndScrollPastTheCard() {
+        // `.strip` items are `flex: 0 0 auto`: each at its own width, a time ("11:00 AM", 0.8em) whole within its 5em
+        // cap, the strip scrolling past the card where they don't fit (the device run's w324 cut them to "11:00 …").
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 3)))
+        val pushes = ArrayList<Pair<String, (JSONObject) -> Unit>>()
+        val session = testSession(store = store, now = { now }, subscribeWs = { msg, onEvent, _ -> pushes += msg.optString("forecast_type") to onEvent; {} })
+        val view = ClockWeatherCardView(testContext(activity, store, session = session), CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC")
+            .put("sections", JSONObject().put("header", JSONObject().put("hide", true)).put("forecast_strip", JSONObject().put("count", 8)).put("forecast_list", JSONObject().put("hide", true)))))
+        val dp = activity.resources.displayMetrics.density
+        val host = FrameLayout(activity)
+        activity.setContentView(host)
+        host.addView(view, FrameLayout.LayoutParams((324 * dp).toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        ShadowLooper.idleMainLooper()
+        val hours = org.json.JSONArray()
+        for (h in 10..18) hours.put(JSONObject().put("datetime", iso(h)).put("condition", "cloudy").put("temperature", 13.0).put("precipitation_probability", 40))
+        pushes.single { it.first == "hourly" }.second(JSONObject().put("forecast", hours))
+        ShadowLooper.idleMainLooper()
+        fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val times = all(view).filterIsInstance<android.widget.TextView>().filter { it.text.endsWith("AM") || it.text.endsWith("PM") }
+        assertTrue(times.map { it.text }.toString(), times.size >= 7)
+        for (t in times) assertEquals(t.text.toString(), shown(t))
+        // The temperatures are their own width too, centered under the time (`align-items: center`).
+        val temps = all(view).filterIsInstance<android.widget.TextView>().filter { it.text.toString() == "13°C" }
+        assertTrue(temps.size >= 7)
+        for (t in temps) {
+            val item = t.parent as android.view.View
+            val middle = item.paddingLeft + (item.width - item.paddingLeft - item.paddingRight) / 2f
+            // Where its glyphs are drawn, not its box: a match-parent text is as wide as its item, its glyphs at the left.
+            val l = t.layout
+            val glyphs = t.left + t.totalPaddingLeft + l.getLineLeft(0) + l.getLineWidth(0) / 2f
+            assertEquals("13°C in a ${item.width} px item, its glyphs around $glyphs", middle, glyphs, 1f)
+            assertTrue(t.width >= t.paint.measureText("13°C"))
+        }
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun at150PxTheHeaderCutsWithEllipsesAndTheListsHighsRunPastAZeroBar() {
+        // The device run's w150: HA shows "10:…" and "Nove…" (each segment `text-overflow: ellipsis`), and the list's
+        // `1fr` bar column goes to 0, the highs after it, past the grid, never back over the lows.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 1)))
+        var forecast: ((JSONObject) -> Unit)? = null
+        val session = testSession(store = store, now = { now }, subscribeWs = { _, onEvent, _ -> forecast = onEvent; {} })
+        val view = ClockWeatherCardView(testContext(activity, store, session = session), CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC")
+            .put("sections", JSONObject().put("header", JSONObject().put("animated_icons", false)).put("forecast_strip", JSONObject().put("hide", true)))))
+        val dp = activity.resources.displayMetrics.density
+        val host = FrameLayout(activity)
+        activity.setContentView(host)
+        host.addView(view, FrameLayout.LayoutParams((150 * dp).toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        ShadowLooper.idleMainLooper()
+        forecast!!.invoke(JSONObject().put("forecast", org.json.JSONArray()
+            .put(JSONObject().put("datetime", iso(12)).put("condition", "sunny").put("temperature", 14.7).put("templow", 9.1))
+            .put(JSONObject().put("datetime", "2026-11-13T12:00:00+00:00").put("condition", "rainy").put("temperature", 12.5).put("templow", 8.7))))
+        ShadowLooper.idleMainLooper()
+        assertTrue(shown(view.timeView), shown(view.timeView).endsWith("…"))
+        assertTrue(shown(view.dateView), shown(view.dateView).endsWith("…"))
+        // `${temperature}${unit}`: two runs, as HA's two text nodes.
+        assertEquals("12", view.temperatureView.text.toString())
+        assertEquals("°C", view.temperatureUnitView.text.toString())
+        fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val grid = all(view).single { it.javaClass.simpleName == "ListGrid" } as android.view.ViewGroup
+        val texts = all(grid).filterIsInstance<android.widget.TextView>()
+        val low = texts.first { it.text.toString() == "9°C" }
+        val high = texts.first { it.text.toString() == "15°C" }
+        // The bar's column at 0: the high 8 + 8 px after the low.
+        assertEquals("low ${low.left}-${low.right}, high ${high.left}", low.right + 16 * dp, high.left.toFloat(), 1f)
+    }
+
+    @Test
+    fun aDailyStripsLowIsItsValueAndItsUnitAsTwoRuns() {
+        // `<span class="temperature-low">${low}${unit}</span>`: the device run read HA's "9.1" and "°C", and paired a
+        // whole "9.1°C" of Vitro's strip with the list's 14 px one.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 1)))
+        var forecast: ((JSONObject) -> Unit)? = null
+        val session = testSession(store = store, now = { now }, subscribeWs = { _, onEvent, _ -> forecast = onEvent; {} })
+        val view = ClockWeatherCardView(testContext(activity, store, session = session), CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC").put("round_temperatures", false)
+            .put("sections", JSONObject().put("header", JSONObject().put("hide", true)).put("forecast_strip", JSONObject().put("forecast_type", "daily")).put("forecast_list", JSONObject().put("hide", true)))))
+        activity.setContentView(FrameLayout(activity).apply { addView(view) })
+        ShadowLooper.idleMainLooper()
+        forecast!!.invoke(JSONObject().put("forecast", org.json.JSONArray()
+            .put(JSONObject().put("datetime", iso(12)).put("condition", "sunny").put("temperature", 14.7).put("templow", 9.1))))
+        ShadowLooper.idleMainLooper()
+        fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val texts = all(view).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+        assertTrue(texts.toString(), "9.1" in texts && "14.7°C" in texts)
+        assertFalse(texts.toString(), "9.1°C" in texts)
     }
 }
