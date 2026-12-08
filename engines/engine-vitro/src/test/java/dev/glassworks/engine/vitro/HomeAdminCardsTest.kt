@@ -401,7 +401,9 @@ class HomeAdminCardsTest {
         val button = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>().single()
         val row = button.parent as View
         assertTrue("within the row: ${button.left}..${button.right} of ${row.width}", button.left >= 0 && button.right <= row.width)
-        assertTrue("more than one line: ${button.height}", button.height > 40)
+        // Two 14 px lines still fit the 40 px pill: the label's own lines say it wrapped.
+        val label = all(button).filterIsInstance<TextView>().single()
+        assertTrue("more than one line: ${label.lineCount}", label.lineCount > 1)
     }
 
     @Test fun theEmptyStatesColumnIsAtMost640PxCentered() {
