@@ -157,9 +157,10 @@ internal fun VitroView.makeCard(
     // inside it, as they do through the browser's shadow roots; `var()` in them sees the inherited ones.
     val outerVars = parentCtx.cardVars
     // With nothing inherited, the theme's own map: the same scope, and the parse is shared with the card's surface.
-    // Inside custom:mod-card, HA creates the direct child via createCardElement with no hui-card wrapper, so a direct
-    // stack/grid child's own card_mod isn't applied by card-mod's hui-card patch (only cards with their own ha-card keep it).
-    val stackMod = if (ignoreStackCardMod && card.type in VitroSupport.STACK_TYPES) {
+    // Inside custom:mod-card, HA creates the direct child via createCardElement with no hui-card wrapper, so any direct
+    // child without its own ha-card (stacks, swipe-card, layout-card, auto-entities, mushroom-empty-card) has its own
+    // card_mod ignored by card-mod (only cards with their own ha-card keep it).
+    val stackMod = if (ignoreStackCardMod && card.type in NO_HA_CARD_MOD_CHILD_TYPES) {
         CardModStyle()
     } else {
         ThemeResolver.parseCardMod(card.raw.optJSONObject("card_mod"), if (outerVars.isEmpty()) themedCtx.theme.vars else themedCtx.theme.vars + outerVars)
@@ -352,6 +353,11 @@ internal fun VitroView.buildCardWithVars(
         addView(contained, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 }
+
+/** Direct children of `custom:mod-card` that have no `ha-card` of their own (HA skips `hui-card`, so card-mod ignores them). */
+private val NO_HA_CARD_MOD_CHILD_TYPES = VitroSupport.STACK_TYPES + setOf(
+    "custom:swipe-card", "custom:layout-card", "custom:auto-entities", "custom:mushroom-empty-card",
+)
 
 /** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
 internal class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)

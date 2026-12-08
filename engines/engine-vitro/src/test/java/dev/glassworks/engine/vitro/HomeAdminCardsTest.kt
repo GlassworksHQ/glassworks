@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -410,21 +411,73 @@ class HomeAdminCardsTest {
 
     // Native graphics: Robolectric's legacy text layout doesn't break lines.
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    @Test fun aLongButtonShrinksToTheRowAndWrapsItsText() {
-        // ha-button in `.buttons` (no `min-width: fit-content`) shrinks to the row, `text-wrap: wrap` inside the pill. A
-        // narrow card: wider than its row whatever the text metrics.
-        val long = "Add a device from the integrations page so it shows on this dashboard"
+    @Test fun aLongButtonShrinksToTheRowWrapsAndSpillsUnclippedAboveAndBelow() {
+        // #1675: ha-button in `.buttons` shrinks to the row when every word fits, wraps to > 40 px tall, keeps its
+        // 40 px pill with lines spilling unclipped (`!clipChildren` on button, row, column), and keeps the next row at top + 40 + 8.
+        val long = "Add a device from the integrations page so it shows up on this home dashboard"
+        val card = EmptyStateCardView(ctx(), LovelaceParser.parseCard(raw("empty-state").put(
+            "buttons",
+            JSONArray()
+                .put(JSONObject().put("text", long).put("appearance", "filled"))
+                .put(JSONObject().put("text", "Next").put("appearance", "plain")),
+        ))).also { lay(it, 160) }
+        val buttons = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>()
+        assertEquals(2, buttons.size)
+        val (button, nextButton) = buttons
+        val row = button.parent as ViewGroup
+        val column = row.parent as ViewGroup
+        assertTrue("within the row: ${button.left}..${button.right} of ${row.width}", button.left >= 0 && button.right <= row.width)
+        val label = all(button).filterIsInstance<TextView>().single()
+        assertTrue("label taller than the 40 px pill: ${label.height} px", label.height > 40)
+        assertEquals("the pill stays 40 px", 40, button.height)
+        assertFalse("button does not clip overflowing lines", button.clipChildren)
+        assertFalse("button does not clip to padding", button.clipToPadding)
+        assertFalse("row does not clip overflowing lines", row.clipChildren)
+        assertFalse("row does not clip to padding", row.clipToPadding)
+        assertFalse("column does not clip overflowing lines", column.clipChildren)
+        assertFalse("column does not clip to padding", column.clipToPadding)
+        assertEquals("next row stays at top + 40 + 8", button.top + 40 + 8, nextButton.top)
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun aButtonNeverShrinksBelowItsLongestWord() {
+        // #1675: ha-button is a flex item with `min-width: auto`, so below its widest word + horizontal padding it
+        // keeps its min-content width and spills past the row instead of squeezing the pill.
+        val word = "Supercalifragilistic"
         val card = EmptyStateCardView(ctx(), LovelaceParser.parseCard(raw("empty-state")
-            .put("buttons", JSONArray().put(JSONObject().put("text", long).put("appearance", "filled"))))).also { lay(it, 120) }
+            .put("buttons", JSONArray().put(JSONObject().put("text", "Open $word now").put("appearance", "filled"))))).also { lay(it, 100) }
         val button = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>().single()
         val row = button.parent as View
-        assertTrue("within the row: ${button.left}..${button.right} of ${row.width}", button.left >= 0 && button.right <= row.width)
-        // Two 14 px lines still fit the 40 px pill: the label's own lines say it wrapped.
         val label = all(button).filterIsInstance<TextView>().single()
-        // At least two of its 14 px lines (`line-height: 1`): one cut line is ~17 px.
-        assertTrue("more than one line: ${label.height} px", label.height >= 28)
-        // HA's pill keeps `--wa-form-control-height`: the lines spill out of it, the next row doesn't move.
-        assertEquals("the pill stays 40 px", 40, button.height)
+        val widestWord = kotlin.math.ceil(label.paint.measureText(word).toDouble()).toInt()
+        val minContent = widestWord + button.paddingLeft + button.paddingRight
+        assertTrue("button width ${button.width} >= min-content $minContent", button.width >= minContent)
+        assertTrue("button width ${button.width} spills past narrow row ${row.width}", button.width > row.width)
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun aButtonsMinContentWidthBreaksAtHyphensAndCjkSegments() {
+        // #1697 Codacy: CSS min-content breaks at Unicode UAX #14 line-break opportunities (hyphens and between CJK
+        // characters), not only whitespace.
+        val hyphenated = "Auto-configure-integration"
+        val hyphenCard = EmptyStateCardView(ctx(), LovelaceParser.parseCard(raw("empty-state")
+            .put("buttons", JSONArray().put(JSONObject().put("text", hyphenated).put("appearance", "filled"))))).also { lay(it, 150) }
+        val hyphenBtn = all(hyphenCard).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>().single()
+        val hyphenLabel = all(hyphenBtn).filterIsInstance<TextView>().single()
+        val wholeHyphen = kotlin.math.ceil(hyphenLabel.paint.measureText(hyphenated).toDouble()).toInt() + hyphenBtn.paddingLeft + hyphenBtn.paddingRight
+        val longestSeg = kotlin.math.ceil(hyphenLabel.paint.measureText("integration").toDouble()).toInt() + hyphenBtn.paddingLeft + hyphenBtn.paddingRight
+        assertEquals("hyphenated min-content width matches widest UAX #14 segment", longestSeg, hyphenBtn.minContentWidth())
+        assertTrue("hyphenated min-content ${hyphenBtn.minContentWidth()} < whole $wholeHyphen", hyphenBtn.minContentWidth() < wholeHyphen)
+        assertTrue("hyphenated button ${hyphenBtn.width} fits inside row ${(hyphenBtn.parent as View).width}", hyphenBtn.width <= (hyphenBtn.parent as View).width)
+
+        val cjk = "添加设备集成配置"
+        val cjkCard = EmptyStateCardView(ctx(), LovelaceParser.parseCard(raw("empty-state")
+            .put("buttons", JSONArray().put(JSONObject().put("text", cjk).put("appearance", "filled"))))).also { lay(it, 110) }
+        val cjkBtn = all(cjkCard).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>().single()
+        val cjkLabel = all(cjkBtn).filterIsInstance<TextView>().single()
+        val wholeCjk = kotlin.math.ceil(cjkLabel.paint.measureText(cjk).toDouble()).toInt() + cjkBtn.paddingLeft + cjkBtn.paddingRight
+        assertTrue("CJK min-content ${cjkBtn.minContentWidth()} < whole $wholeCjk", cjkBtn.minContentWidth() < wholeCjk)
+        assertTrue("CJK button ${cjkBtn.width} fits inside row ${(cjkBtn.parent as View).width}", cjkBtn.width <= (cjkBtn.parent as View).width)
     }
 
     @Test fun theEmptyStatesColumnIsAtMost640PxCentered() {
