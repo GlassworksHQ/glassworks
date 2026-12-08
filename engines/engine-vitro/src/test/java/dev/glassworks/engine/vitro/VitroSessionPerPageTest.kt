@@ -239,11 +239,29 @@ class VitroSessionPerPageTest {
         // View 0's tree the card was found in: if the engine builds view 0 again before the store changes (a locale or
         // theme change, a dropped view), this card is the old tree's and never hears the change.
         val tree0 = vv.viewCache[0]
+        val store = vv.session!!.store
+        val subsBefore = server.commands("subscribe_entities").size
+        val snapshots = java.util.concurrent.atomic.AtomicInteger(0)
+        val unsubSnap = store.subscribeSnapshot { snapshots.incrementAndGet() }
         page.load("$base/wall-test/wall")
         idle()
         assertEquals(1, vv.currentViewIndex)
+        // Switching off view 0 (auto-entities, every entity) replaces the subscription with the dashboard's entities;
+        // wait for the replacement snapshot covering the lamp to land before changing it locally, or that snapshot
+        // ("on") can arrive after putLocal("off") and overwrite it before auto-entities' posted refresh runs.
+        try {
+            awaitMain("view 1's resubscription snapshots") {
+                val sent = server.commands("subscribe_entities").drop(subsBefore)
+                val coversLamp = sent.any { cmd ->
+                    val ids = cmd.optJSONArray("entity_ids")
+                    ids == null || (0 until ids.length()).any { ids.getString(it) == "light.lounge_lamp" }
+                }
+                coversLamp && snapshots.get() >= sent.size
+            }
+        } finally {
+            unsubSnap()
+        }
         // The lamp goes off: auto-entities builds its inner card again, behind view 1.
-        val store = vv.session!!.store
         store.putLocal(store["light.lounge_lamp"]!!.copy(state = "off"))
         idle()
         val rebuilt = ctxOf(all(auto).filterIsInstance<CardSurface>().first())

@@ -8,6 +8,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Fixed
+- **lululemon Mirror microphone, camera, and location permissions on fresh installs.** Kiln now retargets Android's first-boot default permission grants in the Lemon Glass Panes image to Glassworks when replacing lululemon's software, so microphone, camera, and location permissions (needed for Bluetooth proxy scanning) are allowed at boot even if setup is finished from a phone instead of over USB. Reconnecting an already-flashed Mirror to Kiln set-up also repairs any missing runtime grants.
+
 ## [1.0.9] - 2026-12-07
 
 ### Added
