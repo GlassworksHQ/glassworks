@@ -7,7 +7,7 @@
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons } from "./vitroButtonCard";
 import { stripCssComments } from "./vitroCss";
-import { type NativeOptionsSchema, cardOptionReasons, viewOptionReasons } from "./vitroNativeOptions";
+import { type HaReads, type NativeOptionsSchema, cardOptionReasons, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
 
@@ -21,6 +21,8 @@ const CARDS_FIELD = new Set<string>(manifest.containerTypes.filter((t) => t !== 
 const STACK_TYPES = new Set<string>(manifest.stackTypes);
 /** What each native card draws exactly as HA does: the engine's native-options.json (vitroNativeOptions.ts). */
 const NATIVE_OPTIONS = manifest.nativeOptions as unknown as NativeOptionsSchema;
+/** What HA's code reads from each built-in card and a view, so a key HA ignores passes: the engine's ha-reads.json. */
+const HA_READS = manifest.haReads as unknown as HaReads;
 const SWIPE_PARAMETERS = new Set<string>(manifest.swipeCardParameters);
 /** The dashboard's `button_card_templates`, which button-card merges before it draws (set by auditDashboard). */
 let buttonCardTemplates: Record<string, unknown> = {};
@@ -630,7 +632,7 @@ function verdict(card: Obj): Verdict {
   }
   // The strict rule (NativeOptions): an option or value the native card doesn't draw as HA does. A card the island
   // can't draw sends its view to HA's frontend for it (WebFallback); any other card goes to its island.
-  const options = cardOptionReasons(NATIVE_OPTIONS, type, card);
+  const options = cardOptionReasons(NATIVE_OPTIONS, type, card, HA_READS);
   const frontendOnly = staysNative(card, type);
   if (frontendOnly) {
     const frontend = [...options, ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : [])];
@@ -1446,7 +1448,7 @@ export function auditDashboard(input: string): VitroAuditResult {
     const type = viewType(v, sections);
     const view: ViewAudit = { name, type, tier1: 0, tier2: 0, tier3: 0, native: true, triggers: [], warnings: [] };
     // The view's own config (its header, sections, badges): what Vitro doesn't draw as HA does sends it to HA.
-    const own = viewOptionReasons(NATIVE_OPTIONS, v);
+    const own = viewOptionReasons(NATIVE_OPTIONS, v, HA_READS);
     if (own.length > 0) {
       view.tier3++;
       view.triggers.push({ view: name, path: name, type: "view", reasons: own.map((r) => `${FRONTEND} ${r}`) });

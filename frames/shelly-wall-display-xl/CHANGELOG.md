@@ -9,6 +9,11 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+### Fixed
+- **Shelly Wall Display XL panels upgraded from Shelly `2.8.5` now finish clearing Stargate's Device Owner and recover Glassworks' device admin automatically.** Before, re-flashing or updating a panel where Glassworks was already installed could leave Stargate's leftover owner placeholders behind and silently leave Glassworks without Device Owner or active admin (`admin=false`), keeping the screen from turning off. Comes with Kiln and the next frame update (panels on pre-`#1593` boot images taking this over the air need one extra restart after the frame update to complete the handoff).
+
+## [1.0.9] - 2026-12-07
+
 ### Added
 - **Vitro: an experimental native dashboard renderer, in Settings → Labs.** Vitro draws your Home Assistant
   dashboards with the panel's own views instead of a browser, as in the S1 and generic Android apps. It's off by
