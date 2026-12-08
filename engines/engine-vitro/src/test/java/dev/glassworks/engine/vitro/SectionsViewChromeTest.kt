@@ -1,0 +1,415 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.SectionsViewLayout
+import dev.glassworks.engine.vitro.ui.SidebarColumn
+import dev.glassworks.engine.vitro.ui.ViewHeaderLayout
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.abs
+
+/**
+ * HA's sections view around its sections (`hui-sections-view.ts`), as HA's Home dashboard uses it: the sidebar
+ * (`hui-view-sidebar.ts`) in a column of its own after the sections, or under them with a single column; the header
+ * (`hui-view-header.ts`) with its card and the badges, by its layout; and `view_columns` conditions, which read the
+ * view's column count. At 1440 px: the wrapper is padded 32 px a side (1376 px inside), and four 320 px columns fit.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1440dp-h720dp-land-mdpi")
+class SectionsViewChromeTest {
+    @get:Rule val noFrontendFetch = NoHaFrontendFetch()
+
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val templates = CopyOnWriteArrayList<String>()
+
+    private fun tile(entity: String) = JSONObject().put("type", "tile").put("entity", entity)
+    private fun cards(vararg c: JSONObject) = JSONArray().also { a -> c.forEach(a::put) }
+    private fun section(vararg c: JSONObject, span: Int? = null) =
+        JSONObject().put("type", "grid").put("cards", cards(*c)).apply { span?.let { put("column_span", it) } }
+    private fun viewColumns(min: Int? = null, max: Int? = null) = JSONArray().put(
+        JSONObject().put("condition", "view_columns").apply { min?.let { put("min", it) }; max?.let { put("max", it) } },
+    )
+
+    private fun render(view: JSONObject, w: Int = 1440, h: Int = 720, setup: (VitroView) -> Unit = {}): VitroView {
+        for (n in listOf("a", "b", "c")) store.putLocal(EntityState("light.$n", "on", mapOf("friendly_name" to n.uppercase())))
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.useTestSession(
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            haUser = { JSONObject().put("id", "u1").put("name", "Wall Panel").put("is_admin", false) },
+            subscribeTemplate = { t, _ -> templates += t; {} },
+        )
+        setup(vv)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view.put("type", "sections")))), null)
+        activity.setContentView(vv)
+        draw(vv, w, h)
+        return vv
+    }
+
+    private fun draw(v: View, w: Int, h: Int) {
+        ShadowLooper.idleMainLooper()
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        bmp.recycle()
+        ShadowLooper.idleMainLooper()
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private inline fun <reified T : View> VitroView.find(): T = all(this).filterIsInstance<T>().first()
+    private fun VitroView.grid(): HaGridLayout = all(this).filterIsInstance<HaGridLayout>().first()
+    private fun near(expected: Int, actual: Int, what: String) = assertTrue("$what: $actual, not $expected", abs(expected - actual) <= 1)
+
+    // ---- The sidebar ----
+
+    @Test fun theSidebarTakesAColumnOfItsOwnAfterTheSections() {
+        // HA's Home: max_columns 3, sections spanning 3. Three columns (min(4 that fit, 3 + the sidebar's 1, max 3)):
+        // the sections in two, the sidebar in the third. (1376 - 2 * 32) / 3 = 437.3 px a column.
+        val vv = render(JSONObject().put("max_columns", 3)
+            .put("sections", JSONArray().put(section(tile("light.a"), span = 3)))
+            .put("sidebar", JSONObject().put("sections", JSONArray().put(section(tile("light.b"))))))
+        val grid = vv.grid()
+        val sidebar = vv.find<SidebarColumn>()
+        assertEquals("the sections get all but the sidebar's column", 2, grid.columns)
+        assertEquals(View.VISIBLE, sidebar.visibility)
+        near(907, grid.width, "two columns and a gap")
+        near(437, sidebar.width, "one column")
+        assertEquals(sidebar.top, grid.top)
+        assertEquals("a column gap apart", grid.right + 32, sidebar.left)
+        near(1440 - 32, sidebar.right, "the wrapper's right edge")
+    }
+
+    @Test fun theSidebarsColumnCountsTowardTheViewsColumns() {
+        // Sections spanning 2 of the 4 columns that fit: HA's `--column-count` is min(4, 2 + the sidebar's 1) = 3, so
+        // the wrapper is three columns wide (all of the 1376 px) and the sidebar is one of them, not a share of two.
+        val vv = render(JSONObject()
+            .put("sections", JSONArray().put(section(tile("light.a"), span = 2)))
+            .put("sidebar", JSONObject().put("sections", JSONArray().put(section(tile("light.b"))))))
+        val grid = vv.grid()
+        val sidebar = vv.find<SidebarColumn>()
+        assertEquals(2, grid.columns)
+        near(437, sidebar.width, "a third of the wrapper, less its gaps")
+        near(907, grid.width, "two columns and a gap")
+        near(1440 - 32, sidebar.right, "the wrapper's right edge")
+    }
+
+    @Test fun aSidebarItsConditionsHideGivesItsColumnBack() {
+        val vv = render(JSONObject().put("max_columns", 3)
+            .put("sections", JSONArray().put(section(tile("light.a"), span = 3)))
+            .put("sidebar", JSONObject().put("visibility", viewColumns(min = 5)).put("sections", JSONArray().put(section(tile("light.b"))))))
+        assertEquals("four columns fit, not five", View.GONE, vv.find<SidebarColumn>().visibility)
+        assertEquals(3, vv.grid().columns)
+        near(1376, vv.grid().width, "the whole wrapper")
+    }
+
+    @Test fun aSidebarBesideSectionsAllHiddenTakesItsOwnTrack() {
+        // Every section hidden (max 1 of the 4 that fit): HA's `--column-count` is min(4, 0 + 1) = 1, and its grid
+        // still has the content's track and the sidebar's: the 500 px wrapper split in two, a gap between.
+        val vv = render(JSONObject()
+            .put("sections", JSONArray().put(section(tile("light.a")).put("visibility", viewColumns(max = 1))))
+            .put("sidebar", JSONObject().put("sections", JSONArray().put(section(tile("light.b"))))))
+        val sidebar = vv.find<SidebarColumn>()
+        near((500 - 32) / 2, sidebar.width, "half the one column, less the gap")
+        assertEquals("the wrapper centered (470 to 970), the sidebar in its second track", 470 + 234 + 32, sidebar.left)
+    }
+
+    @Test fun aPinnedCardOfAHiddenSidebarIsHiddenWithIt() {
+        // card-mod's `position: fixed` takes a card to the view's overlay: the sidebar's conditions go with it.
+        val pinned = tile("light.c").put("card_mod", JSONObject().put("style", "ha-card { position: fixed; bottom: 16px; right: 16px; }"))
+        val vv = render(JSONObject()
+            .put("sections", JSONArray().put(section(tile("light.a"))))
+            .put("sidebar", JSONObject().put("visibility", viewColumns(min = 5)).put("sections", JSONArray().put(section(pinned)))))
+        val card = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().single { it.config.entity == "light.c" }
+        assertFalse("hidden with the sidebar: not drawn, not tappable", card.isShown)
+    }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun withASingleColumnTheSidebarGoesUnderTheSections() {
+        // 400 px: one 320 px column fits (the narrow 8 px gap): the sidebar stacks under the sections, as wide.
+        val vv = render(JSONObject()
+            .put("sections", JSONArray().put(section(tile("light.a"))))
+            .put("sidebar", JSONObject().put("sections", JSONArray().put(section(tile("light.b"))))), w = 400, h = 800)
+        val grid = vv.grid()
+        val sidebar = vv.find<SidebarColumn>()
+        assertEquals(1, grid.columns)
+        assertEquals(grid.left, sidebar.left)
+        assertEquals(grid.width, sidebar.width)
+        assertEquals("a row gap under the sections", grid.bottom + 24, sidebar.top)
+    }
+
+    /** A card whose content runs 200 px past its slot, as layout-card's tracks run past a 150 px section. */
+    private class Spill(context: android.content.Context) : android.widget.FrameLayout(context) {
+        val wide = View(context)
+        init {
+            clipChildren = false
+            addView(wide)
+        }
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), 56)
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = wide.layout(0, 0, width + 200, height)
+    }
+
+    @Test fun aCardSpillingPastItsSectionDrawsOverTheViewsPaddingAsInHa() {
+        // One one-column section: the wrapper is 500 px, centered (470 to 970). HA's boxes are `overflow: visible`, so
+        // the card's 200 px past its section show over the view's padding: only the window cuts what it draws.
+        var spill: Spill? = null
+        render(JSONObject().put("sections", JSONArray().put(section(JSONObject().put("type", "markdown").put("content", "x")))), setup = { vv ->
+            vv.testCards = { c, _ -> if (c.type == "markdown") Spill(activity).also { spill = it } else null }
+        })
+        val shown = android.graphics.Rect()
+        assertTrue(spill!!.wide.getGlobalVisibleRect(shown))
+        assertEquals("drawn to its own end, not cut at the sections' edge (970)", 470 + 500 + 200, shown.right)
+    }
+
+    @Test fun aViewsSectionsInHaDocumentOrderEndWithTheSidebarsWhileItShows() {
+        // The order the parity dumps (host and device) take card slots in: `hui-view-sidebar` after the sections.
+        fun view(sidebarVisibility: JSONArray?) = JSONObject()
+            .put("sections", JSONArray().put(section(tile("light.a"))).put(section(tile("light.b"))))
+            .put("sidebar", JSONObject().put("sections", JSONArray().put(section(tile("light.c")))).apply { sidebarVisibility?.let { put("visibility", it) } })
+        val vv = render(view(null))
+        val frame = vv.find<SectionsViewLayout>()
+        val order = frame.sectionsInDocumentOrder()
+        assertEquals(3, order.size)
+        assertEquals("the sidebar's section last", vv.find<SidebarColumn>().getChildAt(0), order.last())
+        val hidden = render(view(viewColumns(min = 5))).find<SectionsViewLayout>()
+        assertEquals("a hidden sidebar has no slots", 2, hidden.sectionsInDocumentOrder().size)
+    }
+
+    // ---- view_columns ----
+
+    @Test fun viewColumnsConditionsReadTheViewsColumnCount() {
+        // Four columns fit: HA's Home shows its mobile summaries with `max: 1` only on a single column.
+        val vv = render(JSONObject()
+            .put("sections", JSONArray()
+                .put(section(tile("light.a")).put("visibility", viewColumns(max = 1)))
+                .put(section(tile("light.b")).put("visibility", viewColumns(min = 2)))
+                .put(section(tile("light.c").put("visibility", viewColumns(min = 5)), tile("light.a")))))
+        val grid = vv.grid()
+        assertEquals("max 1 of 4", View.GONE, grid.getChildAt(0).visibility)
+        assertEquals("min 2 of 4", View.VISIBLE, grid.getChildAt(1).visibility)
+        val third = grid.getChildAt(2) as HaGridLayout
+        assertEquals("a card's own min 5 of 4", View.GONE, third.getChildAt(0).visibility)
+    }
+
+    @Test fun aViewColumnsConditionHoldsOutsideASectionsViewAndFailsClosedOnALimitItCantRead() {
+        val c = VisibilityCondition.parse(JSONObject().put("condition", "view_columns").put("min", 2))
+        assertTrue("no column count: HA's `if (!context.max_columns) return true`", c.evaluate({ null }))
+        assertTrue(c.evaluate({ null }, viewColumns = 2))
+        assertFalse(c.evaluate({ null }, viewColumns = 1))
+        val max = VisibilityCondition.parse(JSONObject().put("condition", "view_columns").put("max", "1"))
+        assertTrue("numeric text compares as JavaScript's <= does", max.evaluate({ null }, viewColumns = 1))
+        assertFalse(max.evaluate({ null }, viewColumns = 3))
+        val bad = VisibilityCondition.parse(JSONObject().put("condition", "view_columns").put("min", "wide"))
+        assertFalse("a limit that isn't a number can't be told", bad.evaluate({ null }, viewColumns = 3))
+    }
+
+    // ---- The header ----
+
+    // A section four columns wide: the wrapper is too (min(1376, 4 x 500 + 3 x 32)), as the header is. With one
+    // column, HA's wrapper, header and all, is that one column's 500 px.
+    private fun headerView(layout: String?, badgesTop: Boolean = false) = JSONObject()
+        .put("sections", JSONArray().put(section(tile("light.a"), span = 4)))
+        .put("badges", JSONArray().put("light.b"))
+        .put("header", JSONObject().put("card", JSONObject().put("type", "markdown").put("text_only", true).put("content", "## Hi")).apply {
+            layout?.let { put("layout", it) }
+            if (badgesTop) put("badges_position", "top")
+        })
+
+    private fun VitroView.headingAndBadges(): Pair<View, View> {
+        val header = find<ViewHeaderLayout>()
+        return header.getChildAt(0) to header.getChildAt(1)
+    }
+
+    @Test fun aCenteredHeaderStacksItsCardOverTheBadgesInTheMiddle() {
+        val vv = render(headerView(null))
+        val (heading, badges) = vv.headingAndBadges()
+        assertEquals("at most 700 px", 700, heading.width)
+        assertEquals("centered in the 1376 px wrapper", (1376 - 700) / 2, heading.left)
+        assertEquals("16 px under the card", heading.bottom + 16, badges.top)
+        // The header sits in the wrapper, a row gap down; the sections a row gap under it.
+        val header = vv.find<ViewHeaderLayout>()
+        assertEquals(32, header.left)
+        assertEquals(24, header.top)
+        assertEquals(header.bottom + 24, vv.grid().top)
+    }
+
+    @Test fun theHeaderIsAsWideAsTheViewsColumns() {
+        val vv = render(headerView(null).put("sections", JSONArray().put(section(tile("light.a")))))
+        val (heading, _) = vv.headingAndBadges()
+        assertEquals("one column: the wrapper is 500 px, and the heading fills it", 500, heading.width)
+        assertEquals("the wrapper centered in the window", (1440 - 500) / 2, vv.find<ViewHeaderLayout>().left)
+    }
+
+    @Test fun theHeadingIsAtLeastAnXlLineTall() {
+        // `.heading { min-height: calc(var(--ha-font-size-xl) * var(--ha-line-height-condensed) + 4px) }`: HA's theme
+        // has 20 px and 1.2, so 28 px for a card shorter than that.
+        val vv = render(headerView(null), setup = { v ->
+            v.testCards = { c, _ -> if (c.type == "markdown") View(activity).apply { minimumHeight = 0 } else null }
+        })
+        val (heading, _) = vv.headingAndBadges()
+        assertEquals(28, heading.height)
+    }
+
+    @Test fun aStartHeaderAndBadgesOnTopPutTheBadgesFirstAtTheStart() {
+        val vv = render(headerView("start", badgesTop = true))
+        val (heading, badges) = vv.headingAndBadges()
+        assertEquals(0, heading.left)
+        assertEquals("the badges over the card", badges.bottom + 16, heading.top)
+    }
+
+    @Test fun aResponsiveHeaderPutsTheCardAndTheBadgesSideBySideFrom768Px() {
+        val vv = render(headerView("responsive"))
+        val (heading, badges) = vv.headingAndBadges()
+        assertEquals("half the row each (flex: 1), 8 px between", (1376 - 8) / 2, heading.width)
+        assertEquals(heading.right + 8, badges.left)
+        assertEquals("aligned at the bottom", heading.bottom, badges.bottom)
+    }
+
+    @Config(qualifiers = "w600dp-h800dp-port-mdpi")
+    @Test fun aResponsiveHeaderStacksBelow768Px() {
+        val vv = render(headerView("responsive"), w = 600, h = 800)
+        val (heading, badges) = vv.headingAndBadges()
+        assertEquals(0, heading.left)
+        assertEquals(heading.bottom + 16, badges.top)
+    }
+
+    @Test fun aHeaderWithNothingToShowTakesNoRoom() {
+        // No card, and the one badge hidden by its condition: HA's header is `hidden`, no padding above the sections.
+        store.putLocal(EntityState("input_boolean.gate", "off", emptyMap()))
+        val badge = JSONObject().put("type", "entity").put("entity", "light.b")
+            .put("visibility", JSONArray().put(JSONObject().put("condition", "state").put("entity", "input_boolean.gate").put("state", "on")))
+        val vv = render(JSONObject().put("sections", JSONArray().put(section(tile("light.a")))).put("badges", JSONArray().put(badge)))
+        assertEquals("only the container's row gap above the sections", 24, vv.grid().top)
+    }
+
+    @Test fun theHeaderCardsTemplateGetsHaMarkdownCardVariables() {
+        // HA's Home header: "## Welcome {{ user }}", which HA's markdown card renders with `user`, the user's name.
+        render(JSONObject().put("sections", JSONArray().put(section(tile("light.a"))))
+            .put("header", JSONObject().put("card", JSONObject().put("type", "markdown").put("text_only", true).put("content", "## Welcome {{ user }}"))))
+        val sent = templates.single { "Welcome" in it }
+        assertTrue(sent, sent.startsWith("{% set user = \"Wall Panel\" %}"))
+        assertTrue(sent.endsWith("## Welcome {{ user }}"))
+    }
+
+    @Test fun theHeaderCardGreetsTheUsersNewNameOnceHaSendsIt() {
+        // HA's markdown card subscribes again when `hass.user` changes: a name changed in HA greets the new one, without
+        // a reconnect or a new dashboard.
+        var name = "Alice"
+        val watchers = CopyOnWriteArrayList<() -> Unit>()
+        val ended = CopyOnWriteArrayList<String>()
+        render(JSONObject().put("sections", JSONArray().put(section(tile("light.a"))))
+            .put("header", JSONObject().put("card", JSONObject().put("type", "markdown").put("text_only", true).put("content", "## Welcome {{ user }}"))),
+            setup = { v ->
+                v.useTestSession(testSession(
+                    store = v.store,
+                    fetchHistory = { _, _, done -> done(emptyMap()) },
+                    haUser = { JSONObject().put("id", "u1").put("name", name) },
+                    subscribeTemplate = { t, _ -> templates += t; { ended += t } },
+                    watchToken = { onChange -> watchers += onChange; { watchers -= onChange } },
+                ))
+            })
+        assertTrue(templates.single { "Welcome" in it }.startsWith("{% set user = \"Alice\" %}"))
+        // HA sends the user again, unchanged (a reconnect): the subscription stays.
+        watchers.forEach { it() }
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, templates.count { "Welcome" in it })
+        name = "Bob"
+        watchers.forEach { it() }
+        ShadowLooper.idleMainLooper()
+        val sent = templates.filter { "Welcome" in it }
+        assertEquals(2, sent.size)
+        assertTrue(sent.last(), sent.last().startsWith("{% set user = \"Bob\" %}"))
+        assertEquals("Alice's subscription ended", listOf(sent.first()), ended)
+    }
+
+    @Test fun aSectionsViewWithOnlyBadgesIsStillDrawnAsOne() {
+        // `sections: []` and badges, no header card or sidebar: HA's sections view, its header holding the badges, and
+        // `view_columns` reading its column count (four fit: a badge for a single column hides).
+        val narrowOnly = JSONObject().put("type", "entity").put("entity", "light.b").put("visibility", viewColumns(max = 1))
+        val vv = render(JSONObject().put("sections", JSONArray())
+            .put("badges", JSONArray().put(JSONObject().put("type", "entity").put("entity", "light.a")).put(narrowOnly)))
+        val header = all(vv).filterIsInstance<ViewHeaderLayout>().firstOrNull()
+        assertTrue("drawn as a sections view, its badges in the header", header != null && all(vv).any { it is SectionsViewLayout })
+        val pills = ((header!!.getChildAt(0) as ViewGroup).getChildAt(0) as ViewGroup)
+        assertEquals("the single-column badge hidden", listOf(View.VISIBLE, View.GONE), (0 until pills.childCount).map { pills.getChildAt(it).visibility })
+    }
+
+    // ---- The header's badges: HA's `badges_wrap` ----
+
+    private fun manyBadges(wrap: String?) = JSONObject()
+        .put("sections", JSONArray().put(section(tile("light.a"))))
+        .put("badges", JSONArray().apply { repeat(12) { put("light.${listOf("a", "b", "c")[it % 3]}") } })
+        .put("header", JSONObject().put("layout", "start").apply { wrap?.let { put("badges_wrap", it) } })
+
+    private fun VitroView.pills(): List<View> {
+        val badges = find<ViewHeaderLayout>().getChildAt(0) as ViewGroup
+        val row = badges.getChildAt(0) as ViewGroup
+        return (0 until row.childCount).map(row::getChildAt)
+    }
+
+    @Test fun theHeadersBadgesWrapOntoMoreRowsByDefault() {
+        // HA's default `badges_wrap: wrap`: `.badges { flex-wrap: wrap; gap: 8px }`, twelve badges on a 500 px column.
+        val vv = render(manyBadges(null))
+        val pills = vv.pills()
+        val rows = pills.map { it.top }.distinct()
+        assertTrue("more than one row: $rows", rows.size > 1)
+        val row = pills.first().parent as View
+        assertTrue("every badge inside the header's width", pills.all { it.right <= row.width })
+        assertEquals("8 px between rows", rows[0] + pills.first().height + 8, rows[1])
+    }
+
+    @Test fun theHeadersBadgesScrollInOneRowWithBadgesWrapScroll() {
+        val vv = render(manyBadges("scroll"))
+        assertEquals("one row", 1, vv.pills().map { it.top }.distinct().size)
+    }
+
+    @Test fun theParitySlotsPairEachPinnedCardWithItsOwnPlaceholder() {
+        // The sidebar is built before the sections, so its pinned card enters the overlay first; the slots list the
+        // sections first, as HA's document does: each placeholder still takes its own card.
+        fun pinned(name: String) = tile("light.a").put("name", name)
+            .put("card_mod", JSONObject().put("style", "ha-card { position: fixed; bottom: 8px; left: 8px; width: 200px; }"))
+        val vv = render(JSONObject().put("sections", JSONArray().put(section(pinned("Main pin"), tile("light.b"))))
+            .put("sidebar", JSONObject().put("sections", JSONArray().put(section(pinned("Side pin"), tile("light.c"))))))
+        val overlay = (0 until vv.overlayLayer.childCount).map { vv.overlayLayer.getChildAt(it) }.first { it.visibility == View.VISIBLE } as ViewGroup
+        val pins = (0 until overlay.childCount).map { overlay.getChildAt(it) }
+        val content = vv.currentScroll()!!.getChildAt(0)
+        val slots = dev.glassworks.engine.vitro.parity.ParityViews.cardSlots(content, pins)
+        fun pinName(v: View) = all(v).filterIsInstance<android.widget.TextView>().map { it.text.toString() }.firstOrNull { it.endsWith(" pin") }
+        assertEquals(listOf("Main pin", "Side pin"), slots.mapNotNull(::pinName))
+    }
+
+    @Test fun aSectionsViewWithOnlyAHeaderIsStillDrawnAsOne() {
+        val vv = render(JSONObject().put("sections", JSONArray())
+            .put("header", JSONObject().put("card", JSONObject().put("type", "markdown").put("content", "# Hi"))))
+        val frame = all(vv).filterIsInstance<SectionsViewLayout>().firstOrNull()
+        assertTrue("drawn as a sections view, header and all", frame != null && frame.header != null)
+        assertNull(vv.dashboard?.views?.single()?.webFallbackReason)
+    }
+}
