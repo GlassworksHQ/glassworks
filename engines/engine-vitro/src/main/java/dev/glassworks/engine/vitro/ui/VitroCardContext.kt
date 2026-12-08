@@ -429,6 +429,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     private fun fetchImage(rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit) {
+        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(rawUrl)) return fetchDataImage(rawUrl, fullColor, done)
         val fullUrl = absoluteUrl(rawUrl)
         val cacheable = !LIVE_PARAM.containsMatchIn(fullUrl)
         // The same picture at the two depths is two cache entries.
@@ -479,6 +480,15 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                     deliver(bmp)
                 }
             }
+        }
+    }
+
+    /** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
+    private fun fetchDataImage(uri: String, fullColor: Boolean, done: (Bitmap?) -> Unit) {
+        pendingImageLoads.incrementAndGet()
+        val generation = cacheGeneration
+        DataImageLoader.load(uri, fullColor, IMAGE_POOL, main, context) { bmp ->
+            try { done(bmp?.takeIf { generation == cacheGeneration }) } finally { pendingImageLoads.decrementAndGet() }
         }
     }
 
@@ -649,7 +659,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         private val IMAGE_POOL = Executors.newFixedThreadPool(3) { r -> Thread(r, "vitro-img").apply { isDaemon = true } }
 
         /** Long-edge cap in px: plenty for a 1440x720 panel, 4x-8x less memory than full-size ARGB_8888. */
-        private const val MAX_IMAGE_DIM = 720
+        internal const val MAX_IMAGE_DIM = 720
         private const val IMAGE_CACHE_KB = 12 * 1024
         private val LIVE_PARAM = Regex("[?&]t=")
 
