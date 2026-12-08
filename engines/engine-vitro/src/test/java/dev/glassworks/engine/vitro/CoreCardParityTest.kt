@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
 import dev.glassworks.engine.vitro.cards.DateCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityCardView
+import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.cards.TodoItem
@@ -63,6 +64,7 @@ import kotlin.math.roundToInt
 class CoreCardParityTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
+    private val moreInfo = ArrayList<String>()
     private var forecast: List<ForecastDay> = emptyList()
 
     private fun ctx(dark: Boolean = true) = VitroCardContext(
@@ -70,7 +72,7 @@ class CoreCardParityTest {
         theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { _, _, _, _ -> },
-        navigate = {}, openMoreInfo = {},
+        navigate = {}, openMoreInfo = { moreInfo += it },
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         subscribeForecast = { _, _, on -> on(forecast); {} },
         now = { NOW },
@@ -712,6 +714,250 @@ class CoreCardParityTest {
         val wideRow = (all(wide).filterIsInstance<HorizontalScrollView>().first()).getChildAt(0) as ViewGroup
         assertFalse(wideRow.getChildAt(4).right > wide.width)
         assertTrue(wideRow.getChildAt(0).left / dp > 16f)
+    }
+
+    // ------------------------------------------------------------------ #1636's claims, from the device run
+
+    @Test
+    fun aWeatherCardWithoutForecastTypeDrawsNoForecastBox() {
+        // hui-weather-forecast-card without `forecast_type`: getForecast asks for nothing and there's no legacy
+        // attribute, so there's no `.forecast` at all and the current conditions sit alone in the middle of the card.
+        put("weather.home", "sunny", "friendly_name" to "Home", "temperature" to 14.2, "temperature_unit" to "°C")
+        forecast = (12..16).map { ForecastDay("2026-11-${it}T12:00:00+00:00", "cloudy", 14.0 + it % 3, 8.0, null, null) }
+        val card = show(WeatherCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home"}"""))), 324, 200)
+        assertTrue(all(card).filterIsInstance<HorizontalScrollView>().none { it.isShown })
+    }
+
+    @Test
+    fun aLegacyForecastThatDropsToTwoEntriesGivesTheLineBackToTheHumidity() {
+        // getLegacyForecast takes a legacy `forecast` of more than 2 entries only: below that HA has no forecast, so the
+        // line under the temperature is the humidity again, not the last forecast's high and low.
+        fun day(n: Int) = mapOf("datetime" to java.time.Instant.ofEpochMilli(NOW + n * 86_400_000L).toString(), "condition" to "sunny",
+            "temperature" to 15.0 + n, "templow" to 8.0)
+        fun weather(days: Int) = put("weather.home", "sunny", "friendly_name" to "Home", "temperature" to 14.2,
+            "temperature_unit" to "°C", "humidity" to 76, "forecast" to (0 until days).map(::day))
+        weather(3)
+        val card = show(WeatherCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home"}"""))), 324, 200)
+        fun texts() = all(card).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+        assertTrue(texts().toString(), texts().any { " / " in it })
+        weather(2)
+        repeat(3) { idle() }
+        assertTrue(texts().toString(), texts().none { " / " in it } && texts().any { "76" in it })
+        // A later size class (applySize redraws the forecast it keeps) still has none.
+        card.layoutParams = card.layoutParams.apply { width = (400 * dp).roundToInt() }
+        repeat(3) { idle() }
+        assertTrue(texts().toString(), texts().none { " / " in it } && texts().any { "76" in it })
+    }
+
+    @Test
+    fun aClaimedOptionSetToNullIsNoOption() {
+        // A YAML `key:` with nothing after it is JSON null, which the compat rule passes as absent: no card may read it
+        // as the text "null" (AOSP's optString does).
+        fun noNull(v: View) = all(v).none { (it as? TextView)?.text?.contains("null") == true || it.contentDescription?.contains("null") == true }
+        fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+        put("sensor.t", "21.4", "friendly_name" to "Temp", "unit_of_measurement" to "°C", "device_class" to "temperature")
+        assertEquals("21.4" to "°C", EntityCardView.valueAndUnit(JSONObject("""{"unit": null}"""), store.get("sensor.t")))
+        assertEquals("", EntityCardView.valueAndUnit(JSONObject("""{"unit": null, "attribute": "friendly_name"}"""), store.get("sensor.t")).second)
+        val gauge = show(dev.glassworks.engine.vitro.cards.GaugeCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "gauge", "entity": "sensor.t", "unit": null, "attribute": null}"""))))
+        // The state's value on the dial (no "attribute null isn't numeric" warning), and no unit "null" after it.
+        val dial = all(gauge).filter { it !is ViewGroup && !it.contentDescription.isNullOrBlank() }.map { it.contentDescription.toString() }
+        assertTrue(dial.toString(), dial.any { it.startsWith("21.4") } && noNull(gauge))
+        val picture = show(dev.glassworks.engine.vitro.cards.PictureCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "picture", "image": "/local/a.png", "image_entity": null, "alt_text": null}"""))))
+        assertTrue(noNull(picture))
+        put("sensor.boot", java.time.Instant.ofEpochMilli(NOW - 3_600_000L).toString(), "friendly_name" to "Boot", "device_class" to "timestamp")
+        val tile = show(dev.glassworks.engine.vitro.cards.TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "sensor.boot", "time_format": null}"""))))
+        assertTrue(texts(tile).toString(), noNull(tile) && texts(tile).none { "Invalid" in it })
+        put("light.a", "on", "friendly_name" to "A")
+        val lamps = entities("""{"type": "entities", "title": "Lamps", "icon": null, "entities": ["light.a"]}""")
+        assertTrue(texts(lamps).toString(), "Lamps" in texts(lamps)) // no icon before it: not " Lamps"
+        fun day(n: Int) = mapOf("datetime" to java.time.Instant.ofEpochMilli(NOW + n * 86_400_000L).toString(), "condition" to "sunny",
+            "temperature" to 15.0 + n, "templow" to 8.0)
+        put("weather.home", "sunny", "friendly_name" to "Home", "temperature" to 14.2, "temperature_unit" to "°C", "humidity" to 76,
+            "forecast" to (0 until 3).map(::day))
+        val weather = show(WeatherCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": null}"""))), 324, 200)
+        // getForecast's `forecast_type === undefined`: a null type is defined, so HA shows no forecast at all (not even
+        // the legacy attribute's), and the line under the temperature is the humidity.
+        assertTrue(texts(weather).toString(), texts(weather).none { " / " in it } && texts(weather).any { "76" in it })
+        // Android's org.json (not the JVM's) is the one that writes "null": a section's title and a condition's
+        // `attribute` are checked here, under Robolectric.
+        val nulled = LovelaceParser.parseView(0, JSONObject("""{"type": "sections", "sections": [{"type": "grid", "title": null, "cards": []}]}"""))
+        assertEquals(null, nulled.sections.single().title)
+        val cond = dev.glassworks.engine.vitro.model.VisibilityCondition.parse(JSONObject("""{"condition": "state", "entity": "light.a", "state": "on", "attribute": null}"""))
+        assertEquals(null, (cond as dev.glassworks.engine.vitro.model.VisibilityCondition.State).attribute)
+        val num = dev.glassworks.engine.vitro.model.VisibilityCondition.parse(JSONObject("""{"condition": "numeric_state", "entity": "sensor.a", "above": 1, "attribute": null}"""))
+        assertEquals(null, (num as dev.glassworks.engine.vitro.model.VisibilityCondition.NumericState).attribute)
+    }
+
+    @Test
+    fun aValueKeepsOneUnit() {
+        // formatEntityStateToParts' value part never holds the unit: a non-numeric state on an entity with a unit is as
+        // it is, the unit (the entity's or the config's) after it once.
+        put("sensor.plug", "standby", "friendly_name" to "Plug", "unit_of_measurement" to "W")
+        assertEquals("standby" to "W", EntityCardView.valueAndUnit(JSONObject(), store.get("sensor.plug")))
+        assertEquals("standby" to "kW", EntityCardView.valueAndUnit(JSONObject("""{"unit": "kW"}"""), store.get("sensor.plug")))
+        // A gauge's custom unit follows the bare number, not a duration's own unit.
+        put("sensor.run", "1.5", "friendly_name" to "Run", "unit_of_measurement" to "h", "device_class" to "duration")
+        val gauge = show(dev.glassworks.engine.vitro.cards.GaugeCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "gauge", "entity": "sensor.run", "unit": "hours"}"""))))
+        val dial = all(gauge).filter { it !is ViewGroup && !it.contentDescription.isNullOrBlank() }.map { it.contentDescription.toString() }
+        assertTrue(dial.toString(), dial.any { it.startsWith("1.5 hours") })
+    }
+
+    @Test
+    fun aStateConditionKeepsHasPrecedenceAndEmptyLists() {
+        // checkStateCondition: `value = state ?? state_not`, `state` wins; `state: []` matches nothing, `state_not: []`
+        // everything, and `state: []` with a `state_not` still reads the empty `state`.
+        val on = EntityState("light.a", "on", emptyMap())
+        val lookup: (String) -> EntityState? = { if (it == "light.a") on else null }
+        fun holds(json: String) = dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(org.json.JSONArray(json), "light.a").all { it.evaluate(lookup) }
+        assertTrue(holds("""[{"condition": "state", "state": "on", "state_not": "on"}]"""))
+        assertTrue(holds("""[{"condition": "state", "state_not": []}]"""))
+        assertFalse(holds("""[{"condition": "state", "state": []}]"""))
+        assertFalse(holds("""[{"condition": "state", "state": [], "state_not": "off"}]"""))
+    }
+
+    @Test
+    fun anImageEntityPicturesEmptyTapDoesNothing() {
+        // hui-picture-card's `{tap_action: {action: "more-info"}, ...config}`: `tap_action: {}` stays, with no action.
+        put("person.alice", "home", "friendly_name" to "Alice", "entity_picture" to "/api/image/alice.png")
+        fun tap(json: String): List<String> {
+            moreInfo.clear()
+            show(dev.glassworks.engine.vitro.cards.PictureCardView(ctx(), LovelaceParser.parseCard(JSONObject(json)))).performClick()
+            idle()
+            return moreInfo.toList()
+        }
+        assertEquals(emptyList<String>(), tap("""{"type": "picture", "image_entity": "person.alice", "tap_action": {}}"""))
+        assertEquals(listOf("person.alice"), tap("""{"type": "picture", "image_entity": "person.alice"}"""))
+    }
+
+    @Test
+    fun aStateOffHasNumericPathIsLeftAsItIs() {
+        // computeStateToParts formats a number only on its numeric path (the entity's unit, a state class, a number
+        // domain): a plain sensor's "01234" stays "01234", the config's unit after it.
+        put("sensor.code", "01234", "friendly_name" to "Code")
+        put("sensor.points", "1500", "friendly_name" to "Points")
+        assertEquals("01234" to "pts", EntityCardView.valueAndUnit(JSONObject("""{"unit": "pts"}"""), store.get("sensor.code")))
+        assertEquals("1500" to "pts", EntityCardView.valueAndUnit(JSONObject("""{"unit": "pts"}"""), store.get("sensor.points")))
+        // ha-gauge's `valueText || formatNumber(value)`: an empty state (the number 0) still shows its number.
+        put("sensor.empty", "", "friendly_name" to "Empty", "unit_of_measurement" to "kWh")
+        val gauge = show(dev.glassworks.engine.vitro.cards.GaugeCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "gauge", "entity": "sensor.empty", "unit": "kWh"}"""))))
+        val dial = all(gauge).filter { it !is ViewGroup && !it.contentDescription.isNullOrBlank() }.map { it.contentDescription.toString() }
+        assertTrue(dial.toString(), dial.any { it.startsWith("0 kWh") })
+        // A picture's null `image` is no image: an `image_entity` without a picture of its own shows none, not "null".
+        put("sensor.cam", "on", "friendly_name" to "Cam")
+        val picture = show(dev.glassworks.engine.vitro.cards.PictureCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "picture", "image": null, "image_entity": "sensor.cam"}"""))))
+        val latest = dev.glassworks.engine.vitro.cards.PictureCardView::class.java.getDeclaredField("latestPicture").apply { isAccessible = true }
+        assertEquals(null, latest.get(picture))
+    }
+
+    @Test
+    fun aNumericSensorDeviceClassIsOnHasNumericPath() {
+        // compute_state_display.ts: a sensor of a numeric device class is formatted as a number without a unit or a
+        // state class; an empty state class is unset (`Boolean(state_class)`).
+        put("sensor.aqi", "1500", "friendly_name" to "AQI", "device_class" to "aqi")
+        assertEquals("1,500" to "AQI", EntityCardView.valueAndUnit(JSONObject("""{"unit": "AQI"}"""), store.get("sensor.aqi")))
+        put("sensor.count", "1500", "friendly_name" to "Count", "state_class" to "")
+        assertEquals("1500" to "pts", EntityCardView.valueAndUnit(JSONObject("""{"unit": "pts"}"""), store.get("sensor.count")))
+    }
+
+    @Test
+    fun aGaugesEmptyValueShowsItsNumber() {
+        // ha-gauge's `valueText || formatNumber(value)`, and `Number("")` is 0: an empty attribute shows "0", an empty
+        // state "0" with its unit.
+        fun dial(json: String): List<String> {
+            val g = show(dev.glassworks.engine.vitro.cards.GaugeCardView(ctx(), LovelaceParser.parseCard(JSONObject(json))))
+            return all(g).filter { it !is ViewGroup && !it.contentDescription.isNullOrBlank() }.map { it.contentDescription.toString() }
+        }
+        put("sensor.level", "5", "friendly_name" to "Level", "level" to "")
+        val level = dial("""{"type": "gauge", "entity": "sensor.level", "attribute": "level"}""")
+        assertTrue(level.toString(), level.any { it.startsWith("0") })
+        put("sensor.blank", "", "friendly_name" to "Blank", "unit_of_measurement" to "kWh")
+        val blank = dial("""{"type": "gauge", "entity": "sensor.blank"}""")
+        assertTrue(blank.toString(), blank.any { it.startsWith("0 kWh") })
+    }
+
+    @Test
+    fun aLegacyForecastIsTypedAsHaGuessesIt() {
+        // getLegacyForecast's guess from entries 1 and 2: under 8 h apart hourly (times), under 24 h twice_daily
+        // (Day/Night), else daily (weekdays). A 3-hourly 21:00/00:00/03:00 isn't read as days.
+        fun typed(vararg iso: String) = dev.glassworks.engine.vitro.cards.WeatherForecastHelpers.resolveLegacyForecast(
+            mapOf("forecast" to iso.map { mapOf("datetime" to it, "condition" to "sunny", "temperature" to 15.0) }))?.type
+        assertEquals(dev.glassworks.engine.vitro.cards.WeatherForecastHelpers.ForecastType.HOURLY, typed("2026-12-07T21:00:00+00:00", "2026-12-08T00:00:00+00:00", "2026-12-08T03:00:00+00:00"))
+        assertEquals(dev.glassworks.engine.vitro.cards.WeatherForecastHelpers.ForecastType.TWICE_DAILY, typed("2026-12-08T06:00:00+00:00", "2026-12-08T18:00:00+00:00", "2026-12-09T06:00:00+00:00"))
+        assertEquals(dev.glassworks.engine.vitro.cards.WeatherForecastHelpers.ForecastType.DAILY, typed("2026-12-08T12:00:00+00:00", "2026-12-09T12:00:00+00:00", "2026-12-10T12:00:00+00:00"))
+    }
+
+    @Test
+    fun aBlankStateOnHasNumericPathIsZero() {
+        // computeStateToParts' formatNumber(""), `Number("")` being 0: "0 W", not a bare unit.
+        put("sensor.watts", "", "friendly_name" to "Watts", "unit_of_measurement" to "W")
+        assertEquals("0" to "W", EntityCardView.valueAndUnit(JSONObject(), store.get("sensor.watts")))
+    }
+
+    @Test
+    fun aNullInAFilterConditionIsNoValue() {
+        // checkConditionsMet's default and addEntityToCondition's `?? "state"`: a null `condition` is a state one, a
+        // null `entity` takes the row's (`entity || entityId`), a null `entity_id` gives way to `entity`.
+        val on = EntityState("light.a", "on", emptyMap())
+        val lookup: (String) -> EntityState? = { if (it == "light.a") on else null }
+        val filters = org.json.JSONArray("""[{"condition": null, "state": "on"}, {"entity": null, "state": "on"}]""")
+        val aimed = dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(filters, "light.a")
+        assertTrue(aimed.toString(), aimed.size == 2 && aimed.all { it.evaluate(lookup) })
+        val core = dev.glassworks.engine.vitro.model.VisibilityCondition.parse(JSONObject("""{"condition": "state", "entity_id": null, "entity": "light.a", "state": "on"}"""))
+        assertTrue(core.toString(), core.evaluate(lookup))
+        val time = dev.glassworks.engine.vitro.model.VisibilityCondition.parse(JSONObject("""{"condition": "time", "after": null, "before": null}"""))
+        assertTrue(time.toString(), time is dev.glassworks.engine.vitro.model.VisibilityCondition.Time)
+        // A markdown card's null `card_size` adds nothing to its masonry column (HA's `columnSizes[i] += null`).
+        assertEquals(0.0, dev.glassworks.engine.vitro.model.HaCardSize.of(LovelaceParser.parseCard(JSONObject("""{"type": "markdown", "content": "a
+b
+c
+d", "card_size": null}"""))), 0.0)
+    }
+
+    @Test
+    fun anEntityCardsUnitFollowsComputeEntityUnitDisplay() {
+        // hui-entity-card: the value is formatEntityStateToParts' ("On", not "on"), the config's unit after it; a
+        // duration keeps no unit (computeEntityUnitDisplay).
+        put("switch.k", "on", "friendly_name" to "Kettle")
+        assertEquals("On" to "kWh", EntityCardView.valueAndUnit(JSONObject("""{"unit": "kWh"}"""), store.get("switch.k")))
+        put("sensor.run", "1.5", "friendly_name" to "Run", "unit_of_measurement" to "h", "device_class" to "duration")
+        assertEquals("", EntityCardView.valueAndUnit(JSONObject("""{"unit": "hours"}"""), store.get("sensor.run")).second)
+        // `attribute: ""` is falsy, so the duration rule comes before the config's unit; a real attribute keeps it.
+        assertEquals("", EntityCardView.valueAndUnit(JSONObject("""{"attribute": "", "unit": "hours"}"""), store.get("sensor.run")).second)
+        assertEquals("hours", EntityCardView.valueAndUnit(JSONObject("""{"attribute": "friendly_name", "unit": "hours"}"""), store.get("sensor.run")).second)
+    }
+
+    @Test
+    fun anEntitiesHeaderIconKeepsTheTitlesEllipsisAfterIt() {
+        // `.card-header .name` holds the icon and ` Lamps` in one ellipsis line box: where no letter fits, GeckoView
+        // keeps the icon and shows the "…" after it, never a bare clip of "La".
+        put("light.a", "on", "friendly_name" to "A")
+        put("light.b", "on", "friendly_name" to "B")
+        val card = show(EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject(
+            """{"type": "entities", "title": "Lamps", "icon": "mdi:lamp", "show_header_toggle": true, "entities": ["light.a", "light.b"]}""",
+        ))), 150)
+        val title = all(card).filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().first { it.text.toString().endsWith("Lamps") }
+        val shown = (title.transformationMethod?.getTransformation(title.text, title) ?: title.text).toString()
+        assertTrue("'$shown'", shown.endsWith("…") && shown.none { it.isLetter() })
+    }
+
+    @Test
+    fun anEntityCardsUnitStaysBesideACutValue() {
+        // `.info > * { overflow: hidden }` in a flex row: "Unknown" and "°C" both shrink, so the unit still shows.
+        put("sensor.living_t", "21.5", "friendly_name" to "Living Room", "unit_of_measurement" to "°C", "device_class" to "temperature")
+        val card = show(EntityCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "entity", "entity": "sensor.living_t", "attribute": ""}"""))), 150)
+        val unit = all(card).filterIsInstance<TextView>().single { it.text.toString() == "°C" }
+        assertTrue("${unit.width}", unit.isShown && unit.width > 0)
+    }
+
+    @Test
+    fun anEntityRowsTimeFormatFormatsItsTimestamp() {
+        // hui-sensor-entity-row: `.format=${this._config.time_format ?? …}`, and the secondary line's state-display.
+        val boot = NOW - 2 * 86_400_000L
+        put("sensor.last_boot", java.time.Instant.ofEpochMilli(boot).toString(), "device_class" to "timestamp", "friendly_name" to "Last boot")
+        val card = entities("""{"type": "entities", "entities": [{"entity": "sensor.last_boot", "time_format": "date"}]}""")
+        val texts = all(card).flatMap { v -> listOfNotNull((v as? TextView)?.text?.toString(), (v as? EntityRowView)?.stateText?.toString()) }
+        assertTrue(texts.toString(), texts.none { "ago" in it })
+        assertTrue(texts.toString(), texts.any { "2026" in it })
     }
 
     private companion object {

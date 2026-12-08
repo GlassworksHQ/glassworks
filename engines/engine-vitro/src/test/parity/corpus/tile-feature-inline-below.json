@@ -1,0 +1,60 @@
+{
+ "title": "Tile: features_position inline with 1 inline and 2 below features",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.desk_lamp": "on"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "light.desk_lamp",
+  "features_position": "inline",
+  "features": [
+   {
+    "type": "toggle"
+   },
+   {
+    "type": "light-brightness"
+   },
+   {
+    "type": "light-color-temp"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "color_temp"
+     ],
+     "supported_features": 40,
+     "color_mode": "color_temp",
+     "brightness": 180,
+     "color_temp_kelvin": 3500,
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6500,
+     "friendly_name": "Desk Lamp"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.desk_lamp",
+    "pl": "demo",
+    "di": "dev-desk",
+    "en": "Lamp",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-desk",
+    "name": "Desk"
+   }
+  ]
+ }
+}

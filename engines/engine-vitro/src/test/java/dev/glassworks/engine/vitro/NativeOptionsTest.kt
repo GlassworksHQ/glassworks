@@ -122,6 +122,49 @@ class NativeOptionsTest {
         assertTrue(LovelaceParser.parseCard(plain).raw === plain)
     }
 
+    /**
+     * entity-filter's `conditions`: HA's addEntityToCondition aims a group's `conditions` given as one object, not a
+     * list, too (`ensureArray`), so the row it matches shows.
+     */
+    @Test
+    fun anEntityFilterGroupOfOneConditionObjectIsAimedAtTheRow() {
+        val on = dev.glassworks.engine.vitro.data.EntityState("light.a", "on", emptyMap())
+        val lookup: (String) -> dev.glassworks.engine.vitro.data.EntityState? = { if (it == "light.a") on else null }
+        for (group in listOf("and", "or")) {
+            val conditions = org.json.JSONArray("""[{"condition": "$group", "conditions": {"condition": "state", "state": "on"}}]""")
+            assertTrue(group, dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(conditions, "light.a").all { it.evaluate(lookup) })
+        }
+        val not = org.json.JSONArray("""[{"condition": "not", "conditions": {"condition": "state", "state": "off"}}]""")
+        assertTrue(dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(not, "light.a").all { it.evaluate(lookup) })
+        // Two levels deep, each a single object: every level is aimed.
+        val nested = org.json.JSONArray("""[{"condition": "and", "conditions": {"condition": "or", "conditions": {"condition": "state", "state": "on"}}}]""")
+        assertTrue(dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(nested, "light.a").all { it.evaluate(lookup) })
+        // A single-object group inside a list inside another single-object group: the innermost state is aimed too.
+        val deep = org.json.JSONArray("""[{"condition": "and", "conditions": {"condition": "or", "conditions": [
+            {"condition": "not", "conditions": {"condition": "state", "state": "off"}}]}}]""")
+        assertTrue(dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(deep, "light.a").all { it.evaluate(lookup) })
+        // And one that must not match: aimed at the row, `on` isn't `off`.
+        val deepMiss = org.json.JSONArray("""[{"condition": "and", "conditions": {"condition": "or", "conditions": [
+            {"condition": "and", "conditions": {"condition": "state", "state": "off"}}]}}]""")
+        assertFalse(dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(deepMiss, "light.a").all { it.evaluate(lookup) })
+    }
+
+    /** HA's normalizeSectionConfig: a section's `title` becomes a heading card ahead of its cards, and goes. */
+    @Test
+    fun aSectionTitleBecomesAHeadingCard() {
+        val view = LovelaceParser.parseView(0, JSONObject("""{"type": "sections", "sections": [
+            {"type": "grid", "title": "Kitchen", "cards": [{"type": "tile", "entity": "light.a"}]},
+            {"type": "grid", "title": "", "cards": [{"type": "tile", "entity": "light.b"}]}]}"""))
+        val (titled, untitled) = view.sections
+        assertNull(titled.title)
+        assertEquals(listOf("heading", "tile"), titled.cards.map { it.type })
+        assertEquals("Kitchen", titled.cards[0].raw.getString("heading"))
+        assertEquals(listOf("tile"), untitled.cards.map { it.type })
+        // A heading card's own `entities` are badges too (migrateHeadingCardConfig).
+        val heading = LovelaceParser.parseCard(JSONObject("""{"type": "heading", "heading": "Hi", "badges": [{"entity": "light.a"}], "entities": [{"entity": "fan.b"}]}"""))
+        assertEquals(2, dev.glassworks.engine.vitro.cards.HeadingCardView.headingBadges(heading.raw).length())
+    }
+
     /** ha-reads.json names HA's own cards that native-options.json declares, each with every key its spec claims. */
     @Test
     fun haReadsListsDeclaredBuiltInCardsOnly() {

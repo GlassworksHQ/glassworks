@@ -10,7 +10,6 @@
    "arm": "2"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "markdown",
   "content": "Hello **there**",

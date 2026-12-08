@@ -44,6 +44,13 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         }
 
     /**
+     * The text follows inline content in the same ellipsis line box (an icon in the entities card's `.card-header
+     * .name`): Gecko keeps that content, so where no character of the text fits before the "…" it still shows the
+     * text's leading spaces that fit and the "…", not a bare clip. Set it when the view is built.
+     */
+    var afterInline: Boolean = false
+
+    /**
      * HA's `white-space: nowrap; overflow: hidden` with no `text-overflow` (or with the ellipsis on a parent the text
      * isn't an inline of: a flex container, a block around the text's own block): Gecko lays the whole line out and
      * clips it at the box, with no marker, so the last glyph can be cut through ([GeckoTextCut.clipEdge]). The view
@@ -448,8 +455,13 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     private fun apply(box: Float?) {
         val current = transformationMethod
         val inner = if (current is Cut) current.inner else current
-        val keep = if (box == null) GeckoTextCut.WHOLE
-            else NativeCut.keep(inner?.getTransformation(text, this) ?: text, paint, box)
+        val shown = inner?.getTransformation(text, this) ?: text
+        var keep = if (box == null) GeckoTextCut.WHOLE else NativeCut.keep(shown, paint, box)
+        if (afterInline && box != null && keep == GeckoTextCut.CLIP && paint.measureText(GeckoTextCut.ELLIPSIS) <= box + NativeCut.FIT_EDGE_PX) {
+            keep = 0
+            while (keep < shown.length && Character.isWhitespace(shown[keep]) &&
+                paint.measureText(shown, 0, keep + 1) + paint.measureText(GeckoTextCut.ELLIPSIS) <= box + NativeCut.FIT_EDGE_PX) keep++
+        }
         if (current !is Cut || current.keep != keep || current.inner !== inner) transformationMethod = Cut(inner, keep)
         if (ellipsize != null) ellipsize = null
         setHorizontallyScrolling(true)

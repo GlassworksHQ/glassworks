@@ -1,0 +1,43 @@
+{
+ "title": "mini-media-player 1.16.12: an idle speaker with no track: the controls, no progress and no media line",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "media_player.den_speaker": "idle"
+ },
+ "card": {
+  "type": "custom:mini-media-player",
+  "entity": "media_player.den_speaker"
+ },
+ "fixture": {
+  "states": {
+   "media_player.den_speaker": {
+    "state": "idle",
+    "last_changed": "-4m",
+    "attributes": {
+     "volume_level": 0.31,
+     "is_volume_muted": false,
+     "device_class": "speaker",
+     "supported_features": 152511,
+     "friendly_name": "Den Speaker"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "media_player.den_speaker",
+    "pl": "demo",
+    "di": "dev-den",
+    "en": "Speaker",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-den",
+    "name": "Den"
+   }
+  ]
+ }
+}

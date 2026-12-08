@@ -1180,8 +1180,8 @@ internal object EntityRowControls {
      * What `secondary_info` shows under a row's name, delegating to [EntityRowSupport.secondaryDisplay]
      * (HA 2026.12 `migrateSecondaryInfoConfig` + `<state-display>`). Null: no secondary line (`none`, `""`, or null).
      */
-    fun secondaryText(s: EntityState?, secondaryInfo: String?, nowMs: Long): String? =
-        EntityRowSupport.secondaryDisplay(s, secondaryInfo, nowMs)?.text
+    fun secondaryText(s: EntityState?, secondaryInfo: String?, nowMs: Long, timeFormat: String? = null): String? =
+        EntityRowSupport.secondaryDisplay(s, secondaryInfo, nowMs, timeFormat = timeFormat)?.text
 
     /** The legacy secondary_info values that show a relative time. */
     val RELATIVE_SECONDARY_INFO: Set<String> = setOf("last-changed", "last-updated", "last-triggered")

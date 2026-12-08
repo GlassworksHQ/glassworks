@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -93,10 +94,24 @@ internal fun logbookPath(entityIds: List<String>, nowMs: Long): String {
     return "/logbook?start_date=" + enc(HaGraph.isoString(cal.timeInMillis)) + "&back=1" + entity
 }
 
+/**
+ * The entities a logbook card shows (hui-logbook-card's `validateTarget`, frontend 20261125.1): its `entities`, else its
+ * `target`'s `entity_id` (one id or a list, each an id or `{entity}`), which 2026.12's editor writes instead. A target's
+ * devices, areas, floors and labels aren't resolved here: native-options.json claims a target of entities only.
+ */
+internal fun logbookEntityIds(config: CardConfig): List<String> {
+    val entities = config.raw.opt("entities")
+    if (entities != null && entities != JSONObject.NULL && entities != false && entities != "") {
+        return config.entities().filter { it.isEntity }.map { it.entity }
+    }
+    val ids = config.raw.optJSONObject("target")?.opt("entity_id") ?: return emptyList()
+    val list = ids as? JSONArray ?: JSONArray().put(ids)
+    return (0 until list.length()).mapNotNull { EntityRowConfig.parse(list.opt(it))?.takeIf { r -> r.isEntity }?.entity }
+}
+
 class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val list = LogbookList(ctx.context)
-    private val ids: List<String> = config.entities().filter { it.isEntity }.map { it.entity }
-        .ifEmpty { listOfNotNull(config.entity) }.distinct()
+    private val ids: List<String> = logbookEntityIds(config).ifEmpty { listOfNotNull(config.entity) }.distinct()
     private val hours = config.raw.optInt("hours_to_show", 24).coerceIn(1, 24 * 30)
     /** HA's `_getAutoNameDetail`: one entity needs no name. */
     private val inline = ids.size <= 1

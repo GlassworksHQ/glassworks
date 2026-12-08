@@ -11,7 +11,8 @@
   }
  ],
  "card": {
-  "type": "todo-list"
+  "type": "todo-list",
+  "item_tap_action": "toggle"
  },
  "fixture": {
   "states": {

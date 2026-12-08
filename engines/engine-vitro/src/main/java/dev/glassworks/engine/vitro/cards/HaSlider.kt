@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.animation.ValueAnimator
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -107,6 +108,10 @@ internal class HaHorizontalSliderView(
 
     /** The track's color while off: `--state-inactive-color`, or the unavailable color. */
     var inactiveColor: Int = ctx.theme.stateInactiveColor
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /** Explicit `--control-slider-background` when it differs from [accentColor] (e.g. `target-temperature` slider). */
+    var trackColor: Int? = null
         set(v) { if (field != v) { field = v; invalidate() } }
     private var dragging = false
 
@@ -292,7 +297,7 @@ internal class HaHorizontalSliderView(
         canvas.save()
         canvas.clipPath(clipPath)
         // ha-control-slider: the track is the slider's color at 20%; off, that's the state's inactive color.
-        trackPaint.color = CardSurface.withAlpha(if (active) accentColor else inactiveColor, 0.20f)
+        trackPaint.color = CardSurface.withAlpha(trackColor ?: if (active) accentColor else inactiveColor, 0.20f)
         canvas.drawRect(bounds, trackPaint)
         if (haGeometry) {
             if (active) {
@@ -417,8 +422,10 @@ internal class HaColorTempBarView(
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val insetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.BLACK
+        color = INSET_SHADOW
     }
+    private var insetBlur: BlurMaskFilter? = null
+    private var insetBlurRadius = -1f
     private val clipPath = Path()
     private val insetPath = Path()
     private val bounds = RectF()
@@ -582,13 +589,15 @@ internal class HaColorTempBarView(
         gradientPaint.alpha = if (inactive) (0.4f * 255).roundToInt() else 255
         val r = 12f * ctx.dp
         bounds.set(0f, 0f, w, h)
+        // Antialiased rounded gradient outside the 1-bit stencil clipPath so the outer corners match GeckoView.
+        canvas.drawRoundRect(bounds, r, r, gradientPaint)
         clipPath.reset()
         clipPath.addRoundRect(bounds, r, r, Path.Direction.CW)
         canvas.save()
         canvas.clipPath(clipPath)
-        canvas.drawRect(bounds, gradientPaint)
-        // `--control-slider-inset-shadow`: the shadow the slider's outside casts into it, 1 px down, blurred 3 px. Where
-        // the canvas can't draw a blurred shadow layer, it is left out (8% black, at the very edge).
+        // `--control-slider-inset-shadow`: the shadow the slider's outside casts into it, 1 px down, blurred 3 px.
+        // Drawn with BlurMaskFilter at 8% black (rather than an opaque black shape + setShadowLayer) so hardware
+        // Skia never bleeds a 50% black fringe along y = 0 inside the clipPath.
         val shadows = dev.glassworks.platform.Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated
         if (shadows) {
             val pad = 8f * ctx.dp
@@ -596,8 +605,16 @@ internal class HaColorTempBarView(
             insetPath.fillType = Path.FillType.EVEN_ODD
             insetPath.addRect(-pad, -pad, w + pad, h + pad, Path.Direction.CW)
             insetPath.addRoundRect(bounds, r, r, Path.Direction.CW)
-            insetPaint.setShadowLayer(1.73f * ctx.dp, 0f, 1f * ctx.dp, INSET_SHADOW)
+            val blur = 1.73f * ctx.dp
+            if (blur != insetBlurRadius) {
+                insetBlurRadius = blur
+                insetBlur = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
+            }
+            insetPaint.maskFilter = insetBlur
+            canvas.save()
+            canvas.translate(0f, 1f * ctx.dp)
             canvas.drawPath(insetPath, insetPaint)
+            canvas.restore()
         }
         if (hasValue) {
             // `.slider-track-cursor`: --cursor-size = thickness / 4, left = value · (100% − cursor).

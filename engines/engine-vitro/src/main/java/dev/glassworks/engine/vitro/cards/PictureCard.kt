@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -50,7 +51,7 @@ import org.json.JSONArray
  * every [LiveCameraFeed.SNAPSHOT_MS], as HA's `hui-image` does.
  * A `picture-glance` with `entities` gets HA's row of tappable entity icons on the right of its caption bar.
  */
-class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
+class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val img = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     /**
      * The bar's name or title, `white-space: nowrap; text-overflow: ellipsis`, cut where GeckoView cuts it: a narrow
@@ -186,8 +187,10 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             addView(bar, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         }
 
-        val staticImage = config.raw.optString("image", "").ifEmpty { null }
-        if (staticImage != null) {
+        val staticImage = config.raw.text("image")
+        // hui-picture-card's `image_entity` (frontend 20261125.1): the picture comes from the entity instead.
+        val imageEntity = if (config.type == "picture") config.raw.text("image_entity") else null
+        if (staticImage != null && imageEntity == null) {
             ctx.loadImage(staticImage, this) { bmp -> if (bmp != null) showBitmap(bmp) }
         }
         // HA's picture-glance labels its bar with `title` alone (its `entity` only sets the image, the state filter and
@@ -210,6 +213,7 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             }
             ctx.loadImage(pic, this) { bmp -> if (bmp != null && generation == pictureGeneration) showBitmap(bmp) }
         }
+        if (config.type == "picture") bindImageEntity(imageEntity, staticImage, ::showPicture)
         if (staticImage == null && pictureSource != null && pictureSource != eid) {
             observe(pictureSource) { s -> showPicture(s?.entityPicture) }
         }
@@ -245,6 +249,40 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 }
                 if (staticImage == null && pictureSource == eid) showPicture(s?.entityPicture)
             }
+        }
+    }
+
+    /**
+     * hui-picture-card's `image_entity` and `alt_text` (frontend 20261125.1, hui-picture-card.ts:134-270): an image
+     * entity's picture (`computeImageUrl`, none without its `access_token`), a person's `entity_picture` (else the
+     * card's `image`), any other entity's the card's `image`; HA's warning while the entity doesn't exist; a tap that
+     * opens its More Info unless `tap_action` says otherwise. The picture's `alt` is `alt_text`, else the entity's name.
+     */
+    private fun bindImageEntity(imageEntity: String?, staticImage: String?, showPicture: (String?) -> Unit) {
+        val alt = config.raw.text("alt_text")
+        if (imageEntity == null) {
+            alt?.let { contentDescription = it }
+            return
+        }
+        isClickable = true
+        // setConfig's `{tap_action: {action: "more-info"}, ...config}`: an explicit `tap_action: {}` stays, and
+        // handleAction finds no action in it, so it does nothing.
+        val tap = config.raw.optJSONObject("tap_action")?.let { ActionConfig.parse(it, "none") } ?: ActionConfig("more-info")
+        setGuardedClickListener { ctx.performAction(tap, imageEntity) }
+        observe(imageEntity) { s ->
+            // The picture's `alt`: `alt_text`, else the entity's name (formatEntityName); while HA has no such entity,
+            // its id, as picture-entity names a bare picture. HA's warning then takes the card's place.
+            contentDescription = alt ?: s?.displayName ?: imageEntity
+            if (showEntityNotFound(imageEntity, s)) return@observe
+            val pic = when (imageEntity.substringBefore('.')) {
+                "image" -> s?.let { st ->
+                    (st.attributes["access_token"] as? String)?.takeIf { it.isNotEmpty() }
+                        ?.let { "/api/image_proxy/$imageEntity?token=$it&state=${st.state}" }
+                }
+                "person" -> s?.entityPicture ?: staticImage
+                else -> staticImage
+            }
+            showPicture(pic)
         }
     }
 

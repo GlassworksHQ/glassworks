@@ -241,7 +241,7 @@ internal object MarkdownCardSpec : CardSpec(
     type = "markdown",
     build = { MarkdownCardView(ctx, card) },
     masonry = MasonrySize.Static {
-        if (raw.has("card_size")) raw.optInt("card_size", 1)
+        if (raw.has("card_size")) (raw.opt("card_size") as? Number)?.toInt() ?: 0 // a null size adds 0, as in HA's masonry
             else Math.round(raw.optString("content", "").split("\n").size / 2.0).toInt() + (if (titled()) 1 else 0)
     },
     fullHeight = true,

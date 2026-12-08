@@ -52,8 +52,8 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
  * Native HA `entities` card with live rows and interactive switches, matching `hui-entities-card`: no dividers
  * between rows, but `divider` and `section` special rows, `secondary_info` under the name and inline
  * open / stop / close buttons on cover rows. [filter]: the `entity-filter` card this one is the inner card of, whose
- * `state_filter` hides the rows that don't pass; null for an entities card of its own, which HA never filters (its own
- * `state_filter` is a key HA doesn't read).
+ * `state_filter` or `conditions` hide the rows that don't pass; null for an entities card of its own, which HA never
+ * filters (its own `state_filter` or `conditions` are keys HA doesn't read).
  */
 class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val filter: JSONObject? = null) : CardSurface(ctx) {
     /** The rows whose conditions read the clock or the user: checked each second, and at once as the card resumes. */
@@ -108,6 +108,10 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             setPadding(0, 0, 0, ctx.px(16f))
         }
         val title = config.title
+        // `icon`: an `ha-icon` before the title in the `.card-header`, which shows with it alone too: the `.name` has a
+        // line box with a title or an icon (hui-entities-card.ts:215-239, frontend 20261125.1).
+        val headerIcon = config.icon
+        val nameLine = title != null || headerIcon != null
         val rows = config.entities()
         // The title's header sits in the same column as the rows, but outside HA's `#states`: no row gap counts it.
         var headerView: View? = null
@@ -132,7 +136,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         fun headerToggleOn(): Boolean = explicitToggle ?: (titleKey && shownToggleIds().size >= 2)
         // The `.card-header` shows with a title, or with the header toggle on: an empty `.name` then, as tall as the
         // toggle (parity case s-entities-title-empty, #1044).
-        if (title != null || toggleConfigured) {
+        if (nameLine || toggleConfigured) {
             val header = object : LinearLayout(ctx.context) {
                 // The header toggle's touch target, a little larger than it ([SwitchTouchTarget]).
                 private val switchTarget = SwitchTouchTarget()
@@ -144,8 +148,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(16f))
                 // Rounded, not truncated: at 2x a truncated 64.8 px puts every row half a pixel high (entities-select).
-                // Without a title the `.name` div is empty, with no line box: the header is as tall as its toggle.
-                if (title != null) {
+                // Without a title or an icon the `.name` is empty, with no line box: the header is its toggle's height.
+                if (nameLine) {
                     minimumHeight = ((20f + 28.8f + 16f) * ctx.dp).roundToInt()
                     // GeckoView centers the title and the toggle in the whole 28.8 px line box (43.2 device px at 1.5)
                     // and snaps them after: a 30 px toggle lands at 6.6 -> 7 px in. Centered in 43 px, LinearLayout
@@ -159,8 +163,15 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             // (hui-entities-card.ts:288-294, frontend 20261125.1), in ha-card's `::slotted(.card-header)` type with its
             // `letter-spacing: -0.012em` (ha-card.ts:39-51; `font: inherit` keeps the spacing). Cut where GeckoView
             // cuts it ([GeckoCutText]): "Living…" at 150 px, where the title without its spacing, 2.5 px wider, kept "Livin…".
+            if (headerIcon != null) {
+                // `.icon { padding: 0px 18px 0px 8px }` around the 24 px `ha-icon`, in the title's color
+                // (`fill: currentcolor`), centered on the line (`vertical-align: middle`).
+                header.addView(MdiIconView(ctx.context).apply { setIcon(headerIcon, ctx.theme.primaryTextColor) },
+                    LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginStart = ctx.px(8f); marginEnd = ctx.px(18f) })
+            }
             header.addView(cutTextView(ctx, 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
-                text = title.orEmpty()
+                text = if (headerIcon != null && title != null) " $title" else title.orEmpty() // `${headerIcon} ${title}`
+                (this as? GeckoCutText)?.afterInline = headerIcon != null // the icon shares the title's line box
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setCssLetterSpacing(-0.012f)
@@ -173,12 +184,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     if (ids.isEmpty()) return@setGuardedClickListener
                     val turnOn = !masterSwitch.isOn
                     masterSwitch.setOn(turnOn)
-                    ctx.callService(
-                        "homeassistant",
-                        if (turnOn) "turn_on" else "turn_off",
-                        JSONObject().put("entity_id", JSONArray(ids)),
-                        null,
-                    )
+                    ctx.callService("homeassistant", if (turnOn) "turn_on" else "turn_off", JSONObject().put("entity_id", JSONArray(ids)), null)
                 }
                 // `.card-header` is a space-between flex row of the `.name` and `hui-entities-toggle` (a flex box of the
                 // 38 px `ha-switch`), with no gap or margin between them (hui-entities-card.ts and
@@ -188,7 +194,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             col.addView(header)
             // With a title the header is 20 px, the title's 28.8 px line and 16 px: 97.2 device px at 1.5, which put
             // every row a fifth of a px lower than the whole 97 (the device run's `entities` at every width).
-            if (title != null) col.exactHeight(header) { (20f + 28.8f + 16f) * ctx.dp }
+            if (nameLine) col.exactHeight(header) { (20f + 28.8f + 16f) * ctx.dp }
             headerView = header
         } else {
             col.setPadding(0, ctx.px(16f), 0, ctx.px(16f))
@@ -198,7 +204,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         var building = true
         fun refreshMaster() {
             if (building) return
-            if (title == null) headerView?.let { header ->
+            if (!nameLine) headerView?.let { header ->
                 val on = headerToggleOn()
                 header.visibility = if (on) VISIBLE else GONE
                 col.setPadding(0, if (on) 0 else ctx.px(16f), 0, ctx.px(16f))
@@ -210,7 +216,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             sw.setOn(ids.any { ctx.store[it]?.state == "on" })
         }
 
-        // `entity-filter` support: when `state_filter` is present, rows whose state isn't listed are hidden.
+        // `entity-filter` support: when `state_filter` is present, rows whose state isn't listed are hidden; with
+        // `conditions`, rows whose entity doesn't meet them, each entity-less condition aimed at the row's entity
+        // (HA's `addEntityToCondition` and `checkConditionsMet`).
         val filterArr = filter?.optJSONArray("state_filter")
         val stateFilter: Set<String>? = filterArr?.let { arr ->
             (0 until arr.length()).mapNotNull { i ->
@@ -220,6 +228,13 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     else -> item.toString()
                 }
             }.toSet()
+        }
+        val filterConditions = filter?.optJSONArray("conditions")?.takeIf { stateFilter == null }
+        val rowFilter: ((String, EntityState?) -> Boolean)? = when {
+            stateFilter != null -> { _, st -> st != null && st.state in stateFilter }
+            filterConditions != null -> HashMap<String, List<dev.glassworks.engine.vitro.model.VisibilityCondition>>().let { aimed -> { id, st -> // each row's aimed once
+                st != null && aimed.getOrPut(id) { EntityFilterConfig.conditionsFor(filterConditions, id) }.all { it.evaluate({ ctx.store[it] }) } } }
+            else -> null
         }
         val rowViews = ArrayList<View>()
         // One paint for every row this card draws as one view ([EntityRowView]).
@@ -250,7 +265,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         }
         fun refreshFilter() {
             if (building) return
-            if (stateFilter != null) rowViews.forEachIndexed { i, row -> row.visibility = if (rowVisible[i]) VISIBLE else GONE }
+            if (rowFilter != null) rowViews.forEachIndexed { i, row -> row.visibility = if (rowVisible[i]) VISIBLE else GONE }
             fixGaps()
             refreshMaster()
         }
@@ -264,11 +279,11 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
          */
         val rowWarnings = HashMap<View, View>()
         fun rowNotFound(row: View, entityId: String): Boolean {
-            val missing = stateFilter == null && (entityId.isEmpty() || (ctx.store[entityId] == null && ctx.store.isMissing(entityId)))
+            val missing = rowFilter == null && (entityId.isEmpty() || (ctx.store[entityId] == null && ctx.store.isMissing(entityId)))
             var warning = rowWarnings[row]
             if (warning == null) {
                 if (!missing) {
-                    if (row.visibility == GONE && stateFilter == null) {
+                    if (row.visibility == GONE && rowFilter == null) {
                         row.visibility = VISIBLE
                         fixGaps()
                     }
@@ -346,7 +361,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
             }
             rowViews += row
-            rowVisible += (stateFilter == null)
+            rowVisible += (rowFilter == null)
             val tap = rowCfg.tapAction ?: ActionConfig("more-info")
             row.setGuardedClickListener { ctx.performAction(tap, rowCfg.entity) }
             row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("more-info"), rowCfg.entity)
@@ -365,15 +380,15 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             lateinit var bindState: (EntityState?) -> Unit
             val syncNested = if (mode == EntityRowSupport.RowMode.GROUP) nestedGroupWatcher { bindState(ctx.store[rowCfg.entity]) } else null
             bindState = { s ->
-                if (stateFilter != null) {
-                    rowVisible[idx] = s != null && s.state in stateFilter
+                if (rowFilter != null) {
+                    rowVisible[idx] = rowFilter(rowCfg.entity, s)
                     refreshFilter()
                     if (!rowVisible[idx]) {
                         stopTickers()
                         syncNested?.invoke(null)
                     }
                 }
-                if ((stateFilter == null || rowVisible[idx]) && !rowNotFound(row, rowCfg.entity)) {
+                if ((rowFilter == null || rowVisible[idx]) && !rowNotFound(row, rowCfg.entity)) {
                     syncNested?.invoke(s)
                     val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
                     row.setPicture(picUrl, EntityRowSupport.isSquareBadge(rowCfg.entity))
@@ -407,7 +422,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                         rendering = false
                     }
                     if (row.textSets != setsBefore) row.commit()
-                } else if (stateFilter == null) {
+                } else if (rowFilter == null) {
                     stopTickers()
                     syncNested?.invoke(null)
                 }
@@ -436,7 +451,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
             }
             rowViews += row
-            rowVisible += (stateFilter == null)
+            rowVisible += (rowFilter == null)
             val iconView = MdiIconView(ctx.context)
             val nameView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             var spokenName = rowCfg.entity
@@ -562,18 +577,18 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             lateinit var onEntity: (EntityState?) -> Unit
             val syncNested = if (mode == EntityRowSupport.RowMode.GROUP) nestedGroupWatcher { onEntity(ctx.store[rowCfg.entity]) } else null
             onEntity = { s ->
-                if (stateFilter != null) {
-                    rowVisible[idx] = s != null && s.state in stateFilter
+                if (rowFilter != null) {
+                    rowVisible[idx] = rowFilter(rowCfg.entity, s)
                     refreshFilter()
                     if (!rowVisible[idx]) {
                         stopTickers()
                         syncNested?.invoke(null)
                     }
                 }
-                if ((stateFilter == null || rowVisible[idx]) && !rowNotFound(row, rowCfg.entity)) {
+                if ((rowFilter == null || rowVisible[idx]) && !rowNotFound(row, rowCfg.entity)) {
                     syncNested?.invoke(s)
                     row.updateContent { renderRow(s) }
-                } else if (stateFilter == null) {
+                } else if (rowFilter == null) {
                     stopTickers()
                     syncNested?.invoke(null)
                 }

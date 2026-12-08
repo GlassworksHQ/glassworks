@@ -2,7 +2,8 @@
  "title": "To-do list: a household chores list with open and completed items",
  "card": {
   "type": "todo-list",
-  "entity": "todo.chores"
+  "entity": "todo.chores",
+  "item_tap_action": "toggle"
  },
  "fixture": {
   "states": {

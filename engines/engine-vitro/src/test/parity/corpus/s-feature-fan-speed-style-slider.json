@@ -13,7 +13,6 @@
  "expect": {
   "fan.fan_on_speed": "on"
  },
- "route": "frontend",
  "card": {
   "type": "tile",
   "entity": "fan.fan_on_speed",
