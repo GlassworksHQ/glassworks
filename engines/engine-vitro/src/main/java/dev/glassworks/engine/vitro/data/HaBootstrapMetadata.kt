@@ -288,8 +288,9 @@ internal class HaBootstrapMetadata(
             dashboardActive = true
             deliveredDashboard = urlPath
             hasDelivered = true
-            // A lovelace_updated or reconnect skipped while the fallback showed: the dashboard may have changed.
-            if (missedRefetch) fetchDashboard(urlPath)
+            // A lovelace_updated or reconnect skipped while the fallback showed: the dashboard may have changed. So may a
+            // generated one whose generation stopped for another's, or whose result came while the page was away.
+            if (missedRefetch || generated.reclaim(urlPath)) fetchDashboard(urlPath)
         }
         recheckDelivered()
     }
@@ -307,12 +308,13 @@ internal class HaBootstrapMetadata(
 
     /** The page left the dashboards for the fallback; the next [fetchDashboard] or [claimDashboard] takes them back. */
     fun releaseDashboard() {
-        pathLock.locked {
+        val fetch = pathLock.locked {
             dashboardActive = false
             hasDelivered = false
+            dashboardFetch
         }
         // A generated dashboard isn't regenerated while the fallback shows: coming back fetches and generates it again.
-        if (generated.stop()) pathLock.locked { missedRefetch = true }
+        if (generated.stop(fetch)) pathLock.locked { missedRefetch = true }
     }
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
@@ -351,11 +353,11 @@ internal class HaBootstrapMetadata(
     /** Bumped by every [fetchDashboard]: the retries of an older one stop. Under [pathLock]. */
     private var dashboardFetch = 0
 
-    /** Loads a different Lovelace dashboard config over the live socket. */
+    /** Loads a different Lovelace dashboard config over the live socket; its answer alone may start or stop a generation. */
     fun fetchDashboard(urlPath: String?) = pathLock.locked {
         requestedDashboardPath = urlPath
         dashboardActive = true
-        requestDashboard(urlPath, ++dashboardFetch, attempt = 0)
+        requestDashboard(urlPath, (++dashboardFetch).also(generated::own), attempt = 0)
     }
 
     /** Asks for [urlPath]'s config, for fetch [fetch] (its [attempt]th retry). Under [pathLock]. */
@@ -400,11 +402,11 @@ internal class HaBootstrapMetadata(
                     allowed
                 }
                 val cfgObj = res.optJSONObject("result") ?: JSONObject()
-                if (!allowed || !ok || !generated.generates(cfgObj, urlPath)) generated.stop()
+                if (!allowed || !ok || !generated.generates(cfgObj, urlPath)) generated.stop(fetch)
                 val code = res.optJSONObject("error")?.optString("code", "").orEmpty()
                 when {
                     !allowed -> listener.onDashboardRefused(urlPath)
-                    ok && generated.generates(cfgObj, urlPath) -> generated.start(cfgObj, { stillShown(urlPath) },
+                    ok && generated.generates(cfgObj, urlPath) -> generated.start(fetch, urlPath, cfgObj, { stillShown(urlPath) },
                         { listener.onDashboardConfig(urlPath, it) }, { listener.onDashboardConfigFailed(urlPath, it) })
                     ok -> DashboardConfigRead.deliver(listener, urlPath, cfgObj)
                     code == CONFIG_NOT_FOUND -> noConfig(urlPath)

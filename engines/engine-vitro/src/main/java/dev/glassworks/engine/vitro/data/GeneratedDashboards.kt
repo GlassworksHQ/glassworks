@@ -45,6 +45,41 @@ internal class GeneratedDashboards(
     /** Bumped by every [start] and [stop]: a generation for an older one delivers nothing. */
     private var epoch = 0
     private var unwatch: (() -> Unit)? = null
+
+    /**
+     * The newest dashboard fetch ([own]): only its answer may [start] or [stop] the generation. An older answer, decided
+     * before the page asked for another dashboard, would otherwise end the newer one's generation (HA's Home panel's
+     * answer comes on the timer, the others' on the socket's reader).
+     */
+    private var owner = 0
+
+    /** The url path the generation is for, its generation's run, and whether a result went undelivered since. */
+    private var livePath: String? = null
+    private var liveRun: (() -> Unit)? = null
+    private var dropped = false
+
+    /** The url paths generated on this client: one claimed again from the page's cache isn't always live any more. */
+    private val generatedPaths = HashSet<String?>()
+
+    /** Dashboard fetch [fetch] is the page's now ([HaBootstrapMetadata.fetchDashboard], under its path lock). */
+    fun own(fetch: Int) = lock.locked { owner = maxOf(owner, fetch) }
+
+    /**
+     * The page shows [urlPath] again from its cache (`claimDashboard`), without fetching it. True when it must be fetched
+     * all the same: it was generated, and its generation has stopped for another's since. A live one whose result the
+     * page missed while away (another dashboard was asked for) is generated again, so the page gets it.
+     */
+    fun reclaim(urlPath: String?): Boolean {
+        val run = lock.locked {
+            if (urlPath !in generatedPaths) return false
+            if (livePath != urlPath || liveRun == null) return true
+            if (!dropped) return false
+            dropped = false
+            liveRun
+        }
+        run?.invoke()
+        return false
+    }
     private var running = false
     private var again = false
 
@@ -63,6 +98,9 @@ internal class GeneratedDashboards(
     /** The area registry's list as Home Assistant last gave it: a read that fails keeps it ([readHome]). */
     @Volatile private var lastAreas: JSONArray? = null
 
+    /** Tests: runs as [start] begins, before it decides whether its fetch still owns the generation. */
+    @Volatile internal var beforeStart: (() -> Unit)? = null
+
     /** Home Assistant's config changed (`core_config_updated`, [HaCoreConfig]): the Home panel's is generated again. */
     fun configChanged() {
         onConfigChange?.invoke()
@@ -73,19 +111,38 @@ internal class GeneratedDashboards(
      * [start]. Each result goes to [deliver] while [stillShown] holds; a read Home Assistant refused goes to [fail] with
      * its error code, once.
      */
-    fun start(raw: JSONObject, stillShown: () -> Boolean, deliver: (dev.glassworks.engine.vitro.model.DashboardConfig) -> Unit, fail: (String) -> Unit) {
+    fun start(
+        fetch: Int,
+        urlPath: String?,
+        raw: JSONObject,
+        stillShown: () -> Boolean,
+        deliver: (dev.glassworks.engine.vitro.model.DashboardConfig) -> Unit,
+        fail: (String) -> Unit,
+    ) {
+        beforeStart?.invoke()
+        var old: (() -> Unit)? = null
+        lateinit var run: () -> Unit
+        // Whether this answer still owns the generation, and the swap to it, are one step: a newer fetch's start can't
+        // land between them and be cancelled by this one.
         val mine = lock.locked {
+            if (fetch != owner) return
             epoch++
             running = false
             again = false
             delivered = null
-            epoch
+            dropped = false
+            old = unwatch.also { unwatch = null }
+            val e = epoch
+            run = { generate(e, raw, stillShown, deliver, fail) }
+            livePath = urlPath
+            liveRun = run
+            generatedPaths += urlPath
+            // The Home panel also follows Home Assistant's config (its start: [configChanged]) and its `security` system data.
+            onConfigChange = if (HomeDashboardStrategy.uses(raw)) run else null
+            e
         }
-        unwatch?.invoke()
-        val run = { generate(mine, raw, stillShown, deliver, fail) }
+        old?.invoke()
         val home = HomeDashboardStrategy.uses(raw)
-        // The Home panel also follows Home Assistant's config (its start: [configChanged]) and its `security` system data.
-        onConfigChange = if (home) run else null
         // The feed calls back at once when it has the registries, and again on every change: each is a generation.
         val feed = watchRegistries { _ -> run() }
         val sub = if (!home) -1 else transport.subscribe(JSONObject().put("type", "frontend/subscribe_system_data").put("key", "security")) { _ -> run() }
@@ -98,11 +155,15 @@ internal class GeneratedDashboards(
      * Stops regenerating (another dashboard, a config without the strategy, or the page left the dashboards). True when
      * a dashboard was being generated: one the page comes back to must be fetched and generated again.
      */
-    fun stop(): Boolean {
+    fun stop(fetch: Int): Boolean {
         val handle = lock.locked {
+            // An older fetch's answer, or the page's release before its newest fetch: the newer generation stays.
+            if (fetch != owner) return false
             epoch++
             running = false
             again = false
+            livePath = null
+            liveRun = null
             unwatch.also { unwatch = null }
         }
         handle?.invoke()
@@ -131,7 +192,8 @@ internal class GeneratedDashboards(
             }
             when {
                 error != null -> if (stillShown()) fail(error)
-                config != null && !same && stillShown() -> {
+                config != null && !same && !stillShown() -> lock.locked { if (epoch == mine) dropped = true }
+                config != null && !same -> {
                     // Only a dashboard that went out counts as delivered: one the page didn't take doesn't hold the next back.
                     if (home) lock.locked { if (epoch == mine) delivered = config.toString() }
                     deliver(LovelaceParser.parseDashboard(config))

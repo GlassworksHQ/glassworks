@@ -1885,6 +1885,78 @@ class HaDashboardClientTest {
         assertFalse("the connection's own config feed stays", server.eventSubscriptionId("core_config_updated")!! in ends())
     }
 
+    /** The client's [GeneratedDashboards] (its metadata's), for a test's hook. */
+    private fun generatedOf(c: HaDashboardClient): dev.glassworks.engine.vitro.data.GeneratedDashboards {
+        val metadata = HaDashboardClient::class.java.getDeclaredField("metadata").apply { isAccessible = true }.get(c)
+        return metadata.javaClass.getDeclaredField("generated").apply { isAccessible = true }.get(metadata) as dev.glassworks.engine.vitro.data.GeneratedDashboards
+    }
+
+    /**
+     * The Home panel's answer (on the transport's timer) checked that the page still asks for it, then the page asked
+     * for another generated dashboard before the answer started its generation: the newer one's generation is the one
+     * that stays (it's generated again on a registry change), not cancelled by the older answer arriving late.
+     */
+    @Test
+    fun anOlderHomeAnswerNeverEndsTheNextDashboardsGeneration() {
+        server.dashboardConfig = JSONObject().put("strategy", JSONObject().put("type", "original-states"))
+        server.entityRegistryDisplay = JSONObject().put("entities", org.json.JSONArray()).put("entity_categories", JSONObject())
+        server.deviceRegistry = org.json.JSONArray()
+        val c = connected(dashboardPath = "wall-test")
+        val gen = generatedOf(c)
+        val starts = java.util.concurrent.atomic.AtomicInteger()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        gen.beforeStart = {
+            if (starts.getAndIncrement() == 0) {
+                entered.countDown()
+                resume.await(10, TimeUnit.SECONDS)
+            }
+        }
+        try {
+            c.fetchDashboard("home")
+            assertTrue("the Home answer reached its start", entered.await(10, TimeUnit.SECONDS))
+            val shown = listener.configs.count { it.first == "wall-test" }
+            c.fetchDashboard("wall-test")
+            awaitCondition("the other dashboard generated") { listener.configs.count { it.first == "wall-test" } > shown }
+        } finally {
+            resume.countDown()
+        }
+        Thread.sleep(300)
+        // Still generated: a registry change generates it again.
+        val before = listener.configs.count { it.first == "wall-test" }
+        server.entityRegistryDisplay = JSONObject().put("entity_categories", JSONObject())
+            .put("entities", org.json.JSONArray().put(JSONObject().put("ei", "light.lounge_lamp").put("ai", "lounge")))
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitCondition("generated again") { listener.configs.count { it.first == "wall-test" } > before }
+        assertTrue("never the Home panel's", listener.configs.none { it.first == "home" })
+    }
+
+    /**
+     * On the Home panel's starting card, the page asks for another dashboard and comes back from its cache before that
+     * answers. Home Assistant started meanwhile (`core_config_updated`): the Home panel's running dashboard, made while
+     * the page was away, comes once it's back, not the starting card forever.
+     */
+    @Test
+    fun theHomePanelClaimedAgainFromTheCacheGetsWhatWasGeneratedWhileThePageWasAway() {
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
+        val c = connected(dashboardPath = "home")
+        assertEquals("starting", listener.configs.last().second.views.single().sections.single().cards.single().type)
+        server.holdTypes += "lovelace/config"
+        val asked = server.commands("lovelace/config").size
+        c.fetchDashboard("wall-test")
+        awaitCondition("the other dashboard asked for") { server.commands("lovelace/config").size > asked }
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
+        val generated = server.commands("frontend/get_system_data").size
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("generated while away") { server.commands("frontend/get_system_data").size > generated }
+        Thread.sleep(300)
+        assertEquals("not delivered while away", "starting", listener.configs.last { it.first == "home" }.second.views.single().sections.single().cards.single().type)
+        c.claimDashboard("home")
+        awaitCondition("the running panel's views once back") {
+            listener.configs.last().let { (path, cfg) -> path == "home" && cfg.views.firstOrNull()?.path == "overview" }
+        }
+    }
+
     /**
      * The Home panel with no area list Home Assistant gave yet is no dashboard: HA's frontend shows it (the failure),
      * and the next connection generates it again.
