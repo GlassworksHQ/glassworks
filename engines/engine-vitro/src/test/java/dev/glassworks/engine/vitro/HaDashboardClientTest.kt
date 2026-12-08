@@ -2082,6 +2082,31 @@ class HaDashboardClientTest {
         awaitCondition("generated for the new value") { server.commands("frontend/get_system_data").size > asked }
     }
 
+    /**
+     * Home Assistant's config and panels answered again as they were (`core_config_updated`, `panels_updated` that
+     * changed nothing) generate nothing: HA's `ha-panel-home` generates again when a registry it depends on, `hass.panels`
+     * among them, is another one, or when Home Assistant starts (`config.state`), not on the same answer. A config that
+     * changed is generated again.
+     */
+    @Test
+    fun theHomePanelAnsweredTheSameConfigAndPanelsGeneratesNothing() {
+        connected(dashboardPath = "home")
+        awaitCondition("the overview generated") { listener.configs.last().second.views.firstOrNull()?.strategy == false }
+        Thread.sleep(500)
+        val asked = server.commands("frontend/get_system_data").size
+        val panelsAsked = server.commands("get_panels").size
+        val configAsked = server.commands("get_config").size
+        server.pushEvent(server.eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("asked again") { server.commands("get_panels").size > panelsAsked && server.commands("get_config").size > configAsked }
+        Thread.sleep(400)
+        assertEquals("the same config and panels: nothing generated", asked, server.commands("frontend/get_system_data").size)
+        // The config changes: generated again.
+        server.haConfig = JSONObject(server.haConfig.toString()).put("location_name", "Elsewhere")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("generated for the new config") { server.commands("frontend/get_system_data").size > asked }
+    }
+
     /** A connection that drops while the overview is read sends nothing: the overview is made once it's back, never kept a strategy. */
     @Test
     fun aDroppedConnectionWhileTheOverviewIsReadDeliversNothingThenTheOverview() {
