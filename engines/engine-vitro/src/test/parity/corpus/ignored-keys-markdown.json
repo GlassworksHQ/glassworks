@@ -1,0 +1,16 @@
+{
+ "title": "Markdown with keys HA never reads (`id`, `name`): drawn natively, as HA draws it without them",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "markdown",
+  "id": "notes-card",
+  "name": "Notes",
+  "content": "# Living room\n## Evening\nThe lights dim at **sunset** and the blinds close at *ten*.\n\n- Lamp on\n- Blinds open\n- Fan low\n\n[Open settings](/config)"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

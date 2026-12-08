@@ -277,9 +277,16 @@ def checked_breakdown(path, abi, classes, parts):
     return b
 
 
-def build_report(frame, apks, base_apks, parts, budgets, base_budgets, analyzer=None, classes_of=None, base_missing=None):
-    """base_missing: {abi: a BASE_MISSING code} for the ABIs whose base APK there isn't."""
+def build_report(frame, apks, base_apks, parts, budgets, base_budgets, analyzer=None, classes_of=None, base_missing=None,
+                 base_report=None):
+    """base_missing: {abi: a BASE_MISSING code} for the ABIs whose base APK there isn't.
+    base_report: a validated report dict from the base commit (when parts.json is unchanged), used for any ABI
+    without a --base-apk so CI can skip rebuilding base APKs on a cache hit."""
     classes_of = classes_of or (lambda p: dex_classes(p, analyzer))
+    if base_report is not None:
+        validate(base_report)
+        if base_report.get("frame") != frame:
+            die(f"--base-json is for frame {base_report.get('frame')!r}, not {frame!r}")
     out = {"schema": SCHEMA, "frame": frame, "abis": {}}
     for abi, path in sorted(apks.items()):
         b = checked_breakdown(path, abi, classes_of(path), parts)
@@ -288,6 +295,10 @@ def build_report(frame, apks, base_apks, parts, budgets, base_budgets, analyzer=
             bb = checked_breakdown(base_apks[abi], abi, classes_of(base_apks[abi]), parts)
             entry["base_bytes"] = bb["bytes"]
             entry["base_rows"] = rows(bb, parts)
+        elif base_report is not None and abi in base_report.get("abis", {}):
+            ba = base_report["abis"][abi]
+            entry["base_bytes"] = ba["bytes"]
+            entry["base_rows"] = ba["rows"]
         elif (base_missing or {}).get(abi):
             entry["base_missing"] = base_missing[abi]
         out["abis"][abi] = entry
@@ -435,6 +446,7 @@ def main():
     r.add_argument("--frame", required=True)
     r.add_argument("--apk", action="append", required=True, help="ABI=path, one per ABI")
     r.add_argument("--base-apk", action="append", default=[], help="ABI=path of the base branch's APK")
+    r.add_argument("--base-json", default=None, help="cached size.json report of the base commit")
     r.add_argument("--parts", default=os.path.join(HERE, "parts.json"))
     r.add_argument("--budgets", default=None, help="default: frames/<frame>/budgets.json")
     r.add_argument("--base-budgets", default=None)
@@ -458,9 +470,11 @@ def main():
     if not os.path.exists(budgets_path):
         die(f"{budgets_path}: no such file")
     base_budgets = read_json(a.base_budgets) if a.base_budgets and os.path.exists(a.base_budgets) else None
+    base_report = read_json(a.base_json) if a.base_json and os.path.exists(a.base_json) else None
     rep = build_report(a.frame, parse_pairs(a.apk, "--apk"), parse_pairs(a.base_apk, "--base-apk"), read_json(a.parts),
                        read_json(budgets_path), base_budgets, analyzer=a.apkanalyzer,
-                       base_missing=parse_pairs(a.base_missing, "--base-missing", BASE_MISSING))
+                       base_missing=parse_pairs(a.base_missing, "--base-missing", BASE_MISSING),
+                       base_report=base_report)
     with open(a.json, "w") as f:
         json.dump(rep, f, indent=1)
     with open(a.md, "w") as f:

@@ -5,13 +5,14 @@ import { Suspense } from "react";
 import { HeroModel } from "@/components/FrameCard";
 import { RatingLabel, RatingValue, SpecLabel, paneIcon } from "@/components/DeviceBits";
 import { Chip, FactRow, ListCard, Row, Sq, StageChip, Tile, Tiles, manage as m } from "@/components/Manage";
-import { BookGlyph, CreditGlyph, KilnGlyph } from "@/components/Glyphs";
+import { BookGlyph, CreditGlyph, DownloadGlyph, KilnGlyph } from "@/components/Glyphs";
 import { ClarityPanel, VitroChip } from "@/components/clarity/Clarity";
 import { ClarityChipLink } from "@/components/clarity/ClarityChipLink";
 import { CompletenessPanel } from "@/components/completeness/Completeness";
 import { RecipeList } from "@/components/Recipes";
 import { CLARITY, clarityFor, vitroFor } from "@/lib/clarity";
 import { frameById, frames, installLink } from "@/lib/frames";
+import { obtainiumLink } from "@/lib/obtainium";
 import { recipesForFrame } from "@/lib/recipes";
 import { getDocs, getPosts } from "@/lib/docs";
 import { researchUrl } from "@/lib/docs/research";
@@ -58,6 +59,7 @@ async function Device({ params }: { params: Params }) {
   const d = frameById(slug);
   if (!d) notFound();
   const install = installLink(d);
+  const obtainium = obtainiumLink(d);
   const base = d.base ? frameById(d.base) : undefined;
   const c = clarityFor(d.id);
   // Vitro's grade beside it, once frame.json publishes it; "Turn on Vitro" goes to the post's how-to
@@ -123,6 +125,12 @@ async function Device({ params }: { params: Params }) {
             {install && !install.kiln && (
               <a href={install.href} className={m.btn}>
                 Open {new URL(install.href).host}
+              </a>
+            )}
+            {obtainium && (
+              <a href={obtainium.href} className={m.btn}>
+                <DownloadGlyph />
+                Install with Obtainium
               </a>
             )}
             {installGuide && (
