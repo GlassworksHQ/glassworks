@@ -111,9 +111,11 @@ internal fun TileCardView.buildFeatures(
     }
 
     // `features_position: inline`: HA shows the first feature beside the info (36 px tall, or 42 px with features
-    // below in a fixed-height grid), and the rest below it in up to two columns with a 1 px divider (`.divided`:
-    // `margin-inline-start: -16px; padding-inline-start: 16px; border-inline-start: 1px solid`), a lone last feature
-    // spanning full width (ha-tile-container.ts & hui-card-features.ts).
+    // below in a fixed-height grid), and the rest below it in up to two columns separated by a 1 px divider
+    // (`ha-tile-container.ts` `.has-features-below` & `hui-card-features.ts` `.divided`: grid column gap
+    // `calc(var(--column-gap, 0px) + 24px)`, divider inset `calc(12px + var(--column-gap, 0px) / 2)` via negative
+    // `margin-inline-start` + equal `padding-inline-start` + `border-inline-start: 1px solid` in `border-box`),
+    // a lone last feature spanning full width (`.wide { grid-column: 1 / -1 }`).
     val inlinePairs = ArrayList<InlineFeaturePair>()
     if (!vertical && config.raw.optString("features_position") == "inline" && built.isNotEmpty()) {
         val first = built.first()
@@ -125,8 +127,8 @@ internal fun TileCardView.buildFeatures(
         } else if (rest.size >= 2) {
             val colGap = if (ctx.cardLayout == "grid") 8f else 0f
             val gutterW = ctx.px(colGap + 24f)
-            val gapAfter = ctx.px(16f)
-            val gapBefore = (gutterW - gapAfter).coerceAtLeast(0)
+            val inset = ctx.px(12f + colGap / 2f)
+            val gapBefore = (gutterW - inset).coerceAtLeast(0)
             val dividerColor = borderNeutralQuiet(ctx)
             val dividerW = CardSurface.borderPx(1f, ctx.dp)
             for (pair in rest.chunked(2)) {
@@ -140,8 +142,9 @@ internal fun TileCardView.buildFeatures(
                             LayoutParams(dividerW, MATCH_PARENT, Gravity.START).apply { marginStart = gapBefore },
                         )
                     }
-                    // `.divided` uses `border-box`, so the 1 px border reduces column 2's content box by `dividerW`
-                    // and leaves `16dp` empty on both sides of the divider (in grid).
+                    // `.divided` uses `box-sizing: border-box`, so `border-inline-start: 1px solid` shrinks column 2's
+                    // content box by `dividerW` and leaves `calc(12px + var(--column-gap, 0px) / 2)` empty on both
+                    // sides of the divider (16 px in grid, 12 px in masonry).
                     val rightWrap = FrameLayout(ctx.context).apply {
                         setPaddingRelative(dividerW, 0, 0, 0)
                         addView(pair[1], LayoutParams(MATCH_PARENT, MATCH_PARENT))

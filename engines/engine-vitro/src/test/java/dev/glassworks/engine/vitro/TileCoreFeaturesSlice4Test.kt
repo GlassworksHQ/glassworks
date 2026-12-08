@@ -7,8 +7,11 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -1015,6 +1018,25 @@ class TileCoreFeaturesSlice4Test {
         val dividerLeftInRow = gutter.left + divider.left
         assertEquals("gap before divider equals 16dp inset", inset, dividerLeftInRow - pairRow.getChildAt(0).right)
         assertEquals("gap after divider equals 16dp inset", inset, rightFeatureLeftInRow - (dividerLeftInRow + divider.width))
+
+        // Masonry (--column-gap: 0px): gutter = 24dp, inset = 12dp + 0/2 = 12dp on both sides of the 1px divider.
+        val (masonryMulti, _) = buildTile(
+            """{"type": "tile", "entity": "light.desk", "features_position": "inline",
+               "features": [{"type": "toggle"}, {"type": "light-brightness"}, {"type": "light-color-temp"}]}""",
+            light,
+            widthPx = 600,
+            cardLayout = "masonry",
+        )
+        val mRootCol = masonryMulti.inlineFeatures!!.parent.parent as ViewGroup
+        val mPairRow = mRootCol.getChildAt(1) as ViewGroup
+        val mGutter = mPairRow.getChildAt(1) as ViewGroup
+        val mDivider = mGutter.getChildAt(0)
+        val mRightCol = mPairRow.getChildAt(2) as ViewGroup
+        val mInset = Math.round(12f * dp)
+        val mDividerLeft = mGutter.left + mDivider.left
+        val mRightFeatureLeft = mRightCol.left + mRightCol.getChildAt(0).left
+        assertEquals("gap before divider in masonry equals 12dp inset", mInset, mDividerLeft - mPairRow.getChildAt(0).right)
+        assertEquals("gap after divider in masonry equals 12dp inset", mInset, mRightFeatureLeft - (mDividerLeft + mDivider.width))
     }
 
     @Test
@@ -1027,14 +1049,28 @@ class TileCoreFeaturesSlice4Test {
         bar.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         bar.layout(0, 0, w, h)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        bar.draw(Canvas(bmp))
-        // Away from the cursor (at ~21% width) and rounded corners (12dp): top row y=0 should carry only the subtle
-        // 8% inset shadow (~240 red), never a 50% opaque black fringe (~120 red) from an unclipped black outer frame.
+        // Record drawPath calls to guard the paint contract directly (the 50% black y=0 fringe only manifests on
+        // hardware Skia, where device parity is the pixel guard; software bitmap rendering is a smoke check).
+        data class DrawnPath(val fillType: Path.FillType, val color: Int, val hasBlur: Boolean, val shadowRadius: Float)
+        val drawn = ArrayList<DrawnPath>()
+        val canvas = object : Canvas(bmp) {
+            override fun drawPath(path: Path, paint: Paint) {
+                drawn += DrawnPath(path.fillType, paint.color, paint.maskFilter is BlurMaskFilter, paint.shadowLayerRadius)
+                super.drawPath(path, paint)
+            }
+        }
+        bar.draw(canvas)
+        val insetDraw = drawn.singleOrNull { it.fillType == Path.FillType.EVEN_ODD }
+        assertNotNull("expected EVEN_ODD inset-shadow drawPath call", insetDraw)
+        assertEquals("inset shadow paint uses 8% black, never opaque Color.BLACK", 0x14000000, insetDraw!!.color)
+        assertTrue("inset shadow uses BlurMaskFilter", insetDraw.hasBlur)
+        assertEquals("inset shadow avoids Paint.setShadowLayer", 0f, insetDraw.shadowRadius, 0f)
+        // Software-canvas smoke check: top row stays close to row 1 (device parity guards hardware Skia).
         val sampleX = (w * 0.72f).toInt()
         val topRed = Color.red(bmp.getPixel(sampleX, 0))
         val nextRed = Color.red(bmp.getPixel(sampleX, 1))
         assertTrue(
-            "top row red ($topRed) should stay close to row 1 ($nextRed), not bleed black from inset shadow",
+            "top row red ($topRed) should stay close to row 1 ($nextRed)",
             topRed >= nextRed - 15 && topRed >= 220,
         )
     }
