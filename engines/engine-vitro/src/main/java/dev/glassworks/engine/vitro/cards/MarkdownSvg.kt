@@ -40,6 +40,8 @@ class MdSvg private constructor(
     /** The SVG's own `width` / `height`, when it gives them. */
     val intrinsicWidth: Float?,
     val intrinsicHeight: Float?,
+    /** The root's `background-color` (its `style`), painted over the whole image as a browser paints an SVG image's. */
+    private val background: Int? = null,
 ) {
     private class Shape(
         val path: Path?,
@@ -76,6 +78,8 @@ class MdSvg private constructor(
         val textAlign: Paint.Align,
         val x: Float,
         val y: Float,
+        /** A text's `font-family`, when it (or a group around it) names one: else the card's own font. */
+        val fontFamily: String? = null,
         /** The shape's `opacity` when it has both a fill and a stroke: applied once to the two drawn together. */
         val groupOpacity: Float = 1f,
     )
@@ -90,6 +94,7 @@ class MdSvg private constructor(
         if (viewBox.width() <= 0f || viewBox.height() <= 0f) return
         canvas.save()
         canvas.clipRect(0f, 0f, w, h)
+        background?.let { canvas.drawColor(it) }
         val sx = w / viewBox.width()
         val sy = h / viewBox.height()
         if (preserve.startsWith("none")) {
@@ -124,12 +129,12 @@ class MdSvg private constructor(
         // band where the stroke overlaps the fill); with one, it folds into that paint.
         val fillOpacity = a["fill-opacity"]?.let { MarkdownInline.parseOpacity(it) } ?: 1f
         val strokeOpacity = a["stroke-opacity"]?.let { MarkdownInline.parseOpacity(it) } ?: 1f
-        val both = color(a["fill"] ?: "black", 1f) != null && color(a["stroke"] ?: "none", 1f) != null && shape.text == null
+        val both = color(a["fill"] ?: "black", 1f) != null && color(a["stroke"] ?: "none", 1f) != null
         val each = if (both) 1f else opacity
         val fill = color(a["fill"] ?: "black", each * fillOpacity)
         val stroke = color(a["stroke"] ?: "none", each * strokeOpacity)
         val strokeWidth = a["stroke-width"]?.let { num(it) } ?: 1f
-        val cap = when (a["stroke-linecap"]) {
+        val cap = when (a["stroke-linecap"]?.trim()) {
             "round" -> Paint.Cap.ROUND
             "square" -> Paint.Cap.SQUARE
             else -> Paint.Cap.BUTT
@@ -156,8 +161,9 @@ class MdSvg private constructor(
                 dash = DashPathEffect(list.map { it.coerceAtLeast(0.001f) }.toFloatArray(), 0f)
             }
         }
-        val size = a["font-size"]?.let { MdCascade.length(it, 16f, 0f) ?: it.toFloatOrNull() } ?: 16f
-        val weight = when (val wt = a["font-weight"]?.lowercase(Locale.ROOT)) {
+        // Resolved to px when parsed (an `em` is of the parent's size), so a bare number here.
+        val size = a["font-size"]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f } ?: 16f
+        val weight = when (val wt = a["font-weight"]?.trim()?.lowercase(Locale.ROOT)) {
             null, "normal" -> 400
             "bold" -> 700
             else -> wt.toIntOrNull() ?: 400
@@ -167,7 +173,7 @@ class MdSvg private constructor(
             stroke = stroke,
             strokeWidth = strokeWidth,
             cap = cap,
-            join = when (a["stroke-linejoin"]) {
+            join = when (a["stroke-linejoin"]?.trim()) {
                 "round" -> Paint.Join.ROUND
                 "bevel" -> Paint.Join.BEVEL
                 else -> Paint.Join.MITER
@@ -178,13 +184,15 @@ class MdSvg private constructor(
             strokeFirst = a["paint-order"]?.trim()?.startsWith("stroke") == true,
             textSize = size,
             textWeight = weight,
-            textAlign = when (a["text-anchor"]) {
+            textAlign = when (a["text-anchor"]?.trim()) {
                 "middle" -> Paint.Align.CENTER
                 "end" -> Paint.Align.RIGHT
                 else -> Paint.Align.LEFT
             },
-            x = num(a["x"]),
-            y = num(a["y"]),
+            // A text's x and y may be percentages of the viewBox, and dx / dy ems of its own size.
+            x = if (shape.text != null) textLength(a["x"], viewBox.width(), size) + textLength(a["dx"], viewBox.width(), size) else num(a["x"]),
+            y = if (shape.text != null) textLength(a["y"], viewBox.height(), size) + textLength(a["dy"], viewBox.height(), size) else num(a["y"]),
+            fontFamily = a["font-family"]?.trim()?.takeIf { it.isNotEmpty() },
             groupOpacity = if (both) opacity else 1f,
         ).also { shape.style = it }
     }
@@ -195,15 +203,16 @@ class MdSvg private constructor(
         val saved = canvas.save()
         shape.matrix?.let { canvas.concat(it) }
         if (shape.text != null) {
-            paint.reset()
-            paint.isAntiAlias = true
-            paint.style = Paint.Style.FILL
-            paint.color = st.fill ?: 0
-            paint.textSize = st.textSize
-            paint.cssTypeface = MdFonts.typeface(context, st.textWeight, false, null, st.textSize)
-            paint.textAlign = st.textAlign
-            canvas.drawText(shape.text, st.x, st.y, paint)
-            canvas.restore()
+            if (st.groupOpacity < 1f) canvas.saveLayerAlpha(null, (st.groupOpacity * 255f).roundToInt().coerceIn(0, 255))
+            // The fill, then the stroke over it (`paint-order: stroke` swaps them), as the browser paints SVG text.
+            if (st.strokeFirst) {
+                drawText(canvas, shape.text, st, context, stroke = true)
+                drawText(canvas, shape.text, st, context, stroke = false)
+            } else {
+                drawText(canvas, shape.text, st, context, stroke = false)
+                drawText(canvas, shape.text, st, context, stroke = true)
+            }
+            canvas.restoreToCount(saved)
             return
         }
         val path = shape.path
@@ -223,6 +232,37 @@ class MdSvg private constructor(
         canvas.restoreToCount(saved)
     }
 
+    private fun drawText(canvas: Canvas, text: String, st: ShapeStyle, context: Context, stroke: Boolean) {
+        val c = (if (stroke) st.stroke else st.fill) ?: return
+        // A zero-width stroke paints nothing in SVG; Android would draw it as a hairline.
+        if (stroke && (st.strokeHidden || st.strokeWidth <= 0f)) return
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.color = c
+        paint.textSize = st.textSize
+        paint.cssTypeface = MdFonts.typeface(context, st.textWeight, false, st.fontFamily, st.textSize)
+        paint.textAlign = st.textAlign
+        if (stroke) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = st.strokeWidth
+            paint.strokeCap = st.cap
+            paint.strokeJoin = st.join
+        } else {
+            paint.style = Paint.Style.FILL
+        }
+        canvas.drawText(text, st.x, st.y, paint)
+    }
+
+    /** A text's x, y, dx or dy: user units, px, a percentage of [percentBase] or ems of [em]. */
+    private fun textLength(v: String?, percentBase: Float, em: Float): Float {
+        val t = v?.trim() ?: return 0f
+        return when {
+            t.endsWith("%") -> (t.dropLast(1).toFloatOrNull() ?: 0f) * percentBase / 100f
+            t.endsWith("em") -> (t.dropLast(2).toFloatOrNull() ?: 0f) * em
+            else -> num(t)
+        }.takeIf { it.isFinite() } ?: 0f
+    }
+
     private fun drawFill(canvas: Canvas, path: Path, st: ShapeStyle) {
         val c = st.fill ?: return
         paint.reset()
@@ -234,7 +274,8 @@ class MdSvg private constructor(
 
     private fun drawStroke(canvas: Canvas, path: Path, st: ShapeStyle) {
         val c = st.stroke ?: return
-        if (st.strokeHidden) return
+        // A zero-width stroke paints nothing in SVG; Android would draw it as a hairline.
+        if (st.strokeHidden || st.strokeWidth <= 0f) return
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.STROKE
@@ -271,11 +312,13 @@ class MdSvg private constructor(
 
     companion object {
         private val SEPARATORS = Regex("""[\s,]+""")
+        private val SPACES = Regex(" {2,}")
         private val ELEMENT = Regex("""<(/?)([a-zA-Z][\w:-]*)((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(/?)>""")
         private val ATTR = Regex("""([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 
         /** Reads a `data:image/svg+xml` URI (percent-encoded, plain or base64), or null when it isn't one. */
-        fun fromDataUri(uri: String): MdSvg? {
+        fun fromDataUri(rawUri: String): MdSvg? {
+            val uri = dev.glassworks.engine.vitro.compat.DataImages.urlOf(rawUri)
             val head = uri.substringBefore(',', "")
             if (!head.startsWith("data:image/svg+xml", ignoreCase = true)) return null
             val body = uri.substringAfter(',', "")
@@ -286,24 +329,7 @@ class MdSvg private constructor(
         }
 
         /** Percent-decoding without `+` as space, as the browser reads a data URI. */
-        fun percentDecode(s: String): String {
-            if ('%' !in s) return s
-            val bytes = java.io.ByteArrayOutputStream(s.length)
-            var i = 0
-            while (i < s.length) {
-                val c = s[i]
-                if (c == '%' && i + 2 < s.length) {
-                    val h = s.substring(i + 1, i + 3).toIntOrNull(16)
-                    if (h != null) { bytes.write(h); i += 3; continue }
-                }
-                // By code point: a surrogate pair (an emoji) encodes as one character, not two halves.
-                val cp = s.codePointAt(i)
-                val enc = String(Character.toChars(cp)).toByteArray(Charsets.UTF_8)
-                bytes.write(enc, 0, enc.size)
-                i += Character.charCount(cp)
-            }
-            return String(bytes.toByteArray(), Charsets.UTF_8)
-        }
+        fun percentDecode(s: String): String = dev.glassworks.engine.vitro.compat.DataImages.percentDecode(s)
 
         /** The largest `width` or `height` an SVG keeps, in CSS px: past any view, and still a whole number of px. */
         const val MAX_INTRINSIC_SIZE = 16_384f
@@ -329,6 +355,7 @@ class MdSvg private constructor(
             var openText: Pair<Map<String, String>, Matrix?>? = null
             val textBuf = StringBuilder()
             var unrendered = 0
+            var background: Int? = null
             while (true) {
                 val m = ELEMENT.find(xml, pos) ?: break
                 if (openText != null) textBuf.append(xml, pos, m.range.first)
@@ -351,7 +378,9 @@ class MdSvg private constructor(
                         }
                         "text", "tspan" -> openText?.let { (a, mx) ->
                             if (name == "text") {
-                                shapes += Shape(null, a, mx, MdHtml.decodeEntities(textBuf.toString().trim()))
+                                // SVG's default white space: runs collapse to one space, none at either end.
+                                val text = textBuf.toString().replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').replace(SPACES, " ").trim()
+                                shapes += Shape(null, a, mx, MdHtml.decodeEntities(text))
                                 openText = null
                                 textBuf.setLength(0)
                             }
@@ -366,6 +395,12 @@ class MdSvg private constructor(
                     val k = d.substringBefore(':').trim()
                     val v = d.substringAfter(':', "").trim()
                     if (k.isNotEmpty() && v.isNotEmpty()) own[k] = v
+                }
+                // A font size in px from here on: an `em` (or a percentage) is of the size it inherits.
+                own["font-size"]?.let { fs ->
+                    val parentSize = inherited.lastOrNull { it.first.containsKey("font-size") }?.first?.get("font-size")?.toFloatOrNull() ?: 16f
+                    val px = MdCascade.length(fs, parentSize, parentSize) ?: fs.trim().toFloatOrNull()
+                    if (px != null && px.isFinite() && px >= 0f) own["font-size"] = px.toString() else own.remove("font-size")
                 }
                 val attrs = LinkedHashMap<String, String>()
                 inherited.forEach { (a, _) -> a.forEach { (k, v) -> if (k in INHERITABLE) attrs[k] = v } }
@@ -385,6 +420,7 @@ class MdSvg private constructor(
                                 viewBox = RectF(it[0], it[1], it[0] + it[2], it[1] + it[3])
                             }
                             own["preserveAspectRatio"]?.let { preserve = it.trim() }
+                            if (inherited.isEmpty()) background = own["background-color"]?.let { MarkdownInline.parseCssColor(it) }
                             // SVG's `width="64"` is in px: a bare number counts, as it does in the browser.
                             iw = own["width"]?.let { intrinsic(it.trim().toFloatOrNull() ?: MdCascade.length(it, 16f, 0f)) }
                             ih = own["height"]?.let { intrinsic(it.trim().toFloatOrNull() ?: MdCascade.length(it, 16f, 0f)) }
@@ -459,7 +495,7 @@ class MdSvg private constructor(
                 }
             }
             val vb = viewBox ?: RectF(0f, 0f, iw ?: 300f, ih ?: 150f)
-            return MdSvg(vb, preserve, shapes, iw, ih)
+            return MdSvg(vb, preserve, shapes, iw, ih, background)
         }
 
         /** Containers whose content is never drawn where it stands (definitions, references, effects). */
