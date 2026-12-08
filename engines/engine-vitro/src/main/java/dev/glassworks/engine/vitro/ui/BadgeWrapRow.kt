@@ -14,7 +14,9 @@ import kotlin.math.max
  * `hui-view-badges`' `.badges` with `--badges-wrap: wrap` (frontend 20261125.1): `display: flex; flex-wrap: wrap;
  * align-items: flex-start; gap: var(--ha-space-2)`, each badge as wide as its content (`min-width: fit-content`). The
  * badges fill a row and go on to the next once the next doesn't fit, [gap] apart both ways, each row placed by
- * [horizontal] (`--badges-aligmnent`: [Gravity.START], [Gravity.CENTER_HORIZONTAL] or [Gravity.END]).
+ * [horizontal] (`--badges-aligmnent`: [Gravity.START], [Gravity.CENTER_HORIZONTAL] or [Gravity.END]), from the right
+ * in a right-to-left layout as a flex row is. A badge (`min-width: fit-content`) or a button wider than the row keeps
+ * its width and spills past it, on both sides when centered, as HA's do (`justify-content: center`, not `safe`).
  */
 internal class BadgeWrapRow(context: Context, private val gap: Int, private val horizontal: Int) : ViewGroup(context) {
     /** The shown badges, row by row, as the last measure broke them. */
@@ -49,16 +51,19 @@ internal class BadgeWrapRow(context: Context, private val gap: Int, private val 
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val room = r - l - paddingLeft - paddingRight
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         var y = paddingTop
         for (row in rows) {
             val free = room - rowWidth(row)
-            var x = paddingLeft + when (horizontal) {
+            // From the row's start: its left, or its right right to left (START and END follow the direction).
+            var x = when (horizontal) {
                 Gravity.CENTER_HORIZONTAL -> free / 2
                 Gravity.END, Gravity.RIGHT -> free
                 else -> 0
             }
             for (c in row) {
-                c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
+                val left = if (rtl) r - l - paddingRight - x - c.measuredWidth else paddingLeft + x
+                c.layout(left, y, left + c.measuredWidth, y + c.measuredHeight)
                 x += c.measuredWidth + gap
             }
             y += row.maxOf { it.measuredHeight } + gap

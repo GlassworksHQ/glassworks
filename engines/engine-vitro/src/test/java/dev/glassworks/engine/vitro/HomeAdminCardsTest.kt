@@ -53,12 +53,23 @@ class HomeAdminCardsTest {
         callWs = { msg, done -> calls += msg; if (msg.optString("type") == "repairs/list_issues") done(true, JSONObject().put("issues", repairs), null) else done(false, null, null) },
         navigate = { navigated += it }, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-        subscribeWs = { msg, onEvent, _ -> subscribed += msg to onEvent; {} },
+        subscribeWs = { msg, onEvent, _ -> subscribed += msg to onEvent; { ended += msg.optString("type") } },
+        watchToken = { onChange -> userWatchers += onChange; { userWatchers -= onChange } },
         haUser = { JSONObject().put("id", "u1").put("name", "Wall").put("is_admin", admin) },
         watchConnection = { onChange -> connectionWatchers += onChange; { connectionWatchers -= onChange } },
         watchEntity = { watched += it },
     )
     private val watched = java.util.concurrent.CopyOnWriteArrayList<String>()
+    private val ended = java.util.concurrent.CopyOnWriteArrayList<String>()
+    private val userWatchers = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+    /** HA answered `auth/current_user` again (VitroEngine's onCurrentUser tells [VitroCardContext.watchToken]). */
+    private fun userArrives() { userWatchers.forEach { it() }; ShadowLooper.idleMainLooper() }
+
+    /** org.json reads a JSON null as Android's does on a panel: `optString` gives "null". */
+    private class AndroidJson : JSONObject() {
+        override fun optString(name: String, fallback: String): String = if (has(name) && isNull(name)) "null" else super.optString(name, fallback)
+        override fun optString(name: String): String = optString(name, "")
+    }
 
     @org.junit.After fun forgetRegistry() = dev.glassworks.engine.vitro.data.HaDisplay.reset()
 
@@ -170,13 +181,62 @@ class HomeAdminCardsTest {
         lay(android.widget.LinearLayout(activity).apply { addView(repairsCard); addView(discovered) })
         ShadowLooper.idleMainLooper()
         assertTrue(calls.isEmpty() && subscribed.isEmpty())
+        // `auth/current_user` answers (onCurrentUser → watchToken), not the registries.
         admin = true
-        store.renotifyAll()
-        ShadowLooper.idleMainLooper()
+        userArrives()
         assertEquals(View.VISIBLE, repairsCard.visibility)
         assertEquals(View.VISIBLE, discovered.visibility)
         assertTrue("repairs/list_issues: $calls", calls.any { it.optString("type") == "repairs/list_issues" })
         assertEquals(setOf("subscribe_events", "config_entries/flow/subscribe"), subscribed.map { it.first.optString("type") }.toSet())
+        // No longer an administrator: hidden, and what it asked of HA ends.
+        admin = false
+        userArrives()
+        assertEquals(View.GONE, repairsCard.visibility)
+        assertEquals(setOf("subscribe_events", "config_entries/flow/subscribe"), ended.toSet())
+    }
+
+    @Test fun anAdminTileThatShowsLaterBringsItsUntitledSectionBack() {
+        // HA's `card-visibility-changed`: a section of only an updates tile (hidden while there's nothing to install)
+        // shows once an update can install.
+        val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, store, 0xFF000000.toInt())
+        vv.useTestSession(fetchHistory = { _, _, done -> done(emptyMap()) }, haUser = { JSONObject().put("id", "u1").put("is_admin", true) })
+        val tiles = JSONObject().put("type", "grid").put("cards", JSONArray().put(raw("updates").put("hide_empty", true)))
+        val other = JSONObject().put("type", "grid").put("cards", JSONArray().put(JSONObject().put("type", "heading").put("heading", "Other")))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(JSONObject().put("type", "sections")
+            .put("sections", JSONArray().put(tiles).put(other))))), null)
+        activity.setContentView(vv)
+        fun relayout() {
+            ShadowLooper.idleMainLooper()
+            vv.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 800, 600)
+            ShadowLooper.idleMainLooper()
+        }
+        relayout()
+        val section = all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.HaGridLayout>().first().getChildAt(0)
+        assertEquals("nothing to install: the section hides", View.GONE, section.visibility)
+        update("update.core", "on", 1)
+        relayout()
+        assertEquals("one to install: the section shows", View.VISIBLE, section.visibility)
+    }
+
+    @Test fun theUpdatesCardCountsAgainWhenItComesBack() {
+        val card = admin(AdminCountCardView.Kind.UPDATES)
+        assertEquals(listOf("Updates", "Up to date"), lines(card))
+        activity.setContentView(View(activity))
+        ShadowLooper.idleMainLooper()
+        update("update.core", "on", 1)
+        lay(card)
+        assertEquals("changed while detached, counted as it's back", listOf("Updates", "1 update available"), lines(card))
+    }
+
+    @Test fun theAdminTilesHaveHaGridMinimums() {
+        fun size(raw: JSONObject) = dev.glassworks.engine.vitro.ui.HaGridSize.of(LovelaceParser.parseCard(raw))
+        for (type in listOf("updates", "repairs", "discovered-devices")) {
+            assertEquals(type, 6, size(raw(type).put("grid_options", JSONObject().put("columns", 3))).columns)
+            val vertical = size(raw(type).put("vertical", true).put("grid_options", JSONObject().put("columns", 2).put("rows", 1)))
+            assertEquals(type, 3, vertical.columns)
+            assertEquals(type, 2, vertical.rows)
+        }
     }
 
     @Test fun aNonAdminCardAsksHaForNothing() {
@@ -234,6 +294,53 @@ class HomeAdminCardsTest {
         assertEquals("the title's line", 32, texts.getValue("Welcome home").height)
         val content = texts.getValue("Add your devices").height
         assertTrue("the content's line, 22.4 px: $content", content in 22..23)
+    }
+
+    @Test fun anEmptyStateButtonIsDrawnInItsAppearance() {
+        // ha-button.ts: `filled` is the tinted `--ha-color-fill-primary-normal-resting`, `plain` nothing, and none is
+        // webawesome's default `accent`, the loud fill (HA's Home welcome: "Add device" filled, "Edit areas" plain).
+        val buttons = JSONArray()
+            .put(JSONObject().put("text", "Filled").put("appearance", "filled").put("variant", "brand"))
+            .put(JSONObject().put("text", "Plain").put("appearance", "plain"))
+            .put(JSONObject().put("text", "Default"))
+        val card = EmptyStateCardView(ctx(), LovelaceParser.parseCard(raw("empty-state").put("buttons", buttons))).also { lay(it, 600) }
+        fun fill(label: String) = (all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>().single { it.contentDescription == label }
+            .background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
+        assertEquals("filled", dev.glassworks.engine.vitro.cards.filledFill(ctx()), fill("Filled"))
+        assertEquals("plain", android.graphics.Color.TRANSPARENT, fill("Plain"))
+        val loud = ThemeResolver.parseColor(ctx().theme.vars["ha-color-fill-primary-loud-resting"]) ?: 0xFF009AC7.toInt()
+        assertEquals("none: accent, the loud fill", loud, fill("Default"))
+    }
+
+    @Test fun aJsonNullStringIsNone() {
+        // A JSON null reads as "null" on a panel's org.json: HA's `config.title ?`, `config.text ?` find nothing there.
+        val empty = AndroidJson().put("type", "empty-state").put("title", JSONObject.NULL).put("icon", JSONObject.NULL).put("content", "Add a device")
+            .put("buttons", JSONArray().put(AndroidJson().put("text", JSONObject.NULL)))
+        // The configs as the card reads them, not a parsed copy: the panel's own org.json objects.
+        val card = EmptyStateCardView(ctx(), dev.glassworks.engine.vitro.model.CardConfig("empty-state", empty)).also { lay(it, 600) }
+        assertTrue("no \"null\": ${lines(card)}", "null" !in lines(card))
+        val headingRaw = JSONObject().put("type", "heading").put("heading", "Kitchen").put("badges", JSONArray()
+            .put(AndroidJson().put("type", "button").put("icon", "mdi:power").put("text", JSONObject.NULL).put("color", JSONObject.NULL).put("label", "Lights")))
+        val heading = HeadingCardView(ctx(), dev.glassworks.engine.vitro.model.CardConfig("heading", headingRaw)).also { lay(it, 600) }
+        assertTrue("no \"null\": ${lines(heading)}", "null" !in lines(heading))
+    }
+
+    @Test fun aSubtitleHeadingWithAButtonBadgeHasNoTopRoom() {
+        // A button badge is `--ha-heading-badge-size` (26 px), taller than the card's 24 px minimum: no room above the row.
+        val raw = raw("heading").put("heading", "Lights").put("heading_style", "subtitle")
+            .put("badges", JSONArray().put(JSONObject().put("type", "button").put("icon", "mdi:power").put("text", "All off")))
+        val heading = HeadingCardView(ctx(), LovelaceParser.parseCard(raw)).also { lay(it, 600) }
+        assertEquals(0, heading.paddingTop)
+    }
+
+    @Test fun aWrapRowRunsFromTheRightRightToLeft() {
+        val row = dev.glassworks.engine.vitro.ui.BadgeWrapRow(activity, 8, android.view.Gravity.START).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            repeat(2) { addView(View(activity).apply { minimumWidth = 50; minimumHeight = 20 }) }
+        }
+        lay(row, 300)
+        assertEquals("the first at the right edge", 300, row.getChildAt(0).right)
+        assertEquals("the second to its left, 8 px apart", row.getChildAt(0).left - 8, row.getChildAt(1).right)
     }
 
     @Test fun theEmptyStatesColumnIsAtMost640PxCentered() {

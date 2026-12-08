@@ -1899,7 +1899,7 @@
         "content_only": "@bool",
         "buttons": {"list": {"keys": {
           "text": "text",
-          "appearance": {"values": ["filled", "plain"], "why": "Vitro draws HA's filled and plain buttons"},
+          "appearance": {"values": ["accent", "filled", "plain"], "why": "Vitro draws HA's accent (the default), filled and plain buttons"},
           "variant": {"values": ["brand"], "why": "Vitro draws HA's brand buttons"},
           "icon": {"gap": "an empty-state button's icon isn't drawn"},
           "tap_action": "@action"

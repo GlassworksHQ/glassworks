@@ -80,12 +80,22 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
             Kind.REPAIRS, Kind.DISCOVERED -> Unit
         }
         render()
-        // The user arrives with HA's registries and panels: the card shows or hides once it's known, and asks HA then.
+        // HA's registries arrive after the dashboard: the card shows or hides again, and asks HA then. The user itself
+        // ([VitroCardContext.watchToken], while attached) may arrive later still.
         observe(EntityStore.DISPLAY_KEY) { render(); askHa() }
     }
 
     /** What [askHa] started, ended on detach; null while the card asks HA nothing. */
     private var asking: List<() -> Unit>? = null
+
+    /** Follows the signed-in user while attached ([VitroCardContext.watchToken]: `auth/current_user` answered). */
+    private var userWatch: (() -> Unit)? = null
+
+    /** Ends what [askHa] started: the card detached or failed, or its user is no longer an administrator. */
+    private fun stopAsking() {
+        asking?.forEach { runCatching { it() } }
+        asking = null
+    }
 
     /**
      * Only an administrator's card asks HA: HA's discovered-devices card subscribes only then (its controller's
@@ -95,13 +105,14 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
      * connection: `subscribe_events` doesn't replay the issues, as HA's own collection fetches them again on a reconnect.
      */
     private fun askHa() {
-        if (asking != null || !isAttachedToWindow || !admin) return
+        if (!admin) return stopAsking()
+        if (asking != null || !isAttachedToWindow) return
         asking = when (kind) {
             Kind.REPAIRS -> {
                 fetchRepairs()
                 listOf(
                     ctx.subscribeWs(JSONObject().put("type", "subscribe_events").put("event_type", "repairs_issue_registry_updated"),
-                        { ctx.main.post { fetchRepairs() } }, {}),
+                        { ctx.main.post { if (asking != null) fetchRepairs() } }, {}),
                     ctx.watchConnection { connected -> if (connected) ctx.main.post { if (asking != null) fetchRepairs() } },
                 )
             }
@@ -130,13 +141,27 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        // `auth/current_user` may answer after the card is built: it shows (or hides) and asks HA (or stops) then.
+        userWatch = ctx.watchToken { ctx.main.post { if (isAttachedToWindow) { render(); askHa() } } }
+        // Changes while detached weren't counted: count again.
+        if (kind == Kind.UPDATES) countUpdates()
         askHa()
     }
 
     override fun onDetachedFromWindow() {
-        asking?.forEach { it() }
-        asking = null
+        releaseWatches()
         super.onDetachedFromWindow()
+    }
+
+    override fun onCardFailed() {
+        releaseWatches()
+        super.onCardFailed()
+    }
+
+    private fun releaseWatches() {
+        stopAsking()
+        userWatch?.let { runCatching { it() } }
+        userWatch = null
     }
 
     /** `filterUpdateEntities(...).filter(updateCanInstall)`: updates on (`updateAvailable`) that can install (feature 1). */
@@ -190,7 +215,13 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
 
     private fun render() {
         val hidden = !admin || (raw.optBoolean("hide_empty", false) && if (kind == Kind.UPDATES) (count ?: 0) == 0 else count == 0)
-        visibility = if (hidden) GONE else VISIBLE
+        val now = if (hidden) GONE else VISIBLE
+        if (visibility != now) {
+            visibility = now
+            // HA's `card-visibility-changed`: the section (an untitled one of only these tiles) shows or hides with it.
+            generateSequence(parent) { it.parent }.filterIsInstance<dev.glassworks.engine.vitro.ui.HaGridLayout>().firstOrNull()
+                ?.childVisibilityChanged(snap = true)
+        }
         val n = count
         val second = when {
             n == null && kind != Kind.UPDATES -> null
@@ -209,13 +240,15 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
     }
 }
 
-// `getCardSize`: 1, 2 vertical; `getGridOptions`: 6 columns, a row (two vertical), for each of the three.
+// `getCardSize`: 1, 2 vertical; `getGridOptions`: 6 columns, a row (two vertical), at least 6 columns (3 vertical) and
+// its rows, for each of the three.
 
 internal object UpdatesCardSpec : CardSpec(
     type = "updates",
     build = { AdminCountCardView(ctx, card, AdminCountCardView.Kind.UPDATES) },
     masonry = MasonrySize.Static { if (raw.optBoolean("vertical", false)) 2 else 1 },
     gridDefaults = { HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1) },
+    gridMinimums = { if (raw.optBoolean("vertical", false)) HaGridSize(3, 2) else HaGridSize(6, 1) },
 )
 
 internal object RepairsCardSpec : CardSpec(
@@ -223,6 +256,7 @@ internal object RepairsCardSpec : CardSpec(
     build = { AdminCountCardView(ctx, card, AdminCountCardView.Kind.REPAIRS) },
     masonry = MasonrySize.Static { if (raw.optBoolean("vertical", false)) 2 else 1 },
     gridDefaults = { HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1) },
+    gridMinimums = { if (raw.optBoolean("vertical", false)) HaGridSize(3, 2) else HaGridSize(6, 1) },
 )
 
 internal object DiscoveredDevicesCardSpec : CardSpec(
@@ -230,4 +264,5 @@ internal object DiscoveredDevicesCardSpec : CardSpec(
     build = { AdminCountCardView(ctx, card, AdminCountCardView.Kind.DISCOVERED) },
     masonry = MasonrySize.Static { if (raw.optBoolean("vertical", false)) 2 else 1 },
     gridDefaults = { HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1) },
+    gridMinimums = { if (raw.optBoolean("vertical", false)) HaGridSize(3, 2) else HaGridSize(6, 1) },
 )

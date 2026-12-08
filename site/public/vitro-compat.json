@@ -5160,10 +5160,11 @@
                 "text": "text",
                 "appearance": {
                   "values": [
+                    "accent",
                     "filled",
                     "plain"
                   ],
-                  "why": "Vitro draws HA's filled and plain buttons"
+                  "why": "Vitro draws HA's accent (the default), filled and plain buttons"
                 },
                 "variant": {
                   "values": [

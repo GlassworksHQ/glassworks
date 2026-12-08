@@ -52,12 +52,12 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
             setPadding(ctx.px(16f), ctx.px(32f), ctx.px(16f), ctx.px(32f))
         }
         fun gapBefore(): Int = if (column.childCount > 0) ctx.px(16f) else 0
-        raw.optString("icon", "").ifEmpty { null }?.let { icon ->
-            val color = HaStateColor.cssColor(ctx, raw.optString("icon_color", "").ifEmpty { null }) ?: ctx.theme.secondaryTextColor
+        raw.truthyText("icon")?.let { icon ->
+            val color = HaStateColor.cssColor(ctx, raw.truthyText("icon_color")) ?: ctx.theme.secondaryTextColor
             column.addView(MdiIconView(ctx.context).apply { setIcon(icon, color) },
                 LinearLayout.LayoutParams(ctx.px(64f), ctx.px(64f)).apply { topMargin = gapBefore() })
         }
-        raw.optString("title", "").ifEmpty { null }?.let { title ->
+        raw.truthyText("title")?.let { title ->
             // `font-size: var(--ha-font-size-xl)`: 20 px in HA's theme.
             val xl = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(ctx.theme.vars["ha-font-size-xl"], 20f)
             column.addView(cssText(ctx, xl, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
@@ -68,7 +68,7 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 lineBox(ctx, this, xl, 1.6f, cumulative = true)
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gapBefore() })
         }
-        raw.optString("content", "").ifEmpty { null }?.let { content ->
+        raw.truthyText("content")?.let { content ->
             column.addView(cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
                 text = content
                 gravity = Gravity.CENTER
@@ -84,9 +84,12 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
             for (i in 0 until buttons.length()) {
                 val b = buttons.optJSONObject(i) ?: continue
                 val tap = ActionConfig.parse(b.optJSONObject("tap_action"), "none")
-                // `appearance: filled` is the brand-filled button; `plain` (and none) the plain one.
-                val button = HaButton(ctx, accent = b.optString("appearance") == "filled").apply {
-                    setLabel(b.optString("text", ""))
+                // `appearance=${ifDefined(button.appearance)}`: none is webawesome's default, `accent` (the loud fill);
+                // `filled` is the tinted one, `plain` a label alone (ha-button.ts).
+                val appearance = b.truthyText("appearance") ?: "accent"
+                val button = HaButton(ctx, accent = appearance == "accent", filled = appearance == "filled").apply {
+                    // `${button.text}`: Lit draws a missing or null text as nothing.
+                    setLabel(b.nullishText("text").orEmpty())
                     setGuardedClickListener { ctx.performAction(tap, null) }
                 }
                 button.minimumHeight = ctx.px(40f)

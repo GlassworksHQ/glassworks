@@ -215,8 +215,14 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // hui-heading-card: `0 4px` around a row with 8 px gaps and an 18 px icon; the title is 16 px / 400 on a
         // 25.6 px line, the subtitle 14 px / 500 on a 16.8 px one, 20 px badges beside them. The card is at least 24 px
         // tall with the row at its bottom (`min-height: 24px; justify-content: flex-end`), so a short row sits lower.
-        val hasBadges = (config.raw.optJSONArray("badges")?.length() ?: 0) > 0
-        val rowHeight = maxOf(if (isSubtitle) 16.8f else 25.6f, if (config.icon.isNullOrBlank()) 0f else 18f, if (hasBadges) 20f else 0f)
+        // A badge is 20 px tall, a button badge `--ha-heading-badge-size` (26 px, hui-button-heading-badge).
+        val badges = config.raw.optJSONArray("badges")
+        val badgeHeight = when {
+            badges == null || badges.length() == 0 -> 0f
+            (0 until badges.length()).any { badges.optJSONObject(it)?.optString("type") == "button" } -> 26f
+            else -> 20f
+        }
+        val rowHeight = maxOf(if (isSubtitle) 16.8f else 25.6f, if (config.icon.isNullOrBlank()) 0f else 18f, badgeHeight)
         setPadding(ctx.px(4f), ((24f - rowHeight).coerceAtLeast(0f) * ctx.dp).roundToInt(), ctx.px(4f), 0)
         val textColor = if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
 
@@ -379,9 +385,10 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
      * acts only on its own actions (none by default), and is named by `label`, else its text.
      */
     private fun buildButtonBadge(cfg: JSONObject): View {
-        val color = HaStateColor.cssColor(ctx, cfg.optString("color", "").ifEmpty { null })
-        val text = cfg.optString("text", "").ifEmpty { null }
-        val iconName = cfg.optString("icon", "").ifEmpty { null }
+        // `config.color ? computeCssColor(…)`, `config.text ?`, `config.icon ?`: truthy, a JSON null none.
+        val color = HaStateColor.cssColor(ctx, cfg.truthyText("color"))
+        val text = cfg.truthyText("text")
+        val iconName = cfg.truthyText("icon")
         // `--disabled-color`: #464646 in HA's dark theme, #bdbdbd in its light one (color.globals.ts).
         val disabled = disabledColor(ctx)
         val size = ctx.px(26f)
@@ -418,7 +425,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             item.bindDoubleTapAction(ctx, doubleTap, null)
             VitroAccess.role(item, A11yRole.BUTTON)
         }
-        item.contentDescription = cfg.optString("label", "").ifEmpty { null } ?: text
+        // `.label=${config.label ?? config.text}`: a label of "" is no name, not the text.
+        item.contentDescription = cfg.nullishText("label") ?: text
         return item
     }
 
