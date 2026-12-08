@@ -181,17 +181,77 @@ class SweepTest(unittest.TestCase):
         for s in b["sources"].values():
             self.assertRegex(s["commit"], r"^[0-9a-f]{40}$")
 
-    def test_the_branch_list_is_from_the_current_targets_and_pins(self):
-        # A card or option made native (native-options.json) or a card pin moved (cards.json) needs a new branch list:
+    def test_the_branch_list_is_from_the_current_upstream_pins(self):
+        # A card pin moved (cards.json) needs a new branch list (native-options.json is Vitro-side, never an input):
         # node tools/vitro-parity/branches.mjs fetch && node tools/vitro-parity/branches.mjs && python3 tools/vitro-parity/sweep.py
         import hashlib
         with open(S.BRANCHES, encoding="utf-8") as fh:
-            inputs = json.load(fh)["inputs"]
-        native = os.path.join(os.path.dirname(HERE), "..", "..", "engines", "engine-vitro", "src", "main", "resources", "dev", "glassworks",
-                              "engine", "vitro", "compat", "native-options.json")
-        for name, path in (("native-options.json", native), ("cards.json", os.path.join(os.path.dirname(HERE), "cards.json"))):
-            with open(path, "rb") as fh:
-                self.assertEqual(inputs[name], hashlib.sha256(fh.read()).hexdigest(), f"{name} changed since branches.json was written")
+            branches = json.load(fh)
+        inputs = branches["inputs"]
+        self.assertEqual(set(inputs.keys()), {"cards.json"})
+        with open(os.path.join(os.path.dirname(HERE), "cards.json"), "rb") as fh:
+            self.assertEqual(inputs["cards.json"], hashlib.sha256(fh.read()).hexdigest(), "cards.json changed since branches.json was written")
+        for tid, target in branches["targets"].items():
+            for fname, field in target.get("fields", {}).items():
+                self.assertNotIn("claimed", field, f"{tid}.{fname} must not embed claimed in branches.json")
+
+    def test_claimed_keys_matches_native_options_semantics(self):
+        # Synthetic schema covering direct keys, @def indirection, cases, anyOf, and (entity:sensor) -> (entity).
+        synth = {
+            "cards": {
+                "demo": {
+                    "keys": {"entity": "any"},
+                    "anyOf": ["@shared", {"cases": {"a": {"keys": {"alpha": "any"}}, "b": "@branchB"}}],
+                },
+            },
+            "defs": {
+                "shared": {"keys": {"icon": "any"}},
+                "branchB": {"keys": {"beta": "any"}},
+                "rowConfig": {"cases": {"(entity)": "@entityRow", "divider": {"keys": {"style": "any"}}}},
+                "entityRow": {"anyOf": [{"keys": {"entity": "any", "name": "any"}}, "@shared"]},
+                "tileFeature": {"cases": {"numeric-input": {"keys": {"style": "any"}}}},
+                "mushroomChipInner": {"cases": {"entity": {"keys": {"entity": "any", "icon": "any"}}}},
+            },
+        }
+        self.assertEqual(S.claimed_keys("card:demo", synth), {"entity", "icon", "alpha", "beta"})
+        self.assertEqual(S.claimed_keys("row:(entity)", synth), {"entity", "name", "icon"})
+        self.assertEqual(S.claimed_keys("row:(entity:sensor)", synth), {"entity", "name", "icon"})
+        self.assertEqual(S.claimed_keys("row:divider", synth), {"style"})
+        self.assertEqual(S.claimed_keys("feature:numeric-input", synth), {"style"})
+        self.assertEqual(S.claimed_keys("chip:entity", synth), {"entity", "icon"})
+        self.assertEqual(S.claimed_keys("card:missing", synth), set())
+
+        # Real native-options.json semantics.
+        tile_claimed = S.claimed_keys("card:tile")
+        self.assertIn("entity", tile_claimed)
+        self.assertIn("icon", tile_claimed)
+        self.assertIn("features_position", tile_claimed)
+        self.assertNotIn("not_a_real_option", tile_claimed)
+        gauge_claimed = S.claimed_keys("card:gauge")
+        self.assertIn("min", gauge_claimed)
+        self.assertNotIn("color", gauge_claimed)
+        self.assertEqual(S.claimed_keys("row:(entity:sensor)"), S.claimed_keys("row:(entity)"))
+        self.assertIn("style", S.claimed_keys("feature:numeric-input"))
+        self.assertIn("entity", S.claimed_keys("chip:entity"))
+
+    def test_sweep_plan_marks_claimed_fields_from_native_options(self):
+        tile_icon = [a for a in self.arms if a["target"] == "card:tile" and a["field"] == "icon"]
+        self.assertTrue(tile_icon)
+        self.assertTrue(all(a["claimed"] is True for a in tile_icon))
+        gauge_color = [a for a in self.arms if a["target"] == "card:gauge" and a["field"] == "color"]
+        self.assertTrue(gauge_color)
+        self.assertTrue(all(a["claimed"] is False for a in gauge_color))
+
+        # Flipping a claim in native-options.json updates the arms' claimed flags without changing generated cases.
+        with open(S.NATIVE_OPTIONS, encoding="utf-8") as fh:
+            modified = json.load(fh)
+        modified["cards"]["gauge"]["keys"]["color"] = "any"
+        mod_cases, mod_arms = S.plan(native=modified)
+        mod_gauge_color = [a for a in mod_arms if a["target"] == "card:gauge" and a["field"] == "color"]
+        self.assertTrue(mod_gauge_color)
+        self.assertTrue(all(a["claimed"] is True for a in mod_gauge_color))
+        S.with_routes(mod_cases, None)
+        self.assertEqual(mod_cases, self.cases)
 
     def test_coverage_counts_every_target(self):
         with tempfile.TemporaryDirectory() as d:
