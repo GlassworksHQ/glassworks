@@ -344,6 +344,7 @@ class HomeSummaryCardTest {
         val vv = renderWith(ha, summary("energy"))
         val card = cards(vv).single()
         assertTrue("HA's skeleton of a line while the data is on its way", card.secondaryLoading)
+        assertTrue("drawn on the secondary line", all(card).filterIsInstance<TextView>().any { it.foreground is dev.glassworks.engine.vitro.cards.HaSkeletonTextDrawable })
         ha.release()
         draw(vv)
         // Repeated as answers come: each one asked for posts the next.
@@ -351,6 +352,7 @@ class HomeSummaryCardTest {
         val used = dev.glassworks.engine.vitro.energy.EnergySums.formatConsumptionShort(dev.glassworks.engine.vitro.data.HaLocale.current, 1.75, "kWh")
         assertEquals(listOf(lines(card).first(), used), lines(card))
         assertFalse("the skeleton goes with the data", card.secondaryLoading)
+        assertTrue(all(card).filterIsInstance<TextView>().none { it.foreground is dev.glassworks.engine.vitro.cards.HaSkeletonTextDrawable })
         assertEquals(listOf("energy/get_prefs", "energy/info", "recorder/get_statistics_metadata", "recorder/statistics_during_period"),
             ha.calls.map { it.getString("type") })
     }
@@ -378,6 +380,40 @@ class HomeSummaryCardTest {
         config = JSONObject().put("time_zone", "UTC").put("unit_system", JSONObject().put("length", "km"))
         onConfig!!(config)
         draw(vv)
+        assertEquals(1, ha.calls.count { it.getString("type") == "recorder/statistics_during_period" })
+    }
+
+    @Test fun aConfigLandingAsTheSummaryChecksForItIsntMissed() {
+        // HaBootstrapMetadata sets the config, then calls the watchers: one that lands between the card's check and its
+        // watcher's registration must still start it.
+        val ha = EnergyHa()
+        val full = JSONObject().put("time_zone", "UTC").put("unit_system", JSONObject().put("length", "km"))
+        var config = JSONObject()
+        var onConfig: ((JSONObject) -> Unit)? = null
+        var landed = false
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.useTestSession(testSession(
+            store = store,
+            haConfig = {
+                val read = config
+                if (!landed && Throwable().stackTrace.any { it.className.endsWith("HomeSummaryCardView") && it.methodName == "onAttachedToWindow" }) {
+                    landed = true
+                    config = full
+                    onConfig?.invoke(full)
+                }
+                read
+            },
+            callWs = ha.callWs,
+            watchConfig = { f -> onConfig = f; { onConfig = null } },
+            now = { java.time.Instant.parse("2026-11-12T15:08:00Z").toEpochMilli() },
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+        ))
+        val section = JSONObject().put("type", "grid").put("cards", JSONArray().put(summary("energy")))
+        val view = JSONObject().put("type", "sections").put("sections", JSONArray().put(section))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view))), null)
+        activity.setContentView(vv)
+        draw(vv)
+        assertTrue("the config landed during the check", landed)
         assertEquals(1, ha.calls.count { it.getString("type") == "recorder/statistics_during_period" })
     }
 

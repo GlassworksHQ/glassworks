@@ -219,6 +219,18 @@ class EnergyCollectionTest {
         assertEquals(1, later.size)
     }
 
+    @Test fun aConnectionLostDuringTheGraceEndsItAtOnce() {
+        val c = collection()
+        val unsubscribe = c.subscribe {}
+        runDue()
+        unsubscribe()
+        advanceTo(clock + 1_000)
+        onConnection!!.invoke(false)
+        runDue()
+        assertNull("torn down at once (getCollection's handleDisconnect)", onConnection)
+        assertNull(c.state)
+    }
+
     @Test fun aNewConnectionFetchesAgain() {
         val c = collection()
         c.subscribe {}
