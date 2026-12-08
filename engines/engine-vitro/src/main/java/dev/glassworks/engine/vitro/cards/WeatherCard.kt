@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import android.content.Context
 import android.graphics.Canvas

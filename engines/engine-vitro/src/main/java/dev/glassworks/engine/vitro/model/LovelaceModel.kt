@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.model
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.MasonrySize
-import dev.glassworks.engine.vitro.cards.text
 import dev.glassworks.engine.vitro.compat.CardCompat
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
@@ -945,7 +944,7 @@ data class CardConfig(
 ) {
     val entity: String? get() = raw.optString("entity", "").ifEmpty { null }
     val title: String? get() = raw.optString("title", "").ifEmpty { null }
-    val icon: String? get() = raw.optString("icon", "").ifEmpty { null }
+    val icon: String? get() = raw.text("icon")
 
     /**
      * A `conditional` card's `conditions`, which show or hide it; none for any other card, whose `conditions` aren't

@@ -101,7 +101,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         val title = config.title
         // `icon`: an `ha-icon` before the title in the `.card-header`, which shows with it alone too: the `.name` has a
         // line box with a title or an icon (hui-entities-card.ts:215-239, frontend 20261125.1).
-        val headerIcon = config.raw.text("icon")
+        val headerIcon = config.icon
         val nameLine = title != null || headerIcon != null
         val rows = config.entities()
         // The title's header sits in the same column as the rows, but outside HA's `#states`: no row gap counts it.
