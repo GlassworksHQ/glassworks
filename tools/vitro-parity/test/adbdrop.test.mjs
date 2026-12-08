@@ -5,7 +5,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  AdbWatch, MAX_ADB_REDRAWS, adbGiveUp, adbRecord, adbRunner, adbStep, isAdbDrop, noteAdbRedraw, reconnect, settleDrops,
+  AdbWatch, MAX_ADB_REDRAWS, adbGiveUp, adbRecord, adbRunner, adbStep, drawToken, isAdbDrop, noteAdbRedraw, reconnect, sameDraw, settleDrops,
 } from '../lib/adbdrop.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -294,6 +294,20 @@ test('a poll still running when a capture ends is waited for: its drop counts fo
   }
   // With no poll out, nothing to wait for.
   await new AdbWatch().idle();
+});
+
+test("a result judged after its waits only if its draw is still the one going on (Opus re-review on #1695)", () => {
+  // /result takes the draw's identity before its waits (the sampler, the poll, get-state: up to 20 s). Meanwhile the
+  // app start can end, the screen be settled and queued, the app start again and /next begin another draw: then this
+  // result is stale, and judging it would set current to null under the new draw (its cards never reaching failures).
+  const a = { id: 'b002' };
+  const b = { id: 'b003' };
+  const token = drawToken(a, 1000);
+  assert.equal(sameDraw(token, a, 1000), true);
+  assert.equal(sameDraw(token, b, 5000), false, 'another screen is being drawn');
+  assert.equal(sameDraw(token, a, 5000), false, 'the same screen, drawn again after an adb drop');
+  assert.equal(sameDraw(token, null, 1000), false, 'no screen any more');
+  assert.equal(sameDraw(drawToken(null, 1000), null, 1000), false, 'nothing was being drawn');
 });
 
 test('a burst of failing calls in the same second is one drop', () => {

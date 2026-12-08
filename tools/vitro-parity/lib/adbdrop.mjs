@@ -158,6 +158,15 @@ export function adbRecord(batch) {
   return { redraws: batch.adbRedraws, drops: [...new Set(batch.adbDrops || [])] };
 }
 
+/** A draw's identity at a moment: the screen being drawn ([current]) and when that draw started ([drawStart]). */
+export const drawToken = (current, drawStart) => ({ batch: current, at: drawStart });
+
+/**
+ * Whether the draw [token] names is still the one going on: after `/result`'s waits, the app start may have ended,
+ * its screen been settled and queued, and `/next` begun another draw (another screen, or the same one again).
+ */
+export const sameDraw = (token, current, drawStart) => !!token.batch && token.batch === current && token.at === drawStart;
+
 /**
  * device.mjs's handling of a draw that ended (its `/result`, or its app start's end) with [drops] since it started:
  * false with none. Screen [batch] is queued again, its flags from the dropped draw cleared, or past [MAX_ADB_REDRAWS]

@@ -43,7 +43,7 @@ import { heightOf as planHeightOf, loadCases as loadCorpusCases, refOf as corpus
 import { prepareEmulator } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
-import { AdbWatch, adbRecord, adbRunner, reconnect, settleDrops } from './lib/adbdrop.mjs';
+import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleDrops } from './lib/adbdrop.mjs';
 
 const run = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -501,6 +501,8 @@ async function main() {
           console.warn(`  ${r.batch} ${r.engine}: a result for a screen not being drawn now: dropped`);
           return send(res, 200, {});
         }
+        // This draw's identity, checked again after the waits below (lib/adbdrop.mjs, sameDraw).
+        const draw = drawToken(current, drawStart);
         const dir = join(out, r.batch);
         mkdirSync(dir, { recursive: true });
         if (r.png) writeFileSync(join(dir, `${r.engine}.png`), Buffer.from(r.png, 'base64'));
@@ -534,9 +536,17 @@ async function main() {
           // is checked once more first, for a drop in the draw's last seconds, which the poll may not have seen yet.
           await adbWatch.idle();
           await adbWatch.check(() => withTimeout(adb('get-state'), 15000));
-          const drops = adbWatch.since(drawStart);
+          // The waits above can take 20 s: if its app start ended meanwhile, its screen was settled there, and another
+          // draw (another screen, or this one again) may have begun. Then this result is stale, and judging it would set
+          // current to null under the new draw, whose results would all be dropped and its cards never reported.
+          if (!sameDraw(draw, current, drawStart)) {
+            console.warn(`  ${r.batch} vitro: its draw ended while its result was checked (another draw began): dropped`);
+            return send(res, 200, {});
+          }
+          const drops = adbWatch.since(draw.at);
           if (drops.length) {
-            // The screen is claimed before any wait: its app start ending meanwhile mustn't queue it a second time.
+            // The screen is claimed here, with nothing awaited since it was found still current: its app start ending
+            // while adb is recovered below mustn't queue it a second time.
             current = null;
             await settleDrops({ batch, drops, queue, failures, adbScreens, recover: recoverAdb, warn: (m) => console.warn(`  ${m}`) });
             return send(res, 200, {});
@@ -666,8 +676,11 @@ async function main() {
       await shell(`am force-stop ${PKG}`).catch(() => {});
       const child = spawn(ADB, adbArgs(['shell', 'am', 'instrument', '-w', '-r', '-e', 'control', `http://127.0.0.1:${controlPort}`, '-e', 'class', TEST, RUNNER]), { stdio: ['ignore', 'pipe', 'pipe'] });
       let log = '';
+      // adb's own stderr apart too: its lines are what can say the connection dropped, and a chunk of the test's stdout
+      // with no newline before one would hide its prefix in [log].
+      let adbErr = '';
       child.stdout.on('data', (d) => { log += d; });
-      child.stderr.on('data', (d) => { log += d; });
+      child.stderr.on('data', (d) => { log += d; adbErr += d; });
       // A screen that takes longer than twice its budget is stopped: the instrumentation ends, and the batch is retried.
       let stopped = false;
       const watchdog = setInterval(() => {
@@ -692,8 +705,8 @@ async function main() {
       const code = await new Promise((ok) => child.on('exit', ok));
       clearInterval(watchdog);
       // The adb drops while the screen drew, read before anything below restarts adbd (prepare's `adb root` is a drop
-      // of its own): what `am instrument` printed counts too (its connection is adb's).
-      adbWatch.note(log);
+      // of its own): what adb wrote to `am instrument`'s stderr counts too (its connection is adb's).
+      adbWatch.note(adbErr);
       // And the connection checked now: an adb server or transport that went away ends `am instrument` at once, before
       // any other call or the poll could see it (the next call starts the server again, saying so on stderr).
       await adbWatch.idle();
