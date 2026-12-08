@@ -480,6 +480,14 @@ class ClockWeatherCardTest {
         val high = texts.first { it.text.toString() == "15°C" }
         // The bar's column at 0: the high 8 + 8 px after the low.
         assertEquals("low ${low.left}-${low.right}, high ${high.left}", low.right + 16 * dp, high.left.toFloat(), 1f)
+        // `.bar-track { position: relative }`: today's dot paints over the high it overlaps (its fill, not the text).
+        val bitmap = android.graphics.Bitmap.createBitmap(grid.width + 200, grid.height, android.graphics.Bitmap.Config.ARGB_8888)
+        grid.draw(android.graphics.Canvas(bitmap))
+        val fill = testTheme().cardBackgroundColor
+        val cy = high.top + high.height / 2
+        for (x in high.left + (1 * dp).toInt() until high.left + (6 * dp).toInt()) for (y in cy - (3 * dp).toInt()..cy + (3 * dp).toInt()) {
+            assertEquals("pixel at $x,$y", Integer.toHexString(fill), Integer.toHexString(bitmap.getPixel(x, y)))
+        }
         // And nothing between the grid and the card clips them (the card's padding included): HA reads "15°C" whole.
         var p: android.view.ViewParent? = grid
         while (p is android.view.ViewGroup && p !== view) {
@@ -508,5 +516,26 @@ class ClockWeatherCardTest {
         val texts = all(view).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
         assertTrue(texts.toString(), "9.1" in texts && "14.7°C" in texts)
         assertFalse(texts.toString(), "9.1°C" in texts)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun theHeadersIconRowsAreTheirIconsLineTallNot14Px() {
+        // `ha-icon` (1em, `vertical-align: middle`) in a 14 px line makes the line taller than 14 px. The device run's
+        // w150 header, where the rows set its height (not the icon), was 2 px short of HA's with 14 px rows.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 0)))
+        val view = ClockWeatherCardView(testContext(activity, store, session = testSession(store = store, now = { now })), CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC")
+            .put("sections", JSONObject().put("header", JSONObject().put("animated_icons", false)).put("forecast_strip", JSONObject().put("hide", true)).put("forecast_list", JSONObject().put("hide", true)))))
+        val dp = activity.resources.displayMetrics.density
+        activity.setContentView(FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams((150 * dp).toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        ShadowLooper.idleMainLooper()
+        val first = view.temperatureView.parent as android.view.View
+        val last = view.dateView.parent as android.view.View
+        val details = first.parent as android.view.View
+        for (row in listOf(first, last)) assertTrue("${row.javaClass.simpleName}: ${row.height / dp} px", row.height > 14 * dp + 0.5f)
+        // The clock between them, 2 px apart: the details are the rows, not 14 + 2 + clock + 2 + 14.
+        assertEquals((first.height + last.height + view.timeView.height).toFloat() + 4 * dp, details.height.toFloat(), 1.5f)
     }
 }

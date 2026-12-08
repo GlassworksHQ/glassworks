@@ -121,6 +121,30 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     /** An `em` of the card's 14 px text as px, at the theme's font scale (icons sized `1em`, the `5em` caps). */
     private fun em(css: Float): Int = ctx.px(css * ctx.theme.fontScale)
 
+    /**
+     * An `ha-icon` of [name] at `--mdc-icon-size: 1em` in a 14 px line of [weight]: blockified, its `ha-svg-icon` is an
+     * inline box at `vertical-align: middle`, so its line is the 14 px strut (half-leading below zero) and the icon's
+     * box, its middle half an x-height over the baseline: taller than 14 px (about 15 at Roboto's metrics). The box is
+     * that line, the icon where it sits in it. The header's thermometer and calendar rows are that tall, as the
+     * strip's sunrise arrow is; the device run's w150 header was 2 px short with 14 px rows.
+     */
+    private fun iconLine(name: String, weight: Int): View {
+        val probe = segment(rem, weight)
+        val fm = probe.paint.fontMetrics
+        val xHeight = android.graphics.Rect().also { probe.paint.getTextBounds("x", 0, 1, it) }.height().toFloat()
+        val size = probe.textSize
+        val half = (size - (fm.descent - fm.ascent)) / 2f
+        val strutTop = fm.ascent - half
+        val strutBottom = fm.descent + half
+        val iconTop = -xHeight / 2f - size / 2f
+        val lineH = max(strutBottom, iconTop + size) - min(strutTop, iconTop)
+        return android.widget.FrameLayout(ctx.context).apply {
+            addView(MdiIconView(ctx.context).apply { setIcon(name, text) },
+                android.widget.FrameLayout.LayoutParams(size.roundToInt(), size.roundToInt()).apply { topMargin = (iconTop - min(strutTop, iconTop)).roundToInt() })
+            layoutParams = LinearLayout.LayoutParams(size.roundToInt(), lineH.roundToInt())
+        }
+    }
+
     private fun segment(size: Float, weight: Int = 400): TextView = cssText(ctx, size, text, weight).apply {
         maxLines = 1
         includeFontPadding = false
@@ -348,23 +372,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         addView(MeteoconView(ctx.context).apply { set(model.stripIconType, ClockWeatherCardModel.iconFile(item.condition, item.isNight)) },
             LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
         if (item.sunrise != null) {
-            // `.label` (inline-flex, 14 px, line-height 1) holds an `ha-icon`, blockified, whose 1em `ha-svg-icon` is an
-            // inline box at `vertical-align: middle` in its line: the line is the 14 px strut (half-leading below zero)
-            // and the icon's box, its middle half an x-height over the baseline, so it is taller than 14 px.
-            val probe = segment(rem, 500)
-            val fm = probe.paint.fontMetrics
-            val xHeight = android.graphics.Rect().also { probe.paint.getTextBounds("x", 0, 1, it) }.height().toFloat()
-            val size = probe.textSize
-            val half = (size - (fm.descent - fm.ascent)) / 2f
-            val strutTop = fm.ascent - half
-            val strutBottom = fm.descent + half
-            val iconTop = -xHeight / 2f - size / 2f
-            val lineH = max(strutBottom, iconTop + size) - min(strutTop, iconTop)
-            val box = android.widget.FrameLayout(ctx.context).apply {
-                addView(MdiIconView(ctx.context).apply { setIcon(if (item.sunrise) "mdi:arrow-up" else "mdi:arrow-down", text) },
-                    android.widget.FrameLayout.LayoutParams(size.roundToInt(), size.roundToInt()).apply { topMargin = (iconTop - min(strutTop, iconTop)).roundToInt() })
-            }
-            addView(box, LinearLayout.LayoutParams(size.roundToInt(), lineH.roundToInt()))
+            // `.label` (inline-flex, 14 px, line-height 1) holds an `ha-icon`: its line is taller than 14 px ([iconLine]).
+            addView(iconLine(if (item.sunrise) "mdi:arrow-up" else "mdi:arrow-down", 500))
         } else {
             addView(whole(rem, 500).apply {
                 text = item.temperature?.let { it + model.temperatureUnit } ?: ClockWeatherCardModel.MISSING
@@ -428,11 +437,10 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             addView(headerIcon)
             val gap = ctx.px(2f)
             fun row(gravity: Int) = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; this.gravity = gravity or Gravity.CENTER_VERTICAL }
-            fun icon(name: String) = MdiIconView(ctx.context).apply { setIcon(name, text) }
-            val r1 = TemperatureRow(icon("mdi:thermometer"))
+            val r1 = TemperatureRow(iconLine("mdi:thermometer", 400))
             val r2 = row(Gravity.CENTER_HORIZONTAL).apply { addView(timeView) }
             val r3 = row(Gravity.CENTER_HORIZONTAL).apply {
-                addView(icon("mdi:calendar"), LinearLayout.LayoutParams(em(rem), em(rem)))
+                addView(iconLine("mdi:calendar", 400))
                 addView(dateView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(4f) })
             }
             details.addView(r1, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -509,7 +517,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             val iconSize = em(rem)
-            icon.measure(MeasureSpec.makeMeasureSpec(iconSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(iconSize, MeasureSpec.EXACTLY))
+            icon.measure(MeasureSpec.makeMeasureSpec(iconSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(icon.layoutParams?.height?.takeIf { it > 0 } ?: iconSize, MeasureSpec.EXACTLY))
             value.measure(unspecified, unspecified)
             unit.measure(unspecified, unspecified)
             conditionView.measure(unspecified, unspecified)
@@ -659,7 +667,11 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             if (highs.any { it.right > width || it.left < 0 }) spill.spill() else spill.unspill()
         }
 
-        override fun onDraw(canvas: Canvas) {
+        override fun dispatchDraw(canvas: Canvas) {
+            super.dispatchDraw(canvas)
+            // `.bar-track { position: relative }` (and its dot's `z-index: 1`): the track, its fill and the dot paint
+            // over the row's texts, as a positioned box paints over in-flow ones. A high pushed past a zero bar (w150)
+            // runs under today's dot in HA.
             // `.bar-track:dir(rtl) { transform: scaleX(-1) }`: the bars drawn mirrored, the low end on the right.
             val saved = canvas.save()
             if (layoutDirection == LAYOUT_DIRECTION_RTL) canvas.scale(-1f, 1f, width / 2f, 0f)
