@@ -141,8 +141,10 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         // A subscription Home Assistant refuses leaves the section loaded and empty, as the card's
         // forecast-subscription-service hands its listeners no entries then.
         fun loaded(days: List<ForecastDay>) = ctx.main.post {
-            forecasts[type] = if (source == type) days else ForecastMerge.daily(days, source, model)
-            render()
+            guardedCallback("forecast") {
+                forecasts[type] = if (source == type) days else ForecastMerge.daily(days, source, model)
+                render()
+            }
         }
         renewing {
             val msg = org.json.JSONObject().put("type", "weather/subscribe_forecast").put("entity_id", model.entity).put("forecast_type", source)
@@ -152,10 +154,21 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
 
     // --- The clock ------------------------------------------------------------------------------------------------
 
-    /** On each minute's start, while attached, shown and not waiting: the default patterns have no seconds. */
+    /**
+     * On each minute's start, while attached, shown and not waiting: the default patterns have no seconds. The main
+     * looper runs it outside every card guard, so it runs inside the card's ([guardedCallback]): a throw turns the
+     * card into HA's error card instead of ending the app, and a card that has failed doesn't tick again.
+     */
     private val tick = object : Runnable {
         override fun run() {
             if (!running || !isShown || paused) return
+            redraw("tick")
+        }
+    }
+
+    /** The current time and data drawn, then the next tick, both under the card's guard ([guardedCallback]). */
+    private fun redraw(where: String) {
+        guardedCallback(where) {
             render()
             schedule()
         }
@@ -163,14 +176,13 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
 
     private fun schedule() {
         ctx.main.removeCallbacks(tick)
-        if (running && isShown && !paused) ctx.main.postDelayed(tick, 60_000L - (ctx.now() % 60_000L))
+        if (failure == null && running && isShown && !paused) ctx.main.postDelayed(tick, 60_000L - (ctx.now() % 60_000L))
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         running = true
-        render()
-        schedule()
+        redraw("attach")
     }
 
     override fun onDetachedFromWindow() {
@@ -182,15 +194,13 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         if (!running) return
-        if (isShown) render()
-        schedule()
+        if (isShown) redraw("visibility") else schedule()
     }
 
     // [paused] (CardSurface's): culled, hidden by its view, HA's frontend in front or the screen off.
     override fun onPausedChanged(paused: Boolean) {
         if (!running) return
-        if (!paused) render()
-        schedule()
+        if (!paused) redraw("resume") else schedule()
     }
 
     /** Whether the minute timer is waiting to fire (tests). */
@@ -553,7 +563,7 @@ internal class MeteoconView(context: Context) : View(context) {
         val s = svg ?: return
         val w = width.toFloat()
         val h = height.toFloat()
-        // A box wider than tall by 96:98 is the header's: its picture is 128/96 of the box's width, 16/96 out on top and the sides.
+        // A box taller than wide by 98:96 is the header's: its picture is 128/96 of the box's width, 16/96 out on top and the sides.
         if (h > w * 1.01f) {
             val m = w * 16f / 96f
             canvas.save()

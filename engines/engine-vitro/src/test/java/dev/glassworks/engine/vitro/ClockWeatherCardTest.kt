@@ -178,4 +178,31 @@ class ClockWeatherCardTest {
         assertTrue(temps.map { it.text }.toString(), temps.size >= 4)
         for (t in temps) assertFalse("${t.text} is cut by GeckoView's ellipsis rule", t is dev.glassworks.engine.vitro.ui.GeckoCutText)
     }
+
+    @Test
+    fun aTickThatThrowsShowsTheCardsErrorAndStopsTicking() {
+        // The minute's runnable runs on the main looper outside every card guard: a throw in its render must turn the
+        // card into HA's error card (not end the app), and the card mustn't tick again.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        var clock = now
+        var boom = false
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "cloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 0)))
+        val ctx = testContext(activity, store, session = testSession(store = store, now = { if (boom) error("boom") else clock }))
+        val view = ClockWeatherCardView(ctx, CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC")
+            .put("sections", JSONObject().put("header", JSONObject().put("animated_icons", false)))))
+        val host = FrameLayout(activity)
+        activity.setContentView(host)
+        host.addView(view)
+        ShadowLooper.idleMainLooper()
+        assertTrue(view.ticking)
+        org.junit.Assert.assertNull(view.failure)
+        boom = true
+        clock += 60_000L
+        // Idling runs the tick (which throws inside the card's guard) and then whatever the failure posts.
+        ShadowLooper.idleMainLooper(60_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertNotNull(view.failure)
+        ShadowLooper.idleMainLooper()
+        assertEquals(java.time.Duration.ZERO, org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).nextScheduledTaskTime)
+    }
 }
