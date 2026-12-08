@@ -1,0 +1,908 @@
+{
+ "case": "home-summary-home",
+ "frame": "mirror",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 720,
+  "height": 1280
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 57.59,
+   "w": 246,
+   "h": 56,
+   "type": "hui-home-summary-card"
+  },
+  {
+   "x": 364,
+   "y": 57.59,
+   "w": 246,
+   "h": 56,
+   "type": "hui-home-summary-card"
+  },
+  {
+   "x": 110,
+   "y": 121.59,
+   "w": 246,
+   "h": 56,
+   "type": "hui-home-summary-card"
+  },
+  {
+   "x": 364,
+   "y": 121.59,
+   "w": 246,
+   "h": 56,
+   "type": "hui-home-summary-card"
+  },
+  {
+   "x": 110,
+   "y": 185.59,
+   "w": 246,
+   "h": 56,
+   "type": "hui-home-summary-card"
+  },
+  {
+   "x": 364,
+   "y": 185.59,
+   "w": 246,
+   "h": 56,
+   "type": "hui-home-summary-card"
+  },
+  {
+   "x": 110,
+   "y": 249.59,
+   "w": 246,
+   "h": 120,
+   "type": "hui-home-summary-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Summaries",
+   "x": 4,
+   "y": 3,
+   "w": 81.91,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Alerts",
+   "x": 56,
+   "y": 12.61,
+   "w": 38.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "1 active alert",
+   "x": 56,
+   "y": 32,
+   "w": 74.61,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Lights",
+   "x": 56,
+   "y": 12.61,
+   "w": 40.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "1 on",
+   "x": 56,
+   "y": 32,
+   "w": 25.61,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Climate",
+   "x": 56,
+   "y": 12.61,
+   "w": 50.7,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "19.0 - 21.5°",
+   "x": 56,
+   "y": 32,
+   "w": 65.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "Security",
+   "x": 56,
+   "y": 12.61,
+   "w": 52.81,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "1 warning, 1 unlocked",
+   "x": 56,
+   "y": 32,
+   "w": 126.41,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Media players",
+   "x": 56,
+   "y": 12.61,
+   "w": 91.31,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "1 playing",
+   "x": 56,
+   "y": 32,
+   "w": 53.61,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "Maintenance",
+   "x": 56,
+   "y": 12.61,
+   "w": 85.11,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": true,
+   "text": "1 low battery, 1 problem, 1 unavailable device",
+   "x": 56,
+   "y": 32,
+   "w": 262.41,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 7,
+   "clipped": false,
+   "text": "Presence",
+   "x": 92.59,
+   "y": 67.61,
+   "w": 60.81,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 7,
+   "clipped": false,
+   "text": "1 person home",
+   "x": 79.89,
+   "y": 87,
+   "w": 86.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "light.living_lamp": {
+   "s": "on",
+   "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": "brightness",
+    "brightness": 150,
+    "friendly_name": "Living lamp",
+    "supported_features": 40
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "light.hall": {
+   "s": "off",
+   "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": null,
+    "brightness": null,
+    "friendly_name": "Hall",
+    "supported_features": 40
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "light.spot": {
+   "s": "on",
+   "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": "brightness",
+    "brightness": 150,
+    "friendly_name": "Spot",
+    "supported_features": 40
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "light.downstairs": {
+   "s": "on",
+   "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": "brightness",
+    "brightness": 150,
+    "friendly_name": "Downstairs",
+    "supported_features": 40,
+    "entity_id": [
+     "light.living_lamp",
+     "light.hall"
+    ]
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "sensor.living_temperature": {
+   "s": "21.5",
+   "a": {
+    "device_class": "temperature",
+    "unit_of_measurement": "°C",
+    "state_class": "measurement",
+    "friendly_name": "Living temperature"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "sensor.bedroom_temperature": {
+   "s": "19",
+   "a": {
+    "device_class": "temperature",
+    "unit_of_measurement": "°C",
+    "state_class": "measurement",
+    "friendly_name": "Bedroom temperature"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "lock.front_door": {
+   "s": "unlocked",
+   "a": {
+    "friendly_name": "Front door",
+    "supported_features": 0
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "lock.back_door": {
+   "s": "locked",
+   "a": {
+    "friendly_name": "Back door",
+    "supported_features": 0
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "alarm_control_panel.home": {
+   "s": "disarmed",
+   "a": {
+    "code_format": null,
+    "changed_by": null,
+    "code_arm_required": false,
+    "supported_features": 3,
+    "friendly_name": "Home alarm"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "binary_sensor.garage_door": {
+   "s": "on",
+   "a": {
+    "device_class": "garage_door",
+    "friendly_name": "Garage door"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "binary_sensor.hall_smoke": {
+   "s": "on",
+   "a": {
+    "device_class": "smoke",
+    "friendly_name": "Hall smoke"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "binary_sensor.alarm_tamper": {
+   "s": "off",
+   "a": {
+    "device_class": "tamper",
+    "friendly_name": "Alarm tamper"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "media_player.living_room": {
+   "s": "playing",
+   "a": {
+    "friendly_name": "Living room speaker",
+    "supported_features": 152463,
+    "volume_level": 0.3
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "media_player.kitchen": {
+   "s": "idle",
+   "a": {
+    "friendly_name": "Kitchen speaker",
+    "supported_features": 152463
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "sensor.remote_battery": {
+   "s": "12",
+   "a": {
+    "device_class": "battery",
+    "unit_of_measurement": "%",
+    "state_class": "measurement",
+    "friendly_name": "Remote battery"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "binary_sensor.remote_charging": {
+   "s": "off",
+   "a": {
+    "device_class": "battery_charging",
+    "friendly_name": "Remote charging"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "sensor.thermostat_battery": {
+   "s": "80",
+   "a": {
+    "device_class": "battery",
+    "unit_of_measurement": "%",
+    "state_class": "measurement",
+    "friendly_name": "Thermostat battery"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "sensor.door_battery": {
+   "s": "unavailable",
+   "a": {
+    "device_class": "battery",
+    "unit_of_measurement": "%",
+    "friendly_name": "Door battery"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "binary_sensor.leak": {
+   "s": "on",
+   "a": {
+    "device_class": "problem",
+    "friendly_name": "Leak"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "person.alex": {
+   "s": "home",
+   "a": {
+    "friendly_name": "Alex",
+    "id": "alex"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "person.sam": {
+   "s": "not_home",
+   "a": {
+    "friendly_name": "Sam",
+    "id": "sam"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "alarm_control_panel.home",
+    "pl": "demo"
+   },
+   {
+    "ei": "binary_sensor.alarm_tamper",
+    "pl": "demo",
+    "ec": 1
+   },
+   {
+    "ei": "binary_sensor.garage_door",
+    "pl": "demo"
+   },
+   {
+    "ei": "binary_sensor.hall_smoke",
+    "pl": "demo"
+   },
+   {
+    "ei": "binary_sensor.leak",
+    "pl": "demo"
+   },
+   {
+    "ei": "binary_sensor.remote_charging",
+    "pl": "demo",
+    "di": "device-1"
+   },
+   {
+    "ei": "light.downstairs",
+    "pl": "group"
+   },
+   {
+    "ei": "light.hall",
+    "pl": "demo"
+   },
+   {
+    "ei": "light.living_lamp",
+    "pl": "demo"
+   },
+   {
+    "ei": "light.spot",
+    "pl": "demo",
+    "hb": true
+   },
+   {
+    "ei": "lock.back_door",
+    "pl": "demo"
+   },
+   {
+    "ei": "lock.front_door",
+    "pl": "demo"
+   },
+   {
+    "ei": "media_player.kitchen",
+    "pl": "demo"
+   },
+   {
+    "ei": "media_player.living_room",
+    "pl": "demo"
+   },
+   {
+    "ei": "person.alex",
+    "pl": "demo"
+   },
+   {
+    "ei": "person.sam",
+    "pl": "demo"
+   },
+   {
+    "ei": "sensor.bedroom_temperature",
+    "pl": "demo"
+   },
+   {
+    "ei": "sensor.door_battery",
+    "pl": "demo"
+   },
+   {
+    "ei": "sensor.living_temperature",
+    "pl": "demo"
+   },
+   {
+    "ei": "sensor.remote_battery",
+    "pl": "demo",
+    "di": "device-1"
+   },
+   {
+    "ei": "sensor.thermostat_battery",
+    "pl": "demo"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Remote"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "temperature_entity_id": "sensor.bedroom_temperature"
+   },
+   {
+    "area_id": "living_room",
+    "name": "Living room",
+    "temperature_entity_id": "sensor.living_temperature"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "alarm_control_panel",
+    "binary_sensor",
+    "light",
+    "lock",
+    "media_player",
+    "person",
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "alarm_control_panel": {
+     "_": {
+      "default": "mdi:shield",
+      "state": {
+       "armed_away": "mdi:shield-lock",
+       "armed_custom_bypass": "mdi:security",
+       "armed_home": "mdi:shield-home",
+       "armed_night": "mdi:shield-moon",
+       "armed_vacation": "mdi:shield-airplane",
+       "disarmed": "mdi:shield-off",
+       "pending": "mdi:shield-outline",
+       "triggered": "mdi:bell-ring"
+      }
+     }
+    },
+    "binary_sensor": {
+     "_": {
+      "default": "mdi:radiobox-blank",
+      "state": {
+       "on": "mdi:checkbox-marked-circle"
+      }
+     },
+     "battery_charging": {
+      "default": "mdi:battery",
+      "state": {
+       "on": "mdi:battery-charging"
+      }
+     },
+     "garage_door": {
+      "default": "mdi:garage",
+      "state": {
+       "on": "mdi:garage-open"
+      }
+     },
+     "problem": {
+      "default": "mdi:check-circle",
+      "state": {
+       "on": "mdi:alert-circle"
+      }
+     },
+     "smoke": {
+      "default": "mdi:smoke-detector-variant",
+      "state": {
+       "on": "mdi:smoke-detector-variant-alert"
+      }
+     },
+     "tamper": {
+      "default": "mdi:check-circle",
+      "state": {
+       "on": "mdi:alert-circle"
+      }
+     }
+    },
+    "light": {
+     "_": {
+      "default": "mdi:lightbulb",
+      "state": {
+       "off": "mdi:lightbulb-off"
+      },
+      "state_attributes": {
+       "effect": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:star-off"
+        }
+       }
+      }
+     }
+    },
+    "lock": {
+     "_": {
+      "default": "mdi:lock",
+      "state": {
+       "jammed": "mdi:lock-alert",
+       "locking": "mdi:lock-clock",
+       "open": "mdi:lock-open-variant",
+       "opening": "mdi:lock-clock",
+       "unlocked": "mdi:lock-open-variant",
+       "unlocking": "mdi:lock-clock"
+      }
+     }
+    },
+    "media_player": {
+     "_": {
+      "default": "mdi:cast",
+      "state": {
+       "off": "mdi:cast-off",
+       "paused": "mdi:cast-connected",
+       "playing": "mdi:cast-connected"
+      }
+     }
+    },
+    "person": {
+     "_": {
+      "default": "mdi:account",
+      "state": {
+       "not_home": "mdi:account-arrow-right"
+      }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "battery": {
+      "default": "mdi:battery-unknown",
+      "range": {
+       "0": "mdi:battery-alert",
+       "10": "mdi:battery-10",
+       "20": "mdi:battery-20",
+       "30": "mdi:battery-30",
+       "40": "mdi:battery-40",
+       "50": "mdi:battery-50",
+       "60": "mdi:battery-60",
+       "70": "mdi:battery-70",
+       "80": "mdi:battery-80",
+       "90": "mdi:battery-90",
+       "100": "mdi:battery"
+      }
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.alarm_control_panel.entity_component._.state.armed": "Armed",
+    "component.alarm_control_panel.entity_component._.state.armed_away": "Armed away",
+    "component.alarm_control_panel.entity_component._.state.armed_custom_bypass": "Armed custom bypass",
+    "component.alarm_control_panel.entity_component._.state.armed_home": "Armed home",
+    "component.alarm_control_panel.entity_component._.state.armed_night": "Armed night",
+    "component.alarm_control_panel.entity_component._.state.armed_vacation": "Armed vacation",
+    "component.alarm_control_panel.entity_component._.state.arming": "Arming",
+    "component.alarm_control_panel.entity_component._.state.disarmed": "Disarmed",
+    "component.alarm_control_panel.entity_component._.state.disarming": "Disarming",
+    "component.alarm_control_panel.entity_component._.state.pending": "Pending",
+    "component.alarm_control_panel.entity_component._.state.triggered": "Triggered",
+    "component.alarm_control_panel.entity_component._.state_attributes.changed_by.name": "Changed by",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_arm_required.name": "Code for arming",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_arm_required.state.false": "Not required",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_arm_required.state.true": "Required",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_format.name": "Code format",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_format.state.number": "Number",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_format.state.text": "Text",
+    "component.binary_sensor.entity_component._.state.off": "Off",
+    "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.battery_charging.state.off": "Not charging",
+    "component.binary_sensor.entity_component.battery_charging.state.on": "Charging",
+    "component.binary_sensor.entity_component.garage_door.state.off": "Closed",
+    "component.binary_sensor.entity_component.garage_door.state.on": "Open",
+    "component.binary_sensor.entity_component.problem.state.off": "OK",
+    "component.binary_sensor.entity_component.problem.state.on": "Problem",
+    "component.binary_sensor.entity_component.smoke.state.off": "Clear",
+    "component.binary_sensor.entity_component.smoke.state.on": "Detected",
+    "component.binary_sensor.entity_component.tamper.state.off": "Clear",
+    "component.binary_sensor.entity_component.tamper.state.on": "Tampering detected",
+    "component.light.entity_component._.state.off": "Off",
+    "component.light.entity_component._.state.on": "On",
+    "component.light.entity_component._.state_attributes.brightness.name": "Brightness",
+    "component.light.entity_component._.state_attributes.color_mode.name": "Color mode",
+    "component.light.entity_component._.state_attributes.color_mode.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.color_mode.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.color_mode.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.color_mode.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.color_mode.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.color_mode.state.white": "White",
+    "component.light.entity_component._.state_attributes.color_mode.state.xy": "XY",
+    "component.light.entity_component._.state_attributes.color_temp_kelvin.name": "Color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.effect.name": "Effect",
+    "component.light.entity_component._.state_attributes.effect.state.off": "Off",
+    "component.light.entity_component._.state_attributes.effect_list.name": "Available effects",
+    "component.light.entity_component._.state_attributes.max_color_temp_kelvin.name": "Maximum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.min_color_temp_kelvin.name": "Minimum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.supported_color_modes.name": "Available color modes",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.lock.entity_component._.state.jammed": "Jammed",
+    "component.lock.entity_component._.state.locked": "Locked",
+    "component.lock.entity_component._.state.locking": "Locking",
+    "component.lock.entity_component._.state.open": "Open",
+    "component.lock.entity_component._.state.opening": "Opening",
+    "component.lock.entity_component._.state.unlocked": "Unlocked",
+    "component.lock.entity_component._.state.unlocking": "Unlocking",
+    "component.lock.entity_component._.state_attributes.changed_by.name": "Changed by",
+    "component.lock.entity_component._.state_attributes.code_format.name": "Code format",
+    "component.media_player.entity_component._.state.buffering": "Buffering",
+    "component.media_player.entity_component._.state.idle": "Idle",
+    "component.media_player.entity_component._.state.off": "Off",
+    "component.media_player.entity_component._.state.on": "On",
+    "component.media_player.entity_component._.state.paused": "Paused",
+    "component.media_player.entity_component._.state.playing": "Playing",
+    "component.media_player.entity_component._.state_attributes.app_id.name": "App ID",
+    "component.media_player.entity_component._.state_attributes.app_name.name": "App",
+    "component.media_player.entity_component._.state_attributes.entity_picture_local.name": "Local accessible entity picture",
+    "component.media_player.entity_component._.state_attributes.groups_members.name": "Group members",
+    "component.media_player.entity_component._.state_attributes.is_volume_muted.name": "Muted",
+    "component.media_player.entity_component._.state_attributes.is_volume_muted.state.false": "No",
+    "component.media_player.entity_component._.state_attributes.is_volume_muted.state.true": "Yes",
+    "component.media_player.entity_component._.state_attributes.media_album_artist.name": "Album artist",
+    "component.media_player.entity_component._.state_attributes.media_album_name.name": "Album",
+    "component.media_player.entity_component._.state_attributes.media_artist.name": "Artist",
+    "component.media_player.entity_component._.state_attributes.media_channel.name": "Channel",
+    "component.media_player.entity_component._.state_attributes.media_content_id.name": "Content ID",
+    "component.media_player.entity_component._.state_attributes.media_content_type.name": "Content type",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.album": "Album",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.app": "App",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.artist": "Artist",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.channel": "Channel",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.channels": "Channels",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.composer": "Composer",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.contributing_artist": "Contributing artist",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.episode": "Episode",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.game": "Game",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.genre": "Genre",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.image": "Image",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.movie": "Movie",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.music": "Music",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.playlist": "Playlist",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.podcast": "Podcast",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.season": "Season",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.track": "Track",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.tvshow": "TV show",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.url": "URL",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.video": "Video",
+    "component.media_player.entity_component._.state_attributes.media_duration.name": "Duration",
+    "component.media_player.entity_component._.state_attributes.media_episode.name": "Episode",
+    "component.media_player.entity_component._.state_attributes.media_playlist.name": "Playlist",
+    "component.media_player.entity_component._.state_attributes.media_position.name": "Position",
+    "component.media_player.entity_component._.state_attributes.media_position_updated_at.name": "Position updated",
+    "component.media_player.entity_component._.state_attributes.media_season.name": "Season",
+    "component.media_player.entity_component._.state_attributes.media_series_title.name": "Series",
+    "component.media_player.entity_component._.state_attributes.media_title.name": "Title",
+    "component.media_player.entity_component._.state_attributes.media_track.name": "Track",
+    "component.media_player.entity_component._.state_attributes.repeat.name": "Repeat",
+    "component.media_player.entity_component._.state_attributes.repeat.state.all": "All",
+    "component.media_player.entity_component._.state_attributes.repeat.state.off": "Off",
+    "component.media_player.entity_component._.state_attributes.repeat.state.one": "One",
+    "component.media_player.entity_component._.state_attributes.shuffle.name": "Shuffle",
+    "component.media_player.entity_component._.state_attributes.shuffle.state.false": "Off",
+    "component.media_player.entity_component._.state_attributes.shuffle.state.true": "On",
+    "component.media_player.entity_component._.state_attributes.sound_mode.name": "Sound mode",
+    "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
+    "component.media_player.entity_component._.state_attributes.source.name": "Source",
+    "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.person.entity_component._.state.home": "Home",
+    "component.person.entity_component._.state.not_home": "Away",
+    "component.person.entity_component._.state_attributes.device_trackers.name": "Device trackers",
+    "component.person.entity_component._.state_attributes.gps_accuracy.name": "GPS accuracy",
+    "component.person.entity_component._.state_attributes.latitude.name": "Latitude",
+    "component.person.entity_component._.state_attributes.longitude.name": "Longitude",
+    "component.person.entity_component._.state_attributes.source.name": "Source",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ }
+}

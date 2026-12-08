@@ -1,0 +1,400 @@
+{
+ "title": "Home summaries over one home: lights (a group counted once, a hidden light left out), the areas' temperatures, a lock left unlocked and a warning, what's playing, low, unavailable and problem batteries, who's home, and an active smoke alert",
+ "view_config": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Summaries",
+      "heading_style": "title"
+     },
+     {
+      "type": "home-summary",
+      "summary": "alerts",
+      "alert_entities": [
+       {
+        "entity": "binary_sensor.hall_smoke"
+       }
+      ],
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/security?historyBack=1"
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "light",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/light?historyBack=1"
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "climate",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/climate?historyBack=1"
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "security",
+      "alert_entities": [
+       {
+        "entity": "binary_sensor.garage_door",
+        "severity": "warning"
+       }
+      ],
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/security?historyBack=1"
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "media_players",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/media-players"
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "maintenance",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/maintenance?historyBack=1"
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "persons",
+      "vertical": true
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.living_lamp": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 150,
+     "friendly_name": "Living lamp",
+     "supported_features": 40
+    }
+   },
+   "light.hall": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Hall",
+     "supported_features": 40
+    }
+   },
+   "light.spot": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 150,
+     "friendly_name": "Spot",
+     "supported_features": 40
+    }
+   },
+   "light.downstairs": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 150,
+     "friendly_name": "Downstairs",
+     "supported_features": 40,
+     "entity_id": [
+      "light.living_lamp",
+      "light.hall"
+     ]
+    }
+   },
+   "sensor.living_temperature": {
+    "state": "21.5",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "temperature",
+     "unit_of_measurement": "°C",
+     "state_class": "measurement",
+     "friendly_name": "Living temperature"
+    }
+   },
+   "sensor.bedroom_temperature": {
+    "state": "19",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "temperature",
+     "unit_of_measurement": "°C",
+     "state_class": "measurement",
+     "friendly_name": "Bedroom temperature"
+    }
+   },
+   "lock.front_door": {
+    "state": "unlocked",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Front door",
+     "supported_features": 0
+    }
+   },
+   "lock.back_door": {
+    "state": "locked",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Back door",
+     "supported_features": 0
+    }
+   },
+   "alarm_control_panel.home": {
+    "state": "disarmed",
+    "last_changed": "-40m",
+    "attributes": {
+     "code_format": null,
+     "changed_by": null,
+     "code_arm_required": false,
+     "supported_features": 3,
+     "friendly_name": "Home alarm"
+    }
+   },
+   "binary_sensor.garage_door": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "garage_door",
+     "friendly_name": "Garage door"
+    }
+   },
+   "binary_sensor.hall_smoke": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "smoke",
+     "friendly_name": "Hall smoke"
+    }
+   },
+   "binary_sensor.alarm_tamper": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "tamper",
+     "friendly_name": "Alarm tamper"
+    }
+   },
+   "media_player.living_room": {
+    "state": "playing",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Living room speaker",
+     "supported_features": 152463,
+     "volume_level": 0.3
+    }
+   },
+   "media_player.kitchen": {
+    "state": "idle",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Kitchen speaker",
+     "supported_features": 152463
+    }
+   },
+   "sensor.remote_battery": {
+    "state": "12",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "battery",
+     "unit_of_measurement": "%",
+     "state_class": "measurement",
+     "friendly_name": "Remote battery"
+    }
+   },
+   "binary_sensor.remote_charging": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "battery_charging",
+     "friendly_name": "Remote charging"
+    }
+   },
+   "sensor.thermostat_battery": {
+    "state": "80",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "battery",
+     "unit_of_measurement": "%",
+     "state_class": "measurement",
+     "friendly_name": "Thermostat battery"
+    }
+   },
+   "sensor.door_battery": {
+    "state": "unavailable",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "battery",
+     "unit_of_measurement": "%",
+     "friendly_name": "Door battery"
+    }
+   },
+   "binary_sensor.leak": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "problem",
+     "friendly_name": "Leak"
+    }
+   },
+   "person.alex": {
+    "state": "home",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Alex",
+     "id": "alex"
+    }
+   },
+   "person.sam": {
+    "state": "not_home",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Sam",
+     "id": "sam"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.living_lamp",
+    "pl": "demo"
+   },
+   {
+    "ei": "light.hall",
+    "pl": "demo"
+   },
+   {
+    "ei": "light.spot",
+    "pl": "demo",
+    "hb": true
+   },
+   {
+    "ei": "light.downstairs",
+    "pl": "group"
+   },
+   {
+    "ei": "sensor.living_temperature",
+    "pl": "demo"
+   },
+   {
+    "ei": "sensor.bedroom_temperature",
+    "pl": "demo"
+   },
+   {
+    "ei": "lock.front_door",
+    "pl": "demo"
+   },
+   {
+    "ei": "lock.back_door",
+    "pl": "demo"
+   },
+   {
+    "ei": "alarm_control_panel.home",
+    "pl": "demo"
+   },
+   {
+    "ei": "binary_sensor.garage_door",
+    "pl": "demo"
+   },
+   {
+    "ei": "binary_sensor.hall_smoke",
+    "pl": "demo"
+   },
+   {
+    "ei": "binary_sensor.alarm_tamper",
+    "pl": "demo",
+    "ec": 1
+   },
+   {
+    "ei": "media_player.living_room",
+    "pl": "demo"
+   },
+   {
+    "ei": "media_player.kitchen",
+    "pl": "demo"
+   },
+   {
+    "ei": "sensor.remote_battery",
+    "pl": "demo",
+    "di": "dev-remote"
+   },
+   {
+    "ei": "binary_sensor.remote_charging",
+    "pl": "demo",
+    "di": "dev-remote"
+   },
+   {
+    "ei": "sensor.thermostat_battery",
+    "pl": "demo"
+   },
+   {
+    "ei": "sensor.door_battery",
+    "pl": "demo"
+   },
+   {
+    "ei": "binary_sensor.leak",
+    "pl": "demo"
+   },
+   {
+    "ei": "person.alex",
+    "pl": "demo"
+   },
+   {
+    "ei": "person.sam",
+    "pl": "demo"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-remote",
+    "name": "Remote"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "living_room",
+    "name": "Living room",
+    "temperature_entity_id": "sensor.living_temperature"
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "temperature_entity_id": "sensor.bedroom_temperature"
+   }
+  ]
+ }
+}
