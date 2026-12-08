@@ -118,10 +118,10 @@ internal class GeneratedDashboards(
     private var alertsKnown = false
 
     /**
-     * The Home panel's `security` system data as last read or sent (`ha-panel-home`'s `_securityConfig`; `{}` before
-     * either), in [canonical] form: an event that brings the same is no change (HA's `deepEqual`).
+     * The Home panel's `security` system data as last read or sent (`ha-panel-home`'s `_securityConfig`), in [canonical]
+     * form: an event that brings the same is no change (HA's `deepEqual`). [UNREAD] until this start's first read.
      */
-    private var securitySeen: Any? = emptyMap<String, Any?>()
+    private var securitySeen: Any? = UNREAD
 
     /** The config ([canonical]) and panels the Home panel's last generation read: [configChanged] with the same is none. */
     private var homeRead: Any? = null
@@ -198,7 +198,14 @@ internal class GeneratedDashboards(
     private fun securityChanged(mine: Int, value: Any?): Boolean {
         val now = canonical(value.takeUnless { it == null || it == JSONObject.NULL || it == false || it == "" || it == 0 } ?: JSONObject())
         return lock.locked {
-            if (epoch != mine || now == securitySeen) false else { securitySeen = now; true }
+            when {
+                epoch != mine -> false
+                // Before the first read: it's on its way (sent after the subscription, so it has this value or a newer
+                // one), as HA's panel only takes an event's value before its first render and generates once from it.
+                securitySeen === UNREAD -> { securitySeen = now; false }
+                now == securitySeen -> false
+                else -> { securitySeen = now; true }
+            }
         }
     }
 
@@ -251,7 +258,7 @@ internal class GeneratedDashboards(
             run = { generate(e, raw, stillShown, deliver, fail) }
             livePath = urlPath
             liveRun = run
-            securitySeen = emptyMap<String, Any?>()
+            securitySeen = UNREAD
             homeRead = null
             generatedPaths += urlPath
             // The Home panel also follows Home Assistant's config (its start: [configChanged]) and its `security` system data.
@@ -431,6 +438,9 @@ internal class GeneratedDashboards(
     }
 
     companion object {
+        /** [securitySeen] before the panel has read its `security` system data. */
+        private val UNREAD = Any()
+
         /**
          * The strategy's inputs from Home Assistant's own answers: `get_states`, `list_for_display`'s compressed
          * entities, the device and area lists, and the `title` translations. Lists keep Home Assistant's order, which
