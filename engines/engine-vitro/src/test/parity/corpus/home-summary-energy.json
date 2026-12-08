@@ -11,8 +11,8 @@
  "fixture": {
   "states": {
    "sensor.grid_import": {
-    "state": "1212.87",
-    "last_changed": "-8m",
+    "state": "1212.67",
+    "last_changed": 0,
     "attributes": {
      "state_class": "total_increasing",
      "unit_of_measurement": "kWh",
