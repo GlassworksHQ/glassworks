@@ -1,5 +1,6 @@
 {
- "title": "Home overview: no predictions, no panels, a user who isn't an administrator (HA's generated view)",
+ "title": "Home overview: no predictions, no panels, no welcome, a user who isn't an administrator (HA's generated view)",
+ "device": false,
  "view_config": {
   "type": "sections",
   "max_columns": 3,
@@ -279,14 +280,6 @@
     ]
    }
   ],
-  "header": {
-   "layout": "responsive",
-   "card": {
-    "type": "markdown",
-    "text_only": true,
-    "content": "## Welcome User {{ user }}"
-   }
-  },
   "sidebar": {
    "sections": [
     {

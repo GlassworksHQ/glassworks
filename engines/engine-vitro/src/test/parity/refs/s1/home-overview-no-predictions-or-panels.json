@@ -14,100 +14,100 @@
   "x": 0,
   "y": 0,
   "width": 960,
-  "height": 722
+  "height": 670
  },
  "docSize": {
   "width": 960,
-  "height": 722
+  "height": 670
  },
  "slots": [
   {
    "x": 32,
-   "y": 76,
+   "y": 24,
    "w": 432,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
    "x": 32,
-   "y": 109.59,
+   "y": 57.59,
    "w": 212,
    "h": 56,
    "type": "hui-tile-card"
   },
   {
    "x": 32,
-   "y": 189.59,
+   "y": 137.59,
    "w": 431.98,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
    "x": 32,
-   "y": 223.19,
+   "y": 171.19,
    "w": 138.66,
    "h": 120,
    "type": "hui-area-card"
   },
   {
    "x": 178.66,
-   "y": 223.19,
+   "y": 171.19,
    "w": 138.67,
    "h": 120,
    "type": "hui-area-card"
   },
   {
    "x": 32,
-   "y": 367.19,
+   "y": 315.19,
    "w": 432,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
    "x": 32,
-   "y": 400.78,
+   "y": 348.78,
    "w": 138.66,
    "h": 120,
    "type": "hui-area-card"
   },
   {
    "x": 32,
-   "y": 544.78,
+   "y": 492.78,
    "w": 431.98,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
    "x": 32,
-   "y": 578.38,
+   "y": 526.38,
    "w": 138.66,
    "h": 120,
    "type": "hui-area-card"
   },
   {
    "x": 178.66,
-   "y": 578.38,
+   "y": 526.38,
    "w": 138.67,
    "h": 120,
    "type": "hui-tile-card"
   },
   {
    "x": 496,
-   "y": 76,
+   "y": 24,
    "w": 432,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
    "x": 496,
-   "y": 109.59,
+   "y": 57.59,
    "w": 432,
    "h": 56,
    "type": "hui-shortcut-card"
   },
   {
    "x": 496,
-   "y": 173.59,
+   "y": 121.59,
    "w": 432,
    "h": 56,
    "type": "hui-home-summary-card"
@@ -452,11 +452,7 @@
    "lu": 1794497280
   }
  },
- "templates": {
-  "{% set user = \"Harness\" %}## Welcome User {{ user }}": {
-   "result": "## Welcome User Harness"
-  }
- },
+ "templates": {},
  "display": {
   "entities": [
    {

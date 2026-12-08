@@ -45,7 +45,8 @@
     "key": "weather",
     "hidden": true
    }
-  ]
+  ],
+  "hide_welcome_message": true
  },
  "states": [
   {
@@ -503,14 +504,6 @@
     ]
    }
   ],
-  "header": {
-   "layout": "responsive",
-   "card": {
-    "type": "markdown",
-    "text_only": true,
-    "content": "## Welcome User {{ user }}"
-   }
-  },
   "sidebar": {
    "sections": [
     {

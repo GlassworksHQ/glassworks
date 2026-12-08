@@ -22,84 +22,84 @@
  "slots": [
   {
    "x": 110,
-   "y": 76,
+   "y": 24,
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
   },
   {
    "x": 110,
-   "y": 156,
+   "y": 104,
    "w": 500,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
    "x": 110,
-   "y": 189.59,
+   "y": 137.59,
    "w": 246,
    "h": 56,
    "type": "hui-shortcut-card"
   },
   {
    "x": 364,
-   "y": 189.59,
+   "y": 137.59,
    "w": 246,
    "h": 56,
    "type": "hui-home-summary-card"
   },
   {
    "x": 110,
-   "y": 269.59,
+   "y": 217.59,
    "w": 499.98,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
    "x": 110,
-   "y": 303.19,
+   "y": 251.19,
    "w": 161.33,
    "h": 120,
    "type": "hui-area-card"
   },
   {
    "x": 279.33,
-   "y": 303.19,
+   "y": 251.19,
    "w": 161.33,
    "h": 120,
    "type": "hui-area-card"
   },
   {
    "x": 110,
-   "y": 447.19,
+   "y": 395.19,
    "w": 500,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
    "x": 110,
-   "y": 480.78,
+   "y": 428.78,
    "w": 161.33,
    "h": 120,
    "type": "hui-area-card"
   },
   {
    "x": 110,
-   "y": 624.78,
+   "y": 572.78,
    "w": 499.98,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
    "x": 110,
-   "y": 658.38,
+   "y": 606.38,
    "w": 161.33,
    "h": 120,
    "type": "hui-area-card"
   },
   {
    "x": 279.33,
-   "y": 658.38,
+   "y": 606.38,
    "w": 161.33,
    "h": 120,
    "type": "hui-tile-card"
@@ -431,11 +431,7 @@
    "lu": 1794497280
   }
  },
- "templates": {
-  "{% set user = \"Harness\" %}## Welcome User {{ user }}": {
-   "result": "## Welcome User Harness"
-  }
- },
+ "templates": {},
  "display": {
   "entities": [
    {

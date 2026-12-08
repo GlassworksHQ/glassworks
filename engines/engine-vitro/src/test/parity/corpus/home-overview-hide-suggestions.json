@@ -1,5 +1,6 @@
 {
  "title": "Home overview: floors, the other areas and devices, the favorites alone, the summaries (HA's generated view)",
+ "device": false,
  "view_config": {
   "type": "sections",
   "max_columns": 3,
