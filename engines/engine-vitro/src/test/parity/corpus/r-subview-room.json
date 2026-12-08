@@ -49,6 +49,7 @@
      {
       "type": "todo-list",
       "entity": "todo.chores",
+      "item_tap_action": "toggle",
       "grid_options": {
        "columns": 12
       }

@@ -11,7 +11,15 @@ import { join } from 'node:path';
 
 /** The fake on a free port: {origin, post(path, body), child}. Stopped when the calling process exits. */
 export async function startFakeServer(root) {
-  const script = `import sys; sys.path[:0] = ${JSON.stringify([join(root, 'tools', 'perf'), join(root, 'tools', 'vitro-parity')])}
+  const script = `import ctypes, os, signal, sys
+if sys.platform == "linux":
+    try:
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, signal.SIGKILL, 0, 0, 0)
+        if os.getppid() != ${process.pid}:
+            os.kill(os.getpid(), signal.SIGKILL)
+    except Exception:
+        pass
+sys.path[:0] = ${JSON.stringify([join(root, 'tools', 'perf'), join(root, 'tools', 'vitro-parity')])}
 import fakeha, fakehome
 srv = fakeha.serve(0, harness=False, home=fakehome)
 print("serving on", srv.server_address[1], flush=True)

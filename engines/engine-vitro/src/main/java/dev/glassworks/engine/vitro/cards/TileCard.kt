@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GridCardLayout
@@ -163,9 +164,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
      * The tile's state line when it changes on its own (a relative time, a timer counting down), for [TimestampText] to
      * draw again each second while on screen; null when it doesn't (or the state is hidden).
      */
+    /** The tile's `time_format`: how its `state-display` shows a timestamp (hui-tile-card.ts:279), or null. */
+    private val timeFormat: String? = config.raw.text("time_format")
+
     private val tileStateTicking: (EntityState, Long) -> String? = { s, now ->
         if (config.raw.optBoolean("hide_state", false)) null
-        else HaStateDisplay.of(s, HaStateDisplay.contentOf(config.raw.opt("state_content")), now, ctx.haConfig()).takeIf { it.tickMs != null }?.text
+        else HaStateDisplay.of(s, HaStateDisplay.contentOf(config.raw.opt("state_content")), now, ctx.haConfig(), timeFormat = timeFormat).takeIf { it.tickMs != null }?.text
     }
 
     /** HA draws the tile icon's tinted shape only when the icon has an action. */
@@ -329,8 +333,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         }
         inlineFeatures?.let { slot ->
             if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
-                // hui-card-features beside the content: calc(50% - var(--column-gap) / 2 - 12px), 12 px end padding.
-                val w = (MeasureSpec.getSize(widthMeasureSpec) / 2 - ctx.px(16f)).coerceAtLeast(0)
+                // ha-tile-container `.container.inline ::slotted([slot=features-inline])`:
+                // width: calc(50% - var(--column-gap, 0px) / 2 - 12px); --column-gap is 8px in a sections grid, 0px outside.
+                val colGap = if (ctx.cardLayout == "grid") 8f else 0f
+                val extraW = (tileContainer?.layoutParams as? MarginLayoutParams)?.let { -(it.leftMargin + it.rightMargin) } ?: 0
+                val containerW = MeasureSpec.getSize(widthMeasureSpec) + extraW
+                val w = (containerW / 2 - ctx.px(colGap / 2f + 12f)).coerceAtLeast(0)
                 if (slot.layoutParams.width != w) slot.layoutParams.width = w
             }
         }
@@ -516,7 +524,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
         val entityId = config.entity
         val features = buildFeatures(row, entityId, pad, vertical) {
-            row.setPadding(pad, pad, 0, pad)
+            row.setPaddingRelative(pad, 0, 0, 0)
             (labels.layoutParams as LinearLayout.LayoutParams).marginEnd = pad
         }
         val rootCol = features.rootCol
@@ -664,7 +672,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // ("In 3 hours") or a running timer is drawn again each second, while on screen.
             isTile && s != null -> ctx.showRelativeOr(
                 stateView, s,
-                HaStateDisplay.of(s, HaStateDisplay.contentOf(config.raw.opt("state_content")), ctx.now(), ctx.haConfig()).text,
+                HaStateDisplay.of(s, HaStateDisplay.contentOf(config.raw.opt("state_content")), ctx.now(), ctx.haConfig(), timeFormat = timeFormat).text,
                 tileStateTicking,
             )
             // Mushroom's cards write HA's formatEntityState ("On") with their own percentages, and a timestamp

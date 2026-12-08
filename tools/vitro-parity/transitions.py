@@ -107,9 +107,10 @@ def transition_cases():
 
         def add(name, title, before_states, change):
             # A side of the change where HA draws no card can't be captured: a conditional whose condition entity is
-            # gone or unavailable, a Mushroom chip whose entity is gone (it renders nothing).
+            # gone or unavailable, a Mushroom chip whose entity is gone (it renders nothing), a mini-media-player whose
+            # entity was never there (main.ts:115-126 renders nothing until it has a player).
             if (target == "card:conditional" and name in ("unavailable-to-available", "removed-to-added")) or \
-                    (target.startswith("chip:") and name in ("added-to-removed", "removed-to-added")):
+                    (target.startswith("chip:") and name in ("added-to-removed", "removed-to-added")) or                     (target == "card:custom:mini-media-player" and name == "removed-to-added"):
                 return
             fx = copy.deepcopy(fx0)
             for k, v in before_states.items():

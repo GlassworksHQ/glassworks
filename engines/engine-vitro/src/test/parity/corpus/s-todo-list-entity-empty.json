@@ -13,7 +13,8 @@
  "route": "frontend",
  "card": {
   "type": "todo-list",
-  "entity": ""
+  "entity": "",
+  "item_tap_action": "toggle"
  },
  "fixture": {
   "states": {

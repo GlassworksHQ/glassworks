@@ -7691,6 +7691,313 @@
    "grid": {}
   },
   {
+   "case": "mini-media-player-artwork-border",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "hide": {
+     "artwork_border": false
+    }
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-cover-off",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "artwork": "cover"
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-episode",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "artwork": "none"
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-full-cover-fit",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "artwork": "full-cover-fit"
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-full-cover-movie",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "artwork": "full-cover"
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-full-cover",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "artwork": "full-cover"
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-group",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "group": true
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-hide-controls",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "hide": {
+     "controls": true
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-hide-volume",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "hide": {
+     "volume": true
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-icon-power-state",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "artwork": "none",
+    "hide": {
+     "icon_state": false,
+     "power_state": false
+    }
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-idle-view-paused",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "idle_view": {
+     "when_paused": true
+    }
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-idle",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker"
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-long-title",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker"
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-min-max-volume",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "min_volume": 20,
+    "max_volume": 60
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-muted-replace-mute",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "replace_mute": "play_pause",
+    "hide": {
+     "prev": true,
+     "next": true
+    }
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-muted",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "hide": {
+     "power": true
+    }
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-narrow",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "grid_options": {
+     "columns": 6
+    }
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6
+   }
+  },
+  {
+   "case": "mini-media-player-off",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker"
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-paused",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker"
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-runtime",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "hide": {
+     "runtime": false,
+     "runtime_remaining": false
+    }
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-scale",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "scale": 1.25
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-short-name-icon",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "info": "short",
+    "name": "Kitchen radio",
+    "icon": "mdi:radio",
+    "artwork": "none"
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-shuffle-repeat-jump",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "hide": {
+     "shuffle": false,
+     "repeat": false,
+     "jump": false,
+     "play_stop": false
+    }
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-stateless-level",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "volume_stateless": true,
+    "hide": {
+     "volume_level": false
+    }
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "mini-media-player-unavailable",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker"
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
    "case": "modern-circular-gauge",
    "tag": "modern-circular-gauge",
    "config": {

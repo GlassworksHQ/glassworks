@@ -291,13 +291,47 @@ object ParityGates {
             return TextPair(wr, null, listOf("not in Vitro: “${wv.take(60)}”"))
         }
         val out = arrayOfNulls<TextPair>(web.size)
-        for ((i, wr) in web.withIndex()) {
-            val wv = norm(wr.visible)
-            val exact = vitro.indices.firstOrNull { left[it] == wv && shown[it] == wv } ?: continue
-            takeAll(exact)
-            val v = vitro[exact]
-            val p = if (v.lines != wr.lines) listOf("“${wv.take(60)}”: ${wr.lines} line(s) on the web, ${v.lines} in Vitro") else emptyList()
-            out[i] = TextPair(wr, v, p)
+        val webX0 = web.mapNotNull { it.box?.get(0) }.minOrNull() ?: 0
+        val webY0 = web.mapNotNull { it.box?.get(1) }.minOrNull() ?: 0
+        val vitroX0 = vitro.mapNotNull { it.box?.get(0) }.minOrNull() ?: 0
+        val vitroY0 = vitro.mapNotNull { it.box?.get(1) }.minOrNull() ?: 0
+        fun exactCost(w: Run, v: Run): Int {
+            val wb = w.box; val vb = v.box
+            val pos = if (wb != null && vb != null) {
+                abs((wb[0] - webX0 + wb[2] / 2) - (vb[0] - vitroX0 + vb[2] / 2)) +
+                    abs((wb[1] - webY0 + wb[3] / 2) - (vb[1] - vitroY0 + vb[3] / 2))
+            } else 0
+            val sizeDiff = if (w.size > 0 && v.size > 0) (abs(w.size - v.size) * 5).roundToInt() else 0
+            val lineDiff = if (w.lines != v.lines) 500 else 0
+            return pos + sizeDiff + lineDiff
+        }
+        // When the same visible text appears more than once on the web (e.g. a tile's 12 px secondary "Heat"
+        // and a 14 px dropdown's "Heat"), pair each exact Vitro run with the web run closest in position (and size),
+        // leaving the other web run to match inside a compound Vitro view ("Heat · 20.5 °C").
+        val webByExact = LinkedHashMap<String, MutableList<Int>>()
+        for ((i, wr) in web.withIndex()) webByExact.getOrPut(norm(wr.visible)) { ArrayList() } += i
+        for ((wv, ws) in webByExact) {
+            val vs = vitro.indices.filterTo(ArrayList()) { left[it] == wv && shown[it] == wv }
+            if (vs.isEmpty()) continue
+            val usedW = BooleanArray(ws.size)
+            val usedV = BooleanArray(vs.size)
+            repeat(min(ws.size, vs.size)) {
+                var bestWi = -1; var bestVi = -1; var bestCost = Int.MAX_VALUE
+                for (a in ws.indices) {
+                    if (usedW[a]) continue
+                    for (b in vs.indices) {
+                        if (usedV[b]) continue
+                        val c = if (ws.size == 1 && vs.size == 1) 0 else exactCost(web[ws[a]], vitro[vs[b]])
+                        if (c < bestCost) { bestCost = c; bestWi = a; bestVi = b }
+                    }
+                }
+                usedW[bestWi] = true; usedV[bestVi] = true
+                val i = ws[bestWi]; val k = vs[bestVi]
+                takeAll(k)
+                val wr = web[i]; val v = vitro[k]
+                val p = if (v.lines != wr.lines) listOf("“${wv.take(60)}”: ${wr.lines} line(s) on the web, ${v.lines} in Vitro") else emptyList()
+                out[i] = TextPair(wr, v, p)
+            }
         }
         cutLines(web, vitro, shown, left, out)
         linesOfOneView(web, vitro, shown, left, out)

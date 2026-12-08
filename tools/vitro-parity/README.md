@@ -356,6 +356,106 @@ export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a p
 ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases 'tile-*,mushroom-*' [--shard 0/4] [--update-known | --prune-known]
 ```
 
+### Device parity on METIS before you push
+
+METIS runs two CI-matching API 29 emulators inside WSL2 (`Ubuntu-24.04`) with `/dev/kvm`, both on the same isolated adb server (`127.0.0.1:5081`):
+
+| Slot | Serial | AVD | RAM / Heap | Cores | Lock |
+|---|---|---|---|---|---|
+| A | `emulator-5584` | `gw_devparity_api29` | `3072M` / `512M` (or `4096M`) | `-cores 3` | `/tmp/gw-devparity-5584.lock` |
+| B | `emulator-5586` | `gw_devparity_api29_b` | `3072M` / `512M` | `-cores 3` | `/tmp/gw-devparity-5586.lock` |
+
+**Why WSL2 KVM and this sizing:** both WSL2 KVM and Windows WHPX boot API 29 (`swangle_indirect`, `1620x8100`) and survive Android's `stop`/`start` framework restart without crashing QEMU, but WSL2 KVM keeps `adb`, `adb reverse`, `device.sh`, and `device.mjs` natively on Linux like CI and boots in ~15–21 s. Sizing each slot to `-cores 3` (6 vCPUs total out of METIS's 24 threads) leaves 18 threads for Gradle (`--max-workers=2`). Setting `hw.ramSize=3072M` (`vm.heapSize=512M`, still above Vitro's 2 GiB threshold for its 12-island budget) keeps each emulator around ~4.2 GiB RSS (~8.5 GiB for both) so both slots plus Gradle fit inside WSL2's default 15 GiB RAM cap.
+
+**Single WSL distribution rule:** `/tmp` is per WSL distribution. Every lane on METIS must run Gradle and `device.sh` inside **`Ubuntu-24.04`** so all lanes share `/tmp/gw-heavy.lock` and `/tmp/gw-devparity-*.lock`.
+
+**USB panel safety and ports:** the Aqara S1 panel is plugged into METIS over USB and only the root session drives it. Never use default port `5037` or Clarity's port `5071` (`device.sh` refuses slot-mode runs if `ANDROID_ADB_SERVER_PORT` is unset, `5037`, or `5071`, or if `ADB_USB` is not `0`). Always address the emulator slots through port `5081` with USB and mDNS off:
+
+```sh
+export ANDROID_HOME="$HOME/android-sdk"
+export PATH="$HOME/.local/node/bin:$ANDROID_HOME/platform-tools:$PATH"
+export ADB="$ANDROID_HOME/platform-tools/adb"
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0
+export ANDROID_ADB_SERVER_PORT=5081
+export DEVPARITY_SLOTS=emulator-5584,emulator-5586
+export GRADLE_LOCK=/tmp/gw-heavy.lock
+export GRADLE_NO_DAEMON=1
+```
+
+**Start both slots** (from `Ubuntu-24.04`; use `setsid -f` so emulators stay alive after a `wsl` subshell exits):
+
+```sh
+"$ADB" start-server
+setsid -f "$ANDROID_HOME/emulator/emulator" \
+  -avd gw_devparity_api29 -port 5584 -cores 3 \
+  -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim \
+  -skin 1620x8100 -timezone America/Chicago \
+  </dev/null >/tmp/gw-devparity-emu-5584.log 2>&1
+setsid -f "$ANDROID_HOME/emulator/emulator" \
+  -avd gw_devparity_api29_b -port 5586 -cores 3 \
+  -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim \
+  -skin 1620x8100 -timezone America/Chicago \
+  </dev/null >/tmp/gw-devparity-emu-5586.log 2>&1
+"$ADB" -s emulator-5584 wait-for-device </dev/null
+"$ADB" -s emulator-5586 wait-for-device </dev/null
+```
+
+**Check queue & lock health before queuing:**
+
+```sh
+tools/vitro-parity/device-status.sh
+```
+
+`device-status.sh` shows each slot (`FREE`, `BUSY` with holder PID, branch, case count, elapsed time, and last output time, `BAD` with marker reason, or `DOWN` when the emulator is not attached on adb port `5081`), the `/tmp/gw-heavy.lock` holder (warning past its **45 min** ceiling), any queued waiters, and orphan `fakeha`/`tools/perf` server candidates (`PPID=1`, older than 60 min).
+
+**Run selected cases (one command — never wrap `device.sh` in an outer flock):** `device.sh` avoids lock deadlocks by building the APK under `GRADLE_LOCK` (`/tmp/gw-heavy.lock`) *first*, releasing that lock, acquiring whichever healthy attached slot is free first via kernel fd-based `flock` (dropped automatically even on `SIGKILL`, and coordinating with the legacy `/tmp/gw-devparity.lock` on slot A while it exists), releasing the slot lock, and only then running `DeviceParityReportTest` under `GRADLE_LOCK`. Pass `--serial emulator-5586` to override slot auto-selection.
+
+> **Never run the full corpus on METIS.** Always narrow with `--cases` or `--cases-file` (from `affected.py`). The full 2,500-case corpus is for CI's 12-shard job.
+
+```sh
+# Targeted cases by glob:
+tools/vitro-parity/device.sh --cases 'clock-weather-card*'
+
+# Or the cases your branch's diff affects (commit changes first: affected.py diffs committed revisions):
+mkdir -p build
+python3 tools/vitro-parity/affected.py --base origin/main \
+  --cases-file build/devparity-cases.txt --affected-file build/devparity-affected.txt
+# Run device.sh only when build/devparity-cases.txt is non-empty (stop on `skip`; use CI for `full`):
+if [ -s build/devparity-cases.txt ]; then
+  tools/vitro-parity/device.sh \
+    --cases-file build/devparity-cases.txt --affected build/devparity-affected.txt
+fi
+```
+
+Commit your changes before running `affected.py` (`affected.py` reads committed revisions `--base ... --head HEAD`, while Gradle builds the working tree). Writing the selection files under `build/` keeps paths shared inside the repo if you ever need to run `affected.py` from Windows Python in a Windows-created `.t3` worktree whose `.git` holds a `C:/...` `gitdir`; in a WSL-native checkout everything runs directly in `Ubuntu-24.04`.
+
+**Reuse the APK** when only the web harness, corpus, or references changed (skips `:engine-vitro:assembleDebugAndroidTest`; add `--no-install` when pinning `--serial` to a slot that already has that APK installed):
+
+```sh
+APK=engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk
+tools/vitro-parity/device.sh --apk "$APK" --cases 'clock-weather-card*'
+tools/vitro-parity/device.sh --serial emulator-5586 --apk "$APK" --no-install --cases 'clock-weather-card*'
+```
+
+**Timeouts, watchdogs, and rebooting a bad slot:** `device.sh` bounds every draw with a total timeout of `360 s + 60 s × cases` (scaled by `--shard i/n`, capped at `30 min`; prints a `--shard` hint when a large selection hits the cap) and a `5 min` no-progress watchdog (kills the run if `device.mjs` produces no new output for 5 min). On any non-zero draw exit (timeout, crash, or disconnect) it polls `adb -s <serial> wait-for-device` and `getprop sys.boot_completed` for up to 180 s (so a mid-reboot emulator is not falsely marked bad); if the emulator still doesn't answer `1`, `device.sh` marks `/tmp/gw-devparity-<port>.bad` so subsequent runs skip that slot. Reboot a bad slot and clear its marker:
+
+```sh
+"$ADB" -s emulator-5586 emu kill </dev/null || true
+setsid -f "$ANDROID_HOME/emulator/emulator" \
+  -avd gw_devparity_api29_b -port 5586 -cores 3 \
+  -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim \
+  -skin 1620x8100 -timezone America/Chicago \
+  </dev/null >/tmp/gw-devparity-emu-5586.log 2>&1
+"$ADB" -s emulator-5586 wait-for-device </dev/null
+rm -f /tmp/gw-devparity-5586.bad
+```
+
+**Lock & server hygiene:**
+- Never wrap `device.sh` in an outer `flock /tmp/gw-devparity.lock` (holding an emulator lock while waiting on `/tmp/gw-heavy.lock` deadlocks or stalls the queue).
+- Never wait on other lanes' processes while holding a shared lock (`/tmp/gw-heavy.lock` or an emulator slot lock). Keep `/tmp/gw-heavy.lock` holds under **45 min**.
+- Run test servers (`fakeha.py`, `tools/perf` helpers) under a `trap` and `timeout` as cleanup safeguards (note that `trap` cannot run on `SIGKILL` — use `device-status.sh` to detect any surviving `PPID=1` processes).
+- Stop idle emulators when all lanes finish (`"$ADB" -s emulator-5584 emu kill </dev/null; "$ADB" -s emulator-5586 emu kill </dev/null`).
+
 Start the emulator with the canvas as its display, as CI does (`emulator -avd <avd> -skin 1620x8100 -no-snapshot …`). The run lays the page out at 1620×8100 either way, but the screenshots follow the display: an AVD made at the S1's 1440×3600 captures 1620×7200, so every screen whose cards run past that is drawn again in halves, and the cards' neighbors differ from CI's. `device.mjs` warns when the display isn't the canvas. HA's page draws its charts on GeckoView's software canvas (`gfx.canvas.accelerated` off, the run's only Gecko pref of its own): the accelerated one put a chart label a device row off on some canvases and not others.
 
 HA's side of the run draws its 2D canvases (charts) on GeckoView's software canvas: the run passes `gfx.canvas.accelerated=false` (`DeviceParityRun.GECKO_PREFS`), its only Gecko pref of its own, which no panel sets, since the apps pass no canvas pref. GeckoView hands a canvas to its accelerated path or not, one canvas at a time and under its own limits, and the accelerated path drew the same chart label, at the same layout in the same font, a device row apart from one canvas to the next (30 of 36 on one row in one run). No rule of the label's position matched that, so a chart's shape check passed or failed by chance. The software canvas draws every label by one rule, Android's Roboto rounding, which Vitro's charts follow (`ChartView.MIDDLE_EM`). So the run judges Vitro against HA's deterministic canvas, and on a panel whose GeckoView accelerates a chart, a label can still sit a row off from what the run shows. The investigation is in [the device parity note](../../docs/research/vitro-device-parity.md#chart-labels-on-geckoviews-accelerated-canvas-and-this-macs-short-screen-batch-7s-borderlines-2026-12-02).
