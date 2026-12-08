@@ -10,39 +10,53 @@ import dev.glassworks.engine.vitro.data.EntityState
 // mini-media-player's text and progress helpers, apart from its view (MiniMediaPlayerCard.kt).
 
 /**
- * `.entity__info__media { word-break: break-word }` (style.ts:317-324) as GeckoView lays it out in [boxPx]: words go
- * on a line while they fit, and a word wider than the box breaks between letters, as many on each line as fit (at
- * least one). Null when no word is wider than the box, where Android's own breaker already breaks at the spaces as
- * Gecko does. The lines are measured with the paint the line draws with, so each holds as many letters as that paint fits
- * (mini-media-player-long-title w150, where Android's breaker drew "a", "t" and GeckoView "at").
+ * `.entity__info__media { word-break: break-word }` (style.ts:317-324) as GeckoView lays it out in [boxPx] (device px,
+ * [density]): words go on a line while they fit, and a word wider than the box breaks between letters, as many on each
+ * line as fit (at least one). Null when no word is wider than the box, where Android's own breaker already breaks at the
+ * spaces as Gecko does. Widths are Gecko's: each char's advance in app units ([GeckoTextCut.advances]) against the box in
+ * app units. Android's float advances are wider by a fraction at the edge: the device run's w150
+ * mini-media-player-long-title had GeckoView keep "at" on a line of the 12 px info where Android's measure broke it
+ * "a", "t".
  */
-internal fun breakWordLines(text: String, paint: android.graphics.Paint, boxPx: Float): List<String>? {
-    val words = text.split(' ').filter { it.isNotEmpty() }
-    if (words.none { paint.measureText(it) > boxPx }) return null
-    val space = paint.measureText(" ")
+internal fun breakWordLines(text: String, paint: android.graphics.Paint, boxPx: Float, density: Float): List<String>? {
+    val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(density)
+    val adv = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances(text, paint, au)
+    val box = dev.glassworks.engine.vitro.ui.GeckoTextCut.toAppUnits(boxPx, au)
+    fun width(from: Int, to: Int): Long { var w = 0L; for (k in from until to) w += adv[k]; return w }
+    // The words, as [start, end) ranges between spaces.
+    val words = ArrayList<IntArray>()
+    var i = 0
+    while (i < text.length) {
+        while (i < text.length && text[i] == ' ') i++
+        val s = i
+        while (i < text.length && text[i] != ' ') i++
+        if (i > s) words += intArrayOf(s, i)
+    }
+    if (words.none { width(it[0], it[1]) > box }) return null
+    val space = adv[text.indexOf(' ').takeIf { it >= 0 } ?: 0].toLong().takeIf { text.contains(' ') } ?: 0L
     val lines = ArrayList<String>()
     var line = StringBuilder()
-    var width = 0f
-    for (word in words) {
-        val ww = paint.measureText(word)
-        if (line.isNotEmpty() && width + space + ww <= boxPx) {
-            line.append(' ').append(word); width += space + ww
+    var lineW = 0L
+    for ((s, e) in words.map { it[0] to it[1] }) {
+        val ww = width(s, e)
+        if (line.isNotEmpty() && lineW + space + ww <= box) {
+            line.append(' ').append(text, s, e); lineW += space + ww
             continue
         }
-        if (line.isNotEmpty()) { lines += line.toString(); line = StringBuilder(); width = 0f }
-        var rest = word
-        while (paint.measureText(rest) > boxPx) {
+        if (line.isNotEmpty()) { lines += line.toString(); line = StringBuilder(); lineW = 0L }
+        var from = s
+        while (width(from, e) > box) {
             // Whole characters (a surrogate pair is one), at least one a line.
-            var n = Character.charCount(rest.codePointAt(0))
-            while (n < rest.length) {
-                val next = n + Character.charCount(rest.codePointAt(n))
-                if (paint.measureText(rest, 0, next) > boxPx) break
+            var n = from + Character.charCount(text.codePointAt(from))
+            while (n < e) {
+                val next = n + Character.charCount(text.codePointAt(n))
+                if (width(from, next) > box) break
                 n = next
             }
-            lines += rest.substring(0, n)
-            rest = rest.substring(n)
+            lines += text.substring(from, n)
+            from = n
         }
-        line.append(rest); width = paint.measureText(rest)
+        line.append(text, from, e); lineW = width(from, e)
     }
     if (line.isNotEmpty()) lines += line.toString()
     return lines

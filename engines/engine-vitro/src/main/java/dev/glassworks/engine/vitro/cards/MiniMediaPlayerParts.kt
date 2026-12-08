@@ -401,3 +401,31 @@ internal class MmpSeparatorSpan : android.text.style.ReplacementSpan() {
         }
     }
 }
+
+/**
+ * mini-media-player's name: a [GeckoCutText] that, cut bare at its box ([clipCss]: no letter fits before the "…"), says
+ * where GeckoView lays each char out ([GeckoBareCut]), so a reader decides a letter on the edge as the page's does: the
+ * device run read HA's "Re" of "Reading Lamp" in the 12 px info of a 150 px card, where Android's advances left only "R"
+ * with its middle inside.
+ */
+internal class MmpNameText(context: android.content.Context, private val density: Float) : dev.glassworks.engine.vitro.ui.GeckoCutText(context),
+    dev.glassworks.engine.vitro.ui.ExactTextClip {
+    /** The box the name is cut bare at, CSS px; null while it isn't. */
+    var clipCss: Float? = null
+        set(v) { if (field != v) { field = v; bare = null } }
+    private var bare: GeckoBareCut? = null
+
+    override val textShiftPx: Float get() = 0f
+    override val clipRightPx: Float? get() = clipCss?.let { it * density }
+
+    override fun drawnX(offset: Int): Float? {
+        val box = clipCss ?: return null
+        val b = bare ?: GeckoBareCut(text, paint, 0, Math.round(box * density), density).also { bare = it }
+        return b.drawnX(offset)
+    }
+
+    override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
+        super.onTextChanged(text, start, lengthBefore, lengthAfter)
+        bare = null
+    }
+}

@@ -47,7 +47,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private val art = MmpArtView(ctx).apply { mode = c.artwork; visibility = GONE }
     private val iconView = MdiIconView(ctx.context)
     private val thumb = MmpThumbView(ctx).apply { visibility = GONE }
-    private val nameView = text(fontCss, cut = true)
+    private val nameView = text(fontCss, cut = true, view = MmpNameText(ctx.context, ctx.dp)) as MmpNameText
     private val mediaView = text(fontCss, cut = false)
     private val labelView = text(fontCss, cut = true)
     private val levelView = text(fontCss, cut = false)
@@ -136,7 +136,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     /** The card's tap ([MmpConfig.tapActionJson]). */
     internal fun tapAction(): JSONObject = c.tapActionJson()
 
-    private fun text(sizeCss: Float, cut: Boolean): TextView = (if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
+    private fun text(sizeCss: Float, cut: Boolean, view: TextView = if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)): TextView = view.apply {
         // The card's own px (`calc(var(--mmp-unit) * 0.35)`), not HA's text scale.
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss)
         cssTypeface = VitroFonts.typeface(ctx.context, 400, sizeCss)
@@ -523,7 +523,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             if (short) return line
             val px = (width * ctx.dp).toInt().coerceAtLeast(1)
             val plain = shownParts.orEmpty().joinToString(" - ")
-            breakWordLines(plain, mediaView.paint, Math.ceil((width * ctx.dp).toDouble()).toFloat())?.let { return it.size * line }
+            breakWordLines(plain, mediaView.paint, width * ctx.dp, ctx.dp)?.let { return it.size * line }
             val l = StaticLayout.Builder.obtain(plain, 0, plain.length, mediaView.paint, px)
                 .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
                 .setIncludePad(false).build()
@@ -549,7 +549,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             render(last)
         }
         val i = input ?: return setMeasuredDimension(wPx, 0)
-        val layout = MmpLayout(unit, if (c.group) 0f else 1f, c.group, measurer)
+        val layout = MmpLayout(unit, borderCss, c.group, measurer)
         val r = layout.layout(i.at(widthCss))
         result = r
         val hPx = px(r.height)
@@ -562,6 +562,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             if (v === nameView) (v as GeckoCutText).let { tv ->
                 val clip = noLetterFits(tv, b.w)
                 if (tv.clip != clip) { tv.clip = clip; if (!clip) tv.ellipsize = TextUtils.TruncateAt.END }
+                nameView.clipCss = if (clip) b.w else null
             }
             // The media line's box is its text's width when it fits: rounded down, its last glyph would go to an ellipsis.
             // The media line's box is its text's width when it fits, and so are the times': rounded down, a last glyph
@@ -575,7 +576,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             } else if (v === mediaView) {
                 // `word-break: break-word`: a word wider than the box breaks between letters, as Gecko breaks it.
                 val plain = shownParts.orEmpty().joinToString(" - ")
-                val want = breakWordLines(plain, mediaView.paint, w.toFloat())?.joinToString("\n") ?: plain
+                val want = breakWordLines(plain, mediaView.paint, b.w * ctx.dp, ctx.dp)?.joinToString("\n") ?: plain
                 if (mediaView.text.toString() != want) {
                     mediaView.text = want
                     lineBox(ctx, mediaView, fontCss / ctx.theme.fontScale, 1.6f, cumulative = true)
@@ -593,7 +594,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private fun boxOf(v: View, r: MmpLayout.Result, widthCss: Float): MmpBox? {
         val line = fontCss * 1.6f
         return when {
-            v === art || v === progress -> (if (c.group) 0f else 1f).let { b -> MmpBox(b, b, widthCss - 2 * b, r.height - 2 * b) }
+            v === art || v === progress -> borderCss.let { b -> MmpBox(b, b, widthCss - 2 * b, r.height - 2 * b) }
             // ha-state-icon is inline in a line a unit tall (`line-height: var(--mmp-unit)`), `vertical-align: middle`:
             // 1.3 px under the middle at 14 px text (HA's page has the 24 px glyph 9.3 px into the 40 px circle).
             v === iconView -> r.icon?.let { MmpBox(it.x + (it.w - 24f) / 2f, it.y + (it.h - 24f) / 2f + 1.3f * unit / 40f, 24f, 24f) }
@@ -617,7 +618,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     /** progress.js:157-168: the times over the bar, 6 px in from the card's sides and 6 px above the bar. */
     private fun runtimeBox(v: View, r: MmpLayout.Result, widthCss: Float, line: Float): MmpBox {
-        val border = if (c.group) 0f else 1f
+        val border = borderCss
         val barH = if (c.group) 4f else 6f
         val y = r.height - border - barH - 6f - line
         fun w(tv: TextView) = tv.paint.measureText(tv.text.toString()) / ctx.dp
@@ -644,7 +645,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         }
         val radius = (if (c.group) 0f else ctx.theme.cardBorderRadiusDp) * ctx.dp
         art.radiusPx = radius
-        val border = if (c.group) 0f else 1f
+        val border = borderCss
         art.playerTop = (r.player.y - border) * ctx.dp
         art.playerBottom = (r.player.bottom - border) * ctx.dp
         progress.radiusPx = radius
@@ -719,6 +720,13 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         setTicking(false)
         sourceMenu?.dismiss()
     }
+
+    /**
+     * The ha-card's border in CSS px as the card draws it: whole device px, as GeckoView snaps it (1 CSS px is 1 device
+     * px at density 1.5, so 0.67 CSS px). The rows inside are that much wider than at a full CSS px: the device run's 150
+     * px card has a 12.67 px info, where "at" (12.2 px) keeps to one line.
+     */
+    private val borderCss: Float get() = if (c.group) 0f else drawnBorderPx / ctx.dp
 
     /** Reported once: a right-to-left page sends its view to HA's frontend. */
     private var rtlReported = false

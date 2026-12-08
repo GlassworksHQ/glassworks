@@ -381,8 +381,12 @@ class MiniMediaPlayerCardTest {
         val v = laidOut(card(store(entity("playing", *playing)), """, "name": "Reading Lamp""""), 150f)
         val name = v.all().filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().single { it.text.toString() == "Reading Lamp" }
         assertTrue(name.clip)
+        // Cut bare, it says where GeckoView lays each char out (its advances), for a reader to decide the edge letter.
+        assertNotNull((name as dev.glassworks.engine.vitro.ui.ExactTextClip).drawnX(1))
         val wide = laidOut(card(store(entity("playing", *playing)), """, "name": "Reading Lamp""""), 500f)
-        assertFalse(wide.all().filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().single { it.text.toString() == "Reading Lamp" }.clip)
+        val wideName = wide.all().filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().single { it.text.toString() == "Reading Lamp" }
+        assertFalse(wideName.clip)
+        assertEquals(null, (wideName as dev.glassworks.engine.vitro.ui.ExactTextClip).drawnX(1))
     }
 
     @Test
@@ -637,7 +641,8 @@ class MiniMediaPlayerCardTest {
             assertEquals(times.map { it.text.toString() }.toString(), 3, times.size)
             for (t in times) {
                 assertEquals("\"${t.text}\" on one line", 1, t.layout.lineCount)
-                assertTrue("\"${t.text}\" in ${t.width} px", t.width >= Math.ceil(t.paint.measureText(t.text.toString()).toDouble()).toInt())
+                // Its box is its text's width rounded up, never down (where it would wrap or lose its last glyph).
+                assertEquals("\"${t.text}\" box", Math.ceil(t.paint.measureText(t.text.toString()).toDouble()).toInt(), t.width)
             }
         }
     }
@@ -687,5 +692,19 @@ class MiniMediaPlayerCardTest {
         activity.setContentView(ltr)
         ShadowLooper.idleMainLooper()
         assertEquals(1, reasons.size)
+    }
+
+    @Test
+    fun aWordWiderThanTheInfoBreaksWhereGeckoBreaksIt() {
+        // mini-media-player-long-title w150 on the device: GeckoView floors the card's 1 px border to one device px (0.67
+        // CSS px at 1.5), so the info is 12.67 px wide, and by Gecko's advances "at" (12.2 px) keeps to one line: "A",
+        // "R", "at", "h".
+        org.robolectric.RuntimeEnvironment.setQualifiers("+hdpi")
+        val v = laidOut(card(store(entity("playing", *playing, "media_title" to "A Rather Long Title for an Evening Tide Recording, Live",
+            "media_artist" to "The Placeholder Trio and Friends"))), 150f)
+        val media = v.all().filterIsInstance<TextView>().single { it.contentDescription?.startsWith("A Rather") == true }
+        val l = media.layout
+        val lines = (0 until minOf(4, l.lineCount)).map { media.text.substring(l.getLineStart(it), l.getLineEnd(it)).trim() }
+        assertEquals(listOf("A", "R", "at", "h"), lines)
     }
 }
