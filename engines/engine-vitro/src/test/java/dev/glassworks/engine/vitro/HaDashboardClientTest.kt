@@ -1813,6 +1813,58 @@ class HaDashboardClientTest {
         assertFalse(listener.configs.last().second.views.single().cards.any { it.raw.optString("title") == "Lounge" })
     }
 
+    /**
+     * HA's Home panel (`/home`) has no Lovelace config: its dashboard is its `home` strategy's, generated from the area
+     * registry, Home Assistant's state and the panel's system data, and generated again when `ha-panel-home` does it.
+     */
+    @Test
+    fun theHomePanelIsGeneratedFromItsStrategyAndGeneratedAgainAsHAsPanelDoes() {
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
+        server.systemData["home"] = JSONObject().put("favorite_entities", org.json.JSONArray().put("light.lounge_lamp"))
+        val c = connected(dashboardPath = "home")
+        assertTrue("no Lovelace config asked for: ${server.commands("lovelace/config")}",
+            server.commands("lovelace/config").none { it.optString("url_path") == "home" })
+        fun paths() = listener.configs.last().second.views.map { it.path }
+        fun overview() = listener.configs.last().second.views.first().raw.optJSONObject("strategy")
+        // Home Assistant is starting: the starting card, alone.
+        assertEquals("home", listener.configs.last().first)
+        assertEquals("starting", listener.configs.last().second.views.single().sections.single().cards.single().type)
+
+        // It has started (HA fires `core_config_updated`): the panel's views, each a view strategy of its own.
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("generated again once started") { paths() == listOf("overview", "areas-lounge", "media-players", "other-devices") }
+        assertTrue(listener.configs.last().second.views.all { it.strategy })
+        assertEquals("the home system data's favorites", "[\"light.lounge_lamp\"]", overview()?.optJSONArray("favorite_entities")?.toString())
+
+        // A registry change that leaves the views as they are: generated, and nothing delivered.
+        val delivered = listener.configs.size
+        val asked = server.commands("get_config").size
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitCondition("generated again") { server.commands("get_config").size > asked }
+        Thread.sleep(300)
+        assertEquals("the same dashboard isn't delivered again", delivered, listener.configs.size)
+
+        // An area added: its subview.
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}, {"area_id": "kitchen", "name": "Kitchen"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitCondition("the kitchen's subview") { "areas-kitchen" in paths() }
+
+        // The security system data changes (its subscription's event): the overview's alert entities.
+        val alerts = org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.front_door"))
+        server.systemData["security"] = JSONObject().put("alert_entities", alerts)
+        server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", server.systemData["security"]))
+        awaitCondition("the alert entities") { overview()?.optJSONArray("alert_entities")?.toString() == alerts.toString() }
+
+        // The page leaves for HA's frontend: the panel's subscriptions end with it.
+        val ends = { server.commands("unsubscribe_events").map { it.optInt("subscription") }.toSet() }
+        c.releaseDashboard()
+        awaitCondition("unsubscribed") {
+            ends().containsAll(listOf(server.eventSubscriptionId("core_config_updated")!!, server.lastId("frontend/subscribe_system_data")!!))
+        }
+    }
+
     @Test
     fun aConnectionLostWhileCheckingForTheLovelaceDashboardIsNoProofItIsMissing() {
         server.missingDashboards = setOf("lovelace")

@@ -480,10 +480,10 @@ class VitroEngine(
         private fun inFrontendWorkflow(query: String): Boolean =
             "auth_callback" in query || "edit=" in query || "more-info-entity-id=" in query
 
-        /** True when [url] is a dashboard HA had no config for: its frontend draws it, so it's no way back to Vitro. */
+        /** True when [url] is a dashboard HA had no config for, or a Home panel view Vitro doesn't draw: no way back to Vitro. */
         private fun isWebDashboard(url: String): Boolean =
             (OAuth.origin(url) to LovelaceParser.parseRoute(url).first).let { it in webDashboards || it in failedDashboards } ||
-                isWebView(url)
+                isWebView(url) || dev.glassworks.engine.vitro.model.HomeDashboardStrategy.webOnly(url, client?.haConfig)
 
         /**
          * True when [url] opens a view of the dashboard on screen that Vitro sends to HA's frontend (a strategy, a card

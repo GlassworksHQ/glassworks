@@ -10,7 +10,6 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportE
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
-import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -316,7 +315,7 @@ internal class HaBootstrapMetadata(
         if (generated.stop()) pathLock.locked { missedRefetch = true }
     }
 
-    /** The dashboards HA's frontend makes up itself (no config, `original-states`), made here instead. */
+    /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
     private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { currentUser })
 
     /** Whether [urlPath] is still the dashboard the page shows: a generated config for another one goes nowhere. */
@@ -363,10 +362,10 @@ internal class HaBootstrapMetadata(
     private fun requestDashboard(urlPath: String?, fetch: Int, attempt: Int) {
         val msg = JSONObject().put("type", "lovelace/config")
         if (!urlPath.isNullOrEmpty()) msg.put("url_path", urlPath)
-        transport.request(msg) { res ->
+        val answer = answer@{ res: JSONObject ->
             // The connection, not Home Assistant, failed: the reconnect asks again (onAuthenticated). Reporting it
             // would send a dashboard that exists to the fallback as "not found".
-            if (isTransportError(res)) return@request
+            if (isTransportError(res)) return@answer
             // An error that may pass (HA still starting answers `unknown_command` until Lovelace is loaded; a passing
             // `home_assistant_error`) is asked again, a few times with more time between: HA's frontend reads the
             // config again too, when its connection is back. Only `config_not_found` means HA has none, and a config
@@ -381,7 +380,7 @@ internal class HaBootstrapMetadata(
                         requestDashboard(urlPath, fetch, attempt + 1)
                     }
                 }
-                if (due) return@request
+                if (due) return@answer
             }
             // Nothing is handed on before HA has said whether this user may see the dashboard.
             afterAccessKnown {
@@ -401,11 +400,11 @@ internal class HaBootstrapMetadata(
                     allowed
                 }
                 val cfgObj = res.optJSONObject("result") ?: JSONObject()
-                if (!allowed || !ok || !OriginalStatesStrategy.uses(cfgObj)) generated.stop()
+                if (!allowed || !ok || !generated.generates(cfgObj)) generated.stop()
                 val code = res.optJSONObject("error")?.optString("code", "").orEmpty()
                 when {
                     !allowed -> listener.onDashboardRefused(urlPath)
-                    ok && OriginalStatesStrategy.uses(cfgObj) -> generated.start(cfgObj, { stillShown(urlPath) },
+                    ok && generated.generates(cfgObj) -> generated.start(cfgObj, { stillShown(urlPath) },
                         { listener.onDashboardConfig(urlPath, it) }, { listener.onDashboardConfigFailed(urlPath, it) })
                     ok -> DashboardConfigRead.deliver(listener, urlPath, cfgObj)
                     code == CONFIG_NOT_FOUND -> noConfig(urlPath)
@@ -413,6 +412,7 @@ internal class HaBootstrapMetadata(
                 }
             }
         }
+        GeneratedDashboards.requestConfig(transport, urlPath, msg, answer)
     }
 
     // ---- Registries for native cards and web islands ----

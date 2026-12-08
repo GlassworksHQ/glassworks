@@ -337,6 +337,12 @@ class FakeHaServer {
     /** `config/device_registry/list`'s answer; null refuses it. */
     @Volatile var deviceRegistry: org.json.JSONArray? = null
 
+    /**
+     * The frontend's system data (`frontend/get_system_data` and `frontend/subscribe_system_data`, whose first event is
+     * the value), by key: none set is `value: null`, as HA answers.
+     */
+    val systemData = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
+
     /** `config/area_registry/list`'s answer. */
     @Volatile var areaRegistry: org.json.JSONArray = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
 
@@ -592,6 +598,11 @@ class FakeHaServer {
                 event(sock, id, JSONObject().put("result", templateResult))
             }
             "config/area_registry/list" -> ok(sock, id, areaRegistry)
+            "frontend/get_system_data" -> ok(sock, id, JSONObject().put("value", systemData[m.optString("key")] ?: JSONObject.NULL))
+            "frontend/subscribe_system_data" -> {
+                ok(sock, id, JSONObject.NULL)
+                event(sock, id, JSONObject().put("value", systemData[m.optString("key")] ?: JSONObject.NULL))
+            }
             "config/entity_registry/list_for_display" ->
                 entityRegistryDisplay?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/device_registry/list" -> deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
