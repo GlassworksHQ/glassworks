@@ -319,24 +319,29 @@ test('loadCardHelpers hands off HA-native cards via needsFrontend and never draw
   const { ctx, reported } = loadHelpers();
   const helpers = await ctx.loadCardHelpers();
 
-  const stack = helpers.createCardElement({ type: 'vertical-stack', cards: [{ type: 'tile', entity: 'light.a' }] });
-  assert.equal(stack.localName, 'hui-vertical-stack-card');
-  assert.equal(stack.textContent, '', 'never prints cfg.type');
-  assert.equal(typeof stack.setConfig, 'function', 'caller can call setConfig safely');
-  assert.equal(typeof stack.getCardSize, 'function', 'caller can call getCardSize safely');
-  assert.equal(reported.length, 1);
-  assert.equal(reported[0].haTag, 'hui-vertical-stack-card');
+  for (const [type, expectedTag] of [
+    ['vertical-stack', 'hui-vertical-stack-card'],
+    ['grid', 'hui-grid-card'],
+    ['markdown', 'hui-markdown-card'],
+  ]) {
+    const el = helpers.createCardElement({ type, cards: [{ type: 'tile', entity: 'light.a' }] });
+    assert.equal(el.localName, expectedTag);
+    assert.equal(el.textContent, '', `${type} never prints cfg.type`);
+    assert.equal(typeof el.setConfig, 'function', `${type} caller can call setConfig safely`);
+    assert.equal(typeof el.getCardSize, 'function', `${type} caller can call getCardSize safely`);
+  }
+  assert.deepEqual(reported.map((r) => r.haTag), ['hui-vertical-stack-card', 'hui-grid-card', 'hui-markdown-card']);
 
   const elem = helpers.createHuiElement({ type: 'state-badge', entity: 'person.a' });
   assert.equal(elem.localName, 'hui-state-badge-element');
   assert.equal(elem.textContent, '');
-  assert.equal(reported.length, 2);
-  assert.equal(reported[1].haTag, 'hui-state-badge-element');
+  assert.equal(reported.length, 4);
+  assert.equal(reported[3].haTag, 'hui-state-badge-element');
 
   const empty = helpers.createCardElement({});
   assert.equal(empty.localName, 'hui-card');
-  assert.equal(reported.length, 3);
-  assert.equal(reported[2].haTag, 'hui-card');
+  assert.equal(reported.length, 5);
+  assert.equal(reported[4].haTag, 'hui-card');
 });
 
 test('loadCardHelpers still creates and configures custom:* cards without triggering needsFrontend', async () => {

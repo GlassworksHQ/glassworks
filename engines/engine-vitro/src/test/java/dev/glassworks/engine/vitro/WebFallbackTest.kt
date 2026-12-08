@@ -642,6 +642,39 @@ class WebFallbackTest {
         assertTrue(IslandFrontend.isEmpty)
     }
 
+    @Test fun anIslandWrapperBuildingBuiltInHaCardsSendsViewToWebViewOnce() {
+        val cases = listOf(
+            Triple("wrap-stack", "custom:acme-stack-wrapper", "hui-vertical-stack-card"),
+            Triple("wrap-grid", "custom:acme-grid-wrapper", "hui-grid-card"),
+            Triple("wrap-markdown", "custom:acme-md-wrapper", "hui-markdown-card"),
+        )
+        val extraViews = cases.map { (path, cardType, tag) ->
+            val inner = tag.removePrefix("hui-").removeSuffix("-card")
+            """{"title": "$path", "path": "$path", "cards": [{"type": "$cardType", "entity": "light.lounge_lamp", "card": {"type": "$inner"}}]}"""
+        }
+        server.dashboardConfig = views(living, *extraViews.toTypedArray())
+        val p = page()
+        val vv = vitroView(p)
+        val expectedLoads = ArrayList<String>()
+        for ((index, entry) in cases.withIndex()) {
+            val (path, cardType, tag) = entry
+            val url = "$base/wall-test/$path"
+            p.load(url)
+            awaitMain("view:$path") { vv.visibility == View.VISIBLE && vv.currentViewIndex == index + 1 }
+            val island = islandOf(vv, cardType)
+            val owner = cardType.removePrefix("custom:")
+            island.handleIslandMessage(needsFrontend(listOf(tag), listOf(owner))) { throw AssertionError("no reply") }
+            // A second report from the same island is ignored by needsFrontendSent.
+            island.handleIslandMessage(needsFrontend(listOf(tag), listOf(owner))) { throw AssertionError("no reply") }
+            idle()
+            expectedLoads += url
+            val fp = pageFallback()
+            assertNotNull("$tag: engine routes view to web view", fp)
+            assertEquals("$tag: web view loads HA frontend once", expectedLoads, fp!!.loads)
+            assertEquals("$tag: Vitro view hidden", View.GONE, vv.visibility)
+        }
+    }
+
     @Test fun aReportingIslandInAViewWithNoPageIsOnlyRemembered() {
         // A view with no page (no onWebView) can't leave: it stays as it is, and builds no new island to ask again.
         val store = EntityStore()
