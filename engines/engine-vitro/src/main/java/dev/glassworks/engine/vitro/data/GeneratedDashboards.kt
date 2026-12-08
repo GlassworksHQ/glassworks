@@ -123,6 +123,9 @@ internal class GeneratedDashboards(
      */
     private var securitySeen: Any? = emptyMap<String, Any?>()
 
+    /** The config ([canonical]) and panels the Home panel's last generation read: [configChanged] with the same is none. */
+    private var homeRead: Any? = null
+
     /** The generation run the alert entities' changes start again: the one that followed them, never a later start's. */
     private var alertRun: (() -> Unit)? = null
 
@@ -210,6 +213,10 @@ internal class GeneratedDashboards(
 
     /** Home Assistant's config changed (`core_config_updated`, [HaCoreConfig]): the Home panel's is generated again. */
     fun configChanged() {
+        // The same config and panels the Home panel was generated with (the first answers on a connection, a
+        // `panels_updated` that changed nothing for this user) aren't a change: HA's panel doesn't generate again then.
+        val now = listOf(canonical(haConfig()), panels())
+        if (lock.locked { now == homeRead }) return
         onConfigChange?.invoke()
     }
 
@@ -244,6 +251,7 @@ internal class GeneratedDashboards(
             livePath = urlPath
             liveRun = run
             securitySeen = emptyMap<String, Any?>()
+            homeRead = null
             generatedPaths += urlPath
             // The Home panel also follows Home Assistant's config (its start: [configChanged]) and its `security` system data.
             onConfigChange = if (HomeDashboardStrategy.uses(raw)) run else null
@@ -334,6 +342,8 @@ internal class GeneratedDashboards(
             if (areaError != null) synchronized(results) { results["areaError"] = JSONObject().put("code", areaError.ifEmpty { "unknown_error" }) }
             if (left.decrementAndGet() == 0) {
                 val config = haConfig()
+                val panelsNow = panels()
+                lock.locked { if (epoch == mine) homeRead = listOf(canonical(config), panelsNow) }
                 val areas = lastAreas
                 if (areas == null) return@settle done(null, results["areaError"]?.optString("code") ?: "unknown_error")
                 val strategy = HomeDashboardStrategy.config(
@@ -349,7 +359,7 @@ internal class GeneratedDashboards(
                     localize = { HaText.ui(it) },
                 ))
                 // Its overview generated as HA's `hui-root` generates it ([HomeOverviewRead]).
-                val known = HomeOverviewRead.Known(registries, areas, config, panels().orEmpty(), currentUser().optBoolean("is_admin", false))
+                val known = HomeOverviewRead.Known(registries, areas, config, panelsNow.orEmpty(), currentUser().optBoolean("is_admin", false))
                 HomeOverviewRead.expand(transport, dashboard, known) { d, alerts -> followAlerts(mine, alerts); done(d, null) }
             }
         }
