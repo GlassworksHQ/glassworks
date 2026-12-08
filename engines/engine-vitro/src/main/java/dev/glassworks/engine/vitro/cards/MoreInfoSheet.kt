@@ -245,16 +245,23 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
     }
 
+    /** Tests: runs once [show] has read the entity's state and built the body from it. */
+    internal var afterBuildForTests: (() -> Unit)? = null
+
     fun show(entityId: String) {
         unsub?.invoke()
         this.entityId = entityId
         showingHistory = false
         dismissed = false
         dismissReported = false
+        // Followed before its state is read: a state that arrives or changes while the body is built is then told to
+        // the sheet. Read first, it was never seen, and the sheet stayed on what it read, "Unknown" and no controls for
+        // an entity its cards showed (#1701).
+        unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) guarded("update") { onState(entityId, s) } } }
         routed = ctx.store[entityId] != null
         showHistoryButton(entityId)
         buildBody()
-        unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) guarded("update") { onState(entityId, s) } } }
+        afterBuildForTests?.invoke()
         // The user's record can arrive after the sheet opens (`auth/current_user` answers after the dashboard): the
         // breadcrumb's weight is set again then, rather than waiting for the entity's next state.
         unwatchUser?.invoke()
