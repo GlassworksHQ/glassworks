@@ -1775,9 +1775,9 @@
         }
       },
       "stateContent": {
-        "pattern": "^(?!(device_name|parent_device_name|area_name|floor_name|device_class)$)[\\s\\S]+$",
-        "why": "Vitro doesn't show a name or a device class as a state",
-        "note": "HA's state-display (frontend 20261125.1): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time (a timer's finishes_at as a date and time from HA 2026.12), or any attribute formatted by formatEntityAttributeValue. The name contents and device_class (a translated class name) aren't drawn"
+        "pattern": "^(?!(device_name|parent_device_name|floor_name|device_class)$)[\\s\\S]+$",
+        "why": "Vitro doesn't show a device's or a floor's name or a device class as a state",
+        "note": "HA's state-display (frontend 20261125.1): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time (a timer's finishes_at as a date and time from HA 2026.12), or any attribute formatted by formatEntityAttributeValue. The area's name (`area_name`: HaEntityName's area, the entity's own, else its device's, else its parent device's) is drawn; the other name contents and device_class (a translated class name) aren't"
       },
       "tileFeature": {
         "by": "type",
