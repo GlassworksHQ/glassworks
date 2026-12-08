@@ -54,7 +54,7 @@ internal object MoreInfoRoute {
         "calendar", "configurator", "conversation", "counter", "date", "datetime", "group", "image", "input_datetime",
         "lawn_mower", "person", "remote", "sun", "time",
         // HA 2026.12's timer list (more-info-timer_list).
-        "timer_list", "valve", "water_heater", "weather",
+        "timer_list", "valve", "water_heater",
     )
 
     /** `DOMAINS_HIDE_DEFAULT_MORE_INFO` whose state row is a control the sheet doesn't draw. */

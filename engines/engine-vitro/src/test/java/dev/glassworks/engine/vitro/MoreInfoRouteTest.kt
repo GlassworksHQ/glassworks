@@ -36,14 +36,14 @@ class MoreInfoRouteTest {
 
     @Test
     fun domainsWithADialogTheSheetDoesntDrawGoToHomeAssistant() {
-        listOf("weather.home", "person.alex", "water_heater.tank", "valve.main", "lawn_mower.lawn",
+        listOf("person.alex", "water_heater.tank", "valve.main", "lawn_mower.lawn",
             "counter.visits", "input_datetime.alarm", "input_text.note", "text.label", "remote.tv", "sun.sun",
             "calendar.home", "group.all", "humidifier.bedroom", "date.day", "time.at",
             "datetime.when", "image.map", "conversation.ha",
             // HA 2026.12's timer list.
             "timer_list.kitchen",
         ).forEach { web(it) }
-        assertNotNull(MoreInfoRoute.handOff("weather.home", null))
+        assertNotNull(MoreInfoRoute.handOff("person.alex", null))
     }
 
     @Test
@@ -60,6 +60,15 @@ class MoreInfoRouteTest {
         web("light.kitchen", "entity_id" to listOf("light.a", "light.b"))
         // A custom more-info element.
         web("sensor.temp", "custom_ui_more_info" to "my-more-info")
+    }
+
+    @Test
+    fun aWeatherEntitysDialogIsTheSheets() {
+        for (features in listOf(0, 1, 2, 3, 4, 7)) {
+            assertNull("$features", MoreInfoRoute.handOff("weather.home", EntityState("weather.home", "sunny", mapOf("supported_features" to features))))
+        }
+        assertNull(MoreInfoRoute.handOff("weather.home", null))
+        web("weather.home", "custom_ui_more_info" to "my-more-info")
     }
 
     @Test

@@ -1,0 +1,91 @@
+{
+ "title": "More Info of a weather entity with a twice-daily forecast: Day and Night under each day's header, a night without a low",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "weather.hills"
+ },
+ "more_info": "weather.hills",
+ "expect": {
+  "weather.hills": "cloudy"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "weather.hills": {
+    "state": "cloudy",
+    "last_changed": -1500,
+    "attributes": {
+     "temperature_unit": "°C",
+     "pressure_unit": "hPa",
+     "wind_speed_unit": "km/h",
+     "visibility_unit": "km",
+     "precipitation_unit": "mm",
+     "temperature": 9.0,
+     "pressure": 998.0,
+     "supported_features": 4,
+     "friendly_name": "Hills"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "weather.hills",
+    "pl": "met",
+    "en": "Hills"
+   }
+  ],
+  "forecast": {
+   "weather.hills": {
+    "twice_daily": [
+     {
+      "condition": "sunny",
+      "datetime": "@D+0 12:00",
+      "is_daytime": true,
+      "temperature": 19.0,
+      "templow": null
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+0 23:00",
+      "is_daytime": false,
+      "temperature": 18.0,
+      "templow": 9.0
+     },
+     {
+      "condition": "rainy",
+      "datetime": "@D+1 12:00",
+      "is_daytime": true,
+      "temperature": 17.0,
+      "templow": null
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+1 23:00",
+      "is_daytime": false,
+      "temperature": 16.0,
+      "templow": 7.0
+     },
+     {
+      "condition": "lightning-rainy",
+      "datetime": "@D+2 12:00",
+      "is_daytime": true,
+      "temperature": 15.0,
+      "templow": null
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+2 23:00",
+      "is_daytime": false,
+      "temperature": 14.0,
+      "templow": 5.0
+     }
+    ]
+   }
+  }
+ }
+}
