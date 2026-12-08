@@ -72,9 +72,11 @@ class BarCardLayoutTest {
         // The value ends past the bar: what doesn't fit overflows instead of squeezing the value.
         val barRight = row.fill.leftIn(view) + row.fill.width
         assertTrue("value ends ${value.leftIn(view) + value.width} within bar $barRight", value.leftIn(view) + value.width > barRight)
-        // The name is one line, cut, never broken into pieces.
+        // The name shrank under its text (`overflow: hidden`), is one line, and cut with "…", never broken into pieces.
         val name = row.nameView!!
+        assertTrue("name ${name.width} px", name.width < kotlin.math.ceil(name.paint.measureText("Humidity").toDouble()).toInt())
         assertTrue(name.lineCount <= 1)
+        assertTrue(name.text.toString(), name.text.endsWith("…") || name.text.toString() == "Humidity")
     }
 
     @Test
@@ -157,7 +159,6 @@ class BarCardLayoutTest {
         name.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         name.layout(l, t, r, b)
         assertEquals(cut, name.text.toString())
-        assertTrue(dp > 0f)
     }
 
     @Test
@@ -246,7 +247,9 @@ class BarCardLayoutTest {
             view.measure(View.MeasureSpec.makeMeasureSpec((300 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             view.layout(0, 0, view.measuredWidth, view.measuredHeight)
             val (a, b) = view.rows
+            // The first bar on the right, the second to its left, 8 px apart (its `margin-right` now between them).
             assertTrue("first ${a.card.left}, second ${b.card.left}", a.card.left > b.card.left)
+            assertTrue("second ends ${b.card.right}, first starts ${a.card.left}", b.card.right <= a.card.left)
         } finally {
             activity.applicationInfo.flags = flags
         }
@@ -259,5 +262,34 @@ class BarCardLayoutTest {
         val view = build("""{"type": "custom:bar-card", "entity": "sensor.a", "positions": {"icon": "off"}}""", 300, sensor("sensor.a", "5"))
         val states = view.rows.single().card.parent.parent as android.view.ViewGroup
         assertEquals(false, states.clipChildren)
+    }
+
+    @Test
+    fun aHugeHeightIsClampedNotAThrow() {
+        // `height: 1e40` passes the compat rule as a number; its float is Infinity, which roundToInt and MeasureSpec
+        // can't take. It's clamped to a finite height and the card lays out.
+        val view = build("""{"type": "custom:bar-card", "entity": "sensor.a", "height": 1e40}""", 300, sensor("sensor.a", "5"))
+        assertTrue(view.rows.single().fill.height > 0)
+        assertEquals(dev.glassworks.engine.vitro.cards.BarCardView.MAX_HEIGHT_CSS, dev.glassworks.engine.vitro.cards.BarCardView.barHeightCss(1e40), 0f)
+        assertEquals(dev.glassworks.engine.vitro.cards.BarCardView.MAX_HEIGHT_CSS, dev.glassworks.engine.vitro.cards.BarCardView.barHeightCss("1" + "0".repeat(40) + "px"), 0f)
+    }
+
+    @Test
+    fun anOutsideValueSitsFlushAgainstItsBar() {
+        // `.value-direction-right { margin-left: auto }` replaces the value's 4 px left margin; the bar grows into all
+        // the room, so the auto margin is 0 and "17 %" starts where the bar ends (HA's s1/bar-card-positions).
+        val view = build("""{"type": "custom:bar-card", "entity": "sensor.a", "positions": {"value": "outside"}}""", 300, sensor("sensor.a", "17"))
+        val row = view.rows.single()
+        val barRight = (row.fill.parent as View).right
+        assertEquals(barRight, row.valueView!!.left)
+    }
+
+    @Test
+    fun anIndicatorIsA16PxBoxSoA24PxBarsLineStays24() {
+        // `bar-card-indicator { height: 16px; align-self: center }`: its line hangs out of the box, but the box is
+        // what the line counts. With the icon off, a 24 px bar's line is 24 px, at any font scale.
+        val view = build("""{"type": "custom:bar-card", "entity": "sensor.a", "height": 24, "positions": {"icon": "off", "name": "off", "value": "off"}}""", 300, sensor("sensor.a", "5"))
+        val dp = activity.resources.displayMetrics.density
+        assertEquals((24 * dp).toInt(), view.rows.single().card.height)
     }
 }

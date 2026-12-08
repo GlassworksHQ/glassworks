@@ -160,8 +160,11 @@ internal class BarCardModel(raw: JSONObject) {
                 val s = sections.opt(i) as? JSONObject ?: continue
                 val match = if (n.isNaN()) {
                     val text = s.opt("text")
-                    // `value == section.text`, loose: a list (an attribute's `["eco"]`) compares as its joined text.
-                    text is String && (value is String || value is List<*> || value is JSONArray) && Js.lit(value) == text
+                    // `value == section.text`, loose: a list (an attribute's `["eco"]`) compares as its joined text, and
+                    // an attribute that isn't there (undefined) equals a range with no `text` (undefined, or null), so
+                    // the last such range wins: a light that's off has no `brightness`.
+                    if (value === Js.Undefined) text == null || text == JSONObject.NULL
+                    else text is String && (value is String || value is List<*> || value is JSONArray) && Js.lit(value) == text
                 } else {
                     n >= Js.num(s.optOrUndefined("from")) && n <= Js.num(s.optOrUndefined("to"))
                 }

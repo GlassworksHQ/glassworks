@@ -234,6 +234,8 @@ internal class BarNameView(context: Context, private val relayout: (TextView) ->
     init {
         // Each line is cut here, never wrapped again by the layout: what is still too wide is clipped at the box.
         setHorizontallyScrolling(true)
+        // `text-align: left`, physical: a wrapped name stays left under RTL too.
+        gravity = android.view.Gravity.LEFT or android.view.Gravity.CENTER_VERTICAL
     }
 
     var full: String = ""

@@ -152,14 +152,23 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
     /** A text run's box: `margin: 4px`, at its max-content width, shrinking to [min]. */
     private fun textLp(min: BarCardFlex.Min) = flexLp(BarCardFlex.Basis.CONTENT, min = min).apply { setMargins(ctx.px(4f), ctx.px(4f), ctx.px(4f), ctx.px(4f)) }
 
+    /**
+     * `bar-card-value`: `margin: 4px`, but `.value-direction-right { margin-left: auto }` replaces its left one, so it
+     * takes the line's spare room and is 0 when there's none (an outside value flush against a bar that grew).
+     */
+    private fun valueLp() = textLp(BarCardFlex.Min.CONTENT).apply {
+        autoStart = true
+        leftMargin = 0
+    }
+
     private fun buildBar(bar: JSONObject): Row {
         val positions = bar.optJSONObject("positions") ?: JSONObject()
         fun pos(key: String) = positions.opt(key) as? String
         val entity = bar.opt("entity") as? String
         val card = BarCardFlex(ctx.context).apply {
             isClickable = true
-            // custom-card-helpers' handleAction: the configured action, else more-info. A hold is a tap unless
-            // hold_action is set (hasHold), and a double tap only binds when one is set (hasDoubleClick).
+            // custom-card-helpers' handleAction: the configured action, else more-info. A double tap only binds when
+            // one is set (hasDoubleClick).
             fun action(key: String) = bar.optJSONObject(key)?.let { ActionConfig.parse(it, "none") } ?: ActionConfig("more-info")
             setGuardedClickListener { ctx.performAction(action("tap_action"), entity) }
             // bar-card's action handler fires `hold` whenever the press is held (its `hasHold` is never read), and
@@ -182,15 +191,20 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
             clipChildren = false
             addView(icon!!, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
         } to flexLp(BarCardFlex.Basis.FIXED, ctx.px(40f).toFloat(), BarCardFlex.Min.FIXED, height = ctx.px(40f)).apply { minPx = ctx.px(24f) }
-        // `bar-card-indicator`: a 16 px box whose 22.4 px line hangs below it, its top 8 px over the middle.
-        fun indicatorLp(outside: Boolean) = flexLp(BarCardFlex.Basis.FIXED, ctx.px(16f).toFloat()).apply {
-            topMargin = ((22.4f - 16f) * ctx.dp).roundToInt()
+        // `bar-card-indicator`: `height: 16px; align-self: center`, a 16 px box whose line hangs below it. Its cross size
+        // is the box's, so a 24 px bar's line stays 24 px: the text is laid over the box, unclipped, from its top.
+        fun indicatorLp(outside: Boolean) = flexLp(BarCardFlex.Basis.FIXED, ctx.px(16f).toFloat(), height = ctx.px(16f)).apply {
             // `.indicator-direction-right`: `margin-right: -16px; left: -6px`, so it takes no room.
             if (outside) rightMargin = -ctx.px(16f)
         }
+        fun indicatorBox(outside: Boolean) = FrameLayout(ctx.context).apply {
+            clipChildren = false
+            addView(indicator!!, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            if (outside) translationX = -6f * ctx.dp
+        }
 
         if (pos("icon") == "outside") iconBox().let { (v, p) -> card.addView(v, p) }
-        if (pos("indicator") == "outside") card.addView(indicator!!.apply { translationX = -6f * ctx.dp }, indicatorLp(true))
+        if (pos("indicator") == "outside") card.addView(indicatorBox(true), indicatorLp(true))
         if (pos("name") == "outside") card.addView(name!!, textLp(BarCardFlex.Min.ZERO))
         val fill = BarFillView(ctx.context, radiusPx)
         val background = FrameLayout(ctx.context).apply {
@@ -199,10 +213,10 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
             // `bar-card-contentbar`: the bar's own flex row, laid over it, whose overflow shows.
             val content = BarCardFlex(ctx.context)
             if (pos("icon") == "inside") iconBox().let { (v, p) -> content.addView(v, p) }
-            if (pos("indicator") == "inside") content.addView(indicator!!, indicatorLp(false))
+            if (pos("indicator") == "inside") content.addView(indicatorBox(false), indicatorLp(false))
             if (pos("name") == "inside") content.addView(name!!, textLp(BarCardFlex.Min.ZERO))
             // `.value-direction-right { margin-left: auto }`: the value at the line's end.
-            if (pos("value") == "inside") content.addView(value!!, textLp(BarCardFlex.Min.CONTENT).apply { autoStart = true })
+            if (pos("value") == "inside") content.addView(value!!, valueLp())
             addView(content, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         // `flex-grow: 1` from no width of its own (its content is absolutely placed); an explicit height keeps it at the
@@ -211,7 +225,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
             grow = 1f
             leftMargin = margin
         })
-        if (pos("value") == "outside") card.addView(value!!, textLp(BarCardFlex.Min.CONTENT).apply { autoStart = true })
+        if (pos("value") == "outside") card.addView(value!!, valueLp())
         val warning = cssBlockText(ctx, 14f, Color.BLACK).apply {
             setBackgroundColor(0xFFFCE588.toInt())
             setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
@@ -295,11 +309,16 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
             (Color.green(c) * f).roundToInt().coerceIn(0, 255), (Color.blue(c) * f).roundToInt().coerceIn(0, 255),
         )
 
+        /** The tallest bar drawn, CSS px: far past any screen, and well inside a MeasureSpec at any density. */
+        const val MAX_HEIGHT_CSS = 100_000f
+
         /** The bar's height, CSS px: 40 by default, a number or `Npx` as the compat rule lets through. */
         fun barHeightCss(raw: Any?): Float {
             if (!BarCardModel.Js.truthy(raw)) return 40f
-            if (raw is Number) return raw.toFloat()
-            return BarCardModel.Js.lit(raw).trim().removeSuffix("px").trim().toFloatOrNull() ?: 40f
+            val v = if (raw is Number) raw.toFloat() else BarCardModel.Js.lit(raw).trim().removeSuffix("px").trim().toFloatOrNull() ?: 40f
+            // A length the browser can't lay out at its size (1e40, a 40-digit `px`) is clamped, as a layout engine
+            // clamps it; never NaN or Infinity, which would throw in roundToInt or overflow a MeasureSpec.
+            return if (v.isNaN()) 40f else v.coerceIn(0f, MAX_HEIGHT_CSS)
         }
     }
 }

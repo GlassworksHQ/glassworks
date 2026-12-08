@@ -149,4 +149,12 @@ class BarCardModelTest {
         val cfg = """{"entity": "sensor.x", "attribute": "modes", "severity": [{"text": "eco", "color": "green"}]}"""
         assertEquals("green", render(cfg, state("on", "modes" to listOf("eco"))).color)
     }
+
+    @Test
+    fun anAbsentAttributeMatchesTheLastRangeWithoutText() {
+        // `entityState` is undefined: Number(undefined) is NaN, so bar-card compares `undefined == section.text`, true
+        // for every range with no `text`: the last one wins (a light that's off has no `brightness`).
+        val cfg = """{"entity": "sensor.x", "attribute": "brightness", "severity": [{"from": 0, "to": 50, "color": "red"}, {"from": 51, "to": 255, "color": "green"}, {"text": "on", "color": "blue"}]}"""
+        assertEquals("green", render(cfg, state("off")).color)
+    }
 }
