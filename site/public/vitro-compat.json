@@ -42,12 +42,12 @@
     "shortcut",
     "alert",
     "home-summary",
-    "iframe",
     "updates",
     "repairs",
     "discovered-devices",
     "empty-state",
-    "starting"
+    "starting",
+    "iframe"
   ],
   "nativeHacsTypes": [
     "custom:mushroom-entity-card",
@@ -1969,6 +1969,18 @@
         "default": "entity",
         "why": "a heading badge type Vitro doesn't draw",
         "cases": {
+          "button": {
+            "keys": {
+              "type": "any",
+              "text": "text",
+              "label": "text",
+              "icon": "@icon",
+              "color": "@cssColor",
+              "tap_action": "@action",
+              "hold_action": "@action",
+              "double_tap_action": "@action"
+            }
+          },
           "entity": {
             "keys": {
               "type": "any",
