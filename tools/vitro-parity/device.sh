@@ -212,6 +212,15 @@ if [ "$use_slots" = 1 ]; then
     echo "device parity: refusing slot-mode run without ADB_USB=0 (ADB_USB=${ADB_USB:-unset}; USB panel safety)" >&2
     exit 2
   fi
+  if [ -n "${ADB_SERVER_SOCKET:-}" ]; then
+    case "$ADB_SERVER_SOCKET" in
+      "tcp:${ANDROID_ADB_SERVER_PORT}"|"tcp:127.0.0.1:${ANDROID_ADB_SERVER_PORT}"|"tcp:localhost:${ANDROID_ADB_SERVER_PORT}") ;;
+      *)
+        echo "device parity: refusing slot-mode run with ADB_SERVER_SOCKET=$ADB_SERVER_SOCKET (must match ANDROID_ADB_SERVER_PORT=$ANDROID_ADB_SERVER_PORT)" >&2
+        exit 2
+        ;;
+    esac
+  fi
 fi
 
 legacy_lock=""
@@ -291,11 +300,21 @@ trap '' PIPE
 # under total timeout + no-progress watchdog. Never hold GRADLE_LOCK here.
 if [ "$draw" = 1 ]; then
   case_count=$(count_selected_cases)
-  raw_timeout=$((TIMEOUT_BASE + TIMEOUT_PER_CASE * case_count))
+  shard_n=1
+  if [[ "$shard_arg" =~ ^[0-9]+/([1-9][0-9]*)$ ]]; then
+    shard_n=${BASH_REMATCH[1]}
+  fi
+  effective_cases=$(( (case_count + shard_n - 1) / shard_n ))
+  [ "$effective_cases" -lt 1 ] && effective_cases=1
+  raw_timeout=$((TIMEOUT_BASE + TIMEOUT_PER_CASE * effective_cases))
   draw_timeout=$raw_timeout
   if [ "$draw_timeout" -gt "$TIMEOUT_MAX" ]; then
     draw_timeout=$TIMEOUT_MAX
-    echo "device parity: warning: ${case_count} cases hit the ${TIMEOUT_MAX}s draw timeout cap (unclamped ${raw_timeout}s); split large runs with --shard i/n (e.g. --shard 0/2 and --shard 1/2)" >&2
+    if [ "$shard_n" -gt 1 ]; then
+      echo "device parity: warning: ${effective_cases} case(s)/shard (${case_count} across ${shard_n} shards) hit the ${TIMEOUT_MAX}s draw timeout cap (unclamped ${raw_timeout}s); use more shards (e.g. --shard 0/$((shard_n * 2)))" >&2
+    else
+      echo "device parity: warning: ${case_count} cases hit the ${TIMEOUT_MAX}s draw timeout cap (unclamped ${raw_timeout}s); split large runs with --shard i/n (e.g. --shard 0/2 and --shard 1/2)" >&2
+    fi
   fi
 
   target_serial="${ANDROID_SERIAL:-}"
@@ -346,6 +365,7 @@ if [ "$draw" = 1 ]; then
 
       acquired=0
       abi_mismatch_only=0
+      unready_count=0
       for s in ${healthy[@]+"${healthy[@]}"}; do
         key=$(slot_key "$s")
         lock_file="$LOCK_DIR/gw-devparity-${key}.lock"
@@ -354,6 +374,17 @@ if [ "$draw" = 1 ]; then
         if flock -n 8; then
           # Re-check .bad after acquiring the lock so a waiter never takes a slot marked bad right before release.
           if [ -f "$LOCK_DIR/gw-devparity-${key}.bad" ]; then
+            exec 8>&-
+            continue
+          fi
+          # Verify the slot's emulator is attached and booted (with lock fds closed!) before committing to it.
+          slot_state=$(run_with_timeout_cmd "$HEALTH_TIMEOUT" "$ADB" -s "$s" get-state </dev/null 2>/dev/null 8>&- 9>&- | tr -d '\r' || true)
+          slot_boot=""
+          if [ "$slot_state" = "device" ]; then
+            slot_boot=$(run_with_timeout_cmd "$HEALTH_TIMEOUT" "$ADB" -s "$s" shell getprop sys.boot_completed </dev/null 2>/dev/null 8>&- 9>&- | tr -d '\r' || true)
+          fi
+          if [ "$slot_state" != "device" ] || [ "$slot_boot" != "1" ]; then
+            unready_count=$((unready_count + 1))
             exec 8>&-
             continue
           fi
@@ -392,6 +423,13 @@ if [ "$draw" = 1 ]; then
       done
 
       [ "$acquired" = 1 ] && break
+      if [ "$unready_count" -ge "${#healthy[@]}" ]; then
+        echo "device parity: no attached booted emulator slot available:" >&2
+        for s in ${slots[@]+"${slots[@]}"}; do
+          slot_reboot_hint "$s" >&2
+        done
+        exit 2
+      fi
       if [ "$abi_mismatch_only" = 1 ] && [ "${#healthy[@]}" -eq 1 ]; then
         echo "device parity: no healthy slot matches built APK ABI ($built_abi)" >&2
         exit 2
@@ -476,6 +514,9 @@ _set_pdeathsig(signal.SIGTERM, parent_pid)
 sup_pid = os.getpid()
 def _child_preexec():
     _set_pdeathsig(signal.SIGKILL, sup_pid)
+
+if terminated_sig is not None:
+    sys.exit(128 + terminated_sig)
 
 r_fd, w_fd = os.pipe()
 proc = subprocess.Popen(
@@ -609,9 +650,14 @@ PY
     rm -f "$timeout_reason_file"
   fi
 
-  if [ -n "$timeout_reason" ]; then
-    echo "device parity: killed stalled run on ${target_serial:-default emulator}: $timeout_reason" >&2
-    # Health check on timeout: close lock fds 8 and 9 so a newly spawned adb server never inherits them!
+  if [ -n "$timeout_reason" ] || [ "$draw_rc" -ne 0 ]; then
+    fail_reason="${timeout_reason:-device.mjs exited with status $draw_rc}"
+    if [ -n "$timeout_reason" ]; then
+      echo "device parity: killed stalled run on ${target_serial:-default emulator}: $timeout_reason" >&2
+      draw_rc=124
+    fi
+    # Health check on any non-zero draw exit (timeout or crash/disconnect): close lock fds 8 and 9 so a newly
+    # spawned adb server never inherits them!
     hc_cmd=("$ADB")
     [ -n "$target_serial" ] && hc_cmd+=(-s "$target_serial")
     boot_ok=$(run_with_timeout_cmd "$HEALTH_TIMEOUT" "${hc_cmd[@]}" shell getprop sys.boot_completed </dev/null 2>/dev/null 8>&- 9>&- | tr -d '\r' || true)
@@ -624,7 +670,7 @@ PY
             echo "marked_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "serial=$target_serial"
             echo "avd=$(slot_avd_name "$chosen_key")"
-            echo "reason=$timeout_reason; emulator health check failed (sys.boot_completed != 1 within ${HEALTH_TIMEOUT}s)"
+            echo "reason=$fail_reason; emulator health check failed (sys.boot_completed != 1 within ${HEALTH_TIMEOUT}s)"
           } > "$bad_file"
         )
         echo "device parity: marked slot $target_serial bad ($bad_file); next run will use another slot." >&2
@@ -632,10 +678,9 @@ PY
       else
         echo "device parity: emulator health check failed (sys.boot_completed != 1 within ${HEALTH_TIMEOUT}s); reboot the emulator." >&2
       fi
-    else
+    elif [ -n "$timeout_reason" ]; then
       echo "device parity: emulator ${target_serial:-default} passed health check (sys.boot_completed=1); keeping slot healthy and releasing lock." >&2
     fi
-    draw_rc=124
   fi
 
   # Release emulator slot locks BEFORE Phase 3 (Gradle compare).

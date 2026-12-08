@@ -75,6 +75,7 @@ class DeviceShTest(unittest.TestCase):
                 f'echo "adb:$*" >> "{log_path}"\n'
                 f'case "$*" in\n'
                 f'  "devices"*) printf "List of devices attached\\nemulator-5584\\tdevice\\nemulator-5586\\tdevice\\n" ;;\n'
+                f'  *"get-state"*) echo device ;;\n'
                 f'  *"getprop ro.product.cpu.abi"*) echo x86_64 ;;\n'
                 f'  *"getprop sys.boot_completed"*) echo 1 ;;\n'
                 f'esac\n'
@@ -342,15 +343,16 @@ class DeviceShTest(unittest.TestCase):
     def test_total_timeout_marks_dead_emulator_slot_bad_and_releases_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             log_path = os.path.join(tmp, "calls.log")
-            # Fake node keeps printing so idle watchdog does NOT fire, hitting total timeout instead.
-            node_body = '#!/usr/bin/env bash\nwhile true; do echo "still working"; sleep 0.2; done\n'
-            # Fake adb fails health check (`sys.boot_completed`).
+            # Fake adb answers boot_completed=1 during slot acquisition, then fails health check after timeout.
+            hc_flag = os.path.join(tmp, "timeout.started")
+            node_body = f'#!/usr/bin/env bash\ntouch "{hc_flag}"\nwhile true; do echo "still working"; sleep 0.2; done\n'
             adb_body = (
                 f'#!/usr/bin/env bash\n'
                 f'echo "adb:$*" >> "{log_path}"\n'
                 f'case "$*" in\n'
                 f'  "devices"*) printf "List of devices attached\\nemulator-5584\\tdevice\\nemulator-5586\\tdevice\\n" ;;\n'
-                f'  *"getprop sys.boot_completed"*) exit 1 ;;\n'
+                f'  *"get-state"*) echo device ;;\n'
+                f'  *"getprop sys.boot_completed"*) [ -f "{hc_flag}" ] && exit 1 || echo 1 ;;\n'
                 f'  *"getprop ro.product.cpu.abi"*) echo x86_64 ;;\n'
                 f'esac\n'
             )
@@ -525,6 +527,7 @@ class DeviceShTest(unittest.TestCase):
                 f'echo "adb:clean_fds:$*" >> "{log_path}"\n'
                 f'case "$*" in\n'
                 f'  "devices"*) printf "List of devices attached\\nemulator-5584\\tdevice\\nemulator-5586\\tdevice\\n" ;;\n'
+                f'  *"get-state"*) echo device ;;\n'
                 f'  *) echo 1 ;;\n'
                 f'esac\n'
             )
@@ -694,6 +697,7 @@ class DeviceShTest(unittest.TestCase):
                 f'echo "adb:$*" >> "{log_path}"\n'
                 f'case "$*" in\n'
                 f'  "devices"*) printf "List of devices attached\\nemulator-5586\\tdevice\\n" ;;\n'
+                f'  *"get-state"*) echo device ;;\n'
                 f'  *"getprop ro.product.cpu.abi"*) echo x86_64 ;;\n'
                 f'  *"getprop sys.boot_completed"*) echo 1 ;;\n'
                 f'esac\n'
@@ -821,6 +825,192 @@ class DeviceShTest(unittest.TestCase):
             _, err = proc.communicate(timeout=10)
             self.assertEqual(proc.returncode, 0, err.decode("utf-8", errors="replace"))
             self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
+
+    def test_post_flock_get_state_and_boot_check_skips_unbooted_slot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = os.path.join(tmp, "calls.log")
+            # adb devices lists both, but 5584 fails get-state/boot_completed while 5586 is booted.
+            adb_body = (
+                f'#!/usr/bin/env bash\n'
+                f'echo "adb:$*" >> "{log_path}"\n'
+                f'case "$*" in\n'
+                f'  "devices"*) printf "List of devices attached\\nemulator-5584\\tdevice\\nemulator-5586\\tdevice\\n" ;;\n'
+                f'  "-s emulator-5584 get-state") echo offline ;;\n'
+                f'  "-s emulator-5586 get-state") echo device ;;\n'
+                f'  "-s emulator-5584 shell getprop sys.boot_completed") echo 0 ;;\n'
+                f'  "-s emulator-5586 shell getprop sys.boot_completed") echo 1 ;;\n'
+                f'  *"getprop ro.product.cpu.abi"*) echo x86_64 ;;\n'
+                f'esac\n'
+            )
+            repo, tools_dir, _, _, env = self._setup_workspace(tmp, adb_body=adb_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=10,
+            )
+            calls = self._read_calls(log_path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue(any("node:serial=emulator-5586:" in c for c in calls), calls)
+            self.assertFalse(any("node:serial=emulator-5584:" in c for c in calls), calls)
+
+    def test_nonzero_draw_rc_runs_health_check_and_marks_dead_slot_bad(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = os.path.join(tmp, "calls.log")
+            died_flag = os.path.join(tmp, "emu.died")
+            # Fake node fails immediately (exit 1, no timeout) simulating emulator disappearing mid-draw.
+            node_body = f'#!/usr/bin/env bash\ntouch "{died_flag}"\necho "device not found" >&2\nexit 1\n'
+            adb_body = (
+                f'#!/usr/bin/env bash\n'
+                f'echo "adb:$*" >> "{log_path}"\n'
+                f'case "$*" in\n'
+                f'  "devices"*) printf "List of devices attached\\nemulator-5584\\tdevice\\nemulator-5586\\tdevice\\n" ;;\n'
+                f'  *"get-state"*) [ -f "{died_flag}" ] && exit 1 || echo device ;;\n'
+                f'  *"getprop sys.boot_completed"*) [ -f "{died_flag}" ] && exit 1 || echo 1 ;;\n'
+                f'  *"getprop ro.product.cpu.abi"*) echo x86_64 ;;\n'
+                f'esac\n'
+            )
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, adb_body=adb_body, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=10,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            bad_file = os.path.join(lock_dir, "gw-devparity-5584.bad")
+            self.assertTrue(os.path.exists(bad_file), f"dead emulator on non-zero draw_rc must be marked bad; stderr={proc.stderr}")
+
+            # When emulator IS healthy on a non-zero draw_rc, slot must NOT be marked bad.
+            os.remove(bad_file)
+            os.remove(died_flag)
+            node_body_healthy = '#!/usr/bin/env bash\nexit 2\n'
+            _write_exec(os.path.join(tmp, "bin", "node"), node_body_healthy)
+            proc2 = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(proc2.returncode, 2)
+            self.assertFalse(os.path.exists(bad_file), "healthy emulator must not be marked bad on non-zero draw_rc")
+
+    def test_adb_server_socket_bypass_is_refused_unless_matching_port(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, _, _, env = self._setup_workspace(tmp)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            for bad_sock in ("tcp:127.0.0.1:5037", "tcp:localhost:5071", "tcp:5099"):
+                e = env.copy()
+                e["ADB_SERVER_SOCKET"] = bad_sock
+                p = subprocess.run(
+                    ["bash", os.path.join(tools_dir, "device.sh"),
+                     "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                    cwd=repo, env=e, capture_output=True, text=True,
+                )
+                self.assertEqual(p.returncode, 2, f"expected refusal for ADB_SERVER_SOCKET={bad_sock}")
+
+            e_ok = env.copy()
+            e_ok["ADB_SERVER_SOCKET"] = "tcp:127.0.0.1:5081"
+            p_ok = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=e_ok, capture_output=True, text=True,
+            )
+            self.assertEqual(p_ok.returncode, 0, p_ok.stderr)
+
+    def test_shard_scales_timeout_and_prints_more_shards_hint_when_capped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cases = [f"c{i}" for i in range(12)]
+            repo, tools_dir, _, _, env = self._setup_workspace(tmp, corpus_cases=cases)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            env["DEVPARITY_TIMEOUT_BASE"] = "10"
+            env["DEVPARITY_TIMEOUT_PER_CASE"] = "10"
+            env["DEVPARITY_TIMEOUT_MAX"] = "50"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            # 12 cases / 4 shards = 3 cases -> timeout = 10 + 30 = 40s (under 50s cap, no cap warning).
+            p1 = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "*", "--shard", "0/4"],
+                cwd=repo, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(p1.returncode, 0, p1.stderr)
+            self.assertIn("timeout 40s", p1.stdout)
+            self.assertNotIn("warning:", p1.stderr)
+
+            # 12 cases / 2 shards = 6 cases -> raw 70s > 50s cap -> warns to use more shards!
+            p2 = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "*", "--shard", "0/2"],
+                cwd=repo, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(p2.returncode, 0, p2.stderr)
+            self.assertIn("more shards", p2.stderr.lower())
+
+    def test_sigkill_supervisor_directly_kills_node_via_pdeathsig(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pid_file = os.path.join(tmp, "node.pid")
+            ppid_file = os.path.join(tmp, "sup.pid")
+            node_body = f'#!/usr/bin/env bash\necho $$ > "{pid_file}"\necho $PPID > "{ppid_file}"\nsleep 30\n'
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            proc = subprocess.Popen(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                start_new_session=True,
+            )
+            node_pid = None
+            try:
+                deadline = time.monotonic() + 10
+                while not (os.path.exists(ppid_file) and os.path.getsize(ppid_file) > 0) and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                with open(pid_file, encoding="utf-8") as f:
+                    node_pid = int(f.read().strip())
+                with open(ppid_file, encoding="utf-8") as f:
+                    sup_pid = int(f.read().strip())
+                # Kill ONLY the Python supervisor with SIGKILL: node must die immediately via PR_SET_PDEATHSIG(SIGKILL)!
+                os.kill(sup_pid, signal.SIGKILL)
+                proc.wait(timeout=5)
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline:
+                    try:
+                        os.kill(node_pid, 0)
+                    except ProcessLookupError:
+                        break
+                    time.sleep(0.05)
+                with self.assertRaises(ProcessLookupError, msg="node must die immediately via PR_SET_PDEATHSIG(SIGKILL)"):
+                    os.kill(node_pid, 0)
+                self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
+            finally:
+                if node_pid is not None:
+                    try:
+                        os.killpg(node_pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.stdout.close()
+                proc.stderr.close()
 
     def test_device_status_prints_slots_bad_markers_and_waiters(self):
         with tempfile.TemporaryDirectory() as tmp:
