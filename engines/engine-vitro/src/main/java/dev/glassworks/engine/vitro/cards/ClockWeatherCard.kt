@@ -219,7 +219,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
      * A section's `weather/subscribe_forecast`, held while the card is attached, as the card's
      * forecast-subscription-service holds it: made on the render that brings the entity's state (its features say which
      * type), ended on detach and made again on the next attach. A refused subscription leaves the section loaded and
-     * empty, and is asked for again once the entity's state changes (abstract-forecast-section.ts `failedEntityState`).
+     * empty, and is asked for again once the entity's state differs from the one the request was made under (an
+     * intentional divergence from upstream `abstract-forecast-section.ts`, which records `failedEntityState` when the
+     * refusal arrives and therefore stays empty until another change if the entity updated in flight).
      */
     private fun subscribe(type: String, shown: Boolean) {
         if (!shown || !isAttachedToWindow || failure != null) return
