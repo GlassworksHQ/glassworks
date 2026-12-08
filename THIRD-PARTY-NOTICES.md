@@ -200,8 +200,8 @@ carry it.
 - **clock-weather-card** (its config resolution, forecast rows, temperature bars, number and temperature formatting
   and layout, and its own words in `locales/*.json`, for Vitro's native `custom:clock-weather-card`). MIT, Copyright
   (c) 2026 Patrick Kissling. Ported from https://github.com/pkissling/clock-weather-card at tag `v3.1.0` to Kotlin in
-  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/ClockWeatherCard.kt` and
-  `ClockWeatherCardModel.kt`, which stay under MIT; its translations, flattened, in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/ClockWeatherCard.kt`,
+  `ClockWeatherCardParts.kt` and `ClockWeatherCardModel.kt`, which stay under MIT; its translations, flattened, in
   `dev/glassworks/engine/vitro/cwc/locales.json` (Java resources).
 - **culori** (the OKLCH, OKLab and linear-sRGB conversions, `formatHex` and WCAG luminance, for the primary palette
   HA 2026.12 generates for a custom theme). MIT, Copyright (c) 2018 Dan Burzo. Ported from culori 4.0.2 (the version

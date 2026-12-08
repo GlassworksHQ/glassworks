@@ -1,0 +1,90 @@
+/* SPDX-License-Identifier: MIT
+ *
+ * Ported from clock-weather-card: pkissling/clock-weather-card, tag v3.1.0. Copyright (c) 2026 Patrick Kissling.
+ * The licence text is in THIRD-PARTY-NOTICES.md and LICENSES/MIT.txt.
+ * Changes: rewritten in Kotlin for Vitro's native views; the card's icon box, its forecast-aggregation.ts and the
+ * forecast service's date check, beside ClockWeatherCard.kt. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.content.Context
+import android.graphics.Canvas
+import android.view.View
+import dev.glassworks.engine.vitro.data.ForecastDay
+
+/** One Meteocon in its box: the picture fills it, or, as the header's does, overflows it by [crop] (left, top, right, bottom fractions). */
+internal class MeteoconView(context: Context) : View(context) {
+    private var svg: MeteoconSvg? = null
+    private var key: String? = null
+
+    /** The icon drawn: `type/name`, for tests. */
+    val icon: String? get() = key
+
+    fun set(type: String, name: String) {
+        val k = "$type/$name"
+        if (k == key) return
+        key = k
+        svg = MeteoconSvg.icon(type, name)
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val s = svg ?: return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        // A box taller than wide by 98:96 is the header's: its picture is 128/96 of the box's width, 16/96 out on top and the sides.
+        if (h > w * 1.01f) {
+            val m = w * 16f / 96f
+            canvas.save()
+            canvas.translate(-m, -m)
+            s.draw(canvas, w * 128f / 96f, w * 128f / 96f)
+            canvas.restore()
+        } else {
+            s.draw(canvas, w, h)
+        }
+    }
+}
+
+/** `DateTime.fromISO(datetime).isValid`: the service drops entries whose time doesn't parse. */
+internal object EntityStoreIso {
+    fun valid(iso: String): Boolean = dev.glassworks.engine.vitro.data.EntityStore.parseIsoEpochSeconds(iso) != null
+}
+
+/** clock-weather-card's `mergeTwiceDaily` and `mergeHourly` (`src/utils/forecast-aggregation.ts`). */
+internal object ForecastMerge {
+    fun daily(entries: List<ForecastDay>, source: String, model: ClockWeatherCardModel): List<ForecastDay> {
+        val days = LinkedHashMap<String, MutableList<ForecastDay>>()
+        for (e in entries) {
+            val sec = dev.glassworks.engine.vitro.data.EntityStore.parseIsoEpochSeconds(e.datetime) ?: continue
+            val zone = if (source == "twice_daily") offsetZone(e.datetime) else model.timeZone
+            // The day's start in its zone (twice-daily: noon in the provider's own offset, so a night stays with its day).
+            val c = java.util.Calendar.getInstance(zone).apply {
+                timeInMillis = (sec * 1000).toLong()
+                set(java.util.Calendar.HOUR_OF_DAY, if (source == "twice_daily") 12 else 0)
+                set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+            }
+            val key = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(c.timeInMillis))
+            days.getOrPut(key) { ArrayList() } += e
+        }
+        return days.map { (day, list) ->
+            val daytime = list.filter { it.isDaytime != false }
+            fun mostFrequent(xs: List<String>) = xs.groupingBy { it }.eachCount().let { counts -> xs.distinct().maxByOrNull { counts[it]!! * 10_000 - xs.indexOf(it) } }
+            val temps = list.mapNotNull { it.temperature }
+            val lows = list.mapNotNull { it.templow ?: it.temperature }
+            val first = daytime.firstOrNull() ?: list.first()
+            first.copy(
+                datetime = day,
+                temperature = temps.maxOrNull() ?: first.temperature,
+                templow = if (list.size > 1) lows.minOrNull() else null,
+                condition = mostFrequent(daytime.mapNotNull { it.condition }) ?: mostFrequent(list.mapNotNull { it.condition }) ?: first.condition,
+                precipitationProbability = list.mapNotNull { it.precipitationProbability }.maxOrNull() ?: first.precipitationProbability,
+                precipitation = list.mapNotNull { it.precipitation }.takeIf { it.isNotEmpty() }?.sum() ?: first.precipitation,
+            )
+        }
+    }
+
+    private fun offsetZone(iso: String): java.util.TimeZone {
+        val m = Regex("([+-]\\d{2}):?(\\d{2})$").find(iso) ?: return java.util.TimeZone.getTimeZone("UTC")
+        return java.util.TimeZone.getTimeZone("GMT${m.groupValues[1]}:${m.groupValues[2]}")
+    }
+}
