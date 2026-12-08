@@ -2107,6 +2107,21 @@ class HaDashboardClientTest {
         awaitCondition("generated for the new config") { server.commands("frontend/get_system_data").size > asked }
     }
 
+    /**
+     * The Home panel opening on a connection is generated once, as HA's `ha-panel-home` generates once from `_setup`
+     * (after `_loadConfig`): the connection's first config and panels, the registry feed's first answer and the
+     * `security` subscription's first event, which bring nothing new, don't each start one more.
+     */
+    @Test
+    fun theHomePanelOpeningIsGeneratedOnce() {
+        server.systemData["security"] = JSONObject().put("alert_entities", org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke")))
+        connected(dashboardPath = "home")
+        awaitCondition("the overview generated") { listener.configs.last().second.views.firstOrNull()?.strategy == false }
+        Thread.sleep(600)
+        assertEquals("one generation: its home and security system data read once", 2, server.commands("frontend/get_system_data").size)
+        assertEquals("its states read once", 1, server.commands("get_states").size)
+    }
+
     /** A connection that drops while the overview is read sends nothing: the overview is made once it's back, never kept a strategy. */
     @Test
     fun aDroppedConnectionWhileTheOverviewIsReadDeliversNothingThenTheOverview() {
