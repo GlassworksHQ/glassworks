@@ -1,0 +1,498 @@
+{
+ "case": "clock-weather-card-de-fahrenheit",
+ "frame": "mirror",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 102,
+  "y": 16,
+  "width": 516,
+  "height": 318
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 301.81,
+   "type": "clock-weather-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Wetter",
+   "x": 17,
+   "y": 21,
+   "w": 69.28,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "54",
+   "x": 296.14,
+   "y": 59.14,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°F",
+   "x": 312.14,
+   "y": 59.14,
+   "w": 13,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Klar",
+   "x": 393.14,
+   "y": 59.14,
+   "w": 25,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10:08",
+   "x": 279.14,
+   "y": 71.8,
+   "w": 138,
+   "h": 66,
+   "size": 56,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "12. November 2026",
+   "x": 296.14,
+   "y": 134.44,
+   "w": 122,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Heute",
+   "x": 17,
+   "y": 178.81,
+   "w": 39,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "48°F",
+   "x": 100,
+   "y": 178.81,
+   "w": 29,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "59°F",
+   "x": 454,
+   "y": 178.81,
+   "w": 29,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Fr",
+   "x": 17,
+   "y": 206.81,
+   "w": 13,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "48°F",
+   "x": 100,
+   "y": 206.81,
+   "w": 29,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "55°F",
+   "x": 454,
+   "y": 206.81,
+   "w": 29,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Sa",
+   "x": 17,
+   "y": 234.81,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "44°F",
+   "x": 100,
+   "y": 234.81,
+   "w": 29,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "52°F",
+   "x": 454,
+   "y": 234.81,
+   "w": 29,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "So",
+   "x": 17,
+   "y": 262.81,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "40°F",
+   "x": 100,
+   "y": 262.81,
+   "w": 29,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "57°F",
+   "x": 454,
+   "y": 262.81,
+   "w": 29,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sun.sun": {
+   "s": "below_horizon",
+   "a": {
+    "next_dawn": "2026-11-13T06:12:00-06:00",
+    "next_dusk": "2026-11-12T17:23:00-06:00",
+    "next_midnight": "2026-11-13T00:00:00-06:00",
+    "next_noon": "2026-11-12T11:47:00-06:00",
+    "next_rising": "2026-11-13T06:40:00-06:00",
+    "next_setting": "2026-11-12T16:55:00-06:00",
+    "elevation": 24.1,
+    "azimuth": 152.3,
+    "rising": true,
+    "friendly_name": "Sun"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "weather.forecast_home": {
+   "s": "sunny",
+   "a": {
+    "temperature": 12.2,
+    "dew_point": 8.1,
+    "temperature_unit": "°C",
+    "humidity": 76,
+    "cloud_coverage": 64,
+    "uv_index": 0.9,
+    "pressure": 1021.5,
+    "pressure_unit": "hPa",
+    "wind_bearing": 126.2,
+    "wind_speed": 15.1,
+    "wind_speed_unit": "km/h",
+    "visibility_unit": "km",
+    "precipitation_unit": "mm",
+    "attribution": "Weather forecast from met.no, delivered by the Norwegian Meteorological Institute.",
+    "friendly_name": "Home",
+    "supported_features": 3
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "weather.forecast_home",
+    "pl": "met",
+    "di": "device-1",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Home"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sun",
+    "weather"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "weather": {
+     "_": {
+      "default": "mdi:weather-partly-cloudy",
+      "state": {
+       "clear-night": "mdi:weather-night",
+       "cloudy": "mdi:weather-cloudy",
+       "exceptional": "mdi:alert-circle-outline",
+       "fog": "mdi:weather-fog",
+       "hail": "mdi:weather-hail",
+       "lightning": "mdi:weather-lightning",
+       "lightning-rainy": "mdi:weather-lightning-rainy",
+       "pouring": "mdi:weather-pouring",
+       "rainy": "mdi:weather-rainy",
+       "snowy": "mdi:weather-snowy",
+       "snowy-rainy": "mdi:weather-snowy-rainy",
+       "sunny": "mdi:weather-sunny",
+       "windy": "mdi:weather-windy",
+       "windy-variant": "mdi:weather-windy-variant"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sun.entity_component._.state.above_horizon": "Über dem Horizont",
+    "component.sun.entity_component._.state.below_horizon": "Unter dem Horizont",
+    "component.weather.entity_component._.state.clear-night": "Klare Nacht",
+    "component.weather.entity_component._.state.cloudy": "Bewölkt",
+    "component.weather.entity_component._.state.exceptional": "Außergewöhnlich",
+    "component.weather.entity_component._.state.fog": "Nebel",
+    "component.weather.entity_component._.state.hail": "Hagel",
+    "component.weather.entity_component._.state.lightning": "Gewitter",
+    "component.weather.entity_component._.state.lightning-rainy": "Gewitter, regnerisch",
+    "component.weather.entity_component._.state.partlycloudy": "Teilweise bewölkt",
+    "component.weather.entity_component._.state.pouring": "Strömender Regen",
+    "component.weather.entity_component._.state.rainy": "Regnerisch",
+    "component.weather.entity_component._.state.snowy": "Schneefall",
+    "component.weather.entity_component._.state.snowy-rainy": "Schneeregen",
+    "component.weather.entity_component._.state.sunny": "Sonnig",
+    "component.weather.entity_component._.state.windy": "Windig",
+    "component.weather.entity_component._.state.windy-variant": "Windig, bewölkt",
+    "component.weather.entity_component._.state_attributes.apparent_temperature.name": "Gefühlte Temperatur",
+    "component.weather.entity_component._.state_attributes.cloud_coverage.name": "Bewölkung",
+    "component.weather.entity_component._.state_attributes.dew_point.name": "Taupunkt-Temperatur",
+    "component.weather.entity_component._.state_attributes.forecast.name": "Prognose",
+    "component.weather.entity_component._.state_attributes.humidity.name": "Luftfeuchtigkeit",
+    "component.weather.entity_component._.state_attributes.ozone.name": "Ozon",
+    "component.weather.entity_component._.state_attributes.precipitation_unit.name": "Niederschlagseinheit",
+    "component.weather.entity_component._.state_attributes.pressure.name": "Druck",
+    "component.weather.entity_component._.state_attributes.pressure_unit.name": "Druckeinheit",
+    "component.weather.entity_component._.state_attributes.temperature.name": "Temperatur",
+    "component.weather.entity_component._.state_attributes.temperature_unit.name": "Temperatureinheit",
+    "component.weather.entity_component._.state_attributes.uv_index.name": "UV-Index",
+    "component.weather.entity_component._.state_attributes.visibility.name": "Sichtweite",
+    "component.weather.entity_component._.state_attributes.visibility_unit.name": "Sichtweiteneinheit",
+    "component.weather.entity_component._.state_attributes.wind_bearing.name": "Windrichtung",
+    "component.weather.entity_component._.state_attributes.wind_gust_speed.name": "Windböengeschwindigkeit",
+    "component.weather.entity_component._.state_attributes.wind_speed.name": "Windgeschwindigkeit",
+    "component.weather.entity_component._.state_attributes.wind_speed_unit.name": "Windgeschwindigkeitseinheit"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "de",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "weather/subscribe_forecast",
+    "forecast_type": "daily",
+    "entity_id": "weather.forecast_home"
+   },
+   "events": [
+    {
+     "type": "daily",
+     "forecast": [
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T12:00:00-06:00",
+       "wind_bearing": 154.2,
+       "uv_index": 0.6,
+       "temperature": 14.7,
+       "templow": 9.1,
+       "wind_speed": 19.1,
+       "precipitation": 0.4,
+       "humidity": 64
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-13T12:00:00-06:00",
+       "wind_bearing": 210,
+       "uv_index": 0.9,
+       "temperature": 12.5,
+       "templow": 8.7,
+       "wind_speed": 25.4,
+       "precipitation": 6.1,
+       "humidity": 82
+      },
+      {
+       "condition": "cloudy",
+       "datetime": "2026-11-14T12:00:00-06:00",
+       "wind_bearing": 280.5,
+       "uv_index": 1.1,
+       "temperature": 11.2,
+       "templow": 6.4,
+       "wind_speed": 14,
+       "precipitation": 0.8,
+       "humidity": 71
+      },
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-15T12:00:00-06:00",
+       "wind_bearing": 12,
+       "uv_index": 2.3,
+       "temperature": 13.9,
+       "templow": 4.2,
+       "wind_speed": 8.6,
+       "precipitation": 0,
+       "humidity": 55
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-16T12:00:00-06:00",
+       "wind_bearing": 95.8,
+       "uv_index": 1.7,
+       "temperature": 15.3,
+       "templow": 7,
+       "wind_speed": 11.3,
+       "precipitation": 0.1,
+       "humidity": 60
+      },
+      {
+       "condition": "fog",
+       "datetime": "2026-11-17T12:00:00-06:00",
+       "wind_bearing": 180,
+       "uv_index": 0.4,
+       "temperature": 10.8,
+       "templow": 7.9,
+       "wind_speed": 5.2,
+       "precipitation": 0.2,
+       "humidity": 93
+      },
+      {
+       "condition": "lightning-rainy",
+       "datetime": "2026-11-18T12:00:00-06:00",
+       "wind_bearing": 240,
+       "uv_index": 0.5,
+       "temperature": 12,
+       "templow": 9.3,
+       "wind_speed": 30.7,
+       "precipitation": 11.5,
+       "humidity": 88
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

@@ -1,0 +1,180 @@
+/* SPDX-License-Identifier: MIT
+ *
+ * Ported from clock-weather-card: pkissling/clock-weather-card, tag v3.1.0. Copyright (c) 2026 Patrick Kissling.
+ * The licence text is in THIRD-PARTY-NOTICES.md and LICENSES/MIT.txt.
+ * Changes: rewritten in Kotlin for Vitro's native views; the card's icon box, its forecast-aggregation.ts and the
+ * forecast service's date check, beside ClockWeatherCard.kt. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.content.Context
+import android.graphics.Canvas
+import android.view.View
+import dev.glassworks.engine.vitro.data.ForecastDay
+import kotlin.math.max
+
+/**
+ * One Meteocon in its box: the picture fills it, or, as the header's does, overflows it by [crop] (left, top, right,
+ * bottom fractions). Every icon has the card's `filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.35))` ("Meteocons clouds are
+ * near-white and vanish on light backgrounds without an outline"): the picture's alpha, blurred by a 1 px radius
+ * (σ 0.5 CSS px), in black at 35 %, under the picture.
+ */
+internal class MeteoconView(context: Context) : View(context) {
+    private var svg: MeteoconSvg? = null
+    private var key: String? = null
+    private var drawn: Pair<String, Int>? = null
+    private var picture: android.graphics.Bitmap? = null
+    private var shadow: android.graphics.Bitmap? = null
+    private val shadowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(89, 0, 0, 0) }
+    private val shadowOffset = IntArray(2)
+
+    /** The icon drawn: `type/name`, for tests. */
+    val icon: String? get() = key
+
+    fun set(type: String, name: String) {
+        val k = "$type/$name"
+        if (k == key) return
+        key = k
+        svg = MeteoconSvg.icon(type, name)
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val s = svg ?: return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        // A box taller than wide by 98:96 is the header's: its picture is 128/96 of the box's width, 16/96 out on top and the sides.
+        val header = h > w * 1.01f
+        val pw = if (header) w * 128f / 96f else w
+        val ph = if (header) w * 128f / 96f else h
+        val m = if (header) w * 16f / 96f else 0f
+        // The picture drawn once per icon and size into a bitmap (with room for the shadow's blur around it), its
+        // blurred alpha the shadow.
+        val dp = resources.displayMetrics.density
+        val pad = kotlin.math.ceil(3f * dp).toInt()
+        val sizeKey = (pw.toInt() shl 16) or ph.toInt()
+        if (drawn != (key.orEmpty() to sizeKey) || picture == null) {
+            picture?.recycle(); shadow?.recycle()
+            val bmp = android.graphics.Bitmap.createBitmap(pw.toInt() + 2 * pad + 1, ph.toInt() + 2 * pad + 1, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.translate(pad.toFloat(), pad.toFloat())
+            s.draw(c, pw, ph)
+            picture = bmp
+            shadow = bmp.extractAlpha(android.graphics.Paint().apply { maskFilter = android.graphics.BlurMaskFilter(blurRadius(0.5f * dp), android.graphics.BlurMaskFilter.Blur.NORMAL) }, shadowOffset)
+            drawn = key.orEmpty() to sizeKey
+        }
+        val left = -m - pad
+        val top = -m - pad
+        shadow?.let { canvas.drawBitmap(it, left + shadowOffset[0], top + shadowOffset[1], shadowPaint) }
+        picture?.let { canvas.drawBitmap(it, left, top, null) }
+    }
+
+    companion object {
+        /** Skia's blur radius for a Gaussian of [sigma] px (it takes `sigma = radius * 0.57735 + 0.5`). */
+        fun blurRadius(sigma: Float): Float = max(0.01f, (sigma - 0.5f) / 0.57735f)
+    }
+}
+
+/** `DateTime.fromISO(datetime).isValid`: the service drops entries whose time doesn't parse. */
+internal object EntityStoreIso {
+    fun valid(iso: String): Boolean = dev.glassworks.engine.vitro.data.EntityStore.parseIsoEpochSeconds(iso) != null
+}
+
+/** clock-weather-card's `mergeTwiceDaily` and `mergeHourly` (`src/utils/forecast-aggregation.ts`). */
+internal object ForecastMerge {
+    fun daily(entries: List<ForecastDay>, source: String, model: ClockWeatherCardModel): List<ForecastDay> {
+        val days = LinkedHashMap<String, MutableList<ForecastDay>>()
+        for (e in entries) {
+            val sec = dev.glassworks.engine.vitro.data.EntityStore.parseIsoEpochSeconds(e.datetime) ?: continue
+            val zone = if (source == "twice_daily") offsetZone(e.datetime) else model.timeZone
+            // The day's start in its zone (twice-daily: noon in the provider's own offset, so a night stays with its day).
+            val c = java.util.Calendar.getInstance(zone).apply {
+                timeInMillis = (sec * 1000).toLong()
+                set(java.util.Calendar.HOUR_OF_DAY, if (source == "twice_daily") 12 else 0)
+                set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+            }
+            val key = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(c.timeInMillis))
+            days.getOrPut(key) { ArrayList() } += e
+        }
+        return days.map { (day, list) ->
+            val daytime = list.filter { it.isDaytime != false }
+            fun mostFrequent(xs: List<String>) = xs.groupingBy { it }.eachCount().let { counts -> xs.distinct().maxByOrNull { counts[it]!! * 10_000 - xs.indexOf(it) } }
+            val temps = list.mapNotNull { it.temperature }
+            val lows = list.mapNotNull { it.templow ?: it.temperature }
+            val first = daytime.firstOrNull() ?: list.first()
+            first.copy(
+                datetime = day,
+                temperature = temps.maxOrNull() ?: first.temperature,
+                templow = if (list.size > 1) lows.minOrNull() else null,
+                condition = mostFrequent(daytime.mapNotNull { it.condition }) ?: mostFrequent(list.mapNotNull { it.condition }) ?: first.condition,
+                precipitationProbability = list.mapNotNull { it.precipitationProbability }.maxOrNull() ?: first.precipitationProbability,
+                precipitation = list.mapNotNull { it.precipitation }.takeIf { it.isNotEmpty() }?.sum() ?: first.precipitation,
+            )
+        }
+    }
+
+    private fun offsetZone(iso: String): java.util.TimeZone {
+        val m = Regex("([+-]\\d{2}):?(\\d{2})$").find(iso) ?: return java.util.TimeZone.getTimeZone("UTC")
+        return java.util.TimeZone.getTimeZone("GMT${m.groupValues[1]}:${m.groupValues[2]}")
+    }
+}
+
+/**
+ * The card's boxes at their heights before rounding (device px), as Gecko lays them out: a 1 px divider at 1.5x is 1.5
+ * px, a 0.8em line 16.8, a strip item 147.72. Vitro's views are whole px, so the list's rows began up to a px above
+ * HA's, and its tracks and today's dot (which Gecko snaps where they fall) a device row off (the w150 device run's
+ * daily strip). The card records each leaf's exact height as it builds it ([set]); a vertical LinearLayout sums its
+ * children's (with their margins and its padding), a row takes its tallest ([maxOfChildren] names the card's own
+ * such rows), anything else is its laid-out height. [top] is a view's exact top in [top]'s root.
+ */
+internal class ExactHeights(private val maxOfChildren: (View) -> Boolean) {
+    private val leaves = java.util.WeakHashMap<View, Float>()
+
+    private val mins = java.util.WeakHashMap<View, Float>()
+
+    fun set(v: View, h: Float) { leaves[v] = h }
+
+    /** [v]'s least height before rounding (CSS `min-height`), where it has one. */
+    fun setMin(v: View, h: Float) { mins[v] = h }
+
+    fun of(v: View): Float {
+        if (v.visibility == View.GONE) return 0f
+        leaves[v]?.let { return it }
+        val g = v as? android.view.ViewGroup ?: return v.height.toFloat()
+        val kids = (0 until g.childCount).map { g.getChildAt(it) }.filter { it.visibility != View.GONE }
+        val pads = (g.paddingTop + g.paddingBottom).toFloat()
+        val own = when {
+            g is android.widget.LinearLayout && g.orientation == android.widget.LinearLayout.VERTICAL -> pads + kids.sumOf { outer(it).toDouble() }.toFloat()
+            g is android.widget.LinearLayout || g is android.widget.HorizontalScrollView || maxOfChildren(g) -> pads + (kids.maxOfOrNull(::outer) ?: 0f)
+            else -> return v.height.toFloat()
+        }
+        // A `min-height` (an empty strip attribute row is its 1em): the exact one where recorded, else the view's.
+        return max(own, mins[v] ?: g.minimumHeight.toFloat())
+    }
+
+    private fun outer(c: View): Float {
+        val lp = c.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+        return of(c) + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
+    }
+
+    /** [v]'s top before rounding in [root]: the exact heights of what's above it in each vertical column it's in. */
+    fun top(v: View, root: View): Float {
+        var y = 0f
+        var c = v
+        while (c !== root) {
+            val p = c.parent as? android.view.ViewGroup ?: break
+            y += if (p is android.widget.LinearLayout && p.orientation == android.widget.LinearLayout.VERTICAL) {
+                var acc = p.paddingTop.toFloat()
+                for (i in 0 until p.childCount) {
+                    val k = p.getChildAt(i)
+                    if (k === c) break
+                    if (k.visibility != View.GONE) acc += outer(k)
+                }
+                acc + ((c.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin ?: 0)
+            } else c.top.toFloat()
+            c = p
+        }
+        return y
+    }
+}

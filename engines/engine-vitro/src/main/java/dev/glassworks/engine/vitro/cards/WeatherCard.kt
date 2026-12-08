@@ -45,7 +45,7 @@ import dev.glassworks.ui.Inter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Native HA `weather-forecast` (`hui-weather-forecast-card`, 20261125.1) + `custom:clock-weather-card`. */
+/** Native HA `weather-forecast` (`hui-weather-forecast-card`, 20261125.1). */
 class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
     /**
      * `.forecast`: a row of `.forecast-item`s (or `.forecast-day` groups for tall `twice_daily`), spread
@@ -656,11 +656,6 @@ class WeatherIconView(context: Context) : View(context) {
         canvas.restore()
     }
 }
-
-internal object ClockWeatherCardSpec : CardSpec(
-    type = "custom:clock-weather-card",
-    build = { WeatherCardView(ctx, card) },
-)
 
 internal object WeatherForecastCardSpec : CardSpec(
     type = "weather-forecast",
