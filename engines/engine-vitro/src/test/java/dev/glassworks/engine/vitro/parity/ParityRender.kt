@@ -261,7 +261,7 @@ object ParityViews {
     fun cardSlots(viewRoot: View, pinned: List<View> = emptyList()): List<View> {
         otherViewSlots(viewRoot)?.let { return it }
         val grids = all(viewRoot).filterIsInstance<HaGridLayout>().toList()
-        val sectionsGrid = grids.firstOrNull() ?: return emptyList()
+        val sectionsGrid = grids.firstOrNull() ?: return panelViewSlots(viewRoot)
         val out = ArrayList<View>()
         val pins = pinned.iterator()
         for (i in 0 until sectionsGrid.childCount) {
@@ -314,6 +314,15 @@ private fun otherViewSlots(viewRoot: View): List<View>? {
         ?.takeIf { it.parent is android.widget.ScrollView }
         ?.let { grid -> return grid.tracks.flatMap { kids(it) }.filter(::shown) }
     return null
+}
+
+/** A panel view's single card (a FrameLayout holding the card, or a panel subview's LinearLayout ending in one). */
+private fun panelViewSlots(viewRoot: View): List<View> {
+    val frame = (viewRoot as? android.widget.FrameLayout)
+        ?: ((viewRoot as? android.widget.LinearLayout)?.takeIf { it.childCount > 0 }?.let { it.getChildAt(it.childCount - 1) } as? android.widget.FrameLayout)
+        ?: return emptyList()
+    return (0 until frame.childCount).map { frame.getChildAt(it) }
+        .filter { it.visibility == View.VISIBLE && it.width > 0 && it.height > 0 }
 }
 
 /**
@@ -684,7 +693,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 drawBitmap -> draw()
                 else -> Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             }
-            val content = scroll?.getChildAt(0) ?: view
+            val content = scroll?.getChildAt(0) ?: view.viewCache[view.currentViewIndex] ?: view
             val overlay = (0 until view.overlayLayer.childCount).map { view.overlayLayer.getChildAt(it) }.firstOrNull { it.visibility == View.VISIBLE }
             val pinned = (overlay as? ViewGroup)?.let { g -> (0 until g.childCount).map { g.getChildAt(it) } }.orEmpty()
             val slotViews = ParityViews.cardSlots(content, pinned)

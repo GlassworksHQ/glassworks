@@ -271,3 +271,89 @@ test('the rule matches HA element names only', () => {
   for (const ok of ['ha-card', 'hui-card-features', 'state-badge', 'more-info-climate', 'ha-control-circular-slider']) assert.ok(re.test(ok), ok);
   for (const no of ['mushroom-card', 'mwc-button', 'hass-loading-screen', 'haunted-card', 'ha', 'ha-', 'more-info']) assert.ok(!re.test(no), no);
 });
+
+const SHIMS_SOURCE = readFileSync(join(ROOT, 'engines', 'engine-vitro', 'src', 'main', 'resources', 'dev', 'glassworks', 'engine', 'vitro', 'island', 'island-shims.js'), 'utf8');
+
+function loadHelpers() {
+  const defined = new Map();
+  const pending = new Map();
+  const created = [];
+  const reported = [];
+  const ctx = vm.createContext({
+    console, Promise, Map, Set, Object, Array, String, Number, Math, Date, RegExp, isNaN, isFinite,
+    encodeURIComponent, setInterval: () => 0, clearInterval: () => {}, setTimeout, clearTimeout,
+    HTMLElement: class {},
+    customElements: {
+      get: (n) => defined.get(n),
+      define: (n, c) => {
+        defined.set(n, c);
+        const list = pending.get(n);
+        if (list) { pending.delete(n); list.forEach((r) => r()); }
+      },
+      whenDefined: (n) => defined.has(n) ? Promise.resolve() : new Promise((r) => {
+        const list = pending.get(n) || [];
+        list.push(r);
+        pending.set(n, list);
+      }),
+    },
+    document: {
+      body: { appendChild: () => {} },
+      querySelector: () => ({}),
+      createElement: (tag) => {
+        const node = { localName: tag, tagName: tag.toUpperCase(), style: {}, children: [], textContent: '', querySelectorAll: () => [], querySelector: () => null };
+        created.push(node);
+        return node;
+      },
+    },
+    window: null,
+    globalThis: null,
+  });
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+  ctx.__vitroFrontendElement = (haTag, node) => reported.push({ haTag, node });
+  vm.runInContext(SHIMS_SOURCE, ctx);
+  return { ctx, defined, created, reported };
+}
+
+test('loadCardHelpers hands off HA-native cards via needsFrontend and never draws a fallback summary or bare type', async () => {
+  const { ctx, reported } = loadHelpers();
+  const helpers = await ctx.loadCardHelpers();
+
+  const stack = helpers.createCardElement({ type: 'vertical-stack', cards: [{ type: 'tile', entity: 'light.a' }] });
+  assert.equal(stack.localName, 'hui-vertical-stack-card');
+  assert.equal(stack.textContent, '', 'never prints cfg.type');
+  assert.equal(typeof stack.setConfig, 'function', 'caller can call setConfig safely');
+  assert.equal(typeof stack.getCardSize, 'function', 'caller can call getCardSize safely');
+  assert.equal(reported.length, 1);
+  assert.equal(reported[0].haTag, 'hui-vertical-stack-card');
+
+  const elem = helpers.createHuiElement({ type: 'state-badge', entity: 'person.a' });
+  assert.equal(elem.localName, 'hui-state-badge-element');
+  assert.equal(elem.textContent, '');
+  assert.equal(reported.length, 2);
+  assert.equal(reported[1].haTag, 'hui-state-badge-element');
+
+  const empty = helpers.createCardElement({});
+  assert.equal(empty.localName, 'hui-card');
+  assert.equal(reported.length, 3);
+  assert.equal(reported[2].haTag, 'hui-card');
+});
+
+test('loadCardHelpers still creates and configures custom:* cards without triggering needsFrontend', async () => {
+  const { ctx, defined, reported } = loadHelpers();
+  defined.set('acme-child-card', class {});
+  let gotCfg = null;
+  const origCreate = ctx.document.createElement;
+  ctx.document.createElement = (tag) => {
+    const node = origCreate(tag);
+    if (tag === 'acme-child-card') node.setConfig = (c) => { gotCfg = c; };
+    return node;
+  };
+  ctx.__vitroHass = { states: {} };
+  const helpers = await ctx.loadCardHelpers();
+  const child = helpers.createCardElement({ type: 'custom:acme-child-card', name: 'Hello' });
+  assert.equal(child.localName, 'acme-child-card');
+  assert.deepEqual(gotCfg, { type: 'custom:acme-child-card', name: 'Hello' });
+  assert.equal(child.hass, ctx.__vitroHass);
+  assert.equal(reported.length, 0, 'custom card never triggers needsFrontend');
+});

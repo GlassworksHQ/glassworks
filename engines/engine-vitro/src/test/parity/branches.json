@@ -31,10 +31,15 @@
    "repo": "custom-cards/stack-in-card",
    "ref": "0.2.0",
    "commit": "6d8401dd2c90f25565bfc5e913dff262ddd331ef"
+  },
+  "lovelace-card-mod": {
+   "repo": "thomasloven/lovelace-card-mod",
+   "ref": "v4.2.1",
+   "commit": "11005313b240da0f7880b95aedc5a9876c293b83"
   }
  },
  "inputs": {
-  "native-options.json": "20a0bf476ce9b6aa618d0b9b085d8aaaaad9f2fba90dcf0902d1d15431b17d93",
+  "native-options.json": "854d3343658662e442332bc593fe5d485d7a29811f58482ec84bebd1537c4ec0",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -5707,6 +5712,70 @@
   "card:custom:mini-media-player": {
    "gap": "Vitro's volume and progress bars and cover art don't match mini-media-player 1.16.12",
    "fields": {}
+  },
+  "card:custom:mod-card": {
+   "source": "lovelace-card-mod",
+   "type": null,
+   "fieldsFrom": "native-options.json",
+   "files": [
+    "src/mod-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "card": {
+     "kind": "any",
+     "claimed": true,
+     "reads": [
+      "src/mod-card.ts:38"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/mod-card.ts:38 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/mod-card.ts:38 read"
+       ]
+      }
+     ]
+    },
+    "report_size": {
+     "kind": "any",
+     "claimed": true,
+     "reads": [
+      "src/mod-card.ts:77"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/mod-card.ts:77 read",
+        "src/mod-card.ts:77 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/mod-card.ts:77 read",
+        "src/mod-card.ts:77 truthiness"
+       ]
+      }
+     ]
+    }
+   },
+   "untyped": {
+    "style": [
+     "src/mod-card.ts:21"
+    ]
+   },
+   "escapes": [
+    "src/mod-card.ts:20 JSON.stringify(config)",
+    "src/mod-card.ts:46 helpers.createCardElement(config)"
+   ]
   },
   "card:custom:modern-circular-gauge": {
    "unpinned": "branches.mjs doesn't read modern-circular-gauge's source yet: the modern-circular-gauge* cases cover its options",

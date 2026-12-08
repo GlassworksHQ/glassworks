@@ -1011,7 +1011,7 @@ object CardRouter {
      */
     val CONTAINER_TYPES = setOf(
         "grid", "horizontal-stack", "vertical-stack", "conditional",
-        "custom:stack-in-card", "custom:vertical-stack-in-card", "custom:layout-card", "custom:swipe-card",
+        "custom:stack-in-card", "custom:vertical-stack-in-card", "custom:layout-card", "custom:swipe-card", "custom:mod-card",
     )
 
     /** Cards that pick their entities at runtime from the whole state machine (`auto-entities` filters). */
@@ -1330,7 +1330,7 @@ object LovelaceParser {
         val raw = if (strip) NativeOptions.withoutUnread(type, json) else json
         val children = when (type) {
             in CARDS_FIELD_TYPES -> parseCards(raw.optJSONArray("cards"))
-            "conditional" -> listOfNotNull(raw.optJSONObject("card")?.let(::parseCard))
+            "conditional", "custom:mod-card" -> listOfNotNull(raw.optJSONObject("card")?.let(::parseCard))
             else -> emptyList()
         }
         return CardConfig(type = type, raw = raw, childCards = children)

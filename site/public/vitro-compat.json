@@ -73,7 +73,8 @@
     "custom:button-card",
     "custom:mushroom-empty-card",
     "custom:swipe-card",
-    "custom:weather-card"
+    "custom:weather-card",
+    "custom:mod-card"
   ],
   "containerTypes": [
     "grid",
@@ -83,7 +84,8 @@
     "custom:stack-in-card",
     "custom:vertical-stack-in-card",
     "custom:layout-card",
-    "custom:swipe-card"
+    "custom:swipe-card",
+    "custom:mod-card"
   ],
   "stackTypes": [
     "vertical-stack",
@@ -2956,7 +2958,12 @@
         }
       },
       "mushroomChipCardMod": {
-        "keys": {"style": {"pattern": "^\\s*(?:(?:ha-card|:host)\\s*\\{\\s*(?:--(?:mush-)?chip-[a-z-]+\\s*:[^;{}]+(?:;\\s*|(?=\\})))*\\}\\s*)+$", "why": "a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro)"}}
+        "keys": {
+          "style": {
+            "pattern": "^\\s*(?:(?:ha-card|:host)\\s*\\{\\s*(?:--(?:mush-)?chip-[a-z-]+\\s*:[^;{}]+(?:;\\s*|(?=\\})))*\\}\\s*)+$",
+            "why": "a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro)"
+          }
+        }
       },
       "mushroomChip": {
         "anyOf": [
@@ -3832,6 +3839,19 @@
             "list": "@namePart"
           }
         ]
+      },
+      "modCardChild": {
+        "note": "A card mod-card 4.2.1 holds: built with helpers.createCardElement, not hui-card (src/mod-card.ts:46), so HA reads no `visibility` on it; the card's own keys are its own spec's",
+        "keys": {
+          "type": "text",
+          "visibility": {
+            "gap": "mod-card builds its card without hui-card, so HA shows it whatever its visibility says"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "others": "any"
       },
       "vsicCard": {
         "note": "A card vertical-stack-in-card 1.1.4 holds: built with helpers.createCardElement, not hui-card (vertical-stack-in-card.js:199-218), so HA reads no `visibility` on it. Cards Vitro builds another way than HA's DOM does (a divider row, conditional, entity-filter and the custom containers whose shadow roots _styleCard walks differently) go to the fallback; the card's own keys are its own spec's",
@@ -6696,6 +6716,19 @@
             ]
           },
           "keep": "@stackInCardKeep"
+        }
+      },
+      "custom:mod-card": {
+        "note": "lovelace-card-mod v4.2.1 (ModCardView, cards/ModCard.kt; src/mod-card.ts:4-85): wraps `card` in `<ha-card modcard>` with `NO_STYLE` prepended to `card_mod.style`; `getCardSize` returns `report_size` when truthy, else 1. Legacy top-level `style` falls back.",
+        "keys": {
+          "card": "@modCardChild",
+          "report_size": {
+            "range": [
+              0,
+              null
+            ],
+            "why": "mod-card returns report_size from getCardSize as a number"
+          }
         }
       },
       "custom:layout-card": {

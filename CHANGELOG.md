@@ -8,6 +8,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Fixed
+- **Vitro now draws `custom:mod-card` natively, and islands hand off HA-native cards created via `loadCardHelpers` to Home Assistant's frontend.** A panel view or container wrapped in `custom:mod-card` keeps its built-in children native instead of collapsing into a single island, Jinja-templated `card_mod` styles now resolve inside islands, and any island that builds an HA-native card through `loadCardHelpers` opens its view in Home Assistant's frontend instead of printing a bare card type.
+
 ## [1.0.9] - 2026-12-07
 
 ### Added

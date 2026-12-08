@@ -824,6 +824,11 @@ object MdCascade {
             }
         }
         for (i in 0 until 4) if (currentColorBorders[i]) s.borderColor[i] = s.color
+        // `background-clip: text` paints onto glyphs, not behind the box: keep transparent text visible in the fill's first color.
+        if ((kw("background-clip") == "text" || kw("-webkit-background-clip") == "text") && s.background != null) {
+            if (android.graphics.Color.alpha(s.color) == 0) s.color = s.background!!
+            s.background = null
+        }
         // `border-*-style: none` (the initial value) means no border, whatever the width says.
         for (k in 0 until 4) {
             val style = sp["border-${SIDES[k]}-style"]?.trim()?.lowercase(Locale.ROOT)

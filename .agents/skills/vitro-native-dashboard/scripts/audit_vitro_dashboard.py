@@ -93,6 +93,7 @@ NATIVE_HACS_TYPES = {
     "custom:mushroom-empty-card",
     "custom:swipe-card",
     "custom:weather-card",
+    "custom:mod-card",
 }
 
 # What each native card draws exactly as HA does: the engine's declaration, which NativeOptions.kt documents.
@@ -532,6 +533,7 @@ CONTAINER_TYPES = {
     "custom:vertical-stack-in-card",
     "custom:layout-card",
     "custom:swipe-card",
+    "custom:mod-card",
 }
 
 
@@ -923,14 +925,14 @@ def as_list(value) -> list:
 def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, int, dict]]:
     """The cards a card builds one level down (CardRouter.producedCards): a report label, the index, the card."""
     out = []
-    if ctype in CONTAINER_TYPES and ctype != "conditional":
+    if ctype in CONTAINER_TYPES and ctype not in ("conditional", "custom:mod-card"):
         # Each child keeps its index among the parsed cards, also when a layout-break before it isn't built.
         kids = list(enumerate(c for c in as_list(card.get("cards")) if isinstance(c, dict)))
         if ctype == "custom:layout-card" and str(card.get("layout_type") or "").removeprefix("custom:") in ("vertical-layout", "vertical"):
             kids = [(i, c) for i, c in kids if card_type_of(c) != "custom:layout-break"]
         out = [(f"{ctype}[{i}]", i, c) for i, c in kids]
-    elif ctype == "conditional" and isinstance(card.get("card"), dict):
-        out = [("conditional[0]", 0, card["card"])]
+    elif ctype in ("conditional", "custom:mod-card") and isinstance(card.get("card"), dict):
+        out = [(f"{ctype}[0]", 0, card["card"])]
     if ctype != "custom:auto-entities":
         return out
     # As the runtime builds it: a copy, `type: entities` when it names none, without the field `card_param` fills.
@@ -1100,7 +1102,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             triggers.append(found[0])
         # Its rows are picked at run time, so no config check can claim them: the engine checks what it matched.
         warnings.append(f"  WARN  {loc}: {MATCHED_ROWS_NOTE}")
-    if explicit >= 0 and ctype in CONTAINER_TYPES and ctype != "conditional":
+    if explicit >= 0 and ctype in CONTAINER_TYPES and ctype not in ("conditional", "custom:mod-card"):
         # auto-entities' inner card: only its explicit `entities:` entries are known before it runs.
         for _, i, child in children:
             if i < explicit:

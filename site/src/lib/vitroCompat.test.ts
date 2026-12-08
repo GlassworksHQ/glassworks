@@ -29,7 +29,7 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeCoreTypes).toEqual(kotlinSet("CORE_CARD_TYPES"));
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
     expect(published.nativeCoreTypes).toHaveLength(41);
-    expect(published.nativeHacsTypes).toHaveLength(30);
+    expect(published.nativeHacsTypes).toHaveLength(31);
   });
 
   // Every list CardCompat routes with, so a card the engine learns to draw (or a new option, sheet or property)
@@ -69,7 +69,7 @@ describe("the published compatibility manifest", () => {
     // The audit script reads the engine's native-options.json itself.
     expect(python).toContain("engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json");
     expect(python).toContain("engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json");
-    expect(published.containerTypes).toHaveLength(8);
+    expect(published.containerTypes).toHaveLength(9);
   });
 
   it("lists button-card's native subset and swipe-card's parameters as the engine does", () => {
@@ -95,9 +95,9 @@ describe("the published compatibility manifest", () => {
 
   it("walks the same containers the engine flattens", () => {
     expect(published.containerTypes).toEqual(kotlinSet("CONTAINER_TYPES"));
-    // The checker reads a container's `cards:` for all but `conditional`, whose child is its `card:`.
-    expect(kotlinSet("CARDS_FIELD_TYPES")).toEqual(published.containerTypes.filter((t: string) => t !== "conditional"));
-    expect(kotlin).toContain('"conditional" -> listOfNotNull(raw.optJSONObject("card")');
+    // The checker reads a container's `cards:` for all but `conditional` and `custom:mod-card`, whose child is `card:`.
+    expect(kotlinSet("CARDS_FIELD_TYPES")).toEqual(published.containerTypes.filter((t: string) => t !== "conditional" && t !== "custom:mod-card"));
+    expect(kotlin).toContain('"conditional", "custom:mod-card" -> listOfNotNull(raw.optJSONObject("card")');
     expect(kotlin).toContain("c.type in CONTAINER_TYPES");
   });
 });

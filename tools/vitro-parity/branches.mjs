@@ -68,6 +68,7 @@ const CUSTOM = {
   "custom:auto-entities": "lovelace-auto-entities",
   "custom:layout-card": "lovelace-layout-card",
   "custom:stack-in-card": "stack-in-card",
+  "custom:mod-card": "lovelace-card-mod",
 };
 
 /**
@@ -159,7 +160,7 @@ export function targets(native) {
     if (UNSWEPT[type]) {
       out[`card:${type}`] = { unpinned: UNSWEPT[type] };
     } else if (CUSTOM[type]) {
-      out[`card:${type}`] = { source: CUSTOM[type], files: "src", js: type === "custom:bubble-card" };
+      out[`card:${type}`] = { source: CUSTOM[type], files: type === "custom:mod-card" ? ["src/mod-card.ts"] : "src", js: type === "custom:bubble-card" };
     } else if (type.startsWith("custom:") && !type.startsWith("custom:mushroom-")) {
       out[`card:${type}`] = { unpinned: "cards.json pins no source for it, so the harness can't load it in HA either" };
     } else if (type.startsWith("custom:mushroom-")) {

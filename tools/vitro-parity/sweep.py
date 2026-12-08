@@ -105,6 +105,7 @@ def bases():
         "card:conditional": mat({"type": "conditional", "conditions": [{"condition": "state", "entity": E(*SWITCH), "state": "on"}],
                                  "card": {"type": "tile", "entity": E(*LIGHT)}}, LIGHT, SWITCH),
         "card:custom:stack-in-card": mat({"type": "custom:stack-in-card", "cards": [{"type": "tile", "entity": E(*LIGHT)}, {"type": "tile", "entity": E(*SWITCH)}]}, LIGHT, SWITCH),
+        "card:custom:mod-card": mat({"type": "custom:mod-card", "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": E(*LIGHT)}, {"type": "tile", "entity": E(*SWITCH)}]}}, LIGHT, SWITCH),
         "card:custom:mushroom-entity-card": mat({"type": "custom:mushroom-entity-card", "entity": E(*LIGHT)}, LIGHT),
         "card:custom:mushroom-light-card": mat({"type": "custom:mushroom-light-card", "entity": E(*LIGHT)}, LIGHT),
         "card:custom:mushroom-fan-card": mat({"type": "custom:mushroom-fan-card", "entity": E("fan", "on-speed")}, ("fan", "on-speed")),
@@ -310,6 +311,9 @@ NO_SAMPLE = {
     # sensor) has one, and the harness serves neither, so ["!default"] draws exactly what the base draws
     ("card:custom:bubble-card", "modules"): "`!default` only drops a user's own `default` module (style-processor.js), "
                                             "and the harness has no module YAML: nothing to leave out",
+    # mod-card.ts:78: report_size only changes getCardSize() (masonry column balancing), not how the card itself draws
+    ("card:custom:mod-card", "report_size"): "`report_size` only affects getCardSize() for masonry column balancing, "
+                                             "so a lone card in a sections view draws identically to the base",
 }
 
 # A value for one key of an object field, for an arm that sets it ({"keep": {"margin": "$set"}}). The key joins the
@@ -497,6 +501,7 @@ BEHAVIOR = re.compile(r"(^|_)(tap|hold|double_tap)_action$")
 UNCAPTURED = {
     "s-shopping-list-entity-unset": "HA's shopping-list card without an entity showed no card within the capture's wait",
     "s-bubble-card_type-pop-up": "a Bubble Card pop-up draws nothing until it opens",
+    "s-mod-card-unset": "mod-card throws in setConfig without `card:` (createCardElement reads undefined.type)",
 }
 
 

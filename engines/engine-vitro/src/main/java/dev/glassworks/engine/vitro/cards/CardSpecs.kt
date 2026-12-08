@@ -49,6 +49,7 @@ internal object CardSpecs {
         MediaControlCardSpec,
         MiniGraphCardSpec,
         MiniMediaPlayerCardSpec,
+        ModCardSpec,
         ModernCircularGaugeCardSpec,
         MushroomAlarmControlPanelCardSpec,
         MushroomChipsCardSpec,

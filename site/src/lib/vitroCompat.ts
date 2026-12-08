@@ -16,8 +16,8 @@ export const VITRO_COMPAT = manifest;
 const CORE = new Set<string>(manifest.nativeCoreTypes);
 const HACS = new Set<string>(manifest.nativeHacsTypes);
 const CONTAINERS = new Set<string>(manifest.containerTypes);
-/** Containers whose children are their `cards:` list (LovelaceParser.CARDS_FIELD_TYPES): all but `conditional`. */
-const CARDS_FIELD = new Set<string>(manifest.containerTypes.filter((t) => t !== "conditional"));
+/** Containers whose children are their `cards:` list (LovelaceParser.CARDS_FIELD_TYPES): all but `conditional` and `custom:mod-card`. */
+const CARDS_FIELD = new Set<string>(manifest.containerTypes.filter((t) => t !== "conditional" && t !== "custom:mod-card"));
 const STACK_TYPES = new Set<string>(manifest.stackTypes);
 /** What each native card draws exactly as HA does: the engine's native-options.json (vitroNativeOptions.ts). */
 const NATIVE_OPTIONS = manifest.nativeOptions as unknown as NativeOptionsSchema;
@@ -543,11 +543,11 @@ const gap = (key: string, subject: string) => `${subject}: known gap, ${plain(ha
 
 const LAYOUT_BREAK = "custom:layout-break";
 
-/** The children a container builds, with their index in its `cards:` (a conditional's is its `card:`). */
+/** The children a container builds, with their index in its `cards:` (`conditional` and `custom:mod-card` use `card:`). */
 function builtChildren(card: Obj, type = cardType(card)): [number, Obj][] {
   let all: [number, Obj][] = [];
   if (CARDS_FIELD.has(type)) all = (Array.isArray(card.cards) ? card.cards : []).filter(isObj).map((c, i) => [i, c] as [number, Obj]);
-  else if (type === "conditional" && isObj(card.card)) all = [[0, card.card]];
+  else if ((type === "conditional" || type === "custom:mod-card") && isObj(card.card)) all = [[0, card.card]];
   if (type !== "custom:layout-card") return all;
   const layout = optString(card, "layout_type", "masonry-layout").replace(/^custom:/, "");
   return layout === "vertical-layout" || layout === "vertical" ? all.filter(([, c]) => cardType(c) !== LAYOUT_BREAK) : all;
