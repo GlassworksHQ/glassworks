@@ -1,0 +1,68 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Handler
+import dev.glassworks.engine.vitro.cards.MdSvg
+import dev.glassworks.engine.vitro.compat.DataImages
+import java.util.Locale
+import java.util.concurrent.Executor
+import kotlin.math.max
+
+/**
+ * A `data:` picture (#1603), as a browser loads one, for [VitroCardContext.loadImage]: a raster decoded off the main
+ * thread and capped as a fetched picture is ([MAX_DATA_IMAGE_CHARS], [VitroCardContext.MAX_IMAGE_DIM]), or an SVG
+ * parsed there and drawn by MdSvg on the main thread (its fonts are the main thread's), [VitroCardContext.MAX_IMAGE_DIM]
+ * px on its long side. No request is made.
+ */
+internal object DataImageLoader {
+    /** The longest `data:` image read, the strict rule's `dataImage.maxChars` (DataImagesTest). */
+    const val MAX_DATA_IMAGE_CHARS = 2 shl 20
+
+    /** Decodes [uri] on [pool] and delivers the bitmap on [main], or null when it doesn't decode. */
+    fun load(uri: String, fullColor: Boolean, pool: Executor, main: Handler, context: Context, done: (Bitmap?) -> Unit) {
+        pool.execute {
+            val decoded = runCatching { decode(uri, fullColor) }.getOrNull()
+            main.post {
+                val bmp = when (decoded) {
+                    is Bitmap -> decoded
+                    is MdSvg -> runCatching { rasterize(decoded, context) }.getOrNull()
+                    else -> null
+                }
+                done(bmp)
+            }
+        }
+    }
+
+    /** A `data:` image's raster [Bitmap] or parsed SVG; null when it's too long or doesn't decode. */
+    fun decode(rawUri: String, fullColor: Boolean): Any? {
+        if (rawUri.length > MAX_DATA_IMAGE_CHARS) return null
+        val uri = DataImages.urlOf(rawUri)
+        val head = uri.substringBefore(',', "").lowercase(Locale.ROOT)
+        if (head.startsWith("data:image/svg+xml")) return MdSvg.fromDataUri(uri)
+        if (!head.endsWith(";base64")) return null
+        val bytes = DataImages.decodeBase64(uri.substringAfter(',')) ?: return null
+        return VitroCardContext.decodeDownsampled(bytes, fullColor)
+    }
+
+    /** [svg] drawn into a bitmap of its own shape, [VitroCardContext.MAX_IMAGE_DIM] px on its long side (as vectors). */
+    fun rasterize(svg: MdSvg, context: Context): Bitmap? {
+        val dim = VitroCardContext.MAX_IMAGE_DIM
+        val iw = svg.intrinsicWidth
+        val ih = svg.intrinsicHeight
+        val w0 = iw ?: ih?.let { it * svg.ratio } ?: svg.viewBox.width()
+        val h0 = ih ?: iw?.let { it / svg.ratio } ?: svg.viewBox.height()
+        if (!(w0 > 0f && h0 > 0f && w0.isFinite() && h0.isFinite())) return null
+        val scale = dim / max(w0, h0)
+        val w = Math.round(w0 * scale).coerceIn(1, dim)
+        val h = Math.round(h0 * scale).coerceIn(1, dim)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        svg.draw(Canvas(bmp), w.toFloat(), h.toFloat(), context)
+        return bmp
+    }
+}

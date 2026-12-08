@@ -1,0 +1,241 @@
+{
+ "case": "original-states-people",
+ "frame": "mirror",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 720,
+  "height": 1280
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 114,
+   "y": 8,
+   "w": 492,
+   "h": 158.67,
+   "type": "hui-grid-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Home",
+   "x": 58.33,
+   "y": 123.67,
+   "w": 42,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Away",
+   "x": 226.48,
+   "y": 123.67,
+   "w": 39,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "person.sam": {
+   "s": "home",
+   "a": {
+    "editable": true,
+    "id": "sam",
+    "device_trackers": [
+     "device_tracker.sam_phone"
+    ],
+    "source": "device_tracker.sam_phone",
+    "user_id": "parity-user",
+    "entity_picture": "/local/vitro-harness-fixtures/images/person.png",
+    "friendly_name": "Sam"
+   },
+   "lc": 1794488160,
+   "lu": 1794488160
+  },
+  "person.alex_rivera": {
+   "s": "not_home",
+   "a": {
+    "editable": true,
+    "id": "alex_rivera",
+    "device_trackers": [],
+    "friendly_name": "Alex Rivera"
+   },
+   "lc": 1794495780,
+   "lu": 1794495780
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "person.alex_rivera",
+    "pl": "person",
+    "en": "Alex Rivera"
+   },
+   {
+    "ei": "person.sam",
+    "pl": "person",
+    "en": "Sam"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "person"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "person": {
+     "_": {
+      "default": "mdi:account",
+      "state": {
+       "not_home": "mdi:account-arrow-right"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.person.entity_component._.state.home": "Home",
+    "component.person.entity_component._.state.not_home": "Away",
+    "component.person.entity_component._.state_attributes.device_trackers.name": "Device trackers",
+    "component.person.entity_component._.state_attributes.gps_accuracy.name": "GPS accuracy",
+    "component.person.entity_component._.state_attributes.latitude.name": "Latitude",
+    "component.person.entity_component._.state_attributes.longitude.name": "Longitude",
+    "component.person.entity_component._.state_attributes.source.name": "Source"
+   },
+   "entity": {}
+  }
+ },
+ "strategy_inputs": {
+  "states": [
+   {
+    "entity_id": "person.sam",
+    "state": "home",
+    "attributes": {
+     "editable": true,
+     "id": "sam",
+     "device_trackers": [
+      "device_tracker.sam_phone"
+     ],
+     "source": "device_tracker.sam_phone",
+     "user_id": "parity-user",
+     "entity_picture": "/local/vitro-harness-fixtures/images/person.png",
+     "friendly_name": "Sam"
+    }
+   },
+   {
+    "entity_id": "person.alex_rivera",
+    "state": "not_home",
+    "attributes": {
+     "editable": true,
+     "id": "alex_rivera",
+     "device_trackers": [],
+     "friendly_name": "Alex Rivera"
+    }
+   }
+  ],
+  "entities": {
+   "entity_categories": {
+    "0": "config",
+    "1": "diagnostic"
+   },
+   "entities": [
+    {
+     "ei": "person.sam",
+     "pl": "person",
+     "en": "Sam"
+    },
+    {
+     "ei": "person.alex_rivera",
+     "pl": "person",
+     "en": "Alex Rivera"
+    }
+   ]
+  },
+  "devices": [],
+  "areas": [],
+  "titles": {
+   "component.alarm_control_panel.title": "Alarm control panel",
+   "component.alert.title": "Alert",
+   "component.assist_satellite.title": "Assist satellite",
+   "component.automation.title": "Automation",
+   "component.binary_sensor.title": "Binary sensor",
+   "component.button.title": "Button",
+   "component.calendar.title": "Calendar",
+   "component.camera.title": "Camera",
+   "component.climate.title": "Climate",
+   "component.configurator.title": "Configurator",
+   "component.counter.title": "Counter",
+   "component.cover.title": "Cover",
+   "component.date.title": "Date",
+   "component.datetime.title": "Date/Time",
+   "component.device_tracker.title": "Device tracker",
+   "component.event.title": "Event",
+   "component.fan.title": "Fan",
+   "component.geo_location.title": "Geolocation",
+   "component.group.title": "Group",
+   "component.humidifier.title": "Humidifier",
+   "component.image.title": "Image",
+   "component.image_processing.title": "Image processing",
+   "component.input_boolean.title": "Input boolean",
+   "component.input_button.title": "Input button",
+   "component.input_datetime.title": "Input datetime",
+   "component.input_number.title": "Input number",
+   "component.input_select.title": "Input select",
+   "component.input_text.title": "Input text",
+   "component.lawn_mower.title": "Lawn mower",
+   "component.light.title": "Light",
+   "component.lock.title": "Lock",
+   "component.media_player.title": "Media player",
+   "component.notify.title": "Notifications",
+   "component.number.title": "Number",
+   "component.person.title": "Person",
+   "component.plant.title": "Plant Monitor",
+   "component.remote.title": "Remote",
+   "component.schedule.title": "Schedule",
+   "component.script.title": "Script",
+   "component.select.title": "Select",
+   "component.sensor.title": "Sensor",
+   "component.siren.title": "Siren",
+   "component.sun.title": "Sun",
+   "component.switch.title": "Switch",
+   "component.tag.title": "Tag",
+   "component.text.title": "Text",
+   "component.time.title": "Time",
+   "component.timer.title": "Timer",
+   "component.timer_list.title": "Timer list",
+   "component.todo.title": "To-do list",
+   "component.update.title": "Update",
+   "component.vacuum.title": "Vacuum",
+   "component.valve.title": "Valve",
+   "component.water_heater.title": "Water heater",
+   "component.weather.title": "Weather"
+  }
+ }
+}
