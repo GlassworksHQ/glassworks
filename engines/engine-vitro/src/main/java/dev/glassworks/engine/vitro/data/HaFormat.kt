@@ -99,11 +99,20 @@ object HaFormat {
         when (t) { "Infinity", "+Infinity" -> return Double.POSITIVE_INFINITY; "-Infinity" -> return Double.NEGATIVE_INFINITY }
         if (t.length > 2 && t[0] == '0') {
             val radix = when (t[1]) { 'x', 'X' -> 16; 'o', 'O' -> 8; 'b', 'B' -> 2; else -> 0 }
-            // Digits only: Number("0x-10") is NaN, where toBigIntegerOrNull would read the sign.
-            if (radix != 0) return t.substring(2).takeIf { d -> d.all { Character.digit(it, radix) >= 0 } }?.toBigIntegerOrNull(radix)?.toDouble()
+            // ASCII digits below the radix only: Number("0x-10") and Number("0x١") are NaN, where toBigIntegerOrNull
+            // would read the sign and Character.digit any Unicode digit.
+            if (radix != 0) return t.substring(2).takeIf { d -> d.all { asciiDigit(it) in 0 until radix } }?.toBigIntegerOrNull(radix)?.toDouble()
         }
         if (!PLAIN_DECIMAL.matches(t)) return null
         return t.toDoubleOrNull()
+    }
+
+    /** An ASCII digit or letter's value as a digit (`a`/`A` is 10), else -1. */
+    private fun asciiDigit(c: Char): Int = when (c) {
+        in '0'..'9' -> c - '0'
+        in 'a'..'z' -> c - 'a' + 10
+        in 'A'..'Z' -> c - 'A' + 10
+        else -> -1
     }
 
     /**

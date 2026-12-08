@@ -19,6 +19,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -129,6 +130,13 @@ class ClockWeatherCardTest {
         // The card's keys are Number(key): hex, padding and exponents read; "0x-10" is NaN.
         val g = model("""{"entity": "weather.home", "sections": {"forecast_list": {"gradient": {"0x10": "#ff0000", " 5 ": "#00ff00", "1e1": "#0000ff", "0x-10": "#000000"}}}}""")
         assertEquals(listOf(5.0, 10.0, 16.0), g.gradient.map { it.first })
+        // After a radix prefix, JavaScript reads ASCII digits only, each below the radix: an Arabic-Indic one (U+0661)
+        // or fullwidth ones are NaN, where Character.digit would read them.
+        assertEquals(255.0, dev.glassworks.engine.vitro.data.HaFormat.jsNumber("0xfF")!!, 0.0)
+        assertEquals(5.0, dev.glassworks.engine.vitro.data.HaFormat.jsNumber("0b101")!!, 0.0)
+        assertEquals(15.0, dev.glassworks.engine.vitro.data.HaFormat.jsNumber("0o17")!!, 0.0)
+        for (s in listOf("0x١", "0x１０", "0xg", "0b2", "0o8", "0x-10", "0x+1"))
+            assertNull(s, dev.glassworks.engine.vitro.data.HaFormat.jsNumber(s))
     }
 
     @Test
