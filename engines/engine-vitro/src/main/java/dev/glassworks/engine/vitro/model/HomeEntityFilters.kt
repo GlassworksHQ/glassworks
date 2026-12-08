@@ -141,24 +141,30 @@ object HomeEntityFilters {
                 /** `ensureArray`'s values, for a key HA tests for truth first (`filter.domain ? … : undefined`). */
                 fun truthy(key: String): Set<String>? {
                     val v = if (json.isNull(key)) return null else json.opt(key)
+                    // A Set's `has` is strict: only a string equals an id, a domain or a class. Any other item (a number,
+                    // a boolean, null, an object) matches nothing, and a truthy value that isn't a string or a list is a
+                    // filter that matches nothing.
                     return when (v) {
-                        // A null item never equals an id; an object item is no string either.
-                        is JSONArray -> (0 until v.length()).mapNotNull { i -> v.opt(i)?.takeUnless { v.isNull(i) || it is JSONObject || it is JSONArray }?.toString() }.toSet()
+                        is JSONArray -> (0 until v.length()).mapNotNull { i -> v.opt(i) as? String }.toSet()
                         is String -> v.ifEmpty { null }?.let { setOf(it) }
-                        // An object is truthy: `ensureArray` wraps it, and it equals no string, so the filter matches nothing.
-                        is JSONObject -> emptySet()
-                        is Boolean -> if (v) setOf("true") else null
-                        is Number -> if (v.toDouble() == 0.0 || v.toDouble().isNaN()) null else setOf(v.toString())
-                        else -> null
+                        is Boolean -> if (v) emptySet() else null
+                        is Number -> if (v.toDouble() == 0.0 || v.toDouble().isNaN()) null else emptySet()
+                        null -> null
+                        else -> emptySet()
                     }
                 }
-                /** `normalizeFilterArray`: absent is no filter, null is `{null}`, else `ensureArray`'s values. */
+                /**
+                 * `normalizeFilterArray`: absent is no filter, null is `{null}`, else `ensureArray`'s values, of which only a
+                 * string (an id) or null (none) can match: a number 1 never equals the id "1".
+                 */
                 fun normalized(key: String): Set<String?>? = when {
                     !json.has(key) -> null
                     json.isNull(key) -> setOf(null)
                     else -> when (val v = json.opt(key)) {
-                        is JSONArray -> (0 until v.length()).map { if (v.isNull(it)) null else v.opt(it).toString() }.toSet()
-                        else -> setOf(v.toString())
+                        is JSONArray -> (0 until v.length()).filter { v.isNull(it) || v.opt(it) is String }
+                            .map { if (v.isNull(it)) null else v.opt(it) as String }.toSet()
+                        is String -> setOf(v)
+                        else -> emptySet()
                     }
                 }
                 return EntityFilter(

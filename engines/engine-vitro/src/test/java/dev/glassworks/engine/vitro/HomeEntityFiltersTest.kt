@@ -113,6 +113,16 @@ class HomeEntityFiltersTest {
         assertEquals(setOf("light"), EntityFilter.of(JSONObject().put("domain", "light")).domains)
         assertEquals("a null item equals no domain", setOf("light"), EntityFilter.of(JSONObject().put("domain", JSONArray().put("light").put(JSONObject.NULL))).domains)
         assertEquals("an object matches nothing", emptySet<String>(), EntityFilter.of(JSONObject().put("domain", JSONObject())).domains)
+        // A Set's `has` is strict: a number or a boolean equals no string.
+        assertEquals("true matches nothing", emptySet<String>(), EntityFilter.of(JSONObject().put("domain", true)).domains)
+        assertEquals(emptySet<String>(), EntityFilter.of(JSONObject().put("domain", JSONArray().put(1).put(true))).domains)
+        val one = EntityFilter.of(JSONObject().put("area", JSONArray().put(1).put(JSONObject.NULL)))
+        assertEquals(setOf<String?>(null), one.areas)
+        assertEquals(emptySet<String?>(), EntityFilter.of(JSONObject().put("area", 1)).areas)
+        val numbered = Registries(mapOf("light.one" to Entity("light.one", areaId = "1")), emptyMap(), listOf(Area("1")), emptyList())
+        val fn = HomeEntityFilters.filter(EntityFilter.of(JSONObject().put("area", JSONArray().put(1))), numbered, { null }, { true })
+        assertFalse("area [1] doesn't match the area \"1\"", fn("light.one"))
+        assertTrue(HomeEntityFilters.filter(EntityFilter.of(JSONObject().put("area", "1")), numbered, { null }, { true })("light.one"))
     }
 
     @Test fun findEntitiesListsEachFiltersMatchesInOrderOnce() {
