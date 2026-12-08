@@ -44,6 +44,9 @@ class LovelaceModelTest {
 
     private fun card(json: String): CardConfig = LovelaceParser.parseCard(JSONObject(json))
 
+    /** A view badge as the view parses it: a badge isn't a card, so nothing is dropped from it. */
+    private fun badge(json: String) = LovelaceParser.parseCard(JSONObject(json), strip = false)
+
     private fun view(json: String) = LovelaceParser.parseView(0, JSONObject(json))
 
     private fun states(vararg pairs: Pair<String, String>): (String) -> EntityState? {
@@ -190,7 +193,8 @@ class LovelaceModelTest {
 
     @Test
     fun cardAccessorsReadTheCommonKeys() {
-        val c = card("""{"type": "tile", "entity": "light.lounge_lamp", "name": "Lamp", "title": "T", "icon": "mdi:lamp", "theme": "glass_night"}""")
+        // A custom card keeps every key (a tile's `title` is one HA never reads, which the parser drops).
+        val c = card("""{"type": "custom:x-card", "entity": "light.lounge_lamp", "name": "Lamp", "title": "T", "icon": "mdi:lamp", "theme": "glass_night"}""")
         assertEquals("light.lounge_lamp", c.entity)
         assertEquals("Lamp", c.name(null))
         assertEquals("T", c.title)
@@ -326,7 +330,7 @@ class LovelaceModelTest {
                     {"type": "conditional",
                      "conditions": [{"condition": "state", "entity": "binary_sensor.front_door", "state": "on"}],
                      "card": {"type": "tile", "entity": "light.hall"}},
-                    {"type": "picture", "camera_image": "camera.porch"},
+                    {"type": "picture-glance", "camera_image": "camera.porch", "entities": []},
                     {"type": "tile", "entity": "light.with_visibility",
                      "visibility": [{"condition": "or", "conditions": [{"condition": "state", "entity": "person.alex", "state": "home"}]}]}
                   ]}
@@ -740,8 +744,9 @@ class LovelaceModelTest {
         assertEquals(
             setOf(
                 "sensor.power", "light.desk", "alarm_control_panel.home", "todo.shopping",
-                "sensor.energy", "sensor.gas", "sensor.water", "sensor.living_t", "sensor.living_h",
-                "person.alex", "sensor.outside",
+                // An area card's `temperature_entity` and `humidity_entity` are keys HA never reads (it takes the area's
+                // own sensors): the parser drops them. The statistics graph keeps its keys (an escape in its reads).
+                "sensor.energy", "sensor.gas", "sensor.water", "person.alex", "sensor.outside",
             ),
             CardRouter.referencedEntities(v),
         )
@@ -770,7 +775,8 @@ class LovelaceModelTest {
         assertEquals("entities", inner.type)
         assertEquals("Lights off", inner.title)
         assertEquals(listOf("light.a", "light.b"), inner.entities().map { it.entity })
-        assertEquals("off", inner.raw.getJSONArray("state_filter").getString(0))
+        // The filter stays the outer card's (EntitiesCardView's `filter`): HA's entities card never reads one.
+        assertFalse(inner.raw.has("state_filter"))
         assertFalse(inner.raw.optBoolean("show_header_toggle", true))
         // With no inner card: a plain entities card.
         assertEquals("entities", EntityFilterConfig.innerCard(card("""{"type": "entity-filter", "entities": ["light.a"]}""")).type)
@@ -818,6 +824,7 @@ class LovelaceModelTest {
     fun statisticsGraphReadsIdsAndTypes() {
         val c = card("""{"type": "statistics-graph", "entities": ["sensor.a", {"entity": "sensor.b"}]}""")
         assertEquals(listOf("sensor.a", "sensor.b"), StatisticsGraphCardView.statisticIds(c))
+        // The statistics graph hands its config where branches.mjs can't follow (an escape), so nothing is dropped from it.
         assertEquals(listOf("sensor.c"), StatisticsGraphCardView.statisticIds(card("""{"type": "statistics-graph", "entity": "sensor.c"}""")))
         // HA's default asks for every type; the chart draws the ones the statistic has.
         assertEquals(listOf("change", "state", "sum", "min", "max", "mean"), StatisticsGraphCardView.readStatTypes(null))
@@ -859,29 +866,29 @@ class LovelaceModelTest {
     @Test
     fun badgeTextShowsStateAndOptionallyTheName() {
         val home = EntityState("person.alex", "home", mapOf("friendly_name" to "Alex"))
-        assertEquals("Home", VitroView.badgeText(card("""{"type": "entity", "entity": "person.alex"}"""), home))
-        assertEquals("Alex · Home", VitroView.badgeText(card("""{"type": "entity", "entity": "person.alex", "show_name": true}"""), home))
-        assertEquals("Al · Home", VitroView.badgeText(card("""{"type": "entity", "entity": "person.alex", "name": "Al"}"""), home))
-        assertEquals("Alex", VitroView.badgeText(card("""{"type": "entity", "entity": "person.alex", "show_name": true, "show_state": false}"""), home))
+        assertEquals("Home", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex"}"""), home))
+        assertEquals("Alex · Home", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex", "show_name": true}"""), home))
+        assertEquals("Al · Home", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex", "name": "Al"}"""), home))
+        assertEquals("Alex", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex", "show_name": true, "show_state": false}"""), home))
     }
 
     @Test
     fun badgeLinesStackTheNameAboveTheStateOnlyWhenTheNameShows() {
         val temp = EntityState("sensor.outdoor", "7.4", mapOf("friendly_name" to "Outdoor temperature", "unit_of_measurement" to "°C"))
-        assertEquals(null to "7.4 °C", VitroView.badgeLines(card("""{"type": "entity", "entity": "sensor.outdoor"}"""), temp))
+        assertEquals(null to "7.4 °C", VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor"}"""), temp))
         assertEquals(
             "Outdoor temperature" to "7.4 °C",
-            VitroView.badgeLines(card("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true}"""), temp),
+            VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true}"""), temp),
         )
-        assertEquals("Out" to "7.4 °C", VitroView.badgeLines(card("""{"type": "entity", "entity": "sensor.outdoor", "name": "Out"}"""), temp))
+        assertEquals("Out" to "7.4 °C", VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "name": "Out"}"""), temp))
         assertEquals(
             "Outdoor temperature" to null,
-            VitroView.badgeLines(card("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true, "show_state": false}"""), temp),
+            VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true, "show_state": false}"""), temp),
         )
         // Icon only: neither line.
         assertEquals(
             null to null,
-            VitroView.badgeLines(card("""{"type": "entity", "entity": "sensor.outdoor", "show_icon": true, "show_name": false, "show_state": false}"""), temp),
+            VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_icon": true, "show_name": false, "show_state": false}"""), temp),
         )
     }
 
@@ -994,7 +1001,8 @@ class LovelaceModelTest {
             listOf("calendar.home", "calendar.work"),
             CalendarCardView.calendarIds(card("""{"type": "calendar", "entities": ["calendar.home", {"entity": "calendar.work"}, "sensor.x"]}""")),
         )
-        assertEquals(listOf("calendar.solo"), CalendarCardView.calendarIds(card("""{"type": "calendar", "entity": "calendar.solo"}""")))
+        // HA's calendar card reads `entities` only: a lone `entity` is a key it never reads, which the parser drops.
+        assertEquals(emptyList<String>(), CalendarCardView.calendarIds(card("""{"type": "calendar", "entity": "calendar.solo"}""")))
 
         val events = CalendarCardView.parseEvents(
             JSONArray(

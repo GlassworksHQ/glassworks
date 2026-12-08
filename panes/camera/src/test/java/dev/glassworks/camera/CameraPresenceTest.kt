@@ -178,6 +178,45 @@ class CameraPresenceTest {
         assertFalse(r.readings.any { it.first })
     }
 
+    @Test fun turningALampOffOrDimmingIsNotSomeone() {
+        val r = started(sensitivity = 8)
+        // A room with a bright window, dark corner and walls: a second light turns on, then off, then
+        // a smart dimmer ramps down over 3 seconds.
+        fun room(base: Double, leftBoost: Double) = scene { x, y ->
+            val surface = when {
+                x >= W * 3 / 4 && y < H / 2 -> 210.0
+                x < W / 4 && y > H / 3 -> 35.0
+                else -> 95.0
+            }
+            surface * base * (1.0 + leftBoost * (1.0 - x.toDouble() / W))
+        }
+        r.feed(List(4) { room(1.0, 0.0) })
+        r.feed(List(10) { room(1.1, 0.4) }) // secondary lamp on
+        r.feed(List(10) { room(1.0, 0.0) }) // secondary lamp off
+        r.feed((1..15).map { k -> room(1.0 - 0.45 * k / 15.0, 0.0) }) // 3-second dimmer fade down
+        r.feed(List(8) { room(0.55, 0.0) })
+        assertFalse(r.readings.any { it.first })
+        assertTrue(r.motion.isEmpty())
+    }
+
+    @Test fun aLampOnOneSideWithAutoExposureIsNotSomeone() {
+        val r = started(sensitivity = 8)
+        // A room with walls and furniture; a lamp on the left brightens one side while camera AE dims the other.
+        fun base(x: Int, y: Int) = when {
+            x < W / 5 -> 50.0
+            x in W / 3..W * 2 / 3 && y > H / 2 -> 70.0
+            else -> 120.0
+        }
+        val before = scene { x, y -> base(x, y) }
+        val after = scene { x, y ->
+            val cone = maxOf(0.0, 1.0 - x / (W * 0.42)).let { it * it }
+            base(x, y) * (0.88 + 0.95 * cone)
+        }
+        r.feed(List(4) { before } + List(10) { after })
+        assertFalse(r.readings.any { it.first })
+        assertTrue(r.motion.isEmpty())
+    }
+
     // ---------------------------------------------------------------- the session
 
     @Test fun framesAreLookedAtFiveTimesASecondAndTheRestDropped() {

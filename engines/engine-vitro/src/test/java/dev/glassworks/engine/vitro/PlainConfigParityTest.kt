@@ -143,7 +143,7 @@ class PlainConfigParityTest {
     @Test fun anEntityFiltersHeaderToggleCountsOnlyTheRowsThatPass() {
         put("light.a", "on"); put("light.b", "off"); put("light.c", "off")
         val outer = card("""{"type": "entity-filter", "entities": ["light.a", "light.b", "light.c"], "state_filter": ["on"], "card": {"title": "Lights on"}}""")
-        val c = EntitiesCardView(ctx(), EntityFilterConfig.innerCard(outer))
+        val c = EntitiesCardView(ctx(), EntityFilterConfig.innerCard(outer), outer.raw)
         idle()
         val sw = headerSwitch(c)!!
         assertFalse("one light passes the filter: HA's inner card has one row, so no toggle", sw.isShownIn())

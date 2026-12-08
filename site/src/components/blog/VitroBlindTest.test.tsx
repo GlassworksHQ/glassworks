@@ -2,7 +2,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildShareText, VITRO_BLIND_ROUNDS, VitroBlindTest } from "./VitroBlindTest";
+import { buildShareText, ENABLED_BONUS_ROUNDS, VITRO_BLIND_ROUNDS, VitroBlindTest } from "./VitroBlindTest";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -30,7 +30,7 @@ const buttonByText = (needle: string) => {
 };
 
 describe("VitroBlindTest", () => {
-  it("plays through all 5 still rounds + bonus FPS round, toggles 10x pixel diff, and reports final score", () => {
+  it("plays through all 5 still rounds + scrolling and app-restart bonus rounds, toggles 10x pixel diff, and reports final score", () => {
     render(<VitroBlindTest />);
     expect(host.textContent).toContain("Browser or Vitro?");
     expect(host.textContent).toContain("Thermostat");
@@ -50,22 +50,31 @@ describe("VitroBlindTest", () => {
       click(buttonByText("Option A"));
     }
 
-    // Bonus joke round (Vitro is Option B initially)
-    click(buttonByText("Bonus round"));
-    expect(host.textContent).toContain("Okay, here’s an easy one");
-    click(buttonByText("Option B"));
-    expect(host.textContent).toContain("58.6 fps");
-    expect(host.textContent).toContain("3.5 fps");
+    // Bonus round 1: scrolling (~23 fps on screen / 3.6 fps page redraws vs 58 fps)
+    expect(ENABLED_BONUS_ROUNDS).toEqual(["scroll", "restart"]);
+    click(buttonByText("Bonus rounds"));
+    expect(host.textContent).toContain("watch them scroll");
+    click(buttonByText("Option B")); // Vitro is Option B initially for bonus 1
+    expect(host.textContent).toContain("58 fps");
+    expect(host.textContent).toContain("~23 fps");
+    expect(host.textContent).toContain("3.6");
+
+    // Bonus round 2: app restart (2.8 s vs 15.5 s, process start to usable)
+    click(buttonByText("Next bonus"));
+    expect(host.textContent).toContain("App restart");
+    click(buttonByText("Option A")); // Vitro is Option A initially for bonus 2
+    expect(host.textContent).toContain("2.8 s");
+    expect(host.textContent).toContain("15.5 s");
 
     click(buttonByText("Score"));
     expect(host.textContent).toContain("3/5");
     expect(host.textContent).toContain("Copy result");
   });
 
-  it("formats share text with score, squares, bonus icon, and anchor URL", () => {
-    const share = buildShareText([true, false, true, true, false], true);
-    expect(share).toContain("Browser or Vitro? 3/5 (+ ⚡)");
-    expect(share).toContain("🟩🟥🟩🟩🟥 ⚡");
+  it("formats share text with score, squares, bonus icons, and anchor URL", () => {
+    const share = buildShareText([true, false, true, true, false], [true, true]);
+    expect(share).toContain("Browser or Vitro? 3/5 (+ ⚡⚡)");
+    expect(share).toContain("🟩🟥🟩🟩🟥 ⚡⚡");
     expect(share).toContain("https://www.glassworks.dev/blog/vitro#browser-or-vitro");
   });
 });

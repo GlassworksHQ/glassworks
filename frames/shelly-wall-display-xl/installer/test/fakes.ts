@@ -135,7 +135,8 @@ export class FakeXlAndroid implements PanelShell {
   readonly disabled = new Set<string>();
   home: string | undefined;
   admin = false;
-  constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean } = {}) {}
+  deviceOwner = false;
+  constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean; deviceOwnerFails?: string; activeAdminFails?: string } = {}) {}
 
   async push(): Promise<void> {}
 
@@ -153,9 +154,23 @@ export class FakeXlAndroid implements PanelShell {
       const stargate = this.disabled.has('cloud.shelly.stargate') ? 'com.android.settings/.FallbackHome' : 'cloud.shelly.stargate/.MainActivity';
       return ok(`priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n${this.home ?? stargate}\n`);
     }
-    if (cmd.startsWith('dpm set-active-admin') || cmd.startsWith('dpm set-device-owner')) { this.admin = true; return ok(); }
-    if (cmd.includes('remove_admin')) { this.admin = false; return ok('Starting: Intent\n'); }
-    if (cmd === 'dumpsys device_policy') return ok(this.admin ? `Admin: ${PKG}/dev.glassworks.AdminReceiver\n` : '');
+    if (cmd.startsWith('dpm set-device-owner')) {
+      if (this.o.deviceOwnerFails) return { out: this.o.deviceOwnerFails, code: 1 };
+      if (this.deviceOwner) return { out: 'java.lang.IllegalStateException: Trying to set the device owner, but device owner is already set.\n', code: 1 };
+      this.admin = true;
+      this.deviceOwner = true;
+      return ok();
+    }
+    if (cmd.startsWith('dpm set-active-admin')) {
+      if (this.o.activeAdminFails) return { out: this.o.activeAdminFails, code: 1 };
+      this.admin = true;
+      return ok();
+    }
+    if (cmd.includes('remove_admin')) { this.admin = false; this.deviceOwner = false; return ok('Starting: Intent\n'); }
+    if (cmd === 'dumpsys device_policy') {
+      const owner = this.deviceOwner ? `  Device Owner:\n    admin=ComponentInfo{${PKG}/dev.glassworks.AdminReceiver}\n` : '';
+      return ok(this.admin ? `${owner}  Enabled Device Admins:\n    ${PKG}/dev.glassworks.AdminReceiver:\n` : '');
+    }
     if (cmd === 'date +%s') return ok(`${Math.floor(Date.now() / 1000)}\n`);
     if (cmd === 'getprop sys.boot_completed') return ok('1\n');
     if (cmd === `getprop ${UPDATE_SERVICE_PROP}`) return ok(this.o.updates === false ? '\n' : '1\n');
