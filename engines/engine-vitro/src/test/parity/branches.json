@@ -14960,6 +14960,339 @@
     }
    }
   },
+  "card:discovered-devices": {
+   "source": "frontend",
+   "type": "DiscoveredDevicesCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/hui-discovered-devices-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "double_tap_action": {
+     "kind": "action",
+     "reads": [
+      "src/panels/lovelace/cards/hui-discovered-devices-card.ts:152",
+      "src/panels/lovelace/cards/hui-discovered-devices-card.ts:203"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:152 read",
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:203 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:152 read",
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:203 read"
+       ]
+      }
+     ]
+    },
+    "hide_empty": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/hui-discovered-devices-card.ts:166"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:166 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:166 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:166 truthiness"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "reads": [
+      "src/panels/lovelace/cards/hui-discovered-devices-card.ts:151",
+      "src/panels/lovelace/cards/hui-discovered-devices-card.ts:202"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:151 read",
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:202 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:151 read",
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:202 read"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "reads": [
+      "src/panels/lovelace/cards/hui-discovered-devices-card.ts:136",
+      "src/panels/lovelace/cards/hui-discovered-devices-card.ts:149",
+      "src/panels/lovelace/cards/hui-discovered-devices-card.ts:150"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:136 read",
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:149 truthiness",
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:150 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:136 read",
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:149 truthiness",
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:150 read"
+       ]
+      }
+     ]
+    },
+    "vertical": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/hui-discovered-devices-card.ts:115",
+      "src/panels/lovelace/cards/hui-discovered-devices-card.ts:123",
+      "src/panels/lovelace/cards/hui-discovered-devices-card.ts:199"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:115 truthiness",
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:123 truthiness",
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:199 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:115 truthiness",
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:123 truthiness",
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:199 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:115 truthiness",
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:123 truthiness",
+        "src/panels/lovelace/cards/hui-discovered-devices-card.ts:199 truthiness"
+       ]
+      }
+     ]
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-discovered-devices-card.ts:142 {config}"
+   ]
+  },
+  "card:empty-state": {
+   "source": "frontend",
+   "type": "EmptyStateCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/hui-empty-state-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "buttons": {
+     "kind": "array",
+     "reads": [
+      "src/panels/lovelace/cards/hui-empty-state-card.ts:73",
+      "src/panels/lovelace/cards/hui-empty-state-card.ts:76",
+      "src/panels/lovelace/cards/hui-empty-state-card.ts:107"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:73 length",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:76 read(.map)",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:107 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:76 read(.map)",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:107 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:73 length",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:76 read(.map)",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:107 read"
+       ]
+      }
+     ]
+    },
+    "content": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/hui-empty-state-card.ts:68",
+      "src/panels/lovelace/cards/hui-empty-state-card.ts:69"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:68 truthiness",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:69 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:68 truthiness",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:69 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:68 truthiness",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:69 read"
+       ]
+      }
+     ]
+    },
+    "content_only": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/hui-empty-state-card.ts:47"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:47 default"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:47 default"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:47 default"
+       ]
+      }
+     ]
+    },
+    "icon": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/hui-empty-state-card.ts:52",
+      "src/panels/lovelace/cards/hui-empty-state-card.ts:56"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:52 truthiness",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:56 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:52 truthiness",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:56 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:52 truthiness",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:56 read"
+       ]
+      }
+     ]
+    },
+    "icon_color": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/hui-empty-state-card.ts:58",
+      "src/panels/lovelace/cards/hui-empty-state-card.ts:59"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:58 truthiness",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:59 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:58 truthiness",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:59 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:58 truthiness",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:59 read"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/hui-empty-state-card.ts:66"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:66 read",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:66 truthiness"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:66 read",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:66 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:66 read",
+        "src/panels/lovelace/cards/hui-empty-state-card.ts:66 truthiness"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "card:entities": {
    "source": "frontend",
    "type": "EntitiesCardConfig",
@@ -20315,6 +20648,151 @@
     }
    }
   },
+  "card:repairs": {
+   "source": "frontend",
+   "type": "RepairsCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/hui-repairs-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "double_tap_action": {
+     "kind": "action",
+     "reads": [
+      "src/panels/lovelace/cards/hui-repairs-card.ts:99",
+      "src/panels/lovelace/cards/hui-repairs-card.ts:150"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-repairs-card.ts:99 read",
+        "src/panels/lovelace/cards/hui-repairs-card.ts:150 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-repairs-card.ts:99 read",
+        "src/panels/lovelace/cards/hui-repairs-card.ts:150 read"
+       ]
+      }
+     ]
+    },
+    "hide_empty": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/hui-repairs-card.ts:113"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-repairs-card.ts:113 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/hui-repairs-card.ts:113 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/hui-repairs-card.ts:113 truthiness"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "reads": [
+      "src/panels/lovelace/cards/hui-repairs-card.ts:98",
+      "src/panels/lovelace/cards/hui-repairs-card.ts:149"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-repairs-card.ts:98 read",
+        "src/panels/lovelace/cards/hui-repairs-card.ts:149 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-repairs-card.ts:98 read",
+        "src/panels/lovelace/cards/hui-repairs-card.ts:149 read"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "reads": [
+      "src/panels/lovelace/cards/hui-repairs-card.ts:84",
+      "src/panels/lovelace/cards/hui-repairs-card.ts:96",
+      "src/panels/lovelace/cards/hui-repairs-card.ts:97"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-repairs-card.ts:84 read",
+        "src/panels/lovelace/cards/hui-repairs-card.ts:96 truthiness",
+        "src/panels/lovelace/cards/hui-repairs-card.ts:97 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-repairs-card.ts:84 read",
+        "src/panels/lovelace/cards/hui-repairs-card.ts:96 truthiness",
+        "src/panels/lovelace/cards/hui-repairs-card.ts:97 read"
+       ]
+      }
+     ]
+    },
+    "vertical": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/hui-repairs-card.ts:63",
+      "src/panels/lovelace/cards/hui-repairs-card.ts:71",
+      "src/panels/lovelace/cards/hui-repairs-card.ts:146"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-repairs-card.ts:63 truthiness",
+        "src/panels/lovelace/cards/hui-repairs-card.ts:71 truthiness",
+        "src/panels/lovelace/cards/hui-repairs-card.ts:146 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/hui-repairs-card.ts:63 truthiness",
+        "src/panels/lovelace/cards/hui-repairs-card.ts:71 truthiness",
+        "src/panels/lovelace/cards/hui-repairs-card.ts:146 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/hui-repairs-card.ts:63 truthiness",
+        "src/panels/lovelace/cards/hui-repairs-card.ts:71 truthiness",
+        "src/panels/lovelace/cards/hui-repairs-card.ts:146 truthiness"
+       ]
+      }
+     ]
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-repairs-card.ts:89 {config}"
+   ]
+  },
   "card:section": {
    "source": "frontend",
    "type": "LovelaceSectionConfig",
@@ -21090,6 +21568,15 @@
    "escapes": [
     "src/panels/lovelace/cards/hui-shortcut-card.ts:100 {config}"
    ]
+  },
+  "card:starting": {
+   "source": "frontend",
+   "type": "LovelaceCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/hui-starting-card.ts"
+   ],
+   "availability": [],
+   "fields": {}
   },
   "card:statistic": {
    "source": "frontend",
@@ -22975,6 +23462,151 @@
      ]
     }
    }
+  },
+  "card:updates": {
+   "source": "frontend",
+   "type": "UpdatesCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/hui-updates-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "double_tap_action": {
+     "kind": "action",
+     "reads": [
+      "src/panels/lovelace/cards/hui-updates-card.ts:112",
+      "src/panels/lovelace/cards/hui-updates-card.ts:160"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-updates-card.ts:112 read",
+        "src/panels/lovelace/cards/hui-updates-card.ts:160 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-updates-card.ts:112 read",
+        "src/panels/lovelace/cards/hui-updates-card.ts:160 read"
+       ]
+      }
+     ]
+    },
+    "hide_empty": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/hui-updates-card.ts:128"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-updates-card.ts:128 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/hui-updates-card.ts:128 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/hui-updates-card.ts:128 truthiness"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "reads": [
+      "src/panels/lovelace/cards/hui-updates-card.ts:111",
+      "src/panels/lovelace/cards/hui-updates-card.ts:159"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-updates-card.ts:111 read",
+        "src/panels/lovelace/cards/hui-updates-card.ts:159 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-updates-card.ts:111 read",
+        "src/panels/lovelace/cards/hui-updates-card.ts:159 read"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "reads": [
+      "src/panels/lovelace/cards/hui-updates-card.ts:97",
+      "src/panels/lovelace/cards/hui-updates-card.ts:109",
+      "src/panels/lovelace/cards/hui-updates-card.ts:110"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/hui-updates-card.ts:97 read",
+        "src/panels/lovelace/cards/hui-updates-card.ts:109 truthiness",
+        "src/panels/lovelace/cards/hui-updates-card.ts:110 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-updates-card.ts:97 read",
+        "src/panels/lovelace/cards/hui-updates-card.ts:109 truthiness",
+        "src/panels/lovelace/cards/hui-updates-card.ts:110 read"
+       ]
+      }
+     ]
+    },
+    "vertical": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/hui-updates-card.ts:76",
+      "src/panels/lovelace/cards/hui-updates-card.ts:84",
+      "src/panels/lovelace/cards/hui-updates-card.ts:156"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/hui-updates-card.ts:76 truthiness",
+        "src/panels/lovelace/cards/hui-updates-card.ts:84 truthiness",
+        "src/panels/lovelace/cards/hui-updates-card.ts:156 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/hui-updates-card.ts:76 truthiness",
+        "src/panels/lovelace/cards/hui-updates-card.ts:84 truthiness",
+        "src/panels/lovelace/cards/hui-updates-card.ts:156 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/hui-updates-card.ts:76 truthiness",
+        "src/panels/lovelace/cards/hui-updates-card.ts:84 truthiness",
+        "src/panels/lovelace/cards/hui-updates-card.ts:156 truthiness"
+       ]
+      }
+     ]
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-updates-card.ts:102 {config}"
+   ]
   },
   "card:vertical-stack": {
    "source": "frontend",

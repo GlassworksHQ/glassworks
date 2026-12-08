@@ -868,8 +868,12 @@ object CardRouter {
         "custom:stack-in-card", "custom:vertical-stack-in-card", "custom:layout-card", "custom:swipe-card", "custom:mod-card",
     )
 
-    /** Cards that pick their entities at runtime from the whole state machine (`auto-entities` filters). */
-    // A home summary counts entities across the home (its lights, locks, people), from HA's registries.
+    /**
+     * Cards that pick their entities at runtime from the whole state machine (`auto-entities` filters, and a home
+     * summary, which counts entities across the home from HA's registries). HA's `updates` card counts every update
+     * entity too, but asks HA for those of the registry itself, an administrator's only (AdminCountCardView): a hidden
+     * one follows nothing.
+     */
     private val FOLLOWS_ALL_TYPES = setOf("custom:auto-entities", "home-summary")
 
     /**
@@ -961,8 +965,11 @@ object CardRouter {
         return templates
     }
 
-    /** One top-level card `VitroView` builds for a view, with its section (null outside sections) and index. */
-    data class ViewRoot(val section: Int?, val index: Int, val card: CardConfig)
+    /** One top-level card `VitroView` builds: its section (a sidebar's counted in it), index, and [Place] in the view. */
+    data class ViewRoot(val section: Int?, val index: Int, val card: CardConfig, val place: Place = Place.MAIN)
+
+    /** A sections view's parts: its grid (and any other view's cards), its sidebar, its header. */
+    enum class Place { MAIN, SIDEBAR, HEADER }
 
     /**
      * The top-level cards `VitroView` builds for [view], the same choice its `buildViewTree` makes: a panel view's
@@ -970,10 +977,11 @@ object CardRouter {
      */
     fun viewRoots(view: ViewConfig): List<ViewRoot> = when {
         view.type == "panel" && view.cards.isNotEmpty() -> listOf(ViewRoot(null, 0, view.cards.first()))
-        // The sidebar's sections number on from the view's; the header's card comes last, in no section.
+        // The grid's sections, then the sidebar's (each numbered within its part), then the header's card.
         view.isSectionsLayout ->
-            view.allSections.flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c) } } +
-                listOfNotNull(view.header.card?.let { ViewRoot(null, 0, it) })
+            view.sections.flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c) } } +
+                view.sidebar?.sections.orEmpty().flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c, Place.SIDEBAR) } } +
+                listOfNotNull(view.header.card?.let { ViewRoot(null, 0, it, Place.HEADER) })
         // A vertical layout-card view consumes its `custom:layout-break` markers, as the card does.
         view.layoutCardType == "vertical-layout" -> view.cards.withIndex().filter { it.value.type != LAYOUT_BREAK }.map { ViewRoot(null, it.index, it.value) }
         // Masonry, sidebar and the other layout-card views: the view's own cards.

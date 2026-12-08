@@ -37,6 +37,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
     dashboard does.
   - The summary cards of Home Assistant's new Home dashboard (lights on, rooms' temperatures, locks, what's playing,
     batteries, who's home, active alerts) draw natively, all but today's energy.
+  - Home Assistant's updates, repairs and discovered-devices tiles (for administrators), its welcome and "starting"
+    cards, and button badges on headings draw natively.
   - It follows Home Assistant 2026.12, and keeps an older Home Assistant's look where the two differ.
   - **Settings → Labs** and the Manage page's Engine tile show how each view is drawn: all natively, with some cards
     in browser views, or by Home Assistant's frontend.

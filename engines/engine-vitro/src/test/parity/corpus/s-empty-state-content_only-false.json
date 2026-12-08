@@ -1,0 +1,21 @@
+{
+ "title": "card:empty-state: content_only = false (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "content_only",
+   "arm": "false"
+  }
+ ],
+ "card": {
+  "type": "empty-state",
+  "content": "Add your devices and areas to see them here.",
+  "content_only": false
+ },
+ "fixture": {
+  "states": {}
+ }
+}

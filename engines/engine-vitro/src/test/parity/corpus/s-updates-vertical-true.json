@@ -1,0 +1,140 @@
+{
+ "title": "card:updates: vertical = true (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "vertical",
+   "arm": "true"
+  }
+ ],
+ "card": {
+  "type": "updates",
+  "vertical": true
+ },
+ "fixture": {
+  "states": {
+   "update.home_assistant_core_update": {
+    "state": "on",
+    "last_changed": "-30m",
+    "attributes": {
+     "auto_update": false,
+     "installed_version": "1.0",
+     "in_progress": false,
+     "latest_version": "1.1",
+     "release_summary": null,
+     "release_url": null,
+     "skipped_version": null,
+     "title": "Home Assistant Core",
+     "update_percentage": null,
+     "friendly_name": "Home Assistant Core update",
+     "supported_features": 23
+    }
+   },
+   "update.kitchen_esphome": {
+    "state": "on",
+    "last_changed": "-30m",
+    "attributes": {
+     "auto_update": false,
+     "installed_version": "1.0",
+     "in_progress": false,
+     "latest_version": "1.1",
+     "release_summary": null,
+     "release_url": null,
+     "skipped_version": null,
+     "title": "Kitchen node",
+     "update_percentage": null,
+     "friendly_name": "Kitchen node update",
+     "supported_features": 1
+    }
+   },
+   "update.hallway_bulb": {
+    "state": "on",
+    "last_changed": "-30m",
+    "attributes": {
+     "auto_update": false,
+     "installed_version": "1.0",
+     "in_progress": false,
+     "latest_version": "1.1",
+     "release_summary": null,
+     "release_url": null,
+     "skipped_version": null,
+     "title": "Hallway bulb",
+     "update_percentage": null,
+     "friendly_name": "Hallway bulb update",
+     "supported_features": 0
+    }
+   },
+   "update.porch_camera": {
+    "state": "off",
+    "last_changed": "-30m",
+    "attributes": {
+     "auto_update": false,
+     "installed_version": "1.0",
+     "in_progress": false,
+     "latest_version": "1.0",
+     "release_summary": null,
+     "release_url": null,
+     "skipped_version": null,
+     "title": "Porch camera",
+     "update_percentage": null,
+     "friendly_name": "Porch camera update",
+     "supported_features": 1
+    }
+   }
+  },
+  "repairs": [
+   {
+    "breaks_in_ha_version": null,
+    "created": "2026-12-01T00:00:00+00:00",
+    "dismissed_version": null,
+    "domain": "demo",
+    "ignored": false,
+    "is_fixable": true,
+    "issue_domain": null,
+    "issue_id": "outdated_integration",
+    "learn_more_url": null,
+    "severity": "warning",
+    "translation_key": "outdated",
+    "translation_placeholders": null
+   },
+   {
+    "breaks_in_ha_version": null,
+    "created": "2026-12-01T00:00:00+00:00",
+    "dismissed_version": "2026.11.0",
+    "domain": "demo",
+    "ignored": true,
+    "is_fixable": false,
+    "issue_id": "old_ignored",
+    "issue_domain": null,
+    "learn_more_url": null,
+    "severity": "warning",
+    "translation_key": "old",
+    "translation_placeholders": null
+   }
+  ],
+  "flows": [
+   {
+    "flow_id": "f-zeroconf",
+    "handler": "demo",
+    "step_id": "confirm",
+    "context": {
+     "source": "zeroconf",
+     "title_placeholders": {
+      "name": "Kitchen speaker"
+     }
+    }
+   },
+   {
+    "flow_id": "f-user",
+    "handler": "demo",
+    "step_id": "user",
+    "context": {
+     "source": "user"
+    }
+   }
+  ]
+ }
+}

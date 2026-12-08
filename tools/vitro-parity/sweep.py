@@ -107,6 +107,12 @@ def hand(case_id):
     return c["card"], c["fixture"], c.get("expect")
 
 
+def view_fixture(case_id):
+    """A hand-written view case's fixture: the inputs of cards it draws in a view (HA's admin tiles)."""
+    with open(os.path.join(CORPUS, case_id + ".json"), encoding="utf-8") as fh:
+        return json.load(fh)["fixture"]
+
+
 def mat(card, *pairs):
     eids, fx = matrix.fixture(list(pairs))
     expect = {e: fx["states"][e]["state"] for e in dict.fromkeys(eids)}
@@ -192,6 +198,14 @@ def bases():
         if target == "card:shopping-list":
             card = dict(card, type="shopping-list")
         b[target] = (card, fx, expect)
+    # HA's Home cards: the welcome's hand-written case, and the admin tiles on the admin tiles' fixture (updates that can
+    # and can't install, an open and an ignored repair, a discovered and a user's flow). The starting card has no
+    # options to sweep, and it's as tall as the window (`calc(100vh - var(--header-height))`), which a card slot's
+    # capture can't settle: HomeAdminCardsTest and its compat case cover it.
+    b["card:empty-state"] = hand("empty-state-welcome")
+    admin = view_fixture("home-admin-tiles")
+    for t in ("updates", "repairs", "discovered-devices"):
+        b["card:" + t] = ({"type": t}, copy.deepcopy(admin), None)
     # Rows, in an entities card; features, in a tile; chips, in a chips card.
     rows = {
         "row:(entity)": ({"entity": E(*LIGHT)}, [LIGHT]),

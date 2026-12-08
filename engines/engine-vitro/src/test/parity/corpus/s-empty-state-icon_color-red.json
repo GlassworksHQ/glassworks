@@ -1,0 +1,21 @@
+{
+ "title": "card:empty-state: icon_color = \"red\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "icon_color",
+   "arm": "red"
+  }
+ ],
+ "card": {
+  "type": "empty-state",
+  "content": "Add your devices and areas to see them here.",
+  "icon_color": "red"
+ },
+ "fixture": {
+  "states": {}
+ }
+}
