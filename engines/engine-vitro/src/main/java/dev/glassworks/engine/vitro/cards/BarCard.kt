@@ -25,7 +25,6 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindHoldGesture
 import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
@@ -174,8 +173,9 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
         val entity = bar.opt("entity") as? String
         val card = BarCardFlex(ctx.context).apply {
             isClickable = true
-            // custom-card-helpers' handleAction: the configured action, else more-info. A double tap only binds when
-            // one is set (hasDoubleClick).
+            // custom-card-helpers' handleAction: the configured action, else more-info. bar-card 3.2.0 never fires
+            // `double_tap` (its actionHandler checks `options.hasDoubleTap`, while the card passes `hasDoubleClick`),
+            // so `double_tap_action` is ignored and every tap runs `tap_action` immediately.
             fun action(key: String) = bar.optJSONObject(key)?.let { ActionConfig.parse(it, "none") } ?: ActionConfig("more-info")
             setGuardedClickListener { ctx.performAction(action("tap_action"), entity) }
             // bar-card's action handler fires `hold` whenever the press is held (its `hasHold` is never read), and
@@ -183,7 +183,6 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
             // `hold_action: none` still takes the press (handleAction runs it as nothing), so a held bar never toggles.
             val hold = action("hold_action")
             if (hold.action == "none") bindHoldGesture { } else bindHoldAction(ctx, hold, entity)
-            bindDoubleTapAction(ctx, ActionConfig.doubleTap(bar), entity)
         }
         val heightPx = (barHeightCss(bar.opt("height")) * ctx.dp).roundToInt()
         val icon = MdiIconView(ctx.context).takeIf { pos("icon") == "outside" || pos("icon") == "inside" }

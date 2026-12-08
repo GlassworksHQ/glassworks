@@ -237,17 +237,32 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
     }
 
     /**
-     * Whether [v] (laid out in this line) runs past the top or the bottom of its card ([dev.glassworks.engine.vitro.ui.CardSurface]),
-     * not just past this line: a name overflowing its 24 px bar but inside the card's padding keeps the card's layer.
+     * Whether any laid-out item runs past an edge (left, right, top or bottom) of its card
+     * ([dev.glassworks.engine.vitro.ui.CardSurface]), not just past this line: a name overflowing its 24 px bar or a
+     * contentbar's items running past a narrow first-column bar while staying inside the card keep the card's layer.
      */
-    private fun pastCardVertically(v: View): Boolean {
-        var top = v.top + v.translationY
+    private fun pastCard(items: List<View>): Boolean {
+        if (items.isEmpty()) return false
+        var ox = 0f
+        var oy = 0f
         var c: View = this
+        val card: dev.glassworks.engine.vitro.ui.CardSurface
         while (true) {
-            top += c.top + c.translationY
+            ox += c.left + c.translationX
+            oy += c.top + c.translationY
             val p = c.parent
-            if (p is dev.glassworks.engine.vitro.ui.CardSurface) return top < -0.5f || top + v.height > p.height + 0.5f
+            if (p is dev.glassworks.engine.vitro.ui.CardSurface) {
+                card = p
+                break
+            }
             c = p as? View ?: return false
+        }
+        val maxRight = card.width + 0.5f
+        val maxBottom = card.height + 0.5f
+        return items.any { v ->
+            val l = ox + v.left + v.translationX
+            val t = oy + v.top + v.translationY
+            l < -0.5f || l + v.width > maxRight || t < -0.5f || t + v.height > maxBottom
         }
     }
 
@@ -264,8 +279,49 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
     }
 
     private val spill = CardSpill(this)
+    private val observedAncestors = ArrayList<View>(0)
+    private val ancestorLayout = OnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+        if (l != ol || t != ot || r != or || b != ob) updateSpill()
+    }
+
+    private fun observeAncestors() {
+        unobserveAncestors()
+        var p = parent
+        while (p is View) {
+            observedAncestors += p
+            p.addOnLayoutChangeListener(ancestorLayout)
+            if (p is dev.glassworks.engine.vitro.ui.CardSurface) break
+            p = p.parent
+        }
+    }
+
+    private fun unobserveAncestors() {
+        for (v in observedAncestors) v.removeOnLayoutChangeListener(ancestorLayout)
+        observedAncestors.clear()
+    }
+
+    private fun visibleInCard(): Boolean {
+        var c: View = this
+        while (true) {
+            if (c.visibility != VISIBLE) return false
+            val p = c.parent
+            if (p is dev.glassworks.engine.vitro.ui.CardSurface) return p.visibility == VISIBLE
+            c = p as? View ?: return false
+        }
+    }
+
+    private fun updateSpill() {
+        if (!visibleInCard()) return
+        if (pastCard(shown())) spill.spill() else spill.unspill()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        observeAncestors()
+    }
 
     override fun onDetachedFromWindow() {
+        unobserveAncestors()
         spill.unspill()
         super.onDetachedFromWindow()
     }
@@ -302,8 +358,6 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
         // The same walk at Gecko's fractions (left to right only: RTL lines keep whole px).
         var ex = paddingLeft.toFloat()
         exactLefts.clear()
-        var minLeft = 0f
-        var maxRight = (r - l).toFloat()
         for ((i, v) in items.withIndex()) {
             val lp = v.layoutParams as Lp
             val w = targets.getOrElse(i) { v.measuredWidth }
@@ -322,14 +376,12 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
             }
             v.layout(left, y, left + w, y + h)
             x = if (rtl) left - lp.leftMargin - auto else left + w + lp.rightMargin
-            minLeft = minOf(minLeft, left + v.translationX)
-            maxRight = maxOf(maxRight, left + w + v.translationX)
         }
-        // Items past the line's edges show past the card too (`ha-card` doesn't clip): "unavailable" in a 150 px bar, a
-        // warning's entity id longer than the card, an outside indicator first in its line (`left: -6px`).
-        // And above or below the card: a name wrapped taller than the card's padding runs past its top or bottom in HA.
-        val vertical = items.any { pastCardVertically(it) }
-        if (minLeft < -0.5f || maxRight > (r - l) + 0.5f || vertical) spill.spill() else spill.unspill()
+        // Items past the card's own edges show past it (`ha-card` doesn't clip): "unavailable" in a 150 px bar, a
+        // warning's entity id longer than the card, or a name wrapped taller than the card's padding. Content that
+        // overflows its bar but stays inside the card keeps the card's clip and hardware layer.
+        if (observedAncestors.isEmpty() && parent is View) observeAncestors()
+        if (pastCard(items)) spill.spill() else spill.unspill()
     }
 }
 
