@@ -1,6 +1,8 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+/* SPDX-License-Identifier: MIT
+ *
+ * Ported from clock-weather-card: pkissling/clock-weather-card, tag v3.1.0. Copyright (c) 2026 Patrick Kissling.
+ * The licence text is in THIRD-PARTY-NOTICES.md and LICENSES/MIT.txt.
+ * Changes: rewritten in Kotlin for Vitro's native views; the default header rows, the strip and the list, still icons only. */
 
 package dev.glassworks.engine.vitro.cards
 
@@ -63,13 +65,21 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     /** Forecast lists by type, as the subscriptions last pushed them; absent until the first push. */
     private val forecasts = HashMap<String, List<ForecastDay>>()
     private var running = false
-    /** The forecast types subscribed to, once the entity said which it supports. */
-    private val subscribed = HashSet<String>()
     /** The clock's font size, CSS px: `min(1em, 24cqi)` of the header, as last measured. */
     private var clockSize = 56f
+    /** Set while the card is being built: its observers' first draws wait for the one at the end. */
+    private var building = true
+    /** The forecast subscriptions held while attached, by section type, each ended on detach. */
+    private val forecastSubs = HashMap<String, () -> Unit>()
+    /** The weather entity's state when a section's subscription was refused: asked again once it changes. */
+    private val failedState = HashMap<String, Any?>()
+    /** The card's error in place of its content ("Referenced entity … does not exist"), while one is shown. */
+    private var entityError: View? = null
+    private lateinit var column: LinearLayout
 
     init {
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
+        column = col
         model.title?.let { t ->
             // `h1.card-header { padding-bottom: 0 }`, then the content 8 px up with no top padding.
             col.addView(cssBlockText(ctx, 24f, text).apply {
@@ -99,9 +109,14 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             isClickable = true
             setGuardedClickListener { ctx.performAction(tap, model.entity) }
         }
-        listOf(model.entity, model.sunEntity).distinct().forEach { e -> observe(e) { render() } }
+        // observe() draws at once for each entity: the card is drawn once, after both are watched.
+        listOf(model.entity, model.sunEntity).distinct().forEach { e -> observe(e) { if (!building) render() } }
+        building = false
         render()
     }
+
+    /** An `em` of the card's 14 px text as px, at the theme's font scale (icons sized `1em`, the `5em` caps). */
+    private fun em(css: Float): Int = ctx.px(css * ctx.theme.fontScale)
 
     private fun segment(size: Float, weight: Int = 400): TextView = cssText(ctx, size, text, weight).apply {
         maxLines = 1
@@ -132,24 +147,41 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         return listOf("twice_daily", "hourly").firstOrNull { has(it) }
     }
 
+    /**
+     * A section's `weather/subscribe_forecast`, held while the card is attached, as the card's
+     * forecast-subscription-service holds it: made on the render that brings the entity's state (its features say which
+     * type), ended on detach and made again on the next attach. A refused subscription leaves the section loaded and
+     * empty, and is asked for again once the entity's state changes (abstract-forecast-section.ts `failedEntityState`).
+     */
     private fun subscribe(type: String, shown: Boolean) {
-        if (!shown || type in subscribed) return
-        // Before the entity's state is known its forecasts can't be: asked for on the render that brings it.
+        if (!shown || !isAttachedToWindow || failure != null) return
+        val state = ctx.store[model.entity]
+        if (type in failedState && failedState[type] !== state) {
+            forecastSubs.remove(type)?.invoke()
+            failedState.remove(type)
+        }
+        if (type in forecastSubs) return
         val source = sourceType(type) ?: return
-        subscribed += type
-        // Held while the card shows, ended on detach and asked for again on attach, as the card's own subscription.
-        // A subscription Home Assistant refuses leaves the section loaded and empty, as the card's
-        // forecast-subscription-service hands its listeners no entries then.
-        fun loaded(days: List<ForecastDay>) = ctx.main.post {
+        lateinit var handle: () -> Unit
+        // A push for a subscription already ended (detached, or replaced) is dropped.
+        fun loaded(days: List<ForecastDay>, failed: Boolean) = ctx.main.post {
+            if (forecastSubs[type] !== handle) return@post
             guardedCallback("forecast") {
+                if (failed) failedState[type] = ctx.store[model.entity]
                 forecasts[type] = if (source == type) days else ForecastMerge.daily(days, source, model)
                 render()
             }
         }
-        renewing {
-            val msg = org.json.JSONObject().put("type", "weather/subscribe_forecast").put("entity_id", model.entity).put("forecast_type", source)
-            ctx.subscribeWs(msg, { ev -> loaded(ForecastDay.parseList(ev.optJSONArray("forecast")).filter { EntityStoreIso.valid(it.datetime) }) }, { loaded(emptyList()) })
-        }
+        val msg = org.json.JSONObject().put("type", "weather/subscribe_forecast").put("entity_id", model.entity).put("forecast_type", source)
+        handle = ctx.subscribeWs(msg, { ev -> loaded(ForecastDay.parseList(ev.optJSONArray("forecast")).filter { EntityStoreIso.valid(it.datetime) }, false) }, { loaded(emptyList(), true) })
+        forecastSubs[type] = handle
+    }
+
+    private fun unsubscribeAll() {
+        val handles = forecastSubs.values.toList()
+        forecastSubs.clear()
+        failedState.clear()
+        handles.forEach { runCatching { it() } }
     }
 
     // --- The clock ------------------------------------------------------------------------------------------------
@@ -188,7 +220,15 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     override fun onDetachedFromWindow() {
         running = false
         ctx.main.removeCallbacks(tick)
+        unsubscribeAll()
         super.onDetachedFromWindow()
+    }
+
+    /** The card turned into HA's error card: its clock and its subscriptions stop. */
+    override fun onCardFailed() {
+        running = false
+        ctx.main.removeCallbacks(tick)
+        unsubscribeAll()
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
@@ -212,6 +252,27 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         val now = ctx.now()
         val weather = ctx.store[model.entity]
         val sun = ctx.store[model.sunEntity]
+        // validateConfig's `assertEntityExists`: a missing weather entity, or a `sun_entity` set and missing, replaces
+        // the card with its error (config.ts l. 56-58, 103-104).
+        val missing = when {
+            weather == null -> model.entity
+            model.sunEntityConfigured && sun == null -> model.sunEntity
+            else -> null
+        }
+        if (missing != null) {
+            unsubscribeAll()
+            if (entityError == null) {
+                entityError = errorCardContent(ctx, HaErrorSeverity.ERROR, "Referenced entity \"$missing\" does not exist")
+                    .also { column.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+            }
+            for (i in 0 until column.childCount) column.getChildAt(i).let { it.visibility = if (it === entityError) VISIBLE else GONE }
+            return
+        }
+        entityError?.let { e ->
+            column.removeView(e)
+            entityError = null
+            for (i in 0 until column.childCount) column.getChildAt(i).visibility = VISIBLE
+        }
         val night = model.isNight(sun)
         if (header != null) {
             headerIcon.set(model.headerIconType, ClockWeatherCardModel.iconFile(weather?.state.orEmpty(), night))
@@ -267,12 +328,13 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         minimumWidth = ctx.px(40f) + (if (first) 0 else ctx.px(7f)) + (if (last) 0 else ctx.px(7f))
-        setPadding(if (first) 0 else ctx.px(7f), ctx.px(4f), if (last) 0 else ctx.px(7f), ctx.px(4f))
+        // `padding: 4px 7px`, none at the inline start of the first and the inline end of the last (logical sides).
+        setPaddingRelative(if (first) 0 else ctx.px(7f), ctx.px(4f), if (last) 0 else ctx.px(7f), ctx.px(4f))
         // `.time`: 0.8em at 70 %, at most 5em wide, cut with an ellipsis.
         addView(segment(rem * 0.8f).apply {
             text = item.label
             alpha = 0.7f
-            maxWidth = ctx.px(rem * 0.8f * 5f)
+            maxWidth = em(rem * 0.8f * 5f)
             ellipsize = TextUtils.TruncateAt.END
             lineBox(ctx, this, rem * 0.8f, 1f)
         })
@@ -293,9 +355,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val lineH = max(strutBottom, iconTop + size) - min(strutTop, iconTop)
             val box = android.widget.FrameLayout(ctx.context).apply {
                 addView(MdiIconView(ctx.context).apply { setIcon(if (item.sunrise) "mdi:arrow-up" else "mdi:arrow-down", text) },
-                    android.widget.FrameLayout.LayoutParams(ctx.px(rem), ctx.px(rem)).apply { topMargin = (iconTop - min(strutTop, iconTop)).roundToInt() })
+                    android.widget.FrameLayout.LayoutParams(size.roundToInt(), size.roundToInt()).apply { topMargin = (iconTop - min(strutTop, iconTop)).roundToInt() })
             }
-            addView(box, LinearLayout.LayoutParams(ctx.px(rem), lineH.roundToInt()))
+            addView(box, LinearLayout.LayoutParams(size.roundToInt(), lineH.roundToInt()))
         } else {
             addView(whole(rem, 500).apply {
                 text = item.temperature?.let { it + model.temperatureUnit } ?: ClockWeatherCardModel.MISSING
@@ -313,10 +375,10 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 alpha = 0.65f
-                minimumHeight = ctx.px(size)
+                minimumHeight = em(size)
             }
             item.attribute?.let { v ->
-                row.addView(MdiIconView(ctx.context).apply { setIcon("mdi:water", color) }, LinearLayout.LayoutParams(ctx.px(size), ctx.px(size)).apply { marginEnd = ctx.px(2f) })
+                row.addView(MdiIconView(ctx.context).apply { setIcon("mdi:water", color) }, LinearLayout.LayoutParams(em(size), em(size)).apply { marginEnd = ctx.px(2f) })
                 row.addView(segment(size).apply { text = v; setTextColor(color); lineBox(ctx, this, size, 1f) })
             }
             addView(row, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(2f) })
@@ -354,14 +416,14 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             fun row(gravity: Int) = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; this.gravity = gravity or Gravity.CENTER_VERTICAL }
             fun icon(name: String) = MdiIconView(ctx.context).apply { setIcon(name, text) }
             val r1 = row(Gravity.START).apply {
-                addView(icon("mdi:thermometer"), LinearLayout.LayoutParams(ctx.px(rem), ctx.px(rem)))
+                addView(icon("mdi:thermometer"), LinearLayout.LayoutParams(em(rem), em(rem)))
                 addView(temperatureView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(4f) })
                 addView(View(ctx.context), LinearLayout.LayoutParams(0, 0, 1f))
                 addView(conditionView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(16f) })
             }
             val r2 = row(Gravity.CENTER_HORIZONTAL).apply { addView(timeView) }
             val r3 = row(Gravity.CENTER_HORIZONTAL).apply {
-                addView(icon("mdi:calendar"), LinearLayout.LayoutParams(ctx.px(rem), ctx.px(rem)))
+                addView(icon("mdi:calendar"), LinearLayout.LayoutParams(em(rem), em(rem)))
                 addView(dateView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(4f) })
             }
             details.addView(r1, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -404,9 +466,14 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val h = b - t
-            headerIcon.layout(iconX, (h - headerIcon.measuredHeight) / 2, iconX + headerIcon.measuredWidth, (h + headerIcon.measuredHeight) / 2)
+            val w = r - l
+            // The grid's columns run from inline-start: mirrored under RTL.
+            fun x(start: Int, width: Int) = if (layoutDirection == LAYOUT_DIRECTION_RTL) w - start - width else start
+            val ix = x(iconX, headerIcon.measuredWidth)
+            headerIcon.layout(ix, (h - headerIcon.measuredHeight) / 2, ix + headerIcon.measuredWidth, (h + headerIcon.measuredHeight) / 2)
             val dy = (h - details.measuredHeight) / 2
-            details.layout(detailsX, dy, detailsX + details.measuredWidth, dy + details.measuredHeight)
+            val dx = x(detailsX, details.measuredWidth)
+            details.layout(dx, dy, dx + details.measuredWidth, dy + details.measuredHeight)
         }
     }
 
@@ -419,7 +486,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             var total = 0
             var h = 0
             for (i in 0 until childCount) getChildAt(i).let { it.measure(unspecified, unspecified); total += it.measuredWidth; h = max(h, it.measuredHeight) }
-            val avail = (parent as? View)?.width?.takeIf { it > 0 } ?: MeasureSpec.getSize(widthMeasureSpec)
+            // The strip's width as asked (EXACTLY from the scroll view filling its viewport), else its parent's.
+            val avail = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec)
+            else (parent as? View)?.width?.takeIf { it > 0 } ?: MeasureSpec.getSize(widthMeasureSpec)
             setMeasuredDimension(max(total, avail), h)
         }
 
@@ -428,9 +497,11 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val spare = max(0, (r - l) - total)
             val step = if (childCount > 1) spare.toFloat() / (childCount - 1) else 0f
             var x = 0f
+            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
-                c.layout(x.roundToInt(), 0, x.roundToInt() + c.measuredWidth, c.measuredHeight)
+                val left = if (rtl) (r - l) - x.roundToInt() - c.measuredWidth else x.roundToInt()
+                c.layout(left, 0, left + c.measuredWidth, c.measuredHeight)
                 x += c.measuredWidth + step
             }
         }
@@ -453,7 +524,10 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         private val icons = ArrayList<MeteoconView>()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val rect = RectF()
-        private val rowH = ctx.px(28f)
+        /** `--cwc-list-row-height` (28 px): the icon column, and every row's least height. */
+        private val iconCol = ctx.px(28f)
+        /** `grid-auto-rows: minmax(row-height, auto)`: 28 px, or the row's text when a larger font scale needs more. */
+        private var rowH = iconCol
         private var col1 = 0
         private var col3 = 0
         private var col5 = 0
@@ -466,7 +540,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             extentLow = spans.minOfOrNull { min(it.first, it.second) } ?: 0.0
             range = (spans.maxOfOrNull { max(it.first, it.second) } ?: 0.0) - extentLow
             bars?.forEach { b ->
-                labels += segment(rem, 500).apply { text = b.row.label; ellipsize = TextUtils.TruncateAt.END; maxWidth = ctx.px(rem * 5); lineBox(ctx, this, rem, 1f) }.also(::addView)
+                labels += segment(rem, 500).apply { text = b.row.label; ellipsize = TextUtils.TruncateAt.END; maxWidth = em(rem * 5); lineBox(ctx, this, rem, 1f) }.also(::addView)
                 icons += MeteoconView(ctx.context).apply { set(model.listIconType, ClockWeatherCardModel.iconFile(b.row.forecast.condition.orEmpty(), b.row.isNight)) }.also(::addView)
                 lows += whole(rem, 500).apply { text = b.low.orEmpty(); fontFeatureSettings = "tnum"; gravity = Gravity.END; lineBox(ctx, this, rem, 1f) }.also(::addView)
                 highs += whole(rem, 500).apply { text = b.high.orEmpty(); fontFeatureSettings = "tnum"; lineBox(ctx, this, rem, 1f) }.also(::addView)
@@ -482,28 +556,44 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             col1 = labels.maxOfOrNull { it.measuredWidth } ?: 0
             col3 = lows.maxOfOrNull { it.measuredWidth } ?: 0
             col5 = highs.maxOfOrNull { it.measuredWidth } ?: 0
-            icons.forEach { it.measure(MeasureSpec.makeMeasureSpec(rowH, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(rowH, MeasureSpec.EXACTLY)) }
+            rowH = max(iconCol, (labels + lows + highs).maxOfOrNull { it.measuredHeight } ?: 0)
+            icons.forEach { it.measure(MeasureSpec.makeMeasureSpec(iconCol, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(iconCol, MeasureSpec.EXACTLY)) }
             val rows = bars?.size ?: model.listCount
             setMeasuredDimension(w, rows * rowH)
         }
 
         private val gap get() = ctx.px(8f)
-        private val barX get() = col1 + gap + rowH + gap + col3 + gap
+        private val barX get() = col1 + gap + iconCol + gap + col3 + gap
         private val barW get() = max(0, width - barX - gap - col5)
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            // The grid's columns run from inline-start: mirrored under RTL.
+            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
             for (i in labels.indices) {
                 val top = i * rowH
-                fun place(v: View, x: Int) { val y = top + (rowH - v.measuredHeight) / 2; v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight) }
+                fun place(v: View, x: Int, w: Int = v.measuredWidth, h: Int = v.measuredHeight) {
+                    val y = top + (rowH - h) / 2
+                    val left = if (rtl) width - x - w else x
+                    v.layout(left, y, left + w, y + h)
+                }
                 place(labels[i], 0)
-                icons[i].layout(col1 + gap, top, col1 + gap + rowH, top + rowH)
-                place(lows[i], col1 + gap + rowH + gap + col3 - lows[i].measuredWidth)
+                place(icons[i], col1 + gap, iconCol, iconCol)
+                place(lows[i], col1 + gap + iconCol + gap + col3 - lows[i].measuredWidth)
                 place(highs[i], width - col5)
             }
         }
 
         override fun onDraw(canvas: Canvas) {
-            val thickness = max(8f * ctx.dp, rowH * 0.6f)
+            // `.bar-track:dir(rtl) { transform: scaleX(-1) }`: the bars drawn mirrored, the low end on the right.
+            val saved = canvas.save()
+            if (layoutDirection == LAYOUT_DIRECTION_RTL) canvas.scale(-1f, 1f, width / 2f, 0f)
+            drawBars(canvas)
+            canvas.restoreToCount(saved)
+        }
+
+        private fun drawBars(canvas: Canvas) {
+            // `--cwc-list-bar-thickness`: 60 % of the 28 px row height (the configured one, not the grown row).
+            val thickness = max(8f * ctx.dp, iconCol * 0.6f)
             val track = withAlpha(ctx.theme.secondaryTextColor, 0.1f)
             val rows = bars?.size ?: model.listCount
             for (i in 0 until rows) {

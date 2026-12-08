@@ -46,6 +46,15 @@ internal class MeteoconSvg private constructor(private val viewBox: RectF, priva
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
+    /** The bounds, in the icon's units, of the shape whose `id` contains [id] (tests). */
+    internal fun boundsOf(id: String): RectF? {
+        fun find(n: Node): Shape? = when (n) {
+            is Shape -> n.takeIf { n.attrs["id"]?.contains(id) == true }
+            is Group -> n.children.firstNotNullOfOrNull { find(it) }
+        }
+        return find(root)?.let { sh -> RectF().also { @Suppress("DEPRECATION") sh.path.computeBounds(it, true) } }
+    }
+
     /** Draws the icon into [w] x [h] px at the canvas origin, its viewBox scaled to fit (`xMidYMid meet`). */
     fun draw(canvas: Canvas, w: Float, h: Float) {
         if (viewBox.width() <= 0f || viewBox.height() <= 0f || w <= 0f || h <= 0f) return
@@ -207,6 +216,12 @@ internal class MeteoconSvg private constructor(private val viewBox: RectF, priva
                 }
             }
 
+            /** [path] moved by the element's own `translate(x[, y])`, the only transform the icons use. */
+            private fun translated(path: Path, a: Map<String, String>): Path {
+                TRANSLATE.find(a["transform"].orEmpty())?.let { m -> path.offset(m.groupValues[1].toFloat(), m.groupValues[2].toFloatOrNull() ?: 0f) }
+                return path
+            }
+
             private fun f(a: Map<String, String>, k: String) = a[k]?.trim()?.removeSuffix("px")?.toFloatOrNull() ?: 0f
 
             private fun element(): Node? {
@@ -217,15 +232,15 @@ internal class MeteoconSvg private constructor(private val viewBox: RectF, priva
                         val t = TRANSLATE.find(a["transform"].orEmpty())
                         Group(a, children(), t?.groupValues?.get(1)?.toFloatOrNull() ?: 0f, t?.groupValues?.get(2)?.toFloatOrNull() ?: 0f)
                     }
-                    "path" -> { skip(); Shape(a, MdSvg.pathData(a["d"].orEmpty())) }
+                    // A shape's own `transform="translate(…)"`: the raindrops and snowflakes of rain, extreme-rain, hail,
+                    // sleet, snow and the thunderstorm-rain icons are placed by it, 8-16 units down.
+                    "path" -> { skip(); Shape(a, translated(MdSvg.pathData(a["d"].orEmpty()), a)) }
                     "rect" -> {
                         skip()
                         val x = f(a, "x"); val y = f(a, "y")
-                        Shape(a, Path().apply { addRect(x, y, x + f(a, "width"), y + f(a, "height"), Path.Direction.CW) }.also { path ->
-                            TRANSLATE.find(a["transform"].orEmpty())?.let { m -> path.offset(m.groupValues[1].toFloat(), m.groupValues[2].toFloatOrNull() ?: 0f) }
-                        })
+                        Shape(a, translated(Path().apply { addRect(x, y, x + f(a, "width"), y + f(a, "height"), Path.Direction.CW) }, a))
                     }
-                    "circle" -> { skip(); Shape(a, Path().apply { addCircle(f(a, "cx"), f(a, "cy"), f(a, "r"), Path.Direction.CW) }) }
+                    "circle" -> { skip(); Shape(a, translated(Path().apply { addCircle(f(a, "cx"), f(a, "cy"), f(a, "r"), Path.Direction.CW) }, a)) }
                     "defs" -> { children(); null }
                     "clipPath" -> { val c = children(); a["id"]?.let { defs[it] = ClipDef(c) }; null }
                     "mask" -> { val c = children(); a["id"]?.let { defs[it] = MaskDef(c) }; null }

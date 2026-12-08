@@ -1,6 +1,8 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+/* SPDX-License-Identifier: MIT
+ *
+ * Ported from clock-weather-card: pkissling/clock-weather-card, tag v3.1.0. Copyright (c) 2026 Patrick Kissling.
+ * The licence text is in THIRD-PARTY-NOTICES.md and LICENSES/MIT.txt.
+ * Changes: rewritten in Kotlin for Vitro's native views; its resolved config and what its sections compute, for the options Vitro draws. */
 
 package dev.glassworks.engine.vitro.cards
 
@@ -31,49 +33,51 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
 
     val entity: String = raw.optString("entity")
     val title: String? = raw.opt("title")?.takeIf { it != JSONObject.NULL }?.toString()?.takeIf { it.isNotEmpty() }
-    val sunEntity: String = raw.optString("sun_entity", "").ifEmpty { "sun.sun" }
-    val timeZone: TimeZone = raw.optString("time_zone", "").ifEmpty { null }?.let { TimeZone.getTimeZone(it) } ?: HaLocale.timeZone(locale)
+    val sunEntity: String = raw.str("sun_entity") ?: "sun.sun"
+    /** `sun_entity` set in the config (the card's error when it doesn't exist), not the default. */
+    val sunEntityConfigured: Boolean = raw.str("sun_entity") != null
+    val timeZone: TimeZone = raw.str("time_zone")?.let { TimeZone.getTimeZone(it) } ?: HaLocale.timeZone(locale)
 
     /** `config.locale || hass.language`, without the `-u-hc-…` the card adds (the hour cycle is [use12h]). */
-    val localeTag: String = raw.optString("locale", "").ifEmpty { locale.language }
+    val localeTag: String = raw.str("locale") ?: locale.language
 
     /** `withHourCycle`: the user's 12 / 24 h choice, else the locale's own. */
     val use12h: Boolean = when (locale.timeFormat) {
         "12" -> true
         "24" -> false
-        "system" -> HaIntl.of(HaLocale.browserTag(java.util.Locale.getDefault())).amPm
+        "system" -> HaIntl.of(HaLocale.browserTag(HaLocale.deviceLocale())).amPm
         else -> HaIntl.of(localeTag).amPm
     }
     val numberFormat: String = locale.numberFormat
-    val temperatureUnit: String = when (raw.optString("temperature_unit")) {
+    val temperatureUnit: String = when (raw.str("temperature_unit")) {
         "celsius" -> "°C"
         "fahrenheit" -> "°F"
         else -> haConfig.optJSONObject("unit_system")?.optString("temperature")?.takeIf { it == "°C" || it == "°F" } ?: "°C"
     }
-    private val iconType = raw.optString("weather_icon_type", "").ifEmpty { "line" }
-    private val round = if (raw.has("round_temperatures")) raw.optBoolean("round_temperatures", true) else true
+    private val iconType = raw.str("weather_icon_type") ?: "line"
+    private val round = raw.bool("round_temperatures") ?: true
 
-    val headerHide = headerRaw.optBoolean("hide", false)
-    val headerIconType = headerRaw.optString("weather_icon_type", "").ifEmpty { iconType }
-    val headerRound = if (headerRaw.has("round_temperatures")) headerRaw.optBoolean("round_temperatures") else round
+    val headerHide = (headerRaw.bool("hide") ?: false)
+    val headerIconType = (headerRaw.str("weather_icon_type") ?: iconType)
+    val headerRound = headerRaw.bool("round_temperatures") ?: round
 
-    val stripHide = stripRaw.optBoolean("hide", false)
-    val stripType = stripRaw.optString("forecast_type", "").ifEmpty { "hourly" }
-    val stripCount = stripRaw.optInt("count", 24)
-    val stripIconType = stripRaw.optString("weather_icon_type", "").ifEmpty { iconType }
-    val stripRound = if (stripRaw.has("round_temperatures")) stripRaw.optBoolean("round_temperatures") else round
-    val stripHideSun = stripRaw.optBoolean("hide_sunrise_sunset", false)
-    val stripHideAttribute = stripRaw.optBoolean("hide_attribute", false)
+    val stripHide = (stripRaw.bool("hide") ?: false)
+    val stripType = (stripRaw.str("forecast_type") ?: "hourly")
+    val stripCount = ((stripRaw.opt("count") as? Number)?.toInt() ?: 24)
+    val stripIconType = (stripRaw.str("weather_icon_type") ?: iconType)
+    val stripRound = stripRaw.bool("round_temperatures") ?: round
+    val stripHideSun = (stripRaw.bool("hide_sunrise_sunset") ?: false)
+    val stripHideAttribute = (stripRaw.bool("hide_attribute") ?: false)
     /** `defaultAttributeColor`: the precipitation row's blue, or the text's for monochrome icons. */
     val stripAttributeColor: Int? = if (stripIconType == "monochrome") null else 0xFF3988EF.toInt()
 
-    val listHide = listRaw.optBoolean("hide", false)
-    val listType = listRaw.optString("forecast_type", "").ifEmpty { "daily" }
-    val listCount = listRaw.optInt("count", 5)
-    val listIconType = listRaw.optString("weather_icon_type", "").ifEmpty { iconType }
-    val listRound = if (listRaw.has("round_temperatures")) listRaw.optBoolean("round_temperatures") else round
-    val listHideIndicator = listRaw.optBoolean("hide_current_temp_indicator", false)
-    val gradient: List<Pair<Double, Int>> = (listRaw.optJSONObject("gradient") ?: DEFAULT_GRADIENT).let { g ->
+    val listHide = (listRaw.bool("hide") ?: false)
+    val listType = (listRaw.str("forecast_type") ?: "daily")
+    val listCount = ((listRaw.opt("count") as? Number)?.toInt() ?: 5)
+    val listIconType = (listRaw.str("weather_icon_type") ?: iconType)
+    val listRound = listRaw.bool("round_temperatures") ?: round
+    val listHideIndicator = (listRaw.bool("hide_current_temp_indicator") ?: false)
+    val gradient: List<Pair<Double, Int>> = (listRaw.opt("gradient") as? JSONObject ?: DEFAULT_GRADIENT).let { g ->
         g.keys().asSequence().mapNotNull { k ->
             val t = k.trim().toDoubleOrNull() ?: return@mapNotNull null
             val c = rgb(g.optString(k)) ?: return@mapNotNull null
@@ -289,8 +293,10 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
             }
             Regex("^rgba?\\s*\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)", RegexOption.IGNORE_CASE).find(c)?.let { m ->
                 val (r, g, b) = m.destructured
-                fun v(s: String) = Math.round(s.toDouble()).toInt().coerceIn(0, 255)
-                return (0xFF shl 24) or (v(r) shl 16) or (v(g) shl 8) or v(b)
+                // `[\d.]+` matches "." and "1.2.3" too, which aren't numbers: not a color, never a throw (this runs in
+                // the compat check, outside every card guard).
+                fun v(s: String) = s.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { Math.round(it).toInt().coerceIn(0, 255) }
+                return (0xFF shl 24) or ((v(r) ?: return null) shl 16) or ((v(g) ?: return null) shl 8) or (v(b) ?: return null)
             }
             return null
         }
@@ -305,18 +311,23 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
             val out = ArrayList<String>()
             val sections = raw.optJSONObject("sections") ?: JSONObject()
             val header = sections.optJSONObject("header") ?: JSONObject()
+            // `assertBoolean` refuses a null (`value === undefined` only skips a missing key): the card's error.
+            val booleans = listOf(raw to listOf("round_temperatures")) + listOf("header", "forecast_strip", "forecast_list").mapNotNull { n ->
+                sections.optJSONObject(n)?.let { it to listOf("hide", "animated_icons", "round_temperatures", "hide_sunrise_sunset", "hide_attribute", "hide_current_temp_indicator") }
+            }
+            if (booleans.any { (o, keys) -> keys.any { o.has(it) && o.isNull(it) } }) out += "clock-weather-card's on/off option is null (the card shows an error)"
             if (header.opt("hide") != true && header.opt("animated_icons") != false) out += "clock-weather-card's header icon animates unless `animated_icons: false`, and Vitro draws still icons"
             for (name in listOf("forecast_strip", "forecast_list")) {
                 val c = sections.optJSONObject(name)?.opt("count") ?: continue
                 if (c !is Number || c.toDouble() != floor(c.toDouble()) || c.toDouble() <= 0) out += "clock-weather-card's `count` isn't a positive whole number (the card shows an error)"
             }
             val strip = sections.optJSONObject("forecast_strip")
-            if (strip?.opt("hide_sunrise_sunset") == true && strip.optString("forecast_type", "hourly") != "hourly") out += "clock-weather-card's `hide_sunrise_sunset` needs an hourly strip (the card shows an error)"
+            if (strip?.opt("hide_sunrise_sunset") == true && (strip.str("forecast_type") ?: "hourly") != "hourly") out += "clock-weather-card's `hide_sunrise_sunset` needs an hourly strip (the card shows an error)"
             sections.optJSONObject("forecast_list")?.opt("gradient")?.let { g ->
                 val ok = g is JSONObject && g.keys().asSequence().all { k -> k.trim().toDoubleOrNull()?.isFinite() == true && (g.opt(k) as? String)?.let(::rgb) != null }
                 if (!ok) out += "clock-weather-card's `gradient` isn't numbers to hex or rgb() colors (the card shows an error)"
             }
-            raw.optString("time_zone", "").takeIf { it.isNotEmpty() }?.let { z ->
+            raw.str("time_zone")?.let { z ->
                 if (z !in TimeZone.getAvailableIDs()) out += "clock-weather-card's `time_zone` isn't a time zone Vitro knows"
             }
             return out
@@ -346,6 +357,12 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
         }
     }
 }
+
+/** A string option, or null for a missing, JSON `null` or empty one (`optString` reads a null as "null"). */
+internal fun JSONObject.str(key: String): String? = (opt(key) as? String)?.takeIf { it.isNotEmpty() }
+
+/** A boolean option, or null when it's missing or JSON `null` (`optBoolean` reads a null as false). */
+internal fun JSONObject.bool(key: String): Boolean? = opt(key) as? Boolean
 
 /** clock-weather-card's own words (its locale files, MIT), by language, with its fallbacks: the base language, then English. */
 internal object CwcTranslations {

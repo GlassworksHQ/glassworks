@@ -161,7 +161,10 @@ class ClockWeatherCardTest {
         val session = testSession(store = store, now = { now }, subscribeWs = { msg, onEvent, _ -> if (msg.optString("forecast_type") == "daily") forecast = onEvent; {} })
         val view = ClockWeatherCardView(testContext(activity, store, session = session), CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC")
             .put("sections", JSONObject().put("header", JSONObject().put("animated_icons", false)).put("forecast_strip", JSONObject().put("forecast_type", "daily")))))
-        forecast?.invoke(JSONObject().put("forecast", org.json.JSONArray().put(JSONObject().put("datetime", iso(12)).put("condition", "sunny").put("temperature", 14.7).put("templow", 9.1))))
+        // The forecast is subscribed while the card is attached.
+        activity.setContentView(FrameLayout(activity).apply { addView(view) })
+        ShadowLooper.idleMainLooper()
+        forecast!!.invoke(JSONObject().put("forecast", org.json.JSONArray().put(JSONObject().put("datetime", iso(12)).put("condition", "sunny").put("temperature", 14.7).put("templow", 9.1))))
         ShadowLooper.idleMainLooper()
         val dp = activity.resources.displayMetrics.density
         // 150 px, and 110 px, where no room is left for the bar at all.
@@ -204,5 +207,152 @@ class ClockWeatherCardTest {
         assertNotNull(view.failure)
         ShadowLooper.idleMainLooper()
         assertEquals(java.time.Duration.ZERO, org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).nextScheduledTaskTime)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aRaindropIsPlacedByItsOwnTranslate() {
+        // rain.svg's drops are `d="M52 83v12" transform="translate(0 8)"`: drawn from 91 to 103, under the cloud.
+        val drop = MeteoconSvg.icon("line", "rain")!!.boundsOf("Raindrop 1")!!
+        assertEquals(91f, drop.top, 0.01f)
+        assertEquals(103f, drop.bottom, 0.01f)
+    }
+
+    @Test
+    fun aGradientChannelThatIsntANumberIsNoColorNotAThrow() {
+        // `[\\d.]+` matches "." and "1.2.3": not numbers. The compat check runs outside every card guard.
+        assertEquals(null, ClockWeatherCardModel.rgb("rgb(., 1, 2)"))
+        assertEquals(null, ClockWeatherCardModel.rgb("rgb(1.2.3, 1, 2)"))
+        assertEquals(1, ClockWeatherCardModel.optionReasons(JSONObject("""{"entity": "weather.home", "sections": {"header": {"hide": true}, "forecast_list": {"gradient": {"0": "rgb(., 1, 2)"}}}}""")).size)
+    }
+
+    @Test
+    fun jsonNullsReadAsMissingAndNullOnOffOptionsFallBack() {
+        val m = model("""{"entity": "weather.home", "weather_icon_type": null, "temperature_unit": null, "locale": null, "sections": {"forecast_strip": {"forecast_type": null}}}""")
+        assertEquals("hourly", m.stripType)
+        assertEquals("line", m.stripIconType)
+        assertEquals("°C", m.temperatureUnit)
+        assertEquals("en", m.localeTag)
+        // validateConfig's assertBoolean refuses a null (it skips only a missing key): the card's error, its island.
+        assertEquals(1, ClockWeatherCardModel.optionReasons(JSONObject("""{"entity": "weather.home", "round_temperatures": null, "sections": {"header": {"hide": true}}}""")).size)
+    }
+
+    private fun attached(store: EntityStore, json: String, admin: Boolean = false, subscribeWs: (JSONObject, (JSONObject) -> Unit, (JSONObject?) -> Unit) -> () -> Unit): Pair<ClockWeatherCardView, FrameLayout> {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = testContext(activity, store, session = testSession(store = store, now = { now }, subscribeWs = subscribeWs, haUser = { JSONObject().put("is_admin", admin) }))
+        val view = ClockWeatherCardView(ctx, CardConfig("custom:clock-weather-card", JSONObject(json).put("time_zone", "UTC")))
+        val host = FrameLayout(activity)
+        activity.setContentView(host)
+        host.addView(view)
+        ShadowLooper.idleMainLooper()
+        return view to host
+    }
+
+    @Test
+    fun theForecastIsAskedForAgainAfterTheCardComesBack() {
+        // The entity's state arrives after attach; then the view switches away and back: the subscription ends on
+        // detach and is made again on the next attach, never left ended.
+        val store = EntityStore()
+        var open = 0
+        var made = 0
+        val (view, host) = attached(store, """{"type": "custom:clock-weather-card", "entity": "weather.home", "sections": {"header": {"hide": true}, "forecast_strip": {"hide": true}}}""") { _, _, _ -> made++; open++; { open-- } }
+        assertEquals(0, made)
+        store.putLocal(EntityState("weather.home", "cloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 1)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, made)
+        assertEquals(1, open)
+        host.removeView(view)
+        assertEquals(0, open)
+        host.addView(view)
+        ShadowLooper.idleMainLooper()
+        assertEquals(2, made)
+        assertEquals(1, open)
+    }
+
+    @Test
+    fun aRefusedForecastIsAskedForAgainWhenTheEntityChanges() {
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "cloudy", mapOf("supported_features" to 1)))
+        var made = 0
+        attached(store, """{"type": "custom:clock-weather-card", "entity": "weather.home", "sections": {"header": {"hide": true}, "forecast_strip": {"hide": true}}}""") { _, _, onError ->
+            made++
+            if (made == 1) onError(null)
+            val end: () -> Unit = {}
+            end
+        }
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, made)
+        store.putLocal(EntityState("weather.home", "rainy", mapOf("supported_features" to 1)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(2, made)
+    }
+
+    @Test
+    fun aMissingEntityIsTheCardsError() {
+        // assertEntityExists: the card is its error, "Referenced entity "weather.gone" does not exist".
+        val store = EntityStore()
+        val (view, _) = attached(store, """{"type": "custom:clock-weather-card", "entity": "weather.gone", "sections": {"header": {"animated_icons": false}}}""", admin = true) { _, _, _ -> {} }
+        fun texts(v: android.view.View): List<String> = when (v) {
+            is android.widget.TextView -> if (v.visibility == android.view.View.VISIBLE && v.isShown) listOf(v.text.toString()) else emptyList()
+            is android.view.ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+            else -> emptyList()
+        }
+        assertTrue(texts(view).toString(), texts(view).any { "Referenced entity \"weather.gone\" does not exist" in it })
+        assertFalse(texts(view).toString(), view.timeView.isShown)
+    }
+
+    @Test
+    fun underRtlTheHeaderIconIsOnTheRight() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val store = EntityStore()
+            store.putLocal(EntityState("weather.home", "cloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 0)))
+            val view = ClockWeatherCardView(testContext(activity, store, session = testSession(store = store, now = { now })),
+                CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC").put("sections", JSONObject().put("header", JSONObject().put("animated_icons", false)))))
+            val host = FrameLayout(activity).apply { layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL }
+            activity.setContentView(host)
+            host.addView(view, FrameLayout.LayoutParams(500, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+            ShadowLooper.idleMainLooper()
+            view.measure(android.view.View.MeasureSpec.makeMeasureSpec(500, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+            val icon = all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.MeteoconView>().first()
+            val time = view.timeView
+            fun xOf(v: android.view.View): Int { var x = 0; var c: android.view.View? = v; while (c != null && c !== view) { x += c.left; c = c.parent as? android.view.View }; return x }
+            assertTrue("icon at ${xOf(icon)}, clock at ${xOf(time)}", xOf(icon) > xOf(time))
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
+    @Test
+    fun aLargerFontScaleGrowsTheListsRowsPastTheirLeast() {
+        // `grid-auto-rows: minmax(var(--cwc-list-row-height), auto)`: 28 px is a row's least height, not its height;
+        // at three times the text size the labels (14 px, line-height 1) need 42 px, and HA's rows grow to them.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "cloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 1)))
+        var forecast: ((JSONObject) -> Unit)? = null
+        val session = testSession(store = store, now = { now }, subscribeWs = { _, onEvent, _ -> forecast = onEvent; {} })
+        val view = ClockWeatherCardView(testContext(activity, store, theme = testTheme().copy(fontScale = 3f), session = session),
+            CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC")
+                .put("sections", JSONObject().put("header", JSONObject().put("hide", true)).put("forecast_strip", JSONObject().put("hide", true)))))
+        activity.setContentView(FrameLayout(activity).apply { addView(view) })
+        ShadowLooper.idleMainLooper()
+        forecast!!.invoke(JSONObject().put("forecast", org.json.JSONArray()
+            .put(JSONObject().put("datetime", iso(12)).put("condition", "sunny").put("temperature", 14.7).put("templow", 9.1))
+            .put(JSONObject().put("datetime", "2026-11-13T12:00:00+00:00").put("condition", "rainy").put("temperature", 12.5).put("templow", 8.7))))
+        ShadowLooper.idleMainLooper()
+        view.measure(android.view.View.MeasureSpec.makeMeasureSpec(1000, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val grid = all(view).single { it.javaClass.simpleName == "ListGrid" } as android.view.ViewGroup
+        val label = all(grid).filterIsInstance<android.widget.TextView>().first { it.text.toString() == "Today" }
+        val least = 28 * activity.resources.displayMetrics.density
+        assertTrue("label ${label.measuredHeight} px", label.measuredHeight > least)
+        // Two rows, each at least as tall as its text.
+        assertTrue("grid ${grid.measuredHeight} px for labels of ${label.measuredHeight}", grid.measuredHeight >= 2 * label.measuredHeight)
     }
 }

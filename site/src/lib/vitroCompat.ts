@@ -720,17 +720,31 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       if (header.hide !== true && header.animated_icons !== false) reasons.add("clock-weather-card's header icon animates unless `animated_icons: false`, and Vitro draws still icons");
       for (const name of ["forecast_strip", "forecast_list"]) {
         const s = sections[name];
-        if (!isObj(s) || !("count" in s) || s.count === null) continue;
+        // A null count is refused too (assertPositiveInteger skips only a missing key).
+        if (!isObj(s) || !("count" in s)) continue;
         if (typeof s.count !== "number" || !Number.isInteger(s.count) || s.count <= 0) reasons.add("clock-weather-card's `count` isn't a positive whole number (the card shows an error)");
       }
       const strip = isObj(sections.forecast_strip) ? sections.forecast_strip : null;
       if (strip && strip.hide_sunrise_sunset === true && (typeof strip.forecast_type === "string" ? strip.forecast_type : "hourly") !== "hourly") reasons.add("clock-weather-card's `hide_sunrise_sunset` needs an hourly strip (the card shows an error)");
       const list = isObj(sections.forecast_list) ? sections.forecast_list : null;
-      if (list && "gradient" in list && list.gradient !== null) {
+      if (list && "gradient" in list) {
         const g = list.gradient;
-        const color = /^\s*(#([0-9a-f]{3}|[0-9a-f]{6})\s*$|rgba?\s*\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+)/i;
+        // Each channel a number ("." and "1.2.3" aren't), as ClockWeatherCardModel.rgb reads it.
+        const color = /^\s*(#([0-9a-f]{3}|[0-9a-f]{6})\s*$|rgba?\s*\(\s*(?:\d+(?:\.\d+)?|\.\d+)\s*,\s*(?:\d+(?:\.\d+)?|\.\d+)\s*,\s*(?:\d+(?:\.\d+)?|\.\d+)(?![\d.]))/i;
         const ok = isObj(g) && Object.entries(g).every(([k, v]) => k.trim() !== "" && Number.isFinite(Number(k)) && typeof v === "string" && color.test(v));
         if (!ok) reasons.add("clock-weather-card's `gradient` isn't numbers to hex or rgb() colors (the card shows an error)");
+      }
+      // assertBoolean refuses a null on/off option (only a missing key is skipped).
+      const flags = ["hide", "animated_icons", "round_temperatures", "hide_sunrise_sunset", "hide_attribute", "hide_current_temp_indicator"];
+      const nullFlag = ("round_temperatures" in card && card.round_temperatures === null) ||
+        ["header", "forecast_strip", "forecast_list"].some((n) => isObj(sections[n]) && flags.some((f) => f in (sections[n] as Obj) && (sections[n] as Obj)[f] === null));
+      if (nullFlag) reasons.add("clock-weather-card's on/off option is null (the card shows an error)");
+      if (typeof card.time_zone === "string" && card.time_zone !== "") {
+        try {
+          new Intl.DateTimeFormat("en", { timeZone: card.time_zone });
+        } catch {
+          reasons.add("clock-weather-card's `time_zone` isn't a time zone Vitro knows");
+        }
       }
       break;
     }
