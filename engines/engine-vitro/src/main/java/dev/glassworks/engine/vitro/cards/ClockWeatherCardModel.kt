@@ -384,7 +384,7 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
 
         /** The card's gradient key, `Number(key)` (hex and exponents read; NaN and infinities refused), not an empty key. */
         internal fun gradientKey(k: String): Double? =
-            k.takeIf { it.isNotBlank() }?.let { HaFormat.jsNumber(it) }?.takeIf { it.isFinite() }
+            HaFormat.jsTrim(k).takeIf { it.isNotEmpty() }?.let { HaFormat.jsNumber(it) }?.takeIf { it.isFinite() }
 
         /** The IANA zone `time_zone` names, in any case (luxon's zones go through Intl, which matches names so). */
         internal fun zoneId(z: String): String? = TimeZone.getAvailableIDs().let { ids -> ids.firstOrNull { it == z } ?: ids.firstOrNull { it.equals(z, ignoreCase = true) } }

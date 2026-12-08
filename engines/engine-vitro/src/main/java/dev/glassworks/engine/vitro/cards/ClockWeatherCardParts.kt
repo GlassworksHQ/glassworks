@@ -53,21 +53,29 @@ internal class MeteoconView(context: Context) : View(context) {
         // blurred alpha the shadow.
         val dp = resources.displayMetrics.density
         val pad = kotlin.math.ceil(3f * dp).toInt()
-        val sizeKey = (pw.toInt() shl 16) or ph.toInt()
+        // Bake any sub-pixel header crop offset (-m) into the off-screen vector canvas so the cached bitmap and its
+        // shadow blit at exact integer coordinates instead of snapping up to 0.5 px under unfiltered drawBitmap.
+        val left = -m - pad
+        val top = -m - pad
+        val drawLeft = kotlin.math.floor(left)
+        val drawTop = kotlin.math.floor(top)
+        val fracX = left - drawLeft
+        val fracY = top - drawTop
+        val sizeKey = (width shl 16) or height
         if (drawn != (key.orEmpty() to sizeKey) || picture == null) {
             picture?.recycle(); shadow?.recycle()
-            val bmp = android.graphics.Bitmap.createBitmap(pw.toInt() + 2 * pad + 1, ph.toInt() + 2 * pad + 1, android.graphics.Bitmap.Config.ARGB_8888)
+            val bw = kotlin.math.ceil(pw + fracX).toInt() + 2 * pad + 1
+            val bh = kotlin.math.ceil(ph + fracY).toInt() + 2 * pad + 1
+            val bmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
             val c = Canvas(bmp)
-            c.translate(pad.toFloat(), pad.toFloat())
+            c.translate(pad + fracX, pad + fracY)
             s.draw(c, pw, ph)
             picture = bmp
             shadow = bmp.extractAlpha(android.graphics.Paint().apply { maskFilter = android.graphics.BlurMaskFilter(blurRadius(0.5f * dp), android.graphics.BlurMaskFilter.Blur.NORMAL) }, shadowOffset)
             drawn = key.orEmpty() to sizeKey
         }
-        val left = -m - pad
-        val top = -m - pad
-        shadow?.let { canvas.drawBitmap(it, left + shadowOffset[0], top + shadowOffset[1], shadowPaint) }
-        picture?.let { canvas.drawBitmap(it, left, top, null) }
+        shadow?.let { canvas.drawBitmap(it, drawLeft + shadowOffset[0], drawTop + shadowOffset[1], shadowPaint) }
+        picture?.let { canvas.drawBitmap(it, drawLeft, drawTop, null) }
     }
 
     companion object {
