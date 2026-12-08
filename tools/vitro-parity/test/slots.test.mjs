@@ -46,6 +46,12 @@ test("a layout-card view's cards are slots, each once, in document order", () =>
   assert.deepEqual(ids(topLevelViewCards(doc)), ['a', 'b']);
 });
 
+test("a panel view's single card is one slot and its nested stack cards aren't", () => {
+  const panelCard = stack('panel-mod', 'mod-card', [stack('vstack', 'hui-vertical-stack-card', [card('inner', 'hui-markdown-card')])]);
+  const doc = el('#document', [el('hui-panel-view', [], [panelCard])]);
+  assert.deepEqual(ids(topLevelViewCards(doc)), ['panel-mod']);
+});
+
 test('the walk runs as source in the page: it uses nothing from its module', () => {
   // capture.mjs inlines the function's source into page.evaluate; a reference to module scope would throw there.
   const again = new Function(`return (${topLevelViewCards});`)();

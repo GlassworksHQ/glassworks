@@ -1041,13 +1041,22 @@ class VitroView(
 
     /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
     internal fun buildViewTree(view: ViewConfig, ctx: VitroCardContext): View {
-        // Panel view: single full-viewport card (e.g. custom:mirror-home-card, custom:tablet-home-card).
+        // Panel view: single full-width card. A full-viewport island (custom panel card or iframe) fills the viewport
+        // and manages its own scrolling, while a native card or container (such as `custom:mod-card` wrapping a stack)
+        // keeps its content height inside a scroller so tall panels scroll instead of clipping, as HA's hui-panel-view does.
         if (view.type == "panel" && view.cards.isNotEmpty()) {
             val card = view.cards.first()
-            // In a full-viewport frame: the cached-view switch shows and hides the frame, the card's conditions the
-            // card inside it, so returning to the view can't undo a hidden card.
-            val frame = FrameLayout(context).apply {
-                addView(wrapVisibility(card, buildCard(card, ctx, fillViewport = true), ctx), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            val built = buildCard(card, ctx, fillViewport = true)
+            val wrapped = wrapVisibility(card, built, ctx)
+            // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
+            // card's conditions the card inside it, so returning to the view can't undo a hidden card.
+            val frame: FrameLayout = if (built.unwrapMarginFrame() is dev.glassworks.engine.vitro.cards.IslandCard) {
+                FrameLayout(context).apply { addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+            } else {
+                PanelScrollView(context).apply {
+                    isVerticalScrollBarEnabled = false
+                    addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                }
             }
             // A panel subview keeps HA's toolbar, its back arrow, header hidden or not (#1001); the card fills the rest.
             if (!view.subview) return frame
@@ -1243,3 +1252,6 @@ class VitroView(
         internal const val MAX_BACK_STACK = 16
     }
 }
+
+/** Vertical scroller for a native panel view's single card so tall content scrolls instead of clipping at the viewport. */
+internal class PanelScrollView(context: Context) : android.widget.ScrollView(context)

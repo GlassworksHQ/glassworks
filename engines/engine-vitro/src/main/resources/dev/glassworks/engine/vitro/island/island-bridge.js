@@ -1,6 +1,7 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+/* global vitroWatchFrontend, vitroFrontendOwner */
 
 // The island server's capability: the proxy and the bridge answer only under it (or a request this page's address is
 // the Referer of). The page's address, kept: a card's history.pushState must not take it away (see wireEvents).
@@ -1363,8 +1364,42 @@ async function boot() {
   vitroStackStyleCard(cardEl);
   vitroCardModHook(cardEl);
   vitroCardModFallback(cardEl);
-  // HA's own elements the card draws with that this page lacks (frontend-watch.js): its view goes to HA's frontend.
-  vitroWatchFrontend(cardEl, { report: (tags, cards) => { vitroIslandState.needsFrontend = true; vitroSay({ type: 'needsFrontend', tags, cards }); } });
+  // HA's own elements the card draws with that this page lacks (frontend-watch.js), or an HA-native card it asked
+  // loadCardHelpers() to build (island-shims.js): its view goes to HA's frontend once.
+  if (!vitroNeedsFrontendSaid && typeof vitroWatchFrontend === 'function') {
+    stopFrontendWatch = vitroWatchFrontend(cardEl, { report: (tags, cards) => vitroReportNeedsFrontend(tags, cards) });
+  }
+}
+
+let stopFrontendWatch = null;
+function vitroReportNeedsFrontend(tags, cards) {
+  if (vitroNeedsFrontendSaid || !tags || !tags.length) return;
+  if (stopFrontendWatch) { stopFrontendWatch(); stopFrontendWatch = null; }
+  vitroIslandState.needsFrontend = true;
+  vitroSay({ type: 'needsFrontend', tags, cards: cards || [] });
+}
+const vitroHelperFrontend = [];
+let vitroHelperTimer = null;
+function vitroFlushHelperFrontend() {
+  vitroHelperTimer = null;
+  if (vitroNeedsFrontendSaid || !vitroHelperFrontend.length) return;
+  const items = vitroHelperFrontend.splice(0);
+  const tags = Array.from(new Set(items.map((x) => x[0]))).sort();
+  const owners = new Set();
+  for (const [, el] of items) {
+    if (cardEl && typeof vitroFrontendOwner === 'function' && el && el.isConnected) owners.add(vitroFrontendOwner(el, cardEl));
+    else if (cardEl && cardEl.localName) owners.add(cardEl.localName);
+    else if (tag) owners.add(tag);
+  }
+  vitroReportNeedsFrontend(tags, Array.from(owners).sort());
+}
+window.__vitroFrontendElement = (haTag, el) => {
+  if (vitroNeedsFrontendSaid) return;
+  vitroHelperFrontend.push([haTag, el]);
+  if (!vitroHelperTimer) vitroHelperTimer = setTimeout(vitroFlushHelperFrontend, 0);
+};
+if (Array.isArray(window.__vitroPendingFrontend)) {
+  for (const pair of window.__vitroPendingFrontend.splice(0)) window.__vitroFrontendElement(pair[0], pair[1]);
 }
 
 function moreInfo(id) {

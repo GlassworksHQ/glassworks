@@ -13,7 +13,7 @@
  * card, and its grid isn't a view.
  */
 export function topLevelViewCards(root) {
-  const VIEWS = ['hui-masonry-view', 'hui-sidebar-view', 'masonry-layout', 'grid-layout', 'horizontal-layout', 'vertical-layout'];
+  const VIEWS = ['hui-masonry-view', 'hui-panel-view', 'hui-sidebar-view', 'masonry-layout', 'grid-layout', 'horizontal-layout', 'vertical-layout'];
   const kids = (n) => (n && n.children ? [...n.children] : []);
   // The views outside any card.
   const views = [];

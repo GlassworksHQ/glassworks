@@ -642,6 +642,120 @@ class WebFallbackTest {
         assertTrue(IslandFrontend.isEmpty)
     }
 
+    @Test fun anIslandWrapperBuildingBuiltInHaCardsSendsViewToWebViewOnce() {
+        // Dynamic/opaque configs the static check can't see (no static `card:`/`cards:` built-in child): the island
+        // opens, calls loadCardHelpers().createCardElement() for a built-in type, reports needsFrontend once, and the
+        // handoff is remembered for the rest of the session.
+        val cases = listOf(
+            Triple("wrap-stack", "custom:acme-stack-wrapper", "hui-vertical-stack-card"),
+            Triple("wrap-grid", "custom:acme-grid-wrapper", "hui-grid-card"),
+            Triple("wrap-markdown", "custom:acme-md-wrapper", "hui-markdown-card"),
+        )
+        val extraViews = cases.map { (path, cardType, _) ->
+            """{"title": "$path", "path": "$path", "cards": [{"type": "$cardType", "entity": "light.lounge_lamp"}]}"""
+        }
+        server.dashboardConfig = views(living, *extraViews.toTypedArray())
+        val p = page()
+        val vv = vitroView(p)
+        val expectedLoads = ArrayList<String>()
+        for ((index, entry) in cases.withIndex()) {
+            val (path, cardType, tag) = entry
+            val url = "$base/wall-test/$path"
+            p.load(url)
+            awaitMain("view:$path") { vv.visibility == View.VISIBLE && vv.currentViewIndex == index + 1 && vv.currentViewBuilt }
+            val opensBeforeReport = islandOpens()
+            val island = islandOf(vv, cardType)
+            val owner = cardType.removePrefix("custom:")
+            island.handleIslandMessage(needsFrontend(listOf(tag), listOf(owner))) { throw AssertionError("no reply") }
+            // A second report from the same island is ignored by needsFrontendSent.
+            island.handleIslandMessage(needsFrontend(listOf(tag), listOf(owner))) { throw AssertionError("no reply") }
+            idle()
+            expectedLoads += url
+            val fp = pageFallback()
+            assertNotNull("$tag: engine routes view to web view", fp)
+            assertEquals("$tag: web view loads HA frontend once", expectedLoads, fp!!.loads)
+            assertEquals("$tag: Vitro view hidden", View.GONE, vv.visibility)
+
+            // Navigating to a native view and returning remembers the handoff for the session: no new island opens.
+            p.load("$base/wall-test/living")
+            awaitMain("back-to-living:$path") { vv.visibility == View.VISIBLE && vv.currentViewIndex == 0 }
+            tab(vv, path).performClick()
+            idle()
+            expectedLoads += url
+            assertEquals("$tag: remembered for session, no new island", opensBeforeReport, islandOpens())
+            assertEquals("$tag: returns straight to HA frontend", expectedLoads, fp.loads)
+            assertEquals("$tag: Vitro view hidden on return", View.GONE, vv.visibility)
+        }
+    }
+
+    @Test fun anUnknownCustomWrapperAroundABuiltInCardRoutesStraightToWebView() {
+        fun view(card: String) = LovelaceParser.parseView(0, JSONObject("""{"title": "Test", "path": "test", "cards": [$card]}"""))
+
+        // Unknown custom wrappers around built-in HA types (direct or nested) go straight to HA's frontend up front.
+        val builtInWrappers = listOf(
+            "vertical-stack" to """{"type": "custom:acme-mod-card", "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}}""",
+            "grid" to """{"type": "custom:acme-wrapper", "cards": [{"type": "custom:mushroom-entity-card", "entity": "light.lounge_lamp"}, {"type": "grid", "cards": []}]}""",
+            "markdown" to """{"type": "custom:acme-outer", "card": {"type": "custom:acme-inner", "card": {"type": "markdown", "content": "hi"}}}""",
+            "tile" to """{"type": "custom:acme-wrapper", "cards": [{"type": "custom:mod-card", "card": {"type": "tile", "entity": "light.lounge_lamp"}}]}""",
+            "entities" to """{"type": "custom:acme-wrapper", "card": {"type": "entities", "entities": ["light.lounge_lamp"]}}""",
+        )
+        for ((innerType, cardJson) in builtInWrappers) {
+            val v = view(cardJson)
+            val reason = WebFallback.viewReason(v)
+            assertNotNull("expected HA frontend for $innerType", reason)
+            assertTrue("reason names $innerType: $reason", "`$innerType`" in reason!!)
+            val report = CompatChecker.check(v)
+            assertEquals("no islands for $innerType", emptyList<Any>(), report.islands)
+            assertEquals("view routed to HA frontend for $innerType", 1, report.webPages.size)
+            val planned = VitroDrawing.planned(v, IslandScripts.ANY, IslandBudget.LARGE, null) { null }
+            assertNotNull("Labs reports HA frontend instead of browser view for $innerType", planned.frontend)
+            assertEquals("no browser views listed for $innerType", emptyList<Any>(), planned.islands)
+        }
+
+        // An island card whose nested cards are all `custom:` stays an island.
+        val allCustom = view("""{"type": "custom:acme-wrapper", "cards": [
+            {"type": "custom:mushroom-entity-card", "entity": "light.lounge_lamp"},
+            {"type": "custom:acme-inner", "card": {"type": "custom:apexcharts-card"}}]}""")
+        assertNull("all-custom nested wrapper stays an island", WebFallback.viewReason(allCustom))
+        assertEquals(1, CompatChecker.check(allCustom).islands.size)
+
+        // Native wrappers Vitro draws recurse as today, so their built-in children stay native.
+        val nativeWrappers = listOf(
+            """{"type": "custom:mod-card", "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}}""",
+            """{"type": "custom:stack-in-card", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}, {"type": "markdown", "content": "hi"}]}""",
+            """{"type": "custom:vertical-stack-in-card", "cards": [{"type": "entities", "entities": ["light.lounge_lamp"]}]}""",
+            """{"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}""",
+        )
+        for (cardJson in nativeWrappers) {
+            val v = view(cardJson)
+            assertNull("native wrapper stays native: $cardJson", WebFallback.viewReason(v))
+            assertEquals("no islands for native wrapper: $cardJson", emptyList<Any>(), CompatChecker.check(v).islands)
+        }
+
+        // End-to-end in VitroEngine: unknown wrapper around vertical-stack routes straight to HA's web view with zero
+        // island opens, while an unknown wrapper around only custom: cards still opens its island.
+        server.dashboardConfig = views(
+            living,
+            """{"title": "Wrapped", "path": "wrapped", "cards": [{"type": "custom:acme-mod-card", "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}}]}""",
+            """{"title": "CustomWrap", "path": "custom-wrap", "cards": [{"type": "custom:acme-wrapper", "card": {"type": "custom:mushroom-entity-card", "entity": "light.lounge_lamp"}}]}""",
+        )
+        val p = page()
+        val vv = vitroView(p)
+        p.load("$base/wall-test/living")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+
+        tab(vv, "Wrapped").performClick()
+        idle()
+        assertEquals(listOf("$base/wall-test/wrapped"), pageFallback()!!.loads)
+        assertEquals(View.GONE, vv.visibility)
+        assertEquals("no island started for a wrapper bound to fail", 0, islandOpens())
+
+        p.load("$base/wall-test/custom-wrap")
+        awaitMain("custom-wrap") { vv.visibility == View.VISIBLE && vv.currentViewIndex == 2 }
+        assertEquals("all-custom wrapper stays an island", 1, islandOpens())
+        assertEquals("no extra frontend load for all-custom wrapper", listOf("$base/wall-test/wrapped"), pageFallback()!!.loads)
+    }
+
     @Test fun aReportingIslandInAViewWithNoPageIsOnlyRemembered() {
         // A view with no page (no onWebView) can't leave: it stays as it is, and builds no new island to ask again.
         val store = EntityStore()
