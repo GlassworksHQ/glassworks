@@ -1810,70 +1810,6 @@
           "@plainRow"
         ]
       },
-      "filterCondition": {
-        "by": "condition",
-        "default": "state",
-        "why": "only state and numeric_state conditions on the row's own entity are drawn",
-        "note": "hui-entity-filter-card aims each entity-less state or numeric_state condition at the row's entity (addEntityToCondition) and checks them with checkConditionsMet; EntitiesCardView's filter does the same. One that names another entity, or a value that names one, would need that entity's changes too",
-        "cases": {
-          "state": {
-            "keys": {
-              "condition": "any",
-              "state": "@filterConditionValue",
-              "state_not": "@filterConditionValue",
-              "attribute": "text"
-            }
-          },
-          "numeric_state": {
-            "keys": {
-              "condition": "any",
-              "above": {
-                "range": [
-                  null,
-                  null
-                ]
-              },
-              "below": {
-                "range": [
-                  null,
-                  null
-                ]
-              },
-              "attribute": "text"
-            }
-          },
-          "and": {
-            "keys": {
-              "condition": "any",
-              "conditions": {
-                "list": "@filterCondition"
-              }
-            }
-          },
-          "or": {
-            "keys": {
-              "condition": "any",
-              "conditions": {
-                "list": "@filterCondition"
-              }
-            }
-          },
-          "not": {
-            "keys": {
-              "condition": "any",
-              "conditions": {
-                "list": "@filterCondition"
-              }
-            }
-          }
-        }
-      },
-      "filterConditionValue": {
-        "list": {
-          "pattern": "^(?!\\w+\\.\\w+$)",
-          "why": "a value that is an entity id also matches that entity's state"
-        }
-      },
       "stateFilter": {
         "anyOf": [
           {
@@ -2167,11 +2103,7 @@
             ],
             "why": "a row tap toggles in Vitro; HA's edit dialog isn't there"
           }
-        },
-        "required": [
-          "item_tap_action"
-        ],
-        "note": "HA's default (no item_tap_action, or edit) opens the item's edit dialog (hui-todo-list-card.ts:901-906), which Vitro doesn't draw: only `item_tap_action: toggle` is claimed, so a list without it falls back"
+        }
       },
       "bool": {
         "values": [
@@ -2664,11 +2596,6 @@
             ],
             "why": "Vitro clamps a section to 4 columns"
           },
-          "title": {
-            "pattern": "^(?![\\s\\S]*\\{\\{)",
-            "why": "HA shows a heading's text as it is; Vitro would render it as a template",
-            "note": "HA's normalizeSectionConfig (data/lovelace/config/normalize.ts) moves it into a heading card (`heading: title`) ahead of the section's cards, and so does LovelaceParser: this is that heading's own check, so every checker routes it without building the card"
-          },
           "visibility": "@visibility"
         }
       },
@@ -3048,12 +2975,7 @@
         }
       },
       "mushroomChipCardMod": {
-        "keys": {
-          "style": {
-            "pattern": "^\\s*(?:(?:ha-card|:host)\\s*\\{\\s*(?:--(?:mush-)?chip-[a-z-]+\\s*:[^;{}]+(?:;\\s*|(?=\\})))*\\}\\s*)+$",
-            "why": "a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro)"
-          }
-        }
+        "keys": {"style": {"pattern": "^\\s*(?:(?:ha-card|:host)\\s*\\{\\s*(?:--(?:mush-)?chip-[a-z-]+\\s*:[^;{}]+(?:;\\s*|(?=\\})))*\\}\\s*)+$", "why": "a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro)"}}
       },
       "mushroomChip": {
         "anyOf": [
@@ -4210,17 +4132,7 @@
           "icon_tap_action": "@action",
           "double_tap_action": "@action",
           "icon_hold_action": "@action",
-          "icon_double_tap_action": "@action",
-          "time_format": {
-            "values": [
-              "relative",
-              "total",
-              "date",
-              "time",
-              "datetime"
-            ],
-            "why": "an object time format (a type and a style) isn't drawn"
-          }
+          "icon_double_tap_action": "@action"
         }
       },
       "entities": {
@@ -4306,9 +4218,6 @@
           "state_filter": {
             "list": "@stateFilter"
           },
-          "conditions": {
-            "list": "@filterCondition"
-          },
           "card": "@filterCard",
           "show_empty": {
             "values": [
@@ -4334,10 +4243,6 @@
           "tap_action": "@entitylessAction",
           "badges": {
             "list": "@headingBadge"
-          },
-          "entities": {
-            "list": "@headingBadge",
-            "note": "HA's deprecated alias: migrateHeadingCardConfig (hui-heading-card.ts) appends them to `badges`, and so does HeadingCardView.headingBadges"
           }
         }
       },
@@ -4388,8 +4293,6 @@
               false
             ]
           },
-          "unit": "text",
-          "attribute": "text",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -4409,8 +4312,6 @@
               false
             ]
           },
-          "unit": "text",
-          "attribute": "text",
           "footer": "@graphFooter",
           "tap_action": "@action",
           "hold_action": "@action",
@@ -4653,8 +4554,6 @@
               }
             }
           },
-          "unit": "text",
-          "attribute": "text",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -4706,7 +4605,6 @@
       "weather-forecast": {
         "by": "show_forecast",
         "default": "true",
-        "why": "only the daily forecast is drawn as HA does",
         "cases": {
           "false": {
             "keys": {
@@ -4720,8 +4618,10 @@
               "show_current": "any",
               "forecast_type": "any",
               "forecast_slots": "any",
+              "secondary_info_attribute": "text",
               "round_temperature": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -4731,70 +4631,47 @@
             }
           },
           "true": {
-            "by": "forecast_type",
-            "default": "(none)",
-            "why": "hourly and twice_daily forecasts aren't drawn as HA does",
-            "cases": {
-              "(none)": {
-                "note": "Without forecast_type HA asks for no forecast and shows only a legacy `forecast` attribute of more than 2 entries (getForecast, data/weather.ts); WeatherCardView does the same",
-                "keys": {
-                  "entity": {
-                    "entity": [
-                      "weather"
-                    ]
-                  },
-                  "name": "@name",
-                  "show_forecast": "any",
-                  "show_current": {
-                    "values": [
-                      true
-                    ]
-                  },
-                  "forecast_slots": {
-                    "values": [
-                      5
-                    ]
-                  },
-                  "round_temperature": {
-                    "values": [
-                      false
-                    ]
-                  },
-                  "tap_action": "@action",
-                  "hold_action": "@action",
-                  "double_tap_action": "@action"
-                }
+            "keys": {
+              "entity": {
+                "entity": [
+                  "weather"
+                ]
               },
-              "daily": {
-                "keys": {
-                  "entity": {
-                    "entity": [
-                      "weather"
-                    ]
-                  },
-                  "name": "@name",
-                  "show_forecast": "any",
-                  "forecast_type": "any",
-                  "show_current": {
-                    "values": [
-                      true
-                    ]
-                  },
-                  "forecast_slots": {
-                    "values": [
-                      5
-                    ]
-                  },
-                  "round_temperature": {
-                    "values": [
-                      false
-                    ]
-                  },
-                  "tap_action": "@action",
-                  "hold_action": "@action",
-                  "double_tap_action": "@action"
-                }
-              }
+              "name": "@name",
+              "show_forecast": "any",
+              "forecast_type": {
+                "values": [
+                  "daily",
+                  "hourly",
+                  "twice_daily",
+                  "legacy",
+                  ""
+                ],
+                "why": "only HA's forecast types (daily, hourly, twice_daily, legacy, or omitted) are drawn"
+              },
+              "show_current": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "forecast_slots": {
+                "range": [
+                  1,
+                  null
+                ],
+                "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end"
+              },
+              "secondary_info_attribute": "text",
+              "round_temperature": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "tap_action": "@action",
+              "hold_action": "@action",
+              "double_tap_action": "@action"
             }
           }
         }
@@ -4936,32 +4813,6 @@
               true
             ]
           },
-          "card_size": {
-            "values": [
-              0,
-              1,
-              2,
-              3,
-              4,
-              5,
-              6,
-              7,
-              8,
-              9,
-              10,
-              11,
-              12,
-              13,
-              14,
-              15,
-              16,
-              17,
-              18,
-              19,
-              20
-            ],
-            "why": "a size that isn't a whole number from 0 to 20 isn't weighed as HA weighs it"
-          },
           "entity_id": "any",
           "entity_ids": "any",
           "tap_action": "@noAction",
@@ -5017,34 +4868,6 @@
                 }
               ]
             }
-          },
-          "target": {
-            "keys": {
-              "entity_id": {
-                "list": {
-                  "anyOf": [
-                    {
-                      "entity": [
-                        "*"
-                      ]
-                    },
-                    {
-                      "keys": {
-                        "entity": {
-                          "entity": [
-                            "*"
-                          ]
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            },
-            "required": [
-              "entity_id"
-            ],
-            "why": "a target's devices, areas, floors and labels aren't resolved to entities natively"
           },
           "title": "text",
           "hours_to_show": {
@@ -5122,12 +4945,6 @@
       "picture": {
         "keys": {
           "image": "@imageUrl",
-          "image_entity": {
-            "entity": [
-              "*"
-            ]
-          },
-          "alt_text": "text",
           "tap_action": "@unboundAction",
           "hold_action": "@unboundAction",
           "double_tap_action": "@unboundAction"

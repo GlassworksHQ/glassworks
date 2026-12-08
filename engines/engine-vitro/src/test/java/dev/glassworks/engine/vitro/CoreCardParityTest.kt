@@ -774,7 +774,9 @@ class CoreCardParityTest {
         put("weather.home", "sunny", "friendly_name" to "Home", "temperature" to 14.2, "temperature_unit" to "°C", "humidity" to 76,
             "forecast" to (0 until 3).map(::day))
         val weather = show(WeatherCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": null}"""))), 324, 200)
-        assertTrue(texts(weather).toString(), texts(weather).any { " / " in it }) // HA's legacy forecast, as without a type
+        // getForecast's `forecast_type === undefined`: a null type is defined, so HA shows no forecast at all (not even
+        // the legacy attribute's), and the line under the temperature is the humidity.
+        assertTrue(texts(weather).toString(), texts(weather).none { " / " in it } && texts(weather).any { "76" in it })
         // Android's org.json (not the JVM's) is the one that writes "null": a section's title and a condition's
         // `attribute` are checked here, under Robolectric.
         val nulled = LovelaceParser.parseView(0, JSONObject("""{"type": "sections", "sections": [{"type": "grid", "title": null, "cards": []}]}"""))
