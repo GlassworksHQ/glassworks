@@ -69,6 +69,7 @@ const CUSTOM = {
   "custom:auto-entities": "lovelace-auto-entities",
   "custom:layout-card": "lovelace-layout-card",
   "custom:stack-in-card": "stack-in-card",
+  "custom:mod-card": "lovelace-card-mod",
   "custom:mini-media-player": "mini-media-player",
 };
 
@@ -218,7 +219,7 @@ export function targets() {
     };
   }
   for (const [type, source] of Object.entries(CUSTOM)) {
-    out[`card:${type}`] = { source, files: "src", js: type === "custom:bubble-card" };
+    out[`card:${type}`] = { source, files: type === "custom:mod-card" ? ["src/mod-card.ts"] : "src", js: type === "custom:bubble-card" };
   }
   for (const [row, files] of Object.entries(ROW_FILES)) {
     out[`row:${row}`] = { source: "frontend", files };

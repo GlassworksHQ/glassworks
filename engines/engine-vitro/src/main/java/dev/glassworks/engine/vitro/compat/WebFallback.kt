@@ -37,10 +37,12 @@ import org.json.JSONObject
  *   which the island can't draw, and the view's own config: its header, footer and sidebar, its sections and badges.
  *   Anything else sends the view to HA's page. A custom card the island can draw goes there instead ([CardCompat]).
  *
- * A custom card's island runs its own script, so it draws as in HA, with two exceptions that come here: a custom card
- * that wraps a built-in card Vitro doesn't draw (the reason walks every card a card builds, [CardRouter.producedCards]),
- * and one whose island found it drawing with elements of HA's own frontend that an island page doesn't have
- * ([IslandFrontend], the `learned` reasons of [viewReason]). No card is named here: the island finds them itself.
+ * A custom card's island runs its own script, so it draws as in HA, with three exceptions that come here: a custom card
+ * Vitro draws natively that wraps a built-in card Vitro doesn't draw (the reason walks every card a card builds,
+ * [CardRouter.producedCards]), an unknown custom card whose config wraps a built-in HA card under `card:` or `cards:`
+ * ([wrappedBuiltIn], since islands can't draw HA's built-in cards), and one whose island found it drawing with elements
+ * of HA's own frontend that an island page doesn't have ([IslandFrontend], the `learned` reasons of [viewReason]). No
+ * card is named here: the config and the island find them themselves.
  *
  * - **auto-entities' matches** ([matchedReason], [matchedRowsReason]): auto-entities picks its rows (or cards) at run
  *   time, so its config can't say whether Vitro draws every one. Vitro draws it natively, and when what it matched
@@ -80,13 +82,22 @@ object WebFallback {
         val type = card.type
         if (!type.startsWith("custom:") && type !in VitroSupport.CORE_CARD_TYPES) return "the built-in `$type` card"
         learned?.invoke(card)?.let { return it }
+        if (type.startsWith("custom:") && type !in VitroSupport.HACS_CARD_TYPES) {
+            wrappedBuiltIn(card.raw)?.let { return "a `$type` card wrapping the built-in `$it` card" }
+        }
         if (type == "shortcut") shortcutReason(card)?.let { return it }
         // An iframe of HA's own pages (a relative or root-relative `url`) needs HA's origin: HA sends
         // `X-Frame-Options: SAMEORIGIN`, so a frame in a loopback island page is refused. HA's frontend draws it.
         if (type == "iframe" && sameOriginIframe(card.raw.optString("url", ""))) return HA_IFRAME
         // The island can't draw this card (it's built in, or holds built-in cards): what its native card doesn't draw
         // as HA does goes to HA's frontend.
-        if (options && card.nativeOnly) card.unsupportedOptions.firstOrNull()?.let { return it }
+        if (options && card.nativeOnly) {
+            card.unsupportedOptions.firstOrNull()?.let { return it }
+            // A mod-card exists to style its wrapped card: when it holds a built-in card, an island can't draw it
+            // and keeping it native would drop the wrapper's unsupported card_mod (shadow paths, pseudo-elements,
+            // at-rules, border-image, keyframes, etc.), so the view goes to HA's frontend.
+            if (type == "custom:mod-card") CardCompat.cardModReasons(card).firstOrNull()?.let { return it }
+        }
         if (type == "markdown") CardCompat.markdownReasons(card.raw.optString("content", "")).firstOrNull()?.let { return it }
         // auto-entities' inner card holds what it matched in its `card_param` field, which Vitro wrote: the user's own
         // options are the rest of it, and the explicit `entities:` entries, which it always lists there (the ones a
@@ -155,6 +166,44 @@ object WebFallback {
     }
 
     internal const val AUTO_ENTITIES = "custom:auto-entities"
+
+    private const val MAX_WRAP_DEPTH = 32
+
+    /**
+     * The first built-in HA card type nested under any `card:` or `cards:` key inside a custom card Vitro doesn't draw
+     * natively, recursively (including inside nested lists/maps such as `tabs: [{ card: ... }]`), or null when every
+     * nested card is `custom:`. Islands can't draw Home Assistant's built-in cards, so an unknown custom wrapper around
+     * one goes straight to HA's frontend up front instead of starting an island that will fail. Non-card objects with a
+     * `type` key (such as `series: [{ type: "column" }]`) are not treated as cards unless under `card:` / `cards:`.
+     */
+    internal fun wrappedBuiltIn(raw: JSONObject, depth: Int = 0): String? {
+        if (depth > MAX_WRAP_DEPTH) return null
+        fun inspectCard(child: JSONObject): String? {
+            val childType = (child.opt("type") as? String)?.trim().orEmpty()
+            if (childType.isNotEmpty() && !childType.startsWith("custom:")) return childType
+            return wrappedBuiltIn(child, depth + 1)
+        }
+        fun walk(value: Any?, d: Int): String? {
+            if (d > MAX_WRAP_DEPTH) return null
+            return when (value) {
+                is JSONObject -> wrappedBuiltIn(value, d)
+                is JSONArray -> {
+                    for (i in 0 until value.length()) walk(value.opt(i), d + 1)?.let { return it }
+                    null
+                }
+                else -> null
+            }
+        }
+        raw.optJSONObject("card")?.let { inspectCard(it)?.let { return it } }
+        raw.optJSONArray("cards")?.let { arr ->
+            for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { inspectCard(it)?.let { return it } }
+        }
+        for (k in raw.keys()) {
+            if (k == "card" || k == "cards") continue
+            walk(raw.opt(k), depth + 1)?.let { return it }
+        }
+        return null
+    }
 
 
     private const val HA_IFRAME = "an `iframe` card of a Home Assistant page"

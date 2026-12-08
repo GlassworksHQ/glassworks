@@ -1,0 +1,810 @@
+{
+ "case": "mod-card-panel-shape",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 960,
+  "height": 480
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 0,
+   "w": 960,
+   "h": 371.8,
+   "type": "mod-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10:08",
+   "x": 4,
+   "y": 7,
+   "w": 72,
+   "h": 33,
+   "size": 28,
+   "weight": 700,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "· Thursday 12 November · 21°",
+   "x": 80,
+   "y": 16,
+   "w": 235,
+   "h": 21,
+   "size": 18,
+   "weight": 500,
+   "color": "rgb(138, 149, 168)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Lounge",
+   "x": 30,
+   "y": 81.39,
+   "w": 48.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(111, 123, 144)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21.4 °C",
+   "x": 211.64,
+   "y": 81.8,
+   "w": 45.7,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(111, 123, 144)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "48%",
+   "x": 284.34,
+   "y": 81.8,
+   "w": 26.31,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(111, 123, 144)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "All Lights",
+   "x": 56,
+   "y": 119.8,
+   "w": 61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "80%",
+   "x": 56,
+   "y": 138.8,
+   "w": 24.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Warm",
+   "x": 56,
+   "y": 237.8,
+   "w": 37.41,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 56,
+   "y": 256.8,
+   "w": 15.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bright",
+   "x": 219.33,
+   "y": 237.8,
+   "w": 39.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 219.33,
+   "y": 256.8,
+   "w": 15.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Dusk",
+   "x": 56,
+   "y": 305.8,
+   "w": 31.41,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 56,
+   "y": 324.8,
+   "w": 15.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Overhead",
+   "x": 219.33,
+   "y": 305.8,
+   "w": 62.81,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 219.33,
+   "y": 324.8,
+   "w": 15.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Study",
+   "x": 352.66,
+   "y": 82.39,
+   "w": 36.5,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(111, 123, 144)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Study Lights",
+   "x": 378.66,
+   "y": 119.8,
+   "w": 80.2,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Off",
+   "x": 378.66,
+   "y": 138.8,
+   "w": 17.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Warm White",
+   "x": 438.98,
+   "y": 257.8,
+   "w": 82,
+   "h": 18,
+   "size": 15,
+   "weight": 500,
+   "color": "rgb(233, 237, 243)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Dusk",
+   "x": 378.66,
+   "y": 328.41,
+   "w": 31.41,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 378.66,
+   "y": 347.8,
+   "w": 15.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ember",
+   "x": 541.98,
+   "y": 328.41,
+   "w": 41.5,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 541.98,
+   "y": 347.8,
+   "w": 15.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Entry",
+   "x": 675.33,
+   "y": 82.39,
+   "w": 33.5,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(111, 123, 144)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ceiling Light",
+   "x": 695.33,
+   "y": 119.8,
+   "w": 71.31,
+   "h": 15,
+   "size": 13,
+   "weight": 600,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "60%",
+   "x": 695.33,
+   "y": 138.8,
+   "w": 24.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Loft",
+   "x": 675.33,
+   "y": 245.39,
+   "w": 26.41,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(111, 123, 144)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Open",
+   "x": 885.95,
+   "y": 245.8,
+   "w": 33.41,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(111, 123, 144)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "·",
+   "x": 922.45,
+   "y": 245.8,
+   "w": 4.11,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(111, 123, 144)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "65%",
+   "x": 929.67,
+   "y": 245.8,
+   "w": 26.31,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(111, 123, 144)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "automation.lounge_bright": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Lounge Bright"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "automation.lounge_dusk": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Lounge Dusk"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "automation.lounge_overhead": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Lounge Overhead"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "automation.lounge_warm": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Lounge Warm"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "automation.study_dusk": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Study Dusk"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "automation.study_ember": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Study Ember"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "automation.study_warm": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Study Warm"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "cover.loft_shade": {
+   "s": "open",
+   "a": {
+    "current_position": 65,
+    "supported_features": 15,
+    "friendly_name": "Loft Shade"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "light.entry_lamp": {
+   "s": "on",
+   "a": {
+    "supported_color_modes": [
+     "color_temp",
+     "rgb"
+    ],
+    "color_mode": "rgb",
+    "brightness": 153,
+    "rgb_color": [
+     255,
+     210,
+     150
+    ],
+    "color_temp_kelvin": 3200,
+    "min_color_temp_kelvin": 2000,
+    "max_color_temp_kelvin": 6500,
+    "friendly_name": "Entry Lamp"
+   },
+   "lc": 1794498780,
+   "lu": 1794498780
+  },
+  "light.lounge_lights": {
+   "s": "on",
+   "a": {
+    "supported_color_modes": [
+     "color_temp",
+     "rgb"
+    ],
+    "color_mode": "rgb",
+    "brightness": 204,
+    "rgb_color": [
+     255,
+     190,
+     120
+    ],
+    "color_temp_kelvin": 3000,
+    "min_color_temp_kelvin": 2000,
+    "max_color_temp_kelvin": 6500,
+    "friendly_name": "Lounge Lights"
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  },
+  "light.study_lights": {
+   "s": "off",
+   "a": {
+    "supported_color_modes": [
+     "color_temp",
+     "rgb"
+    ],
+    "color_mode": null,
+    "brightness": null,
+    "min_color_temp_kelvin": 2000,
+    "max_color_temp_kelvin": 6500,
+    "friendly_name": "Study Lights"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "person.alex": {
+   "s": "home",
+   "a": {
+    "friendly_name": "Alex"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "person.sam": {
+   "s": "not_home",
+   "a": {
+    "friendly_name": "Sam"
+   },
+   "lc": 1794496980,
+   "lu": 1794496980
+  },
+  "sensor.lounge_humidity": {
+   "s": "48",
+   "a": {
+    "unit_of_measurement": "%",
+    "device_class": "humidity",
+    "state_class": "measurement",
+    "friendly_name": "Lounge Humidity"
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  },
+  "sensor.lounge_temp": {
+   "s": "21.4",
+   "a": {
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "state_class": "measurement",
+    "friendly_name": "Lounge Temperature"
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  },
+  "weather.studio_forecast": {
+   "s": "partlycloudy",
+   "a": {
+    "temperature": 21,
+    "temperature_unit": "°C",
+    "friendly_name": "Studio Forecast"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  }
+ },
+ "templates": {
+  "**{{ now().strftime('%H:%M') }}** · {{ now().strftime('%A %d %B') }} · {{ state_attr('weather.studio_forecast', 'temperature') | float(0) | round(0) | int }}°": {
+   "result": "**10:08** · Thursday 12 November · 21°"
+  },
+  "{% set on = is_state('light.entry_lamp', 'on') %}{% set c = state_attr('light.entry_lamp', 'rgb_color') or [255, 190, 120] %}{% set rgb = c[0] ~ ',' ~ c[1] ~ ',' ~ c[2] %}ha-card{background:rgba(0,0,0,0.38);border:none;border-radius:2px;box-shadow:none;--slider-bg-color:rgba(255,255,255,0.05);--primary-text-color:#e7ebf1;--secondary-text-color:#7f8a9c;--shape-color:transparent;--icon-size:30px;--card-primary-font-size:13px;--card-primary-font-weight:600;--control-height:44px;--control-border-radius:2px;position:relative;overflow:hidden;} ha-card > *{position:relative;z-index:1;} ha-card::before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(360px 180px at 0% 0%, rgba({{ rgb }},0.24), transparent 72%);opacity:{{ 0.6 if on else 0 }};}": {
+   "result": "ha-card{background:rgba(0,0,0,0.38);border:none;border-radius:2px;box-shadow:none;--slider-bg-color:rgba(255,255,255,0.05);--primary-text-color:#e7ebf1;--secondary-text-color:#7f8a9c;--shape-color:transparent;--icon-size:30px;--card-primary-font-size:13px;--card-primary-font-weight:600;--control-height:44px;--control-border-radius:2px;position:relative;overflow:hidden;} ha-card > *{position:relative;z-index:1;} ha-card::before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(360px 180px at 0% 0%, rgba(255,210,150,0.24), transparent 72%);opacity:0.6;}"
+  }
+ },
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "automation",
+    "cover",
+    "light",
+    "person",
+    "sensor",
+    "weather"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "automation": {
+     "_": {
+      "default": "mdi:robot",
+      "state": {
+       "off": "mdi:robot-off",
+       "unavailable": "mdi:robot-confused"
+      }
+     }
+    },
+    "cover": {
+     "_": {
+      "default": "mdi:dock-top",
+      "state": {
+       "closed": "mdi:card",
+       "closing": "mdi:arrow-down-box",
+       "opening": "mdi:arrow-up-box"
+      }
+     }
+    },
+    "light": {
+     "_": {
+      "default": "mdi:lightbulb",
+      "state": {
+       "off": "mdi:lightbulb-off"
+      },
+      "state_attributes": {
+       "effect": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:star-off"
+        }
+       }
+      }
+     }
+    },
+    "person": {
+     "_": {
+      "default": "mdi:account",
+      "state": {
+       "not_home": "mdi:account-arrow-right"
+      }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "humidity": {
+      "default": "mdi:water-percent"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    },
+    "weather": {
+     "_": {
+      "default": "mdi:weather-partly-cloudy",
+      "state": {
+       "clear-night": "mdi:weather-night",
+       "cloudy": "mdi:weather-cloudy",
+       "exceptional": "mdi:alert-circle-outline",
+       "fog": "mdi:weather-fog",
+       "hail": "mdi:weather-hail",
+       "lightning": "mdi:weather-lightning",
+       "lightning-rainy": "mdi:weather-lightning-rainy",
+       "pouring": "mdi:weather-pouring",
+       "rainy": "mdi:weather-rainy",
+       "snowy": "mdi:weather-snowy",
+       "snowy-rainy": "mdi:weather-snowy-rainy",
+       "sunny": "mdi:weather-sunny",
+       "windy": "mdi:weather-windy",
+       "windy-variant": "mdi:weather-windy-variant"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.automation.entity_component._.state.off": "Off",
+    "component.automation.entity_component._.state.on": "On",
+    "component.automation.entity_component._.state_attributes.current.name": "Running automations",
+    "component.automation.entity_component._.state_attributes.id.name": "ID",
+    "component.automation.entity_component._.state_attributes.last_triggered.name": "Last triggered",
+    "component.automation.entity_component._.state_attributes.max.name": "Max running automations",
+    "component.automation.entity_component._.state_attributes.mode.name": "Run mode",
+    "component.automation.entity_component._.state_attributes.mode.state.parallel": "Parallel",
+    "component.automation.entity_component._.state_attributes.mode.state.queued": "Queued",
+    "component.automation.entity_component._.state_attributes.mode.state.restart": "Restart",
+    "component.automation.entity_component._.state_attributes.mode.state.single": "Single",
+    "component.cover.entity_component._.state.closed": "Closed",
+    "component.cover.entity_component._.state.closing": "Closing",
+    "component.cover.entity_component._.state.open": "Open",
+    "component.cover.entity_component._.state.opening": "Opening",
+    "component.cover.entity_component._.state.stopped": "Stopped",
+    "component.cover.entity_component._.state_attributes.current_position.name": "Position",
+    "component.cover.entity_component._.state_attributes.current_tilt_position.name": "Tilt position",
+    "component.cover.entity_component._.state_attributes.speed.name": "Speed",
+    "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
+    "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.light.entity_component._.state.off": "Off",
+    "component.light.entity_component._.state.on": "On",
+    "component.light.entity_component._.state_attributes.brightness.name": "Brightness",
+    "component.light.entity_component._.state_attributes.color_mode.name": "Color mode",
+    "component.light.entity_component._.state_attributes.color_mode.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.color_mode.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.color_mode.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.color_mode.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.color_mode.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.color_mode.state.white": "White",
+    "component.light.entity_component._.state_attributes.color_mode.state.xy": "XY",
+    "component.light.entity_component._.state_attributes.color_temp_kelvin.name": "Color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.effect.name": "Effect",
+    "component.light.entity_component._.state_attributes.effect.state.off": "Off",
+    "component.light.entity_component._.state_attributes.effect_list.name": "Available effects",
+    "component.light.entity_component._.state_attributes.max_color_temp_kelvin.name": "Maximum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.min_color_temp_kelvin.name": "Minimum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.supported_color_modes.name": "Available color modes",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.person.entity_component._.state.home": "Home",
+    "component.person.entity_component._.state.not_home": "Away",
+    "component.person.entity_component._.state_attributes.device_trackers.name": "Device trackers",
+    "component.person.entity_component._.state_attributes.gps_accuracy.name": "GPS accuracy",
+    "component.person.entity_component._.state_attributes.latitude.name": "Latitude",
+    "component.person.entity_component._.state_attributes.longitude.name": "Longitude",
+    "component.person.entity_component._.state_attributes.source.name": "Source",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.weather.entity_component._.state.clear-night": "Clear, night",
+    "component.weather.entity_component._.state.cloudy": "Cloudy",
+    "component.weather.entity_component._.state.exceptional": "Exceptional",
+    "component.weather.entity_component._.state.fog": "Fog",
+    "component.weather.entity_component._.state.hail": "Hail",
+    "component.weather.entity_component._.state.lightning": "Lightning",
+    "component.weather.entity_component._.state.lightning-rainy": "Lightning, rainy",
+    "component.weather.entity_component._.state.partlycloudy": "Partly cloudy",
+    "component.weather.entity_component._.state.pouring": "Pouring",
+    "component.weather.entity_component._.state.rainy": "Rainy",
+    "component.weather.entity_component._.state.snowy": "Snowy",
+    "component.weather.entity_component._.state.snowy-rainy": "Snowy, rainy",
+    "component.weather.entity_component._.state.sunny": "Sunny",
+    "component.weather.entity_component._.state.windy": "Windy",
+    "component.weather.entity_component._.state.windy-variant": "Windy, cloudy",
+    "component.weather.entity_component._.state_attributes.apparent_temperature.name": "Apparent temperature",
+    "component.weather.entity_component._.state_attributes.cloud_coverage.name": "Cloud coverage",
+    "component.weather.entity_component._.state_attributes.dew_point.name": "Dew point temperature",
+    "component.weather.entity_component._.state_attributes.forecast.name": "Forecast",
+    "component.weather.entity_component._.state_attributes.humidity.name": "Humidity",
+    "component.weather.entity_component._.state_attributes.ozone.name": "Ozone",
+    "component.weather.entity_component._.state_attributes.precipitation_unit.name": "Precipitation unit",
+    "component.weather.entity_component._.state_attributes.pressure.name": "Pressure",
+    "component.weather.entity_component._.state_attributes.pressure_unit.name": "Pressure unit",
+    "component.weather.entity_component._.state_attributes.temperature.name": "Temperature",
+    "component.weather.entity_component._.state_attributes.temperature_unit.name": "Temperature unit",
+    "component.weather.entity_component._.state_attributes.uv_index.name": "UV index",
+    "component.weather.entity_component._.state_attributes.visibility.name": "Visibility",
+    "component.weather.entity_component._.state_attributes.visibility_unit.name": "Visibility unit",
+    "component.weather.entity_component._.state_attributes.wind_bearing.name": "Wind bearing",
+    "component.weather.entity_component._.state_attributes.wind_gust_speed.name": "Wind gust speed",
+    "component.weather.entity_component._.state_attributes.wind_speed.name": "Wind speed",
+    "component.weather.entity_component._.state_attributes.wind_speed_unit.name": "Wind speed unit"
+   },
+   "entity": {}
+  }
+ }
+}

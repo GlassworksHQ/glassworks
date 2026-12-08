@@ -163,6 +163,7 @@ def bases():
         "card:conditional": mat({"type": "conditional", "conditions": [{"condition": "state", "entity": E(*SWITCH), "state": "on"}],
                                  "card": {"type": "tile", "entity": E(*LIGHT)}}, LIGHT, SWITCH),
         "card:custom:stack-in-card": mat({"type": "custom:stack-in-card", "cards": [{"type": "tile", "entity": E(*LIGHT)}, {"type": "tile", "entity": E(*SWITCH)}]}, LIGHT, SWITCH),
+        "card:custom:mod-card": mat({"type": "custom:mod-card", "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": E(*LIGHT)}, {"type": "tile", "entity": E(*SWITCH)}]}}, LIGHT, SWITCH),
         "card:custom:mushroom-entity-card": mat({"type": "custom:mushroom-entity-card", "entity": E(*LIGHT)}, LIGHT),
         "card:custom:mushroom-light-card": mat({"type": "custom:mushroom-light-card", "entity": E(*LIGHT)}, LIGHT),
         "card:custom:mushroom-fan-card": mat({"type": "custom:mushroom-fan-card", "entity": E("fan", "on-speed")}, ("fan", "on-speed")),
@@ -388,6 +389,9 @@ NO_SAMPLE = {
     # sensor) has one, and the harness serves neither, so ["!default"] draws exactly what the base draws
     ("card:custom:bubble-card", "modules"): "`!default` only drops a user's own `default` module (style-processor.js), "
                                             "and the harness has no module YAML: nothing to leave out",
+    # mod-card.ts:78: report_size only changes getCardSize() (masonry column balancing), not how the card itself draws
+    ("card:custom:mod-card", "report_size"): "`report_size` only affects getCardSize() for masonry column balancing, "
+                                             "so a lone card in a sections view draws identically to the base",
 }
 
 # A value for one key of an object field, for an arm that sets it ({"keep": {"margin": "$set"}}). The key joins the
@@ -610,11 +614,13 @@ def join_fixture(fx, expect, pairs, area=None):
 
 
 def draws_nothing(target, card):
-    """A config HA draws as nothing at all, so the capture has no card to crop: a chips card with no chips, or whose
-    one chip is a spacer or an entity or weather chip with no entity (Mushroom renders no chip). Found by the capture of
-    2026-11-28."""
+    """A config HA (and Vitro) draws as nothing at all, so the capture has no card to crop: a chips card with no
+    chips, a mod-card without `card:` (empty transparent `<ha-card modcard>`), or a chip whose one chip is a spacer or
+    an entity or weather chip with no entity (Mushroom renders no chip). Found by the capture of 2026-11-28."""
     if target == "card:custom:mushroom-chips-card":
         return not card.get("chips")
+    if target == "card:custom:mod-card":
+        return not card.get("card")
     if not target.startswith("chip:"):
         return False
     return all(chip_draws_nothing(chip) for chip in card["chips"])
