@@ -19,10 +19,42 @@ describe('provision', () => {
     expect(a.cmds).toContain(`dpm set-active-admin ${XL_APP.admin}`);
     expect(a.cmds).toContain(`dpm set-device-owner ${XL_APP.admin}`);
     for (const p of VENDOR_APPS) expect(a.cmds).toContain(`pm disable-user --user 0 ${p}`);
+    expect(at(/^dpm set-device-owner /)).toBeGreaterThan(at(/disable-user --user 0 cloud\.shelly\.stargate/));
     expect(at(/^cmd package set-home-activity dev\.glassworks\.shelly_xl\/dev\.glassworks\.shellyxl\.Launcher$/)).toBeGreaterThan(at(/disable-user --user 0 cloud\.shelly\.placeholder/));
     expect(at(/^am start -n dev\.glassworks\.shelly_xl\/dev\.glassworks\.MainActivity/)).toBeGreaterThan(at(/set-home-activity/));
     expect(a.home).toBe(HOME);
+    expect(a.deviceOwner).toBe(true);
     expect(phases).toEqual(['apk', 'apk', 'home', 'prefs', 'start']);
+  });
+
+  it('logs the error and falls back to active admin when set-device-owner fails', async () => {
+    const a = new FakeXlAndroid({ deviceOwnerFails: 'java.lang.IllegalStateException: Trying to set the device owner, but device owner is already set.\n' });
+    const details: string[] = [];
+    await provision(a, { apk }, (_step, detail) => { if (detail) details.push(detail); });
+    expect(a.deviceOwner).toBe(false);
+    expect(a.admin).toBe(true);
+    expect(details.some((d) => d.includes('device owner failed: java.lang.IllegalStateException:'))).toBe(true);
+    expect(details).toContain('active admin: ok');
+  });
+
+  it('throws when both set-device-owner and set-active-admin fail', async () => {
+    const a = new FakeXlAndroid({
+      deviceOwnerFails: 'java.lang.IllegalStateException: Trying to set the device owner, but device owner is already set.\n',
+      activeAdminFails: 'java.lang.SecurityException: Admin cannot be activated\n',
+    });
+    await expect(provision(a, { apk })).rejects.toThrow(/could not obtain device admin/);
+    expect(a.admin).toBe(false);
+    expect(a.deviceOwner).toBe(false);
+  });
+
+  it('treats an already-set Glassworks Device Owner as healthy on re-install', async () => {
+    const a = new FakeXlAndroid();
+    await provision(a, { apk });
+    const details: string[] = [];
+    await provision(a, { apk }, (_step, detail) => { if (detail) details.push(detail); });
+    expect(a.deviceOwner).toBe(true);
+    expect(details).toContain('device owner: already set');
+    expect(details.some((d) => d.includes('device owner failed'))).toBe(false);
   });
 
   it('leaves an already disabled package alone', async () => {
