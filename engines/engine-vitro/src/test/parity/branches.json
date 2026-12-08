@@ -16091,7 +16091,10 @@
       }
      ]
     }
-   }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/hui-home-summary-card.ts:144 {config}"
+   ]
   },
   "card:horizontal-stack": {
    "source": "frontend",
