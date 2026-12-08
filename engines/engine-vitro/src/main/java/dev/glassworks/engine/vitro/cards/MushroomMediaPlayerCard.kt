@@ -54,9 +54,9 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
      * and nothing clips their icons: on a narrow card, a button a few px wide still draws its whole icon over its edges
      * (device parity run 47894086359, `w150/mushroom-media-paused-every-control`), so neither the group nor a button clips.
      */
-    private val mediaGroup = GapRow(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = groupGravity(); clipChildren = false }
+    private val mediaGroup = GapRow(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = groupGravity(); clipChildren = false; geckoBox = { groupExactBox() } }
     /** `mushroom-media-player-volume-control`'s `mushroom-button-group`, unclipped as [mediaGroup]. */
-    private val volumeGroup = GapRow(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = groupGravity(); clipChildren = false }
+    private val volumeGroup = GapRow(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = groupGravity(); clipChildren = false; geckoBox = { groupExactBox() } }
     /** What each group draws now: rebuilt only when it changes. */
     private var mediaKey: List<MediaButton>? = null
     private var volumeKey: List<String>? = null
@@ -90,6 +90,18 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
             }
         }
         start()
+    }
+
+    /**
+     * The active control's exact box against Vitro's whole px ([GapRow.geckoBox]): the actions' ([actionsExactBox]),
+     * less each other control's button shown beside it and the `--control-spacing` before it, whose exact sizes Vitro
+     * rounds (at density 1.75, a 73.5 px button in 73 px). The active control comes first, so its origin is the actions'.
+     */
+    private fun groupExactBox(): DoubleArray? {
+        val box = actionsExactBox() ?: return null
+        val shown = switchButtons.values.count { it.visibility != GONE }
+        box[1] += shown * ((buttonPx - controlHeight * ctx.dp) + (actionsGap - 12.0 * ctx.dp))
+        return box
     }
 
     /** `mushroom-button-group`'s `.container { justify-content: flex-end }` beside the info; filled, its cells span it. */
