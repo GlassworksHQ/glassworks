@@ -2159,8 +2159,185 @@
         "why": "HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only"
       },
       "imageUrl": {
-        "pattern": "^\\s*(?!media-source://|data:)\\S",
-        "why": "a media-source image (or the object form the UI writes) needs HA's media resolver; a data: image (HA's generated person initials) isn't loaded natively yet"
+        "dataImage": {
+          "maxChars": 2097152,
+          "raster": [
+            "png",
+            "jpeg",
+            "gif",
+            "webp"
+          ],
+          "svg": {
+            "presentation": [
+              "fill",
+              "stroke",
+              "stroke-width",
+              "stroke-linecap",
+              "stroke-linejoin",
+              "stroke-dasharray",
+              "fill-opacity",
+              "stroke-opacity",
+              "opacity",
+              "font-size",
+              "font-weight",
+              "font-family",
+              "text-anchor",
+              "paint-order",
+              "id",
+              "class",
+              "style"
+            ],
+            "elements": {
+              "svg": [
+                "xmlns",
+                "xmlns:xlink",
+                "version",
+                "viewBox",
+                "width",
+                "height",
+                "preserveAspectRatio"
+              ],
+              "g": [
+                "transform"
+              ],
+              "path": [
+                "d",
+                "pathLength",
+                "transform"
+              ],
+              "circle": [
+                "cx",
+                "cy",
+                "r",
+                "pathLength",
+                "transform"
+              ],
+              "ellipse": [
+                "cx",
+                "cy",
+                "rx",
+                "ry",
+                "transform"
+              ],
+              "rect": [
+                "x",
+                "y",
+                "width",
+                "height",
+                "rx",
+                "ry",
+                "transform"
+              ],
+              "line": [
+                "x1",
+                "y1",
+                "x2",
+                "y2",
+                "transform"
+              ],
+              "polyline": [
+                "points",
+                "transform"
+              ],
+              "polygon": [
+                "points",
+                "transform"
+              ],
+              "text": [
+                "x",
+                "y",
+                "dx",
+                "dy",
+                "transform"
+              ],
+              "title": [],
+              "desc": []
+            },
+            "containers": [
+              "svg",
+              "g"
+            ],
+            "texts": [
+              "text",
+              "title",
+              "desc"
+            ],
+            "unstyled": [
+              "title",
+              "desc"
+            ],
+            "style": [
+              "fill",
+              "stroke",
+              "fill-opacity",
+              "stroke-opacity",
+              "opacity",
+              "stroke-linecap",
+              "stroke-linejoin",
+              "text-anchor",
+              "font-family",
+              "font-weight",
+              "paint-order"
+            ],
+            "rootStyle": [
+              "background-color"
+            ],
+            "values": {
+              "xmlns": "^http://www\\.w3\\.org/2000/svg$",
+              "xmlns:xlink": "^http://www\\.w3\\.org/1999/xlink$",
+              "version": "^\\s*1\\.[01]\\s*$",
+              "viewBox": "^\\s*[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:\\s+,?\\s*|,\\s*)[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:\\s+,?\\s*|,\\s*)(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:\\s+,?\\s*|,\\s*)(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*$",
+              "svg width": "^\\s*(?:[0-9]*[1-9][0-9]*\\.?[0-9]*|[0-9]*\\.[0-9]*[1-9][0-9]*)(?:px)?\\s*$",
+              "svg height": "^\\s*(?:[0-9]*[1-9][0-9]*\\.?[0-9]*|[0-9]*\\.[0-9]*[1-9][0-9]*)(?:px)?\\s*$",
+              "preserveAspectRatio": "^\\s*(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max))(?:\\s+(?:meet|slice))?\\s*$",
+              "transform": "^\\s*(?:(?:matrix|translate|scale|rotate|skewX|skewY)\\s*\\(\\s*[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:(?:\\s+,?\\s*|,\\s*)[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?)*\\s*\\)\\s*,?\\s*)+$",
+              "d": "^[MmLlHhVvQqTtCcSsZzAa0-9eE.,+\\-\\s]*$",
+              "points": "^\\s*[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:(?:\\s+,?\\s*|,\\s*)[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?)*\\s*$",
+              "pathLength": "^\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*$",
+              "cx": "^\\s*[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:px)?\\s*$",
+              "cy": "^\\s*[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:px)?\\s*$",
+              "x1": "^\\s*[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:px)?\\s*$",
+              "y1": "^\\s*[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:px)?\\s*$",
+              "x2": "^\\s*[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:px)?\\s*$",
+              "y2": "^\\s*[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:px)?\\s*$",
+              "x": "^\\s*[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:px)?\\s*$",
+              "y": "^\\s*[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:px)?\\s*$",
+              "r": "^\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:px)?\\s*$",
+              "rx": "^\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:px)?\\s*$",
+              "ry": "^\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:px)?\\s*$",
+              "width": "^\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:px)?\\s*$",
+              "height": "^\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:px)?\\s*$",
+              "text x": "^\\s*[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:px|%)?\\s*$",
+              "text y": "^\\s*[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:px|%)?\\s*$",
+              "dx": "^\\s*[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:px|em)?\\s*$",
+              "dy": "^\\s*[-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?:px|em)?\\s*$",
+              "fill": "^\\s*(?:none|transparent|currentColor|#[0-9a-fA-F]{3}|#[0-9a-fA-F]{4}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8}|rgba?\\(\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(?:,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)%?\\s*)?\\)|hsla?\\(\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:deg)?\\s*,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)%\\s*,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)%\\s*(?:,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)%?\\s*)?\\)|black|white|red|green|blue|yellow|orange|purple|gray|grey|silver|maroon|navy|olive|teal|lime|aqua|fuchsia)\\s*$",
+              "stroke": "^\\s*(?:none|transparent|currentColor|#[0-9a-fA-F]{3}|#[0-9a-fA-F]{4}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8}|rgba?\\(\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(?:,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)%?\\s*)?\\)|hsla?\\(\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:deg)?\\s*,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)%\\s*,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)%\\s*(?:,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)%?\\s*)?\\)|black|white|red|green|blue|yellow|orange|purple|gray|grey|silver|maroon|navy|olive|teal|lime|aqua|fuchsia)\\s*$",
+              "background-color": "^\\s*(?:transparent|#[0-9a-fA-F]{3}|#[0-9a-fA-F]{4}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8}|rgba?\\(\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(?:,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)%?\\s*)?\\)|hsla?\\(\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:deg)?\\s*,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)%\\s*,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)%\\s*(?:,\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)%?\\s*)?\\)|black|white|red|green|blue|yellow|orange|purple|gray|grey|silver|maroon|navy|olive|teal|lime|aqua|fuchsia)\\s*$",
+              "stroke-width": "^\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:px)?\\s*$",
+              "stroke-linecap": "^\\s*(?:butt|round|square)\\s*$",
+              "stroke-linejoin": "^\\s*(?:miter|round|bevel)\\s*$",
+              "stroke-dasharray": "^\\s*(?:none|(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:(?:\\s+,?\\s*|,\\s*)(?:[0-9]+\\.?[0-9]*|\\.[0-9]+))*)\\s*$",
+              "text stroke-dasharray": "^\\s*none\\s*$",
+              "opacity": "^\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)%?\\s*$",
+              "fill-opacity": "^\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)%?\\s*$",
+              "stroke-opacity": "^\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)%?\\s*$",
+              "font-size": "^\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:px|em)?\\s*$",
+              "font-weight": "^\\s*(?:normal|bold|[1-9]00)\\s*$",
+              "font-family": "^\\s*(?:roboto|Roboto|'[Rr]oboto'|\"[Rr]oboto\"|sans-serif)(?:\\s*,\\s*(?:roboto|Roboto|'[Rr]oboto'|\"[Rr]oboto\"|sans-serif))*\\s*$",
+              "text-anchor": "^\\s*(?:start|middle|end)\\s*$",
+              "paint-order": "^\\s*(?:normal|fill|stroke|fill stroke|stroke fill)\\s*$",
+              "id": "^[A-Za-z0-9_ -]*$",
+              "class": "^[A-Za-z0-9_ -]*$"
+            }
+          },
+          "otherwise": {
+            "pattern": "^\\s*(?!media-source://|data:)\\S",
+            "why": "a media-source image (or the object form the UI writes) needs HA's media resolver"
+          }
+        },
+        "why": "Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly",
+        "note": "MdSvg (cards/MarkdownSvg.kt) draws the svg subset; DataImagesTest holds this list to it. HA's generated person initials (generate-lovelace-config.ts) are such an SVG."
       },
       "aspectRatio": {
         "pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$",

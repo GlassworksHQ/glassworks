@@ -264,6 +264,25 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         }
     }
 
+    /** Where mushroom-card's host starts in GeckoView, in px from the card's edge (exact, before snapping): [measureCard]. */
+    private var hostOver = 0f
+
+    /**
+     * How the actions' content box (the default and vertical layouts' `.actions`, `--control-spacing` in) sits in
+     * GeckoView against Vitro's whole px: (its exact left minus Vitro's, its exact width minus Vitro's, the exact
+     * `--spacing`). GeckoView lays the box out from the host's fractional origin and snaps each edge after, so a filled
+     * button group's cells land where these say ([GapRow.geckoBox]). Null beside the info or with no content.
+     */
+    protected fun actionsExactBox(): DoubleArray? {
+        if (horizontal || appearance.noContent) return null
+        val over = hostOver.toDouble()
+        val near = floor(over + 0.5)
+        val far = -floor(-over + 0.5)
+        val pad = 12.0 * ctx.dp
+        val padPx = ctx.px(12f).toDouble()
+        return doubleArrayOf((over + pad) - (near + padPx), -2 * over + near + far - 2 * pad + 2 * padPx, 10.0 * ctx.dp)
+    }
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // mushroom-card's `:host { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the variable, while
         // GeckoView draws the card's border floored to whole device px (1.5 -> 1 at density 1.5). The host then runs
@@ -273,6 +292,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         // is its content's (in a stack) a px shorter (device parity run, every Mushroom card at every width). The
         // same rule as the tile's `ha-tile-container`.
         val over = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+        hostOver = over
         val near = floor(over + 0.5f).toInt()
         val far = -floor(-over + 0.5f).toInt()
         val lp = container.layoutParams as MarginLayoutParams
@@ -642,6 +662,37 @@ internal class GapRow(context: Context) : LinearLayout(context) {
      */
     val flexBasis = java.util.WeakHashMap<View, Int>()
 
+    /**
+     * Lays out a filled group (every shown cell weighted alike, `flex-grow: 1` from one basis) as GeckoView does: each
+     * cell's exact share of the group's exact width, from the group's exact origin, its edges snapped to the nearest px,
+     * half up. [geckoBox] gives (exact left minus this row's, exact width minus this row's, the exact gap). LinearLayout's
+     * weights truncate each share and give the rest to the last cell instead: at a 324 px card (density 1.5) the four
+     * 101.5 px media buttons from a host at -0.5 px start at 0, 116, 233 and 349 in GeckoView and at 0, 116, 232 and 349
+     * in LinearLayout (device parity run 47921266114, `w324/s-mushroom-media-player-media_controls-…`, ink 19.5 %).
+     */
+    var geckoBox: (() -> DoubleArray?)? = null
+
+    /** The shown cells' snapped (left, right) in content px, when [geckoBox] applies to them; else null. */
+    private fun snappedCells(): List<Pair<View, Pair<Int, Int>>>? {
+        val box = geckoBox?.invoke() ?: return null
+        val cells = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
+        if (cells.isEmpty()) return null
+        val weights = cells.map { (it.layoutParams as LayoutParams).let { lp -> if (lp.width == 0) lp.weight else 0f } }
+        if (weights.any { it <= 0f } || weights.any { it != weights[0] }) return null
+        val origin = box[0]
+        val exactWidth = measuredWidth - paddingLeft - paddingRight + box[1]
+        val gap = box[2]
+        val share = ((exactWidth - gap * (cells.size - 1)) / cells.size).coerceAtLeast(0.0)
+        var x = origin
+        return cells.mapIndexed { i, c ->
+            if (i > 0) x += gap
+            val left = kotlin.math.floor(x + 0.5).toInt()
+            x += share
+            val right = kotlin.math.floor(x + 0.5).toInt()
+            c to (left to right)
+        }
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         var shown = false
         for (i in 0 until childCount) {
@@ -657,6 +708,19 @@ internal class GapRow(context: Context) : LinearLayout(context) {
         }
         shrinkToFit(widthMeasureSpec)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        snappedCells()?.forEach { (c, edges) ->
+            val w = edges.second - edges.first
+            if (c.measuredWidth != w) {
+                c.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(c.measuredHeight, MeasureSpec.EXACTLY))
+            }
+        }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        snappedCells()?.forEach { (c, edges) ->
+            c.layout(paddingLeft + edges.first, c.top, paddingLeft + edges.second, c.bottom)
+        }
     }
 
     /** [flexBasis]'s cells at their basis, or shrunk by their share of what the row's width can't hold. */
