@@ -241,6 +241,11 @@ internal class MmpLayout(
 
     private fun mediaMin(c: Controls): Float = c.media.size * max(button, buttonMin)
 
+    /** An `mmp-media-controls`' min-content: every group it holds, shuffle and repeat included (a button each). */
+    private fun controlsMin(c: Controls): Float =
+        (if (c.volume.isNotEmpty()) volumeMin(c) else 0f) + (if (c.shuffle) max(button, buttonMin) else 0f) +
+            (if (c.repeat) max(button, buttonMin) else 0f) + (if (c.media.isNotEmpty()) mediaMin(c) else 0f)
+
     /**
      * Lays out a `mmp-media-controls` [w] wide at [x], [y]: its groups in one row (or wrapped, [wrap]), each 48 px tall,
      * into [out]; the height it takes.
@@ -409,7 +414,7 @@ internal class MmpLayout(
             val c = i.stripControls!!
             val mx = if (i.flow) Float.POSITIVE_INFINITY else unit * 5f
             // Its automatic minimum is its content's, clamped by its `width: 100%` and its maximum.
-            val mn = minOf(mx, stripW, if (c.volume.isNotEmpty()) volumeMin(c) else mediaMin(c))
+            val mn = minOf(mx, stripW, controlsMin(c))
             CssFlexRow.Item(basis = stripW, shrink = 1f, min = mn, max = mx)
         }
         // `mmp-source-menu { min-width: 0; max-width: 120px; flex: 0 1 auto }` (no maximum with `source: full`): the
@@ -429,7 +434,7 @@ internal class MmpLayout(
     private fun stripMinWidth(i: Input): Float = i.strip.sumOf { s ->
         when (s) {
             MmpStrip.LABEL -> (text.labelWidth() + 16f).toDouble()
-            MmpStrip.CONTROLS -> i.stripControls!!.let { c -> min(if (i.flow) Float.POSITIVE_INFINITY else unit * 5f, if (c.volume.isNotEmpty()) volumeMin(c) else mediaMin(c)) }.toDouble()
+            MmpStrip.CONTROLS -> i.stripControls!!.let { c -> min(if (i.flow) Float.POSITIVE_INFINITY else unit * 5f, controlsMin(c)) }.toDouble()
             MmpStrip.SOURCE -> (if (i.sourceIcon) button else min(if (i.sourceFull) Float.POSITIVE_INFINITY else 120f, text.sourceWidth())).toDouble()
             else -> button.toDouble()
         }

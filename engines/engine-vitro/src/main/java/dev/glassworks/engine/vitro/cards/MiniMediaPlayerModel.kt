@@ -19,9 +19,10 @@ import kotlin.math.roundToInt
  * way the card's JavaScript reads them (a flag is on when it's truthy).
  */
 internal class MmpConfig(private val raw: JSONObject) {
-    val entity: String? = raw.optString("entity", "").ifEmpty { null }
+    val entity: String? = text(raw.opt("entity"))
     /** `this.config.name || this.player.name` (main.ts:107-109): an empty name falls through. */
-    val name: String? = (raw.opt("name") as? String)?.ifEmpty { null }
+    /** `this.config.name || this.player.name` (main.ts:107-109): any truthy value, as the template writes it (`2`). */
+    val name: String? = raw.opt("name").takeIf { truthy(it) }?.let { MmpPlayer.jsString(it) }
     val icon: String? = (raw.opt("icon") as? String)?.ifEmpty { null }
     val artwork: String = (raw.opt("artwork") as? String) ?: "default"
     val group: Boolean = truthy(raw.opt("group"))
@@ -35,7 +36,7 @@ internal class MmpConfig(private val raw: JSONObject) {
     /** `source`: `icon` draws the source menu as its chevron alone (powerstrip.js:37-39). */
     val sourceMode: String = (raw.opt("source") as? String) ?: "default"
     /** mediaControls.js:37-39: `jump_amount || 10`. */
-    val jumpAmount: Double = number(raw.opt("jump_amount"))?.takeIf { it != 0.0 } ?: 10.0
+    val jumpAmount: Double = number(raw.opt("jump_amount"))?.takeIf { it != 0.0 && !it.isNaN() } ?: 10.0
     /** config.ts:33: `toggle_power: true` unless the config says otherwise. */
     val togglePower: Boolean = if (raw.has("toggle_power")) truthy(raw.opt("toggle_power")) else true
     /** The card's own scale: `--mmp-unit` is `40 * scale` px (main.ts:349-352); 1 without one. */
@@ -52,14 +53,31 @@ internal class MmpConfig(private val raw: JSONObject) {
             src?.keys()?.forEach { k -> g.put(k, src.get(k)) }
         }
     }
-    val groupPlatform: String = speakerGroup.optString("platform", "sonos").ifEmpty { "sonos" }
+    val groupPlatform: String = text(speakerGroup.opt("platform")) ?: "sonos"
     val showGroupCount: Boolean = if (speakerGroup.has("show_group_count")) truthy(speakerGroup.opt("show_group_count")) else true
     val syncVolume: Boolean = truthy(speakerGroup.opt("sync_volume"))
     val groupEntities: List<Pair<String, Double?>> = (speakerGroup.optJSONArray("entities") ?: JSONArray()).let { a ->
         (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
-            val id = o.optString("entity_id", "").ifEmpty { return@mapNotNull null }
+            val id = text(o.opt("entity_id")) ?: return@mapNotNull null
             id to number(o.opt("volume_offset"))
+        }
+    }
+
+    /** The tap as an HA action; handleClick.js reads a `url` action's `url` where HA's actions read `url_path`. */
+    fun tapActionJson(): JSONObject {
+        val t = tapAction
+        val none = JSONObject().put("action", "none")
+        // config.ts:31-35 puts a supplied `tap_action` in place of its `{action: 'more-info'}` default, and
+        // handleClick.js:10 switches on `action`: an object without one (missing, null or empty) does nothing. Every
+        // read is null-aware: Android's optString writes JSON null as "null" (#1659).
+        val action = text(t.opt("action")) ?: return none
+        return when (action) {
+            // handleClick.js:20 and 35: no path, no url, no action.
+            "navigate" -> text(t.opt("navigation_path"))?.let { JSONObject().put("action", "navigate").put("navigation_path", it) } ?: none
+            "url" -> text(t.opt("url"))?.let { JSONObject().put("action", "url").put("url_path", it) } ?: none
+            "more-info" -> JSONObject().put("action", "more-info").also { o -> text(t.opt("entity"))?.let { o.put("entity", it) } }
+            else -> t
         }
     }
 
@@ -81,6 +99,12 @@ internal class MmpConfig(private val raw: JSONObject) {
             "next" to false, "jump" to true, "state_label" to false, "progress" to false, "icon" to false, "name" to false,
             "info" to false,
         )
+
+        /**
+         * A string value, null for anything else, an empty string and JSON null. Android's `optString` writes JSON null
+         * as "null" (#1659), which the card would take as a value.
+         */
+        fun text(v: Any?): String? = (v as? String)?.ifEmpty { null }
 
         /** JavaScript's truthiness, for the values a JSON config holds. */
         fun truthy(v: Any?): Boolean = when (v) {

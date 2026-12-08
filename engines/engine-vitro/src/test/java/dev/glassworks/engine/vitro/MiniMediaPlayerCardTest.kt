@@ -455,12 +455,15 @@ class MiniMediaPlayerCardTest {
 
     @Test
     fun aFailedArtLoadDropsThePreviousTracksArt() {
-        val v = card(store(entity("playing", *playing, "entity_picture" to "/local/a.png")))
+        val st = store(entity("playing", *playing, "entity_picture" to "/local/a.png"))
+        val v = card(st)
         val bmp = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
         v.onArtLoaded("/local/a.png", bmp)
         assertTrue(v.shownArt === bmp)
-        // The next track's picture fails to load: no art, not the last track's.
-        v.onArtLoaded("/local/a.png", null)
+        // The next track's picture (b.png) fails to load: no art, not the last track's.
+        st.putLocal(entity("playing", *playing, "entity_picture" to "/local/b.png"))
+        ShadowLooper.idleMainLooper()
+        v.onArtLoaded("/local/b.png", null)
         assertEquals(null, v.shownArt)
     }
 
@@ -481,27 +484,45 @@ class MiniMediaPlayerCardTest {
 
     @Test
     fun anArtCompletionRunsUnderTheCardsGuard() {
-        // An image that arrives after the card failed (its tick threw) renders nothing and throws nothing.
+        // The tick fails first (the card shows its error card); an image that arrives then renders nothing and throws
+        // nothing, though the clock still throws.
         val c = Clocked()
         activity.setContentView(c.view)
         ShadowLooper.idleMainLooper()
         c.boom = true
-        c.view.artArrived("/local/a.png", android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888))
+        ShadowLooper.idleMainLooper(1_100, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertNotNull(c.view.failure)
+        val reads = c.reads
+        assertFalse(c.view.artArrived("/local/a.png", android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)))
+        assertEquals(reads, c.reads)
     }
 
     @Test
     fun aResumeAfterAFailedTickThrowsNothing() {
-        // followShown's catch-up runs under the card's guard and skips a failed card.
+        // After the tick failed, a resume (culled, then shown) neither catches up nor ticks again: the clock isn't read.
         val c = Clocked()
         activity.setContentView(c.view)
         ShadowLooper.idleMainLooper()
         c.boom = true
+        ShadowLooper.idleMainLooper(1_100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertNotNull(c.view.failure)
+        val reads = c.reads
         c.view.setCulled(true)
+        c.view.setCulled(false)
+        ShadowLooper.idleMainLooper(5_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(reads, c.reads)
+    }
+
+    @Test
+    fun aHealthyResumeCatchesUpUnderTheGuard() {
+        // A card whose clock throws only once it's culled: the resume's catch-up shows the error card, not a crash.
+        val c = Clocked()
+        activity.setContentView(c.view)
+        ShadowLooper.idleMainLooper()
+        c.view.setCulled(true)
+        c.boom = true
         c.view.setCulled(false)
         assertNotNull(c.view.failure)
-        c.view.setCulled(true)
-        c.view.setCulled(false)
     }
 
     @Test
@@ -520,8 +541,17 @@ class MiniMediaPlayerCardTest {
     fun aMuteMidDragEndsTheDragAndTheSliderFollowsTheVolume() {
         val v = laidOut(card(store(entity("playing", *playing))), 500f)
         val s = v.all().filterIsInstance<MmpSlider>().single()
-        s.onTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, s.width * 0.9f, s.height / 2f, 0))
+        val y = s.height / 2f
+        s.onTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, s.width * 0.9f, y, 0))
+        // Muted mid-drag: the drag ends, the rest of the gesture sends nothing.
         s.bind(0.0, 100.0, 1.0, 31.0, disabled = true, label = "Volume")
+        s.bind(0.0, 100.0, 1.0, 31.0, disabled = false, label = "Volume")
+        val before = calls.size
+        // The ended drag's moves don't move it.
+        s.onTouchEvent(android.view.MotionEvent.obtain(0, 5, android.view.MotionEvent.ACTION_MOVE, s.width * 0.8f, y, 0))
+        assertEquals(31.0, s.value, 1e-9)
+        s.onTouchEvent(android.view.MotionEvent.obtain(0, 10, android.view.MotionEvent.ACTION_UP, s.width * 0.8f, y, 0))
+        assertEquals(before, calls.size)
         s.bind(0.0, 100.0, 1.0, 45.0, disabled = false, label = "Volume")
         assertEquals(45.0, s.value, 1e-9)
     }
@@ -559,5 +589,103 @@ class MiniMediaPlayerCardTest {
         assertTrue(reasons(""", "min_volume": 80, "max_volume": 20""").isNotEmpty())
         assertTrue(reasons(""", "min_volume": 20, "max_volume": 60""").isEmpty())
         assertTrue(reasons(""", "min_volume": 40, "max_volume": 40""").isEmpty())
+    }
+
+    // ---- Neon review of af5eb30 (#1638) ----
+
+    @Test
+    fun jsonNullsAreNoValues() {
+        // Android's optString writes JSON null as "null" (#1659): a null url or path is no action, a null entity none.
+        fun tap(t: String) = MmpConfig(JSONObject("""{"entity": "media_player.den", "tap_action": $t}""")).tapActionJson()
+        assertEquals("none", tap("""{"action": "url", "url": null}""").getString("action"))
+        assertEquals("none", tap("""{"action": "navigate", "navigation_path": null}""").getString("action"))
+        assertEquals("none", tap("""{"action": null}""").getString("action"))
+        assertEquals("none", tap("""{"action": ""}""").getString("action"))
+        assertEquals("/lounge", tap("""{"action": "navigate", "navigation_path": "/lounge"}""").getString("navigation_path"))
+        assertEquals("https://example.com", tap("""{"action": "url", "url": "https://example.com"}""").getString("url_path"))
+        assertEquals(null, MmpConfig(JSONObject("""{"entity": null}""")).entity)
+        assertEquals("sonos", MmpConfig(JSONObject("""{"entity": "media_player.den", "speaker_group": {"platform": null}}""")).groupPlatform)
+        assertEquals(emptyList<Pair<String, Double?>>(), MmpConfig(JSONObject("""{"speaker_group": {"entities": [{"entity_id": null}]}}""")).groupEntities)
+    }
+
+    @Test
+    fun aNumberNameIsWrittenAsTheTemplateWritesIt() {
+        // main.ts:108 `this.config.name || this.player.name`: `name: 2` shows "2".
+        val v = card(store(entity("playing", *playing)), """, "name": 2""")
+        assertTrue(v.all().filterIsInstance<TextView>().any { it.text.toString() == "2" })
+    }
+
+    @Test
+    fun aSeekOnATrackShorterThanATenthOfASecondDoesntThrow() {
+        // progress.js:140-143: min(max(pos, 0.1), duration), which doesn't throw where 0.1 > duration.
+        val v = laidOut(card(store(entity("paused", *playing, "media_duration" to 0.05, "media_position" to 0))), 500f)
+        val bar = v.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpProgressBar>().single()
+        val y = bar.height - 2f
+        bar.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, bar.width / 2f, y, 0))
+        bar.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 10, android.view.MotionEvent.ACTION_UP, bar.width / 2f, y, 0))
+        assertEquals(null, (v as CardSurface).failure)
+        assertEquals(0.05, calls.last().data.getDouble("seek_position"), 1e-9)
+    }
+
+    @Test
+    fun theTimesAreOneLineEachInBoxesWideEnough() {
+        // Over many positions, so some time's width rounds down to a fraction under its text.
+        org.robolectric.RuntimeEnvironment.setQualifiers("+hdpi")
+        for (pos in 0 until 240 step 7) {
+            val v = laidOut(card(store(entity("paused", *playing, "media_position" to pos)), """, "hide": {"runtime": false}"""), 500f)
+            val times = v.all().filterIsInstance<TextView>().filter { it.text.contains(":") && it.visibility == View.VISIBLE }
+            assertEquals(times.map { it.text.toString() }.toString(), 3, times.size)
+            for (t in times) {
+                assertEquals("\"${t.text}\" on one line", 1, t.layout.lineCount)
+                assertTrue("\"${t.text}\" in ${t.width} px", t.width >= Math.ceil(t.paint.measureText(t.text.toString()).toDouble()).toInt())
+            }
+        }
+    }
+
+    @Test
+    fun aThumbNoLongerShownLetsItsBitmapGo() {
+        val st = store(entity("playing", *playing, "entity_picture" to "/local/a.png"))
+        val v = card(st)
+        v.onArtLoaded("/local/a.png", android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888))
+        val thumb = v.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpThumbView>().single()
+        assertNotNull(thumb.bitmap)
+        st.putLocal(entity("off"))
+        ShadowLooper.idleMainLooper()
+        assertEquals(null, thumb.bitmap)
+    }
+
+    @Test
+    fun theSourceMenuClosesWithTheCard() {
+        val v = card(store(entity("playing", *playing, "source_list" to listOf("Radio", "Turntable"), "source" to "Radio")))
+        activity.setContentView(v)
+        ShadowLooper.idleMainLooper()
+        v.find("Source: Radio")!!.performClick()
+        val menu = ShadowPopupMenu.getLatestPopupMenu()
+        assertTrue(org.robolectric.Shadows.shadowOf(menu).isShowing)
+        activity.setContentView(View(activity))
+        assertFalse(org.robolectric.Shadows.shadowOf(menu).isShowing)
+    }
+
+    @Test
+    fun aRightToLeftPageSendsTheViewToHasFrontend() {
+        // mini-media-player mirrors itself in a right-to-left language (main.ts:405-411); Vitro draws it left to right
+        // only, so such a page goes to HA's frontend.
+        val reasons = ArrayList<String>()
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store(entity("playing", *playing)), theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, matchedNeedFrontend = { _, why -> reasons += why },
+        )
+        // As the app declares (android:supportsRtl), so a view resolves a right-to-left direction.
+        activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        val v = MiniMediaPlayerCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den"}""")))
+        v.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        activity.setContentView(v)
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, reasons.size)
+        val ltr = MiniMediaPlayerCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den"}""")))
+        activity.setContentView(ltr)
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, reasons.size)
     }
 }

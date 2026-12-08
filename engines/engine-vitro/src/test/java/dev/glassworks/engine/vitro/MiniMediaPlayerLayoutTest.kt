@@ -159,4 +159,15 @@ class MiniMediaPlayerLayoutTest {
         box(r.at(MmpStrip.GROUP), 435f, 17f, 48f, 48f)
         box(r.at(MmpControl.SLIDER).single(), 65f, 87f, 274f, 4f)
     }
+
+    @Test
+    fun theCollapsedControlsKeepRoomForShuffleAndRepeat() {
+        // The powerstrip's `mmp-media-controls` holds every group it shows: with shuffle and repeat next to the media
+        // group its min-content is 240 px, clamped to its 200 px maximum, so the info shrinks for it rather than the
+        // controls overlapping (the media group alone would have let it shrink to 144).
+        val c = MmpLayout.Controls(emptyList(), false, true, true, media, false)
+        val r = layout(500f, adds = null, strip = listOf(MmpStrip.CONTROLS, MmpStrip.POWER), stripControls = c, short = true)
+        box(r.at(MmpStrip.CONTROLS), 235f, 17f, 200f, 48f)
+        assertEquals(162f, r.info!!.w, 0.05f)
+    }
 }

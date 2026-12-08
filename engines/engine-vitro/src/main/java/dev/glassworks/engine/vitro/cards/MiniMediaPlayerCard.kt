@@ -51,15 +51,16 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private val mediaView = text(fontCss, cut = false)
     private val labelView = text(fontCss, cut = true)
     private val levelView = text(fontCss, cut = false)
-    private val elapsedView = text(fontCss * 0.8f, cut = false)
-    private val remainingView = text(fontCss * 0.8f, cut = false).apply { alpha = 0.5f }
-    private val durationView = text(fontCss * 0.8f, cut = false)
+    // The times are one line each (no wrap: a box a fraction short would break "-01:33 | " and lose its "| ").
+    private val elapsedView = text(fontCss * 0.8f, cut = false).apply { maxLines = 1; setHorizontallyScrolling(true) }
+    private val remainingView = text(fontCss * 0.8f, cut = false).apply { alpha = 0.5f; maxLines = 1; setHorizontallyScrolling(true) }
+    private val durationView = text(fontCss * 0.8f, cut = false).apply { maxLines = 1; setHorizontallyScrolling(true) }
     private val slider = MmpSlider(ctx) { v -> send(player?.setVolume(v / 100.0)) }
     private val progress = MmpProgressBar(ctx).apply {
         heightCss = if (c.group) 4f else 6f
         visibility = GONE
         // progress.js:119-124 handleSeek and 140-143 calcProgress: the position under the finger, kept in 0.1..duration.
-        onSeek = { f -> player?.let { p -> p.mediaDuration.takeIf { it > 0.0 }?.let { d -> send(p.seek((f * d).coerceIn(0.1, d))) } } }
+        onSeek = { f -> player?.let { p -> p.mediaDuration.takeIf { it > 0.0 }?.let { d -> send(p.seek(kotlin.math.min(kotlin.math.max((f * d).toDouble(), 0.1), d))) } } }
     }
     private val buttons = HashMap<Any, FrameLayout>()
     /** The source menu's button: its name and chevron placed as dropdown.js places them, whenever it's laid out. */
@@ -132,15 +133,8 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (eid != null) observe(eid) { render(it) } else render(null)
     }
 
-    /** handleClick.js reads a `url` action's `url` where HA's actions read `url_path`. */
-    private fun tapAction(): JSONObject {
-        val t = c.tapAction
-        // config.ts:31-35 puts a supplied `tap_action` in place of its `{action: 'more-info'}` default, and
-        // handleClick.js:10 switches on `action`: an object without one does nothing.
-        if (!t.has("action")) return JSONObject().put("action", "none")
-        if (t.optString("action") != "url" || t.has("url_path")) return t
-        return JSONObject(t.toString()).put("url_path", t.optString("url", ""))
-    }
+    /** The card's tap ([MmpConfig.tapActionJson]). */
+    internal fun tapAction(): JSONObject = c.tapActionJson()
 
     private fun text(sizeCss: Float, cut: Boolean): TextView = (if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
         // The card's own px (`calc(var(--mmp-unit) * 0.35)`), not HA's text scale.
@@ -213,6 +207,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val showIcon = !c.hide("icon")
         val showThumb = showIcon && p.isActive && bitmap != null && c.artwork == "default" && p.hasArtwork
         thumb.visibility = if (showThumb) VISIBLE else GONE
+        if (!showThumb) thumb.bitmap = null
         if (showThumb) {
             thumb.bitmap = bitmap
             thumb.border = if (c.hide("artwork_border")) null else if (p.isPlaying) accent else ctx.theme.primaryTextColor
@@ -433,18 +428,27 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val p = player ?: return
         val list = p.sources
         if (list.isEmpty()) return
+        sourceMenu?.dismiss()
         runCatching {
-            PopupMenu(ctx.context, sourceButton).apply {
+            sourceMenu = PopupMenu(ctx.context, sourceButton).apply {
                 list.forEachIndexed { i, o -> menu.add(0, i, i, o) }
                 setOnMenuItemClickListener { item ->
-                    val pick = list[item.itemId]
-                    // dropdown.js onChange: only another source than the selected one.
-                    if (pick != player?.source) send(player?.setSource(pick))
+                    // A click from the menu's window, outside the card's guards.
+                    runGuarded("source") {
+                        val pick = list[item.itemId]
+                        // dropdown.js onChange: only another source than the selected one.
+                        if (pick != player?.source) send(player?.setSource(pick))
+                    }
                     true
                 }
-            }.show()
+                setOnDismissListener { if (sourceMenu === it) sourceMenu = null }
+                show()
+            }
         }
     }
+
+    /** The source menu while it's open: closed with the card (detached, or failed). */
+    private var sourceMenu: PopupMenu? = null
 
     /** translations.ts `state.idle` / `state.unavailable` in the user's language, else English. */
     private fun stateLabel(key: String): String {
@@ -493,9 +497,12 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         progress.invalidate()
         if (runtime) {
             val text = if (onArt) Color.WHITE else baseText
+            val before = elapsedView.text.length + remainingView.text.length + durationView.text.length
             elapsedView.setTextIfChanged(MmpPlayer.time(pos))
             remainingView.setTextIfChanged("-${MmpPlayer.time(d - pos)} | ")
             durationView.setTextIfChanged(MmpPlayer.time(d))
+            // A time of another length moves the others: the card places them again.
+            if (elapsedView.text.length + remainingView.text.length + durationView.text.length != before) requestLayout()
             for (v in listOf(elapsedView, remainingView, durationView)) v.setTextColor(text)
         }
     }
@@ -557,7 +564,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
                 if (tv.clip != clip) { tv.clip = clip; if (!clip) tv.ellipsize = TextUtils.TruncateAt.END }
             }
             // The media line's box is its text's width when it fits: rounded down, its last glyph would go to an ellipsis.
-            val w = if (v === mediaView) Math.ceil((b.w * ctx.dp).toDouble()).toInt() else px(b.w)
+            // The media line's box is its text's width when it fits, and so are the times': rounded down, a last glyph
+            // would go to an ellipsis or the next line.
+            val w = if (v === mediaView || v === elapsedView || v === remainingView || v === durationView) Math.ceil((b.w * ctx.dp).toDouble()).toInt() else px(b.w)
             // A short line that fits reads as the page's spans do, each part its own text with the " - " between
             // ("Evening Tide", "The Placeholder Trio"); only a line its box cuts is one run, as Gecko cuts it.
             if (v === mediaView && shownShort) {
@@ -706,15 +715,38 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     /** The card failed (HA's error card shows): its tick ends. */
-    override fun onCardFailed() = setTicking(false)
+    override fun onCardFailed() {
+        setTicking(false)
+        sourceMenu?.dismiss()
+    }
+
+    /** Reported once: a right-to-left page sends its view to HA's frontend. */
+    private var rtlReported = false
+
+    /**
+     * mini-media-player mirrors itself for a right-to-left language (main.ts:405-411, style.ts's `--rtl` rules) and
+     * Vitro's port draws it left to right only: on a right-to-left page the view goes to HA's frontend instead.
+     */
+    private fun leaveIfRtl() {
+        if (rtlReported || layoutDirection != LAYOUT_DIRECTION_RTL) return
+        rtlReported = true
+        ctx.matchedNeedFrontend(config, "mini-media-player in a right-to-left language")
+    }
+
+    override fun onRtlPropertiesChanged(layoutDirection: Int) {
+        super.onRtlPropertiesChanged(layoutDirection)
+        if (isAttachedToWindow) leaveIfRtl()
+    }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        leaveIfRtl()
         setTicking(shouldTick())
     }
 
     override fun onDetachedFromWindow() {
         setTicking(false)
+        sourceMenu?.dismiss()
         super.onDetachedFromWindow()
     }
 

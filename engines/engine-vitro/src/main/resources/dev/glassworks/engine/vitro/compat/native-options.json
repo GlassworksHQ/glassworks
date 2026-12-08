@@ -2321,7 +2321,7 @@
       "keys": {
         "entity": {"entity": ["media_player"]},
         "name": "text",
-        "icon": "text",
+        "icon": {"anyOf": ["@icon", {"values": [""]}]},
         "artwork": {"values": ["default", "none", "cover", "full-cover", "full-cover-fit"]},
         "info": {"values": ["default", "short"]},
         "group": {"values": [true, false]},

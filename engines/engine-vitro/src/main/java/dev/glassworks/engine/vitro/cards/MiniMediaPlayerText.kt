@@ -32,8 +32,13 @@ internal fun breakWordLines(text: String, paint: android.graphics.Paint, boxPx: 
         if (line.isNotEmpty()) { lines += line.toString(); line = StringBuilder(); width = 0f }
         var rest = word
         while (paint.measureText(rest) > boxPx) {
-            var n = 1
-            while (n < rest.length && paint.measureText(rest, 0, n + 1) <= boxPx) n++
+            // Whole characters (a surrogate pair is one), at least one a line.
+            var n = Character.charCount(rest.codePointAt(0))
+            while (n < rest.length) {
+                val next = n + Character.charCount(rest.codePointAt(n))
+                if (paint.measureText(rest, 0, next) > boxPx) break
+                n = next
+            }
             lines += rest.substring(0, n)
             rest = rest.substring(n)
         }

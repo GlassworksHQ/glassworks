@@ -113,8 +113,9 @@ internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit
                 dragging = true
                 dragTo(event.x)
             }
-            MotionEvent.ACTION_MOVE -> dragTo(event.x)
+            MotionEvent.ACTION_MOVE -> if (dragging) dragTo(event.x) else return false
             MotionEvent.ACTION_UP -> {
+                if (!dragging) return false
                 dragTo(event.x)
                 dragging = false
                 parent?.requestDisallowInterceptTouchEvent(false)
@@ -207,7 +208,10 @@ internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.cont
                 parent?.requestDisallowInterceptTouchEvent(false)
                 seek(f)
             }
-            MotionEvent.ACTION_CANCEL -> seeking = null
+            MotionEvent.ACTION_CANCEL -> {
+                seeking = null
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
         }
         invalidate()
         return true
@@ -258,6 +262,7 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
 
     override fun onDraw(canvas: Canvas) {
         val bmp = bitmap ?: return
+        if (bmp.isRecycled) return
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
@@ -309,19 +314,34 @@ internal class MmpThumbView(private val ctx: VitroCardContext) : View(ctx.contex
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val matrix = Matrix()
     var bitmap: Bitmap? = null
-        set(v) { if (field !== v) { field = v; invalidate() } }
+        set(v) {
+            if (field === v) return
+            field = v
+            // The shader holds the bitmap: a cleared thumb lets it go.
+            paint.shader = null
+            shaderFor = null
+            invalidate()
+        }
+    private var shaderFor: Bitmap? = null
+    private var shaderW = 0
+    private var shaderH = 0
     /** The border's color, or null for none. */
     var border: Int? = null
         set(v) { if (field != v) { field = v; invalidate() } }
 
     override fun onDraw(canvas: Canvas) {
         val bmp = bitmap ?: return
+        if (bmp.isRecycled) return
         val d = minOf(width, height).toFloat()
         if (d <= 0f) return
-        val s = maxOf(d / bmp.width, d / bmp.height)
-        matrix.setScale(s, s)
-        matrix.postTranslate((width - bmp.width * s) / 2f, (height - bmp.height * s) / 2f)
-        paint.shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(matrix) }
+        // One shader per bitmap and size, not one a frame.
+        if (shaderFor !== bmp || shaderW != width || shaderH != height) {
+            val s = maxOf(d / bmp.width, d / bmp.height)
+            matrix.setScale(s, s)
+            matrix.postTranslate((width - bmp.width * s) / 2f, (height - bmp.height * s) / 2f)
+            paint.shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(matrix) }
+            shaderFor = bmp; shaderW = width; shaderH = height
+        }
         canvas.drawCircle(width / 2f, height / 2f, d / 2f, paint)
         border?.let { c ->
             val bw = 2f * ctx.dp

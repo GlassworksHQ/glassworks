@@ -6623,7 +6623,16 @@
             ]
           },
           "name": "text",
-          "icon": "text",
+          "icon": {
+            "anyOf": [
+              "@icon",
+              {
+                "values": [
+                  ""
+                ]
+              }
+            ]
+          },
           "artwork": {
             "values": [
               "default",
