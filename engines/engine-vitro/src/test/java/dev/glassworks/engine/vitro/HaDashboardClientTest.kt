@@ -2025,6 +2025,39 @@ class HaDashboardClientTest {
         assertTrue(listener.configs.none { it.first == "home" })
     }
 
+    /**
+     * A generation that follows the same alert entities as the last one checks its severities against the states it
+     * already follows, which are newer than its own read: a smoke sensor its `get_states` still had, gone by the time it
+     * finished (the removal came while it was being made, and changed nothing against the last generation's), doesn't
+     * keep its alerts summary. HA's `shouldRegenerate` compares one `hass.states` against the next, so it never shows one.
+     */
+    @Test
+    fun aGenerationFollowingTheSameAlertsIsCheckedAgainstTheStatesFollowedSinceItsRead() {
+        server.systemData["security"] = JSONObject().put("alert_entities", org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke")))
+        val without = JSONObject(server.initialEntities.toString())
+        val c = connected(dashboardPath = "home")
+        fun overview() = listener.configs.last().second.views.first().raw.toString()
+        awaitCondition("the overview generated") { listener.configs.last().second.views.firstOrNull()?.strategy == false }
+        awaitCondition("the alert entities followed") { server.commands("subscribe_entities").any { m ->
+            m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).map { a.getString(it) } } == listOf("binary_sensor.smoke")
+        } }
+        Thread.sleep(300)
+        assertFalse("no smoke sensor yet: ${overview()}", "\"summary\":\"alerts\"" in overview())
+        // A registry change generates the overview again; its `get_states` answer still has the smoke sensor.
+        server.holdTypes += "get_states"
+        val asked = server.commands("get_states").size
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitCondition("the overview's states asked for") { server.commands("get_states").size > asked }
+        server.initialEntities = JSONObject(without.toString())
+            .put("binary_sensor.smoke", JSONObject().put("s", "off").put("a", JSONObject().put("device_class", "smoke")))
+        server.release("get_states")
+        // Gone again: the alert subscription never saw it, so its states (none) are the newer ones.
+        server.initialEntities = without
+        awaitCondition("generated again from the states followed") { server.commands("get_states").size > asked + 1 }
+        awaitCondition("no alerts summary for the smoke sensor that went: ${overview()}") { "\"summary\":\"alerts\"" !in overview() }
+        c.releaseDashboard()
+    }
+
     /** A connection that drops while the overview is read sends nothing: the overview is made once it's back, never kept a strategy. */
     @Test
     fun aDroppedConnectionWhileTheOverviewIsReadDeliversNothingThenTheOverview() {
