@@ -194,11 +194,13 @@ def bases():
         if target == "card:shopping-list":
             card = dict(card, type="shopping-list")
         b[target] = (card, fx, expect)
-    # HA's Home cards: the welcome's hand-written case, and the admin tiles and the starting card on the admin tiles'
-    # fixture (updates that can and can't install, an open and an ignored repair, a discovered and a user's flow).
+    # HA's Home cards: the welcome's hand-written case, and the admin tiles on the admin tiles' fixture (updates that can
+    # and can't install, an open and an ignored repair, a discovered and a user's flow). The starting card has no
+    # options to sweep, and it's as tall as the window (`calc(100vh - var(--header-height))`), which a card slot's
+    # capture can't settle: HomeAdminCardsTest and its compat case cover it.
     b["card:empty-state"] = hand("empty-state-welcome")
     admin = view_fixture("home-admin-tiles")
-    for t in ("updates", "repairs", "discovered-devices", "starting"):
+    for t in ("updates", "repairs", "discovered-devices"):
         b["card:" + t] = ({"type": t}, copy.deepcopy(admin), None)
     # Rows, in an entities card; features, in a tile; chips, in a chips card.
     rows = {

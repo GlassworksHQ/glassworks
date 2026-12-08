@@ -14,16 +14,9 @@ import kotlin.math.max
  * `hui-view-badges`' `.badges` with `--badges-wrap: wrap` (frontend 20261125.1): `display: flex; flex-wrap: wrap;
  * align-items: flex-start; gap: var(--ha-space-2)`, each badge as wide as its content (`min-width: fit-content`). The
  * badges fill a row and go on to the next once the next doesn't fit, [gap] apart both ways, each row placed by
- * [horizontal] (`--badges-aligmnent`: [Gravity.START], [Gravity.CENTER_HORIZONTAL] or [Gravity.END]). With
- * [boundChildren] each child is measured at most the row's width, as a flex item without `min-width: fit-content` is
- * (the empty-state card's buttons, whose text measures its own width only within a bound).
+ * [horizontal] (`--badges-aligmnent`: [Gravity.START], [Gravity.CENTER_HORIZONTAL] or [Gravity.END]).
  */
-internal class BadgeWrapRow(
-    context: Context,
-    private val gap: Int,
-    private val horizontal: Int,
-    private val boundChildren: Boolean = false,
-) : ViewGroup(context) {
+internal class BadgeWrapRow(context: Context, private val gap: Int, private val horizontal: Int) : ViewGroup(context) {
     /** The shown badges, row by row, as the last measure broke them. */
     private val rows = ArrayList<List<View>>()
 
@@ -37,7 +30,7 @@ internal class BadgeWrapRow(
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
-            c.measure(if (boundChildren && bounded) MeasureSpec.makeMeasureSpec(room.coerceAtLeast(0), MeasureSpec.AT_MOST) else unspecified, unspecified)
+            c.measure(unspecified, unspecified)
             if (row.isNotEmpty() && bounded && x + gap + c.measuredWidth > room) {
                 rows += row
                 row = ArrayList()

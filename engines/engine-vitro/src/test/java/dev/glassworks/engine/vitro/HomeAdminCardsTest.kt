@@ -248,7 +248,8 @@ class HomeAdminCardsTest {
     @Test fun theEmptyStatesButtonsWrapOntoCenteredRows() {
         // `.buttons { flex-wrap: wrap; justify-content: center; gap: 8px }`: buttons that don't fit go on to a next row.
         val buttons = JSONArray()
-        repeat(4) { buttons.put(JSONObject().put("text", "A longer button $it").put("appearance", "plain")) }
+        // Long labels: wider than a third of the row, whatever the text metrics.
+        repeat(4) { buttons.put(JSONObject().put("text", "A button with a long label to show it wraps, number $it").put("appearance", "plain")) }
         val card = EmptyStateCardView(ctx(), LovelaceParser.parseCard(raw("empty-state").put("buttons", buttons))).also { lay(it, 300) }
         val pills = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>()
         assertEquals(4, pills.size)
