@@ -295,9 +295,6 @@ internal class GeneratedDashboards(
     }
 
     private fun generate(mine: Int, raw: JSONObject, stillShown: () -> Boolean, deliver: (dev.glassworks.engine.vitro.model.DashboardConfig) -> Unit, fail: (String) -> Unit) {
-        // The Home panel waits for the registries: without them its overview can't be made, and the feed's first answer
-        // generates it ([start]).
-        if (registries == null && HomeDashboardStrategy.uses(raw)) return
         val go = lock.locked {
             if (epoch != mine) return
             if (running) { again = true; return }

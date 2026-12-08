@@ -2122,6 +2122,29 @@ class HaDashboardClientTest {
         assertEquals("its states read once", 1, server.commands("get_states").size)
     }
 
+    /**
+     * Home Assistant's config answered while the Home panel waits for its registries (before its first read) starts no
+     * generation of its own: the one the registries start reads the config as it is then. HA's panel generates once.
+     */
+    @Test
+    fun aConfigBeforeTheHomePanelsFirstReadStartsNoGenerationOfItsOwn() {
+        server.holdTypes += "config/entity_registry/list_for_display"
+        val c = newClient()
+        c.subscribeViewEntities(emptySet())
+        c.start("home")
+        awaitCondition("the Home panel started") { server.commands("frontend/subscribe_system_data").isNotEmpty() }
+        val configAsked = server.commands("get_config").size
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("the config asked again") { server.commands("get_config").size > configAsked }
+        Thread.sleep(300)
+        server.release("config/entity_registry/list_for_display")
+        awaitCondition("the overview generated") {
+            listener.configs.lastOrNull()?.let { (path, cfg) -> path == "home" && cfg.views.firstOrNull()?.strategy == false } == true
+        }
+        Thread.sleep(600)
+        assertEquals("one generation: its home and security system data read once", 2, server.commands("frontend/get_system_data").size)
+    }
+
     /** A connection that drops while the overview is read sends nothing: the overview is made once it's back, never kept a strategy. */
     @Test
     fun aDroppedConnectionWhileTheOverviewIsReadDeliversNothingThenTheOverview() {
