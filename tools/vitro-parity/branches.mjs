@@ -112,7 +112,7 @@ const FE = "src/panels/lovelace";
 const BUILTIN_CARDS = [
   "alarm-panel", "alert", "area", "button", "calendar", "clock", "conditional", "date",
   "entities", "entity", "entity-button", "entity-filter", "gauge", "glance", "grid", "heading",
-  "history-graph", "horizontal-stack", "humidifier", "iframe", "light", "logbook", "markdown",
+  "history-graph", "home-summary", "horizontal-stack", "humidifier", "iframe", "light", "logbook", "markdown",
   "media-control", "picture", "picture-elements", "picture-entity", "picture-glance", "plant-status",
   "section", "sensor", "shopping-list", "shortcut", "statistic", "statistics-graph", "thermostat",
   "tile", "todo-list", "toggle-group", "vertical-stack", "weather-forecast",

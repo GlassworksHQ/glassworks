@@ -174,6 +174,7 @@ What the generated view holds is drawn by the usual rules: a card or option Vitr
 | `button`, `entity`, `glance`, `heading`, `light`, `area`, `alarm-panel` | Yes | |
 | `entity-button` | Yes | Home Assistant's old name for `button`, drawn by the same card. Without an `entity`, it shows Home Assistant's error card, as Home Assistant does |
 | `statistic`, `date`, `plant-status`, `toggle-group`, `shortcut`, `alert` | Yes | A `shortcut` named after the page or action it opens, and a `statistic` on the energy date picker, open their view in Home Assistant's frontend |
+| `home-summary` (Home Assistant's Home dashboard) | Yes | The alerts, lights, climate, security, media, maintenance and presence summaries, counted from your states and Home Assistant's registries as its frontend counts them. The `energy` summary (today's energy, from Home Assistant's statistics) opens its view in Home Assistant's frontend |
 | `shopping-list`, `section` | Yes | Home Assistant's older names: the to-do list card on the shopping list, and its error card |
 | `iframe` | No | Its page in a browser island of its own, sized and sandboxed as Home Assistant does. An iframe of one of Home Assistant's own pages opens the view in Home Assistant's frontend |
 | `thermostat` | Yes | A heat/cool range shows both targets, as Home Assistant does |
