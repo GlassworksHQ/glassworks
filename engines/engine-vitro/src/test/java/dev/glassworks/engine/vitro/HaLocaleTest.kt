@@ -336,6 +336,32 @@ class HaLocaleTest {
     }
 
     @Test
+    fun jsNumberRejectsSignsAndNonAsciiInRadixLiterals() {
+        // #1683: JS Number() rejects signs after radix prefixes and non-ASCII radix digits.
+        assertNull(HaFormat.jsNumber("0x-1"))
+        assertNull(HaFormat.jsNumber("0x+1"))
+        assertNull(HaFormat.jsNumber("0o-7"))
+        assertNull(HaFormat.jsNumber("0b-1"))
+        assertNull(HaFormat.jsNumber("-0x1"))
+        assertNull(HaFormat.jsNumber("0x"))
+        assertNull(HaFormat.jsNumber("0x\u0661"))
+        assertEquals(31.0, HaFormat.jsNumber("0x1f")!!, 0.0)
+        assertEquals(7.0, HaFormat.jsNumber("0o7")!!, 0.0)
+        assertEquals(5.0, HaFormat.jsNumber("0b101")!!, 0.0)
+    }
+
+    @Test
+    fun jsNumberUsesJavaScriptWhitespaceForTrim() {
+        // #1683: JS StrWhiteSpace trims BOM, NBSP and line/paragraph separators, never ASCII controls U+0000..U+0008 / U+000E..U+001F.
+        assertEquals(12.0, HaFormat.jsNumber("\uFEFF12")!!, 0.0)
+        assertEquals(0.0, HaFormat.jsNumber("\uFEFF")!!, 0.0)
+        assertEquals(12.0, HaFormat.jsNumber("\u00A012\u2028")!!, 0.0)
+        assertNull(HaFormat.jsNumber("\u00001"))
+        assertNull(HaFormat.jsNumber("\u001F"))
+        assertNull(HaFormat.jsNumber("1\u0007"))
+    }
+
+    @Test
     fun theIslandGetsTheUsersLocale() {
         val json = locale("de", number = "decimal_comma", time = "24").toJson()
         assertEquals("de", json.getString("language"))
