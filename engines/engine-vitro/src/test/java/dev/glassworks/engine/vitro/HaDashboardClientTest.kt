@@ -1970,7 +1970,7 @@ class HaDashboardClientTest {
     @Test
     fun theHomeOverviewFollowsItsAlertEntitiesSeverities() {
         server.systemData["security"] = JSONObject().put("alert_entities", org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke")))
-        connected(dashboardPath = "home")
+        val c = connected(dashboardPath = "home")
         fun overview() = listener.configs.last().second.views.first().raw.toString()
         awaitCondition("the overview generated") { listener.configs.last().second.views.firstOrNull()?.strategy == false }
         assertFalse("no state yet: a warning, no alerts summary: ${overview()}", "\"summary\":\"alerts\"" in overview())
