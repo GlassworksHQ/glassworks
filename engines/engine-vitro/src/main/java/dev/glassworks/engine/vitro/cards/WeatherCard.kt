@@ -259,9 +259,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 // Older integrations still carry `forecast` as an attribute: HA's card shows it when it asks for no type;
                 // clock-weather-card until the socket answers.
                 if (showForecast && !forecastFromSocket && (legacyOnly || !haForecast)) {
-                    val legacy = (s?.attributes?.get("forecast") as? List<*>)?.mapNotNull { item ->
-                        (item as? Map<*, *>)?.let { m -> ForecastDay.parse(JSONObject(m.mapKeys { it.key.toString() })) }
-                    }.orEmpty()
+                    val legacy = ForecastDay.parseAttribute(s?.attributes?.get("forecast")).orEmpty()
                     val shows = legacy.size > (if (haForecast) 2 else 0)
                     // HA's card has no `.forecast` without one: the current conditions alone are centered in the card.
                     if (legacyOnly) forecastBox.visibility = if (shows) VISIBLE else GONE
@@ -714,6 +712,8 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
 class WeatherIconView(context: Context) : View(context) {
     private var condition = ""
     private var night = false
+    internal val currentCondition: String get() = condition
+    internal val isNight: Boolean get() = night
 
     /** Theme variables (no `--`), for HA's `--weather-icon-*-color` overrides. */
     var themeVars: Map<String, String> = emptyMap()
