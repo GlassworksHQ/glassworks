@@ -1,0 +1,125 @@
+{
+ "title": "Home summary: energy, today's use from the grid meter's statistics (HA's energy collection)",
+ "card": {
+  "type": "home-summary",
+  "summary": "energy",
+  "tap_action": {
+   "action": "navigate",
+   "navigation_path": "/energy?historyBack=1"
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.grid_import": {
+    "state": "1212.87",
+    "last_changed": "-8m",
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid import"
+    }
+   }
+  },
+  "history": {
+   "sensor.grid_import": {
+    "points": [
+     [
+      "-17h",
+      "1204.00"
+     ],
+     [
+      "-16h",
+      "1204.31"
+     ],
+     [
+      "-15h",
+      "1204.59"
+     ],
+     [
+      "-14h",
+      "1204.85"
+     ],
+     [
+      "-13h",
+      "1205.10"
+     ],
+     [
+      "-12h",
+      "1205.37"
+     ],
+     [
+      "-11h",
+      "1205.79"
+     ],
+     [
+      "-10h",
+      "1206.67"
+     ],
+     [
+      "-9h",
+      "1207.31"
+     ],
+     [
+      "-8h",
+      "1207.82"
+     ],
+     [
+      "-7h",
+      "1208.29"
+     ],
+     [
+      "-6h",
+      "1208.84"
+     ],
+     [
+      "-5h",
+      "1209.45"
+     ],
+     [
+      "-4h",
+      "1210.03"
+     ],
+     [
+      "-3h",
+      "1210.52"
+     ],
+     [
+      "-2h",
+      "1211.04"
+     ],
+     [
+      "-1h",
+      "1211.74"
+     ],
+     [
+      "-0h",
+      "1212.67"
+     ],
+     [
+      "-8m",
+      "1212.87"
+     ]
+    ]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_import",
+     "stat_energy_to": null,
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}
