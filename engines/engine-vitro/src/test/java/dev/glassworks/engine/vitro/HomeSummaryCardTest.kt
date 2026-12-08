@@ -91,12 +91,14 @@ class HomeSummaryCardTest {
     @Test fun aChangeJustAfterTheFirstReadIsntMissed() {
         // The card subscribes before it first reads the store: a light turned on between the read and the
         // subscription still renders, instead of the card showing the count from before it until the next change.
-        put("light.kitchen", "on"); put("light.hall", "off")
-        var once = true
-        HomeSummaryCardView.afterRead = { if (once) { once = false; put("light.hall", "on") } }
+        // A light turns on just after each of the card's first reads (it reads as it's built, and again as it starts
+        // following HA's registries): the last one too still renders.
+        put("light.kitchen", "on"); put("light.hall", "off"); put("light.porch", "off")
+        val changes = ArrayDeque(listOf("light.hall", "light.porch"))
+        HomeSummaryCardView.afterRead = { changes.removeFirstOrNull()?.let { put(it, "on") } }
         try {
             val vv = render(summary("light"))
-            assertEquals(listOf("Lights", "2 on"), lines(cards(vv).single()))
+            assertEquals(listOf("Lights", "3 on"), lines(cards(vv).single()))
         } finally {
             HomeSummaryCardView.afterRead = null
         }
