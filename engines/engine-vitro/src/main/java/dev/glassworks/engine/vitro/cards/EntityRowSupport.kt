@@ -26,6 +26,8 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -340,13 +342,32 @@ internal object EntityRowSupport {
         }
     }
 
-    fun buildRowValueView(ctx: VitroCardContext, alignStart: Boolean = false): TextView = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
-        maxLines = 1
-        gravity = if (alignStart) Gravity.START else Gravity.END
-        // hui-generic-entity-row.ts:221-223: non-input row values sit in `.value { direction: ltr }` ("21°", not "°21").
-        if (!alignStart) textDirection = View.TEXT_DIRECTION_LTR
-        // Greedy line breaking matches CSS/GeckoView and [EntityRowView] when a row value wraps.
-        breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
+    fun buildRowValueView(ctx: VitroCardContext, alignStart: Boolean = false): TextView {
+        val tv = if (alignStart) {
+            textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR)
+        } else {
+            // hui-generic-entity-row.ts:221-223: `.value { direction: ltr }` + `.state { text-align: var(--float-end) }`.
+            // Android maps Gravity.END directly to ALIGN_OPPOSITE (right for LTR text), so set physical LEFT in RTL.
+            object : TextView(ctx.context) {
+                override fun onRtlPropertiesChanged(layoutDirection: Int) {
+                    super.onRtlPropertiesChanged(layoutDirection)
+                    gravity = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) Gravity.LEFT else Gravity.END
+                }
+            }.apply {
+                val scaled = ctx.scaledSp(14f)
+                textSize = scaled
+                setTextColor(ctx.theme.primaryTextColor)
+                cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
+                includeFontPadding = false
+            }
+        }
+        return tv.apply {
+            maxLines = 1
+            gravity = if (alignStart) Gravity.START else if (layoutDirection == View.LAYOUT_DIRECTION_RTL) Gravity.LEFT else Gravity.END
+            if (!alignStart) textDirection = View.TEXT_DIRECTION_LTR
+            // Greedy line breaking matches CSS/GeckoView and [EntityRowView] when a row value wraps.
+            breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
+        }
     }
 
     /** Returns the separate TextViews inside an `AttributeAffixBox` so `EntityRowLayout.snapTexts` aligns their baselines. */

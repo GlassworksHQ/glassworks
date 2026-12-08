@@ -97,4 +97,17 @@ class GaugeCardTest {
         HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray("""[{"ei": "sensor.ink", "di": "d1", "en": "Black ink"}]""")))
         assertEquals("Printer Black ink", name(card("""{"type": "gauge", "entity": "sensor.ink"}""")))
     }
+
+    @Test
+    fun aBlankNumericStateHonorsDisplayPrecision() {
+        // #1671: a numeric sensor with state "", unit "W" and display_precision 1 shows "0.0 W" in HA (both in
+        // formattedState() for tiles/entity rows and on GaugeCard).
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray("""[{"ei": "sensor.ink", "dp": 1}]""")))
+        val s = EntityState("sensor.ink", "", mapOf("friendly_name" to "Power", "unit_of_measurement" to "W"))
+        assertEquals("0.0 W", s.formattedState())
+        assertEquals("0.0 W", value(card("""{"type": "gauge", "entity": "sensor.ink"}""", state = "", attrs = mapOf("unit_of_measurement" to "W"))))
+        // Control: a blank non-numeric sensor (no unit, state_class, or numeric device_class) still shows "0" on the gauge.
+        HaDisplay.reset()
+        assertEquals("0", value(card("""{"type": "gauge", "entity": "sensor.ink"}""", state = "", attrs = emptyMap())))
+    }
 }
