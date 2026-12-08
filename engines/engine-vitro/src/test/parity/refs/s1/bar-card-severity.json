@@ -1,0 +1,268 @@
+{
+ "case": "bar-card-severity",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 186
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 170,
+   "type": "bar-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Moisture",
+   "x": 74,
+   "y": 28.8,
+   "w": 55,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "35",
+   "x": 450,
+   "y": 28.8,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "%",
+   "x": 469,
+   "y": 28.8,
+   "w": 10,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Light",
+   "x": 74,
+   "y": 76.8,
+   "w": 32,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "72",
+   "x": 450,
+   "y": 76.8,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "%",
+   "x": 469,
+   "y": 76.8,
+   "w": 10,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Pump",
+   "x": 74,
+   "y": 124.8,
+   "w": 37,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "running",
+   "x": 431,
+   "y": 124.8,
+   "w": 48,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.garden_battery": {
+   "s": "95",
+   "a": {
+    "unit_of_measurement": "%",
+    "state_class": "measurement",
+    "device_class": "battery",
+    "friendly_name": "Garden Battery"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "sensor.garden_light": {
+   "s": "72",
+   "a": {
+    "unit_of_measurement": "%",
+    "state_class": "measurement",
+    "friendly_name": "Garden Light"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "sensor.garden_moisture": {
+   "s": "35",
+   "a": {
+    "unit_of_measurement": "%",
+    "state_class": "measurement",
+    "device_class": "moisture",
+    "friendly_name": "Garden Moisture"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "sensor.garden_pump": {
+   "s": "running",
+   "a": {
+    "friendly_name": "Garden Pump"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.garden_battery",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Battery",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.garden_light",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Light",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.garden_moisture",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Moisture",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.garden_pump",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Pump",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Garden"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "battery": {
+      "default": "mdi:battery-unknown",
+      "range": {
+       "0": "mdi:battery-alert",
+       "10": "mdi:battery-10",
+       "20": "mdi:battery-20",
+       "30": "mdi:battery-30",
+       "40": "mdi:battery-40",
+       "50": "mdi:battery-50",
+       "60": "mdi:battery-60",
+       "70": "mdi:battery-70",
+       "80": "mdi:battery-80",
+       "90": "mdi:battery-90",
+       "100": "mdi:battery"
+      }
+     },
+     "moisture": {
+      "default": "mdi:water-percent"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ }
+}
