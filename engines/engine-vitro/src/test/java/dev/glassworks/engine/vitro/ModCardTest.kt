@@ -636,6 +636,95 @@ class ModCardTest {
     }
 
     @Test
+    fun panelViewWithIframeOrIslandAndCardModMarginKeepsViewportHeightWithoutScrollView() {
+        val store = EntityStore()
+        val dp = activity.resources.displayMetrics.density
+        val marginPx = Math.round(8f * dp)
+
+        // 1. iframe panel card with card_mod margin must not collapse to 0 height inside a ScrollView.
+        val iframeHost = VitroView(activity, store, 0xFF000000.toInt())
+        iframeHost.holdFirstBuildForStatesMs = 0
+        iframeHost.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        iframeHost.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{
+                        "views": [{
+                            "title": "Frame Panel",
+                            "type": "panel",
+                            "cards": [{
+                                "type": "iframe",
+                                "url": "https://example.com/",
+                                "card_mod": {"style": "ha-card { margin: 8px; }"}
+                            }]
+                        }]
+                    }""",
+                ),
+            ),
+            null,
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        iframeHost.measure(
+            View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+        )
+        iframeHost.layout(0, 0, 960, 480)
+        fun findIframe(v: View): dev.glassworks.engine.vitro.cards.IframeCardView? {
+            if (v is dev.glassworks.engine.vitro.cards.IframeCardView) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) findIframe(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        val iframe = findIframe(iframeHost)
+        assertNotNull("panel view builds IframeCardView", iframe)
+        assertEquals("iframe panel card with 8px margin keeps viewport height minus margin", 480 - 2 * marginPx, iframe!!.height)
+        assertTrue(
+            "iframe panel card with margin has no ScrollView above it",
+            generateSequence(iframe.parent as? View) { it.parent as? View }.none { it is android.widget.ScrollView },
+        )
+
+        // 2. WebIslandCardView panel card wrapped in MarginCardFrame (stylesOwnCardMod == false: Jinja present without
+        // card-mod.js resource) also keeps viewport height minus margin with no ScrollView above it.
+        val islandHost = VitroView(activity, store, 0xFF000000.toInt())
+        islandHost.holdFirstBuildForStatesMs = 0
+        islandHost.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        islandHost.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{
+                        "views": [{
+                            "title": "Island Margin Panel",
+                            "type": "panel",
+                            "cards": [{
+                                "type": "custom:acme-panel-card",
+                                "card_mod": {"style": "ha-card { margin: 8px; } {{ '' }}"}
+                            }]
+                        }]
+                    }""",
+                ),
+            ),
+            null,
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        islandHost.measure(
+            View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+        )
+        islandHost.layout(0, 0, 960, 480)
+        fun findIsland(v: View): WebIslandCardView? {
+            if (v is WebIslandCardView) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) findIsland(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        val island = findIsland(islandHost)
+        assertNotNull("panel view builds WebIslandCardView", island)
+        assertEquals("island panel card with 8px margin keeps viewport height minus margin", 480 - 2 * marginPx, island!!.height)
+        assertTrue(
+            "island panel card with margin has no ScrollView above it",
+            generateSequence(island.parent as? View) { it.parent as? View }.none { it is android.widget.ScrollView },
+        )
+    }
+
+    @Test
     fun panelViewGivesNativeModCardContentHeightNotViewportHeight() {
         val store = EntityStore().apply {
             putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))

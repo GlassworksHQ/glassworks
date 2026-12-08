@@ -67,6 +67,8 @@ internal object ModCardSpec : CardSpec(
     build = { ModCardView(ctx, card, childBuilder) },
     // lovelace-card-mod v4.2.1 `src/mod-card.ts` lines 76–84: `if (this._config.report_size) return this._config.report_size;`
     // else `shadowRoot.querySelector("ha-card card-maker")` is null (render() outputs `<ha-card modcard>${this.card}</ha-card>`), returning 1.
+    // Note: HA's masonry `computeCardSize` adds string `report_size` values via JS `+` (concatenating `"05"`), whereas
+    // Vitro coerces numeric strings accepted by native-options.json's `range` schema to numbers.
     masonry = MasonrySize.Live {
         val parsed = when (val v = raw.opt("report_size")) {
             is Number -> v.toDouble()
