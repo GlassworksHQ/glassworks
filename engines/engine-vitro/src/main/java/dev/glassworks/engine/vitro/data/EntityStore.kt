@@ -511,6 +511,18 @@ class EntityStore {
             val st = states[id]
             list.forEach { notify(it, st) }
         }
+        // And the listeners of any change (islands, visibility), with every entity the store holds: an island draws
+        // each state's icon from the same display data (WebIslandBridge.islandIcon), and kept its fallback (#1131).
+        if (anyListeners.isEmpty()) return
+        val all = HashSet(states.keys)
+        if (all.isEmpty()) return
+        for (fn in anyListeners) {
+            try {
+                fn(all)
+            } catch (e: Exception) {
+                VitroFailures.report("update", null, e)
+            }
+        }
     }
 
     /** Subscribes to any batch of changed entity IDs (used for visibility / islands). */
