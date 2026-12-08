@@ -28,6 +28,7 @@ import dev.glassworks.ui.Inter
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
+import dev.glassworks.engine.vitro.ui.GeckoMarkerRun
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.ExactTextClip
@@ -57,9 +58,14 @@ internal class EntityRowView(
     paint: TextPaint,
     /** The toggle at the row's end, or null for a row that shows its state. */
     val switch: HaSwitchView?,
+    /** Dynamic toggle rows may show text; flex-slotted `DOMAINS_INPUT_ROW` attribute rows left-align state. */
+    allowStateWithSwitch: Boolean = false,
+    private val stateAlignStart: Boolean = false,
 ) : ViewGroup(ctx.context), IconHost, FractionalHeight {
     private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true)
-    private val state: RowText? = if (switch == null) RowText(paint, Layout.Alignment.ALIGN_OPPOSITE, ellipsize = false) else null
+    private val state: RowText? = if (switch == null || allowStateWithSwitch) RowText(paint, if (stateAlignStart) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE, false) else null
+    private var badgePicture: EntityRowSupport.RowBadgePicture? = null
+    private val showingSwitch: Boolean get() = switch != null && switch.visibility != GONE
 
     private val padStart = ctx.px(16f)
     private val padEnd = ctx.px(16f)
@@ -112,8 +118,8 @@ internal class EntityRowView(
     /** The name as shown. */
     val nameText: CharSequence get() = name.text
 
-    /** The state as shown, or null for a row with a toggle. */
-    val stateText: CharSequence? get() = state?.text
+    /** The state as shown, or null for a row showing a toggle. */
+    val stateText: CharSequence? get() = if (showingSwitch) null else state?.text
 
     /** The icon's name as last set (`mdi:` prefix and all), and its color. */
     val icon: String get() = iconName
@@ -155,10 +161,10 @@ internal class EntityRowView(
                 DrawnText(name.text, it, nameLeft, nameTop, it.paint, nameShown, nameHeight,
                     exact = if (squeezed) GeckoBareCut(it.text, it.paint, nameLeft, nameLeft + nameShown, ctx.dp) else null)
             },
-            state?.laidOut()?.let { l ->
+            if (!showingSwitch) state?.laidOut()?.let { l ->
                 val shift = if (stateWraps) state.lineShift(stateLinePx()) else { _: Int -> 0f }
                 DrawnText(state.text, l, endLeft, endTop, l.paint, endWidth, endHeight, shift)
-            },
+            } else null,
         )
     }
 
@@ -174,6 +180,21 @@ internal class EntityRowView(
         iconPath = path
         iconTint = color
         invalidate()
+    }
+
+    fun setPicture(url: String?, square: Boolean) {
+        if (url == null && badgePicture == null) return
+        (badgePicture ?: EntityRowSupport.RowBadgePicture(this).also { badgePicture = it }).bind(ctx, url, square)
+    }
+
+    /** Shows or hides [switch] on a dynamic toggle row; callers call [commit] afterward. */
+    fun setSwitchVisible(shown: Boolean) {
+        val sw = switch ?: return
+        val want = if (shown) VISIBLE else GONE
+        if (sw.visibility != want) {
+            sw.visibility = want
+            textSets++
+        }
     }
 
     override fun reloadIcon() {
@@ -243,7 +264,7 @@ internal class EntityRowView(
 
     /** What TalkBack reads: the name, then the state for a row that shows one. */
     private fun describe(): CharSequence {
-        val st = state?.text
+        val st = if (showingSwitch) null else state?.text
         return if (st.isNullOrEmpty()) accessibleName else "$accessibleName, $st"
     }
 
@@ -251,6 +272,8 @@ internal class EntityRowView(
 
     private fun textDir(): TextDirectionHeuristic =
         if (rtl) TextDirectionHeuristics.FIRSTSTRONG_RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
+    private fun stateDir(): TextDirectionHeuristic =
+        if (!stateAlignStart && (rtl || ctx.context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL != 0)) TextDirectionHeuristics.LTR else textDir()
 
     /**
      * The end's height: the toggle's, the state's line, or for a state that wraps its lines, each [STATE_LINE_CSS] tall
@@ -258,9 +281,9 @@ internal class EntityRowView(
      * "2 days ago" one 67.2 px tall).
      */
     private fun endHeight(): Int {
-        switch?.let { return it.measuredHeight }
+        if (showingSwitch) return switch!!.measuredHeight
         val st = state!!
-        return if (stateWraps) Math.round(st.lineCount * stateLinePx()) else st.height(textDir())
+        return if (stateWraps) Math.round(st.lineCount * stateLinePx()) else st.height(stateDir())
     }
 
     private fun stateLinePx(): Float = STATE_LINE_CSS * ctx.dp * ctx.theme.fontScale
@@ -270,7 +293,7 @@ internal class EntityRowView(
      * row (67.2 device px for two at 1.5, 100.8 for three: the device run's `entities-timestamp` at 150), else its px.
      */
     override fun fractionalHeight(): Float {
-        val st = state
+        val st = if (showingSwitch) null else state
         if (st == null || !stateWraps) return measuredHeight.toFloat()
         val exact = st.lineCount * stateLinePx()
         return if (abs(exact - measuredHeight) < 1f) exact else measuredHeight.toFloat()
@@ -322,25 +345,17 @@ internal class EntityRowView(
      * takes the rest. A state of one word keeps its width, and so does one that fits.
      */
     private fun fitState(w: Int) {
-        if (switch != null) {
-            endWidth = switch.measuredWidth
+        if (showingSwitch) {
+            endWidth = switch!!.measuredWidth
+            stateWraps = false
             return
         }
-        val dir = textDir()
+        val dir = stateDir()
         val st = state!!
         val content = (w - padStart - padEnd).coerceAtLeast(0)
         val full = st.desiredWidth(dir)
         val widest = st.minContentWidth()
-        var width = minOf(full, content)
-        if (widest < full && full <= content) {
-            val d = ctx.dp
-            val basis = 0.3f * content
-            val over = 40f * d + 24f * d + basis + full - content
-            if (over > 0f) {
-                val shrunk = full - over * full / (basis + full)
-                width = ceil(max(shrunk, widest.toFloat()).toDouble()).toInt().coerceAtMost(full)
-            }
-        }
+        val width = EntityRowSupport.shrinkEndWidth(content, ctx.dp, full, widest)
         endWidth = width
         st.layOut(width, dir, ellipsize = false)
         // Lines that break at blanks. A word longer than the row is cut in the layout (the row clips it) and stays one line.
@@ -360,9 +375,9 @@ internal class EntityRowView(
         var ascent = name.baseline(dir)
         var descent = name.height(dir) - ascent
         var tallest = max(iconSize, name.height(dir))
-        if (state != null) {
-            ascent = max(ascent, state.baseline(dir))
-            descent = max(descent, state.height(dir) - state.baseline(dir))
+        if (!showingSwitch && state != null) {
+            val sdir = stateDir()
+            ascent = max(ascent, state.baseline(sdir)); descent = max(descent, state.height(sdir) - state.baseline(sdir))
         }
         tallest = max(tallest, endHeight())
         return max(minRowHeight, max(tallest, ascent + descent))
@@ -441,22 +456,22 @@ internal class EntityRowView(
         iconTop = (h - iconSize) / 2
         nameHeight = minOf(name.height(dir), textCap)
         nameTop = (h - nameHeight) / 2
-        endHeight = switch?.measuredHeight ?: minOf(endHeight(), textCap)
+        endHeight = if (showingSwitch) switch!!.measuredHeight else minOf(endHeight(), textCap)
         endTop = (h - endHeight) / 2
         exactAu?.let { e ->
             // In a card's column: the name and a one-line state on the baseline Gecko snaps from the row's unrounded
             // top ([placeAt]), as `EntityRowLayout` puts its TextViews.
             val box = GeckoSnap.au(fractionalHeight(), ctx.dp)
-            fun baseline(t: RowText) = GeckoSnap.centeredBaseline(e, box, GeckoSnap.lineAu(t.paint, ctx.dp), t.paint, ctx.dp)
+            fun baseline(t: RowText) = GeckoSnap.centeredBaseline(e, box, GeckoSnap.lineAu(t.paint, ctx.dp), t.paint, dp = ctx.dp)
             // The state badge's icon and the toggle, centered in the row, at the px nearest their unrounded tops: in
             // a two-line row (67.2 px) whole-px centering put them a px high in rows whose top's fraction is .4 or more.
             iconTop = GeckoSnap.centeredTop(e, box, iconSize, ctx.dp)
-            if (switch != null) endTop = GeckoSnap.centeredTop(e, box, switch.measuredHeight, ctx.dp)
+            if (showingSwitch) endTop = GeckoSnap.centeredTop(e, box, switch!!.measuredHeight, ctx.dp)
             if (name.laidOut()?.lineCount == 1) nameTop = baseline(name) - name.baseline(dir)
             // A state drawn as one line: one that fits, or a word too long for the row, cut (the TextView's one line).
-            if (state != null && !stateWraps && state.laidOut() != null) endTop = baseline(state) - state.baseline(dir)
+            if (!showingSwitch && state != null && !stateWraps && state.laidOut() != null) endTop = baseline(state) - state.baseline(stateDir())
         }
-        switch?.layout(endLeft, endTop, endLeft + endWidth, endTop + switch.measuredHeight)
+        if (showingSwitch) switch!!.layout(endLeft, endTop, endLeft + endWidth, endTop + switch.measuredHeight)
         return wasIcon != iconTop || wasName != nameTop || wasEnd != endTop || wasNameHeight != nameHeight || wasEndHeight != endHeight
     }
 
@@ -464,11 +479,13 @@ internal class EntityRowView(
         if (placedFor != width) place(width)
         drawIcon(canvas)
         name.draw(canvas, nameLeft, nameTop, nameShown, nameHeight)
-        state?.let { if (stateWraps) it.drawLines(canvas, endLeft, endTop, endWidth, endHeight, stateLinePx()) else it.draw(canvas, endLeft, endTop, endWidth, endHeight) }
+        if (!showingSwitch) state?.let { if (stateWraps) it.drawLines(canvas, endLeft, endTop, endWidth, endHeight, stateLinePx()) else it.draw(canvas, endLeft, endTop, endWidth, endHeight) }
     }
 
-    /** As [dev.glassworks.engine.vitro.ui.MdiIconView] draws its glyph in its 24 px box. */
+    /** As [dev.glassworks.engine.vitro.ui.MdiIconView] draws its glyph in its 24 px box, or the 40 px entity picture. */
     private fun drawIcon(canvas: Canvas) {
+        val badgeSize = ctx.px(40f)
+        if (badgePicture?.draw(canvas, iconLeft - iconMarginStart, iconTop - (badgeSize - iconSize) / 2, badgeSize) == true) return
         val src = iconPath ?: MdiIcons.pathFor(iconName).also { iconPath = it }
         val side = iconSize.coerceAtLeast(1).toFloat()
         iconPaint.color = iconTint
@@ -485,7 +502,7 @@ internal class EntityRowView(
      * (Android 9 and up, and from Android 13 for the boring layout too). An ellipsized left-to-right name is cut by
      * Android's own ellipsis ([NativeCut]) and laid out as one boring line of the kept characters and the "…".
      */
-    private class RowText(val paint: TextPaint, private val alignment: Layout.Alignment, private val ellipsize: Boolean) {
+    private class RowText(val paint: TextPaint, var alignment: Layout.Alignment, private val ellipsize: Boolean) {
         /**
          * Android 13's BoringLayout calls, with fallback fonts' line heights, in a class of their own: Android 10's
          * verifier can't find them, and one inline here would have it verify RowText again at every start
@@ -527,7 +544,7 @@ internal class EntityRowView(
         private var layout: Layout? = null
         private var laidWidth = -1
         private var laidEllipsized = false
-        private var laidDir: TextDirectionHeuristic? = null
+        private var laidDir: TextDirectionHeuristic? = null; private var laidAlign: Layout.Alignment? = null
 
         /**
          * The text's one-line metrics when it's "boring" (no bidi; `BoringLayout.isBoring`), for the direction
@@ -587,11 +604,11 @@ internal class EntityRowView(
 
         private fun relayoutText() {
             val g = glue
-            layoutText = if (!g.isNullOrEmpty() && text.length > g.length && text.endsWith(" $g")) {
-                text.substring(0, text.length - g.length - 1) + " " + g
-            } else {
-                text
-            }
+            val glued: CharSequence = if (!g.isNullOrEmpty() && text.length > g.length && text.endsWith(" $g")) {
+                text.substring(0, text.length - g.length - 1) + "\u00A0" + g
+            } else text
+            // HaFormat's ICU tables hold U+202F before AM/PM; keep numeric separators ("1\u202F249 W") non-breaking.
+            layoutText = if (!ellipsize && glued.indexOf('\u202F') >= 0) glued.toString().replace(EntityRowSupport.AMPM_NNBSP, " ") else glued
         }
 
         /**
@@ -671,11 +688,8 @@ internal class EntityRowView(
 
         fun layOut(width: Int, dir: TextDirectionHeuristic, ellipsize: Boolean) {
             val e = ellipsize && this.ellipsize
-            if (layout != null && laidWidth == width && laidEllipsized == e && laidDir === dir) return
-            layout = make(width, dir, e)
-            laidWidth = width
-            laidEllipsized = e
-            laidDir = dir
+            if (layout != null && laidWidth == width && laidEllipsized == e && laidDir === dir && laidAlign == alignment) return
+            layout = make(width, dir, e); laidWidth = width; laidEllipsized = e; laidDir = dir; laidAlign = alignment
         }
 
         private fun make(width: Int, dir: TextDirectionHeuristic, ellipsize: Boolean): Layout {
@@ -695,7 +709,7 @@ internal class EntityRowView(
                 .setTextDirection(dir)
                 .setLineSpacing(0f, 1f)
                 .setIncludePad(false)
-                .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
+                .setBreakStrategy(if (ellipsize) Layout.BREAK_STRATEGY_HIGH_QUALITY else Layout.BREAK_STRATEGY_SIMPLE)
                 .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
             // Ellipsized to one line; else as many as it takes, the first shown (TextView's layout without ellipsis).
             if (ellipsize) b.setEllipsize(TextUtils.TruncateAt.END).setEllipsizedWidth(w).setMaxLines(1)
@@ -713,8 +727,15 @@ internal class EntityRowView(
             if (dir.isRtl(text, 0, text.length)) return null
             val keep = cutKeep(width)
             if (keep == GeckoTextCut.CLIP) return null
+            if (keep != GeckoTextCut.WHOLE && EntityRowSupport.ellipsisKerns(text, keep, paint)) {
+                val shown = SpannableStringBuilder(text, 0, keep).append(GeckoTextCut.ELLIPSIS).apply {
+                    setSpan(GeckoMarkerRun(), keep, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                val w = ceil(Layout.getDesiredWidth(shown, paint).toDouble()).toInt().coerceAtLeast(width.coerceAtLeast(1))
+                return StaticLayout.Builder.obtain(shown, 0, shown.length, paint, w).setAlignment(alignment).setTextDirection(dir)
+                    .setLineSpacing(0f, 1f).setIncludePad(false).apply { if (Platform.hasFallbackLineSpacing) setUseLineSpacingFromFallbacks(true) }.build()
+            }
             val shown: CharSequence = if (keep == GeckoTextCut.WHOLE) text else SpannableStringBuilder(text, 0, keep).append(GeckoTextCut.ELLIPSIS)
-            // The whole text is what [boring] already measured (same text, paint and direction; right to left left above).
             val m = (if (keep == GeckoTextCut.WHOLE && layoutText === text) boring(dir)
                 else if (Platform.hasBoringFallbackLineSpacing) Api33.isBoring(shown, paint, dir) else BoringLayout.isBoring(shown, paint)) ?: return null
             return if (Platform.hasBoringFallbackLineSpacing) Api33.make(shown, paint, width, alignment, m)
@@ -791,7 +812,7 @@ internal class EntityRowView(
          *   "1.5/2" stay whole, where "L/100km" and "kWh/100km" break after the slash. (Older revisions held every
          *   `SY × NU`; Android 6's ICU may still hold "L/100km", but the line Vitro must match is GeckoView's.)
          */
-        private fun breaksAfterSlash(t: CharSequence, i: Int): Boolean {
+        internal fun breaksAfterSlash(t: CharSequence, i: Int): Boolean {
             if (t[i] != '/' || i + 1 >= t.length) return false
             val next = Character.codePointAt(t, i + 1)
             if (Character.isDigit(next)) return !numberBefore(t, i)

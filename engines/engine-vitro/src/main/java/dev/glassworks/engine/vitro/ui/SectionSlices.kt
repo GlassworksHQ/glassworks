@@ -56,7 +56,8 @@ internal class SectionSlices(
  * [buildMasonryLayout]. A card hidden now ([shownNow]) goes with the band before it; a section hidden now has no
  * place, so its cards wait (but a live camera's). A pinned card is never left for later ([pinIfFixed]): it's built for
  * the overlay, and its empty slot is in the grid from the first pass. The sections in [gone] hid themselves as the
- * first pass built them ([settleHiddenSections]): no place.
+ * first pass built them ([settleHiddenSections]): no place. The sections in [quiet] (a sidebar its `visibility` hides)
+ * build nothing up front, a live camera included: no stream starts for a part of the view that isn't drawn.
  */
 internal fun VitroView.sectionSlices(
     view: ViewConfig,
@@ -64,6 +65,9 @@ internal fun VitroView.sectionSlices(
     columnsFor: (Int) -> Int,
     viewRowGapDp: Float,
     gone: Set<Int> = emptySet(),
+    startPx: Int = 0,
+    bottom: IntArray? = null,
+    quiet: Set<Int> = emptySet(),
 ): List<SectionSlices> {
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
@@ -136,11 +140,14 @@ internal fun VitroView.sectionSlices(
     val outerRows = HaCssGrid.rows(outerCount, shown.indices.map { HaCssGrid.Item(outerCells[it].first, 1, planned[shown[it]]!!.height) }, px(viewRowGapDp))
     val outerTops = IntArray(outerCount)
     // The badges above the grid (36 px and the row gap over them), then the grid's own top padding.
-    var y = (if (view.badges.isNotEmpty()) px(viewRowGapDp + 36f) else 0) + px(viewRowGapDp)
+    // [startPx]: where the grid starts in the view (a stacked sidebar starts under the sections).
+    var y = startPx + (if (view.badges.isNotEmpty()) px(viewRowGapDp + 36f) else 0) + px(viewRowGapDp)
     for (r in 0 until outerCount) {
         outerTops[r] = y
         y += outerRows[r] + px(viewRowGapDp)
     }
+    // Where the planned grid ends: what a sidebar stacked under it starts at.
+    bottom?.set(0, y)
     val sectionTop = IntArray(sections.size)
     shown.forEachIndexed { n, i -> sectionTop[i] = outerTops[outerCells[n].first] }
 
@@ -154,10 +161,11 @@ internal fun VitroView.sectionSlices(
         // Hidden now: queued after every card that has a place.
         val queueAt = IntArray(n) { Int.MAX_VALUE }
         if (plan == null) {
-            // No place now: each card on its own, after the first screen (a live camera's stream starts at once).
+            // No place now: each card on its own, after the first screen (a live camera's stream starts at once, but in
+            // a [quiet] section).
             for (k in 0 until n) {
                 band[k] = k
-                later[k] = !playsLiveVideo(sec.cards[k])
+                later[k] = i in quiet || !playsLiveVideo(sec.cards[k])
             }
         } else {
             // Bands: cards in config order (the grid's cursor only moves on), a new one at a row past the band's rows.
@@ -218,6 +226,7 @@ internal fun VitroView.settleHiddenSections(
     sectionViews: List<View>,
     first: List<SectionSlices>,
     steps: MutableList<Pair<Int, CardStep>>,
+    startPx: Int = 0,
 ) {
     var plan = first
     val gone = HashSet<Int>()
@@ -226,7 +235,7 @@ internal fun VitroView.settleHiddenSections(
         val newly = view.sections.indices.filter { plan[it].placed && sectionViews[it].visibility == View.GONE }
         if (newly.isEmpty()) return
         gone += newly
-        plan = sectionSlices(view, ctx, columnsFor, viewRowGapDp, gone)
+        plan = sectionSlices(view, ctx, columnsFor, viewRowGapDp, gone, startPx)
         if (at.isEmpty()) view.sections.forEachIndexed { i, s -> s.cards.forEachIndexed { k, c -> at[c] = i to k } }
         val now = ArrayList<CardStep>()
         val queued = steps.listIterator()
@@ -253,6 +262,8 @@ internal fun mayHideItself(card: CardConfig): Boolean = when (card.type) {
     "custom:auto-entities" -> !card.raw.optBoolean("show_empty", true)
     "entity-filter" -> card.raw.opt("show_empty") == false
     "custom:button-card" -> card.raw.has("hidden")
+    // HA's administrator tiles hide for anyone else, and with `hide_empty` while they count none.
+    "updates", "repairs", "discovered-devices" -> true
     "conditional" -> card.childCards.any(::mayHideItself)
     else -> false
 }

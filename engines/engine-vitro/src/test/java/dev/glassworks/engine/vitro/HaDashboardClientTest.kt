@@ -1832,6 +1832,20 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun anEventThatIsAListReachesItsSubscriberAsItems() {
+        // `config_entries/flow/subscribe` sends its flow messages as a list (HA's discovered-devices card reads them).
+        val c = connected(dashboardPath = "wall-test")
+        val got = java.util.concurrent.CopyOnWriteArrayList<JSONObject>()
+        c.subscribeWs(JSONObject().put("type", "config_entries/flow/subscribe"), { got += it }, {})
+        awaitCondition("subscribed") { server.lastId("config_entries/flow/subscribe") != null }
+        val id = server.lastId("config_entries/flow/subscribe")!!
+        server.sockets.last().push(JSONObject().put("id", id).put("type", "event").put("event",
+            org.json.JSONArray().put(JSONObject().put("type", JSONObject.NULL).put("flow_id", "1"))))
+        awaitCondition("the list delivered") { got.isNotEmpty() }
+        assertEquals("1", got.single().getJSONArray("items").getJSONObject(0).getString("flow_id"))
+    }
+
+    @Test
     fun aConfigErrorThatMayPassIsAskedAgainBeforeAnythingIsReported() {
         // A12: HA still starting answers `unknown_command` until Lovelace is loaded. Only `config_not_found` means HA
         // has no config; anything else is asked again, and the config that comes is drawn.

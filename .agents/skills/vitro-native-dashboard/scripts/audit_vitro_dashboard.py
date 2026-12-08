@@ -60,6 +60,11 @@ NATIVE_CORE_TYPES = {
     "shortcut",
     "alert",
     "home-summary",
+    "updates",
+    "repairs",
+    "discovered-devices",
+    "empty-state",
+    "starting",
     "iframe",
 }
 
@@ -1134,7 +1139,7 @@ def view_type(view: dict) -> str:
 
 def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
     """The cards the engine builds for a view: a panel view's first card, a sections view's sections (its sidebar's
-    after them, then its header's card), or its cards."""
+    after them, then its header's card; a sections view with only badges has none), or its cards."""
     sections = [s for s in view.get("sections") or [] if isinstance(s, dict)]
     vtype = view_type(view)
     cards = view.get("cards") or []
@@ -1144,7 +1149,9 @@ def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
     sidebar = view.get("sidebar") if isinstance(view.get("sidebar"), dict) else None
     header = view.get("header") if isinstance(view.get("header"), dict) else {}
     header_card = header.get("card") if isinstance(header.get("card"), dict) else None
-    if vtype == "sections" and (sections or sidebar is not None or header_card is not None):
+    # badges: the engine's ViewConfig.badges, each a bare entity id or a config (isSectionsLayout).
+    badges = [b for b in view.get("badges") or [] if isinstance(b, (str, dict))] if isinstance(view.get("badges"), list) else []
+    if vtype == "sections" and (sections or sidebar is not None or header_card is not None or badges):
         side = [s for s in (sidebar or {}).get("sections") or [] if isinstance(s, dict)]
         return ([(f"{vname}/section[{si}]/card[{ci}]", c) for si, s in enumerate(sections) for ci, c in enumerate(s.get("cards") or [])]
                 + [(f"{vname}/sidebar/section[{si}]/card[{ci}]", c) for si, s in enumerate(side) for ci, c in enumerate(s.get("cards") or [])]

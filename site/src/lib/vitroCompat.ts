@@ -69,6 +69,10 @@ interface Row {
 }
 
 /** Cut a trailing ` # comment` that isn't inside quotes. */
+/** The engine's ViewConfig.badges: a view's badges, each a bare entity id or a config (ViewConfig.isSectionsLayout). */
+const hasBadges = (v: Record<string, unknown>): boolean =>
+  Array.isArray(v.badges) && v.badges.some((b) => typeof b === "string" || isObj(b));
+
 function stripComment(s: string): string {
   let quote = "";
   for (let i = 0; i < s.length; i++) {
@@ -1509,7 +1513,7 @@ export function auditDashboard(input: string): VitroAuditResult {
       if (cardObjects.length > 1) {
         view.warnings.push(`${name}: a panel view shows only its first card, so the other ${cardObjects.length - 1} aren't checked`);
       }
-    } else if (type === "sections" && (sections.length > 0 || isObj(v.sidebar) || (isObj(v.header) && isObj(v.header.card)))) {
+    } else if (type === "sections" && (sections.length > 0 || isObj(v.sidebar) || (isObj(v.header) && isObj(v.header.card)) || hasBadges(v))) {
       sections.forEach((sec, si) => each(sec.cards, (ci) => `${name}/section[${si}]/card[${ci}]`));
       const sidebar = isObj(v.sidebar) ? objects(v.sidebar.sections) : [];
       sidebar.forEach((sec, si) => each(sec.cards, (ci) => `${name}/sidebar/section[${si}]/card[${ci}]`));

@@ -221,6 +221,53 @@ class SectionsSlicesTest {
         assertTrue("culled", sideGrids().all { it.cullsChildren && it.cull != null })
     }
 
+    private fun sidebarWaiting(vv: VitroView): Pair<Int, Int> {
+        val sidebar = all(vv.currentScroll()!!).filterIsInstance<dev.glassworks.engine.vitro.ui.SidebarColumn>().single()
+        val grids = all(sidebar).filterIsInstance<HaGridLayout>()
+        return grids.sumOf { g -> (0 until g.childCount).count { isPlaceholder(g.getChildAt(it)) } } to grids.sumOf { it.childCount }
+    }
+
+    @Test
+    fun aHiddenSidebarsCardsAllWaitForChunks() {
+        // Its `visibility` hides it now (nine columns don't fit): it has no place on the first screen, so none of its
+        // cards is built up front.
+        val view = sectionsView("home", sections(1)).put("sidebar", JSONObject().put("sections", sections(1, "side"))
+            .put("visibility", JSONArray().put(JSONObject().put("condition", "view_columns").put("min", 9))))
+        val config = dashboard(view)
+        val vv = vitroView(config, sliced = true)
+        val (waiting, cards) = sidebarWaiting(vv)
+        assertEquals("hidden: every card waits", cards, waiting)
+        while (vv.buildInProgress) chunk()
+        assertEquals(layoutDump(vitroView(config, sliced = false)), layoutDump(vv))
+    }
+
+    @Test
+    fun aHiddenSidebarsLiveCameraWaitsToo() {
+        // A live camera's stream starts with the view, but not in a sidebar its `visibility` hides: nothing of it is
+        // drawn, so its camera is made with the rest of it, later.
+        val store = store().apply { putLocal(EntityState("camera.porch", "idle", mapOf("friendly_name" to "Porch"))) }
+        val side = sections(1, "side")
+        side.getJSONObject(0).getJSONArray("cards").put(JSONObject().put("type", "picture-entity").put("entity", "camera.porch").put("camera_view", "live"))
+        val view = sectionsView("home", sections(1)).put("sidebar", JSONObject().put("sections", side)
+            .put("visibility", JSONArray().put(JSONObject().put("condition", "view_columns").put("min", 9))))
+        val vv = vitroView(dashboard(view), sliced = true, store = store)
+        assertEquals("no camera made up front", 0, all(vv.currentScroll()!!).filterIsInstance<dev.glassworks.engine.vitro.cards.PictureCardView>().size)
+        while (vv.buildInProgress) chunk()
+        assertEquals(1, all(vv.currentScroll()!!).filterIsInstance<dev.glassworks.engine.vitro.cards.PictureCardView>().size)
+    }
+
+    @Test
+    fun aSidebarStackedUnderTheSectionsWaitsBelowThem() {
+        // One column: the sidebar is under a section longer than the screen, not at the top beside it.
+        val view = sectionsView("home", sections(1)).put("max_columns", 1).put("sidebar", JSONObject().put("sections", sections(1, "side")))
+        val config = dashboard(view)
+        val vv = vitroView(config, sliced = true)
+        val (waiting, cards) = sidebarWaiting(vv)
+        assertEquals("under the first screen: every card waits", cards, waiting)
+        while (vv.buildInProgress) chunk()
+        assertEquals(layoutDump(vitroView(config, sliced = false)), layoutDump(vv))
+    }
+
     @Test
     fun theFinishedViewIsTheOneABuildOfEveryCardMakes() {
         val config = dashboard(sectionsView("home", sections(8)))

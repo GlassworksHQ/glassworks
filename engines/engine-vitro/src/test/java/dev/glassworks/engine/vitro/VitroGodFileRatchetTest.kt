@@ -258,7 +258,7 @@ class VitroGodFileRatchetTest {
             "VitroEngine.kt" to 1886,
             "cards/ThermostatDial.kt" to 1781,
             "theme/ThemeResolver.kt" to 1745,
-            "model/LovelaceModel.kt" to 1691,
+            "model/LovelaceModel.kt" to 1544, // lowered from 1691: EntityRowConfig moved to EntityRowConfig.kt
             "cards/CalendarCard.kt" to 1481,
             "cards/CustomButtonCard.kt" to 1440,
             "cards/TileCard.kt" to 1410,
@@ -277,7 +277,6 @@ class VitroGodFileRatchetTest {
             "cards/LiveCameraFeed.kt" to 1073,
             "cards/BubbleCard.kt" to 1060,
             "ui/MdiIcons.kt" to 1006,
-            "cards/EntitiesCard.kt" to 967,
             "data/HaBootstrapMetadata.kt" to 950, // lowered from 965: the registry refetch debounce moved to RegistryBursts.kt
             "data/EntityStore.kt" to 891, // new: #1519 (HA's delivered states, revertLocal) took it from 785 to 841
             "cards/HaChart.kt" to 958,

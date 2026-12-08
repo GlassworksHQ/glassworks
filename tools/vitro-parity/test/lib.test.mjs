@@ -226,10 +226,42 @@ test('buildDisplay keeps the areas the case names, and referencedAreas finds the
     { area_id: 'kitchen', name: 'Kitchen', icon: 'mdi:stove', picture: null, floor_id: 'ground', aliases: ['x'], temperature_entity_id: 'sensor.kitchen_t' },
     { area_id: 'office', name: 'Office', icon: null },
   ];
-  const d = buildDisplay(new Set(), { entities: [] }, [], () => undefined, () => undefined, {}, areas, referencedAreas(config));
-  assert.deepEqual(d.areas, [{ area_id: 'kitchen', name: 'Kitchen', icon: 'mdi:stove', temperature_entity_id: 'sensor.kitchen_t' }]);
-  // No area card, no `areas` key: every other reference keeps its shape.
-  assert.ok(!('areas' in buildDisplay(new Set(), { entities: [] }, [], () => undefined, () => undefined, {}, areas, [])));
+  const floors = [{ floor_id: 'ground', name: 'Ground Floor' }, { floor_id: 'attic', name: 'Attic' }];
+  const d = buildDisplay(new Set(), { entities: [] }, [], () => undefined, () => undefined, {}, areas, referencedAreas(config), floors);
+  assert.deepEqual(d.areas, [{ area_id: 'kitchen', name: 'Kitchen', icon: 'mdi:stove', temperature_entity_id: 'sensor.kitchen_t', floor_id: 'ground' }]);
+  assert.deepEqual(d.floors, [{ floor_id: 'ground', name: 'Ground Floor' }]);
+  // No area card, no `areas` or `floors` key: every other reference keeps its shape.
+  const empty = buildDisplay(new Set(), { entities: [] }, [], () => undefined, () => undefined, {}, areas, [], floors);
+  assert.ok(!('areas' in empty) && !('floors' in empty));
+});
+
+test('buildDisplay keeps areas and floors for unnamed and parent devices', async () => {
+  const { buildDisplay } = await import('../lib/display.mjs');
+  const registry = { entities: [
+    { ei: 'sensor.a', pl: 'demo', di: 'dev-unnamed' },
+    { ei: 'sensor.b', pl: 'demo', di: 'dev-child' },
+  ] };
+  const devices = [
+    { id: 'dev-unnamed', area_id: 'kitchen' },
+    { id: 'dev-child', name: 'Probe', parent_device_id: 'dev-parent' },
+    { id: 'dev-parent', name: 'Bridge', area_id: 'office' },
+  ];
+  const areas = [
+    { area_id: 'kitchen', name: 'Kitchen', floor_id: 'ground' },
+    { area_id: 'office', name: 'Office', floor_id: 'upstairs' },
+  ];
+  const floors = [
+    { floor_id: 'ground', name: 'Ground Floor' },
+    { floor_id: 'upstairs', name: 'Upstairs' },
+  ];
+  const d = buildDisplay(new Set(['sensor.a', 'sensor.b']), registry, devices, () => undefined, () => undefined, {}, areas, [], floors);
+  assert.deepEqual(d.areas.map((a) => a.area_id), ['kitchen', 'office']);
+  assert.deepEqual(d.floors, [
+    { floor_id: 'ground', name: 'Ground Floor' },
+    { floor_id: 'upstairs', name: 'Upstairs' },
+  ]);
+  assert.ok(d.devices.some((x) => x.area_id === 'kitchen'));
+  assert.ok(d.devices.some((x) => x.name === 'Bridge' && x.area_id === 'office'));
 });
 
 test('a home summary, however deep, keeps every state and every area, and its entities\' hidden and category fields', async () => {
@@ -425,6 +457,8 @@ test('a card that filters every state keeps them all, in the page order', async 
   assert.equal(followsAllEntities(glob), true);
   assert.equal(followsAllEntities({ type: 'vertical-stack', cards: [{ type: 'markdown' }, glob] }), true);
   assert.equal(followsAllEntities({ type: 'entities', entities: ['sensor.a'] }), false);
+  // HA's `updates` tile counts every `update.*` entity: its reference keeps every state too.
+  assert.equal(followsAllEntities({ type: 'sections', sections: [{ type: 'grid', cards: [{ type: 'updates' }] }] }), true);
   // The page's own order: the order HA added the entities, which auto-entities lists its matches in.
   const states = { 'sensor.t': { s: '1', a: {} }, 'sensor.p': { s: '2', a: {} }, 'sensor.b': { s: '3', a: {} } };
   const ids = new Set(['sensor.b', 'sensor.t', 'sensor.p', 'sensor.none']);
@@ -525,6 +559,13 @@ test('keepCall keeps the user list only from the fake HA and only for a logbook 
   assert.equal(keepCall(entry, true, { type: 'tile' }, 'cover.shade'), true);
   assert.equal(keepCall(entry, true, { type: 'tile' }), false);
   assert.equal(keepCall(entry, false, { type: 'tile' }, 'cover.shade'), false);
+  // A home's repairs and discovered devices name its integrations and devices: the fake HA's fixtures only.
+  for (const request of [{ type: 'repairs/list_issues' }, { type: 'config_entries/flow/subscribe' },
+    { type: 'subscribe_events', event_type: 'repairs_issue_registry_updated' }]) {
+    assert.equal(keepCall({ request }, true, { type: 'repairs' }), true, request.type);
+    assert.equal(keepCall({ request }, false, { type: 'repairs' }), false, request.type);
+  }
+  assert.equal(keepCall({ request: { type: 'subscribe_events', event_type: 'state_changed' } }, false, { type: 'tile' }), true);
 });
 
 // An island page draws as a panel resolves its families: HA's Roboto under its own name and under each family Android

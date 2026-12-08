@@ -107,6 +107,12 @@ def hand(case_id):
     return c["card"], c["fixture"], c.get("expect")
 
 
+def view_fixture(case_id):
+    """A hand-written view case's fixture: the inputs of cards it draws in a view (HA's admin tiles)."""
+    with open(os.path.join(CORPUS, case_id + ".json"), encoding="utf-8") as fh:
+        return json.load(fh)["fixture"]
+
+
 def mat(card, *pairs):
     eids, fx = matrix.fixture(list(pairs))
     expect = {e: fx["states"][e]["state"] for e in dict.fromkeys(eids)}
@@ -191,10 +197,22 @@ def bases():
         if target == "card:shopping-list":
             card = dict(card, type="shopping-list")
         b[target] = (card, fx, expect)
+    # HA's Home cards: the welcome's hand-written case, and the admin tiles on the admin tiles' fixture (updates that can
+    # and can't install, an open and an ignored repair, a discovered and a user's flow). The starting card has no
+    # options to sweep, and it's as tall as the window (`calc(100vh - var(--header-height))`), which a card slot's
+    # capture can't settle: HomeAdminCardsTest and its compat case cover it.
+    b["card:empty-state"] = hand("empty-state-welcome")
+    admin = view_fixture("home-admin-tiles")
+    for t in ("updates", "repairs", "discovered-devices"):
+        b["card:" + t] = ({"type": t}, copy.deepcopy(admin), None)
     # Rows, in an entities card; features, in a tile; chips, in a chips card.
     rows = {
         "row:(entity)": ({"entity": E(*LIGHT)}, [LIGHT]),
         "row:(entity:sensor)": ({"entity": E("sensor", "temperature")}, [("sensor", "temperature")]),
+        "row:simple-entity": ({"type": "simple-entity", "entity": E(*LIGHT)}, [LIGHT]),
+        "row:toggle-entity": ({"type": "toggle-entity", "entity": E(*LIGHT)}, [LIGHT]),
+        "row:attribute": ({"type": "attribute", "entity": E(*LIGHT), "attribute": "brightness"}, [LIGHT]),
+        "row:section": ({"type": "section", "label": "Lights"}, []),
         "row:button": ({"type": "button", "entity": E(*LIGHT), "name": "Run"}, [LIGHT]),
         "row:call-service": ({"type": "call-service", "name": "Wake", "action": "homeassistant.update_entity"}, []),
         "row:perform-action": ({"type": "perform-action", "name": "Wake", "action": "homeassistant.update_entity"}, []),
@@ -456,6 +474,20 @@ FIELD_CONTEXT = {
     ("card:picture-elements", "state_filter"): {"entity": F_SWITCH},
     # auto-entities main.ts render: `else` is drawn only when the filter matches nothing (the base's covers are open)
     ("card:custom:auto-entities", "else"): {"filter": {"include": [{"entity_id": "cover.office_blind", "state": "closed"}]}},
+    # hui-attribute-row / hui-simple-entity-row / hui-toggle-entity-row: `time_format` only formats a date-valued
+    # attribute, a TIMESTAMP_STATE_DOMAINS entity (common/const.ts), or a row's secondary_info timestamp
+    ("row:attribute", "time_format"): {"entity": E("media_player", "playing"), "attribute": "media_position_updated_at"},
+    ("row:simple-entity", "time_format"): {"entity": "button.restart"},
+    ("row:toggle-entity", "time_format"): {"secondary_info": "last_changed"},
+}
+
+# Custom fixture states for fields that need a TIMESTAMP_STATE_DOMAINS entity not in matrix.DOMAINS.
+FIELD_STATES = {
+    ("row:simple-entity", "time_format"): (
+        "button.restart",
+        {"state": "@-1h", "last_changed": "-1h", "attributes": {"friendly_name": "Restart"}},
+        {"ei": "button.restart", "pl": "demo"},
+    ),
 }
 
 # Entities an arm's path needs in the fixture, by (target, field): [(domain, variant)] and the area they're in. (An
@@ -709,6 +741,13 @@ def plan(native=None):
                 named = [p for p in dict.fromkeys(named_entities([value] + list(with_.values()))) if E(*p) not in cfx.get("states", {})]
                 if named:
                     cfx, cexpect = join_fixture(cfx, cexpect, named)
+                if (target, f) in FIELD_STATES:
+                    eid, st, reg = FIELD_STATES[(target, f)]
+                    cfx = copy.deepcopy(cfx)
+                    cfx.setdefault("states", {})[eid] = copy.deepcopy(st)
+                    cfx.setdefault("display", {}).setdefault("entities", []).append(copy.deepcopy(reg))
+                    if not str(st["state"]).startswith("@"):
+                        cexpect = dict(cexpect, **{eid: st["state"]})
                 # an arm on one key of an object is named by that key, not by the base's keys it joined
                 label = {k: value[k] for k in a["value"]} if isinstance(a["value"], dict) and isinstance(value, dict) else value
                 title = f"{target}: {f} = {'left out' if value == 'unset' else json.dumps(value, ensure_ascii=False)}"

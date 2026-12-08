@@ -349,195 +349,6 @@ data class ActionConfirmation(
     fun exempts(userId: String?): Boolean = exemptions?.any { it == userId } == true
 }
 
-data class EntityRowConfig(
-    val entity: String,
-    val name: String? = null,
-    val icon: String? = null,
-    val secondaryInfo: String? = null,
-    val tapAction: ActionConfig? = null,
-    val holdAction: ActionConfig? = null,
-    /** HA's `double_tap_action` on the row, or null with none ([ActionConfig.doubleTap]). */
-    val doubleTapAction: ActionConfig? = null,
-    /**
-     * `entity` for an entity row; HA's special rows by their `type` otherwise: `divider`, `section`, `button` (also
-     * `call-service` and `perform-action`, as HA builds them), `text`, `weblink`, `buttons` and `conditional`; and
-     * [ERROR_ROW] for a row HA can't make, its message in [name].
-     */
-    val rowType: String = "entity",
-    /** A special row's own config, as HA's `hui-*-row` reads it (null for entity rows). */
-    val raw: JSONObject? = null,
-    /** The row's `time_format`, how its timestamps show (`relative`, `total`, `date`, `time`, `datetime`), or null. */
-    val timeFormat: String? = null,
-    /** A `conditional` row's `conditions`. */
-    val conditions: List<VisibilityCondition> = emptyList(),
-    /** A `conditional` row's `row`, or null when it has none HA can build. */
-    val inner: EntityRowConfig? = null,
-    /** A `buttons` row's entities, as `processConfigEntities` reads them. */
-    val buttons: List<JSONObject> = emptyList(),
-    /**
-     * `name` in HA's name-picker form (a part or a list of parts), resolved when drawn ([nameFor]); [name] then holds
-     * its text parts alone.
-     */
-    val nameSpec: Any? = null,
-    /** An entity row's `action_name`: the label of a script's Run and a scene's Activate button. */
-    val actionName: String? = null,
-) {
-    val isEntity: Boolean get() = rowType == "entity"
-
-    /**
-     * The row's name for its [entity], whose state is [s]: [name], or [nameSpec] as HA's `formatEntityName` joins it.
-     * Null when the row sets none.
-     */
-    fun nameFor(s: EntityState?): String? =
-        if (nameSpec != null) HaEntityName.format(nameSpec, entity.ifEmpty { null }, s?.friendlyName) else name
-
-    /** Every entity this row reads: its own, a conditional's conditions and row, a buttons row's buttons. */
-    fun referencedEntities(out: MutableSet<String>) {
-        if (entity.isNotEmpty()) out += entity
-        conditions.forEach { it.referencedEntities(out) }
-        inner?.referencedEntities(out)
-        buttons.forEach { b -> b.optString("entity", "").takeIf { it.isNotEmpty() }?.let { out += it } }
-    }
-
-    companion object {
-        /** [rowType] of a row HA can't make (`hui-error-card` as the row). */
-        const val ERROR_ROW = "error"
-
-        /** The special row types Vitro parses ([parse]); a row Vitro doesn't draw as HA does sends its view to HA's frontend ([WebFallback]). */
-        val SPECIAL_TYPES: Set<String> get() = VitroSupport.ENTITIES_ROW_TYPES
-
-        /**
-         * One `entities:` entry as HA's `createRowElement` builds it, or null for one Vitro can't build: a weblink or
-         * conditional row whose setConfig throws is an [ERROR_ROW] (HA's error card as the row); a string is an entity row, an object with a special [SPECIAL_TYPES] `type`
-         * that row, any other object with an `entity` an entity row.
-         */
-        fun parse(item: Any?): EntityRowConfig? = when (item) {
-            is String -> item.takeIf { it.isNotBlank() }?.let { EntityRowConfig(it) }
-            is JSONObject -> parseObject(item)
-            else -> null
-        }
-
-        private val NAME_SPEC_ROWS = setOf("call-service", "perform-action", "button")
-
-        /** `name: ""`, which a row that requires a name refuses (`!config.name`); `[]` and a part are truthy in JS. */
-        private fun JSONObject.emptyName(): Boolean = opt("name") == ""
-
-        private fun parseObject(item: JSONObject): EntityRowConfig? {
-            // A plain `name` as it is, `""` included: HA's rows draw an empty one as no name (`formatEntityName`, a
-            // weblink's `{name: url, ...config}`), and the rows that need one refuse it.
-            val spec = item.opt("name").takeIf(HaEntityName::isStructured)
-                ?: return parseRow(item, if (item.has("name") && !item.isNull("name")) item.optString("name") else null)
-            // HA's name-picker form: its text parts stand in for the name until the row draws it with its entity.
-            // A row that resolves the name per entity (call-service, perform-action, button) keeps an empty
-            // placeholder, so a name made only of entity parts doesn't drop it; text and weblink rows keep null.
-            val text = HaEntityName.format(spec, null, null)?.ifEmpty { null }
-                ?: "".takeIf { item.optString("type", "") in NAME_SPEC_ROWS }
-            return parseRow(item, text)?.let { if (it.isEntity || it.rowType == "button") it.copy(nameSpec = spec) else it }
-        }
-
-        /** A row whose `hui-*-row` refuses its config: HA's `createRowElement` puts `hui-error-card` in its place. */
-        private fun errorRow(message: String, item: JSONObject) =
-            EntityRowConfig(entity = "", name = message, rowType = ERROR_ROW, raw = item)
-
-        private fun parseRow(item: JSONObject, name: String?): EntityRowConfig? {
-            val icon = item.text("icon")
-            return when (val type = item.optString("type", "")) {
-                "divider" -> EntityRowConfig(entity = "", rowType = "divider", raw = item)
-                "section" -> EntityRowConfig(entity = "", name = item.text("label"), rowType = "section", raw = item)
-                // hui-call-service-row: a button row whose tap runs its `action` (or `service`) with its data.
-                // hui-call-service-row: its setConfig throws without a name or an action, and HA draws its error card.
-                "call-service", "perform-action" -> {
-                    if (name == null || item.emptyName()) return errorRow("No name specified", item)
-                    val service = item.text("action") ?: item.text("service") ?: return errorRow("No action specified", item)
-                    val tap = JSONObject().put("action", "perform-action").put("perform_action", service)
-                    (item.optJSONObject("data") ?: item.optJSONObject("service_data"))?.let { tap.put("data", it) }
-                    val merged = JSONObject(item.toString()).apply {
-                        if (!has("tap_action")) put("tap_action", tap)
-                        put("type", "button")
-                    }
-                    parseRow(merged, name)
-                }
-                "button" -> {
-                    val entity = item.text("entity")
-                    if ((name == null || item.emptyName()) && entity == null) return null
-                    EntityRowConfig(
-                        entity = entity.orEmpty(), name = name, icon = icon, rowType = "button", raw = item,
-                        tapAction = ActionConfig.parse(item.optJSONObject("tap_action"), ActionConfig.defaultTap(entity)),
-                        holdAction = ActionConfig.parse(item.optJSONObject("hold_action"), "more-info"),
-                        doubleTapAction = ActionConfig.doubleTap(item),
-                    )
-                }
-                // hui-text-row: both are required (`!config.name`: an empty name too), and without either HA draws its
-                // error card as the row.
-                "text" -> if (name == null || item.emptyName() || item.text("text") == null) errorRow("Name and text required", item)
-                    else EntityRowConfig(entity = "", name = name, icon = icon, rowType = "text", raw = item)
-                "weblink" -> {
-                    // hui-weblink-row's setConfig throws without a url, and HA draws its error card as the row.
-                    val url = item.text("url") ?: return errorRow("URL required", item)
-                    // HA refuses a scheme that would run script (`javascript:`, `data:`, `vbscript:`).
-                    if (unsafeUrl(url)) return errorRow("Invalid URL", item)
-                    EntityRowConfig(entity = "", name = name ?: url, icon = icon ?: "mdi:link", rowType = "weblink", raw = item)
-                }
-                "buttons" -> {
-                    // hui-buttons-row's setConfig is `processConfigEntities(config.entities)`, which throws without a
-                    // list or on an entry it refuses, and HA draws its error card as the row (s-row-buttons-entities-unset).
-                    val arr = item.opt("entities") as? JSONArray ?: return errorRow("Entities need to be an array", item)
-                    HaConfigErrors.processConfigEntities(arr)?.let { return errorRow(it, item) }
-                    val list = ArrayList<JSONObject>(arr.length())
-                    for (i in 0 until arr.length()) {
-                        when (val e = arr.opt(i)) {
-                            is String -> list += JSONObject().put("entity", e)
-                            is JSONObject -> if (e.has("type") || e.has("entity")) list += e else return null
-                            else -> return null
-                        }
-                    }
-                    EntityRowConfig(entity = "", rowType = "buttons", raw = item, buttons = list)
-                }
-                "conditional" -> {
-                    // hui-conditional-row's setConfig: its conditions, then its row; either missing throws, and HA
-                    // draws its error card as the row.
-                    HaConfigErrors.conditionsError(item)?.let { return errorRow(it, item) }
-                    val conds = item.optJSONArray("conditions") ?: return null
-                    val row = item.optJSONObject("row") ?: return errorRow("No row configured", item)
-                    // hui-conditional-row passes the card's `color` on to its row (applyDefaultColor).
-                    val inner = parse(row) ?: return null
-                    EntityRowConfig(
-                        entity = "", rowType = "conditional", raw = item,
-                        conditions = VisibilityCondition.parseList(conds), inner = inner,
-                    )
-                }
-                else -> {
-                    val id = item.text("entity") ?: return null
-                    // Any other row with an entity is parsed as an entity row. One Vitro doesn't draw as HA does (an
-                    // `attribute` row, a custom row, a domain whose control it lacks) sends its view to HA's frontend.
-                    EntityRowConfig(
-                        entity = id,
-                        name = name,
-                        icon = icon,
-                        secondaryInfo = item.text("secondary_info"),
-                        actionName = item.text("action_name"),
-                        tapAction = item.optJSONObject("tap_action")?.let { ActionConfig.parse(it) },
-                        holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it) },
-                        doubleTapAction = ActionConfig.doubleTap(item),
-                        raw = if (type.isEmpty()) null else item,
-                        timeFormat = item.text("time_format"),
-                    )
-                }
-            }
-        }
-
-        /** `@braintree/sanitize-url` turning [url] into `about:blank`: a script-running scheme, as HA's weblink row and iframe card check. */
-        fun unsafeUrl(url: String): Boolean {
-            // sanitize-url strips control and whitespace characters and HTML entities before it reads the scheme.
-            val cleaned = url.replace(Regex("""[\u0000-\u001F\u007F-\u009F\u2000-\u200D\uFEFF\s]"""), "")
-                .replace(Regex("""&#?\w+;"""), "")
-                .trim()
-            val scheme = Regex("""^([^:/?#]+):""").find(cleaned)?.groupValues?.get(1)?.lowercase() ?: return false
-            return scheme in setOf("javascript", "data", "vbscript")
-        }
-    }
-}
-
 sealed class VisibilityCondition {
     /**
      * HA's `state` condition. [states] and [statesNot] take one value or a list (`state: [playing, paused]`).
@@ -1057,8 +868,12 @@ object CardRouter {
         "custom:stack-in-card", "custom:vertical-stack-in-card", "custom:layout-card", "custom:swipe-card",
     )
 
-    /** Cards that pick their entities at runtime from the whole state machine (`auto-entities` filters). */
-    // A home summary counts entities across the home (its lights, locks, people), from HA's registries.
+    /**
+     * Cards that pick their entities at runtime from the whole state machine (`auto-entities` filters, and a home
+     * summary, which counts entities across the home from HA's registries). HA's `updates` card counts every update
+     * entity too, but asks HA for those of the registry itself, an administrator's only (AdminCountCardView): a hidden
+     * one follows nothing.
+     */
     private val FOLLOWS_ALL_TYPES = setOf("custom:auto-entities", "home-summary")
 
     /**
@@ -1150,8 +965,11 @@ object CardRouter {
         return templates
     }
 
-    /** One top-level card `VitroView` builds for a view, with its section (null outside sections) and index. */
-    data class ViewRoot(val section: Int?, val index: Int, val card: CardConfig)
+    /** One top-level card `VitroView` builds: its section (a sidebar's counted in it), index, and [Place] in the view. */
+    data class ViewRoot(val section: Int?, val index: Int, val card: CardConfig, val place: Place = Place.MAIN)
+
+    /** A sections view's parts: its grid (and any other view's cards), its sidebar, its header. */
+    enum class Place { MAIN, SIDEBAR, HEADER }
 
     /**
      * The top-level cards `VitroView` builds for [view], the same choice its `buildViewTree` makes: a panel view's
@@ -1159,10 +977,11 @@ object CardRouter {
      */
     fun viewRoots(view: ViewConfig): List<ViewRoot> = when {
         view.type == "panel" && view.cards.isNotEmpty() -> listOf(ViewRoot(null, 0, view.cards.first()))
-        // The sidebar's sections number on from the view's; the header's card comes last, in no section.
+        // The grid's sections, then the sidebar's (each numbered within its part), then the header's card.
         view.isSectionsLayout ->
-            view.allSections.flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c) } } +
-                listOfNotNull(view.header.card?.let { ViewRoot(null, 0, it) })
+            view.sections.flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c) } } +
+                view.sidebar?.sections.orEmpty().flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c, Place.SIDEBAR) } } +
+                listOfNotNull(view.header.card?.let { ViewRoot(null, 0, it, Place.HEADER) })
         // A vertical layout-card view consumes its `custom:layout-break` markers, as the card does.
         view.layoutCardType == "vertical-layout" -> view.cards.withIndex().filter { it.value.type != LAYOUT_BREAK }.map { ViewRoot(null, it.index, it.value) }
         // Masonry, sidebar and the other layout-card views: the view's own cards.

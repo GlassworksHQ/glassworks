@@ -43,7 +43,9 @@ export const slotTexts = (slot) => {
     for (const n of root.childNodes) {
       if (n.nodeType === 3) {
         const text = n.textContent.replace(/\s+/g, ' ').trim();
-        if (!text || !n.parentElement) continue;
+        // A text node can be slotted itself, or sit directly under a ShadowRoot (<ha-attribute-value>, <hui-timestamp-display>).
+        const box = n.assignedSlot || n.parentElement || (n.getRootNode && n.getRootNode().host);
+        if (!text || !box) continue;
         // The run's box from its first to its last non-space character: a leading space (" text." after a <b>) would
         // start HA's box a space before Vitro's, which measures from the text.
         const raw = n.textContent;
@@ -51,8 +53,6 @@ export const slotTexts = (slot) => {
         range.setStart(n, raw.length - raw.trimStart().length);
         range.setEnd(n, raw.trimEnd().length);
         const r = range.getBoundingClientRect();
-        // A text node can be slotted itself; its box is then the slot's.
-        const box = n.assignedSlot || n.parentElement;
         if (!within(showing(box, r)) || !visible(box)) continue;
         const s = getComputedStyle(box);
         // HA cuts this text itself when an ancestor that hides its overflow is narrower than the text. Ancestors in
