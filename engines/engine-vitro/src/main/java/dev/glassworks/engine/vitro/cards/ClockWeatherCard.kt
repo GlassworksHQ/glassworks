@@ -131,7 +131,10 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     private fun iconLine(name: String, weight: Int): View {
         val probe = segment(rem, weight)
         val fm = probe.paint.fontMetrics
-        val xHeight = android.graphics.Rect().also { probe.paint.getTextBounds("x", 0, 1, it) }.height().toFloat()
+        // The x-height from the glyph's outline, in float px: getTextBounds rounds the ink to whole px, a third of a px
+        // off at 21 px, and the line (and the header's height at w150) with it.
+        val xHeight = android.graphics.Path().also { probe.paint.getTextPath("x", 0, 1, 0f, 0f, it) }
+            .let { path -> android.graphics.RectF().also { r -> @Suppress("DEPRECATION") path.computeBounds(r, true) } }.let { -it.top }
         val size = probe.textSize
         val half = (size - (fm.descent - fm.ascent)) / 2f
         val strutTop = fm.ascent - half
