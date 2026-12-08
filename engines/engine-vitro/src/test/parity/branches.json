@@ -10455,7 +10455,30 @@
       }
      ]
     }
-   }
+   },
+   "untyped": {
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/media-player-card/media-player-card.ts:157 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-number-card": {
    "source": "mushroom",
@@ -20482,6 +20505,7 @@
   "card:starting": {
    "source": "frontend",
    "type": "LovelaceCardConfig",
+   "fieldsFrom": "native-options.json",
    "files": [
     "src/panels/lovelace/cards/hui-starting-card.ts"
    ],
