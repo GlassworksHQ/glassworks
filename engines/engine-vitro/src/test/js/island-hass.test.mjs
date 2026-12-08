@@ -129,7 +129,7 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
     },
     addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
     // frontend-watch.js's watcher: [watchFrontend] gets its report callback (a test calls it as the watcher would).
-    vitroWatchFrontend(el, opts) { if (watchFrontend) watchFrontend(opts.report); },
+    vitroWatchFrontend(el, opts) { return watchFrontend ? watchFrontend(opts.report) : () => {}; },
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
@@ -1422,4 +1422,39 @@ test('a card that walks hass.states asks for every entity once, and the whole st
   assert.equal(after.states['light.lounge'].state, 'off');
   assert.equal(after.states['sensor.b'], whole.states['sensor.b']);
   assert.equal(page.sent('watch').length, 0, 'a card that walks them asks for none one by one');
+});
+
+test('a card that builds an HA-native card via loadCardHelpers reports needsFrontend once and re-announces on reconnect', async () => {
+  let watchStopped = 0;
+  let watchReport = null;
+  const card = (el) => {
+    plainCard(el);
+    el.localName = TAG;
+  };
+  const page = await openPage({
+    card,
+    watchFrontend: (r) => {
+      watchReport = r;
+      return () => { watchStopped += 1; };
+    },
+  });
+  assert.equal(typeof page.sandbox.__vitroFrontendElement, 'function', 'bridge exposes __vitroFrontendElement');
+  page.sandbox.__vitroFrontendElement('hui-vertical-stack-card', { localName: 'hui-vertical-stack-card', isConnected: false });
+  page.sandbox.__vitroFrontendElement('hui-grid-card', { localName: 'hui-grid-card', isConnected: false });
+  await settle();
+  assert.equal(page.sandbox.__vitroIsland.needsFrontend, true);
+  assert.equal(watchStopped, 1, 'stops frontend watch so no second report fires');
+  assert.deepEqual(page.sent('needsFrontend'), [
+    { type: 'needsFrontend', tags: ['hui-grid-card', 'hui-vertical-stack-card'], cards: [TAG] },
+  ]);
+  // A late report from frontend-watch or another helper call never sends a duplicate.
+  if (watchReport) watchReport(['ha-big-number'], [TAG]);
+  page.sandbox.__vitroFrontendElement('hui-tile-card', { localName: 'hui-tile-card', isConnected: false });
+  await settle();
+  assert.equal(page.sent('needsFrontend').length, 1);
+  // Re-announced on a later bridge.
+  await reconnect(page);
+  assert.deepEqual(page.sockets.at(-1).sent.filter((m) => m.type === 'needsFrontend'), [
+    { type: 'needsFrontend', tags: ['hui-grid-card', 'hui-vertical-stack-card'], cards: [TAG] },
+  ]);
 });

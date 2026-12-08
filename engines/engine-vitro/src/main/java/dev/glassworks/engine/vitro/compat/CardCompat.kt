@@ -175,6 +175,7 @@ object CardCompat {
      */
     private fun needsHaFrontend(card: CardConfig): Boolean =
         !card.type.startsWith("custom:") || card.type == "custom:stack-in-card" ||
+            (card.type !in VitroSupport.HACS_CARD_TYPES && WebFallback.wrappedBuiltIn(card.raw) != null) ||
             CardRouter.producedCards(card).any { needsHaFrontend(it.value) }
 
     /**
@@ -253,6 +254,13 @@ object CardCompat {
         CARD, STACK, MARKDOWN_CARD, MARKDOWN_CONTENT, CLOCK_CARD, CLOCK_DIGITAL;
 
         val isClock: Boolean get() = this == CLOCK_CARD || this == CLOCK_DIGITAL
+    }
+
+    /** Why [card]'s own `card_mod` can't be drawn natively (empty when Vitro draws all of it). */
+    internal fun cardModReasons(card: CardConfig): List<String> {
+        val reasons = LinkedHashSet<String>()
+        checkCardMod(card, reasons, LinkedHashSet())
+        return reasons.toList()
     }
 
     private fun checkCardMod(card: CardConfig, reasons: MutableSet<String>, notes: MutableSet<String>) {
@@ -372,7 +380,8 @@ object CardCompat {
         // Template blocks go; expressions become a placeholder so the shape around them still parses.
         val css = JINJA_EXPR.replace(JINJA_BLOCK.replace(ThemeResolver.stripCssComments(rawCss), " "), TPL)
         topLevelAtRules(css).forEach { at ->
-            if (at !in HARMLESS_AT_RULES) reasons += "card_mod `@$at` rules aren't evaluated natively"
+            val harmless = if (type == "custom:mod-card") at == "charset" else at in HARMLESS_AT_RULES
+            if (!harmless) reasons += "card_mod `@$at` rules aren't evaluated natively"
         }
         val rules = ThemeResolver.cssRulesImportant(css).map { (selector, decls) ->
             val parts = CssSelector.splitTopLevel(selector, ',').map { it.trim() }.filter { it.isNotEmpty() }

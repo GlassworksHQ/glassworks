@@ -50,21 +50,32 @@ try {
     let result;
     try {
       await page.goto(c.url, { waitUntil: 'load' });
-      // Until every expected text is there (a card draws, then redraws with its states), or the wait ends.
-      await page.waitForFunction(([tag, expect]) => {
-        const mount = document.getElementById('mount');
-        const card = mount && [...mount.children].find((e) => e.localName === tag);
-        if (!card) return false;
-        const all = [];
-        const walk = (root) => { for (const n of root.childNodes) { if (n.nodeType === 3) all.push(n.textContent); else if (n.nodeType === 1) { if (n.shadowRoot) walk(n.shadowRoot); walk(n); } } };
-        if (card.shadowRoot) walk(card.shadowRoot);
-        walk(card);
-        const text = all.join(' ');
-        return expect.every((e) => text.includes(e));
-      }, [c.tag, c.expect], { timeout: WAIT_MS, polling: 250 }).catch(() => {});
-      // A moment more for a redraw that comes after the text (a graph's path).
-      await page.waitForTimeout(500);
-      result = await page.evaluate(drawn, c.tag);
+      if (c.expectNeedsFrontend) {
+        await page.waitForFunction(
+          () => Boolean(window.__vitroIsland && window.__vitroIsland.needsFrontend),
+          null,
+          { timeout: WAIT_MS, polling: 100 },
+        ).catch(() => {});
+        await page.waitForTimeout(250);
+        const state = await page.evaluate(() => Boolean(window.__vitroIsland && window.__vitroIsland.needsFrontend));
+        result = { ...(await page.evaluate(drawn, c.tag)), needsFrontend: state };
+      } else {
+        // Until every expected text is there (a card draws, then redraws with its states), or the wait ends.
+        await page.waitForFunction(([tag, expect]) => {
+          const mount = document.getElementById('mount');
+          const card = mount && [...mount.children].find((e) => e.localName === tag);
+          if (!card) return false;
+          const all = [];
+          const walk = (root) => { for (const n of root.childNodes) { if (n.nodeType === 3) all.push(n.textContent); else if (n.nodeType === 1) { if (n.shadowRoot) walk(n.shadowRoot); walk(n); } } };
+          if (card.shadowRoot) walk(card.shadowRoot);
+          walk(card);
+          const text = all.join(' ');
+          return expect.every((e) => text.includes(e));
+        }, [c.tag, c.expect], { timeout: WAIT_MS, polling: 250 }).catch(() => {});
+        // A moment more for a redraw that comes after the text (a graph's path).
+        await page.waitForTimeout(500);
+        result = await page.evaluate(drawn, c.tag);
+      }
     } catch (e) {
       result = { card: false, failure: String(e.message).slice(0, 300) };
     }

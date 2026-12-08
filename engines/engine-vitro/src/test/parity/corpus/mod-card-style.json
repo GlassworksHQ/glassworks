@@ -1,0 +1,84 @@
+{
+ "title": "mod-card: wrapper card_mod (NO_STYLE base + border-bottom + padding + gap var) with child card_mod",
+ "frames": [
+  "s1"
+ ],
+ "dark": true,
+ "expect": {
+  "light.studio_lamp": "on",
+  "switch.studio_fan": "off"
+ },
+ "card": {
+  "type": "custom:mod-card",
+  "report_size": 3,
+  "card_mod": {
+   "style": "ha-card { background: #233042; padding: 12px; border-bottom: 2px solid #ffb86b; --vertical-stack-card-gap: 12px; }"
+  },
+  "card": {
+   "type": "vertical-stack",
+   "cards": [
+    {
+     "type": "tile",
+     "entity": "light.studio_lamp",
+     "card_mod": {
+      "style": "ha-card { background: #1a2433; border: 1px solid #6ec6ff; }"
+     }
+    },
+    {
+     "type": "tile",
+     "entity": "switch.studio_fan"
+    }
+   ]
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.studio_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 178,
+     "friendly_name": "Studio Lamp",
+     "supported_features": 32
+    }
+   },
+   "switch.studio_fan": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Studio Fan"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.studio_lamp",
+    "pl": "demo",
+    "di": "dev-studio-lamp",
+    "en": "Lamp",
+    "np": "device"
+   },
+   {
+    "ei": "switch.studio_fan",
+    "pl": "demo",
+    "di": "dev-studio-fan",
+    "en": "Fan",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-studio-lamp",
+    "name": "Studio"
+   },
+   {
+    "id": "dev-studio-fan",
+    "name": "Studio"
+   }
+  ]
+ }
+}

@@ -10,7 +10,6 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportE
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
-import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -289,8 +288,9 @@ internal class HaBootstrapMetadata(
             dashboardActive = true
             deliveredDashboard = urlPath
             hasDelivered = true
-            // A lovelace_updated or reconnect skipped while the fallback showed: the dashboard may have changed.
-            if (missedRefetch) fetchDashboard(urlPath)
+            // A lovelace_updated or reconnect skipped while the fallback showed: the dashboard may have changed. So may a
+            // generated one whose generation stopped for another's, or whose result came while the page was away.
+            if (missedRefetch || generated.reclaim(urlPath)) fetchDashboard(urlPath)
         }
         recheckDelivered()
     }
@@ -308,15 +308,16 @@ internal class HaBootstrapMetadata(
 
     /** The page left the dashboards for the fallback; the next [fetchDashboard] or [claimDashboard] takes them back. */
     fun releaseDashboard() {
-        pathLock.locked {
+        val fetch = pathLock.locked {
             dashboardActive = false
             hasDelivered = false
+            dashboardFetch
         }
         // A generated dashboard isn't regenerated while the fallback shows: coming back fetches and generates it again.
-        if (generated.stop()) pathLock.locked { missedRefetch = true }
+        if (generated.stop(fetch)) pathLock.locked { missedRefetch = true }
     }
 
-    /** The dashboards HA's frontend makes up itself (no config, `original-states`), made here instead. */
+    /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
     private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { currentUser })
 
     /** Whether [urlPath] is still the dashboard the page shows: a generated config for another one goes nowhere. */
@@ -352,21 +353,21 @@ internal class HaBootstrapMetadata(
     /** Bumped by every [fetchDashboard]: the retries of an older one stop. Under [pathLock]. */
     private var dashboardFetch = 0
 
-    /** Loads a different Lovelace dashboard config over the live socket. */
+    /** Loads a different Lovelace dashboard config over the live socket; its answer alone may start or stop a generation. */
     fun fetchDashboard(urlPath: String?) = pathLock.locked {
         requestedDashboardPath = urlPath
         dashboardActive = true
-        requestDashboard(urlPath, ++dashboardFetch, attempt = 0)
+        requestDashboard(urlPath, (++dashboardFetch).also(generated::own), attempt = 0)
     }
 
     /** Asks for [urlPath]'s config, for fetch [fetch] (its [attempt]th retry). Under [pathLock]. */
     private fun requestDashboard(urlPath: String?, fetch: Int, attempt: Int) {
         val msg = JSONObject().put("type", "lovelace/config")
         if (!urlPath.isNullOrEmpty()) msg.put("url_path", urlPath)
-        transport.request(msg) { res ->
+        val answer = answer@{ res: JSONObject ->
             // The connection, not Home Assistant, failed: the reconnect asks again (onAuthenticated). Reporting it
             // would send a dashboard that exists to the fallback as "not found".
-            if (isTransportError(res)) return@request
+            if (isTransportError(res)) return@answer
             // An error that may pass (HA still starting answers `unknown_command` until Lovelace is loaded; a passing
             // `home_assistant_error`) is asked again, a few times with more time between: HA's frontend reads the
             // config again too, when its connection is back. Only `config_not_found` means HA has none, and a config
@@ -381,7 +382,7 @@ internal class HaBootstrapMetadata(
                         requestDashboard(urlPath, fetch, attempt + 1)
                     }
                 }
-                if (due) return@request
+                if (due) return@answer
             }
             // Nothing is handed on before HA has said whether this user may see the dashboard.
             afterAccessKnown {
@@ -401,11 +402,11 @@ internal class HaBootstrapMetadata(
                     allowed
                 }
                 val cfgObj = res.optJSONObject("result") ?: JSONObject()
-                if (!allowed || !ok || !OriginalStatesStrategy.uses(cfgObj)) generated.stop()
+                if (!allowed || !ok || !generated.generates(cfgObj, urlPath)) generated.stop(fetch)
                 val code = res.optJSONObject("error")?.optString("code", "").orEmpty()
                 when {
                     !allowed -> listener.onDashboardRefused(urlPath)
-                    ok && OriginalStatesStrategy.uses(cfgObj) -> generated.start(cfgObj, { stillShown(urlPath) },
+                    ok && generated.generates(cfgObj, urlPath) -> generated.start(fetch, urlPath, cfgObj, { stillShown(urlPath) },
                         { listener.onDashboardConfig(urlPath, it) }, { listener.onDashboardConfigFailed(urlPath, it) })
                     ok -> DashboardConfigRead.deliver(listener, urlPath, cfgObj)
                     code == CONFIG_NOT_FOUND -> noConfig(urlPath)
@@ -413,6 +414,7 @@ internal class HaBootstrapMetadata(
                 }
             }
         }
+        GeneratedDashboards.requestConfig(transport, urlPath, msg, answer)
     }
 
     // ---- Registries for native cards and web islands ----
@@ -757,14 +759,12 @@ internal class HaBootstrapMetadata(
         ensureStrings(revalidate = true)
         // HA config (unit_system, location_name, time_zone — needed by custom cards reading hass.config, and by
         // `time_zone: server`)
-        transport.request(JSONObject().put("type", "get_config")) { res ->
-            if (res.optBoolean("success", false)) {
-                res.optJSONObject("result")?.let {
-                    haConfig = it
-                    applyLocale { HaLocale.applyConfig(it) }
-                    listener.onConfig(it)
-                }
-            }
+        // ... and again whenever it changes (Home Assistant has started: the Home panel's dashboard follows it).
+        HaCoreConfig.follow(transport) {
+            haConfig = it
+            applyLocale { HaLocale.applyConfig(it) }
+            listener.onConfig(it)
+            generated.configChanged()
         }
         // 1. Themes
         transport.request(JSONObject().put("type", "frontend/get_themes")) { res ->
