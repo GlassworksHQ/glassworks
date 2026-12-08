@@ -1828,7 +1828,8 @@ class HaDashboardClientTest {
         assertTrue("no Lovelace config asked for: ${server.commands("lovelace/config")}",
             server.commands("lovelace/config").none { it.optString("url_path") == "home" })
         fun paths() = listener.configs.last().second.views.map { it.path }
-        fun overview() = listener.configs.last().second.views.first().raw.optJSONObject("strategy")
+        /** The overview as Vitro generated it ([HomeOverviewRead]): its config's text. */
+        fun overview() = listener.configs.last().second.views.first().raw.toString()
         // Home Assistant is starting: the starting card, alone.
         assertEquals("home", listener.configs.last().first)
         assertEquals("starting", listener.configs.last().second.views.single().sections.single().cards.single().type)
@@ -1837,8 +1838,12 @@ class HaDashboardClientTest {
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("generated again once started") { paths() == listOf("overview", "areas-lounge", "media-players", "other-devices") }
-        assertTrue(listener.configs.last().second.views.all { it.strategy })
-        assertEquals("the home system data's favorites", "[\"light.lounge_lamp\"]", overview()?.optJSONArray("favorite_entities")?.toString())
+        // The overview generated in place of its strategy; the area, media players' and other devices' views keep theirs.
+        val views = listener.configs.last().second.views
+        assertFalse("the overview generated: ${views.first().raw}", views.first().strategy)
+        assertEquals("overview", views.first().path)
+        assertTrue(views.drop(1).all { it.strategy })
+        assertTrue("the home system data's favorite, pinned: ${overview()}", "\"entity\":\"light.lounge_lamp\"" in overview())
 
         // A registry change that leaves the views as they are: generated, and nothing delivered.
         val delivered = listener.configs.size
@@ -1861,9 +1866,9 @@ class HaDashboardClientTest {
         server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("asked again") { server.commands("get_config").size > configAsked }
-        // A generation while the area list fails (the security system data's event starts one): the last list it gave.
+        // A generation while the area list fails (the security system data's change starts one): the last list it gave.
         val areasAsked = server.commands("config/area_registry/list").size
-        server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", JSONObject.NULL))
+        server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", JSONObject().put("alert_entities", org.json.JSONArray())))
         awaitCondition("generated while failing") { server.commands("config/area_registry/list").size > areasAsked }
         Thread.sleep(300)
         assertEquals("nothing generated from an error", beforeFailures, listener.configs.size)
@@ -1873,10 +1878,10 @@ class HaDashboardClientTest {
         server.failGetConfig = false
 
         // The security system data changes (its subscription's event): the overview's alert entities.
-        val alerts = org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.front_door"))
+        val alerts = org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.front_door").put("severity", "alert"))
         server.systemData["security"] = JSONObject().put("alert_entities", alerts)
         server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", server.systemData["security"]))
-        awaitCondition("the alert entities") { overview()?.optJSONArray("alert_entities")?.toString() == alerts.toString() }
+        awaitCondition("the alerts summary for it") { "\"summary\":\"alerts\"" in overview() && "binary_sensor.front_door" in overview() }
 
         // The page leaves for HA's frontend: the panel's subscriptions end with it.
         val ends = { server.commands("unsubscribe_events").map { it.optInt("subscription") }.toSet() }
@@ -1955,6 +1960,218 @@ class HaDashboardClientTest {
         awaitCondition("the running panel's views once back") {
             listener.configs.last().let { (path, cfg) -> path == "home" && cfg.views.firstOrNull()?.path == "overview" }
         }
+    }
+
+    /**
+     * HA generates the overview again when an alert entity's severity changes (`shouldRegenerate`), not only on a
+     * registry change: a smoke sensor whose state comes after the overview was made (Home Assistant restarting) brings
+     * its red alerts summary.
+     */
+    @Test
+    fun theHomeOverviewFollowsItsAlertEntitiesSeverities() {
+        server.systemData["security"] = JSONObject().put("alert_entities", org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke")))
+        val c = connected(dashboardPath = "home")
+        fun overview() = listener.configs.last().second.views.first().raw.toString()
+        awaitCondition("the overview generated") { listener.configs.last().second.views.firstOrNull()?.strategy == false }
+        assertFalse("no state yet: a warning, no alerts summary: ${overview()}", "\"summary\":\"alerts\"" in overview())
+        // Followed: one subscription for the alert entities. It's queued as the overview is delivered, so it may reach
+        // the server a moment after.
+        fun smokeSub() = server.commands("subscribe_entities").lastOrNull { m ->
+            m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).map { a.getString(it) } } == listOf("binary_sensor.smoke")
+        }
+        awaitCondition("the alert entities followed") { smokeSub() != null }
+        val sub = smokeSub()
+        // A state that leaves its severity as it was (a door sensor's: a warning, as with none): not generated again.
+        val asked = server.commands("get_states").size
+        server.pushEvent(sub!!.getInt("id"), JSONObject().put("a", JSONObject().put("binary_sensor.smoke",
+            JSONObject().put("s", "off").put("a", JSONObject().put("device_class", "door")))))
+        Thread.sleep(400)
+        assertEquals("the same severity: nothing generated", asked, server.commands("get_states").size)
+        // It becomes a smoke detector: an alert. No registry event.
+        server.initialEntities.put("binary_sensor.smoke", JSONObject().put("s", "off").put("a", JSONObject().put("device_class", "smoke")))
+        server.pushEvent(sub.getInt("id"), JSONObject().put("c", JSONObject().put("binary_sensor.smoke",
+            JSONObject().put("+", JSONObject().put("a", JSONObject().put("device_class", "smoke"))))))
+        awaitCondition("the alerts summary") { "\"summary\":\"alerts\"" in overview() }
+        // Another dashboard: the alert entities aren't followed any more.
+        c.fetchDashboard("wall-test")
+        awaitCondition("unsubscribed") { server.commands("unsubscribe_events").any { it.optInt("subscription") == sub.getInt("id") } }
+    }
+
+    /**
+     * A Home generation that ends after the page left for another dashboard follows no alert entity: its subscription
+     * would outlive it, and its changes would start the other dashboard's generation again and again.
+     */
+    @Test
+    fun aHomeGenerationEndingAfterThePageLeftFollowsNoAlerts() {
+        server.systemData["security"] = JSONObject().put("alert_entities", org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke")))
+        val c = connected(dashboardPath = "wall-test")
+        server.holdTypes += "get_states"
+        val asked = server.commands("get_states").size
+        c.fetchDashboard("home")
+        awaitCondition("the overview's states asked for") { server.commands("get_states").size > asked }
+        val shown = listener.configs.count { it.first == "wall-test" }
+        c.fetchDashboard("wall-test")
+        awaitCondition("back on the other dashboard") { listener.configs.count { it.first == "wall-test" } > shown }
+        server.release("get_states")
+        Thread.sleep(500)
+        fun smokeSubs() = server.commands("subscribe_entities").filter { m ->
+            m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).any { a.getString(it) == "binary_sensor.smoke" } } == true
+        }
+        val ended = server.commands("unsubscribe_events").map { it.optInt("subscription") }.toSet()
+        assertTrue("no alert subscription left: ${smokeSubs()} ended $ended", smokeSubs().all { it.getInt("id") in ended })
+        val configs = listener.configs.size
+        smokeSubs().forEach { server.pushEvent(it.getInt("id"), JSONObject().put("a", JSONObject().put("binary_sensor.smoke",
+            JSONObject().put("s", "on").put("a", JSONObject().put("device_class", "smoke"))))) }
+        Thread.sleep(400)
+        assertEquals("the other dashboard isn't generated again", configs, listener.configs.size)
+        assertTrue(listener.configs.none { it.first == "home" })
+    }
+
+    /**
+     * A generation that follows the same alert entities as the last one checks its severities against the states it
+     * already follows, which are newer than its own read: a smoke sensor its `get_states` still had, gone by the time it
+     * finished (the removal came while it was being made, and changed nothing against the last generation's), doesn't
+     * keep its alerts summary. HA's `shouldRegenerate` compares one `hass.states` against the next, so it never shows one.
+     */
+    @Test
+    fun aGenerationFollowingTheSameAlertsIsCheckedAgainstTheStatesFollowedSinceItsRead() {
+        server.systemData["security"] = JSONObject().put("alert_entities", org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke")))
+        val without = JSONObject(server.initialEntities.toString())
+        val c = connected(dashboardPath = "home")
+        fun overview() = listener.configs.last().second.views.first().raw.toString()
+        awaitCondition("the overview generated") { listener.configs.last().second.views.firstOrNull()?.strategy == false }
+        awaitCondition("the alert entities followed") { server.commands("subscribe_entities").any { m ->
+            m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).map { a.getString(it) } } == listOf("binary_sensor.smoke")
+        } }
+        Thread.sleep(300)
+        assertFalse("no smoke sensor yet: ${overview()}", "\"summary\":\"alerts\"" in overview())
+        // A registry change generates the overview again; its `get_states` answer still has the smoke sensor.
+        server.holdTypes += "get_states"
+        val asked = server.commands("get_states").size
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitCondition("the overview's states asked for") { server.commands("get_states").size > asked }
+        server.initialEntities = JSONObject(without.toString())
+            .put("binary_sensor.smoke", JSONObject().put("s", "off").put("a", JSONObject().put("device_class", "smoke")))
+        server.release("get_states")
+        // Gone again: the alert subscription never saw it, so its states (none) are the newer ones.
+        server.initialEntities = without
+        awaitCondition("generated again from the states followed") { server.commands("get_states").size > asked + 1 }
+        awaitCondition("no alerts summary for the smoke sensor that went: ${overview()}") { "\"summary\":\"alerts\"" !in overview() }
+        c.releaseDashboard()
+    }
+
+    /**
+     * The `security` system data's event that brings what the panel already has (its subscription's first event, the
+     * value just read) changes nothing: HA's `ha-panel-home` skips it (`deepEqual(config, this._securityConfig)`), so
+     * the overview isn't generated again. One that brings another value is.
+     */
+    @Test
+    fun theSecuritySystemDataBringingWhatThePanelHasGeneratesNothing() {
+        val alerts = JSONObject().put("alert_entities", org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke").put("severity", "alert")))
+        server.systemData["security"] = alerts
+        connected(dashboardPath = "home")
+        awaitCondition("the overview generated") { listener.configs.last().second.views.firstOrNull()?.strategy == false }
+        val sub = server.lastId("frontend/subscribe_system_data")!!
+        Thread.sleep(500)
+        val asked = server.commands("frontend/get_system_data").size
+        // The same value, its keys in another order: no change.
+        server.pushEvent(sub, JSONObject().put("value", JSONObject().put("alert_entities",
+            org.json.JSONArray().put(JSONObject().put("severity", "alert").put("entity", "binary_sensor.smoke")))))
+        Thread.sleep(400)
+        assertEquals("the same security data: nothing generated", asked, server.commands("frontend/get_system_data").size)
+        // Another value: generated again.
+        server.pushEvent(sub, JSONObject().put("value", JSONObject().put("alert_entities", org.json.JSONArray())))
+        awaitCondition("generated for the new value") { server.commands("frontend/get_system_data").size > asked }
+    }
+
+    /**
+     * Home Assistant's config and panels answered again as they were (`core_config_updated`, `panels_updated` that
+     * changed nothing) generate nothing: HA's `ha-panel-home` generates again when a registry it depends on, `hass.panels`
+     * among them, is another one, or when Home Assistant starts (`config.state`), not on the same answer. A config that
+     * changed is generated again.
+     */
+    @Test
+    fun theHomePanelAnsweredTheSameConfigAndPanelsGeneratesNothing() {
+        connected(dashboardPath = "home")
+        awaitCondition("the overview generated") { listener.configs.last().second.views.firstOrNull()?.strategy == false }
+        Thread.sleep(500)
+        val asked = server.commands("frontend/get_system_data").size
+        val panelsAsked = server.commands("get_panels").size
+        val configAsked = server.commands("get_config").size
+        server.pushEvent(server.eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("asked again") { server.commands("get_panels").size > panelsAsked && server.commands("get_config").size > configAsked }
+        Thread.sleep(400)
+        assertEquals("the same config and panels: nothing generated", asked, server.commands("frontend/get_system_data").size)
+        // The config changes: generated again.
+        server.haConfig = JSONObject(server.haConfig.toString()).put("location_name", "Elsewhere")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("generated for the new config") { server.commands("frontend/get_system_data").size > asked }
+    }
+
+    /**
+     * The Home panel opening on a connection is generated once, as HA's `ha-panel-home` generates once from `_setup`
+     * (after `_loadConfig`): the connection's first config and panels, the registry feed's first answer and the
+     * `security` subscription's first event, which bring nothing new, don't each start one more.
+     */
+    @Test
+    fun theHomePanelOpeningIsGeneratedOnce() {
+        server.systemData["security"] = JSONObject().put("alert_entities", org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke")))
+        connected(dashboardPath = "home")
+        awaitCondition("the overview generated") { listener.configs.last().second.views.firstOrNull()?.strategy == false }
+        Thread.sleep(600)
+        assertEquals("one generation: its home and security system data read once", 2, server.commands("frontend/get_system_data").size)
+        assertEquals("its states read once", 1, server.commands("get_states").size)
+    }
+
+    /**
+     * Home Assistant's config answered while the Home panel waits for its registries (before its first read) starts no
+     * generation of its own: the one the registries start reads the config as it is then. HA's panel generates once.
+     */
+    @Test
+    fun aConfigBeforeTheHomePanelsFirstReadStartsNoGenerationOfItsOwn() {
+        server.holdTypes += "config/entity_registry/list_for_display"
+        val c = newClient()
+        c.subscribeViewEntities(emptySet())
+        c.start("home")
+        awaitCondition("the Home panel started") { server.commands("frontend/subscribe_system_data").isNotEmpty() }
+        val configAsked = server.commands("get_config").size
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("the config asked again") { server.commands("get_config").size > configAsked }
+        Thread.sleep(300)
+        server.release("config/entity_registry/list_for_display")
+        awaitCondition("the overview generated") {
+            listener.configs.lastOrNull()?.let { (path, cfg) -> path == "home" && cfg.views.firstOrNull()?.strategy == false } == true
+        }
+        Thread.sleep(600)
+        assertEquals("one generation: its home and security system data read once", 2, server.commands("frontend/get_system_data").size)
+    }
+
+    /** A connection that drops while the overview is read sends nothing: the overview is made once it's back, never kept a strategy. */
+    @Test
+    fun aDroppedConnectionWhileTheOverviewIsReadDeliversNothingThenTheOverview() {
+        server.holdTypes += "get_states"
+        val c = newClient()
+        c.subscribeViewEntities(emptySet())
+        c.start("home")
+        awaitCondition("the overview's states asked for") { server.commands("get_states").isNotEmpty() }
+        server.holdTypes -= "get_states"
+        server.dropConnection()
+        awaitCondition("the overview after the reconnect") {
+            listener.configs.lastOrNull()?.let { (path, cfg) -> path == "home" && cfg.views.firstOrNull()?.strategy == false } == true
+        }
+        assertTrue("never the overview kept a strategy: ${listener.configs.map { it.first to it.second.views.firstOrNull()?.strategy }}",
+            listener.configs.none { (path, cfg) -> path == "home" && cfg.views.firstOrNull()?.path == "overview" && cfg.views.first().strategy })
+    }
+
+
+    /** Without `hass.states` there's no overview to make: it keeps its strategy, and goes to HA's frontend whole. */
+    @Test
+    fun theHomePanelsOverviewWithoutTheStatesKeepsItsStrategy() {
+        server.failStates = true
+        connected(dashboardPath = "home")
+        awaitCondition("the panel's views") { listener.configs.lastOrNull()?.second?.views?.firstOrNull()?.path == "overview" }
+        assertTrue("the overview's strategy: ${listener.configs.last().second.views.first().raw}", listener.configs.last().second.views.first().strategy)
     }
 
     /**

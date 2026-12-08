@@ -37,7 +37,11 @@ class HomeOverviewStrategyTest {
         for ((k, v) in kv) put(k, v ?: JSONObject.NULL)
     }
 
-    private fun sections(view: JSONObject) = view.getJSONArray("sections").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+    /** Every section of a sections view (none of a panel view). */
+    private fun all(view: JSONObject) = view.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+
+    /** The sections on every screen: not the summaries' and alerts' small-screen ones. */
+    private fun sections(view: JSONObject) = all(view).filter { !it.has("visibility") }
     private fun cards(section: JSONObject) = section.getJSONArray("cards").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
 
     /** [o] with its objects' keys sorted: JSON compared by content (a JVM's org.json keeps no key order). */
@@ -215,13 +219,14 @@ class HomeOverviewStrategyTest {
     }
 
     @Test fun theWelcomeHeaderGreetsTheUserUnlessHidden() {
-        val view = HomeOverviewStrategy.generate(strategy("hide_welcome_message" to JSONObject.NULL), inputs(home))
+        val pinned = JSONArray().put("light.a")
+        val view = HomeOverviewStrategy.generate(strategy("hide_welcome_message" to JSONObject.NULL, "favorite_entities" to pinned), inputs(home))
         assertEquals("sections", view.getString("type"))
         assertEquals(3, view.getInt("max_columns"))
         assertJson(
             """{"layout":"responsive","card":{"type":"markdown","text_only":true,"content":"## <welcome_user{user={{ user }}}>"}}""",
             view.getJSONObject("header"),
         )
-        assertFalse(HomeOverviewStrategy.generate(strategy("hide_welcome_message" to true), inputs(home)).has("header"))
+        assertFalse(HomeOverviewStrategy.generate(strategy("hide_welcome_message" to true, "favorite_entities" to pinned), inputs(home)).has("header"))
     }
 }

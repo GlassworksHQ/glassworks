@@ -138,7 +138,7 @@ object HaDisplay {
                 translationKey = e.optString("tk").ifEmpty { null },
                 displayPrecision = if (e.has("dp") && !e.isNull("dp")) e.optInt("dp") else null,
                 icon = e.optString("ic").ifEmpty { null },
-                deviceId = e.optString("di").ifEmpty { null },
+                deviceId = if (e.isNull("di")) null else e.optString("di").ifEmpty { null },
                 name = if (e.has("en") && !e.isNull("en")) e.optString("en").ifEmpty { null } else null,
                 areaId = if (e.isNull("ai")) null else e.optString("ai").ifEmpty { null },
                 categorized = e.has("ec") && !e.isNull("ec"),

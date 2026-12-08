@@ -129,6 +129,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export function skipReason(c) {
   if (c.route === 'frontend') return "HA's frontend draws it with Vitro on too: nothing to compare";
   if (c.compare === 'route') return 'compared by route only';
+  // A view the host judges and the device can't yet: its whole-view ink and SSIM add up sub-pixel text offsets (#1687).
+  if (c.device === false) return `judged on the host: ${c.device_reason}`;
   return null;
 }
 

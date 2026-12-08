@@ -1,0 +1,246 @@
+{
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.devices": "Devices",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other Areas",
+  "ui.panel.lovelace.strategy.home.favorites": "Favorites",
+  "ui.panel.lovelace.strategy.home.summaries": "Summaries",
+  "ui.panel.lovelace.strategy.home.welcome_user": "Welcome User {user}",
+  "ui.panel.lovelace.strategy.home.welcome_title": "Welcome Title",
+  "ui.panel.lovelace.strategy.home.welcome_content": "Welcome Content",
+  "ui.panel.lovelace.strategy.home.welcome_add_device": "Welcome Add Device",
+  "ui.panel.lovelace.strategy.home.welcome_edit_areas": "Welcome Edit Areas",
+  "ui.panel.lovelace.strategy.home.summary_list.weather": "Summary List.Weather",
+  "ui.panel.lovelace.strategy.common_controls.not_loaded": "Not loaded",
+  "ui.panel.lovelace.strategy.common_controls.no_data": "No data"
+ },
+ "components": [
+  "usage_prediction",
+  "energy"
+ ],
+ "panels": [
+  "light",
+  "climate",
+  "security",
+  "maintenance",
+  "energy"
+ ],
+ "is_admin": true,
+ "energy_prefs": {
+  "energy_sources": [
+   {
+    "type": "grid",
+    "stat_energy_from": "sensor.grid_in"
+   }
+  ]
+ },
+ "strategy": {
+  "type": "home-overview",
+  "home_panel": true,
+  "favorite_entities": "light.kitchen",
+  "alert_entities": [
+   {
+    "entity": "binary_sensor.smoke"
+   },
+   {
+    "entity": "lock.front",
+    "severity": "alert"
+   }
+  ],
+  "shortcuts": [
+   {
+    "type": "custom",
+    "path": "/lovelace/garden",
+    "label": "Garden",
+    "icon": "mdi:flower"
+   },
+   {
+    "type": "summary",
+    "key": "weather",
+    "hidden": true
+   }
+  ]
+ },
+ "states": [
+  {
+   "entity_id": "light.kitchen",
+   "state": "on",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.lounge",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "sensor.kitchen_temp",
+   "state": "21.5",
+   "attributes": {
+    "device_class": "temperature"
+   }
+  },
+  {
+   "entity_id": "lock.front",
+   "state": "locked",
+   "attributes": {}
+  },
+  {
+   "entity_id": "binary_sensor.smoke",
+   "state": "off",
+   "attributes": {
+    "device_class": "smoke"
+   }
+  },
+  {
+   "entity_id": "media_player.tv",
+   "state": "playing",
+   "attributes": {}
+  },
+  {
+   "entity_id": "sensor.phone_battery",
+   "state": "15",
+   "attributes": {
+    "device_class": "battery"
+   }
+  },
+  {
+   "entity_id": "weather.home",
+   "state": "sunny",
+   "attributes": {}
+  },
+  {
+   "entity_id": "camera.door",
+   "state": "idle",
+   "attributes": {
+    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png",
+    "supported_features": 0
+   }
+  },
+  {
+   "entity_id": "switch.plug",
+   "state": "on",
+   "attributes": {}
+  },
+  {
+   "entity_id": "zone.home",
+   "state": "0",
+   "attributes": {}
+  },
+  {
+   "entity_id": "sun.sun",
+   "state": "above_horizon",
+   "attributes": {}
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "light.kitchen",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "light.lounge",
+    "di": "lamp"
+   },
+   {
+    "ei": "sensor.kitchen_temp",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "lock.front",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.smoke",
+    "ai": "hall"
+   },
+   {
+    "ei": "media_player.tv",
+    "ai": "lounge"
+   },
+   {
+    "ei": "sensor.phone_battery",
+    "di": "phone",
+    "pl": "mobile_app",
+    "ec": 1
+   },
+   {
+    "ei": "switch.plug",
+    "di": "plug"
+   },
+   {
+    "ei": "camera.door",
+    "ai": "hall"
+   },
+   {
+    "ei": "sun.sun",
+    "pl": "sun"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "devices": [
+  {
+   "id": "lamp",
+   "area_id": "lounge"
+  },
+  {
+   "id": "phone",
+   "area_id": null
+  },
+  {
+   "id": "plug",
+   "area_id": null
+  }
+ ],
+ "areas": [
+  {
+   "area_id": "kitchen",
+   "name": "Kitchen",
+   "floor_id": "ground",
+   "temperature_entity_id": "sensor.kitchen_temp"
+  },
+  {
+   "area_id": "lounge",
+   "name": "Lounge",
+   "floor_id": "ground"
+  },
+  {
+   "area_id": "hall",
+   "name": "Hall",
+   "floor_id": null
+  },
+  {
+   "area_id": "loft",
+   "name": "Loft",
+   "floor_id": "upstairs"
+  }
+ ],
+ "floors": [
+  {
+   "floor_id": "ground",
+   "name": "Ground floor",
+   "level": 0,
+   "icon": null
+  },
+  {
+   "floor_id": "upstairs",
+   "name": "Upstairs",
+   "level": 1,
+   "icon": "mdi:stairs-up"
+  }
+ ],
+ "prediction": [
+  "switch.plug",
+  "light.lounge",
+  "sun.sun"
+ ],
+ "expected": {
+  "error": true,
+  "message": "(config.favorite_entities || []).filter is not a function"
+ },
+ "frontend": "20261125.1"
+}

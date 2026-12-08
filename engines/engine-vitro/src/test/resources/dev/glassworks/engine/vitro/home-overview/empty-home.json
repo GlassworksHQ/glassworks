@@ -1,0 +1,80 @@
+{
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.devices": "Devices",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other Areas",
+  "ui.panel.lovelace.strategy.home.favorites": "Favorites",
+  "ui.panel.lovelace.strategy.home.summaries": "Summaries",
+  "ui.panel.lovelace.strategy.home.welcome_user": "Welcome User {user}",
+  "ui.panel.lovelace.strategy.home.welcome_title": "Welcome Title",
+  "ui.panel.lovelace.strategy.home.welcome_content": "Welcome Content",
+  "ui.panel.lovelace.strategy.home.welcome_add_device": "Welcome Add Device",
+  "ui.panel.lovelace.strategy.home.welcome_edit_areas": "Welcome Edit Areas",
+  "ui.panel.lovelace.strategy.home.summary_list.weather": "Summary List.Weather",
+  "ui.panel.lovelace.strategy.common_controls.not_loaded": "Not loaded",
+  "ui.panel.lovelace.strategy.common_controls.no_data": "No data"
+ },
+ "components": [
+  "usage_prediction",
+  "energy"
+ ],
+ "panels": [],
+ "is_admin": true,
+ "energy_prefs": null,
+ "strategy": {
+  "type": "home-overview",
+  "home_panel": true
+ },
+ "states": [
+  {
+   "entity_id": "zone.home",
+   "state": "0",
+   "attributes": {}
+  }
+ ],
+ "entities": {
+  "entities": [],
+  "entity_categories": {}
+ },
+ "devices": [],
+ "areas": [],
+ "floors": [],
+ "prediction": [],
+ "expected": {
+  "type": "panel",
+  "cards": [
+   {
+    "type": "empty-state",
+    "icon": "mdi:home-assistant",
+    "content_only": true,
+    "title": "Welcome Title",
+    "content": "Welcome Content",
+    "buttons": [
+     {
+      "icon": "mdi:plus",
+      "text": "Welcome Add Device",
+      "appearance": "filled",
+      "variant": "brand",
+      "tap_action": {
+       "action": "fire-dom-event",
+       "home_panel": {
+        "type": "add_integration"
+       }
+      }
+     },
+     {
+      "icon": "mdi:home-edit",
+      "text": "Welcome Edit Areas",
+      "appearance": "plain",
+      "variant": "brand",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/config/areas/dashboard"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}

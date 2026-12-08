@@ -343,9 +343,15 @@ class FakeHaServer {
      */
     val systemData = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
 
+    /** `usage_prediction/common_control`'s entities (the Home overview's predicted common controls). */
+    @Volatile var commonControls: List<String> = emptyList()
+
     /** `config/area_registry/list` and `get_config` fail (`unknown_error`) while set. */
     @Volatile var failAreaRegistry: Boolean = false
     @Volatile var failGetConfig: Boolean = false
+
+    /** `get_states` fails (`unknown_error`) while set. */
+    @Volatile var failStates: Boolean = false
 
     /** `config/area_registry/list`'s answer. */
     @Volatile var areaRegistry: org.json.JSONArray = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
@@ -578,7 +584,7 @@ class FakeHaServer {
                 else -> fail(sock, id, "unknown_command")
             }
             // `hass.states` as a list, from the same states `subscribe_entities` answers with.
-            "get_states" -> ok(sock, id, org.json.JSONArray().apply {
+            "get_states" -> if (failStates) fail(sock, id, "unknown_error") else ok(sock, id, org.json.JSONArray().apply {
                 for (k in initialEntities.keys()) {
                     val e = initialEntities.getJSONObject(k)
                     put(JSONObject().put("entity_id", k).put("state", e.optString("s")).put("attributes", e.optJSONObject("a") ?: JSONObject()))
@@ -602,6 +608,7 @@ class FakeHaServer {
                 event(sock, id, JSONObject().put("result", templateResult))
             }
             "config/area_registry/list" -> if (failAreaRegistry) fail(sock, id, "unknown_error") else ok(sock, id, areaRegistry)
+            "usage_prediction/common_control" -> ok(sock, id, JSONObject().put("entities", org.json.JSONArray(commonControls)))
             "frontend/get_system_data" -> ok(sock, id, JSONObject().put("value", systemData[m.optString("key")] ?: JSONObject.NULL))
             "frontend/subscribe_system_data" -> {
                 ok(sock, id, JSONObject.NULL)

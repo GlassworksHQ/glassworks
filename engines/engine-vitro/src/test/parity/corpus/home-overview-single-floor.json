@@ -1,0 +1,687 @@
+{
+ "title": "Home overview: one floor, a camera among its favorites held to its grid rows, no welcome (HA's generated view)",
+ "device": false,
+ "device_reason": "a whole view on the device sums sub-pixel text offsets, judged per card in #1687",
+ "view_config": {
+  "type": "sections",
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 3,
+    "visibility": [
+     {
+      "condition": "view_columns",
+      "max": 1
+     }
+    ],
+    "cards": [
+     {
+      "type": "home-summary",
+      "summary": "alerts",
+      "alert_entities": [
+       {
+        "entity": "binary_sensor.smoke"
+       },
+       {
+        "entity": "lock.front",
+        "severity": "alert"
+       }
+      ],
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/security?historyBack=1"
+      },
+      "visibility": [
+       {
+        "condition": "or",
+        "conditions": [
+         {
+          "condition": "and",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "binary_sensor.smoke",
+            "state": "on"
+           }
+          ]
+         },
+         {
+          "condition": "and",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "lock.front",
+            "state": [
+             "jammed",
+             "unlocked",
+             "open"
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "grid_options": {
+       "columns": 6
+      }
+     }
+    ]
+   },
+   {
+    "column_span": 3,
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Favorites",
+      "heading_style": "title",
+      "visibility": [
+       {
+        "condition": "view_columns",
+        "min": 2
+       }
+      ],
+      "grid_options": {
+       "rows": "auto"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.kitchen",
+      "state_content": [
+       "state",
+       "area_name"
+      ],
+      "show_entity_picture": true
+     },
+     {
+      "type": "picture-entity",
+      "entity": "camera.door",
+      "show_name": false,
+      "show_state": false,
+      "grid_options": {
+       "columns": 6,
+       "rows": 2
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "switch.plug",
+      "state_content": [
+       "state",
+       "area_name"
+      ],
+      "show_entity_picture": true
+     },
+     {
+      "type": "tile",
+      "entity": "light.lounge",
+      "state_content": [
+       "state",
+       "area_name"
+      ],
+      "show_entity_picture": true
+     },
+     {
+      "type": "tile",
+      "entity": "sun.sun",
+      "state_content": [
+       "state",
+       "area_name"
+      ],
+      "show_entity_picture": true
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 3,
+    "visibility": [
+     {
+      "condition": "view_columns",
+      "max": 1
+     }
+    ],
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Summaries",
+      "heading_style": "title"
+     },
+     {
+      "type": "repairs",
+      "hide_empty": true,
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/config/repairs?historyBack=1"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "updates",
+      "hide_empty": true,
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/config/updates?historyBack=1"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "discovered-devices",
+      "hide_empty": true,
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "shortcut",
+      "label": "Garden",
+      "icon": "mdi:flower",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/lovelace/garden"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "light",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/light?historyBack=1"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "climate",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/climate?historyBack=1"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "security",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/security?historyBack=1"
+      },
+      "alert_entities": [
+       {
+        "entity": "binary_sensor.smoke"
+       },
+       {
+        "entity": "lock.front",
+        "severity": "alert"
+       }
+      ],
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "media_players",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/media-players"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "maintenance",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/maintenance?historyBack=1&backPath=/home"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 3,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Areas",
+      "heading_style": "title",
+      "icon": "mdi:home-floor-0"
+     },
+     {
+      "type": "area",
+      "area": "kitchen",
+      "display_type": "compact",
+      "sensor_classes": [
+       "temperature"
+      ],
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-kitchen"
+      },
+      "vertical": true,
+      "grid_options": {
+       "rows": 2,
+       "columns": 4
+      }
+     },
+     {
+      "type": "area",
+      "area": "lounge",
+      "display_type": "compact",
+      "sensor_classes": [],
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-lounge"
+      },
+      "vertical": true,
+      "grid_options": {
+       "rows": 2,
+       "columns": 4
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 3,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Devices",
+      "heading_style": "title"
+     },
+     {
+      "type": "tile",
+      "entity": "zone.home",
+      "vertical": true,
+      "name": "Devices",
+      "icon": "mdi:devices",
+      "hide_state": true,
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/other-devices"
+      },
+      "grid_options": {
+       "rows": 2,
+       "columns": 4
+      }
+     }
+    ]
+   }
+  ],
+  "sidebar": {
+   "sections": [
+    {
+     "type": "grid",
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Summaries",
+       "heading_style": "title",
+       "grid_options": {
+        "rows": "auto"
+       }
+      },
+      {
+       "type": "home-summary",
+       "summary": "alerts",
+       "alert_entities": [
+        {
+         "entity": "binary_sensor.smoke"
+        },
+        {
+         "entity": "lock.front",
+         "severity": "alert"
+        }
+       ],
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/security?historyBack=1"
+       },
+       "visibility": [
+        {
+         "condition": "or",
+         "conditions": [
+          {
+           "condition": "and",
+           "conditions": [
+            {
+             "condition": "state",
+             "entity": "binary_sensor.smoke",
+             "state": "on"
+            }
+           ]
+          },
+          {
+           "condition": "and",
+           "conditions": [
+            {
+             "condition": "state",
+             "entity": "lock.front",
+             "state": [
+              "jammed",
+              "unlocked",
+              "open"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "repairs",
+       "hide_empty": true,
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/config/repairs?historyBack=1"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "updates",
+       "hide_empty": true,
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/config/updates?historyBack=1"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "discovered-devices",
+       "hide_empty": true,
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "shortcut",
+       "label": "Garden",
+       "icon": "mdi:flower",
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/lovelace/garden"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "home-summary",
+       "summary": "light",
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/light?historyBack=1"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "home-summary",
+       "summary": "climate",
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/climate?historyBack=1"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "home-summary",
+       "summary": "security",
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/security?historyBack=1"
+       },
+       "alert_entities": [
+        {
+         "entity": "binary_sensor.smoke"
+        },
+        {
+         "entity": "lock.front",
+         "severity": "alert"
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "home-summary",
+       "summary": "media_players",
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/home/media-players"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "home-summary",
+       "summary": "maintenance",
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/maintenance?historyBack=1&backPath=/home"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      }
+     ]
+    }
+   ],
+   "visibility": [
+    {
+     "condition": "view_columns",
+     "min": 2
+    }
+   ]
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.kitchen": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Kitchen"
+    }
+   },
+   "light.lounge": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Lounge"
+    }
+   },
+   "sensor.kitchen_temp": {
+    "state": "21.5",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "temperature",
+     "friendly_name": "Kitchen Temp"
+    }
+   },
+   "lock.front": {
+    "state": "locked",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Front"
+    }
+   },
+   "binary_sensor.smoke": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "smoke",
+     "friendly_name": "Smoke"
+    }
+   },
+   "media_player.tv": {
+    "state": "playing",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Tv"
+    }
+   },
+   "sensor.phone_battery": {
+    "state": "15",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "battery",
+     "friendly_name": "Phone Battery"
+    }
+   },
+   "weather.home": {
+    "state": "sunny",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Home"
+    }
+   },
+   "camera.door": {
+    "state": "idle",
+    "last_changed": "-40m",
+    "attributes": {
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png",
+     "supported_features": 0,
+     "friendly_name": "Door"
+    }
+   },
+   "switch.plug": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Plug"
+    }
+   },
+   "zone.home": {
+    "state": "0",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Home"
+    }
+   },
+   "sun.sun": {
+    "state": "above_horizon",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Sun"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.kitchen",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "light.lounge",
+    "di": "lamp"
+   },
+   {
+    "ei": "sensor.kitchen_temp",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "lock.front",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.smoke",
+    "ai": "hall"
+   },
+   {
+    "ei": "media_player.tv",
+    "ai": "lounge"
+   },
+   {
+    "ei": "sensor.phone_battery",
+    "di": "phone",
+    "pl": "mobile_app",
+    "ec": 1
+   },
+   {
+    "ei": "switch.plug",
+    "di": "plug"
+   },
+   {
+    "ei": "camera.door",
+    "ai": "hall"
+   },
+   {
+    "ei": "sun.sun",
+    "pl": "sun"
+   }
+  ],
+  "devices": [
+   {
+    "id": "lamp",
+    "area_id": "lounge",
+    "name": "Lamp"
+   },
+   {
+    "id": "phone",
+    "area_id": null,
+    "name": "Phone"
+   },
+   {
+    "id": "plug",
+    "area_id": null,
+    "name": "Plug"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "floor_id": "ground",
+    "temperature_entity_id": "sensor.kitchen_temp"
+   },
+   {
+    "area_id": "lounge",
+    "name": "Lounge",
+    "floor_id": "ground"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0,
+    "icon": null
+   }
+  ]
+ }
+}

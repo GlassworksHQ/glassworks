@@ -238,6 +238,8 @@ test("frontend cases are not drawn on the device; More Info, stylesheet and tran
   assert.equal(skipReason({ more_info: 'light.x' }), null);
   assert.equal(skipReason({ resources: [{ type: 'css', url: '/local/vitro-harness-fixtures/fonts/a.css' }] }), null);
   assert.match(skipReason({ route: 'frontend' }), /frontend/);
+  assert.match(skipReason({ view_config: { type: 'sections' }, device: false, device_reason: 'a whole view sums sub-pixel offsets (#1687)' }), /host.*#1687/);
+  assert.equal(skipReason({ view_config: { type: 'sections' }, device: true }), null);
   assert.equal(skipReason({ route: 'island' }), null);
   assert.equal(skipReason({ transition: { states: { 'light.x': null } } }), null);
 });
@@ -383,4 +385,16 @@ test("no corpus case keeps the running clock (one that does needs a reason in it
   const dir = new URL('../../../engines/engine-vitro/src/test/parity/corpus/', import.meta.url);
   const live = readdirSync(dir).filter((f) => f.endsWith('.json')).filter((f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8')).freeze_clock === false);
   assert.deepEqual(live, []);
+});
+
+// A case the device skips must say why, with the issue that brings it back, and be a view (#1687): a card case's
+// device run is the gate itself.
+test('a case off the device is a view with a reason naming its issue', () => {
+  const corpus = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
+  const off = loadCases(decodeURIComponent(corpus.pathname).replace(/^\/([A-Za-z]:)/, '$1')).filter((c) => c.device === false);
+  assert.ok(off.length >= 1, 'the Home overview cases are off the device');
+  for (const c of off) {
+    assert.ok(c.view_config, `${c.id}: only a view case may be judged on the host alone`);
+    assert.match(c.device_reason || '', /#\d+/, `${c.id}: its device_reason names the issue that brings it back`);
+  }
 });

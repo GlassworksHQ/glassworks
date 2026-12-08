@@ -50,6 +50,14 @@ import kotlin.math.max
  * words and layout, where that layout sits in the view (px), and its text with whitespace collapsed (with a map back to
  * the original offsets).
  */
+/**
+ * The signed-in user's name, as the corpus's home.json gives HA's page: Vitro's `{{ user }}` then renders what HA's
+ * does, so the text compares.
+ */
+internal val HOME_USER_NAME: String by lazy {
+    JSONObject(File(ParityFiles.committed, "home.json").readText()).optJSONObject("user")?.optString("name", "")?.ifEmpty { null } ?: "Harness"
+}
+
 class VitroText(
     val view: View,
     val text: CharSequence,
@@ -561,7 +569,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         ({ })
                     }) else ({ _ -> ({ }) }),
                     // The user HA's page drew for: an administrator, unless the reference says it wasn't one.
-                    haUser = { JSONObject().put("is_admin", ref?.json?.optJSONObject("user")?.optBoolean("is_admin", true) ?: true).put("name", "Harness") },
+                    haUser = { JSONObject().put("is_admin", ref?.json?.optJSONObject("user")?.optBoolean("is_admin", true) ?: true).put("name", HOME_USER_NAME) },
                     callService = { domain, service, data, _ -> serviceCalls += "$domain.$service ${data ?: ""}".trim() },
                     // An island whose card draws with HA's elements the page lacks: on a panel its view goes to HA's frontend.
                     needsFrontend = { _, card, tags, _ -> needsFrontend += "${card.type}: ${tags.joinToString()}" },

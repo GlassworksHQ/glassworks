@@ -708,7 +708,8 @@ def in_islands(case):
 
 def drawn(case):
     """Whether the device run draws [case]: batches.mjs's skipReason, mirrored (test_affected.py checks it)."""
-    return not (case.get("route") == "frontend" or case.get("compare") == "route")
+    # batches.mjs' skipReason: HA's frontend's view, a route-only case, or a view the host alone judges (#1687).
+    return not (case.get("route") == "frontend" or case.get("compare") == "route" or case.get("device") is False)
 
 
 def cases_for_types(cases, types):
