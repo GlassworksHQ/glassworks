@@ -38,9 +38,17 @@ import org.json.JSONObject
  * Any spec object may carry `"why"`, a short reason the checker quotes, and `"note"`, the longer evidence for whoever
  * edits the file, which nothing shows. Reasons go to logcat and the HUD, so they name keys and enum-like values only:
  * never a path, a URL, a template or an entity id (an entity is named by its domain).
+ *
+ * A key HA never reads is one HA ignores, so Vitro ignores it too: a key of a card's (or the view's) own config that
+ * its spec doesn't list passes when `ha-reads.json`, next to the declaration, lists the keys HA's code reads for that
+ * card type (or for a view) and doesn't list this one (an `id`, a history graph's `refresh_interval`, a Markdown
+ * card's `name`). tools/vitro-parity/branches.mjs writes that file from HA's frontend at the harness's pin; a card it
+ * doesn't list (a custom card, or one whose config HA hands somewhere the extractor can't follow) has no such keys, and
+ * a key HA reads but Vitro doesn't claim still falls back.
  */
 object NativeOptions {
     private const val RESOURCE = "/dev/glassworks/engine/vitro/compat/native-options.json"
+    private const val READS = "/dev/glassworks/engine/vitro/compat/ha-reads.json"
 
     /** The declaration, read once. */
     internal val schema: JSONObject by lazy {
@@ -48,6 +56,20 @@ object NativeOptions {
             ?: error("$RESOURCE is missing from the engine")
         JSONObject(text)
     }
+
+    /** What HA's code reads from each built-in card's config and a view's (`ha-reads.json`), read once. */
+    internal val haReads: JSONObject by lazy {
+        val text = NativeOptions::class.java.getResourceAsStream(READS)?.use { it.readBytes().toString(Charsets.UTF_8) }
+            ?: error("$READS is missing from the engine")
+        JSONObject(text)
+    }
+
+    private fun keySet(a: JSONArray?): Set<String>? = a?.let { (0 until it.length()).map { i -> it.getString(i) }.toSet() }
+
+    /** The keys HA reads from a [type] card's config, or null when HA's reads aren't known for it. */
+    private fun cardReads(type: String): Set<String>? = keySet(haReads.optJSONObject("cards")?.optJSONArray(type))
+
+    private val viewReads: Set<String>? by lazy { keySet(haReads.optJSONArray("view")) }
 
     private val defs: JSONObject get() = schema.getJSONObject("defs")
     private val common: JSONObject get() = schema.getJSONObject("common")
@@ -61,7 +83,19 @@ object NativeOptions {
      */
     fun cardReasons(type: String, raw: JSONObject): List<String> {
         val spec = schema.getJSONObject("cards").opt(type) ?: return emptyList()
-        return Walk("`$type`").apply { check(raw, spec, "", common) }.reasons.toList()
+        return Walk("`$type`", cardReads(type)).apply { check(raw, spec, "", common) }.reasons.toList()
+    }
+
+    /**
+     * [raw], a `type` card's config, without the top-level keys HA never reads for that card type (`ha-reads.json`):
+     * HA ignores them, so the native card mustn't draw them either (a heading's `title`, a tile's `layout`). A copy, or
+     * [raw] itself when it has none or HA's reads aren't known for the type.
+     */
+    fun withoutUnread(type: String, raw: JSONObject): JSONObject {
+        val read = cardReads(type) ?: return raw
+        val unread = raw.keys().asSequence().filter { it !in read }.toList()
+        if (unread.isEmpty()) return raw
+        return JSONObject(raw.toString()).apply { unread.forEach { remove(it) } }
     }
 
     /**
@@ -69,10 +103,13 @@ object NativeOptions {
      * exactly natively.
      */
     fun viewReasons(raw: JSONObject): List<String> =
-        Walk("the view").apply { check(raw, schema.get("view"), "", null) }.reasons.toList()
+        Walk("the view", viewReads).apply { check(raw, schema.get("view"), "", null) }.reasons.toList()
 
-    /** One check: the reasons it found, worded for [subject] (the card's type, or the view). */
-    private class Walk(val subject: String) {
+    /**
+     * One check: the reasons it found, worded for [subject] (the card's type, or the view). [read]: the keys HA reads
+     * from the config's top level, or null when that isn't known (every key the spec doesn't list then falls back).
+     */
+    private class Walk(val subject: String, val read: Set<String>? = null) {
         val reasons = LinkedHashSet<String>()
 
         private fun fail(path: String, detail: String? = null, why: String? = null) {
@@ -137,6 +174,8 @@ object NativeOptions {
                         if (obj.isNull(k)) continue
                         val sub = keys.opt(k) ?: extra?.opt(k) ?: spec.opt("others")
                         val at = if (path.isEmpty()) k else "$path.$k"
+                        // A top-level key HA never reads: HA ignores it, and so does Vitro.
+                        if (sub == null && path.isEmpty() && read != null && k !in read) continue
                         if (sub == null) fail(if (SAFE.matches(k)) at else join(path, "an option"), why = why)
                         else check(obj.get(k), sub, at, null)
                     }
@@ -151,7 +190,7 @@ object NativeOptions {
                 }
                 spec.has("anyOf") -> {
                     val options = spec.getJSONArray("anyOf")
-                    val tries = (0 until options.length()).map { i -> Walk(subject).also { it.check(value, options.get(i), path, extra) } }
+                    val tries = (0 until options.length()).map { i -> Walk(subject, read).also { it.check(value, options.get(i), path, extra) } }
                     if (tries.any { it.reasons.isEmpty() }) return
                     // The option meant for this shape of value says best what's wrong with it.
                     val best = (0 until options.length()).firstOrNull { fits(value, options.get(it)) } ?: 0

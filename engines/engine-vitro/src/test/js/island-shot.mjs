@@ -4,6 +4,9 @@
 //
 //   node island-shot.mjs <job.json>      job: {"islands": [{"name", "url", "width", "density", "dark", "png", "now"?}],
 //                                              "roboto"?: <HA's static/fonts/roboto folder>, "timeZone"?: <IANA zone>}
+//   node island-shot.mjs --worker        persistent mode: reads one job JSON per line on stdin, reuses a single
+//                                        headless Chromium instance with a fresh browser context per island, and
+//                                        writes one {"__done": true, "failed": n, "lines": [...]} JSON line per job.
 //
 // Waits until the card has drawn, the page has settled it (and sent its sizes, which the panel resizes the island's
 // slot by) and it stopped changing (two equal shots in a row), then shoots the page as tall as its content. Every wait
@@ -13,12 +16,13 @@
 // loads only the loopback addresses the job names, and writes only the PNGs (and the timing file, when asked).
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '..');
 const { launch } = await import(pathToFileURL(join(ROOT, 'tools', 'vitro-parity', 'lib', 'browser.mjs')).href);
 const { islandFontFaces } = await import(pathToFileURL(join(ROOT, 'tools', 'vitro-parity', 'lib', 'panel-fonts.mjs')).href);
-const job = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+const WORKER_MODE = process.argv[2] === '--worker';
 const WAIT_MS = Number(process.env.ISLAND_SHOT_WAIT_MS || 15000);
 // The longest the frontend watch takes to report an HA element the card draws with that stays undefined, from when the
 // card drew: its 2.5 s grace and 0.4 s debounce, with room to spare (VITRO_FRONTEND_LIMITS in frontend-watch.js). Only
@@ -37,11 +41,16 @@ const TIMING_FILE = process.env.ISLAND_SHOT_TIMING || '';
 // HA's Roboto, which capture.mjs adds to HA's page and an island page draws in by default (Android's system sans on a
 // panel), also under the families Android aliases to it (Arial, Helvetica, …: lib/panel-fonts.mjs), as a panel resolves
 // them: faces added from bytes, ready before anything draws, as capture.mjs adds them.
-const fonts = islandFontFaces(job.roboto);
+const fontCache = new Map();
+function fontsFor(roboto) {
+  const key = roboto || '';
+  if (!fontCache.has(key)) fontCache.set(key, islandFontFaces(roboto));
+  return fontCache.get(key);
+}
 
-const browser = await launch();
-let failed = 0;
-try {
+async function runJob(browser, job, emit) {
+  const fonts = fontsFor(job.roboto);
+  let failed = 0;
   for (const s of job.islands) {
     const ctx = await browser.newContext({
       viewport: { width: Math.max(1, Math.round(s.width)), height: 400 },
@@ -82,7 +91,7 @@ try {
     const report = (line) => {
       line.ms = Object.assign(ms, { total: Date.now() - t0 });
       const text = JSON.stringify(line);
-      console.log(text);
+      emit(text);
       if (TIMING_FILE) { try { appendFileSync(TIMING_FILE, JSON.stringify({ url: s.url.replace(/^.*\/__vitro\/island\//, ''), width: s.width, ...line, text: undefined }) + '\n'); } catch {} }
     };
     page.on('pageerror', (e) => errors.push(String(e.message).slice(0, 200)));
@@ -180,11 +189,40 @@ try {
         const inner = card ? `hass: ${card.hass ? Object.keys(card.hass.states || {}).length + ' states' : 'none'}; defined: ${Boolean(customElements.get(card.localName))}; shadow: ${card.shadowRoot ? card.shadowRoot.innerHTML.slice(0, 160) : 'none'}` : '';
         return m ? `${m.children.length} child(ren): ${[...m.children].map((c) => c.localName).join(', ')}; ${inner}; ${m.textContent.trim().slice(0, 120)}` : `no #mount; ${document.body?.innerText?.slice(0, 200)}`;
       }).catch(() => 'unreadable');
-      console.log(JSON.stringify({ name: s.name, ok: false, failure: String(e.message).slice(0, 300), shows, errors }));
+      emit(JSON.stringify({ name: s.name, ok: false, failure: String(e.message).slice(0, 300), shows, errors }));
+    } finally {
+      await ctx.close().catch(() => {});
     }
-    await ctx.close();
   }
-} finally {
-  await browser.close();
+  return failed;
 }
-process.exit(failed ? 1 : 0);
+
+const browser = await launch();
+if (WORKER_MODE) {
+  try {
+    const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+    for await (const raw of rl) {
+      if (!raw.trim()) continue;
+      const lines = [];
+      try {
+        const job = JSON.parse(raw);
+        const failed = await runJob(browser, job, (line) => lines.push(line));
+        process.stdout.write(JSON.stringify({ __done: true, failed, lines }) + '\n');
+      } catch (e) {
+        process.stdout.write(JSON.stringify({ __done: true, failed: 1, lines: [JSON.stringify({ ok: false, failure: String(e.message || e).slice(0, 300) })] }) + '\n');
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+  process.exit(0);
+} else {
+  const job = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+  let failed = 0;
+  try {
+    failed = await runJob(browser, job, (line) => console.log(line));
+  } finally {
+    await browser.close();
+  }
+  process.exit(failed ? 1 : 0);
+}

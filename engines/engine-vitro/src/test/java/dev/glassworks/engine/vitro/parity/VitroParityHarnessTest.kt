@@ -201,17 +201,30 @@ class VitroParityHarnessTest {
                 return ParityResult(label, frame, case, ParityStatus.ERROR, null,
                     listOf("Vitro's graph call differs from every call HA made (or the capture predates it): ${render.wsUnmatched.distinct().joinToString(" | ").take(600)}"), notes, null)
             }
-            val (m, side) = ParityCompare.measure(case, frame, ref, render)
-            if (m.slotsHa != m.slotsVitro) notes += "HA shows ${m.slotsHa} card slot(s), Vitro ${m.slotsVitro}"
-            if (m.cutTexts.isNotEmpty()) notes += "cut by Vitro's ellipsis on the host (the device run judges where text is cut): " + m.cutTexts.take(3).joinToString { "“$it”" }
+            val structural = ParityCompare.measureStructure(case, ref, render)
+            if (structural.slotsHa != structural.slotsVitro) notes += "HA shows ${structural.slotsHa} card slot(s), Vitro ${structural.slotsVitro}"
+            if (structural.cutTexts.isNotEmpty()) notes += "cut by Vitro's ellipsis on the host (the device run judges where text is cut): " + structural.cutTexts.take(3).joinToString { "“$it”" }
             // No slots to compare: the host checks nothing of it (the device run judges how it looks).
-            if (m.slotsHa == 0 && m.slotsVitro == 0) notes += if (case.card != null) "HA and Vitro both hide the card after the change: nothing structural to check"
+            if (structural.slotsHa == 0 && structural.slotsVitro == 0) notes += if (case.card != null) "HA and Vitro both hide the card after the change: nothing structural to check"
                 else "no card slots to compare (not a Sections view): bounds and texts weren't checked here; the device run draws it"
-            val img = "img/$label/${frame.id}/${case.id}.png"
-            File(outDir, img).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
             // A tap on a control HA disables that acts in Vitro is a mismatch like a wrong pixel.
-            val over = m.over(case.threshold) + render.disabledTaps.distinct().map { "a tap on a control HA's card disables called $it" }
+            val over = structural.over(case.threshold) + render.disabledTaps.distinct().map { "a tap on a control HA's card disables called $it" }
             val known = baseline.entry("${frame.id}/${case.id}")
+            val isOpen = open.entry("${frame.id}/${case.id}") != null
+            // On CI, clean matches never upload or display side-by-side PNGs (host parity judges structure only;
+            // the device run judges pixels). Any regression, drift, open bug, or local run still generates the full strip.
+            val needVisual = System.getenv("CI") != "true" || over.isNotEmpty() || known != null || isOpen
+            val m: ParityMeasure
+            val img: String?
+            if (needVisual) {
+                val (pixel, side) = ParityCompare.measureVisual(case, frame, ref, render)
+                m = structural.copy(pixel = pixel)
+                img = "img/$label/${frame.id}/${case.id}.png"
+                File(outDir, img).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            } else {
+                m = structural
+                img = null
+            }
             open.judge("${frame.id}/${case.id}", over, known != null, m, case.threshold)?.let { (status, why) ->
                 // A tap that acts on a control HA disables is never an open bug's: open.json records pictures, and a
                 // known one can't hide a new behavior in the same card.

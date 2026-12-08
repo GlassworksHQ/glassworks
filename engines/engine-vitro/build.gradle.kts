@@ -92,8 +92,13 @@ tasks.withType<Test>().configureEach {
     // the island end to end (IslandEndToEndTest, island-e2e.mjs): the pinned cards and the browser it drives.
     inputs.dir("src/test/js").withPropertyName("vitroIslandJs").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("src/test/ha-frontend").withPropertyName("vitroHaTypes").withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.files(rootProject.file("tools/vitro-parity/cards.json"), rootProject.file("tools/vitro-parity/lib/browser.mjs"))
+    inputs.files(rootProject.file("tools/vitro-parity/cards.json"), rootProject.file("tools/vitro-parity/lib/browser.mjs"),
+        rootProject.file("tools/vitro-parity/frontend_pin.py"))
         .withPropertyName("vitroIslandE2eTools").withPathSensitivity(PathSensitivity.RELATIVE)
+    // Font and workflow inputs read via RepoFiles (:engine-vitro skips the global readsRepoFiles in glassworks.android
+    // so unrelated docs/frame/pane edits never invalidate its Gradle build cache).
+    inputs.files(rootProject.file("core/src/main/res/font/inter.ttf"), rootProject.file(".github/workflows/pr.yml"))
+        .withPropertyName("vitroRepoFiles").withPathSensitivity(PathSensitivity.RELATIVE)
     // The REST history URLs the harness and the capture both read alike (ParityHarnessSelfTest, lib.test.mjs).
     inputs.file(rootProject.file("tools/vitro-parity/test/rest-history-urls.json")).withPropertyName("vitroRestHistoryUrls")
         .withPathSensitivity(PathSensitivity.RELATIVE)
@@ -165,4 +170,6 @@ tasks.withType<Test>().configureEach {
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     // Native graphics renders every case at three panel sizes: give it room.
     maxHeapSize = "2g"
+    // :engine-vitro runs in its own CI shard with 270+ test files; use up to 3 parallel forks on a 4-core / 16 GB runner.
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 3)
 }

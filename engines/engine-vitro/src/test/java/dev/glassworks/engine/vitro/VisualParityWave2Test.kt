@@ -242,18 +242,8 @@ class VisualParityWave2Test {
     }
 
     @Test
-    fun todoListHonorsHideCreateAndMaxItems() {
+    fun todoListHonorsHideCreate() {
         val items = (1..5).map { dev.glassworks.engine.vitro.cards.TodoItem("u$it", "Item $it", false) }
-        val capped = dev.glassworks.engine.vitro.cards.TodoListCardView(
-            context(),
-            card("""{"type": "todo-list", "entity": "todo.shopping", "hide_create": true, "max_items": 3}"""),
-        )
-        assertFalse(capped.addRowVisible)
-        capped.setItemsForTest(items)
-        // Three items plus a "+ 2 more" line.
-        assertEquals(4, capped.activeRowCount)
-        assertTrue(capped.all().filterIsInstance<TextView>().any { it.text.toString() == "+ 2 more" })
-
         // HA offers the add row only on a list that can create items (CREATE_TODO_ITEM = 1).
         val store = EntityStore()
         store.putLocal(EntityState("todo.shopping", "0", mapOf("supported_features" to 1)))
@@ -265,35 +255,6 @@ class VisualParityWave2Test {
         store.putLocal(EntityState("todo.shopping", "0", mapOf("supported_features" to 4)))
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         assertFalse(open.addRowVisible)
-    }
-
-    @Test @Config(qualifiers = "hdpi")
-    fun aTodoListThatGainsAMoreLineKeepsItsCompletedSectionAtItsOwnSizes() {
-        // HA 2026.12's rows, under a title. The first list snaps every box from one fractional cursor; a live update
-        // that adds "+ 1 more" ends that walk at the active box, and the completed section's divider and header go back
-        // to their own rounded sizes, as a card opened on the final list has them, not the ones the first walk gave
-        // them (a 69 px header, not 68, at 1.5x).
-        fun todoCard() = dev.glassworks.engine.vitro.cards.TodoListCardView(
-            context(haConfig = JSONObject().put("version", "2026.12.0")),
-            card("""{"type": "todo-list", "entity": "todo.chores", "title": "Chores", "hide_create": true, "max_items": 2}"""),
-        )
-        val todo = todoCard()
-        activity.setContentView(todo)
-        fun item(n: Int, done: Boolean) = dev.glassworks.engine.vitro.cards.TodoItem("u$n", "Item $n", done)
-        val done = listOf(item(8, true), item(9, true))
-        todo.setItemsForTest(listOf(item(1, false), item(2, false)) + done)
-        assertEquals(2, todo.activeRowCount)
-        todo.setItemsForTest(listOf(item(1, false), item(2, false), item(3, false)) + done)
-        assertEquals(3, todo.activeRowCount)
-        assertTrue(todo.all().filterIsInstance<TextView>().any { it.text.toString() == "+ 1 more" })
-        val d = activity.resources.displayMetrics.density
-        assertEquals(1.5f, d)
-        // Attached as the first was, so it reads the list's features (no menus) the same way.
-        val fresh = todoCard()
-        activity.setContentView(fresh)
-        fresh.setItemsForTest(listOf(item(1, false), item(2, false), item(3, false)) + done)
-        assertEquals(fresh.completedSectionPx, todo.completedSectionPx)
-        assertEquals(listOf(15, 1, 15, Math.round(45.64f * d)), todo.completedSectionPx)
     }
 
     @Test

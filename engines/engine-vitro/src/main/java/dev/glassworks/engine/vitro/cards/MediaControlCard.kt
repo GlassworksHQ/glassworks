@@ -356,13 +356,19 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         }
         ctx.loadImage(url, this, fullColor = true) { bmp ->
             if (bmp == null || imageUrl != url) return@loadImage
+            pendingColorExtractions.incrementAndGet()
             EXTRACTOR.execute {
                 val result = runCatching { ArtworkColors.extract(bmp) }.getOrNull()
-                ctx.main.post {
-                    if (imageUrl != url) return@post
-                    colors = result?.let { ArtworkColors.Result(url, bmp, it.first, it.second) }
-                    render(last)
+                val posted = ctx.main.post {
+                    try {
+                        if (imageUrl != url) return@post
+                        colors = result?.let { ArtworkColors.Result(url, bmp, it.first, it.second) }
+                        render(last)
+                    } finally {
+                        pendingColorExtractions.decrementAndGet()
+                    }
                 }
+                if (!posted) pendingColorExtractions.decrementAndGet()
             }
         }
     }
@@ -679,6 +685,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             0f, 0f, 0f, 1f, 0f,
         ))
         private val EXTRACTOR = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-artwork-colors").apply { isDaemon = true } }
+        internal val pendingColorExtractions = java.util.concurrent.atomic.AtomicInteger(0)
 
         internal fun grayscale(c: Int): Int {
             val v = (0.2126f * Color.red(c) + 0.7152f * Color.green(c) + 0.0722f * Color.blue(c)).roundToInt().coerceIn(0, 255)
