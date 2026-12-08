@@ -364,6 +364,22 @@ class HomeAdminCardsTest {
         assertTrue("no \"null\": ${lines(heading)}", "null" !in lines(heading))
     }
 
+    @Test fun aButtonBadgesFalsyTextIsNoTextAndItsTransparentColorNoFill() {
+        // `config.text ?`: the number 0 and false are falsy (no text), the string "0" isn't. `--color` at 0.2 opacity
+        // over a transparent color is none.
+        fun heading(vararg badges: JSONObject) = HeadingCardView(ctx(), LovelaceParser.parseCard(raw("heading").put("heading", "Kitchen")
+            .put("badges", JSONArray().also { a -> badges.forEach(a::put) }))).also { lay(it, 600) }
+        val zero = heading(JSONObject().put("type", "button").put("icon", "mdi:power").put("text", 0).put("label", "Zero"),
+            JSONObject().put("type", "button").put("icon", "mdi:power").put("text", false).put("label", "False"))
+        assertEquals("no text for 0 or false: ${lines(zero)}", listOf("Kitchen"), lines(zero))
+        val text = heading(JSONObject().put("type", "button").put("text", "0").put("label", "Text"))
+        assertTrue("the string \"0\" shows: ${lines(text)}", "0" in lines(text))
+        val clear = heading(JSONObject().put("type", "button").put("text", "Clear").put("color", "rgba(255,0,0,0)"))
+        val pill = all(clear).filterIsInstance<android.widget.LinearLayout>().single { it.contentDescription == "Clear" }
+        val fill = (pill.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
+        assertEquals("a transparent color: no fill", 0, android.graphics.Color.alpha(fill))
+    }
+
     @Test fun aSubtitleHeadingWithAButtonBadgeHasNoTopRoom() {
         // A button badge is `--ha-heading-badge-size` (26 px), taller than the card's 24 px minimum: no room above the row.
         val raw = raw("heading").put("heading", "Lights").put("heading_style", "subtitle")

@@ -400,7 +400,9 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             background = android.graphics.drawable.GradientDrawable().apply {
                 val radius = ctx.theme.vars["ha-heading-badge-border-radius"] ?: ctx.theme.vars["ha-border-radius-pill"]
                 cornerRadius = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(radius, 9999f) * ctx.dp
-                setColor(dev.glassworks.engine.vitro.ui.CardSurface.withAlpha(color ?: disabled, 0.2f))
+                // `--control-button-background-opacity: 0.2` over the color: its own alpha kept (a transparent color, none).
+                val base = color ?: disabled
+                setColor(dev.glassworks.engine.vitro.ui.CardSurface.withAlpha(base, 0.2f * android.graphics.Color.alpha(base) / 255f))
             }
         }
         iconName?.let {
