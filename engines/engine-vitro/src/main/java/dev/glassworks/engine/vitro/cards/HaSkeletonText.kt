@@ -46,7 +46,10 @@ internal class HaSkeletonTextDrawable(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill }
     private val clear = Color.argb(0, Color.red(sheen), Color.green(sheen), Color.blue(sheen))
 
-    /** The wave, made once: each frame moves it ([waveMatrix]) rather than making another. */
+    /**
+     * The wave, made once and never moved itself: each frame moves the canvas under it ([waveMatrix]). On API 29 a
+     * shader whose local matrix changes rebuilds its native shader each time.
+     */
     private val wave = LinearGradient(0f, 0f, waveWidth, 0f, intArrayOf(clear, sheen, clear), null, Shader.TileMode.CLAMP)
     private val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = wave }
     private val waveMatrix = Matrix()
@@ -90,12 +93,12 @@ internal class HaSkeletonTextDrawable(
         canvas.clipPath(clip)
         // `:dir(rtl) .indicator { transform: scaleX(-1) }`: the wave enters from the right.
         if (mirrored) canvas.scale(-1f, 1f, rect.centerX(), rect.centerY())
-        // `transform-origin: top left; transform: translateX(…) skewX(-20deg)`.
+        // `transform-origin: top left; transform: translateX(…) skewX(-20deg)` on HA's 400 px box.
         waveMatrix.reset()
         waveMatrix.setTranslate(rect.left + waveOffset(SystemClock.uptimeMillis() - started), rect.top)
         waveMatrix.preSkew(-SLANT, 0f)
-        wave.setLocalMatrix(waveMatrix)
-        canvas.drawRect(rect, wavePaint)
+        canvas.concat(waveMatrix)
+        canvas.drawRect(0f, 0f, waveWidth, rect.height(), wavePaint)
         canvas.restore()
         scheduleSelf(tick, SystemClock.uptimeMillis() + FRAME_MS)
     }
