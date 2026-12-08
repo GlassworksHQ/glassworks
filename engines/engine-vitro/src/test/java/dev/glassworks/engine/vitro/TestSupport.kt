@@ -348,13 +348,16 @@ class FakeHaServer {
      * then, on the connection that sent them, as a Home Assistant slow to work them out would.
      */
     val holdTypes: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
-    private val heldCommands = CopyOnWriteArrayList<Pair<Socket, JSONObject>>()
+    private val holdLock = Any()
+    private val heldCommands = ArrayList<Pair<Socket, JSONObject>>()
 
     /** Answers the commands of [type] held so far ([holdTypes]), and the ones after them at once. */
     fun release(type: String) {
-        holdTypes -= type
-        heldCommands.filter { it.second.optString("type") == type }.forEach { held ->
-            heldCommands.remove(held)
+        val ready = synchronized(holdLock) {
+            holdTypes -= type
+            heldCommands.filter { it.second.optString("type") == type }.also { heldCommands.removeAll(it.toSet()) }
+        }
+        ready.forEach { held ->
             if (!held.first.closed) answer(held.first, held.second)
         }
     }
@@ -489,13 +492,18 @@ class FakeHaServer {
     }
 
     private fun handle(sock: Socket, m: JSONObject) {
-        received += m
-        sock.received += m
         val type = m.optString("type")
-        if (type in holdTypes) {
-            heldCommands += sock to m
-            return
+        val held = synchronized(holdLock) {
+            received += m
+            sock.received += m
+            if (type in holdTypes) {
+                heldCommands += sock to m
+                true
+            } else {
+                false
+            }
         }
+        if (held) return
         val delay = answerDelayMs(type)
         if (delay > 0) {
             delayer.schedule({ if (!sock.closed) answer(sock, m) }, delay, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -707,4 +715,19 @@ fun awaitImageLoads(before: Int, timeoutMs: Long = 10_000) {
         "every picture load this test started has finished", before,
         dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get(),
     )
+}
+
+/**
+ * A [JSONObject] whose [optString] returns `"null"` for JSON `null` values, matching Android's platform `org.json`
+ * (whereas `org.json:json` on the host JVM returns the fallback). Use this in unit tests that guard against JSON
+ * `null` leaking as the literal string `"null"`.
+ */
+class AndroidJson : JSONObject {
+    constructor() : super()
+    constructor(json: String) : super(json)
+
+    override fun optString(key: String): String = optString(key, "")
+
+    override fun optString(key: String, defaultValue: String): String =
+        if (has(key) && isNull(key)) "null" else super.optString(key, defaultValue)
 }

@@ -34,6 +34,8 @@ object HaDisplay {
         val hidden: Boolean = false,
         /** `np`, HA's `next_name_part`: "device" when the device's name comes before the entity's own. */
         val nextNamePart: String? = null,
+        /** `ec` by name (`entity_categories[ec]`): "config" or "diagnostic", null for none. */
+        val category: String? = null,
     )
 
     /** One area of `config/area_registry/list`: what HA's area card draws. */
@@ -125,6 +127,7 @@ object HaDisplay {
     /** Reads `list_for_display`'s result (`entities: [{ei, pl, tk, dp, ic}, ...]`). */
     fun applyRegistry(result: JSONObject) {
         val arr = result.optJSONArray("entities") ?: return
+        val categories = result.optJSONObject("entity_categories")
         val out = LinkedHashMap<String, Entry>(arr.length() * 2)
         for (i in 0 until arr.length()) {
             val e = arr.optJSONObject(i) ?: continue
@@ -141,6 +144,7 @@ object HaDisplay {
                 categorized = e.has("ec") && !e.isNull("ec"),
                 hidden = e.optBoolean("hb", false),
                 nextNamePart = if (e.isNull("np")) null else e.optString("np").ifEmpty { null },
+                category = if (e.has("ec") && !e.isNull("ec")) categories?.optString(e.optString("ec"))?.ifEmpty { null } else null,
             )
         }
         registry = out

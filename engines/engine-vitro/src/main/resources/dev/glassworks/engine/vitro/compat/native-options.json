@@ -119,6 +119,7 @@
           }
         },
         "screen": {"keys": {"condition": "any", "media_query": "any"}},
+        "view_columns": {"keys": {"condition": "any", "min": {"range": [null, null]}, "max": {"range": [null, null]}}},
         "user": {"keys": {"condition": "any", "users": "any"}},
         "time": {
           "keys": {
@@ -1652,7 +1653,6 @@
     "weather-forecast": {
       "by": "show_forecast",
       "default": "true",
-      "why": "only the daily forecast is drawn as HA does",
       "cases": {
         "false": {
           "keys": {
@@ -1662,31 +1662,32 @@
             "show_current": "any",
             "forecast_type": "any",
             "forecast_slots": "any",
-            "round_temperature": {"values": [false]},
+            "secondary_info_attribute": "text",
+            "round_temperature": {"values": [true, false]},
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action"
           }
         },
         "true": {
-          "by": "forecast_type",
-          "default": "(none)",
-          "why": "without forecast_type HA shows no forecast (only a legacy attribute one); hourly and twice_daily aren't drawn as HA does",
-          "cases": {
-            "daily": {
-              "keys": {
-                "entity": {"entity": ["weather"]},
-                "name": "@name",
-                "show_forecast": "any",
-                "forecast_type": "any",
-                "show_current": {"values": [true]},
-                "forecast_slots": {"values": [5]},
-                "round_temperature": {"values": [false]},
-                "tap_action": "@action",
-                "hold_action": "@action",
-                "double_tap_action": "@action"
-              }
-            }
+          "keys": {
+            "entity": {"entity": ["weather"]},
+            "name": "@name",
+            "show_forecast": "any",
+            "forecast_type": {
+              "values": ["daily", "hourly", "twice_daily", "legacy", ""],
+              "why": "only HA's forecast types (daily, hourly, twice_daily, legacy, or omitted) are drawn"
+            },
+            "show_current": {"values": [true, false]},
+            "forecast_slots": {
+              "range": [1, null],
+              "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end"
+            },
+            "secondary_info_attribute": "text",
+            "round_temperature": {"values": [true, false]},
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
           }
         }
       }
@@ -1740,8 +1741,8 @@
     "markdown": {
       "keys": {
         "content": {
-          "pattern": "^(?=[\\s\\S])(?![\\s\\S]*\\{#)(?![\\s\\S]*\\{[{%](?:(?![%}]\\})[\\s\\S])*?\\b(?:user|config)\\b)[\\s\\S]*$",
-          "why": "a template reading `user` or `config`, or a Jinja comment, renders differently without HA's variables"
+          "pattern": "^(?=[\\s\\S])(?![\\s\\S]*\\{#)[\\s\\S]*$",
+          "why": "a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables)"
         },
         "title": "text",
         "text_only": {"values": [true, false]},
@@ -1858,6 +1859,19 @@
     },
     "plant-status": {"keys": {"entity": "any", "name": "@name"}},
     "toggle-group": {"keys": {"title": "text", "entities": {"list": {"entity": ["*"]}}, "color": "@cssColor", "vertical": "@bool"}},
+    "home-summary": {
+      "keys": {
+        "summary": {
+          "values": ["alerts", "light", "climate", "security", "media_players", "maintenance", "persons"],
+          "why": "the energy summary reads HA's energy statistics, which Vitro doesn't fetch yet"
+        },
+        "alert_entities": {"list": {"keys": {"entity": "any", "severity": {"values": ["alert", "warning"]}}}},
+        "vertical": "@bool",
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
+      }
+    },
     "shortcut": {
       "keys": {
         "label": "text",
@@ -2446,14 +2460,21 @@
       "top_margin": {"values": [false]},
       "header": {
         "keys": {
-          "card": {"gap": "the view header card isn't drawn"},
-          "layout": {"values": ["center"]},
-          "badges_position": {"values": ["bottom"]},
+          "card": {"anyOf": ["any"], "note": "checked as a card of the view's own (CardRouter.viewRoots)"},
+          "layout": {"values": ["center", "start", "responsive"]},
+          "badges_position": {"values": ["bottom", "top"]},
           "badges_wrap": {"values": ["wrap", "scroll"]}
         }
       },
       "footer": {"gap": "the view footer isn't drawn"},
-      "sidebar": {"gap": "the sections view sidebar isn't drawn"}
+      "sidebar": {
+        "keys": {
+          "sections": {"list": "@section"},
+          "visibility": "@visibility",
+          "content_label": "text",
+          "sidebar_label": {"gap": "the single-column tab switcher between the sections and the sidebar isn't drawn"}
+        }
+      }
     }
   }
 }

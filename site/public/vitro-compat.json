@@ -41,6 +41,7 @@
     "toggle-group",
     "shortcut",
     "alert",
+    "home-summary",
     "iframe"
   ],
   "nativeHacsTypes": [
@@ -186,6 +187,7 @@
     "toggle-group",
     "shortcut",
     "alert",
+    "home-summary",
     "iframe"
   ],
   "stackProperties": [
@@ -1097,6 +1099,23 @@
             "keys": {
               "condition": "any",
               "media_query": "any"
+            }
+          },
+          "view_columns": {
+            "keys": {
+              "condition": "any",
+              "min": {
+                "range": [
+                  null,
+                  null
+                ]
+              },
+              "max": {
+                "range": [
+                  null,
+                  null
+                ]
+              }
             }
           },
           "user": {
@@ -4620,7 +4639,6 @@
       "weather-forecast": {
         "by": "show_forecast",
         "default": "true",
-        "why": "only the daily forecast is drawn as HA does",
         "cases": {
           "false": {
             "keys": {
@@ -4634,8 +4652,10 @@
               "show_current": "any",
               "forecast_type": "any",
               "forecast_slots": "any",
+              "secondary_info_attribute": "text",
               "round_temperature": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -4645,40 +4665,47 @@
             }
           },
           "true": {
-            "by": "forecast_type",
-            "default": "(none)",
-            "why": "without forecast_type HA shows no forecast (only a legacy attribute one); hourly and twice_daily aren't drawn as HA does",
-            "cases": {
-              "daily": {
-                "keys": {
-                  "entity": {
-                    "entity": [
-                      "weather"
-                    ]
-                  },
-                  "name": "@name",
-                  "show_forecast": "any",
-                  "forecast_type": "any",
-                  "show_current": {
-                    "values": [
-                      true
-                    ]
-                  },
-                  "forecast_slots": {
-                    "values": [
-                      5
-                    ]
-                  },
-                  "round_temperature": {
-                    "values": [
-                      false
-                    ]
-                  },
-                  "tap_action": "@action",
-                  "hold_action": "@action",
-                  "double_tap_action": "@action"
-                }
-              }
+            "keys": {
+              "entity": {
+                "entity": [
+                  "weather"
+                ]
+              },
+              "name": "@name",
+              "show_forecast": "any",
+              "forecast_type": {
+                "values": [
+                  "daily",
+                  "hourly",
+                  "twice_daily",
+                  "legacy",
+                  ""
+                ],
+                "why": "only HA's forecast types (daily, hourly, twice_daily, legacy, or omitted) are drawn"
+              },
+              "show_current": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "forecast_slots": {
+                "range": [
+                  1,
+                  null
+                ],
+                "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end"
+              },
+              "secondary_info_attribute": "text",
+              "round_temperature": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "tap_action": "@action",
+              "hold_action": "@action",
+              "double_tap_action": "@action"
             }
           }
         }
@@ -4805,8 +4832,8 @@
       "markdown": {
         "keys": {
           "content": {
-            "pattern": "^(?=[\\s\\S])(?![\\s\\S]*\\{#)(?![\\s\\S]*\\{[{%](?:(?![%}]\\})[\\s\\S])*?\\b(?:user|config)\\b)[\\s\\S]*$",
-            "why": "a template reading `user` or `config`, or a Jinja comment, renders differently without HA's variables"
+            "pattern": "^(?=[\\s\\S])(?![\\s\\S]*\\{#)[\\s\\S]*$",
+            "why": "a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables)"
           },
           "title": "text",
           "text_only": {
@@ -5115,6 +5142,39 @@
           },
           "color": "@cssColor",
           "vertical": "@bool"
+        }
+      },
+      "home-summary": {
+        "keys": {
+          "summary": {
+            "values": [
+              "alerts",
+              "light",
+              "climate",
+              "security",
+              "media_players",
+              "maintenance",
+              "persons"
+            ],
+            "why": "the energy summary reads HA's energy statistics, which Vitro doesn't fetch yet"
+          },
+          "alert_entities": {
+            "list": {
+              "keys": {
+                "entity": "any",
+                "severity": {
+                  "values": [
+                    "alert",
+                    "warning"
+                  ]
+                }
+              }
+            }
+          },
+          "vertical": "@bool",
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action"
         }
       },
       "shortcut": {
@@ -6958,16 +7018,22 @@
         "header": {
           "keys": {
             "card": {
-              "gap": "the view header card isn't drawn"
+              "anyOf": [
+                "any"
+              ],
+              "note": "checked as a card of the view's own (CardRouter.viewRoots)"
             },
             "layout": {
               "values": [
-                "center"
+                "center",
+                "start",
+                "responsive"
               ]
             },
             "badges_position": {
               "values": [
-                "bottom"
+                "bottom",
+                "top"
               ]
             },
             "badges_wrap": {
@@ -6982,7 +7048,16 @@
           "gap": "the view footer isn't drawn"
         },
         "sidebar": {
-          "gap": "the sections view sidebar isn't drawn"
+          "keys": {
+            "sections": {
+              "list": "@section"
+            },
+            "visibility": "@visibility",
+            "content_label": "text",
+            "sidebar_label": {
+              "gap": "the single-column tab switcher between the sections and the sidebar isn't drawn"
+            }
+          }
         }
       }
     }
@@ -7007,31 +7082,6 @@
         "style",
         "theme",
         "type",
-        "view_index",
-        "view_layout",
-        "visibility"
-      ],
-      "alert": [
-        "alert_color",
-        "card_mod",
-        "clear_color",
-        "disabled",
-        "double_tap_action",
-        "entity",
-        "entity_id",
-        "grid_options",
-        "hide_state",
-        "hold_action",
-        "icon",
-        "index",
-        "layout_options",
-        "name",
-        "pulse",
-        "style",
-        "tap_action",
-        "theme",
-        "type",
-        "vertical",
         "view_index",
         "view_layout",
         "visibility"
@@ -7067,32 +7117,6 @@
         "theme",
         "type",
         "vertical",
-        "view_index",
-        "view_layout",
-        "visibility"
-      ],
-      "button": [
-        "card_mod",
-        "color",
-        "disabled",
-        "double_tap_action",
-        "entity",
-        "entity_id",
-        "grid_options",
-        "hold_action",
-        "icon",
-        "icon_height",
-        "index",
-        "layout_options",
-        "name",
-        "show_icon",
-        "show_name",
-        "show_state",
-        "state_color",
-        "style",
-        "tap_action",
-        "theme",
-        "type",
         "view_index",
         "view_layout",
         "visibility"
@@ -7228,39 +7252,12 @@
         "view_layout",
         "visibility"
       ],
-      "entity-button": [
-        "card_mod",
-        "color",
-        "disabled",
-        "double_tap_action",
-        "entity",
-        "entity_id",
-        "grid_options",
-        "hold_action",
-        "icon",
-        "icon_height",
-        "index",
-        "layout_options",
-        "name",
-        "show_icon",
-        "show_name",
-        "show_state",
-        "state_color",
-        "style",
-        "tap_action",
-        "theme",
-        "type",
-        "view_index",
-        "view_layout",
-        "visibility"
-      ],
       "entity-filter": [
         "card",
         "card_mod",
         "conditions",
         "disabled",
         "entities",
-        "entity",
         "entity_id",
         "grid_options",
         "index",
@@ -7270,33 +7267,6 @@
         "style",
         "theme",
         "type",
-        "view_index",
-        "view_layout",
-        "visibility"
-      ],
-      "gauge": [
-        "attribute",
-        "card_mod",
-        "color",
-        "disabled",
-        "double_tap_action",
-        "entity",
-        "entity_id",
-        "grid_options",
-        "hold_action",
-        "index",
-        "layout_options",
-        "max",
-        "min",
-        "name",
-        "needle",
-        "segments",
-        "severity",
-        "style",
-        "tap_action",
-        "theme",
-        "type",
-        "unit",
         "view_index",
         "view_layout",
         "visibility"
@@ -7447,26 +7417,6 @@
         "view_layout",
         "visibility"
       ],
-      "light": [
-        "card_mod",
-        "disabled",
-        "double_tap_action",
-        "entity",
-        "entity_id",
-        "grid_options",
-        "hold_action",
-        "icon",
-        "index",
-        "layout_options",
-        "name",
-        "style",
-        "tap_action",
-        "theme",
-        "type",
-        "view_index",
-        "view_layout",
-        "visibility"
-      ],
       "logbook": [
         "card_mod",
         "disabled",
@@ -7487,29 +7437,6 @@
         "view_layout",
         "visibility"
       ],
-      "markdown": [
-        "card_mod",
-        "card_size",
-        "content",
-        "disabled",
-        "double_tap_action",
-        "entity_id",
-        "entity_ids",
-        "grid_options",
-        "hold_action",
-        "index",
-        "layout_options",
-        "show_empty",
-        "style",
-        "tap_action",
-        "text_only",
-        "theme",
-        "title",
-        "type",
-        "view_index",
-        "view_layout",
-        "visibility"
-      ],
       "media-control": [
         "card_mod",
         "disabled",
@@ -7520,26 +7447,6 @@
         "layout_options",
         "name",
         "style",
-        "theme",
-        "type",
-        "view_index",
-        "view_layout",
-        "visibility"
-      ],
-      "picture": [
-        "alt_text",
-        "card_mod",
-        "disabled",
-        "double_tap_action",
-        "entity_id",
-        "grid_options",
-        "hold_action",
-        "image",
-        "image_entity",
-        "index",
-        "layout_options",
-        "style",
-        "tap_action",
         "theme",
         "type",
         "view_index",
@@ -7571,36 +7478,6 @@
         "style",
         "tap_action",
         "theme",
-        "type",
-        "view_index",
-        "view_layout",
-        "visibility"
-      ],
-      "picture-glance": [
-        "aspect_ratio",
-        "camera_image",
-        "camera_view",
-        "card_mod",
-        "disabled",
-        "double_tap_action",
-        "entities",
-        "entity",
-        "entity_id",
-        "fit_mode",
-        "force_dialog",
-        "grid_options",
-        "hold_action",
-        "image",
-        "image_entity",
-        "index",
-        "layout_options",
-        "show_state",
-        "state_filter",
-        "state_image",
-        "style",
-        "tap_action",
-        "theme",
-        "title",
         "type",
         "view_index",
         "view_layout",
@@ -7671,31 +7548,8 @@
         "sort",
         "style",
         "theme",
-        "time_zone",
         "title",
         "type",
-        "view_index",
-        "view_layout",
-        "visibility"
-      ],
-      "shortcut": [
-        "card_mod",
-        "color",
-        "description",
-        "disabled",
-        "double_tap_action",
-        "entity_id",
-        "grid_options",
-        "hold_action",
-        "icon",
-        "index",
-        "label",
-        "layout_options",
-        "style",
-        "tap_action",
-        "theme",
-        "type",
-        "vertical",
         "view_index",
         "view_layout",
         "visibility"
@@ -7792,7 +7646,6 @@
         "sort",
         "style",
         "theme",
-        "time_zone",
         "title",
         "type",
         "view_index",
@@ -7828,31 +7681,6 @@
         "style",
         "theme",
         "title",
-        "type",
-        "view_index",
-        "view_layout",
-        "visibility"
-      ],
-      "weather-forecast": [
-        "card_mod",
-        "disabled",
-        "double_tap_action",
-        "entity",
-        "entity_id",
-        "forecast_slots",
-        "forecast_type",
-        "grid_options",
-        "hold_action",
-        "index",
-        "layout_options",
-        "name",
-        "round_temperature",
-        "secondary_info_attribute",
-        "show_current",
-        "show_forecast",
-        "style",
-        "tap_action",
-        "theme",
         "type",
         "view_index",
         "view_layout",

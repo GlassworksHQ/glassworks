@@ -35,6 +35,11 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
     private val disc = GradientDrawable().apply { shape = GradientDrawable.OVAL }
     protected val row = LinearLayout(ctx.context)
     private val info = LinearLayout(ctx.context)
+
+    /** ha-tile-info's lines, CSS px: the primary's 14 px on `--ha-line-height-normal` (1.6), the secondary's 12 px on
+     *  `--ha-line-height-condensed` (1.2), both at the dashboard's font scale as the text is. */
+    private val primaryLine: Float get() = 22.4f * ctx.theme.fontScale
+    private val secondaryLine: Float get() = 14.4f * ctx.theme.fontScale
     private var fixedInfoApplied = false
 
     init {
@@ -59,10 +64,13 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             secondary.gravity = primary.gravity
             primary.setCssLetterSpacing(0.1f / 14f)
             secondary.setCssLetterSpacing(0.4f / 12f)
-            addView(primary, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT, (22.4f * ctx.dp).roundToInt()))
-            addView(secondary, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT, (14.4f * ctx.dp).roundToInt()))
+            // Each line as wide as the info, its text centered in it when vertical: Android lays a centered line out at a
+            // fraction of a px, where GeckoView centers HA's (`text-align: center`), not at the whole px a view lands on.
+            // Their lines grow with the text: 14 px on 1.6 and 12 px on 1.2, at the dashboard's font scale.
+            addView(primary, LinearLayout.LayoutParams(MATCH_PARENT, (primaryLine * ctx.dp).roundToInt()))
+            addView(secondary, LinearLayout.LayoutParams(MATCH_PARENT, (secondaryLine * ctx.dp).roundToInt()))
         }
-        row.addView(info, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else 0, WRAP_CONTENT, if (vertical) 0f else 1f))
+        row.addView(info, LinearLayout.LayoutParams(if (vertical) MATCH_PARENT else 0, WRAP_CONTENT, if (vertical) 0f else 1f))
         addView(row, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
@@ -154,6 +162,28 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         primary.visibility = if (first.isNotEmpty()) VISIBLE else if (vertical && fixedInfoHeight) INVISIBLE else GONE
         secondary.text = second.orEmpty()
         secondary.visibility = if (second == null) GONE else VISIBLE
+        if (vertical) snapSecondaryLine()
+    }
+
+    /**
+     * A vertical card's column is centered in the card, so its height places everything in it. GeckoView snaps each
+     * line box's edges where they fall, the second line's end at the first's exact height plus its own: the
+     * second line is that end, rounded, less where it starts here (22.4 + 14.4 px at 1.5: 55 - 34 = 21, not 22).
+     */
+    private fun snapSecondaryLine() {
+        val lp = secondary.layoutParams as LinearLayout.LayoutParams
+        val firstCss = when {
+            primary.visibility == GONE -> 0f
+            fixedInfoApplied -> maxOf(primaryLine, 32f)
+            else -> primaryLine
+        }
+        val startPx = if (primary.visibility == GONE) 0 else (primary.layoutParams.height + lp.topMargin)
+        val startCss = firstCss + if (primary.visibility == GONE) 0f else lp.topMargin / ctx.dp
+        val height = ((startCss + secondaryLine) * ctx.dp).roundToInt() - startPx
+        if (lp.height != height) {
+            lp.height = height
+            secondary.layoutParams = lp
+        }
     }
 }
 
