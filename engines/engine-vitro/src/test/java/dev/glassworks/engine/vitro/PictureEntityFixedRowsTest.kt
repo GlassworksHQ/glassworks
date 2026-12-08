@@ -41,6 +41,22 @@ class PictureEntityFixedRowsTest {
             WebFallback.viewReason(sections(camera(JSONObject().put("rows", 3)))))
     }
 
+    @Test fun legacyGridRowsAreFixedRowsToo() {
+        // hui-card's migrateLayoutToGridOptions: `layout_options.grid_rows` is `grid_options.rows`.
+        val legacy = camera(null).put("layout_options", JSONObject().put("grid_rows", 2).put("grid_columns", 2))
+        assertEquals(WebFallback.viewReason(sections(camera(JSONObject().put("rows", 2)))), WebFallback.viewReason(sections(legacy)))
+        assertNull("legacy auto rows", WebFallback.viewReason(sections(camera(null).put("layout_options", JSONObject().put("grid_rows", "auto")))))
+    }
+
+    @Test fun theViewHeadersPictureKeepsItsAspectInHA() {
+        // hui-view-header never lays its card out on the grid: fixed rows there change nothing, in HA as in Vitro.
+        val view = LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(JSONObject().put("type", "sections")
+            .put("header", JSONObject().put("card", camera(JSONObject().put("rows", 2))))
+            .put("sections", JSONArray().put(JSONObject().put("type", "grid").put("cards", JSONArray()
+                .put(JSONObject().put("type", "heading").put("heading", "Home")))))))).views.single()
+        assertNull(WebFallback.viewReason(view))
+    }
+
     @Test fun withoutFixedRowsOrOutsideASectionPictureEntityStaysVitros() {
         assertNull("no grid options", WebFallback.viewReason(sections(camera(null))))
         assertNull("auto rows", WebFallback.viewReason(sections(camera(JSONObject().put("rows", "auto").put("columns", 6)))))

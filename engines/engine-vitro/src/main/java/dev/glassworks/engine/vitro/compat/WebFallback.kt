@@ -72,12 +72,18 @@ object WebFallback {
     /**
      * A sections view whose section holds a picture-entity card with a fixed number of rows (`grid_options.rows` a
      * number, as HA's Home overview gives a favorite camera): HA keeps it to those rows, Vitro draws it at its image's
-     * height (#1685), so the view goes to HA's frontend whole. Grid options only place a section's own cards; anywhere
-     * else, and without fixed rows, picture-entity is Vitro's.
+     * height (#1685), so the view goes to HA's frontend whole. A legacy `layout_options.grid_rows` is the same (hui-card
+     * migrates it to `grid_options.rows`). Grid options only place a section's own cards (the sidebar's too): the view
+     * header's card isn't laid out on the grid, so HA keeps its picture's aspect there. Anywhere else, and without fixed
+     * rows, picture-entity is Vitro's.
      */
     private fun fixedRowsPicture(view: ViewConfig): String? =
         CardRouter.viewRoots(view).takeIf { view.isSectionsLayout }
-            ?.firstOrNull { it.card.type == "picture-entity" && it.card.raw.optJSONObject("grid_options")?.opt("rows") is Number }
+            ?.firstOrNull { root ->
+                val raw = root.card.raw
+                root.place != CardRouter.Place.HEADER && root.card.type == "picture-entity" &&
+                    (raw.optJSONObject("grid_options")?.opt("rows") is Number || raw.optJSONObject("layout_options")?.opt("grid_rows") is Number)
+            }
             ?.let { "a picture-entity card with a fixed number of grid rows (Vitro draws it at its image's height: #1685)" }
 
     /**
