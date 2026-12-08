@@ -95,7 +95,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             setPadding(ctx.px(16f), if (model.title != null) 0 else ctx.px(16f), ctx.px(16f), ctx.px(16f))
         }
         col.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (model.title != null) topMargin = -ctx.px(8f) })
-        temperatureView = segment(rem)
+        temperatureView = segment(rem).apply { ellipsize = TextUtils.TruncateAt.END }
         conditionView = segment(rem).apply { ellipsize = TextUtils.TruncateAt.END }
         timeView = segment(rem * 4)
         dateView = segment(rem)
@@ -415,12 +415,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val gap = ctx.px(2f)
             fun row(gravity: Int) = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; this.gravity = gravity or Gravity.CENTER_VERTICAL }
             fun icon(name: String) = MdiIconView(ctx.context).apply { setIcon(name, text) }
-            val r1 = row(Gravity.START).apply {
-                addView(icon("mdi:thermometer"), LinearLayout.LayoutParams(em(rem), em(rem)))
-                addView(temperatureView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(4f) })
-                addView(View(ctx.context), LinearLayout.LayoutParams(0, 0, 1f))
-                addView(conditionView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(16f) })
-            }
+            val r1 = TemperatureRow(icon("mdi:thermometer"))
             val r2 = row(Gravity.CENTER_HORIZONTAL).apply { addView(timeView) }
             val r3 = row(Gravity.CENTER_HORIZONTAL).apply {
                 addView(icon("mdi:calendar"), LinearLayout.LayoutParams(em(rem), em(rem)))
@@ -474,6 +469,64 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val dy = (h - details.measuredHeight) / 2
             val dx = x(detailsX, details.measuredWidth)
             details.layout(dx, dy, dx + details.measuredWidth, dy + details.measuredHeight)
+        }
+    }
+
+    /**
+     * The header's first row, `display: flex; align-items: center`: the thermometer (`1em`, its own width as its least
+     * width), the temperature 4 px after it, a `flex: 1` spacer, and the condition 16 px after that. Both texts are
+     * `overflow: hidden` segments, so their least width is 0: in a row too narrow for them they shrink in proportion
+     * to their widths (`flex-shrink: 1`) and are cut with an ellipsis, rather than the condition running out and
+     * being clipped. Mirrored under RTL.
+     */
+    private inner class TemperatureRow(private val icon: View) : ViewGroup(ctx.context) {
+        private val tempGap = ctx.px(4f)
+        private val condGap = ctx.px(16f)
+
+        init {
+            addView(icon)
+            addView(temperatureView)
+            addView(conditionView)
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            val iconSize = em(rem)
+            icon.measure(MeasureSpec.makeMeasureSpec(iconSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(iconSize, MeasureSpec.EXACTLY))
+            temperatureView.measure(unspecified, unspecified)
+            conditionView.measure(unspecified, unspecified)
+            val temp = temperatureView.measuredWidth
+            val cond = conditionView.measuredWidth
+            val content = iconSize + tempGap + temp + condGap + cond
+            val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) content else MeasureSpec.getSize(widthMeasureSpec)
+            val over = content - w
+            var tempW = temp
+            var condW = cond
+            if (over > 0 && temp + cond > 0) {
+                // Each text gives up its share of the overflow, weighted by its width; neither goes below 0.
+                val shrunkTemp = (temp - over.toDouble() * temp / (temp + cond)).roundToInt()
+                tempW = shrunkTemp.coerceIn(0, temp)
+                condW = (temp + cond - over - tempW).coerceIn(0, cond)
+            }
+            fun exact(v: View, width: Int) = v.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), unspecified)
+            if (tempW != temp) exact(temperatureView, tempW)
+            if (condW != cond) exact(conditionView, condW)
+            setMeasuredDimension(w, maxOf(icon.measuredHeight, temperatureView.measuredHeight, conditionView.measuredHeight))
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val w = r - l
+            val h = b - t
+            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            fun place(v: View, x: Int) {
+                val left = if (rtl) w - x - v.measuredWidth else x
+                val top = (h - v.measuredHeight) / 2
+                v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
+            }
+            place(icon, 0)
+            place(temperatureView, icon.measuredWidth + tempGap)
+            // The spacer takes what's left: the condition ends at the row's end.
+            place(conditionView, max(icon.measuredWidth + tempGap + temperatureView.measuredWidth + condGap, w - conditionView.measuredWidth))
         }
     }
 

@@ -106,7 +106,7 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
             "decimal_comma" -> "de"
             "space_comma" -> "fr"
             "quote_decimal" -> "de-CH"
-            "system" -> HaLocale.browserTag(java.util.Locale.getDefault())
+            "system" -> HaLocale.browserTag(HaLocale.deviceLocale())
             else -> localeTag
         }
         val rounded = BigDecimal(signed).setScale(3, java.math.RoundingMode.HALF_UP).stripTrailingZeros().let { if (it.scale() < 0) it.setScale(0) else it }

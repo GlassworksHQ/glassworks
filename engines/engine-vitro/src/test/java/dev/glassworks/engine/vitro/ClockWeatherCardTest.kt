@@ -355,4 +355,40 @@ class ClockWeatherCardTest {
         // Two rows, each at least as tall as its text.
         assertTrue("grid ${grid.measuredHeight} px for labels of ${label.measuredHeight}", grid.measuredHeight >= 2 * label.measuredHeight)
     }
+
+    @Test
+    fun theSystemNumberFormatIsTheDevicesLocale() {
+        // HA's "system" number format is the browser's language: HaLocale.deviceLocale, as the clock's own "system" is.
+        val saved = dev.glassworks.engine.vitro.data.HaLocale.deviceLocale
+        dev.glassworks.engine.vitro.data.HaLocale.deviceLocale = { java.util.Locale.GERMANY }
+        try {
+            val m = ClockWeatherCardModel(JSONObject(base).put("time_zone", "UTC"), FrontendLocale(language = "en", timeZone = "local", numberFormat = "system"), JSONObject())
+            assertEquals("1.234,568", m.formatNumber(1234.5678))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.deviceLocale = saved
+        }
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aNarrowHeaderShrinksItsConditionInsteadOfClippingIt() {
+        // The temperature and the condition are `overflow: hidden` flex items (least width 0): in a row too narrow for
+        // both they shrink, by their widths, and end inside the row; the condition never runs past its end.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "lightning-rainy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 0)))
+        val view = ClockWeatherCardView(testContext(activity, store, session = testSession(store = store, now = { now })),
+            CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC").put("sections", JSONObject().put("header", JSONObject().put("animated_icons", false)))))
+        activity.setContentView(FrameLayout(activity).apply { addView(view) })
+        ShadowLooper.idleMainLooper()
+        val condition = view.conditionView
+        condition.measure(android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED), android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+        val whole = condition.measuredWidth
+        view.measure(android.view.View.MeasureSpec.makeMeasureSpec(260, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val row = condition.parent as android.view.View
+        assertTrue("condition ${condition.left}-${condition.right} in a ${row.width} px row", condition.right <= row.width)
+        assertTrue("condition ${condition.width} of $whole px: '${condition.text}' ${condition.javaClass.simpleName}", condition.width < whole)
+        assertTrue("temperature ends at ${view.temperatureView.right}, condition starts at ${condition.left}", view.temperatureView.right <= condition.left)
+    }
 }
