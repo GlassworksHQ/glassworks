@@ -258,10 +258,11 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
                 }
                 val unit = when {
                     s.state == "unavailable" || s.state == "unknown" -> ""
+                    // `!config.attribute && duration` comes before the config's unit: `attribute: ""` is falsy.
+                    attr.isEmpty() && s.deviceClass == "duration" -> ""
                     unitCfg.isNotEmpty() -> unitCfg
                     attr.isNotEmpty() -> parts?.second.orEmpty()
                     // `attribute: ""` is falsy: the state's own unit, as for a card without one.
-                    s.deviceClass == "duration" -> ""
                     else -> valueAndUnit(JSONObject(), s, haConfig).second
                 }
                 return value to unit

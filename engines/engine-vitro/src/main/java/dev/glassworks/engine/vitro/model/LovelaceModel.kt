@@ -882,6 +882,12 @@ sealed class VisibilityCondition {
             return null to text.takeIf { ENTITY_ID.matches(it) }
         }
 
+        /** A state condition's `state` or `state_not`: one value or a list, an empty one kept; null when absent or null. */
+        private fun stateOperand(o: JSONObject, key: String): List<String>? = if (o.isNull(key)) null else when (val v = o.opt(key)) {
+            is JSONArray -> (0 until v.length()).mapNotNull { i -> v.opt(i)?.takeIf { it != JSONObject.NULL }?.toString() }
+            else -> listOf(v.toString())
+        }
+
         /** Reads [key] as either one string or a JSON array of strings; null when absent or empty. */
         fun parseStringList(o: JSONObject, key: String): List<String>? {
             if (!o.has(key) || o.isNull(key)) return null
@@ -920,9 +926,10 @@ sealed class VisibilityCondition {
             return when (condName) {
                 "state" -> {
                     val entity = conditionEntity(o).ifEmpty { return Unknown(condName) }
-                    val st = parseStringList(o, "state")
-                    val not = parseStringList(o, "state_not")
-                    if (st == null && not == null) return Unknown(condName)
+                    // checkStateCondition's `state ?? state_not`: with a `state`, `state_not` isn't read; an empty list
+                    // stays one (`state: []` matches nothing, `state_not: []` everything).
+                    val st = stateOperand(o, "state")
+                    val not = if (st != null) null else stateOperand(o, "state_not") ?: return Unknown(condName)
                     State(entity, st, not, o.text("attribute")?.trim()?.ifEmpty { null })
                 }
                 "numeric_state" -> {

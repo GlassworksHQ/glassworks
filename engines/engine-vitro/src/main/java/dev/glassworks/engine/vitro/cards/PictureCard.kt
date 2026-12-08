@@ -265,7 +265,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             return
         }
         isClickable = true
-        val tap = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info")
+        // setConfig's `{tap_action: {action: "more-info"}, ...config}`: an explicit `tap_action: {}` stays, and
+        // handleAction finds no action in it, so it does nothing.
+        val tap = config.raw.optJSONObject("tap_action")?.let { ActionConfig.parse(it, "none") } ?: ActionConfig("more-info")
         setGuardedClickListener { ctx.performAction(tap, imageEntity) }
         observe(imageEntity) { s ->
             // The picture's `alt`: `alt_text`, else the entity's name (formatEntityName); while HA has no such entity,

@@ -64,6 +64,7 @@ import kotlin.math.roundToInt
 class CoreCardParityTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
+    private val moreInfo = ArrayList<String>()
     private var forecast: List<ForecastDay> = emptyList()
 
     private fun ctx(dark: Boolean = true) = VitroCardContext(
@@ -71,7 +72,7 @@ class CoreCardParityTest {
         theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { _, _, _, _ -> },
-        navigate = {}, openMoreInfo = {},
+        navigate = {}, openMoreInfo = { moreInfo += it },
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         subscribeForecast = { _, _, on -> on(forecast); {} },
         now = { NOW },
@@ -799,6 +800,33 @@ class CoreCardParityTest {
     }
 
     @Test
+    fun aStateConditionKeepsHasPrecedenceAndEmptyLists() {
+        // checkStateCondition: `value = state ?? state_not`, `state` wins; `state: []` matches nothing, `state_not: []`
+        // everything, and `state: []` with a `state_not` still reads the empty `state`.
+        val on = EntityState("light.a", "on", emptyMap())
+        val lookup: (String) -> EntityState? = { if (it == "light.a") on else null }
+        fun holds(json: String) = dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(org.json.JSONArray(json), "light.a").all { it.evaluate(lookup) }
+        assertTrue(holds("""[{"condition": "state", "state": "on", "state_not": "on"}]"""))
+        assertTrue(holds("""[{"condition": "state", "state_not": []}]"""))
+        assertFalse(holds("""[{"condition": "state", "state": []}]"""))
+        assertFalse(holds("""[{"condition": "state", "state": [], "state_not": "off"}]"""))
+    }
+
+    @Test
+    fun anImageEntityPicturesEmptyTapDoesNothing() {
+        // hui-picture-card's `{tap_action: {action: "more-info"}, ...config}`: `tap_action: {}` stays, with no action.
+        put("person.alice", "home", "friendly_name" to "Alice", "entity_picture" to "/api/image/alice.png")
+        fun tap(json: String): List<String> {
+            moreInfo.clear()
+            show(dev.glassworks.engine.vitro.cards.PictureCardView(ctx(), LovelaceParser.parseCard(JSONObject(json)))).performClick()
+            idle()
+            return moreInfo.toList()
+        }
+        assertEquals(emptyList<String>(), tap("""{"type": "picture", "image_entity": "person.alice", "tap_action": {}}"""))
+        assertEquals(listOf("person.alice"), tap("""{"type": "picture", "image_entity": "person.alice"}"""))
+    }
+
+    @Test
     fun aNullInAFilterConditionIsNoValue() {
         // checkConditionsMet's default and addEntityToCondition's `?? "state"`: a null `condition` is a state one, a
         // null `entity` takes the row's (`entity || entityId`), a null `entity_id` gives way to `entity`.
@@ -826,6 +854,9 @@ d", "card_size": null}"""))), 0.0)
         assertEquals("On" to "kWh", EntityCardView.valueAndUnit(JSONObject("""{"unit": "kWh"}"""), store.get("switch.k")))
         put("sensor.run", "1.5", "friendly_name" to "Run", "unit_of_measurement" to "h", "device_class" to "duration")
         assertEquals("", EntityCardView.valueAndUnit(JSONObject("""{"unit": "hours"}"""), store.get("sensor.run")).second)
+        // `attribute: ""` is falsy, so the duration rule comes before the config's unit; a real attribute keeps it.
+        assertEquals("", EntityCardView.valueAndUnit(JSONObject("""{"attribute": "", "unit": "hours"}"""), store.get("sensor.run")).second)
+        assertEquals("hours", EntityCardView.valueAndUnit(JSONObject("""{"attribute": "friendly_name", "unit": "hours"}"""), store.get("sensor.run")).second)
     }
 
     @Test
