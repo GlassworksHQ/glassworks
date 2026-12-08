@@ -222,7 +222,11 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
                                 ariaLabel = alarmModeLabel(mode).ifEmpty { mode },
                             ) { v ->
                                 val cur = ctx.store[entityId] ?: return@Option
-                                if (v == cur.state || cur.state == "unavailable") return@Option
+                                if (cur.state == "unavailable") return@Option
+                                if (v == cur.state) {
+                                    requestGen++
+                                    return@Option
+                                }
                                 setMode(v, optimistic = true)
                             }
                         },

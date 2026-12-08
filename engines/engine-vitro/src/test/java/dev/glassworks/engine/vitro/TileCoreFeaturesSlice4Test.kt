@@ -881,6 +881,23 @@ class TileCoreFeaturesSlice4Test {
         ShadowLooper.idleMainLooper()
         assertEquals(1, calls.size)
         assertEquals("lock.unlock", calls.single().let { "${it.domain}.${it.service}" })
+
+        // 5. Alarm: tap arm mode, then tap back to current state (disarmed) before WS reply arrives -> cancels arming.
+        calls.clear()
+        HaCodeDialog.lastView = null
+        val (alarmView3, _) = buildTile(
+            """{"type": "tile", "entity": "alarm_control_panel.home", "features": [{"type": "alarm-modes"}]}""",
+            alarm("disarmed", features = 7, codeFormat = "number", codeArmRequired = true),
+        )
+        val opts3 = alarmView3.shownSelectOptions()
+        opts3[3].performClick() // Home (starts WS request)
+        opts3[0].performClick() // Back to Disarmed (matches cur.state -> must cancel in-flight arm)
+        assertEquals(1, pendingWs.size)
+        pendingWs.toList().forEach { it() }
+        pendingWs.clear()
+        ShadowLooper.idleMainLooper()
+        assertNull("backing out to current state must not open code dialog", HaCodeDialog.lastView)
+        assertTrue("backing out to current state must not arm alarm", calls.isEmpty())
     }
 
     @Test
