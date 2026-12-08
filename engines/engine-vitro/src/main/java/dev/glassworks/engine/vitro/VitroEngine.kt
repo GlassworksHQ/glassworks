@@ -1034,8 +1034,9 @@ class VitroEngine(
             currentUrl = url
 
             // Only the panel's own Home Assistant has dashboards. Any other address (a card's link to a web page, an
-            // island's) is a page, shown as it is, as HA's frontend opens an outside URL.
-            if (!LovelaceParser.isDashboardUrl(url) || !onPanelsHa(url)) {
+            // island's) is a page, shown as it is, as HA's frontend opens an outside URL. So is a Home panel view Vitro knows it doesn't draw.
+            if (!LovelaceParser.isDashboardUrl(url) || !onPanelsHa(url) ||
+                OAuth.origin(url) == currentOrigin && dev.glassworks.engine.vitro.model.HomeDashboardStrategy.webOnly(url, client?.haConfig, unknownIsWeb = false)) {
                 leaveNativeDashboard()
                 openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
                 return

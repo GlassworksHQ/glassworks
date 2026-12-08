@@ -168,6 +168,12 @@ class WebFallbackTest {
         idle()
         assertEquals("no reload", listOf("$base/history"), fp.loads.toList())
         assertEquals(View.GONE, vitroView(p).visibility)
+        // Opened with Home Assistant known to run: straight to HA's frontend, as before Vitro drew any of the panel.
+        val asked = server.commands("get_config").size
+        p.load("$base/home")
+        idle()
+        assertEquals(listOf("$base/history", "$base/home"), fp.loads.toList())
+        assertEquals("not generated first", asked, server.commands("get_config").size)
     }
 
     /**

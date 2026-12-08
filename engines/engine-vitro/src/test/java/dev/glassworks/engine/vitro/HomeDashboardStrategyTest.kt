@@ -97,6 +97,10 @@ class HomeDashboardStrategyTest {
         assertTrue(HomeDashboardStrategy.drawsView(null, JSONObject().put("state", "NOT_RUNNING")))
         assertFalse("not known yet", HomeDashboardStrategy.drawsView(null, JSONObject()))
         assertFalse("not known yet", HomeDashboardStrategy.drawsView(null, null))
+        assertTrue("not known yet, asked to find out", HomeDashboardStrategy.drawsView(null, null, unknown = true))
+        assertFalse("a config with no state is a running Home Assistant's", HomeDashboardStrategy.drawsView(null, JSONObject().put("time_zone", "UTC")))
+        assertTrue("a hand-back waits", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home", null))
+        assertFalse("a load finds out", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home", null, unknownIsWeb = false))
         assertFalse("recovery mode", HomeDashboardStrategy.drawsView(null, JSONObject().put("state", "RUNNING").put("recovery_mode", true)))
         val base = "http://192.0.2.10:8123"
         assertTrue(HomeDashboardStrategy.webOnly("$base/home/areas-lounge", running))
