@@ -4,91 +4,126 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
-import android.os.Build
 import android.os.SystemClock
+import kotlin.math.tan
 
 /**
- * HA's `ha-skeleton-text` (src/components/skeleton/ha-skeleton-text.ts, frontend 20261125.1), as `ha-tile-info` draws
- * it in place of a secondary line still loading (`secondaryLoading`): a box the line's height, with a bar 0.75em tall
- * in its middle, 140 px wide (`--ha-skeleton-text-width`) and never wider than the line, from the side text starts on,
- * with `--ha-border-radius-sm` corners in `--ha-color-fill-neutral-normal-resting`. A sheen of
- * `--ha-color-fill-neutral-normal-hover` sweeps across it every 3 s (`--ha-skeleton-duration`). HA runs one slanted
- * wave across all the skeletons on its page; Vitro sweeps each on its own. No sweep while animations are off.
+ * HA's `ha-skeleton-text` (src/components/skeleton/ha-skeleton-text.ts and ha-skeleton.ts, frontend 20261125.1), as
+ * `ha-tile-info` draws it in place of a secondary line still loading (`secondaryLoading`): a box the line's height,
+ * with a bar 0.75em tall in its middle ([barHeight]), 140 px wide (`--ha-skeleton-text-width`, [maxWidth]) and never
+ * wider than the line, from the side text starts on, with `--ha-border-radius-sm` corners, in
+ * `--ha-color-fill-neutral-normal-resting`.
+ *
+ * Its sheen (`effect="sheen"`) is a [waveWidth] (400 px) band of `--ha-color-fill-neutral-normal-hover` fading in and
+ * out (`linear-gradient(90deg, transparent, sheen, transparent)`), skewed 20° from its top edge, crossing from just
+ * before the bar (`translateX(-100%)`) to the end of the track (the bar's width and its height's lean,
+ * `--ha-skeleton-track-width`) every 3 s at an even pace, mirrored right to left. HA runs one wave across all the
+ * skeletons on its page; a skeleton alone, as the energy summary's is, has the track to itself, as here. No sheen while
+ * animations are off (`prefers-reduced-motion: reduce`).
  */
 internal class HaSkeletonTextDrawable(
-    private val fill: Int,
-    private val sheen: Int,
+    fill: Int,
+    sheen: Int,
     private val radius: Float,
     private val maxWidth: Float,
     private val barHeight: Float,
+    private val waveWidth: Float,
     private val rtl: () -> Boolean,
+    /** Whether animations run ([AnimatorScale.animating]): read as a loop of frames starts, never for each frame. */
+    private val animating: () -> Boolean,
 ) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill }
-    private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val clear = Color.argb(0, Color.red(sheen), Color.green(sheen), Color.blue(sheen))
+
+    /** The wave, made once: each frame moves it ([waveMatrix]) rather than making another. */
+    private val wave = LinearGradient(0f, 0f, waveWidth, 0f, intArrayOf(clear, sheen, clear), null, Shader.TileMode.CLAMP)
+    private val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = wave }
+    private val waveMatrix = Matrix()
     private val rect = RectF()
     private val clip = Path()
     private val started = SystemClock.uptimeMillis()
     private val tick = Runnable { invalidateSelf() }
 
-    /** The bar as last drawn (tests read it). */
+    /** [animating] as this loop of frames started; null until a draw starts one. */
+    private var looping: Boolean? = null
+
+    /** The bar as last drawn. */
     val bar: RectF get() = RectF(rect)
+
+    /**
+     * The wave's left edge from the bar's start [elapsedMs] into the sweeps: `-100%` of its width at the start of each,
+     * the end of the track ([rect]'s width and its height times tan 20°) at its end.
+     */
+    fun waveOffset(elapsedMs: Long): Float {
+        val track = rect.width() + rect.height() * SLANT
+        val t = (elapsedMs % SWEEP_MS) / SWEEP_MS.toFloat()
+        return -waveWidth + (track + waveWidth) * t
+    }
 
     override fun draw(canvas: Canvas) {
         val b = bounds
         val width = minOf(maxWidth, b.width().toFloat())
         val top = b.exactCenterY() - barHeight / 2
-        val left = if (rtl()) b.right - width else b.left.toFloat()
+        val mirrored = rtl()
+        val left = if (mirrored) b.right - width else b.left.toFloat()
         rect.set(left, top, left + width, top + barHeight)
         canvas.drawRoundRect(rect, radius, radius, paint)
-        if (!animating()) return
-        val t = ((SystemClock.uptimeMillis() - started) % SWEEP_MS) / SWEEP_MS.toFloat()
-        val band = width / 2
-        val along = -band + (width + band) * t
-        val x = if (rtl()) rect.right - along - band else rect.left + along
-        val clear = Color.argb(0, Color.red(sheen), Color.green(sheen), Color.blue(sheen))
-        sheenPaint.shader = LinearGradient(x, 0f, x + band, 0f, intArrayOf(clear, sheen, clear), null, Shader.TileMode.CLAMP)
+        val running = looping ?: animating().also { looping = it }
+        if (!running) return
         clip.reset()
         clip.addRoundRect(rect, radius, radius, Path.Direction.CW)
         canvas.save()
         canvas.clipPath(clip)
-        canvas.drawRect(rect, sheenPaint)
+        // `:dir(rtl) .indicator { transform: scaleX(-1) }`: the wave enters from the right.
+        if (mirrored) canvas.scale(-1f, 1f, rect.centerX(), rect.centerY())
+        // `transform-origin: top left; transform: translateX(…) skewX(-20deg)`.
+        waveMatrix.reset()
+        waveMatrix.setTranslate(rect.left + waveOffset(SystemClock.uptimeMillis() - started), rect.top)
+        waveMatrix.preSkew(-SLANT, 0f)
+        wave.setLocalMatrix(waveMatrix)
+        canvas.drawRect(rect, wavePaint)
         canvas.restore()
         scheduleSelf(tick, SystemClock.uptimeMillis() + FRAME_MS)
     }
 
-    private fun animating(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled()
-
     override fun setVisible(visible: Boolean, restart: Boolean): Boolean {
-        if (!visible) unscheduleSelf(tick)
+        if (!visible) {
+            unscheduleSelf(tick)
+            looping = null
+        }
         return super.setVisible(visible, restart)
     }
 
     override fun setAlpha(alpha: Int) {
         paint.alpha = alpha
-        sheenPaint.alpha = alpha
+        wavePaint.alpha = alpha
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
         paint.colorFilter = colorFilter
-        sheenPaint.colorFilter = colorFilter
+        wavePaint.colorFilter = colorFilter
     }
 
     @Deprecated("Drawable API")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 
     private companion object {
+        /** `--ha-skeleton-duration`. */
         const val SWEEP_MS = 3_000L
         const val FRAME_MS = 16L
+
+        /** `WAVE_SLANT`: tan 20°, how far the wave leans. */
+        val SLANT = tan(Math.toRadians(20.0)).toFloat()
     }
 }

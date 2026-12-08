@@ -151,11 +151,6 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         secondary.layoutParams = (secondary.layoutParams as LinearLayout.LayoutParams).apply { topMargin = ctx.px(2f) }
     }
 
-    /**
-     * The info's two lines. An empty [first] takes no room, as ha-tile-info's empty `<span slot="primary">` (a flex
-     * item with no text) has no height: a shortcut with only a `description`, an alert with `name: ""`, shows its
-     * second line alone, centered. A vertical card with a fixed info height keeps the line.
-     */
     /** Whether the secondary line is HA's loading skeleton ([HaSkeletonTextDrawable]), `secondaryLoading`. */
     internal var secondaryLoading: Boolean = false
         private set
@@ -165,17 +160,23 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         HaSkeletonTextDrawable(
             fill = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(vars["ha-color-fill-neutral-normal-resting"]) ?: 0x1A000000,
             sheen = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(vars["ha-color-fill-neutral-normal-hover"]) ?: 0x33000000,
-            radius = 4f * ctx.dp,
+            // `--ha-skeleton-border-radius`, `var(--ha-border-radius-sm)`.
+            radius = (vars["ha-border-radius-sm"]?.trim()?.removeSuffix("px")?.toFloatOrNull() ?: 4f) * ctx.dp,
             maxWidth = 140f * ctx.dp,
             // `.indicator { height: 0.75em }` of the 12 px line.
             barHeight = 0.75f * 12f * ctx.theme.fontScale * ctx.dp,
+            waveWidth = 400f * ctx.dp,
             rtl = { secondary.layoutDirection == LAYOUT_DIRECTION_RTL },
+            animating = { AnimatorScale.animating(context) },
         )
     }
 
     /**
-     * ha-tile-info's lines: [first] over [second] (none when null), or, while [loading], over HA's skeleton of a line
-     * (`secondaryLoading`), which takes the line's height so the text replacing it moves nothing.
+     * The info's two lines: [first] over [second] (none when null), or, while [loading], over HA's skeleton of a line
+     * (`secondaryLoading`), which takes the line's height so the text replacing it moves nothing. An empty [first]
+     * takes no room, as ha-tile-info's empty `<span slot="primary">` (a flex item with no text) has no height: a
+     * shortcut with only a `description`, an alert with `name: ""`, shows its second line alone, centered. A vertical
+     * card with a fixed info height keeps the line.
      */
     protected fun setLines(first: String, second: String?, loading: Boolean = false) {
         if (vertical && fixedInfoHeight && !fixedInfoApplied) applyFixedInfoHeight()

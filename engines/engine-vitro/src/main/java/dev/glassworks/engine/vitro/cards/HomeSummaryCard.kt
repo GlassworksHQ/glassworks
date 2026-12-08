@@ -106,13 +106,14 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
         // A failed card is HA's error card: it reads nothing. Only the energy summary reads the collection, so a home
         // without one asks Home Assistant for no energy data.
         if (summary != "energy" || failure != null || energySubscription != null) return
-        // HA's controller subscribes once it has `hass.config`: the day's bounds are in its zone.
-        if (ctx.haConfig().has("time_zone")) return startEnergy()
+        // HA's controller subscribes once it has `hass.config`: the day's bounds are in its zone. The watcher comes first,
+        // then the check, so a config that lands in between still starts it ([startEnergy] starts once).
         if (configWatch == null) {
             configWatch = ctx.session.watchConfig { config ->
                 ctx.main.post { if (isAttachedToWindow && config.has("time_zone")) startEnergy() }
             }
         }
+        if (ctx.haConfig().has("time_zone")) startEnergy()
     }
 
     private fun startEnergy() {
