@@ -686,8 +686,10 @@ class WeatherCardTest {
         assertTrue("initial forecast stays intact: ${texts(detached)}", "14°" in texts(detached))
 
         // 2. An exception inside the forecast callback is caught by guarded("forecast"), switches to the error tile
-        // (ending subscriptions), and ignores later pushes.
+        // (ending subscriptions), and ignores later pushes. Capture forecastRow before the failure because
+        // showErrorTile() removes every view from guardedCard, so inspecting guardedCard alone would always pass.
         val guardedCard = WeatherCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "daily"}""")))
+        val detachedRow = forecastRowOf(guardedCard)
         val unsubsBeforeBoom = unsubs
         boom = true
         pushes[1](initial)
@@ -696,7 +698,8 @@ class WeatherCardTest {
         boom = false
         pushes[1](stale)
         ShadowLooper.idleMainLooper()
-        assertFalse("later push after error tile is ignored: ${texts(guardedCard)}", "29°" in texts(guardedCard))
+        assertEquals("stale push after error tile must not populate detached forecastRow", 0, detachedRow.childCount)
+        assertFalse("later push after error tile is ignored: ${texts(detachedRow)}", "29°" in texts(detachedRow))
     }
 
     @Test
@@ -744,16 +747,16 @@ class WeatherCardTest {
 
     @Test
     fun jsonNullForForecastTypeAndSecondaryInfoAttributeMatchesHaStrictChecks() {
-        // HA card.ts:414 (`secondary_info_attribute !== undefined`): JSON null takes the attribute branch -> "Unknown".
-        // Use AndroidJson + a "null" entity attribute so reverting the isNull guard reads "null" -> "wrong".
+        // Guard against Android's JSONObject.optString turning JSON null into the literal string "null" and reading
+        // attributes["null"] (unlike JS where stateObj.attributes[null] coerces to attributes["null"]).
         val (nullAttr, _) = cardWithSub(
             AndroidJson("""{"type": "weather-forecast", "entity": "weather.home", "show_forecast": false, "secondary_info_attribute": null}"""),
             attributes = mapOf("null" to "wrong"),
         )
         ShadowLooper.idleMainLooper()
         val attrTexts = texts(nullAttr)
-        assertTrue("secondary_info_attribute: null renders Unknown (HA !== undefined): $attrTexts", "Unknown" in attrTexts)
-        assertFalse("secondary_info_attribute: null must not read entity attribute named \"null\": $attrTexts", "wrong" in attrTexts)
+        assertTrue("secondary_info_attribute: null renders Unknown instead of stringifying null: $attrTexts", "Unknown" in attrTexts)
+        assertFalse("secondary_info_attribute: null must not leak Android's \"null\" string into attributes: $attrTexts", "wrong" in attrTexts)
         assertFalse("secondary_info_attribute: null does not fall back to humidity: $attrTexts", "82%" in attrTexts)
 
         // HA weather.ts:693 (`forecast_type === undefined`): JSON null is not undefined, so no subscription and no legacy forecast.
@@ -768,6 +771,112 @@ class WeatherCardTest {
         assertTrue("forecast_type: null does not subscribe (not even to \"null\"): ${subNullType.first}", subNullType.first.isEmpty())
         val box = allViews(nullType).filterIsInstance<HorizontalScrollView>().single().parent as View
         assertEquals("forecast_type: null hides legacy forecast (HA === undefined is false for null)", View.GONE, box.visibility)
+    }
+
+    @Test
+    fun unroundedForecastTemperatureKeepsUpToThreeDecimalsLikeIntl() {
+        // #1669: when round_temperature is false, HA leaves maximumFractionDigits undefined (Intl default: 3).
+        assertEquals("21.125", WeatherForecastHelpers.formatTemperatureNumber(21.125, roundTemperature = false))
+        assertEquals("21", WeatherForecastHelpers.formatTemperatureNumber(21.125, roundTemperature = true))
+        val (card, sub) = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "daily", "round_temperature": false}""")
+        sub.second!!(
+            listOf(
+                parseFc(isoAt(0, 12), "sunny", 21.125, 10.375),
+                parseFc(isoAt(1, 12), "cloudy", 19.5, 9.0),
+                parseFc(isoAt(2, 12), "rainy", 18.0, 8.0),
+            ),
+        )
+        ShadowLooper.idleMainLooper()
+        val shown = texts(card)
+        assertTrue("expected 21.125° in $shown", "21.125°" in shown)
+        assertTrue("expected 10.375° in $shown", "10.375°" in shown)
+    }
+
+    @Test
+    fun dayKeysAndTodayExtremaUseDeviceTimeZoneWhileLabelsUseProfileZone() {
+        // #1669: HA computes today's extrema and twice_daily day keys in the browser's zone (deviceTimeZone),
+        // while date/time labels follow HaLocale.timeZone() (server zone when profile time_zone is "server").
+        val savedDevTz = dev.glassworks.engine.vitro.data.HaLocale.deviceTimeZone
+        val savedLocale = dev.glassworks.engine.vitro.data.HaLocale.current
+        try {
+            dev.glassworks.engine.vitro.data.HaLocale.deviceTimeZone = { TimeZone.getTimeZone("UTC") }
+            dev.glassworks.engine.vitro.data.HaLocale.set(
+                dev.glassworks.engine.vitro.data.FrontendLocale(timeZone = "server"),
+                notify = false,
+            )
+            dev.glassworks.engine.vitro.data.HaLocale.applyConfig(JSONObject().put("time_zone", "Asia/Tokyo"))
+            // 2026-11-12T22:00:00Z = Nov 12 in UTC (device), Nov 13 07:00 in Asia/Tokyo (server).
+            val nowMs = WeatherForecastHelpers.parseIsoMs("2026-11-12T22:00:00Z")!!
+            val items = listOf(
+                parseFc("2026-11-12T23:00:00Z", "sunny", 20.0, 10.0), // Nov 12 UTC (today), Nov 13 Tokyo
+                parseFc("2026-11-13T01:00:00Z", "cloudy", 30.0, 5.0), // Nov 13 UTC (tomorrow), Nov 13 Tokyo
+            )
+            val (high, low) = WeatherForecastHelpers.extrema(items, nowMs, since202612 = true, roundTemperature = false)
+            assertEquals("today's high uses device zone (UTC Nov 12 only)", 20.0, high!!, 0.0)
+            assertEquals("today's low uses device zone (UTC Nov 12 only)", 10.0, low!!, 0.0)
+            val groups = WeatherForecastHelpers.groupForecastByDay(items)
+            assertEquals("UTC Nov 12 and Nov 13 are two day groups in device zone", 2, groups.size)
+            // Labels still use server time zone (Asia/Tokyo -> Fri for 2026-11-12T23:00:00Z = Nov 13 08:00 JST).
+            assertEquals("Fri", WeatherForecastHelpers.forecastDayLabel(WeatherForecastHelpers.parseIsoMs("2026-11-12T23:00:00Z")!!))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.deviceTimeZone = savedDevTz
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+            dev.glassworks.engine.vitro.data.HaLocale.set(savedLocale, notify = false)
+        }
+    }
+
+    @Test
+    fun forecastSlotsZeroStringAndNegativeMatchJsSliceAndHideCurrentConditions() {
+        // #1669: HA uses forecastData.forecast.slice(0, forecast_slots ?? 5).
+        val days = (0 until 5).map { i -> parseFc(isoAt(i, 12), "sunny", 10.0 + i, 5.0 + i) }
+
+        // 0: empty forecast row, still hides current conditions when show_current: false.
+        val (card0, sub0) = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "daily", "forecast_slots": 0, "show_current": false}""")
+        sub0.second!!(days)
+        ShadowLooper.idleMainLooper()
+        measureAndLayout(card0, 500, 184)
+        assertEquals("forecast_slots: 0 draws 0 cells", 0, forecastRowOf(card0).childCount)
+        assertEquals("forecast_slots: 0 keeps forecastBox visible", View.VISIBLE, (allViews(card0).filterIsInstance<HorizontalScrollView>().single().parent as View).visibility)
+        assertFalse("forecast_slots: 0 still hides current conditions when show_current: false", "Sunny" in texts(card0))
+
+        // Non-numeric string: ToIntegerOrInfinity(NaN) == 0 -> empty forecast row, still hides current conditions.
+        val (cardStr, subStr) = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "daily", "forecast_slots": "abc", "show_current": false}""")
+        subStr.second!!(days)
+        ShadowLooper.idleMainLooper()
+        measureAndLayout(cardStr, 500, 184)
+        assertEquals("forecast_slots: \"abc\" draws 0 cells", 0, forecastRowOf(cardStr).childCount)
+        assertFalse("forecast_slots: \"abc\" still hides current conditions when show_current: false", "Sunny" in texts(cardStr))
+
+        // Negative: JS slice(0, -2) keeps all but the last 2 entries (5 - 2 = 3).
+        val (cardNeg, subNeg) = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "daily", "forecast_slots": -2}""")
+        subNeg.second!!(days)
+        ShadowLooper.idleMainLooper()
+        measureAndLayout(cardNeg, 500, 248)
+        assertEquals("forecast_slots: -2 shows all but last 2 entries", 3, forecastRowOf(cardNeg).childCount)
+        assertTrue("first entry present", "10°" in texts(cardNeg))
+        assertTrue("third entry present", "12°" in texts(cardNeg))
+        assertFalse("dropped fourth entry absent", "13°" in texts(cardNeg))
+    }
+
+    @Test
+    fun explicitJsonNullIsDaytimeRendersNightIconWhileAbsentRendersDayIcon() {
+        // #1669: hui-weather-forecast-card.ts:681 `!(item.is_daytime || item.is_daytime === undefined)`:
+        // explicit JSON null is falsy and not undefined -> night (moon) icon; absent -> day (sun) icon.
+        val explicitNull = ForecastDay.parse(AndroidJson("""{"datetime": "${isoAt(0, 12)}", "condition": "clear-night", "temperature": 15.0, "is_daytime": null}"""))
+        val absent = ForecastDay.parse(AndroidJson("""{"datetime": "${isoAt(1, 12)}", "condition": "sunny", "temperature": 20.0}"""))
+        val explicitTrue = ForecastDay.parse(AndroidJson("""{"datetime": "${isoAt(2, 12)}", "condition": "sunny", "temperature": 21.0, "is_daytime": true}"""))
+        val explicitFalse = ForecastDay.parse(AndroidJson("""{"datetime": "${isoAt(3, 12)}", "condition": "partlycloudy", "temperature": 12.0, "is_daytime": false}"""))
+
+        val (card, sub) = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "twice_daily"}""")
+        sub.second!!(listOf(explicitNull, absent, explicitTrue, explicitFalse))
+        ShadowLooper.idleMainLooper()
+        measureAndLayout(card, 600, 248)
+        val icons = allViews(forecastRowOf(card)).filterIsInstance<WeatherIconView>()
+        assertEquals(4, icons.size)
+        assertTrue("explicit is_daytime: null renders night icon", icons[0].isNight)
+        assertFalse("absent is_daytime renders day icon", icons[1].isNight)
+        assertFalse("is_daytime: true renders day icon", icons[2].isNight)
+        assertTrue("is_daytime: false renders night icon", icons[3].isNight)
     }
 
     private companion object {
