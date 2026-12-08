@@ -695,6 +695,9 @@ async function main() {
       // The adb drops while the screen drew, read before anything below restarts adbd (prepare's `adb root` is a drop
       // of its own): what `am instrument` printed counts too (its connection is adb's).
       adbWatch.note(log);
+      // And the connection checked now: an adb server or transport that went away ends `am instrument` at once, before
+      // any other call or the poll could see it (the next call starts the server again, saying so on stderr).
+      if (current) await adbWatch.check(() => withTimeout(adb('get-state'), 15000));
       const screenDrops = current ? adbWatch.since(drawStart) : [];
       const crashed = /INSTRUMENTATION_RESULT: shortMsg=Process crashed|Process crashed|FAILURES!!!|INSTRUMENTATION_FAILED/.test(log);
       // This start's log, before a system restart below can lose it; then cleared for the next start.

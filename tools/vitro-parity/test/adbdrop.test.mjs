@@ -29,7 +29,7 @@ const a = process.argv.slice(2).filter((x, i, all) => !(x === '-s' || all[i - 1]
 fs.appendFileSync(${JSON.stringify(log)}, a.join(' ') + '\\n');
 const st = fs.readFileSync(${JSON.stringify(state)}, 'utf8').trim();
 const up = st === 'up';
-if (st === 'restarted') { fs.writeFileSync(${JSON.stringify(state)}, 'up'); process.stderr.write('* daemon not running; starting now at tcp:5081\\n* daemon started successfully\\n'); process.stdout.write('ok\\n'); process.exit(0); }
+if (st === 'restarted') { fs.writeFileSync(${JSON.stringify(state)}, 'up'); process.stderr.write('* daemon not running; starting now at tcp:5081\\n* daemon started successfully\\n'); process.stdout.write(a[0] === 'get-state' ? 'device\\n' : 'ok\\n'); process.exit(0); }
 if (st === 'stale' && a[0] === 'get-state') { process.stdout.write('offline\\n'); process.exit(0); }
 if (a[0] === 'reconnect' || a[0] === 'wait-for-device') { fs.writeFileSync(${JSON.stringify(state)}, 'up'); process.exit(0); }
 if (!up) { process.stderr.write(a[0] === 'reverse' ? "adb: error: could not connect to TCP port 5554: Connection refused\\n" : 'error: device offline\\n'); process.exit(1); }
@@ -173,6 +173,27 @@ test('a call that succeeds after adb started its server again is a drop: the rev
     await call('shell', 'echo');
     await sleep(20);
     assert.equal(watch.since(start).length, 1);
+  } finally {
+    adb.done();
+  }
+});
+
+test('an app start that ended because adb went: the check right after it sees the drop, though the device answers', async () => {
+  // device.mjs checks the connection once `am instrument` ends: a server that went away ended it at once, before the
+  // poll or any other call, and the check's own call starts the server again (stderr), answering `device`.
+  const adb = fakeAdb();
+  const watch = new AdbWatch();
+  const call = adbRunner({ bin: adb.bin, watch });
+  try {
+    const start = Date.now();
+    adb.restarted();
+    await watch.check(() => call('get-state'));
+    assert.deepEqual(watch.since(start).map((d) => d.what), ['* daemon not running; starting now at tcp:5081']);
+    // A crash with adb fine: the same check finds nothing, and the crash is handled as one.
+    const later = Date.now() + 1;
+    await sleep(5);
+    await watch.check(() => call('get-state'));
+    assert.deepEqual(watch.since(later), []);
   } finally {
     adb.done();
   }
