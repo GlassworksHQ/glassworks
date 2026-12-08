@@ -77,12 +77,16 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
     private var drawn = false
 
     init {
-        val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        // Nothing between a bar and the card clips (`#states` and its rows set no `overflow`): a name wrapped taller
+        // than its bar runs out of it, above and below, as HA's does ("Li…", "R…", "T…" on a 24 px bar at w150).
+        val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         val title = config.raw.opt("title")
         val header = BarCardModel.Js.truthy(title)
         if (header) col.addView(header(BarCardModel.Js.text(BarCardModel.Js.lit(title))), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val states = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
             setPadding(ctx.px(16f), if (header) 0 else ctx.px(16f), ctx.px(16f), ctx.px(16f))
         }
         col.addView(states, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (header) topMargin = -ctx.px(8f) })

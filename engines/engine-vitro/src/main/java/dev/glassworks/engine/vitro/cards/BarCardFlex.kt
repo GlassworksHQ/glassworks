@@ -92,6 +92,35 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
 
     private var targets = IntArray(0)
     private var autoSpace = 0
+    /** The items' widths before rounding, px, as Gecko lays them out (in app units, not whole px). */
+    private var exactTargets = FloatArray(0)
+    private var exactAuto = 0f
+
+    /**
+     * The line's own width before its parent rounded it, px, while that is within a px of the width it was given: Gecko
+     * lays nested boxes out at fractions of a px, so a 54.33 px card holds a 14.33 px bar, not Vitro's 14.
+     */
+    var exactWidth: Float? = null
+
+    /** Where each item starts before rounding, px from the line's own exact start, by item (read by [exactShiftOf]). */
+    private val exactLefts = HashMap<View, Float>()
+
+    /**
+     * How far [child]'s exact start (Gecko's, at fractions of a px) is from its whole-px [View.getLeft] in this line,
+     * plus this line's own shift in the lines around it: what a text cut bare at its box needs to read its letters as
+     * the web probe reads HA's ([BarNameView], [dev.glassworks.engine.vitro.ui.ExactTextClip]).
+     */
+    fun exactShiftOf(child: View): Float {
+        val own = exactLefts[child]?.let { it - child.left } ?: 0f
+        var p = parent
+        var through: View = this
+        while (p is View) {
+            if (p is BarCardFlex) return own + p.exactShiftOf(through)
+            through = p
+            p = p.parent
+        }
+        return own
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val items = shown()
@@ -99,7 +128,9 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
             MeasureSpec.UNSPECIFIED -> maxContent()
             else -> MeasureSpec.getSize(widthMeasureSpec)
         }
-        val avail = (w - paddingLeft - paddingRight).toFloat()
+        // Gecko's fraction of the width given, while it is the same width (a stale one is a px or more off).
+        val exactW = exactWidth?.takeIf { MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY && kotlin.math.abs(it - w) < 1f } ?: w.toFloat()
+        val avail = exactW - paddingLeft - paddingRight
         val n = items.size
         val base = FloatArray(n)
         val min = FloatArray(n)
@@ -123,13 +154,17 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
         val target = FloatArray(n) { max(base[it], min[it]) }
         val free = avail - (0 until n).sumOf { (target[it] + margins[it]).toDouble() }.toFloat()
         autoSpace = 0
+        exactAuto = 0f
         if (free > 0f) {
             val growSum = items.sumOf { (it.layoutParams as Lp).grow.toDouble() }.toFloat()
             if (growSum > 0f) {
                 for ((i, v) in items.withIndex()) target[i] += free * (v.layoutParams as Lp).grow / growSum
             } else {
                 val autos = items.count { (it.layoutParams as Lp).autoStart }
-                if (autos > 0) autoSpace = (free / autos).roundToInt()
+                if (autos > 0) {
+                    autoSpace = (free / autos).roundToInt()
+                    exactAuto = free / autos
+                }
             }
         } else if (free < 0f) {
             // §9.7: shrink by flex-shrink × base size, freezing items at their minimum, until none is under it.
@@ -160,6 +195,9 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
             val e = edge.roundToInt()
             (e - last).also { last = e }
         }
+        exactTargets = FloatArray(n) { target[it].coerceAtLeast(0f) }
+        // Each item's exact width, for a line or a bare-cut name inside it.
+        for ((i, v) in items.withIndex()) giveExact(v, exactTargets[i])
         // Cross sizes: the items not stretched first, then the line's height.
         var line = 0
         val exactH = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
@@ -187,6 +225,18 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
         setMeasuredDimension(w, if (exactH) MeasureSpec.getSize(heightMeasureSpec) else line + paddingTop + paddingBottom)
     }
 
+    /** [v]'s width before rounding: to a line inside it (directly, or filling a box that holds it) or a name. */
+    private fun giveExact(v: View, width: Float) {
+        when (v) {
+            is BarCardFlex -> v.exactWidth = width
+            is BarNameView -> v.exactWidth = width
+            is ViewGroup -> for (k in 0 until v.childCount) {
+                val c = v.getChildAt(k)
+                if (c is BarCardFlex && c.layoutParams?.width == LayoutParams.MATCH_PARENT) c.exactWidth = width
+            }
+        }
+    }
+
     private val spill = CardSpill(this)
 
     override fun onDetachedFromWindow() {
@@ -201,6 +251,9 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
         // `margin-left: auto`, `margin: 0 0 0 13px`), so the auto margin is still the item's left one.
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         var x = if (rtl) (r - l) - paddingRight else paddingLeft
+        // The same walk at Gecko's fractions (left to right only: RTL lines keep whole px).
+        var ex = paddingLeft.toFloat()
+        exactLefts.clear()
         var minLeft = 0f
         var maxRight = (r - l).toFloat()
         for ((i, v) in items.withIndex()) {
@@ -213,6 +266,12 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
                 Align.START, Align.STRETCH -> lp.topMargin
             }
             val left = if (rtl) x - lp.rightMargin - w else x + lp.leftMargin + auto
+            if (!rtl) {
+                val ew = exactTargets.getOrElse(i) { w.toFloat() }
+                val el = ex + lp.leftMargin + (if (lp.autoStart) exactAuto else 0f)
+                exactLefts[v] = el
+                ex = el + ew + lp.rightMargin
+            }
             v.layout(left, y, left + w, y + h)
             x = if (rtl) left - lp.leftMargin - auto else left + w + lp.rightMargin
             minLeft = minOf(minLeft, left + v.translationX)
@@ -230,7 +289,46 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
  * Room Temperature" in a 20 px box is "Li…", "R…", "T…". Measured with no width it is its text on one line, its
  * max-content width, for the flex line's sizing.
  */
-internal class BarNameView(context: Context, private val relayout: (TextView) -> Unit) : TextView(context) {
+internal class BarNameView(context: Context, private val relayout: (TextView) -> Unit) : TextView(context), dev.glassworks.engine.vitro.ui.ExactTextClip {
+    /** The box's width before rounding, px (its flex line's), or null. */
+    var exactWidth: Float? = null
+
+    /** Whether the name is one line cut bare at its box: no room for a letter and the "…" ([lines]'s CLIP). */
+    private var bare = false
+
+    /**
+     * A name cut bare at its box, read as GeckoView lays it out ([dev.glassworks.engine.vitro.ui.ExactTextClip]): its
+     * letters at Gecko's advances from where the box starts at Gecko's fractions of a px, and the clip at its exact
+     * edge. A 4.4 px box in a 54.33 px card (bar-card-positions' "Porch" at w150) shows "P" in HA, its middle a
+     * twentieth of a px inside; Vitro's whole-px boxes start half a px later and read none. The glyphs stay where
+     * Android draws them; only the reading moves, as for an entities row's squeezed name (GeckoBareCut).
+     */
+    private fun exactStart(): Float? {
+        if (!bare || layoutDirection == LAYOUT_DIRECTION_RTL) return null
+        val line = parent as? BarCardFlex ?: return null
+        return line.exactShiftOf(this) + paddingLeft
+    }
+
+    override val textShiftPx: Float get() = 0f
+
+    override val clipRightPx: Float?
+        get() {
+            val start = exactStart() ?: return null
+            val w = exactWidth?.takeIf { kotlin.math.abs(it - width) < 1f } ?: width.toFloat()
+            return start + w - paddingLeft - paddingRight
+        }
+
+    override fun drawnX(offset: Int): Float? {
+        val start = exactStart() ?: return null
+        val density = resources.displayMetrics.density
+        val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(density)
+        val adv = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances(text, paint, au)
+        if (offset < 0 || offset > adv.size) return null
+        var x = 0L
+        for (i in 0 until offset) x += adv[i]
+        return start + x.toFloat() / au
+    }
+
     init {
         // Each line is cut here, never wrapped again by the layout: what is still too wide is clipped at the box.
         setHorizontallyScrolling(true)
@@ -282,7 +380,11 @@ internal class BarNameView(context: Context, private val relayout: (TextView) ->
             setMeasuredDimension(maxContentWidth(), measuredHeight)
             return
         }
-        val text = lines((MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).toFloat()).joinToString("\n")
+        val box = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).toFloat()
+        val cut = lines(box)
+        bare = cut.size == 1 && cut[0] == full &&
+            dev.glassworks.engine.vitro.ui.GeckoTextCut.keep(full, paint, box, resources.displayMetrics.density) == dev.glassworks.engine.vitro.ui.GeckoTextCut.CLIP
+        val text = cut.joinToString("\n")
         if (text != shown) {
             shown = text
             setText(text)

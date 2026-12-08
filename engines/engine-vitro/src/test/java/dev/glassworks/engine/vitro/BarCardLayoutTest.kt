@@ -119,6 +119,77 @@ class BarCardLayoutTest {
         }
     }
 
+    /** [v]'s box in [root]'s coordinates, cut by every ancestor that clips its children (`clipChildren`), as drawn. */
+    private fun shownRect(v: View, root: View): android.graphics.RectF {
+        val r = android.graphics.RectF(0f, 0f, v.width.toFloat(), v.height.toFloat())
+        var c: View = v
+        while (c !== root) {
+            r.offset(c.left + c.translationX - c.scrollX, c.top + c.translationY - c.scrollY)
+            val p = c.parent as? android.view.ViewGroup ?: break
+            if (p.clipChildren && !r.intersect(0f, 0f, p.width.toFloat(), p.height.toFloat())) r.setEmpty()
+            c = p
+        }
+        return r
+    }
+
+    @Test
+    fun aNarrowNamesWrappedLinesRunOutOfItsBarUnclipped() {
+        // The device run's w150 (x-census-bar-card-split-inside-severity): HA shows all three of "Li…", "R…", "T…",
+        // centered on a 24 px bar and running out of it above and below; nothing between the name and the card clips.
+        val view = build(
+            """{"type": "custom:bar-card", "entity": "sensor.battery_low", "align": "center-split", "title": " ",
+               "title_position": "inside", "height": "24px", "padding": "0px",
+               "severity": [{"value": 30, "color": "var(--label-badge-red)"}]}""",
+            150, EntityState("sensor.battery_low", "12", mapOf("unit_of_measurement" to "%", "device_class" to "battery", "friendly_name" to "Living Room Temperature")),
+        )
+        val name = view.rows.single().nameView!!
+        assertEquals(3, name.lineCount)
+        val textTop = name.totalPaddingTop + name.layout.getLineTop(0)
+        val textBottom = name.totalPaddingTop + name.layout.getLineBottom(name.lineCount - 1)
+        assertTrue("the name's box ${name.height} px for lines $textTop-$textBottom", name.height >= textBottom - textTop)
+        val shown = shownRect(name, view)
+        assertTrue("shown ${shown.height()} px of the name's ${name.height}", shown.height() >= name.height - 0.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun aNameInABarBesideAnOutsideIconKeepsItsFirstLetter() {
+        // The device run's w150 bar-card-positions: in the second column, Porch's bar (its icon outside, no value)
+        // leaves its name 4.4 px (Gecko lays the 54.33 px card out at fractions of a px; Vitro's whole px give it 54).
+        // "Porch" is cut bare there, and HA shows its "P", the letter's middle a twentieth of a px inside the box: the
+        // dump reads Vitro's at Gecko's advances from Gecko's start (ExactTextClip), as the web probe reads HA's.
+        val view = build(
+            """{"type": "custom:bar-card", "title": "Batteries", "columns": 2, "height": "24px", "color": "#4caf50", "align": "split",
+               "title_position": "left", "padding": "4px", "show_icon": true, "rounding": "50px", "entity_config": true,
+               "positions": {"icon": "inside", "indicator": "inside"}, "entities": [
+               {"entity": "sensor.kitchen", "name": "Kitchen", "positions": {"value": "outside"}, "height": 40},
+               {"entity": "sensor.porch", "name": "Porch", "direction": "right-reverse", "positions": {"value": "off", "icon": "outside"}}]}""",
+            150, sensor("sensor.kitchen", "17"), sensor("sensor.porch", "63"),
+        )
+        val name = view.rows[1].nameView!!
+        assertEquals("Porch", name.text.toString())
+        // What the dump reads (VitroDump.run): each char's advance against the clip, in the card's px.
+        val exact = name as dev.glassworks.engine.vitro.ui.ExactTextClip
+        val viewLeft = name.leftIn(view).toFloat()
+        val clipRight = name.leftIn(view) + name.width - name.compoundPaddingRight
+        val right = dev.glassworks.engine.vitro.device.ShownChars.rightEdge(clipRight, exact.clipRightPx?.let { viewLeft + it })
+        val layout = name.layout
+        val shown = (0 until name.text.length).filter { o ->
+            val (l, r) = dev.glassworks.engine.vitro.device.ShownChars.span(layout, 0, o, viewLeft + name.totalPaddingLeft, viewLeft, exact)
+            dev.glassworks.engine.vitro.device.ShownChars.shows(l, r, name.leftIn(view) + name.compoundPaddingLeft, right)
+        }.joinToString("") { name.text[it].toString() }
+        assertEquals("box ${exact.clipRightPx} from ${exact.drawnX(0)}", "P", shown)
+        // The geometry that reading uses, which the host's fonts can't put on the device's knife edge: Gecko splits
+        // the row's 163 px (175 less the 12 px gap) 81.5 / 81.5, where Vitro's whole px give 82 / 81, so Porch's card
+        // starts half a px before Vitro's; its bar runs to the row's end (200), and the name's box to 4 css px before.
+        val porch = view.rows[1].card
+        assertEquals(-0.5f, (porch.parent as dev.glassworks.engine.vitro.cards.BarCardFlex).exactShiftOf(porch), 0.01f)
+        assertEquals(194f, viewLeft + exact.clipRightPx!!, 0.01f)
+        val exactWidth = (name as dev.glassworks.engine.vitro.cards.BarNameView).exactWidth!!
+        assertEquals(194f - exactWidth, viewLeft + exact.drawnX(0)!!, 0.01f)
+        assertTrue("an exact box, not Vitro's whole px: $exactWidth", kotlin.math.abs(exactWidth - kotlin.math.round(exactWidth)) > 0.01f)
+    }
+
     @Test
     fun aNarrowNameIsCutWhereGeckoViewCutsIt() {
         // The device run's w150 bar-card, -severity and -values: "Bl…", "M…" and "H…" where HA cuts them, and a name
