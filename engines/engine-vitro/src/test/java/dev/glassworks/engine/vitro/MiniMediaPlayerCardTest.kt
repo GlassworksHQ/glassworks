@@ -384,4 +384,28 @@ class MiniMediaPlayerCardTest {
         val wide = laidOut(card(store(entity("playing", *playing)), """, "name": "Reading Lamp""""), 500f)
         assertFalse(wide.all().filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().single { it.text.toString() == "Reading Lamp" }.clip)
     }
+
+    @Test
+    fun aThrowingTickShowsTheErrorCardAndStops() {
+        // The progress tick reposts itself from the main looper, outside the card's guards (#1638 review): a throw from
+        // updateProgress must show HA's error card in the card's place, not end the app, and the tick must stop.
+        var boom = false
+        var reads = 0
+        val st = store(entity("playing", *playing))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = st, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+            callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            now = { reads++; if (boom) throw IllegalStateException("clock gone") else System.currentTimeMillis() },
+        )
+        val v = MiniMediaPlayerCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den"}""")))
+        activity.setContentView(v)
+        ShadowLooper.idleMainLooper()
+        boom = true
+        ShadowLooper.idleMainLooper(1_100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertNotNull("the card shows its error card", v.failure)
+        val after = reads
+        ShadowLooper.idleMainLooper(5_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("the tick stopped", after, reads)
+    }
 }

@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -74,8 +75,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private val tick = object : Runnable {
         override fun run() {
             if (!ticking) return
-            updateProgress()
-            ctx.main.postDelayed(this, 1_000L)
+            // A main-looper callback, outside the card's own guards: a throw shows HA's error card in the card's place
+            // (CardSurface.guardedCallback) and the tick stops, rather than ending the app once a second.
+            if (runGuarded("tick") { updateProgress() }) ctx.main.postDelayed(this, 1_000L) else ticking = false
         }
     }
 
@@ -670,6 +672,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val p = player ?: return false
         return p.isPlaying && p.isActive && p.hasProgress && isAttachedToWindow && isShown && !paused
     }
+
+    /** The card failed (HA's error card shows): its tick ends. */
+    override fun onCardFailed() = setTicking(false)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
