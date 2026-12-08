@@ -99,12 +99,42 @@ test('a length gives an empty list', () => {
   assert.ok(extract().fields.entities.arms.some((a) => Array.isArray(a.value) && a.value.length === 0));
 });
 
-test('a field the render never reads has no arms; claimed follows native-options', () => {
+test('a field the render never reads has no arms and no claimed flag is emitted', () => {
   const r = extract();
   assert.deepEqual(r.fields.unused.arms, []);
-  assert.equal(r.fields.icon.claimed, true);
-  assert.equal(r.fields.layout.claimed, false);
+  assert.equal('claimed' in r.fields.icon, false);
+  assert.equal('claimed' in r.fields.layout, false);
   assert.equal(r.fields.entity.required, true);
+});
+
+test('changing native-options does not change extracted output or branches.json', () => {
+  const root = mkdtempSync(join(tmpdir(), 'branches-native-'));
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src/types.ts'), TYPES);
+  writeFileSync(join(root, 'src/values.ts'), VALUES);
+  writeFileSync(join(root, 'src/demo-card.ts'), CARD);
+  writeFileSync(join(root, 'src/demo-card-editor.ts'), EDITOR);
+  const idx = typeIndex(root, ['src']);
+  const t = { source: 'demo', files: ['src/demo-card.ts'], editors: ['src/demo-card-editor.ts'] };
+  const nativeA = { cards: { 'custom:demo-card': { keys: { entity: 'any', icon: 'any' } } }, defs: {} };
+  const nativeB = { cards: { 'custom:demo-card': { keys: { entity: 'any', icon: 'any', layout: 'any', mode: 'any', show_state: 'any' } } }, defs: {} };
+  const a = extractTarget('card:custom:demo-card', t, root, idx, nativeA);
+  const b = extractTarget('card:custom:demo-card', t, root, idx, nativeB);
+  const c = extractTarget('card:custom:demo-card', t, root, idx);
+  assert.deepEqual(a, b);
+  assert.deepEqual(a, c);
+  for (const field of Object.values(a.fields)) assert.equal('claimed' in field, false);
+
+  const here = dirname(fileURLToPath(import.meta.url));
+  const branches = JSON.parse(readFileSync(join(here, '../../../engines/engine-vitro/src/test/parity/branches.json'), 'utf8'));
+  assert.equal('native-options.json' in branches.inputs, false);
+  for (const [id, target] of Object.entries(branches.targets)) {
+    assert.notEqual(target.fieldsFrom, 'native-options.json', id);
+    assert.equal('gap' in target, false, id);
+    for (const [name, field] of Object.entries(target.fields || {})) {
+      assert.equal('claimed' in field, false, `${id}.${name}`);
+    }
+  }
 });
 
 test('a constant array in a file with no types gives the values of a type that reads it', () => {
