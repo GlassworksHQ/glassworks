@@ -31,7 +31,7 @@ function heldXhr(held, asked) {
  * own `@font-face` rules put in `document.fonts` (HA's, once its code has run: [haFaces]), and [elements] what the
  * page's tree holds (`querySelectorAll('*')`). The page's timers don't run by themselves: `timers` holds them.
  */
-function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefined, pathname = '/', pageFaces = [], elements = [], ha = null } = {}) {
+function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefined, pathname = '/', pageFaces = [], elements = [], ha = null, stored: storedInit = {} } = {}) {
   const faces = [];
   const loads = [];
   const asked = [];
@@ -44,7 +44,7 @@ function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefine
     load() { loads.push(this); return Promise.resolve(this); }
   }
   const window = {};
-  const stored = {};
+  const stored = { ...storedInit };
   const context = createContext({
     window, FontFace,
     // The extension's storage (the run's control server, for the island pages); never rejects here.
@@ -468,4 +468,70 @@ test('a light screen whose themes arrived ahead of config (darkMode undefined) s
   ha.hass.themes.darkMode = false;
   tick(timers, 100);
   assert.equal(events.length, 1);
+});
+
+/**
+ * mini-media-player as an island page has it (1.16.12, main.ts): its `break` (narrow, under 390 px) and `cardHeight`
+ * are its own measure, which its ResizeObserver takes on an animation frame; [width] is the host's, [height] its
+ * ha-card's.
+ */
+function miniMediaPlayer({ width, height, broke = false, cardHeight = 0 }) {
+  const card = { localName: 'ha-card', offsetHeight: height };
+  const el = {
+    localName: 'mini-media-player', isConnected: true, break: broke, cardHeight, calls: [],
+    shadowRoot: { querySelector: (sel) => (sel === 'ha-card' ? card : null), querySelectorAll: () => [card] },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width, height }),
+    measureCard() { el.calls.push('measureCard'); el.cardHeight = card.offsetHeight; },
+  };
+  return el;
+}
+
+test("an island's mini-media-player that kept a measure from another width is pending, and measured again (#1701)", async () => {
+  // CI's b135a at 150 px: the island drew mini-media-player as a wide card (its name and media on one line, no power
+  // button) or without its info, where HA's page drew it narrow. Its ResizeObserver takes the card's width on an
+  // animation frame, which an island page that wasn't painting never ran: `break` kept its default (false). The page
+  // reports it pending (DeviceParityRun waits), and after a second measures it as its observer would.
+  const mmp = miniMediaPlayer({ width: 150, height: 175 });
+  const settled = miniMediaPlayer({ width: 150, height: 175, broke: true, cardHeight: 175 });
+  const { context, timers } = boot({ pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123', elements: [mmp, settled], stored: { gw_control: 'http://127.0.0.1:18444' } });
+  await new Promise((r) => setTimeout(r, 0));
+  const posts = [];
+  context.fetch = (url, init) => { posts.push(JSON.parse(init.body)); return Promise.resolve({}); };
+  let t = 0;
+  context.performance = { now: () => t };
+  context.window.__vitroIsland = { settled: true };
+  context.customElements = { get: () => true };
+  const report = timers.find((x) => x.ms === 400);
+  assert.ok(report, 'the island report runs every 400 ms');
+  report.fn();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(posts.at(-1).state.mediaPending, 1);
+  assert.deepEqual(mmp.calls, []);
+  // Still off a second later: measured as the card's observer measures it (break under 390 px, then measureCard).
+  t = 1200;
+  report.fn();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(mmp.break, true);
+  assert.deepEqual(mmp.calls, ['measureCard']);
+  assert.equal(mmp.cardHeight, 175);
+  t = 1700;
+  report.fn();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(posts.at(-1).state.mediaPending, 0);
+  // One that measured itself as it's drawn is left alone.
+  assert.deepEqual(settled.calls, []);
+});
+
+test("a wide island mini-media-player is not narrow, and one with no card drawn yet is nothing to measure", async () => {
+  const wide = miniMediaPlayer({ width: 498, height: 120, broke: false, cardHeight: 120 });
+  const empty = Object.assign(miniMediaPlayer({ width: 150, height: 0 }), { shadowRoot: { querySelector: () => null, querySelectorAll: () => [] } });
+  const { context, timers } = boot({ pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123', elements: [wide, empty], stored: { gw_control: 'http://127.0.0.1:18444' } });
+  await new Promise((r) => setTimeout(r, 0));
+  const posts = [];
+  context.fetch = (url, init) => { posts.push(JSON.parse(init.body)); return Promise.resolve({}); };
+  context.window.__vitroIsland = { settled: true };
+  context.customElements = { get: () => true };
+  timers.find((x) => x.ms === 400).fn();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(posts.at(-1).state.mediaPending, 0);
 });
