@@ -11,7 +11,12 @@
 #   export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=5099
 #
 #   tools/vitro-parity/device.sh [--cases 'tile-*,m-entities-*'] [--cases-file FILE] [--shard 0/4] [--out DIR] [--apk PATH]
-#                                [--compare-only] [--no-compare] [--update-known | --prune-known] [--affected FILE]
+#                                [--no-install] [--compare-only] [--no-compare] [--update-known | --prune-known] [--affected FILE]
+#
+# Environment:
+#   ADB: adb binary (default: adb). ANDROID_SERIAL: target emulator serial.
+#   GRADLE_LOCK: optional lockfile path for `flock` around Gradle invocations only (never held while device.mjs draws).
+#   GRADLE_NO_DAEMON=1: pass --no-daemon to Gradle (recommended on shared machines).
 #
 # --update-known: rewrites device-known.json from this run (DeviceParityReportTest, -PvitroDeviceKnownUpdate): keeps
 # every entry's issue, drops what matches now, and adds new differences without one, which backfill_known.py then
@@ -39,8 +44,9 @@ while [ $# -gt 0 ]; do
     --affected) affected=$2; shift 2 ;;
     --compare-only) draw=0; shift ;;
     --no-compare) compare=0; shift ;;
+    --no-install) pass+=("$1"); shift ;;
     --cases|--cases-file|--shard|--max-cards|--max-islands|--max-island-area|--timeout) pass+=("$1" "$2"); shift 2 ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -50,6 +56,8 @@ ADB=${ADB:-adb}
 adb=("$ADB")
 if [ -n "${ANDROID_SERIAL:-}" ]; then adb+=(-s "$ANDROID_SERIAL"); fi
 gradle=("$repo/gradlew" --max-workers=2)
+if [ "${GRADLE_NO_DAEMON:-0}" = 1 ]; then gradle+=(--no-daemon); fi
+if [ -n "${GRADLE_LOCK:-}" ]; then gradle=(flock "$GRADLE_LOCK" "${gradle[@]}"); fi
 
 if [ "$draw" = 1 ]; then
   if [ -z "$apk" ]; then

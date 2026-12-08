@@ -356,6 +356,64 @@ export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a p
 ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases 'tile-*,mushroom-*' [--shard 0/4] [--update-known | --prune-known]
 ```
 
+### Device parity on METIS before you push
+
+METIS runs the CI-matching API 29 emulator inside WSL2 (`Ubuntu-24.04`) with `/dev/kvm`, using the `gw_devparity_api29` AVD (`system-images;android-29;default;x86_64`, `hw.ramSize=4096M`, `vm.heapSize=512M`, `disk.dataPartition.size=4096M`, `hw.cpu.ncore=4`). Running in WSL2 KVM keeps `adb`, `adb reverse`, `device.sh` and `device.mjs` on Linux like CI, boots in ~15 s, survives Android's `stop`/`start` framework restart without crashing QEMU, and exposes `127.0.0.1:5081` (`emulator-5584`) to both `Ubuntu-24.04` and `Ubuntu-22.04` lanes over WSL2's shared loopback.
+
+**USB panel safety and ports:** the Aqara S1 panel is plugged into METIS over USB and only the root session drives it. Never use default port `5037` or Clarity's port `5071`. Always start and address the emulator's own adb server on port `5081` with USB and mDNS off, and always target `emulator-5584` by serial:
+
+```sh
+export ANDROID_HOME="$HOME/android-sdk"
+export PATH="$HOME/.local/node/bin:$ANDROID_HOME/platform-tools:$PATH"
+export ADB="$ANDROID_HOME/platform-tools/adb"
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0
+export ANDROID_ADB_SERVER_PORT=5081
+export ANDROID_SERIAL=emulator-5584
+export GRADLE_LOCK=/tmp/gw-heavy.lock
+export GRADLE_NO_DAEMON=1
+```
+
+**Start the emulator** (from `Ubuntu-24.04`; use `setsid -f` so it stays alive after a `wsl` subshell exits, and `-cores 4` to match CI's 4-vCPU runner while leaving 20 of METIS's 24 threads for Gradle lanes):
+
+```sh
+"$ADB" start-server
+setsid -f "$ANDROID_HOME/emulator/emulator" \
+  -avd gw_devparity_api29 -port 5584 -cores 4 \
+  -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim \
+  -skin 1620x8100 -timezone America/Chicago \
+  </dev/null >/tmp/gw-devparity-emu.log 2>&1
+"$ADB" -s "$ANDROID_SERIAL" wait-for-device </dev/null
+```
+
+**Run selected cases (one command):** `GRADLE_LOCK=/tmp/gw-heavy.lock` and `GRADLE_NO_DAEMON=1` wrap only `device.sh`'s Gradle calls (`assembleDebugAndroidTest` and `DeviceParityReportTest`) with `flock /tmp/gw-heavy.lock ./gradlew --max-workers=2 --no-daemon`, never holding the lock while `device.mjs` draws on the emulator.
+
+```sh
+# Targeted cases by glob:
+tools/vitro-parity/device.sh --cases 'clock-weather-card*'
+
+# Or the cases your branch's diff affects (also failing on stale device-known.json checks, as CI does):
+python3 tools/vitro-parity/affected.py --base origin/main \
+  --cases-file /tmp/devparity-cases.txt --affected-file /tmp/devparity-affected.txt
+tools/vitro-parity/device.sh \
+  --cases-file /tmp/devparity-cases.txt --affected /tmp/devparity-affected.txt
+```
+
+If your lane runs in a Windows-created `.t3` worktree whose `.git` points to a Windows `C:/...` path, run `affected.py` from Windows Python (or a WSL-native checkout) so `git diff` can read the worktree.
+
+**Reuse the APK** when only the web harness, corpus, or references changed (skips `:engine-vitro:assembleDebugAndroidTest`; add `--no-install` if the same APK is already installed on `emulator-5584`):
+
+```sh
+APK=engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk
+tools/vitro-parity/device.sh --apk "$APK" --cases 'clock-weather-card*'
+tools/vitro-parity/device.sh --apk "$APK" --no-install --cases 'clock-weather-card*'
+```
+
+**Stop the emulator when finished** so it does not hold ~5.4 GiB of WSL2's RAM while other lanes build:
+
+```sh
+"$ADB" -s "$ANDROID_SERIAL" emu kill </dev/null
+```
+
 Start the emulator with the canvas as its display, as CI does (`emulator -avd <avd> -skin 1620x8100 -no-snapshot …`). The run lays the page out at 1620×8100 either way, but the screenshots follow the display: an AVD made at the S1's 1440×3600 captures 1620×7200, so every screen whose cards run past that is drawn again in halves, and the cards' neighbors differ from CI's. `device.mjs` warns when the display isn't the canvas. HA's page draws its charts on GeckoView's software canvas (`gfx.canvas.accelerated` off, the run's only Gecko pref of its own): the accelerated one put a chart label a device row off on some canvases and not others.
 
 HA's side of the run draws its 2D canvases (charts) on GeckoView's software canvas: the run passes `gfx.canvas.accelerated=false` (`DeviceParityRun.GECKO_PREFS`), its only Gecko pref of its own, which no panel sets, since the apps pass no canvas pref. GeckoView hands a canvas to its accelerated path or not, one canvas at a time and under its own limits, and the accelerated path drew the same chart label, at the same layout in the same font, a device row apart from one canvas to the next (30 of 36 on one row in one run). No rule of the label's position matched that, so a chart's shape check passed or failed by chance. The software canvas draws every label by one rule, Android's Roboto rounding, which Vitro's charts follow (`ChartView.MIDDLE_EM`). So the run judges Vitro against HA's deterministic canvas, and on a panel whose GeckoView accelerates a chart, a label can still sit a row off from what the run shows. The investigation is in [the device parity note](../../docs/research/vitro-device-parity.md#chart-labels-on-geckoviews-accelerated-canvas-and-this-macs-short-screen-batch-7s-borderlines-2026-12-02).
