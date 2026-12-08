@@ -25,8 +25,8 @@ import org.json.JSONObject
  * - **HA's Home panel** (`/home`, [HomeDashboardStrategy]): its `home` strategy lists the panel's views from the area
  *   registry, Home Assistant's state (starting, recovery mode) and the panel's `home` and `security` system data, read
  *   at each generation as `ha-panel-home` reads them at its setup. It's generated again when the areas change, when Home
- *   Assistant's config does (`core_config_updated`: it has started) and when the `security` system data does, as the
- *   panel does; a generation that makes the same dashboard again delivers nothing.
+ *   Assistant's config does (`core_config_updated`: it has started, [configChanged]) and when the `security` system
+ *   data does, as the panel does; a generation that makes the same dashboard again delivers nothing.
  *
  * What it reads, it reads as HA's frontend does: `get_states` for `hass.states` (in Home Assistant's order), the four
  * registry lists, `frontend/get_translations` for the `title` category (`loadBackendTranslation("title")`), and
@@ -57,6 +57,17 @@ internal class GeneratedDashboards(
     /** The Home panel's dashboard this [start] delivered last, as JSON text: the same one again isn't delivered. */
     private var delivered: String? = null
 
+    /** The Home panel's generation while one runs ([configChanged] starts it again), else null. */
+    @Volatile private var onConfigChange: (() -> Unit)? = null
+
+    /** The area registry's list as Home Assistant last gave it: a read that fails keeps it ([readHome]). */
+    @Volatile private var lastAreas: JSONArray? = null
+
+    /** Home Assistant's config changed (`core_config_updated`, [HaCoreConfig]): the Home panel's is generated again. */
+    fun configChanged() {
+        onConfigChange?.invoke()
+    }
+
     /**
      * Generates [raw] (a config [generates]) for [urlPath] now and on every registry change, until [stop] or the next
      * [start]. Each result goes to [deliver] while [stillShown] holds; a read Home Assistant refused goes to [fail] with
@@ -72,14 +83,13 @@ internal class GeneratedDashboards(
         }
         unwatch?.invoke()
         val run = { generate(mine, raw, stillShown, deliver, fail) }
+        val home = HomeDashboardStrategy.uses(raw)
+        // The Home panel also follows Home Assistant's config (its start: [configChanged]) and its `security` system data.
+        onConfigChange = if (home) run else null
         // The feed calls back at once when it has the registries, and again on every change: each is a generation.
         val feed = watchRegistries { _ -> run() }
-        // The Home panel also follows Home Assistant's config (its start) and its `security` system data.
-        val subs = if (!HomeDashboardStrategy.uses(raw)) emptyList() else listOf(
-            JSONObject().put("type", "subscribe_events").put("event_type", "core_config_updated"),
-            JSONObject().put("type", "frontend/subscribe_system_data").put("key", "security"),
-        ).map { msg -> transport.subscribe(msg) { _ -> run() } }
-        val handle = { feed(); subs.filter { it >= 0 }.forEach(transport::unsubscribe) }
+        val sub = if (!home) -1 else transport.subscribe(JSONObject().put("type", "frontend/subscribe_system_data").put("key", "security")) { _ -> run() }
+        val handle = { if (onConfigChange === run) onConfigChange = null; feed(); if (sub >= 0) transport.unsubscribe(sub) }
         val keep = lock.locked { if (epoch == mine) { unwatch = handle; true } else false }
         if (!keep) handle()
     }
@@ -109,19 +119,23 @@ internal class GeneratedDashboards(
         if (!go) return
         val home = HomeDashboardStrategy.uses(raw)
         val made = { done: (JSONObject?, String?) -> Unit ->
-            if (home) readHome(raw) { done(it, null) } else read { inputs, error -> done(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
+            if (home) readHome(raw, done) else read { inputs, error -> done(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
         }
         made { config, error ->
             var same = false
             val rerun = lock.locked {
                 if (epoch != mine) return@made
                 running = false
-                if (home && config != null) config.toString().let { text -> same = text == delivered; delivered = text }
+                if (home && config != null) same = config.toString() == delivered
                 again.also { again = false }
             }
             when {
                 error != null -> if (stillShown()) fail(error)
-                config != null && !same && stillShown() -> deliver(LovelaceParser.parseDashboard(config))
+                config != null && !same && stillShown() -> {
+                    // Only a dashboard that went out counts as delivered: one the page didn't take doesn't hold the next back.
+                    if (home) lock.locked { if (epoch == mine) delivered = config.toString() }
+                    deliver(LovelaceParser.parseDashboard(config))
+                }
             }
             if (rerun && error == null) generate(mine, raw, stillShown, deliver, fail)
         }
@@ -129,12 +143,12 @@ internal class GeneratedDashboards(
 
     /**
      * The Home panel's dashboard: `ha-panel-home`'s `_loadConfig` (its `home` and `security` system data; one it can't
-     * read is none, as HA's panel goes on without it), `hass.config` as it is now and `hass.areas`, then the `home`
-     * strategy. HA's panel never fails to generate it.
+     * read is none, as HA's panel goes on without it), `hass.config` as the connection follows it ([HaCoreConfig]) and
+     * `hass.areas`, then the `home` strategy. An area list Home Assistant didn't give is the last one it did; with none
+     * yet, [done] gets the read's error code, and the panel goes to HA's frontend (Vitro's again on the next connection).
      */
-    private fun readHome(raw: JSONObject, done: (JSONObject) -> Unit) {
+    private fun readHome(raw: JSONObject, done: (JSONObject?, String?) -> Unit) {
         val commands = linkedMapOf(
-            "config" to JSONObject().put("type", "get_config"),
             "home" to JSONObject().put("type", "frontend/get_system_data").put("key", "home"),
             "security" to JSONObject().put("type", "frontend/get_system_data").put("key", "security"),
             // `hass.areas` in the registry's order (the feed's keyed copy is only the trigger).
@@ -142,10 +156,15 @@ internal class GeneratedDashboards(
         )
         val results = HashMap<String, JSONObject?>()
         val left = java.util.concurrent.atomic.AtomicInteger(commands.size)
-        val settle = { key: String, res: JSONObject? ->
+        val settle = settle@{ key: String, res: JSONObject? ->
             synchronized(results) { results[key] = res?.takeIf { it.optBoolean("success", false) } }
+            if (key == "areas") res?.takeIf { it.optBoolean("success", false) }?.optJSONArray("result")?.let { lastAreas = it }
+            val areaError = if (key == "areas" && results["areas"] == null) res?.optJSONObject("error")?.optString("code", "").orEmpty() else null
+            if (areaError != null) synchronized(results) { results["areaError"] = JSONObject().put("code", areaError.ifEmpty { "unknown_error" }) }
             if (left.decrementAndGet() == 0) {
-                val config = results["config"]?.optJSONObject("result") ?: haConfig()
+                val config = haConfig()
+                val areas = lastAreas
+                if (areas == null) return@settle done(null, results["areaError"]?.optString("code") ?: "unknown_error")
                 val strategy = HomeDashboardStrategy.config(
                     results["home"]?.optJSONObject("result")?.optJSONObject("value"),
                     results["security"]?.optJSONObject("result")?.optJSONObject("value"),
@@ -155,16 +174,20 @@ internal class GeneratedDashboards(
                 done(HomeDashboardStrategy.generate(strategy, HomeDashboardStrategy.Inputs(
                     running = config.optString("state", "RUNNING") != "NOT_RUNNING",
                     recoveryMode = config.optBoolean("recovery_mode", false),
-                    areas = HomeDashboardStrategy.areasOf(results["areas"]?.optJSONArray("result")),
+                    areas = HomeDashboardStrategy.areasOf(areas),
                     localize = { HaText.ui(it) },
-                )))
+                )), null)
             }
         }
         for ((key, msg) in commands) if (transport.request(msg) { settle(key, it) } < 0) settle(key, null)
     }
 
-    /** Whether [raw] is a config this generates: `original-states` ([OriginalStatesStrategy.uses]) or the Home panel's. */
-    fun generates(raw: JSONObject): Boolean = OriginalStatesStrategy.uses(raw) || HomeDashboardStrategy.uses(raw)
+    /**
+     * Whether [raw], [urlPath]'s config, is one this generates: `original-states` ([OriginalStatesStrategy.uses]), or the
+     * Home panel's (only at its own path: a dashboard saved as `strategy: {type: home}` is a strategy dashboard).
+     */
+    fun generates(raw: JSONObject, urlPath: String?): Boolean =
+        OriginalStatesStrategy.uses(raw) || urlPath == HomeDashboardStrategy.PANEL && HomeDashboardStrategy.uses(raw)
 
     /** Reads what the strategy needs, then [done] with it, or with the code of the first read HA refused. */
     private fun read(done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {

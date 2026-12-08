@@ -1851,6 +1851,21 @@ class HaDashboardClientTest {
         server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
         awaitCondition("the kitchen's subview") { "areas-kitchen" in paths() }
 
+        // A read Home Assistant refuses is no data: the area list it gave last, and its config, stay.
+        server.failAreaRegistry = true
+        server.failGetConfig = true
+        val beforeFailures = listener.configs.size
+        val configAsked = server.commands("get_config").size
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("asked again") { server.commands("get_config").size > configAsked }
+        Thread.sleep(300)
+        assertEquals("nothing generated from an error", beforeFailures, listener.configs.size)
+        assertEquals("RUNNING", c.haConfig.optString("state"))
+        assertTrue(listener.failedConfigs.isEmpty())
+        server.failAreaRegistry = false
+        server.failGetConfig = false
+
         // The security system data changes (its subscription's event): the overview's alert entities.
         val alerts = org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.front_door"))
         server.systemData["security"] = JSONObject().put("alert_entities", alerts)
@@ -1860,9 +1875,27 @@ class HaDashboardClientTest {
         // The page leaves for HA's frontend: the panel's subscriptions end with it.
         val ends = { server.commands("unsubscribe_events").map { it.optInt("subscription") }.toSet() }
         c.releaseDashboard()
-        awaitCondition("unsubscribed") {
-            ends().containsAll(listOf(server.eventSubscriptionId("core_config_updated")!!, server.lastId("frontend/subscribe_system_data")!!))
-        }
+        awaitCondition("unsubscribed") { server.lastId("frontend/subscribe_system_data")!! in ends() }
+        assertFalse("the connection's own config feed stays", server.eventSubscriptionId("core_config_updated")!! in ends())
+    }
+
+    /**
+     * The Home panel with no area list Home Assistant gave yet is no dashboard: HA's frontend shows it (the failure),
+     * and the next connection generates it again.
+     */
+    @Test
+    fun theHomePanelWithNoAreaListYetGoesToHAsFrontendUntilTheNextConnection() {
+        server.failAreaRegistry = true
+        val c = newClient()
+        c.subscribeViewEntities(emptySet())
+        c.start("home")
+        awaitCondition("failed") { listener.failedConfigs.isNotEmpty() }
+        assertEquals("home" to "unknown_error", listener.failedConfigs.last())
+        assertTrue("nothing generated from an error: ${listener.configs}", listener.configs.none { it.first == "home" })
+        server.failAreaRegistry = false
+        server.dropConnection()
+        awaitCondition("generated on the next connection") { listener.configs.any { it.first == "home" } }
+        assertEquals("overview", listener.configs.last { it.first == "home" }.second.views.first().path)
     }
 
     @Test

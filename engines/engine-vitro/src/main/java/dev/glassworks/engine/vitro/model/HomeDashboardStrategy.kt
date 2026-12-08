@@ -123,23 +123,24 @@ object HomeDashboardStrategy {
 
     /**
      * Whether Vitro draws the Home panel's view at [viewPath], given Home Assistant's `get_config` [haConfig] (null or
-     * empty while it isn't known, which [unknown] answers): the starting view while Home Assistant starts, else a view of
-     * [NATIVE_VIEWS]. Not in recovery mode (HA's `recovery-mode` card). One it doesn't is HA's frontend's to show: a
-     * load goes straight there, and HA's page going there isn't handed back to Vitro, which would only send it back.
+     * empty while it isn't known: no, HA's page shows the panel as before): the starting view while Home Assistant starts,
+     * else a view of [NATIVE_VIEWS]. Not in recovery mode (HA's `recovery-mode` card).
      */
-    fun drawsView(viewPath: String?, haConfig: JSONObject?, unknown: Boolean = false): Boolean = when {
-        haConfig == null || haConfig.length() == 0 -> unknown
+    fun drawsView(viewPath: String?, haConfig: JSONObject?): Boolean = when {
+        haConfig == null || haConfig.length() == 0 -> false
         haConfig.optString("state", "RUNNING") == "NOT_RUNNING" -> true
         haConfig.optBoolean("recovery_mode", false) -> false
         else -> viewStrategy(viewPath) in NATIVE_VIEWS
     }
 
     /**
-     * True when [url] opens a view of the Home panel Vitro doesn't draw ([drawsView]). While Home Assistant's config
-     * isn't known, [unknownIsWeb]: a hand-back waits to know (HA's page stays), a load finds out (Vitro asks).
+     * True when [url] opens a view of the Home panel that's HA's frontend's to show ([drawsView]): a load goes straight
+     * there. With [handBack], HA's page going there stays HA's page, which Vitro would only send back to it: every view,
+     * while Vitro draws none of the running panel's ([NATIVE_VIEWS]), since HA's page draws its own starting card and a
+     * config read before Home Assistant started may not have caught up yet.
      */
-    fun webOnly(url: String, haConfig: JSONObject?, unknownIsWeb: Boolean = true): Boolean =
-        LovelaceParser.parseRoute(url).let { (dash, view) -> dash == PANEL && !drawsView(view, haConfig, unknown = !unknownIsWeb) }
+    fun webOnly(url: String, haConfig: JSONObject?, handBack: Boolean = false): Boolean =
+        LovelaceParser.parseRoute(url).let { (dash, view) -> dash == PANEL && (handBack && NATIVE_VIEWS.isEmpty() || !drawsView(view, haConfig)) }
 
     /** A sections view of one section holding one card of [type] (HA's starting and recovery-mode dashboards). */
     private fun oneCardView(type: String): JSONObject {

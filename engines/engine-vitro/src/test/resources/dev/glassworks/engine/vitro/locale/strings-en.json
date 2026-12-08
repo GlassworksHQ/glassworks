@@ -250,6 +250,7 @@
  "ui.panel.lovelace.editor.action-editor.actions.toggle": "Toggle",
  "ui.panel.lovelace.editor.action-editor.actions.url": "URL",
  "ui.panel.lovelace.editor.section.default_section_title": "New section",
+ "ui.panel.lovelace.strategy.home.devices": "Devices",
  "ui.panel.lovelace.strategy.home.summary_list.alerts": "Alerts",
  "ui.panel.lovelace.strategy.home.summary_list.energy": "Today's energy",
  "ui.panel.lovelace.strategy.home.summary_list.media_players": "Media players",

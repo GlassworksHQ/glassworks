@@ -400,11 +400,11 @@ internal class HaBootstrapMetadata(
                     allowed
                 }
                 val cfgObj = res.optJSONObject("result") ?: JSONObject()
-                if (!allowed || !ok || !generated.generates(cfgObj)) generated.stop()
+                if (!allowed || !ok || !generated.generates(cfgObj, urlPath)) generated.stop()
                 val code = res.optJSONObject("error")?.optString("code", "").orEmpty()
                 when {
                     !allowed -> listener.onDashboardRefused(urlPath)
-                    ok && generated.generates(cfgObj) -> generated.start(cfgObj, { stillShown(urlPath) },
+                    ok && generated.generates(cfgObj, urlPath) -> generated.start(cfgObj, { stillShown(urlPath) },
                         { listener.onDashboardConfig(urlPath, it) }, { listener.onDashboardConfigFailed(urlPath, it) })
                     ok -> DashboardConfigRead.deliver(listener, urlPath, cfgObj)
                     code == CONFIG_NOT_FOUND -> noConfig(urlPath)
@@ -757,14 +757,12 @@ internal class HaBootstrapMetadata(
         ensureStrings(revalidate = true)
         // HA config (unit_system, location_name, time_zone — needed by custom cards reading hass.config, and by
         // `time_zone: server`)
-        transport.request(JSONObject().put("type", "get_config")) { res ->
-            if (res.optBoolean("success", false)) {
-                res.optJSONObject("result")?.let {
-                    haConfig = it
-                    applyLocale { HaLocale.applyConfig(it) }
-                    listener.onConfig(it)
-                }
-            }
+        // ... and again whenever it changes (Home Assistant has started: the Home panel's dashboard follows it).
+        HaCoreConfig.follow(transport) {
+            haConfig = it
+            applyLocale { HaLocale.applyConfig(it) }
+            listener.onConfig(it)
+            generated.configChanged()
         }
         // 1. Themes
         transport.request(JSONObject().put("type", "frontend/get_themes")) { res ->
