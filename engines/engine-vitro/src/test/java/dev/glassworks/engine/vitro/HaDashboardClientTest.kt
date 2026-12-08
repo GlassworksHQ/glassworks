@@ -1974,11 +1974,13 @@ class HaDashboardClientTest {
         fun overview() = listener.configs.last().second.views.first().raw.toString()
         awaitCondition("the overview generated") { listener.configs.last().second.views.firstOrNull()?.strategy == false }
         assertFalse("no state yet: a warning, no alerts summary: ${overview()}", "\"summary\":\"alerts\"" in overview())
-        // Followed: one subscription for the alert entities.
-        val sub = server.commands("subscribe_entities").lastOrNull { m ->
+        // Followed: one subscription for the alert entities. It's queued as the overview is delivered, so it may reach
+        // the server a moment after.
+        fun smokeSub() = server.commands("subscribe_entities").lastOrNull { m ->
             m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).map { a.getString(it) } } == listOf("binary_sensor.smoke")
         }
-        assertTrue("the alert entities followed: ${server.commands("subscribe_entities")}", sub != null)
+        awaitCondition("the alert entities followed") { smokeSub() != null }
+        val sub = smokeSub()
         // A state that leaves its severity as it was (a door sensor's: a warning, as with none): not generated again.
         val asked = server.commands("get_states").size
         server.pushEvent(sub!!.getInt("id"), JSONObject().put("a", JSONObject().put("binary_sensor.smoke",
