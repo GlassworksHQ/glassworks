@@ -117,6 +117,12 @@ internal class GeneratedDashboards(
     private val alertStates = HashMap<String, Any?>()
     private var alertsKnown = false
 
+    /**
+     * The Home panel's `security` system data as last read or sent (`ha-panel-home`'s `_securityConfig`; `{}` before
+     * either), in [canonical] form: an event that brings the same is no change (HA's `deepEqual`).
+     */
+    private var securitySeen: Any? = emptyMap<String, Any?>()
+
     /** The generation run the alert entities' changes start again: the one that followed them, never a later start's. */
     private var alertRun: (() -> Unit)? = null
 
@@ -182,6 +188,26 @@ internal class GeneratedDashboards(
     private fun followedSeverities(alerts: HomeOverviewRead.Alerts) =
         HomeOverviewStrategy.alertSeverities(alerts.strategy, { it in alertStates }, { alertStates[it]?.takeUnless { v -> v == JSONObject.NULL } })
 
+    /**
+     * Whether [value], the `security` system data read or sent for generation [mine], differs from what the panel has
+     * ([securitySeen]); it's what the panel has from now on. `value || {}`, as HA's panel takes it.
+     */
+    private fun securityChanged(mine: Int, value: Any?): Boolean {
+        val now = canonical(value.takeUnless { it == null || it == JSONObject.NULL || it == false || it == "" || it == 0 } ?: JSONObject())
+        return lock.locked {
+            if (epoch != mine || now == securitySeen) false else { securitySeen = now; true }
+        }
+    }
+
+    /** [v] compared by content: objects as maps (no key order), lists as lists, numbers by value. */
+    private fun canonical(v: Any?): Any? = when (v) {
+        is JSONObject -> v.keys().asSequence().toList().associateWith { canonical(v.opt(it)) }
+        is JSONArray -> (0 until v.length()).map { canonical(v.opt(it)) }
+        JSONObject.NULL -> null
+        is Number -> v.toDouble()
+        else -> v
+    }
+
     /** Home Assistant's config changed (`core_config_updated`, [HaCoreConfig]): the Home panel's is generated again. */
     fun configChanged() {
         onConfigChange?.invoke()
@@ -217,6 +243,7 @@ internal class GeneratedDashboards(
             run = { generate(e, raw, stillShown, deliver, fail) }
             livePath = urlPath
             liveRun = run
+            securitySeen = emptyMap<String, Any?>()
             generatedPaths += urlPath
             // The Home panel also follows Home Assistant's config (its start: [configChanged]) and its `security` system data.
             onConfigChange = if (HomeDashboardStrategy.uses(raw)) run else null
@@ -226,7 +253,7 @@ internal class GeneratedDashboards(
         val home = HomeDashboardStrategy.uses(raw)
         // The feed calls back at once when it has the registries, and again on every change: each is a generation.
         val feed = watchRegistries { reg -> registries = reg; run() }
-        val sub = if (!home) -1 else transport.subscribe(JSONObject().put("type", "frontend/subscribe_system_data").put("key", "security")) { _ -> run() }
+        val sub = if (!home) -1 else transport.subscribe(JSONObject().put("type", "frontend/subscribe_system_data").put("key", "security")) { ev -> if (securityChanged(mine, ev.opt("value"))) run() }
         val handle = { if (onConfigChange === run) onConfigChange = null; feed(); if (sub >= 0) transport.unsubscribe(sub); followAlerts(null, null) }
         val keep = lock.locked { if (epoch == mine) { unwatch = handle; true } else false }
         if (!keep) handle()
@@ -302,6 +329,7 @@ internal class GeneratedDashboards(
         val settle = settle@{ key: String, res: JSONObject? ->
             synchronized(results) { results[key] = res?.takeIf { it.optBoolean("success", false) } }
             if (key == "areas") res?.takeIf { it.optBoolean("success", false) }?.optJSONArray("result")?.let { lastAreas = it }
+            if (key == "security") res?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")?.let { securityChanged(mine, it.opt("value")) }
             val areaError = if (key == "areas" && results["areas"] == null) res?.optJSONObject("error")?.optString("code", "").orEmpty() else null
             if (areaError != null) synchronized(results) { results["areaError"] = JSONObject().put("code", areaError.ifEmpty { "unknown_error" }) }
             if (left.decrementAndGet() == 0) {
