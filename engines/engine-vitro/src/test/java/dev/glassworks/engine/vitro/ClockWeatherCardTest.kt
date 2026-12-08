@@ -582,6 +582,13 @@ class ClockWeatherCardTest {
     }
 
     @Test
+    fun todaysDotIsAWholePxBoxCenteredUnsnappedOnBothAxes() {
+        // One rule across and down: a 37.2 px dot is a 37 px box around its exact centre (the translate isn't snapped).
+        val r = dev.glassworks.engine.vitro.cards.dotBox(android.graphics.RectF(), 228.6f, 201.3f, 37.2f)
+        assertEquals(android.graphics.RectF(210.1f, 182.8f, 247.1f, 219.8f).toShortString(), r.toShortString())
+    }
+
+    @Test
     fun theListsBoxesAreSnappedToDevicePxAsGeckoPaintsThem() {
         // Gecko rounds each edge of a box to the nearest device px before it paints it: today's dot at 210.4 px is drawn
         // from 210, not smeared over 210 and 211 (the w150 device run's last non-text difference).
@@ -645,6 +652,29 @@ class ClockWeatherCardTest {
         val x = grid.width - (grid.width - 1) / 3
         val first = (0 until 42).first { y -> val p = bitmap.getPixel(x, y); val r = (p shr 16) and 255; val g = (p shr 8) and 255; val b = p and 255; maxOf(r, g, b) - minOf(r, g, b) > 50 }
         assertEquals("the grid ${shift} px below its whole-px top", Math.round(shift + 8.4f), first)
+        // `box-shadow: 0 0 1px rgb(0 0 0 / 0.35)` around the track: the row above it is a faint black, not nothing.
+        val above = bitmap.getPixel(x, first - 1)
+        assertTrue("above the track: #${Integer.toHexString(above)}", (above ushr 24) > 0 && maxOf((above shr 16) and 255, (above shr 8) and 255, above and 255) < 60)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "hdpi")
+    fun anIconHasTheCardsDropShadow() {
+        // `filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.35))` on every icon: a near-white cloud gets a faint black outline.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val icon = dev.glassworks.engine.vitro.cards.MeteoconView(activity).apply { set("line", "cloudy") }
+        icon.measure(android.view.View.MeasureSpec.makeMeasureSpec(60, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(60, android.view.View.MeasureSpec.EXACTLY))
+        icon.layout(0, 0, 60, 60)
+        val bitmap = android.graphics.Bitmap.createBitmap(60, 60, android.graphics.Bitmap.Config.ARGB_8888)
+        icon.draw(android.graphics.Canvas(bitmap))
+        var dark = 0
+        for (y in 0 until 60) for (x in 0 until 60) {
+            val p = bitmap.getPixel(x, y)
+            if ((p ushr 24) > 10 && maxOf((p shr 16) and 255, (p shr 8) and 255, p and 255) < 60) dark++
+        }
+        // The cloud itself has no dark pixel: each one is the shadow's halo, a px or so around the strokes.
+        assertTrue("$dark shadow pixels", dark > 0)
     }
 
     @Test
@@ -701,5 +731,27 @@ class ClockWeatherCardTest {
         ShadowLooper.idleMainLooper()
         assertEquals(listOf("hourly", "daily"), asked)
         assertEquals(1, open)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "hdpi")
+    fun theHeadersRowsAreRoundedAtTheirExactRunningSum() {
+        // In a card whose header is 120 px the clock's line is 43.2 px (24cqi), the icon lines ~22.6: Gecko rounds each
+        // edge of the column once,
+        // at the exact sum, so the rows end at round(2 lines + 2 gaps + the clock), not at a sum of rounded boxes.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 0)))
+        val view = ClockWeatherCardView(testContext(activity, store, session = testSession(store = store, now = { now })), CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC")
+            .put("sections", JSONObject().put("header", JSONObject().put("animated_icons", false)).put("forecast_strip", JSONObject().put("hide", true)).put("forecast_list", JSONObject().put("hide", true)))))
+        activity.setContentView(FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams(230, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        ShadowLooper.idleMainLooper()
+        val row = view.temperatureView.parent as android.view.ViewGroup
+        val details = row.parent as android.view.View
+        val line = view.exacts.of(row.getChildAt(0))
+        val clock = view.exacts.of(view.timeView)
+        assertTrue("the clock's line $clock", clock % 1f != 0f)
+        assertEquals("lines $line, clock $clock", Math.round(2 * line + 2 * 2f * 1.5f + clock), details.height)
     }
 }

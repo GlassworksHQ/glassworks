@@ -13,10 +13,20 @@ import android.view.View
 import dev.glassworks.engine.vitro.data.ForecastDay
 import kotlin.math.max
 
-/** One Meteocon in its box: the picture fills it, or, as the header's does, overflows it by [crop] (left, top, right, bottom fractions). */
+/**
+ * One Meteocon in its box: the picture fills it, or, as the header's does, overflows it by [crop] (left, top, right,
+ * bottom fractions). Every icon has the card's `filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.35))` ("Meteocons clouds are
+ * near-white and vanish on light backgrounds without an outline"): the picture's alpha, blurred by a 1 px radius
+ * (σ 0.5 CSS px), in black at 35 %, under the picture.
+ */
 internal class MeteoconView(context: Context) : View(context) {
     private var svg: MeteoconSvg? = null
     private var key: String? = null
+    private var drawn: Pair<String, Int>? = null
+    private var picture: android.graphics.Bitmap? = null
+    private var shadow: android.graphics.Bitmap? = null
+    private val shadowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(89, 0, 0, 0) }
+    private val shadowOffset = IntArray(2)
 
     /** The icon drawn: `type/name`, for tests. */
     val icon: String? get() = key
@@ -33,16 +43,36 @@ internal class MeteoconView(context: Context) : View(context) {
         val s = svg ?: return
         val w = width.toFloat()
         val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
         // A box taller than wide by 98:96 is the header's: its picture is 128/96 of the box's width, 16/96 out on top and the sides.
-        if (h > w * 1.01f) {
-            val m = w * 16f / 96f
-            canvas.save()
-            canvas.translate(-m, -m)
-            s.draw(canvas, w * 128f / 96f, w * 128f / 96f)
-            canvas.restore()
-        } else {
-            s.draw(canvas, w, h)
+        val header = h > w * 1.01f
+        val pw = if (header) w * 128f / 96f else w
+        val ph = if (header) w * 128f / 96f else h
+        val m = if (header) w * 16f / 96f else 0f
+        // The picture drawn once per icon and size into a bitmap (with room for the shadow's blur around it), its
+        // blurred alpha the shadow.
+        val dp = resources.displayMetrics.density
+        val pad = kotlin.math.ceil(3f * dp).toInt()
+        val sizeKey = (pw.toInt() shl 16) or ph.toInt()
+        if (drawn != (key.orEmpty() to sizeKey) || picture == null) {
+            picture?.recycle(); shadow?.recycle()
+            val bmp = android.graphics.Bitmap.createBitmap(pw.toInt() + 2 * pad + 1, ph.toInt() + 2 * pad + 1, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.translate(pad.toFloat(), pad.toFloat())
+            s.draw(c, pw, ph)
+            picture = bmp
+            shadow = bmp.extractAlpha(android.graphics.Paint().apply { maskFilter = android.graphics.BlurMaskFilter(blurRadius(0.5f * dp), android.graphics.BlurMaskFilter.Blur.NORMAL) }, shadowOffset)
+            drawn = key.orEmpty() to sizeKey
         }
+        val left = -m - pad
+        val top = -m - pad
+        shadow?.let { canvas.drawBitmap(it, left + shadowOffset[0], top + shadowOffset[1], shadowPaint) }
+        picture?.let { canvas.drawBitmap(it, left, top, null) }
+    }
+
+    companion object {
+        /** Skia's blur radius for a Gaussian of [sigma] px (it takes `sigma = radius * 0.57735 + 0.5`). */
+        fun blurRadius(sigma: Float): Float = max(0.01f, (sigma - 0.5f) / 0.57735f)
     }
 }
 

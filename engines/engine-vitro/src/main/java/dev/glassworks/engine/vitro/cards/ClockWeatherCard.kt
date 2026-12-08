@@ -47,9 +47,11 @@ import kotlin.math.roundToInt
  * ([tick]), stopped on detach, when hidden and while the card waits.
  */
 class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
-    private val model = ClockWeatherCardModel(config.raw, HaLocale.current, ctx.haConfig())
-    private val text = ctx.theme.primaryTextColor
-    private val rem = 14f
+    internal val model = ClockWeatherCardModel(config.raw, HaLocale.current, ctx.haConfig())
+    internal val text = ctx.theme.primaryTextColor
+    internal val rem = 14f
+    /** The card's context, for its list grid ([ListGrid]). */
+    internal val cardCtx: VitroCardContext get() = ctx
 
     internal val timeView: TextView
     internal val dateView: TextView
@@ -95,7 +97,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     /** The card's error in place of its content ("Referenced entity … does not exist"), while one is shown. */
     private var entityError: View? = null
     /** Each box's height before rounding ([ExactHeights]), for the list's rows. */
-    private val exacts = ExactHeights { it is SpaceBetween }
+    internal val exacts = ExactHeights { it is SpaceBetween }
     private lateinit var column: LinearLayout
 
     init {
@@ -139,10 +141,10 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     }
 
     /** An `em` of the card's 14 px text as px, at the theme's font scale (icons sized `1em`, the `5em` caps). */
-    private fun em(css: Float): Int = ctx.px(css * ctx.theme.fontScale)
+    internal fun em(css: Float): Int = ctx.px(css * ctx.theme.fontScale)
 
     /** [lineBox], its line's exact height recorded. */
-    private fun lined(tv: TextView, size: Float, lineHeight: Float) {
+    internal fun lined(tv: TextView, size: Float, lineHeight: Float) {
         lineBox(ctx, tv, size, lineHeight)
         exacts.set(tv, lineHeight * size * ctx.theme.fontScale * ctx.dp)
     }
@@ -154,7 +156,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
      * that line, the icon where it sits in it. The header's thermometer and calendar rows are that tall, as the
      * strip's sunrise arrow is; the device run's w150 header was 2 px short with 14 px rows.
      */
-    private fun iconLine(name: String, weight: Int, nth: Int = 1): View {
+    private fun iconLine(name: String, weight: Int): View {
         val probe = segment(rem, weight)
         val fm = probe.paint.fontMetrics
         // The x-height from the glyph's outline, in float px: getTextBounds rounds the ink to whole px, a third of a px
@@ -171,13 +173,12 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             exacts.set(this, lineH)
             addView(MdiIconView(ctx.context).apply { setIcon(name, text) },
                 android.widget.FrameLayout.LayoutParams(size.roundToInt(), size.roundToInt()).apply { topMargin = (iconTop - min(strutTop, iconTop)).roundToInt() })
-            // The [nth] such line in a column whose other boxes are whole px: rounded where it ends, as Gecko rounds the
-            // running sum (two 22.62 px lines are 23 and 22, not 23 and 23: the w150 header a px too tall).
-            layoutParams = LinearLayout.LayoutParams(size.roundToInt(), (nth * lineH).roundToInt() - ((nth - 1) * lineH).roundToInt())
+            // Its height rounded; in the header the rows' edges are rounded at their exact running sum (HeaderGrid).
+            layoutParams = LinearLayout.LayoutParams(size.roundToInt(), lineH.roundToInt())
         }
     }
 
-    private fun segment(size: Float, weight: Int = 400): TextView = cssText(ctx, size, text, weight).apply {
+    internal fun segment(size: Float, weight: Int = 400): TextView = cssText(ctx, size, text, weight).apply {
         maxLines = 1
         includeFontPadding = false
     }
@@ -188,7 +189,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
      * GeckoView would cut it, which dropped the "C" of a strip's "12°C" on the device (its advances there are wider
      * than Android's by a fraction of a pixel).
      */
-    private fun whole(size: Float, weight: Int = 400): TextView = TextView(ctx.context).apply {
+    internal fun whole(size: Float, weight: Int = 400): TextView = TextView(ctx.context).apply {
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
         setTextColor(this@ClockWeatherCardView.text)
         cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, weight, size)
@@ -471,7 +472,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         listSection.removeAllViews()
         if (bars != null && bars.isEmpty()) return
         listSection.addView(divider(listSection), dividerParams())
-        listSection.addView(ListGrid(bars), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        listSection.addView(ListGrid(this, bars), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
     // --- The header grid --------------------------------------------------------------------------------------------
@@ -484,16 +485,19 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
      */
     private inner class HeaderGrid : ViewGroup(ctx.context) {
         private val details = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        private val thermometer = iconLine("mdi:thermometer", 400)
+        private val calendar = iconLine("mdi:calendar", 400)
+        private fun row(gravity: Int) = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; this.gravity = gravity or Gravity.CENTER_VERTICAL }
+        private val r2 = row(Gravity.CENTER_HORIZONTAL).apply { addView(timeView) }
+        private val r3 = row(Gravity.CENTER_HORIZONTAL)
 
         init {
             clipChildren = false
             addView(headerIcon)
             val gap = ctx.px(2f)
-            fun row(gravity: Int) = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; this.gravity = gravity or Gravity.CENTER_VERTICAL }
-            val r1 = TemperatureRow(iconLine("mdi:thermometer", 400))
-            val r2 = row(Gravity.CENTER_HORIZONTAL).apply { addView(timeView) }
-            val r3 = row(Gravity.CENTER_HORIZONTAL).apply {
-                addView(iconLine("mdi:calendar", 400, nth = 2))
+            val r1 = TemperatureRow(thermometer)
+            r3.apply {
+                addView(calendar)
                 addView(dateView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(4f) })
             }
             details.addView(r1, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -517,6 +521,16 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 timeView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
                 lined(timeView, size, 1f)
             }
+            // The rows' edges where Gecko rounds them: at their exact running sum (two ~22.6 px icon lines, 2 px gaps and
+            // the clock's line, 42.48 px at w150), each edge once, not each box.
+            val line = exacts.of(thermometer)
+            val clock = exacts.of(timeView)
+            val g = 2f * ctx.dp
+            fun r(v: Float) = v.roundToInt()
+            thermometer.layoutParams.height = r(line)
+            (r2.layoutParams as LinearLayout.LayoutParams).apply { topMargin = r(line + g) - r(line); height = r(line + g + clock) - r(line + g) }
+            (r3.layoutParams as LinearLayout.LayoutParams).topMargin = r(line + 2 * g + clock) - r(line + g + clock)
+            calendar.layoutParams.height = r(2 * line + 2 * g + clock) - r(line + 2 * g + clock)
             val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             details.measure(unspecified, unspecified)
             val rowsH = details.measuredHeight
@@ -637,167 +651,6 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
 
     // --- The forecast list --------------------------------------------------------------------------------------------
 
-    /**
-     * `.rows`: one grid for every row, `max-content 28px max-content 1fr max-content`, 8 px apart, rows at least 28 px,
-     * 14 px text at weight 500 on 1-high lines. The label is at most 5em, cut with an ellipsis; the low temperature is
-     * right-aligned, the high left. The bar's track is 60 % of the row (16.8 px) and round, in 10 % of the secondary
-     * text color; its fill spans the day's low to high over every row's range, on the gradient; today's dot is
-     * `max(14px, bar + 8px)` round, the card's background with a 2 px ring in the text color. Null [bars]: the
-     * skeleton the card shows until the first forecast.
-     */
-    private inner class ListGrid(private val bars: List<ClockWeatherCardModel.ListBar>?) : ViewGroup(ctx.context) {
-        private val labels = ArrayList<TextView>()
-        private val lows = ArrayList<TextView>()
-        private val highs = ArrayList<TextView>()
-        private val icons = ArrayList<MeteoconView>()
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val rect = RectF()
-        /** `--cwc-list-row-height` (28 px): the icon column, and every row's least height. */
-        private val iconCol = ctx.px(28f)
-        /** `grid-auto-rows: minmax(row-height, auto)`: 28 px, or the row's text when a larger font scale needs more. */
-        private var rowH = iconCol
-        /**
-         * The max-content columns, px, at the texts' widths in Gecko's advances, as Gecko sizes them: whole-px columns
-         * (Android's advances, each text rounded up) put the w150 lows, the bar and today's dot a device px right of HA's.
-         */
-        private var col1 = 0f
-        private var col3 = 0f
-        private var col5 = 0f
-        private val extentLow: Double
-        private val range: Double
-
-        init {
-            setWillNotDraw(false)
-            clipChildren = false
-            val spans = bars.orEmpty().mapNotNull { it.span }
-            extentLow = spans.minOfOrNull { min(it.first, it.second) } ?: 0.0
-            range = (spans.maxOfOrNull { max(it.first, it.second) } ?: 0.0) - extentLow
-            bars?.forEach { b ->
-                labels += segment(rem, 500).apply { text = b.row.label; ellipsize = TextUtils.TruncateAt.END; maxWidth = em(rem * 5); lined(this, rem, 1f) }.also(::addView)
-                icons += MeteoconView(ctx.context).apply { set(model.listIconType, ClockWeatherCardModel.iconFile(b.row.forecast.condition.orEmpty(), b.row.isNight)) }.also(::addView)
-                lows += whole(rem, 500).apply { text = b.low.orEmpty(); fontFeatureSettings = "tnum"; gravity = Gravity.END; lined(this, rem, 1f) }.also(::addView)
-                highs += whole(rem, 500).apply { text = b.high.orEmpty(); fontFeatureSettings = "tnum"; lined(this, rem, 1f) }.also(::addView)
-            }
-        }
-
-        private val spill = dev.glassworks.engine.vitro.ui.CardSpill(this)
-
-        override fun onDetachedFromWindow() {
-            spill.unspill()
-            super.onDetachedFromWindow()
-        }
-
-        private fun percent(v: Double): Float = if (range == 0.0) 50f else (((v - extentLow) / range) * 100).coerceIn(0.0, 100.0).toFloat()
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val w = MeasureSpec.getSize(widthMeasureSpec)
-            val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-            (labels + lows + highs).forEach { it.measure(unspecified, unspecified) }
-            // Gecko's advances (app units, unhinted), not Android's: Android's are whole px on the device ("Today" is
-            // 56 device px there, 55.95 in Gecko).
-            val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(ctx.dp)
-            fun exact(t: TextView): Float {
-                val own = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances(t.text, t.paint, au).sum().toFloat() / au + t.compoundPaddingLeft + t.compoundPaddingRight
-                return if (t.maxWidth in 1 until Int.MAX_VALUE) min(own, t.maxWidth.toFloat()) else own
-            }
-            col1 = labels.maxOfOrNull(::exact) ?: 0f
-            col3 = lows.maxOfOrNull(::exact) ?: 0f
-            col5 = highs.maxOfOrNull(::exact) ?: 0f
-            rowH = max(iconCol, (labels + lows + highs).maxOfOrNull { it.measuredHeight } ?: 0)
-            icons.forEach { it.measure(MeasureSpec.makeMeasureSpec(iconCol, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(iconCol, MeasureSpec.EXACTLY)) }
-            val rows = bars?.size ?: model.listCount
-            setMeasuredDimension(w, rows * rowH)
-        }
-
-        private val gap get() = 8f * ctx.dp
-        private val barX get() = col1 + gap + iconCol + gap + col3 + gap
-        private val barW get() = max(0f, width - barX - gap - col5)
-
-        /** How far the grid's exact top (Gecko's, [ExactHeights]) is below its whole-px one: its rows are placed by it. */
-        private var shiftY = 0f
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            var actual = 0f
-            var c: View = this
-            while (c !== this@ClockWeatherCardView) { actual += c.top; c = c.parent as? View ?: break }
-            shiftY = (exacts.top(this, this@ClockWeatherCardView) - actual).coerceIn(-2f, 2f)
-            // The grid's columns run from inline-start: mirrored under RTL.
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
-            for (i in labels.indices) {
-                val top = shiftY + i * rowH
-                fun place(v: View, x: Int, w: Int = v.measuredWidth, h: Int = v.measuredHeight) {
-                    val y = (top + (rowH - h) / 2f).roundToInt()
-                    val left = if (rtl) width - x - w else x
-                    v.layout(left, y, left + w, y + h)
-                }
-                // Each edge rounded where it falls, not each column's width.
-                place(labels[i], 0)
-                place(icons[i], (col1 + gap).roundToInt(), iconCol, iconCol)
-                place(lows[i], (col1 + gap + iconCol + gap + col3).roundToInt() - lows[i].measuredWidth)
-                // `1fr` has no least width but 0: past that the highs run on, out of the grid (`.rows` doesn't clip).
-                place(highs[i], (barX + barW + gap).roundToInt())
-            }
-            // Past the grid, the highs run past the card too, as HA's do (`ha-card` doesn't clip): "15°C" at w150.
-            if (highs.any { it.right > width || it.left < 0 }) spill.spill() else spill.unspill()
-        }
-
-        override fun dispatchDraw(canvas: Canvas) {
-            super.dispatchDraw(canvas)
-            // `.bar-track { position: relative }` (and its dot's `z-index: 1`): the track, its fill and the dot paint
-            // over the row's texts, as a positioned box paints over in-flow ones. A high pushed past a zero bar (w150)
-            // runs under today's dot in HA.
-            // `.bar-track:dir(rtl) { transform: scaleX(-1) }`: the bars drawn mirrored, the low end on the right.
-            val saved = canvas.save()
-            if (layoutDirection == LAYOUT_DIRECTION_RTL) canvas.scale(-1f, 1f, width / 2f, 0f)
-            drawBars(canvas)
-            canvas.restoreToCount(saved)
-        }
-
-        private fun drawBars(canvas: Canvas) {
-            // `--cwc-list-bar-thickness`: 60 % of the 28 px row height (the configured one, not the grown row).
-            val thickness = max(8f * ctx.dp, iconCol * 0.6f)
-            val track = withAlpha(ctx.theme.secondaryTextColor, 0.1f)
-            val rows = bars?.size ?: model.listCount
-            for (i in 0 until rows) {
-                val cy = shiftY + i * rowH + rowH / 2f
-                val x0 = barX.toFloat()
-                snapped(rect, x0, cy - thickness / 2f, x0 + barW, cy + thickness / 2f)
-                paint.shader = null
-                paint.style = Paint.Style.FILL
-                paint.color = track
-                canvas.drawRoundRect(rect, thickness / 2f, thickness / 2f, paint)
-                // The fill's gradient carries its own colors: the paint's alpha (the track's 10 %) must not dim it.
-                paint.color = Color.BLACK
-                val bar = bars?.getOrNull(i) ?: continue
-                val span = bar.span ?: continue
-                val from = x0 + barW * percent(span.first) / 100f
-                val to = x0 + barW * percent(span.second) / 100f
-                if (to > from) {
-                    snapped(rect, from, cy - thickness / 2f, to, cy + thickness / 2f)
-                    val stops = model.stops(span.first, span.second)
-                    paint.shader = LinearGradient(from, 0f, to, 0f, stops.map { it.second }.toIntArray(), stops.map { it.first }.toFloatArray(), Shader.TileMode.CLAMP)
-                    canvas.drawRoundRect(rect, thickness / 2f, thickness / 2f, paint)
-                    paint.shader = null
-                }
-                val current = bar.current ?: continue
-                val dot = max(14f * ctx.dp, thickness + 8f * ctx.dp)
-                // `clamp(dot / 2, left, 100% - dot / 2)`: CSS's clamp keeps the minimum when the bar is narrower than
-                // the dot (a 150 px card), where coerceIn would throw.
-                val cx = max(x0 + dot / 2f, min(x0 + barW * percent(current) / 100f, x0 + barW - dot / 2f))
-                paint.color = ctx.theme.cardBackgroundColor
-                // Across, its edges snapped; down, a whole-px box (37.2 px is 37) centered where `translate(-50%, -50%)`
-                // puts it, which isn't snapped: the w150 device run's dot is 37 px tall, its top and bottom rows half lit.
-                val tall = dot.roundToInt() / 2f
-                snapped(rect, cx - dot / 2f, cy - dot / 2f, cx + dot / 2f, cy + dot / 2f).apply { top = cy - tall; bottom = cy + tall }
-                canvas.drawOval(rect, paint)
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 2f * ctx.dp
-                paint.color = text
-                rect.inset(ctx.dp, ctx.dp)
-                canvas.drawOval(rect, paint)
-            }
-        }
-    }
 }
 
 /**
@@ -821,4 +674,4 @@ internal object ClockWeatherCardSpec : CardSpec(
     optionCheck = { ClockWeatherCardModel.optionReasons(raw).forEach { reasons += it } },
 )
 
-private fun withAlpha(c: Int, a: Float): Int = Color.argb((Color.alpha(c) * a).roundToInt(), Color.red(c), Color.green(c), Color.blue(c))
+internal fun withAlpha(c: Int, a: Float): Int = Color.argb((Color.alpha(c) * a).roundToInt(), Color.red(c), Color.green(c), Color.blue(c))

@@ -730,7 +730,11 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       if (list && "gradient" in list) {
         const g = list.gradient;
         // Each channel a number ("." and "1.2.3" aren't), as ClockWeatherCardModel.rgb reads it.
-        const color = /^\s*(#([0-9a-f]{3}|[0-9a-f]{6})\s*$|rgba?\s*\(\s*(?:\d+(?:\.\d+)?|\.\d+)\s*,\s*(?:\d+(?:\.\d+)?|\.\d+)\s*,\s*(?:\d+(?:\.\d+)?|\.\d+)(?![\d.]))/i;
+        // The card's own check (`mu`, `/^rgba?\s*\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i`) reads three numbers and
+        // nothing after them (no closing paren needed); a channel is a number as ClockWeatherCardModel.rgb reads it
+        // (Kotlin's toDoubleOrNull: "1.", ".5", "12.5", never "." or "1.2.3").
+        const num = String.raw`(?:\d+\.?\d*|\.\d+)`;
+        const color = new RegExp(String.raw`^\s*(#([0-9a-f]{3}|[0-9a-f]{6})\s*$|rgba?\s*\(\s*${num}\s*,\s*${num}\s*,\s*${num}(?![\d.]))`, "i");
         const ok = isObj(g) && Object.entries(g).every(([k, v]) => k.trim() !== "" && Number.isFinite(Number(k)) && typeof v === "string" && color.test(v));
         if (!ok) reasons.add("clock-weather-card's `gradient` isn't numbers to hex or rgb() colors (the card shows an error)");
       }
