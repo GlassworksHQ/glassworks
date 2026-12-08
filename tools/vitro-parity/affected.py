@@ -122,6 +122,8 @@ HOST_ONLY = tuple("!tools/vitro-parity/" + p for p in (
     "lib/args.mjs", "lib/browser.mjs", "lib/harness.mjs", "lib/island.mjs", "lib/pointer.mjs", "lib/scrub.mjs",
     "lib/wsdata.mjs", "lib/assets.mjs", "lib/images.mjs", "lib/states.mjs", "lib/display.mjs", "lib/fixtures.mjs",
     "lib/ha.mjs",
+    # The oracles that run HA's own code on the host for unit-test fixtures (HomeOverviewOracleTest, EnergyOracleTest).
+    "home-overview-oracle.mjs", "energy-oracle.mjs",
 ))
 # Corpus files the device run doesn't read: the host harness's lists and references to other tools.
 CORPUS_HOST_ONLY = ("baseline.json", "open.json", "a11y-open.json", "layout.json", "branches.json", "frames.json")
