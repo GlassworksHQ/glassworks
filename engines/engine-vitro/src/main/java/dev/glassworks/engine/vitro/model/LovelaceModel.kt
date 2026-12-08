@@ -1138,20 +1138,10 @@ object CardRouter {
         return templates
     }
 
-    /**
-     * One top-level card `VitroView` builds for a view: its section (null outside sections; a sidebar's counted in the
-     * sidebar), its index, and where in a sections view it sits ([place]: the grid, the sidebar or the header).
-     */
-    data class ViewRoot(val section: Int?, val index: Int, val card: CardConfig, val place: Place = Place.MAIN) {
-        /** Where the card is, as a report names it: "Home › sidebar › section 1 › card 2", "Home › header › card". */
-        fun location(viewName: String?): String = when (place) {
-            Place.HEADER -> "$viewName › header › card"
-            Place.SIDEBAR -> "$viewName › sidebar › section ${(section ?: 0) + 1} › card ${index + 1}"
-            Place.MAIN -> section?.let { "$viewName › section ${it + 1} › card ${index + 1}" } ?: "$viewName › card ${index + 1}"
-        }
-    }
+    /** One top-level card `VitroView` builds: its section (a sidebar's counted in it), index, and [Place] in the view. */
+    data class ViewRoot(val section: Int?, val index: Int, val card: CardConfig, val place: Place = Place.MAIN)
 
-    /** A sections view's parts: its grid of sections (and any other view's cards), its sidebar, its header. */
+    /** A sections view's parts: its grid (and any other view's cards), its sidebar, its header. */
     enum class Place { MAIN, SIDEBAR, HEADER }
 
     /**

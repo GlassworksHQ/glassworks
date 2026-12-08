@@ -66,10 +66,17 @@ object CompatChecker {
         // Vitro builds none of such a view: HA's frontend draws it.
         view.webFallbackReason?.let { return CompatReport(emptyList(), listOf("view $viewName" to it)) }
         for (root in CardRouter.viewRoots(view)) {
-            val where = root.location(viewName)
+            val where = location(root, viewName)
             walk(root.card, where, scripts, out)
         }
         return CompatReport(out)
+    }
+
+    /** Where [root] is, as a report names it: "Home › sidebar › section 1 › card 2", "Home › header › card". */
+    private fun location(root: CardRouter.ViewRoot, viewName: String?): String = when (root.place) {
+        CardRouter.Place.HEADER -> "$viewName › header › card"
+        CardRouter.Place.SIDEBAR -> "$viewName › sidebar › section ${(root.section ?: 0) + 1} › card ${root.index + 1}"
+        CardRouter.Place.MAIN -> root.section?.let { "$viewName › section ${it + 1} › card ${root.index + 1}" } ?: "$viewName › card ${root.index + 1}"
     }
 
     /**
@@ -80,7 +87,7 @@ object CompatChecker {
         val out = ArrayList<CompatEntry>()
         val viewName = view.path ?: view.title
         for (root in CardRouter.viewRoots(view)) {
-            val where = root.location(viewName)
+            val where = location(root, viewName)
             walk(root.card, where, scripts, out, islandsOnly = true, iframes = iframes)
         }
         return out

@@ -1892,8 +1892,8 @@
     },
     "empty-state": {
       "keys": {
-        "icon": "@icon",
-        "icon_color": "@cssColor",
+        "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
+        "icon_color": {"anyOf": ["@cssColor", {"values": [""]}], "why": "an empty color is none, the icon in --secondary-text-color"},
         "title": "text",
         "content": "text",
         "content_only": "@bool",
