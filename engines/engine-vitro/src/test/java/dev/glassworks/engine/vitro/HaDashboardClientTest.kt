@@ -1866,9 +1866,9 @@ class HaDashboardClientTest {
         server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("asked again") { server.commands("get_config").size > configAsked }
-        // A generation while the area list fails (the security system data's event starts one): the last list it gave.
+        // A generation while the area list fails (the security system data's change starts one): the last list it gave.
         val areasAsked = server.commands("config/area_registry/list").size
-        server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", JSONObject.NULL))
+        server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", JSONObject().put("alert_entities", org.json.JSONArray())))
         awaitCondition("generated while failing") { server.commands("config/area_registry/list").size > areasAsked }
         Thread.sleep(300)
         assertEquals("nothing generated from an error", beforeFailures, listener.configs.size)
@@ -2056,6 +2056,30 @@ class HaDashboardClientTest {
         awaitCondition("generated again from the states followed") { server.commands("get_states").size > asked + 1 }
         awaitCondition("no alerts summary for the smoke sensor that went: ${overview()}") { "\"summary\":\"alerts\"" !in overview() }
         c.releaseDashboard()
+    }
+
+    /**
+     * The `security` system data's event that brings what the panel already has (its subscription's first event, the
+     * value just read) changes nothing: HA's `ha-panel-home` skips it (`deepEqual(config, this._securityConfig)`), so
+     * the overview isn't generated again. One that brings another value is.
+     */
+    @Test
+    fun theSecuritySystemDataBringingWhatThePanelHasGeneratesNothing() {
+        val alerts = JSONObject().put("alert_entities", org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke").put("severity", "alert")))
+        server.systemData["security"] = alerts
+        connected(dashboardPath = "home")
+        awaitCondition("the overview generated") { listener.configs.last().second.views.firstOrNull()?.strategy == false }
+        val sub = server.lastId("frontend/subscribe_system_data")!!
+        Thread.sleep(500)
+        val asked = server.commands("frontend/get_system_data").size
+        // The same value, its keys in another order: no change.
+        server.pushEvent(sub, JSONObject().put("value", JSONObject().put("alert_entities",
+            org.json.JSONArray().put(JSONObject().put("severity", "alert").put("entity", "binary_sensor.smoke")))))
+        Thread.sleep(400)
+        assertEquals("the same security data: nothing generated", asked, server.commands("frontend/get_system_data").size)
+        // Another value: generated again.
+        server.pushEvent(sub, JSONObject().put("value", JSONObject().put("alert_entities", org.json.JSONArray())))
+        awaitCondition("generated for the new value") { server.commands("frontend/get_system_data").size > asked }
     }
 
     /** A connection that drops while the overview is read sends nothing: the overview is made once it's back, never kept a strategy. */

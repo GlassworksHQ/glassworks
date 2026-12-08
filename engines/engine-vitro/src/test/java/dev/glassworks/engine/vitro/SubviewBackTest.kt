@@ -254,9 +254,13 @@ class SubviewBackTest {
             val p = Panel("$base/lovelace/entry", hidden)
             assertEquals("Entry", p.title)
             assertTrue(p.page.canGoBack)
+            val before = p.host.locations.size
             p.back()
             // HA's Home panel, whose overview Vitro draws: no page of HA's frontend opens for it.
-            assertEquals("HA's root, its Home panel", "$base/home", p.host.locations.lastOrNull())
+            assertEquals("HA's root, its Home panel", "$base/home", p.host.locations.drop(before).firstOrNull())
+            // Its first view filled in, as HA's hui-root does for a route without one
+            // (`_navigateToView(views[0].path, {replace: true})`): HA's browser ends on /home/overview.
+            awaitCondition("its first view", tick = { idle() }) { p.host.locations.lastOrNull() == "$base/home/overview" }
             assertEquals("drawn natively", emptyList<String>(), p.fallback.pages.flatMap { it.loads })
         } finally {
             server.dashboardConfig = JSONObject(DASHBOARD)
