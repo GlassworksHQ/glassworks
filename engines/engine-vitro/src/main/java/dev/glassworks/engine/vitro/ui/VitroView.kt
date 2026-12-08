@@ -1075,7 +1075,7 @@ class VitroView(
 
         val layoutCard = view.layoutCardType
         val container: View = when {
-            view.type == "sections" && view.sections.isNotEmpty() -> buildSectionsLayout(view, ctx, widthDp)
+            view.isSectionsLayout -> buildSectionsView(view, ctx, widthDp)
             view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, widthDp)
             // layout-card as the view's own layout: the same layouts as the card, with the view's `layout:`.
             layoutCard != null -> LayoutCardView(ctx, layoutViewCard(view), { child ->
@@ -1094,17 +1094,13 @@ class VitroView(
             }, widthDp)
             else -> buildMasonryLayout(view.cards, ctx, widthDp)
         }
-        // layout-card's views draw no badges.
-        val withBadges = if (view.badges.isNotEmpty() && layoutCard == null) {
-            // A sections view's badges are its `hui-view-header`: `padding-top: var(--row-gap)` over 36 px badges,
-            // then the sections' own row-gap padding (parity case view-string-badges, #1014).
-            val sections = view.type == "sections" && view.sections.isNotEmpty()
-            val rowGap = ThemeResolver.parseDimensionDp(ctx.theme.vars["ha-view-sections-row-gap"], 24f)
+        // layout-card's views draw no badges, and a sections view draws its own in its header ([buildSectionsView]).
+        val withBadges = if (view.badges.isNotEmpty() && layoutCard == null && !view.isSectionsLayout) {
             LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(buildBadgeBar(view.badges, ctx, fixedHeight = sections), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    topMargin = if (sections) px(rowGap) else px(8f)
-                    bottomMargin = if (sections) 0 else px(8f)
+                addView(buildBadgeBar(view.badges, ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    topMargin = px(8f)
+                    bottomMargin = px(8f)
                 })
                 addView(container, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }

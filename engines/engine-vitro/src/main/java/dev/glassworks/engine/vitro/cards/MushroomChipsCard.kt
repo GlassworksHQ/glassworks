@@ -177,7 +177,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         fun refresh() {
             val uid = ctx.haUser().optString("id", "").ifEmpty { null }
             val nowMs = ctx.now()
-            val show = conditions.all { VisibilityCondition.evaluateAt(it, nowMs, { id -> ctx.store[id] }, widthDp, uid) }
+            val show = conditions.all { VisibilityCondition.evaluateAt(it, nowMs, { id -> ctx.store[id] }, widthDp, uid, ctx.scope.viewColumns) }
             if (show) conditionHiddenChips -= view else conditionHiddenChips += view
             syncChipVisibility(view)
         }

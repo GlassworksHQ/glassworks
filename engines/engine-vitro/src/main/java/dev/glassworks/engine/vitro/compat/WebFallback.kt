@@ -59,7 +59,7 @@ object WebFallback {
     fun viewReason(view: ViewConfig, learned: ((CardConfig) -> String?)? = null): String? {
         if (view.strategy) return "a strategy view (HA's frontend generates its cards)"
         if (view.type !in NATIVE_VIEW_TYPES) return "a `${view.type}` view (a layout Vitro doesn't draw)"
-        if (view.sections.any { it.strategy }) return "a strategy section (HA's frontend generates its cards)"
+        if (view.allSections.any { it.strategy }) return "a strategy section (HA's frontend generates its cards)"
         NativeOptions.viewReasons(view.raw).firstOrNull()?.let { return it }
         // Only the cards the view builds: a panel view's first card, a sections view's section cards.
         for (root in CardRouter.viewRoots(view)) cardReason(root.card, learned)?.let { return it }
