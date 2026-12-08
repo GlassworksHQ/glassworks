@@ -33,9 +33,9 @@ import org.robolectric.annotation.Config
  * The More Info presenters ([MoreInfoPresenters]) against the four domain sets they replaced: the sheet's
  * CONTROL_DOMAINS, CONTENT_DOMAINS and HISTORY_TOGGLE_DOMAINS and the route's NATIVE_CONTROLS, copied here as they were,
  * with the route's decision as it was. Every domain any of them named pads, shows its History button and hands off as
- * before, reason and all, but for the changes since: a cover's HA 2026.12 dialog, a timer's and an automation's are the
- * sheet's own ([MoreInfoCoverPresenter], [MoreInfoTimerPresenter], [MoreInfoAutomationPresenter], in HA's
- * `.content`), no longer HA's frontend.
+ * before, reason and all, but for the changes since: a cover's HA 2026.12 dialog, a timer's, an automation's and a
+ * weather entity's are the sheet's own ([MoreInfoCoverPresenter], [MoreInfoTimerPresenter],
+ * [MoreInfoAutomationPresenter], [MoreInfoWeatherPresenter], in HA's `.content`), no longer HA's frontend.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -164,20 +164,20 @@ class MoreInfoPresentersTest {
             "media_player", "script", "scene", "vacuum", "update",
             // Since: the timer's and the automation's dialogs (MoreInfoTimerPresenter, MoreInfoAutomationPresenter),
             // with HA's History button.
-            "timer", "automation",
+            "timer", "automation", "weather",
         )
         val OLD_NATIVE = setOf(
             "light", "switch", "input_boolean", "siren", "fan", "camera", "climate", "cover",
             "select", "input_select", "lock", "media_player", "alarm_control_panel", "button", "input_button", "script",
             "scene",
             // Since: the timer's and the automation's dialogs, which leave HA only a custom element or a group's members.
-            "timer", "automation",
+            "timer", "automation", "weather",
         )
         val OLD_HA_DIALOGS = setOf(
             // Since: an automation's dialog is the sheet's (MoreInfoAutomationPresenter).
             "humidifier",
             "calendar", "configurator", "conversation", "counter", "date", "datetime", "group", "image", "input_datetime",
-            "lawn_mower", "person", "remote", "sun", "time", "timer_list", "valve", "water_heater", "weather",
+            "lawn_mower", "person", "remote", "sun", "time", "timer_list", "valve", "water_heater",
         )
         val OLD_HA_ROW = setOf("input_text", "text")
         val OLD_SETS = OLD_CONTROL + OLD_CONTENT + OLD_HISTORY_TOGGLE + OLD_NATIVE + "update"
@@ -190,7 +190,7 @@ class MoreInfoPresentersTest {
             domain == "update" -> MoreInfoPadding.UPDATE
             // HA 2026.12's cover dialog sits in HA's `.content` (the older one keeps its control padding, set at mount).
             domain == "cover" -> MoreInfoPadding.CONTENT
-            domain == "timer" || domain == "automation" -> MoreInfoPadding.CONTENT
+            domain == "timer" || domain == "automation" || domain == "weather" -> MoreInfoPadding.CONTENT
             domain in OLD_CONTENT -> MoreInfoPadding.CONTENT
             domain !in OLD_CONTROL -> MoreInfoPadding.SENSOR
             else -> MoreInfoPadding.CONTROL
