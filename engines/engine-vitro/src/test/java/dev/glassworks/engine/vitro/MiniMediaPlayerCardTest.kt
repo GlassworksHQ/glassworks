@@ -752,18 +752,32 @@ class MiniMediaPlayerCardTest {
 
     @Test
     fun aLongUnbrokenTitleBreaksInLinearTime() {
-        // A 10,000-character word in a box a character or two wide: each range's width is one prefix-sum step.
+        // #1674 / #1700: a 1M-char word at one char per line breaks in linear time with prefix sums (~0.3 s), whereas
+        // quadratic summing takes >100 s. Enforce the 3 s limit preemptively on a worker thread because
+        // RobolectricTestRunner ignores JUnit 4's @Test(timeout = ...).
         val paint = android.text.TextPaint().apply { textSize = 21f }
-        val word = "W".repeat(10_000)
-        dev.glassworks.engine.vitro.cards.BreakWordStats.widthCalls = 0
-        val lines = dev.glassworks.engine.vitro.cards.breakWordLines(word, paint, 20f, 1.5f)!!
+        val word = "W".repeat(1_000_000)
+        val exec = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "mmp-linear-time").apply { isDaemon = true }
+        }
+        val future = exec.submit<List<String>?> {
+            dev.glassworks.engine.vitro.cards.breakWordLines(word, paint, 10f, 1.5f)
+        }
+        val lines = try {
+            future.get(3, java.util.concurrent.TimeUnit.SECONDS)!!
+        } catch (e: java.util.concurrent.TimeoutException) {
+            future.cancel(true)
+            throw AssertionError("breakWordLines exceeded 3000ms for ${word.length} chars", e)
+        } finally {
+            exec.shutdownNow()
+        }
+        assertEquals(word.length, lines.size)
         assertEquals(word, lines.joinToString(""))
-        assertTrue("${dev.glassworks.engine.vitro.cards.BreakWordStats.widthCalls} width steps", dev.glassworks.engine.vitro.cards.BreakWordStats.widthCalls < 10L * word.length)
     }
 
     @Test
     fun aQuotedJumpAmountFallsBack() {
-        // model.ts:339-344 adds a quoted `jump_amount` to the position as text ("30" + "5" seeks to 305).
+        // mediaControls.js:36-38 and model.ts:357-361: a quoted `jump_amount` is added to the position as text ("30" + "5" seeks to 305).
         fun reasons(extra: String) = LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den"$extra}""")).compat.reasons
         assertTrue(reasons(""", "jump_amount": "5"""").isNotEmpty())
         assertTrue(reasons(""", "jump_amount": 5""").isEmpty())

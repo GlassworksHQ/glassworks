@@ -90,7 +90,7 @@ object HaFormat {
         return BigDecimal(value.toString()).abs()
     }
 
-    private val PLAIN_DECIMAL = Regex("""[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?""")
+    private val PLAIN_DECIMAL = Regex("""[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?""")
 
     /** ECMAScript `StrWhiteSpace`: WhiteSpace (including BOM, NBSP, Space_Separator) and LineTerminator, not ASCII controls. */
     private fun isJsWhitespace(c: Char): Boolean = when (c) {

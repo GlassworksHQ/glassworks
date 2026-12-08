@@ -395,7 +395,7 @@ class ModCardTest {
             "pseudo-element" to """{"type": "custom:mod-card", "card_mod": {"style": "ha-card::after { content: ''; }"}, "card": {"type": "markdown", "content": "Hi"}}""",
             "at-rule" to """{"type": "custom:mod-card", "card_mod": {"style": "@media (max-width: 600px) { ha-card { padding: 0; } }"}, "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}}""",
             "border-image" to """{"type": "custom:mod-card", "card_mod": {"style": "ha-card { border-image: linear-gradient(90deg, #ffb86b, #9a8cff) 1; }"}, "card": {"type": "markdown", "content": "Hi"}}""",
-            "keyframes" to """{"type": "custom:mod-card", "card_mod": {"style": "@keyframes sweep { 0% { opacity: 0; } }"}, "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}}""",
+            "keyframes+animation" to """{"type": "custom:mod-card", "card_mod": {"style": "@keyframes sweep { 0% { opacity: 0; } } ha-card { animation: sweep 1s; }"}, "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}}""",
         )
         for ((label, json) in cases) {
             val c = card(json)
@@ -724,30 +724,31 @@ class ModCardTest {
         )
     }
 
+    private fun buildDashboardView(dashboardJson: String, vararg states: EntityState): VitroView {
+        val store = EntityStore().apply { states.forEach(::putLocal) }
+        return VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(accessToken = { FakeHaServer.TOKEN })
+            setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboardJson)), null)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
     @Test
     fun panelViewGivesNativeModCardContentHeightNotViewportHeight() {
-        val store = EntityStore().apply {
-            putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
-        }
-        val vv = VitroView(activity, store, 0xFF000000.toInt())
-        vv.holdFirstBuildForStatesMs = 0
-        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
-        val dash = LovelaceParser.parseDashboard(
-            JSONObject(
-                """{
-                    "views": [{
-                        "title": "Panel",
-                        "type": "panel",
-                        "cards": [{
-                            "type": "custom:mod-card",
-                            "card": {"type": "tile", "entity": "light.desk"}
-                        }]
+        val vv = buildDashboardView(
+            """{
+                "views": [{
+                    "title": "Panel",
+                    "type": "panel",
+                    "cards": [{
+                        "type": "custom:mod-card",
+                        "card": {"type": "tile", "entity": "light.desk"}
                     }]
-                }""",
-            ),
+                }]
+            }""",
+            EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")),
         )
-        vv.setDashboard(dash, null)
-        shadowOf(Looper.getMainLooper()).idle()
         vv.measure(
             View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
@@ -791,5 +792,80 @@ class ModCardTest {
         assertEquals("background-clip: text does not paint a solid background box", 0, bgSpans.size)
         val fgSpans = sp.getSpans(0, sp.length, android.text.style.ForegroundColorSpan::class.java)
         assertTrue("transparent color falls back to gradient's first color (#ffffff)", fgSpans.any { Color.alpha(it.foregroundColor) == 0xFF })
+    }
+
+    @Test
+    fun unusedKeyframesOnModCardStaysNative() {
+        // #1677: @keyframes alone has no effect without an animation property (which already triggers fallback).
+        val c = card("""{"type": "custom:mod-card", "card_mod": {"style": "@keyframes sweep { 0% { opacity: 0; } }"}, "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}}""")
+        assertNull("unused @keyframes on mod-card stays native (no WebFallback)", WebFallback.cardReason(c))
+        assertTrue("unused @keyframes on mod-card has no compat reasons: ${CardCompat.check(c).reasons}", CardCompat.check(c).reasons.isEmpty())
+    }
+
+    @Test
+    fun modCardDirectSwipeAndLayoutCardChildrenIgnoreTheirOwnCardMod() {
+        // #1677: HA creates mod-card's direct child via createCardElement (no hui-card wrapper), so direct children
+        // without their own ha-card (such as swipe-card and layout-card) have their own card_mod ignored in HA.
+        val vv = buildDashboardView(
+            """{
+                "views": [{
+                    "title": "Test",
+                    "cards": [
+                        {
+                            "type": "custom:mod-card",
+                            "card_mod": {"style": "ha-card { --vertical-stack-card-gap: 14px; }"},
+                            "card": {
+                                "type": "custom:swipe-card",
+                                "card_mod": {"style": ":host { opacity: 0.3; margin: 20px; --vertical-stack-card-gap: 4px; }"},
+                                "cards": [{
+                                    "type": "vertical-stack",
+                                    "cards": [
+                                        {"type": "tile", "entity": "light.desk"},
+                                        {"type": "tile", "entity": "light.lamp"}
+                                    ]
+                                }]
+                            }
+                        },
+                        {
+                            "type": "custom:mod-card",
+                            "card_mod": {"style": "ha-card { --vertical-stack-card-gap: 14px; }"},
+                            "card": {
+                                "type": "custom:layout-card",
+                                "layout_type": "vertical-layout",
+                                "card_mod": {"style": ":host { margin: 20px; --vertical-stack-card-gap: 4px; }"},
+                                "cards": [{
+                                    "type": "vertical-stack",
+                                    "cards": [
+                                        {"type": "tile", "entity": "light.desk"},
+                                        {"type": "tile", "entity": "light.lamp"}
+                                    ]
+                                }]
+                            }
+                        }
+                    ]
+                }]
+            }""",
+            EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")),
+            EntityState("light.lamp", "off", mapOf("friendly_name" to "Lamp")),
+        )
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val mods = all(vv).filterIsInstance<ModCardView>()
+        assertEquals(2, mods.size)
+        val expectedGap = Math.round(14f * activity.resources.displayMetrics.density)
+        for (m in mods) {
+            m.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            m.layout(0, 0, m.measuredWidth, m.measuredHeight)
+        }
+        val swipeMod = mods[0]
+        val swipe = all(swipeMod).filterIsInstance<dev.glassworks.engine.vitro.cards.SwipeCardView>().single()
+        assertEquals("swipe-card direct child ignores its own card_mod opacity", 1f, swipe.alpha, 0f)
+        assertFalse("swipe-card direct child ignores its own card_mod margin", swipeMod.child is dev.glassworks.engine.vitro.ui.MarginCardFrame)
+        val swipeStack = all(swipeMod).filterIsInstance<LinearLayout>().first { it.orientation == LinearLayout.VERTICAL && it.childCount == 2 }
+        assertEquals("swipe-card ignores its own custom property override", expectedGap, swipeStack.getChildAt(1).top - swipeStack.getChildAt(0).bottom)
+
+        val layoutMod = mods[1]
+        assertFalse("layout-card direct child ignores its own card_mod margin", layoutMod.child is dev.glassworks.engine.vitro.ui.MarginCardFrame)
+        val layoutStack = all(layoutMod).filterIsInstance<LinearLayout>().first { it.orientation == LinearLayout.VERTICAL && it.childCount == 2 }
+        assertEquals("layout-card ignores its own custom property override", expectedGap, layoutStack.getChildAt(1).top - layoutStack.getChildAt(0).bottom)
     }
 }

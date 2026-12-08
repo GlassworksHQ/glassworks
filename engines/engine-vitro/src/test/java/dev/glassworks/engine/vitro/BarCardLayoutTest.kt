@@ -463,18 +463,103 @@ class BarCardLayoutTest {
     }
 
     @Test
-    fun anOutsideIndicatorFirstInItsLineShowsPastIt() {
-        // With the icon off, the outside indicator leads its bar (`left: -6px`): it runs past the line's left edge, so
-        // nothing up to the card clips it ([CardSpill]); the -16 px margin hides that from the widths alone.
+    fun anOutsideIndicatorFirstInItsLineShowsPastItWithoutSpillingTheCard() {
+        // With the icon off, the outside indicator leads its bar (`left: -6px`): it runs past the line's left edge,
+        // but sits inside the card's 16 px padding, so it shows unclipped without dropping the card's layer.
         val view = build("""{"type": "custom:bar-card", "entity": "sensor.a", "positions": {"icon": "off"}}""", 300, sensor("sensor.a", "5"))
         val line = view.rows.single().card
         val box = line.getChildAt(0)
         assertTrue("the indicator's box at ${box.left} + ${box.translationX}", box.left + box.translationX < 0f)
-        // Its line registered the spill with the card (states' own clipChildren is off anyway: not the test).
-        assertTrue(view.contentSpills)
-        // The control: with the icon outside, the indicator follows it inside the line, and nothing spills.
-        val control = build("""{"type": "custom:bar-card", "entity": "sensor.a", "positions": {"icon": "outside"}}""", 300, sensor("sensor.a", "5"))
-        org.junit.Assert.assertFalse(control.contentSpills)
+        val shown = shownRect(box, view)
+        assertTrue("shown ${shown.width()} px of indicator ${box.width}", shown.width() >= box.width - 0.5f)
+        org.junit.Assert.assertFalse("stays inside the card's padding", view.contentSpills)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun sidewaysOverflowInsideTheCardKeepsTheCardLayer() {
+        // #1676: Kitchen's contentbar items run past its 20.67 px bar, but stay well inside the 150 px card: the card
+        // must keep its clip and hardware layer (contentSpills == false).
+        val inside = build(
+            """{"type": "custom:bar-card", "title": "Batteries", "columns": 2, "height": "24px", "color": "#4caf50", "align": "split",
+               "title_position": "left", "padding": "4px", "show_icon": true, "rounding": "50px", "entity_config": true,
+               "positions": {"icon": "inside", "indicator": "inside"}, "entities": [
+               {"entity": "sensor.kitchen", "name": "Kitchen", "positions": {"value": "outside"}, "height": 40},
+               {"entity": "sensor.porch", "name": "Porch", "direction": "right-reverse", "positions": {"value": "off", "icon": "outside"}}]}""",
+            150, sensor("sensor.kitchen", "17"), sensor("sensor.porch", "63"),
+        )
+        val kitchenBar = inside.rows[0].fill.parent as android.view.ViewGroup
+        val kitchenContent = kitchenBar.getChildAt(1) as android.view.ViewGroup
+        val kitchenRightInLine = (0 until kitchenContent.childCount).maxOf { kitchenContent.getChildAt(it).let { c -> c.right + c.translationX } }
+        assertTrue("Kitchen's items ($kitchenRightInLine) run past its bar (${kitchenContent.width})", kitchenRightInLine > kitchenContent.width + 0.5f)
+        org.junit.Assert.assertFalse("content staying inside the card must not spill", inside.contentSpills)
+        // Control: a warning wider than the card runs past the card's own right edge and still spills.
+        val pastCard = build("""{"type": "custom:bar-card", "entities": ["sensor.missing_attic_battery"]}""", 150)
+        assertTrue("content running past the card edge still spills", pastCard.contentSpills)
+    }
+
+    @Test
+    fun spillReevaluatesWhenCardShrinksWithoutRelayingOutUnchangedLine() {
+        // #1688 Codacy: when a second row hides and shrinks the card, the first row's own bounds don't change (so
+        // Android may skip its onLayout), yet its wrapped name now runs past the card's bottom edge and must spill.
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.a", "12", mapOf("unit_of_measurement" to "%", "friendly_name" to "Alpha Beta Gamma Delta Epsilon")))
+        store.putLocal(EntityState("sensor.b", "80", mapOf("unit_of_measurement" to "%", "friendly_name" to "Other")))
+        val view = BarCardView(testContext(activity, store), CardConfig("custom:bar-card", JSONObject(
+            """{"type": "custom:bar-card", "title": "Bars", "entities": [
+               {"entity": "sensor.a", "height": "24px", "positions": {"icon": "off", "value": "off"}},
+               {"entity": "sensor.b", "height": "40px", "positions": {"icon": "off", "name": "off", "value": "off"}, "severity": [{"from": 0, "to": 50, "hide": true}]}]}"""
+        )))
+        val dp = activity.resources.displayMetrics.density
+        activity.setContentView(android.widget.FrameLayout(activity).apply {
+            addView(view, android.widget.FrameLayout.LayoutParams((100 * dp).toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        })
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val name = view.rows[0].nameView!!
+        assertTrue("${name.lineCount} lines", name.lineCount >= 4)
+        // While row 1 is visible below, row 0's overflowing name stays inside the card's bottom edge.
+        var initTop = 0f
+        var p: View = name
+        while (p !== view) { initTop += p.top + p.translationY; p = p.parent as View }
+        org.junit.Assert.assertFalse("row 0 ($initTop..${initTop + name.height}) stays inside card (0..${view.height}) while row 1 is visible", view.contentSpills)
+        // Hide row 1 via severity -> card shrinks while row 0's own bounds stay identical.
+        store.putLocal(EntityState("sensor.b", "10", mapOf("unit_of_measurement" to "%", "friendly_name" to "Other")))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        var top = 0f
+        var c: View = name
+        while (c !== view) { top += c.top + c.translationY; c = c.parent as View }
+        assertTrue("name bottom ${top + name.height} must exceed shrunken card height ${view.height}", top + name.height > view.height + 0.5f)
+        assertTrue("unchanged line must spill once card shrinks past its bottom edge", view.contentSpills)
+        // Restore row 1 -> card grows back and spill clears.
+        store.putLocal(EntityState("sensor.b", "80", mapOf("unit_of_measurement" to "%", "friendly_name" to "Other")))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        org.junit.Assert.assertFalse("spill must clear once card grows back past the line", view.contentSpills)
+    }
+
+    @Test
+    fun aDoubleTapActionIsIgnoredAndEachTapRunsTapAction() {
+        // #1683: bar-card 3.2.0 passes hasDoubleClick while its actionHandler reads options.hasDoubleTap, so
+        // double_tap_action never runs and every tap immediately runs tap_action.
+        val store = EntityStore()
+        store.putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
+        val calls = ArrayList<String>()
+        val opened = ArrayList<String>()
+        val session = testSession(store = store, callService = { d, s, _, _ -> calls += "$d.$s" }, openMoreInfo = { opened += it })
+        val view = BarCardView(testContext(activity, store, session = session), CardConfig("custom:bar-card",
+            JSONObject("""{"type": "custom:bar-card", "entity": "switch.fan", "tap_action": {"action": "toggle"}, "double_tap_action": {"action": "more-info"}}""")))
+        activity.setContentView(android.widget.FrameLayout(activity).apply { addView(view, android.widget.FrameLayout.LayoutParams(300, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val card = view.rows.single().card
+        repeat(2) {
+            val t = android.os.SystemClock.uptimeMillis()
+            card.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 20f, 10f, 0))
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(30, java.util.concurrent.TimeUnit.MILLISECONDS)
+            card.dispatchTouchEvent(android.view.MotionEvent.obtain(t, android.os.SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, 20f, 10f, 0))
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(40, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(listOf("switch.toggle", "switch.toggle"), calls)
+        assertEquals(emptyList<String>(), opened)
     }
 
     @Test

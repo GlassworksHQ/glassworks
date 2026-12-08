@@ -770,6 +770,51 @@ test("moreInfo: the probe opens HA's More Info as a card's tap does and reads it
   }
 });
 
+test("moreInfo: a spinner showing in the dialog is a dialog still loading (dialogPending, #1691)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    // An update's More Info fetching its release notes: HA's dialog shows an `ha-spinner` until they come. A card
+    // under the dialog with a spinner of its own (outside the dialog's box) isn't the dialog's.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}ha-spinner{display:block;width:40px;height:40px}</style><home-assistant><hui-sections-view></hui-sections-view></home-assistant>`);
+    await page.evaluate(() => {
+      const view = document.querySelector('hui-sections-view');
+      const sec = document.createElement('hui-grid-section');
+      view.appendChild(sec);
+      sec.attachShadow({ mode: 'open' }).innerHTML = '<div class="container"><div class="card" style="width:100px;height:80px"><hui-card><div>Update</div><ha-spinner></ha-spinner></hui-card></div></div>';
+      // A card's spinner right under the dialog's box, behind it: the page's, not the dialog's.
+      const under = document.createElement('ha-spinner');
+      under.style.cssText = 'position:fixed;left:300px;top:200px;width:40px;height:40px;display:block';
+      document.body.appendChild(under);
+      document.querySelector('home-assistant').addEventListener('hass-more-info', () => {
+        const mi = document.createElement('ha-more-info-dialog');
+        mi.attachShadow({ mode: 'open' }).innerHTML = '<wa-dialog><ha-more-info-info><more-info-update><div>Home Assistant Core</div><div id="notes"><ha-spinner style="display:block;width:40px;height:40px"></ha-spinner></div></more-info-update></ha-more-info-info></wa-dialog>';
+        const wa = mi.shadowRoot.querySelector('wa-dialog');
+        wa.attachShadow({ mode: 'open' }).innerHTML = '<dialog open style="position:fixed;left:200px;top:40px;width:500px;height:300px;margin:0;padding:0;border:0"><slot></slot></dialog>';
+        document.body.appendChild(mi);
+      });
+    });
+    const probe = (opts) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(opts)})`);
+    // Without a dialog nothing is pending on its account, whatever the cards show (a spinner under the dialog's box
+    // included: only the dialog's own subtree counts).
+    assert.equal((await probe({})).dialogPending, 0);
+    await probe({ moreInfo: 'update.home_assistant_core_update' });
+    const loading = await probe({ moreInfo: 'update.home_assistant_core_update' });
+    assert.equal(loading.slots.length, 1);
+    assert.equal(loading.dialogPending, 1);
+    // A spinner that isn't shown doesn't count, nor does one gone once the notes are in.
+    await page.evaluate(() => { document.querySelector('ha-more-info-dialog').shadowRoot.querySelector('#notes ha-spinner').style.display = 'none'; });
+    assert.equal((await probe({ moreInfo: 'update.home_assistant_core_update' })).dialogPending, 0);
+    await page.evaluate(() => { document.querySelector('ha-more-info-dialog').shadowRoot.querySelector('#notes').innerHTML = '<p>Release notes</p>'; });
+    const done = await probe({ moreInfo: 'update.home_assistant_core_update' });
+    assert.equal(done.dialogPending, 0);
+    assert.ok(done.texts.some((t) => t.visible === 'Release notes'));
+  } finally {
+    await browser.close();
+  }
+});
+
 test("text masks: what shows of characters the clip cuts that no run reads (a logbook's last clipped row)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();

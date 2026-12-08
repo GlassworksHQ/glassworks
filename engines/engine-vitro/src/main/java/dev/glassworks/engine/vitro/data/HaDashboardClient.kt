@@ -32,6 +32,7 @@ data class ForecastDay(
     val precipitation: Double?,
     val precipitationProbability: Double?,
     val isDaytime: Boolean? = null,
+    val isDaytimeNull: Boolean = false,
 ) {
     companion object {
         fun parse(o: JSONObject): ForecastDay = ForecastDay(
@@ -42,6 +43,7 @@ data class ForecastDay(
             precipitation = o.optNumber("precipitation"),
             precipitationProbability = o.optNumber("precipitation_probability"),
             isDaytime = if (o.has("is_daytime") && !o.isNull("is_daytime")) o.optBoolean("is_daytime") else null,
+            isDaytimeNull = o.has("is_daytime") && o.isNull("is_daytime"),
         )
 
         fun parse(m: Map<*, *>): ForecastDay = ForecastDay(
@@ -52,6 +54,7 @@ data class ForecastDay(
             precipitation = m.optNumber("precipitation"),
             precipitationProbability = m.optNumber("precipitation_probability"),
             isDaytime = m["is_daytime"] as? Boolean,
+            isDaytimeNull = m.containsKey("is_daytime") && m["is_daytime"] == null,
         )
 
         fun parseList(arr: JSONArray?): List<ForecastDay> {

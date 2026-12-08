@@ -221,10 +221,13 @@ class DeviceParityReportTest {
         // Cards the run gave up settling (device.mjs: a screen Vitro hands to HA's frontend whose log named no card, once
         // its halvings were spent): each card-width is listed unsettled, not judged.
         val unsettled = ArrayList<Card>()
+        // The screens drawn again because the emulator's adb connection dropped while they drew (device.mjs, #1691).
+        val adbRedrawn = LinkedHashMap<String, String>()
         dir.listFiles().orEmpty().filter { it.name.startsWith("run-") && it.name.endsWith(".json") }.forEach { f ->
             val o = JSONObject(f.readText())
             o.optJSONObject("screenMs")?.keys()?.forEach { drawn += it }
             o.optJSONObject("skipped")?.let { s -> s.keys().forEach { skipped[it] = s.getString(it) } }
+            o.optJSONObject("adb")?.let { s -> s.keys().forEach { adbRedrawn[it] = adbRedrawNote(s.getJSONObject(it)) ?: "" } }
             o.optJSONObject("unsettled")?.let { s ->
                 s.keys().forEach { id ->
                     val u = s.getJSONObject(id)
@@ -271,6 +274,7 @@ class DeviceParityReportTest {
                 val notes = ArrayList<String>()
                 if (!web.optBoolean("stable")) notes += "the web render was still moving"
                 if (!vit.optBoolean("stable")) notes += "Vitro's render was still moving"
+                adbRedrawNote(batch)?.let { notes += it }
                 // A calendar the run drew at FullCalendar's other outcome, where HA's grid stopped on this screen (#1453).
                 vd.optJSONArray("calendars")?.let { a ->
                     for (k in 0 until a.length()) {
@@ -472,7 +476,7 @@ class DeviceParityReportTest {
             val n = known.prune(verdicts)
             println("Vitro device parity: dropped ${n.first} stale check(s), ${n.second} whole entr${if (n.second == 1) "y" else "ies"}, from ${knownFile.name}")
         }
-        write(outDir, cards, verdicts, skipped, staleFails, affected != null)
+        write(outDir, cards, verdicts, skipped, staleFails, affected != null, adbRedrawn)
         if (known.pending > 0) println("Vitro device parity: ${known.pending} known check(s) wait for the issue CI files for their card type (\"pending\" in ${knownFile.name})")
         val counts = verdicts.values.groupingBy { it.status }.eachCount()
         println("Vitro device parity: ${cards.size} cards; " + counts.entries.joinToString { "${it.value} ${it.key}" } +
@@ -581,7 +585,7 @@ class DeviceParityReportTest {
     }
 
     private fun write(dir: File, cards: List<Card>, verdicts: Map<Card, DeviceKnown.Verdict>, skipped: Map<String, String>,
-                      staleFails: Set<Card> = emptySet(), staleFailsRun: Boolean = false) {
+                      staleFails: Set<Card> = emptySet(), staleFailsRun: Boolean = false, adbRedrawn: Map<String, String> = emptyMap()) {
         val order = listOf("error", "regression", "open", "borderline", "unsettled", "match")
         val sorted = cards.sortedWith(compareBy<Card> { order.indexOf(verdicts.getValue(it).status) }.thenBy { it.case }.thenBy { it.width ?: Int.MAX_VALUE }.thenBy { it.dialog })
         // The host harness's shape too (`results`, with a status per card), for tools/vitro-parity/summary.py and
@@ -626,6 +630,10 @@ class DeviceParityReportTest {
                     val v = verdicts.getValue(c)
                     appendLine("- ${c.key}: ${v.stale.joinToString()}${if (v.staleEntry) " (the whole entry)" else ""}${if (c in staleFails) " (fails the run: this pull request's own case)" else ""}")
                 }
+            }
+            if (adbRedrawn.isNotEmpty()) {
+                appendLine(); appendLine("Drawn again after the emulator's adb connection dropped (each capture kept is one without a drop):"); appendLine()
+                adbRedrawn.forEach { (k, v) -> appendLine("- $k: $v") }
             }
             if (skipped.isNotEmpty()) {
                 appendLine(); appendLine("Not run on the device:"); appendLine()
@@ -863,6 +871,21 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
          * (DeviceParityRun's `missedWhy`), the island wait's count from [vit], and whether [batch] was drawn a second time
          * (for any reason). The cause is the run's best guess: an emulator miss and a page that never finishes look alike.
          */
+        /**
+         * What a screen's batch.json (or the manifest's `adb` entry) says of the draws the emulator's adb connection
+         * dropped during (device.mjs, lib/adbdrop.mjs: `{redraws, drops, gaveUp?}`), for each of its cards, or null when
+         * none did. The capture judged is always one whose draw saw no drop.
+         */
+        fun adbRedrawNote(batch: JSONObject): String? {
+            val adb = batch.optJSONObject("adb") ?: batch.takeIf { it.has("redraws") } ?: return null
+            val n = adb.optInt("redraws")
+            if (n <= 0) return null
+            val drops = adb.optJSONArray("drops")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+            val what = if (drops.isEmpty()) "" else " (${drops.joinToString("; ")})"
+            return if (adb.optBoolean("gaveUp")) "the emulator's adb connection dropped during each of its ${n + 1} draws$what: not compared"
+            else "drawn again $n time${if (n == 1) "" else "s"} after the emulator's adb connection dropped while it drew$what"
+        }
+
         fun islandMissError(vit: JSONObject, batch: JSONObject, vIdx: List<Int>): String {
             val missed = vit.optJSONArray("missedIslands")
             val why = vit.optJSONArray("missedWhy")

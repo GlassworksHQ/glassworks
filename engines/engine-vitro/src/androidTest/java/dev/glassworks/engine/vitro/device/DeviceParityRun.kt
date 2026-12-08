@@ -286,6 +286,10 @@ class DeviceParityRun {
                     // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
                     // history) has no flag to wait on.
                     if (engine == "web" && waited < WEB_SETTLE_MS) continue
+                    // A More Info dialog still loading what it shows (a spinner in it: an update's release notes, fetched
+                    // after it opens) can hold still meanwhile: not ready while either side shows one, up to half the
+                    // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691).
+                    if (dialogOpen && d.optInt("dialogPending") > 0 && waited < timeoutMs / 2) continue
                     if (ScreenReadiness.ready(n, expect, waited, loaded, otherSlots)) return true
                     // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
                     // for the driver to find the card that does it, rather than after the whole budget.
