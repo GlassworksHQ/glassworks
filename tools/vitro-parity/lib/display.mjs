@@ -18,7 +18,7 @@ const ENTRY_KEYS = ['ei', 'pl', 'tk', 'dp', 'ic', 'di', 'en', 'ai', 'np', 'hb', 
  * the case's area cards name) and the ones its entities or their devices are in, with the fields HaDisplay.applyAreas
  * reads, and has no `areas` key without any. A device keeps its `area_id`.
  */
-export function buildDisplay(ids, registry, devices, icons, translations, deviceClasses = {}, areas = [], areaIds = []) {
+export function buildDisplay(ids, registry, devices, icons, translations, deviceClasses = {}, areas = [], areaIds = [], floors = []) {
   const byId = new Map((registry.entities || []).map((e) => [e.ei, e]));
   const deviceIds = new Map();
   const entities = [];
@@ -33,12 +33,32 @@ export function buildDisplay(ids, registry, devices, icons, translations, device
     }
     entities.push(out);
   }
+  // Follow parent_device_id transitively so parent devices (and their areas/floors) are kept with synthetic ids too.
+  const devicesById = new Map(devices.map((x) => [x.id, x]));
+  const deviceQueue = [...deviceIds.keys()];
+  for (let i = 0; i < deviceQueue.length; i++) {
+    const d = devicesById.get(deviceQueue[i]);
+    const pid = d && d.parent_device_id;
+    if (pid && !deviceIds.has(pid)) {
+      deviceIds.set(pid, `device-${deviceIds.size + 1}`);
+      deviceQueue.push(pid);
+    }
+  }
   const deviceList = [];
   for (const [real, synthetic] of deviceIds) {
-    const d = devices.find((x) => x.id === real);
-    const name = d && (d.name_by_user || d.name);
-    // A device's area: an entity without its own is in its device's (HA's dialog title names it, #885).
-    if (name) deviceList.push({ id: synthetic, name, ...(d.area_id ? { area_id: d.area_id } : {}) });
+    const d = devicesById.get(real);
+    if (!d) continue;
+    const name = d.name_by_user || d.name;
+    const parentId = d.parent_device_id && deviceIds.get(d.parent_device_id);
+    // Keep unnamed devices when they carry an area_id or parent_device_id so area/floor lookups match HA (#885).
+    if (name || d.area_id || parentId) {
+      deviceList.push({
+        id: synthetic,
+        ...(name ? { name } : {}),
+        ...(d.area_id ? { area_id: d.area_id } : {}),
+        ...(parentId ? { parent_device_id: parentId } : {}),
+      });
+    }
   }
   const domains = [...new Set([...ids].map((id) => id.split('.')[0]))].sort();
   const keyed = entities.filter((e) => e.tk && e.pl);
@@ -83,10 +103,16 @@ export function buildDisplay(ids, registry, devices, icons, translations, device
     for (const k of AREA_KEYS) if (a[k] !== undefined && a[k] !== null) out[k] = a[k];
     areaList.push(out);
   }
+  const floorList = [];
+  for (const fid of [...new Set(areaList.map((a) => a.floor_id).filter(Boolean))].sort()) {
+    const f = floors.find((x) => x.floor_id === fid);
+    if (f?.name) floorList.push({ floor_id: f.floor_id, name: f.name });
+  }
   return {
     entities,
     devices: deviceList,
     ...(areaList.length ? { areas: areaList } : {}),
+    ...(floorList.length ? { floors: floorList } : {}),
     requested: { domains, platforms },
     icons: { entity_component: componentIcons, entity: entityIcons },
     translations: { entity_component: componentLabels, entity: entityLabels },
@@ -94,7 +120,7 @@ export function buildDisplay(ids, registry, devices, icons, translations, device
 }
 
 /** The area registry fields HaDisplay.applyAreas reads. */
-const AREA_KEYS = ['area_id', 'name', 'icon', 'picture', 'temperature_entity_id', 'humidity_entity_id'];
+const AREA_KEYS = ['area_id', 'name', 'icon', 'picture', 'temperature_entity_id', 'humidity_entity_id', 'floor_id'];
 
 /** True when a card in [config] reads every area: a home summary (the climate one, each area's temperature sensor). */
 export function readsAllAreas(config) {

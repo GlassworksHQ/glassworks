@@ -1,0 +1,271 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.model
+
+import dev.glassworks.engine.vitro.compat.VitroSupport
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaEntityName
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Resolved `color` / `state_color` mode for an entities card or row (`entity-color-config.ts` + `state-badge.ts`):
+ * - [STATE]: explicitly state-colored (`color: "state"` or `state_color: true`).
+ * - [NONE]: explicitly uncolored (`color: "none"`, `state_color: false`, or `state_color: null`).
+ * - [UNSET]: explicit `color: null` (skips card default; `<state-badge>` falls back to domain default: `"light"` only).
+ */
+enum class RowStateColor { STATE, NONE, UNSET }
+
+data class EntityRowConfig(
+    val entity: String,
+    val name: String? = null,
+    val icon: String? = null,
+    val secondaryInfo: String? = null,
+    val tapAction: ActionConfig? = null,
+    val holdAction: ActionConfig? = null,
+    /** HA's `double_tap_action` on the row, or null with none ([ActionConfig.doubleTap]). */
+    val doubleTapAction: ActionConfig? = null,
+    /**
+     * `entity` for an entity row; HA's special rows by their `type` otherwise: `divider`, `section`, `button` (also
+     * `call-service` and `perform-action`, as HA builds them), `text`, `weblink`, `buttons` and `conditional`; and
+     * [ERROR_ROW] for a row HA can't make, its message in [name].
+     */
+    val rowType: String = "entity",
+    /** A special row's own config, as HA's `hui-*-row` reads it (null for entity rows). */
+    val raw: JSONObject? = null,
+    /** A `conditional` row's `conditions`. */
+    val conditions: List<VisibilityCondition> = emptyList(),
+    /** A `conditional` row's `row`, or null when it has none HA can build. */
+    val inner: EntityRowConfig? = null,
+    /** A `buttons` row's entities, as `processConfigEntities` reads them. */
+    val buttons: List<JSONObject> = emptyList(),
+    /**
+     * `name` in HA's name-picker form (a part or a list of parts), resolved when drawn ([nameFor]); [name] then holds
+     * its text parts alone.
+     */
+    val nameSpec: Any? = null,
+    /** An entity row's `action_name`: the label of a script's Run and a scene's Activate button. */
+    val actionName: String? = null,
+    /** A `secondary_info` value in HA 2026.12 form: a string or a list of strings (null when absent). */
+    val secondaryInfoSpec: Any? = null,
+    /** `time_format` (or migrated legacy `format`) on an entity/attribute row, or null when unset. */
+    val timeFormat: String? = null,
+    /** Explicit row-level `color`/`state_color` mode, or null to inherit the parent/card default. */
+    val stateColor: RowStateColor? = null,
+) {
+    val isEntity: Boolean
+        get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute"
+
+    /**
+     * The row's name for its [entity], whose state is [s]: [name], or [nameSpec] as HA's `formatEntityName` joins it.
+     * Null when the row sets none.
+     */
+    fun nameFor(s: EntityState?): String? =
+        if (nameSpec != null) HaEntityName.format(nameSpec, entity.ifEmpty { null }, s?.friendlyName) else name
+
+    /** Propagates a wrapper/card default [color] down to rows without an explicit `color`/`state_color`. */
+    fun withDefaultStateColor(color: RowStateColor): EntityRowConfig = when {
+        rowType == "conditional" && inner != null -> copy(inner = inner.withDefaultStateColor(stateColor ?: color))
+        stateColor == null -> copy(stateColor = color)
+        else -> this
+    }
+
+    /** Every entity this row reads: its own, a conditional's conditions and row, a buttons row's buttons. */
+    fun referencedEntities(out: MutableSet<String>) {
+        if (entity.isNotEmpty()) out += entity
+        conditions.forEach { it.referencedEntities(out) }
+        inner?.referencedEntities(out)
+        buttons.forEach { b -> b.optString("entity", "").takeIf { it.isNotEmpty() }?.let { out += it } }
+    }
+
+    companion object {
+        /** [rowType] of a row HA can't make (`hui-error-card` as the row). */
+        const val ERROR_ROW = "error"
+
+        /** The special row types Vitro parses ([parse]); a row Vitro doesn't draw as HA does sends its view to HA's frontend ([WebFallback]). */
+        val SPECIAL_TYPES: Set<String> get() = VitroSupport.ENTITIES_ROW_TYPES
+
+        /**
+         * One `entities:` entry as HA's `createRowElement` builds it, or null for one Vitro can't build: a weblink or
+         * conditional row whose setConfig throws is an [ERROR_ROW] (HA's error card as the row); a string is an entity row, an object with a special [SPECIAL_TYPES] `type`
+         * that row, any other object with an `entity` an entity row.
+         */
+        fun parse(item: Any?): EntityRowConfig? = when (item) {
+            is String -> item.takeIf { it.isNotBlank() }?.let { EntityRowConfig(it) }
+            is JSONObject -> parseObject(item)
+            else -> null
+        }
+
+        private val NAME_SPEC_ROWS = setOf("call-service", "perform-action", "button", "attribute", "simple-entity", "toggle-entity")
+
+        private fun JSONObject.str(key: String): String? = if (isNull(key)) null else optString(key, "").ifEmpty { null }
+
+        /** Parses `secondary_info` as a string (including `""`) or a list of strings, or null when absent/null. */
+        private fun JSONObject.secondarySpec(): Any? {
+            if (!has("secondary_info") || isNull("secondary_info")) return null
+            return when (val v = opt("secondary_info")) {
+                is JSONArray -> (0 until v.length()).mapNotNull { i -> if (v.isNull(i)) null else v.optString(i) }
+                is String -> v
+                else -> v?.toString()
+            }
+        }
+
+        private fun JSONObject.rowTimeFormat(): String? = str("time_format") ?: str("format")
+
+        /** `name: ""`, which a row that requires a name refuses (`!config.name`); `[]` and a part are truthy in JS. */
+        private fun JSONObject.emptyName(): Boolean = opt("name") == ""
+
+        private fun parseObject(item: JSONObject): EntityRowConfig? {
+            // A plain `name` as it is, `""` included: HA's rows draw an empty one as no name (`formatEntityName`, a
+            // weblink's `{name: url, ...config}`), and the rows that need one refuse it.
+            val spec = item.opt("name").takeIf(HaEntityName::isStructured)
+                ?: return parseRow(item, if (item.has("name") && !item.isNull("name")) item.optString("name") else null)
+            // HA's name-picker form: its text parts stand in for the name until the row draws it with its entity.
+            // A row that resolves the name per entity (call-service, perform-action, button) keeps an empty
+            // placeholder, so a name made only of entity parts doesn't drop it; text and weblink rows keep null.
+            val text = HaEntityName.format(spec, null, null)?.ifEmpty { null }
+                ?: "".takeIf { item.optString("type", "") in NAME_SPEC_ROWS }
+            return parseRow(item, text, spec)
+        }
+
+        /** A row whose `hui-*-row` refuses its config: HA's `createRowElement` puts `hui-error-card` in its place. */
+        private fun errorRow(message: String, item: JSONObject) =
+            EntityRowConfig(entity = "", name = message, rowType = ERROR_ROW, raw = item)
+
+        private fun parseRow(item: JSONObject, name: String?, nameSpec: Any? = null): EntityRowConfig? {
+            val icon = item.str("icon")
+            return when (val type = item.optString("type", "")) {
+                "divider" -> EntityRowConfig(entity = "", rowType = "divider", raw = item)
+                "section" -> EntityRowConfig(entity = "", name = item.str("label"), rowType = "section", raw = item)
+                // hui-call-service-row: a button row whose tap runs its `action` (or `service`) with its data.
+                // hui-call-service-row: its setConfig throws without a name or an action, and HA draws its error card.
+                "call-service", "perform-action" -> {
+                    if (name == null || item.emptyName()) return errorRow("No name specified", item)
+                    val service = item.str("action") ?: item.str("service") ?: return errorRow("No action specified", item)
+                    val tap = JSONObject().put("action", "perform-action").put("perform_action", service)
+                    (item.optJSONObject("data") ?: item.optJSONObject("service_data"))?.let { tap.put("data", it) }
+                    val merged = JSONObject(item.toString()).apply {
+                        if (!has("tap_action")) put("tap_action", tap)
+                        put("type", "button")
+                    }
+                    parseRow(merged, name, nameSpec)
+                }
+                "button" -> {
+                    val entity = item.str("entity")
+                    if ((name == null || item.emptyName()) && entity == null) return null
+                    EntityRowConfig(
+                        entity = entity.orEmpty(), name = name, nameSpec = nameSpec, icon = icon, rowType = "button", raw = item,
+                        tapAction = ActionConfig.parse(item.optJSONObject("tap_action"), ActionConfig.defaultTap(entity)),
+                        holdAction = ActionConfig.parse(item.optJSONObject("hold_action"), "more-info"),
+                        doubleTapAction = ActionConfig.doubleTap(item),
+                    )
+                }
+                // hui-text-row: both are required (`!config.name`: an empty name too), and without either HA draws its
+                // error card as the row.
+                "text" -> if (name == null || item.emptyName() || item.str("text") == null) errorRow("Name and text required", item)
+                    else EntityRowConfig(entity = "", name = name, icon = icon, rowType = "text", raw = item)
+                "weblink" -> {
+                    // hui-weblink-row's setConfig throws without a url, and HA draws its error card as the row.
+                    val url = item.str("url") ?: return errorRow("URL required", item)
+                    // HA refuses a scheme that would run script (`javascript:`, `data:`, `vbscript:`).
+                    if (unsafeUrl(url)) return errorRow("Invalid URL", item)
+                    EntityRowConfig(entity = "", name = name ?: url, icon = icon ?: "mdi:link", rowType = "weblink", raw = item)
+                }
+                "buttons" -> {
+                    // hui-buttons-row's setConfig is `processConfigEntities(config.entities)`, which throws without a
+                    // list or on an entry it refuses, and HA draws its error card as the row (s-row-buttons-entities-unset).
+                    val arr = item.opt("entities") as? JSONArray ?: return errorRow("Entities need to be an array", item)
+                    HaConfigErrors.processConfigEntities(arr)?.let { return errorRow(it, item) }
+                    val list = ArrayList<JSONObject>(arr.length())
+                    for (i in 0 until arr.length()) {
+                        when (val e = arr.opt(i)) {
+                            is String -> list += JSONObject().put("entity", e)
+                            is JSONObject -> if (e.has("type") || e.has("entity")) list += e else return null
+                            else -> return null
+                        }
+                    }
+                    EntityRowConfig(entity = "", rowType = "buttons", raw = item, buttons = list)
+                }
+                "conditional" -> {
+                    // hui-conditional-row's setConfig: its conditions, then its row; either missing throws, and HA
+                    // draws its error card as the row.
+                    HaConfigErrors.conditionsError(item)?.let { return errorRow(it, item) }
+                    val conds = item.optJSONArray("conditions") ?: return null
+                    val row = item.optJSONObject("row") ?: return errorRow("No row configured", item)
+                    // hui-conditional-row passes the wrapper's `color`/`state_color` on to its inner row (applyDefaultColor).
+                    val inner = parse(row) ?: return null
+                    val condColor = explicitStateColor(item)
+                    EntityRowConfig(
+                        entity = "", rowType = "conditional", raw = item,
+                        conditions = VisibilityCondition.parseList(conds),
+                        inner = if (condColor != null) inner.withDefaultStateColor(condColor) else inner,
+                    )
+                }
+                "attribute" -> {
+                    // hui-attribute-row's setConfig throws without entity or attribute -> HA's error card.
+                    val id = item.str("entity") ?: return errorRow("Entity not specified", item)
+                    if (item.str("attribute") == null) return errorRow("Attribute not specified", item)
+                    entityRowConfig(id, item, name, nameSpec, icon, "attribute")
+                }
+                "simple-entity", "toggle-entity" -> {
+                    // hui-simple-entity-row / hui-toggle-entity-row don't throw on missing `entity`;
+                    // `hass.states[config.entity]` is undefined -> `<hui-warning>Entity not found</hui-warning>`.
+                    entityRowConfig(item.str("entity").orEmpty(), item, name, nameSpec, icon, type)
+                }
+                else -> {
+                    val id = item.str("entity") ?: return null
+                    entityRowConfig(id, item, name, nameSpec, icon, "entity", keepRaw = type.isNotEmpty())
+                }
+            }
+        }
+
+        private fun entityRowConfig(
+            id: String,
+            item: JSONObject,
+            name: String?,
+            nameSpec: Any?,
+            icon: String?,
+            rowType: String,
+            keepRaw: Boolean = true,
+        ): EntityRowConfig {
+            val secSpec = item.secondarySpec()
+            return EntityRowConfig(
+                entity = id, name = name, nameSpec = nameSpec, icon = icon,
+                secondaryInfo = secSpec as? String, secondaryInfoSpec = secSpec,
+                timeFormat = item.rowTimeFormat(), stateColor = explicitStateColor(item), actionName = item.str("action_name"),
+                tapAction = item.optJSONObject("tap_action")?.let { ActionConfig.parse(it) },
+                holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it) },
+                doubleTapAction = ActionConfig.doubleTap(item),
+                rowType = rowType, raw = if (keepRaw) item else null,
+            )
+        }
+
+        /**
+         * HA's `migrateStateColorConfig` + `applyDefaultColor` (`entity-color-config.ts:16-34`):
+         * `color !== undefined` wins (`"state"` -> [RowStateColor.STATE], `null` -> [RowStateColor.UNSET] so `<state-badge>`
+         * falls back to its domain default, other values -> [RowStateColor.NONE]); else `state_color !== undefined` maps
+         * truthy -> [RowStateColor.STATE], falsy/`null` -> [RowStateColor.NONE]; else null (inherit parent/card default).
+         */
+        fun explicitStateColor(obj: JSONObject): RowStateColor? = when {
+            obj.has("color") -> when {
+                obj.isNull("color") -> RowStateColor.UNSET
+                obj.optString("color") == "state" -> RowStateColor.STATE
+                else -> RowStateColor.NONE
+            }
+            obj.has("state_color") -> if (!obj.isNull("state_color") && obj.optBoolean("state_color", false)) RowStateColor.STATE else RowStateColor.NONE
+            else -> null
+        }
+
+        /** `@braintree/sanitize-url` turning [url] into `about:blank`: a script-running scheme, as HA's weblink row and iframe card check. */
+        fun unsafeUrl(url: String): Boolean {
+            // sanitize-url strips control and whitespace characters and HTML entities before it reads the scheme.
+            val cleaned = url.replace(Regex("""[\u0000-\u001F\u007F-\u009F\u2000-\u200D\uFEFF\s]"""), "")
+                .replace(Regex("""&#?\w+;"""), "")
+                .trim()
+            val scheme = Regex("""^([^:/?#]+):""").find(cleaned)?.groupValues?.get(1)?.lowercase() ?: return false
+            return scheme in setOf("javascript", "data", "vbscript")
+        }
+    }
+}

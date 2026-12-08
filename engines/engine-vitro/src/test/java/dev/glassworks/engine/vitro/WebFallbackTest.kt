@@ -756,37 +756,44 @@ class WebFallbackTest {
 
     // ---- entities rows Vitro doesn't draw ----
 
-    @Test fun aViewWithAnAttributeRowShowsInHomeAssistantsFrontend() {
-        // Drawn as a plain row, it showed the entity's state ("Above horizon") where HA shows the attribute.
-        server.dashboardConfig = views("""{"title": "Sun", "path": "sun", "cards": [{"type": "entities", "entities": [
-            {"type": "attribute", "entity": "sun.sun", "attribute": "elevation", "suffix": "°"}]}]}""")
-        page().load("$base/wall-test/sun")
+    @Test fun aViewWithACastRowShowsInHomeAssistantsFrontend() {
+        // Cast rows still need HA's frontend (not drawn natively).
+        server.dashboardConfig = views("""{"title": "Cast", "path": "cast", "cards": [{"type": "entities", "entities": [
+            {"type": "cast", "view": "0"}]}]}""")
+        page().load("$base/wall-test/cast")
         awaitMain("fallback") { pageFallback() != null }
-        assertEquals(listOf("$base/wall-test/sun"), pageFallback()!!.loads)
+        assertEquals(listOf("$base/wall-test/cast"), pageFallback()!!.loads)
     }
 
     @Test fun everySpecialRowVitroDoesntDrawCountsAndTheOnesItDrawsDont() {
         fun reason(row: String) = WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject(
             """{"cards": [{"type": "entities", "entities": ["light.a", $row]}]}""",
         )))
-        for (t in listOf("attribute", "cast", "section", "toggle-entity", "custom:slider-entity-row")) {
+        for (t in listOf("cast", "climate-entity", "custom:slider-entity-row")) {
             assertTrue(t, reason("""{"type": "$t", "name": "x", "entity": "light.b"}""")!!.startsWith("`entities` `entities[1].type: $t` isn't drawn natively"))
         }
         // In a conditional row too.
-        assertEquals("`entities` `entities[1].row.type: attribute` isn't drawn natively: a row type Vitro doesn't draw as HA does (section, attribute, cast, an explicit *-entity type or a custom row)", reason(
-            """{"type": "conditional", "conditions": [], "row": {"type": "attribute", "entity": "sun.sun", "attribute": "elevation"}}""",
+        assertEquals("`entities` `entities[1].row.type: cast` isn't drawn natively: a row type Vitro doesn't draw as HA does (cast, another explicit *-entity type or a custom row)", reason(
+            """{"type": "conditional", "conditions": [], "row": {"type": "cast", "view": "0"}}""",
         ))
         // A plain row of a domain HA draws with a control Vitro doesn't have (target temperatures, cover buttons, a
-        // date picker, a timer, media controls).
-        for (domain in listOf("climate", "cover", "input_datetime", "timer", "media_player", "input_text")) {
+        // date picker, media controls).
+        for (domain in listOf("climate", "cover", "input_datetime", "media_player", "input_text", "valve", "water_heater", "humidifier")) {
             assertTrue(domain, reason("\"$domain.x\"")!!.contains("(a `$domain` entity) isn't drawn natively"))
         }
-        // The rows EntityRowControls draws: a slider or a box, a dropdown, Run, Activate, Press, Lock.
-        for (domain in listOf("input_number", "number", "input_select", "select", "script", "scene", "button", "input_button", "lock")) {
+        // The rows EntityRowControls and EntityRowSupport draw natively.
+        for (domain in listOf(
+            "input_number", "number", "input_select", "select", "script", "scene", "button", "input_button", "lock",
+            "device_tracker", "person", "group", "remote", "vacuum", "alert", "event", "update", "timer",
+        )) {
             assertNull(domain, reason("\"$domain.x\""))
         }
         for (row in listOf(
-            """{"type": "divider"}""", """{"entity": "light.b"}""", "\"light.b\"", "\"sensor.b\"", "\"input_boolean.b\"",
+            """{"type": "divider"}""", """{"type": "section", "label": "Lights"}""",
+            """{"type": "attribute", "entity": "sun.sun", "attribute": "elevation", "suffix": "°"}""",
+            """{"type": "simple-entity", "entity": "light.b"}""",
+            """{"type": "toggle-entity", "entity": "binary_sensor.door"}""",
+            """{"entity": "light.b"}""", "\"light.b\"", "\"sensor.b\"", "\"input_boolean.b\"",
             """{"type": "button", "name": "Go", "tap_action": {"action": "toggle"}}""",
             """{"type": "call-service", "name": "Ring", "action": "script.ring"}""",
             """{"type": "text", "name": "Wi-Fi", "text": "Guest"}""",

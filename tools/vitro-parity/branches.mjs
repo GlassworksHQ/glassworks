@@ -184,6 +184,10 @@ const MUSHROOM_HELPERS = {
 const ROW_FILES = {
   "(entity)": [`${FE}/entity-rows/hui-toggle-entity-row.ts`, `${FE}/components/hui-generic-entity-row.ts`],
   "(entity:sensor)": [`${FE}/entity-rows/hui-sensor-entity-row.ts`, `${FE}/components/hui-generic-entity-row.ts`],
+  "simple-entity": [`${FE}/entity-rows/hui-simple-entity-row.ts`, `${FE}/components/hui-generic-entity-row.ts`],
+  "toggle-entity": [`${FE}/entity-rows/hui-toggle-entity-row.ts`, `${FE}/components/hui-generic-entity-row.ts`],
+  attribute: [`${FE}/special-rows/hui-attribute-row.ts`, `${FE}/components/hui-generic-entity-row.ts`],
+  section: [`${FE}/special-rows/hui-section-row.ts`],
   button: [`${FE}/special-rows/hui-button-row.ts`],
   "call-service": [`${FE}/special-rows/hui-call-service-row.ts`, `${FE}/special-rows/hui-button-row.ts`],
   "perform-action": [`${FE}/special-rows/hui-call-service-row.ts`, `${FE}/special-rows/hui-button-row.ts`],
@@ -1391,8 +1395,13 @@ export function extractTarget(id, t, root, idx) {
   let fields = new Map();
   let typeName = null;
   if (!t.js) {
-    for (const f of files) { typeName = configTypeOf(parse(path.join(root, f))); if (typeName) break; }
-    if (typeName) fieldsOf(typeName, idx, fields);
+    for (const f of files) {
+      const tn = configTypeOf(parse(path.join(root, f)));
+      if (!tn) continue;
+      if (!typeName) typeName = tn;
+      fieldsOf(tn, idx, fields);
+      if (!id.startsWith("row:")) break;
+    }
   }
   // The keys it reads that its type doesn't declare, and where the whole config goes that configReads can't follow.
   const cr = configReads(root, files);

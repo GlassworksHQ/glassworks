@@ -1,0 +1,655 @@
+{
+ "case": "entities-domains-3a-state",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 623
+ },
+ "docSize": {
+  "width": 960,
+  "height": 655
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 606.78,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Phone",
+   "x": 73,
+   "y": 28.8,
+   "w": 40,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Home",
+   "x": 446,
+   "y": 28.8,
+   "w": 37,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Tablet",
+   "x": 73,
+   "y": 76.8,
+   "w": 38,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Away",
+   "x": 448,
+   "y": 76.8,
+   "w": 35,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Sam",
+   "x": 73,
+   "y": 124.8,
+   "w": 28,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Home",
+   "x": 446,
+   "y": 124.8,
+   "w": 37,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Alex",
+   "x": 73,
+   "y": 172.8,
+   "w": 26,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Work",
+   "x": 451,
+   "y": 172.8,
+   "w": 32,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Pasta",
+   "x": 73,
+   "y": 220.8,
+   "w": 37,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "4:30",
+   "x": 456,
+   "y": 220.8,
+   "w": 27,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Tea",
+   "x": 73,
+   "y": 268.8,
+   "w": 22,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2:00 (Paused)",
+   "x": 396,
+   "y": 268.8,
+   "w": 87,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Oven",
+   "x": 73,
+   "y": 316.8,
+   "w": 32,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Idle",
+   "x": 461,
+   "y": 316.8,
+   "w": 22,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Speaker Firmware",
+   "x": 73,
+   "y": 364.8,
+   "w": 112,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Update available",
+   "x": 380,
+   "y": 364.8,
+   "w": 103,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Hub Update",
+   "x": 73,
+   "y": 412.8,
+   "w": 74,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Installing (40%)",
+   "x": 387,
+   "y": 412.8,
+   "w": 96,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Addon Update",
+   "x": 73,
+   "y": 460.8,
+   "w": 89,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2.0.0",
+   "x": 451,
+   "y": 460.8,
+   "w": 32,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Front Doorbell",
+   "x": 73,
+   "y": 511.19,
+   "w": 88,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ring",
+   "x": 455,
+   "y": 522.39,
+   "w": 28,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Patio Button",
+   "x": 73,
+   "y": 561.58,
+   "w": 79,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Unavailable",
+   "x": 411,
+   "y": 561.58,
+   "w": 72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "device_tracker.phone": {
+   "s": "home",
+   "a": {
+    "source_type": "gps",
+    "friendly_name": "Phone"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "device_tracker.tablet": {
+   "s": "not_home",
+   "a": {
+    "source_type": "router",
+    "friendly_name": "Tablet"
+   },
+   "lc": 1794481680,
+   "lu": 1794481680
+  },
+  "event.doorbell": {
+   "s": "2026-11-12T16:03:00+00:00",
+   "a": {
+    "event_types": [
+     "ring",
+     "motion"
+    ],
+    "event_type": "ring",
+    "device_class": "doorbell",
+    "friendly_name": "Front Doorbell"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "event.gone": {
+   "s": "unavailable",
+   "a": {
+    "event_types": [
+     "press"
+    ],
+    "friendly_name": "Patio Button"
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  },
+  "person.alex": {
+   "s": "Work",
+   "a": {
+    "editable": true,
+    "id": "alex",
+    "friendly_name": "Alex"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "person.sam": {
+   "s": "home",
+   "a": {
+    "editable": true,
+    "id": "sam",
+    "entity_picture": "/local/vitro-harness-fixtures/images/person.png",
+    "friendly_name": "Sam"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "timer.oven": {
+   "s": "idle",
+   "a": {
+    "duration": "0:30:00",
+    "remaining": "0:30:00",
+    "friendly_name": "Oven"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "timer.pasta": {
+   "s": "active",
+   "a": {
+    "duration": "0:10:00",
+    "remaining": "0:10:00",
+    "finishes_at": "2026-11-12T16:12:30+00:00",
+    "friendly_name": "Pasta"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "timer.tea": {
+   "s": "paused",
+   "a": {
+    "duration": "0:05:00",
+    "remaining": "0:02:00",
+    "friendly_name": "Tea"
+   },
+   "lc": 1794499560,
+   "lu": 1794499560
+  },
+  "update.installing": {
+   "s": "on",
+   "a": {
+    "installed_version": "1.0.0",
+    "latest_version": "1.1.0",
+    "in_progress": true,
+    "update_percentage": 40,
+    "display_precision": 0,
+    "supported_features": 4,
+    "friendly_name": "Hub Update"
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  },
+  "update.skipped": {
+   "s": "off",
+   "a": {
+    "installed_version": "1.0.0",
+    "latest_version": "2.0.0",
+    "skipped_version": "2.0.0",
+    "in_progress": false,
+    "supported_features": 0,
+    "friendly_name": "Addon Update"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "update.speaker_firmware": {
+   "s": "on",
+   "a": {
+    "installed_version": "1.4.2",
+    "latest_version": "1.5.0",
+    "in_progress": false,
+    "supported_features": 23,
+    "device_class": "firmware",
+    "friendly_name": "Speaker Firmware"
+   },
+   "lc": 1794406080,
+   "lu": 1794406080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "device_tracker.phone",
+    "pl": "mobile_app",
+    "en": "Phone"
+   },
+   {
+    "ei": "device_tracker.tablet",
+    "pl": "unifi",
+    "en": "Tablet"
+   },
+   {
+    "ei": "event.doorbell",
+    "pl": "demo",
+    "en": "Front Doorbell"
+   },
+   {
+    "ei": "event.gone",
+    "pl": "demo",
+    "en": "Patio Button"
+   },
+   {
+    "ei": "person.alex",
+    "pl": "person",
+    "en": "Alex"
+   },
+   {
+    "ei": "person.sam",
+    "pl": "person",
+    "en": "Sam"
+   },
+   {
+    "ei": "timer.oven",
+    "pl": "timer",
+    "en": "Oven"
+   },
+   {
+    "ei": "timer.pasta",
+    "pl": "timer",
+    "en": "Pasta"
+   },
+   {
+    "ei": "timer.tea",
+    "pl": "timer",
+    "en": "Tea"
+   },
+   {
+    "ei": "update.installing",
+    "pl": "zha",
+    "en": "Hub Update"
+   },
+   {
+    "ei": "update.skipped",
+    "pl": "zha",
+    "en": "Addon Update"
+   },
+   {
+    "ei": "update.speaker_firmware",
+    "pl": "zha",
+    "en": "Speaker Firmware"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "device_tracker",
+    "event",
+    "person",
+    "timer",
+    "update"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "device_tracker": {
+     "_": {
+      "default": "mdi:account",
+      "state": {
+       "not_home": "mdi:account-arrow-right"
+      }
+     }
+    },
+    "event": {
+     "_": {
+      "default": "mdi:eye-check"
+     },
+     "doorbell": {
+      "default": "mdi:doorbell"
+     }
+    },
+    "person": {
+     "_": {
+      "default": "mdi:account",
+      "state": {
+       "not_home": "mdi:account-arrow-right"
+      }
+     }
+    },
+    "update": {
+     "_": {
+      "default": "mdi:package-up",
+      "state": {
+       "off": "mdi:package"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.device_tracker.entity_component._.state.home": "Home",
+    "component.device_tracker.entity_component._.state.not_home": "Away",
+    "component.device_tracker.entity_component._.state_attributes.battery.name": "Battery",
+    "component.device_tracker.entity_component._.state_attributes.gps_accuracy.name": "GPS accuracy",
+    "component.device_tracker.entity_component._.state_attributes.latitude.name": "Latitude",
+    "component.device_tracker.entity_component._.state_attributes.longitude.name": "Longitude",
+    "component.device_tracker.entity_component._.state_attributes.source_type.name": "Source",
+    "component.device_tracker.entity_component._.state_attributes.source_type.state.bluetooth": "Bluetooth",
+    "component.device_tracker.entity_component._.state_attributes.source_type.state.bluetooth_le": "Bluetooth LE",
+    "component.device_tracker.entity_component._.state_attributes.source_type.state.gps": "GPS",
+    "component.device_tracker.entity_component._.state_attributes.source_type.state.router": "Router",
+    "component.device_tracker.entity_component._.state_attributes.tracking_type.name": "Tracking type",
+    "component.device_tracker.entity_component._.state_attributes.tracking_type.state.connection": "Connection",
+    "component.device_tracker.entity_component._.state_attributes.tracking_type.state.position": "Position",
+    "component.event.entity_component._.state_attributes.event_type.name": "Event type",
+    "component.event.entity_component._.state_attributes.event_types.name": "Event types",
+    "component.event.entity_component.doorbell.state_attributes.event_type.state.ring": "Ring",
+    "component.person.entity_component._.state.home": "Home",
+    "component.person.entity_component._.state.not_home": "Away",
+    "component.person.entity_component._.state_attributes.device_trackers.name": "Device trackers",
+    "component.person.entity_component._.state_attributes.gps_accuracy.name": "GPS accuracy",
+    "component.person.entity_component._.state_attributes.latitude.name": "Latitude",
+    "component.person.entity_component._.state_attributes.longitude.name": "Longitude",
+    "component.person.entity_component._.state_attributes.source.name": "Source",
+    "component.timer.entity_component._.state.active": "Active",
+    "component.timer.entity_component._.state.idle": "Idle",
+    "component.timer.entity_component._.state.paused": "Paused",
+    "component.timer.entity_component._.state_attributes.duration.name": "Duration",
+    "component.timer.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.timer.entity_component._.state_attributes.editable.state.false": "No",
+    "component.timer.entity_component._.state_attributes.editable.state.true": "Yes",
+    "component.timer.entity_component._.state_attributes.finishes_at.name": "Finishes at",
+    "component.timer.entity_component._.state_attributes.last_transition.name": "Last transition",
+    "component.timer.entity_component._.state_attributes.last_transition.state.cancelled": "Cancelled",
+    "component.timer.entity_component._.state_attributes.last_transition.state.finished": "Finished",
+    "component.timer.entity_component._.state_attributes.last_transition.state.paused": "Paused",
+    "component.timer.entity_component._.state_attributes.last_transition.state.restarted": "Restarted",
+    "component.timer.entity_component._.state_attributes.last_transition.state.started": "Started",
+    "component.timer.entity_component._.state_attributes.remaining.name": "Remaining",
+    "component.timer.entity_component._.state_attributes.restore.name": "Restore",
+    "component.update.entity_component._.state.off": "Up-to-date",
+    "component.update.entity_component._.state.on": "Update available",
+    "component.update.entity_component._.state_attributes.auto_update.name": "Auto update",
+    "component.update.entity_component._.state_attributes.auto_update.state.false": "No",
+    "component.update.entity_component._.state_attributes.auto_update.state.true": "Yes",
+    "component.update.entity_component._.state_attributes.in_progress.name": "In progress",
+    "component.update.entity_component._.state_attributes.in_progress.state.false": "No",
+    "component.update.entity_component._.state_attributes.in_progress.state.true": "Yes",
+    "component.update.entity_component._.state_attributes.installed_version.name": "Installed version",
+    "component.update.entity_component._.state_attributes.latest_version.name": "Latest version",
+    "component.update.entity_component._.state_attributes.release_summary.name": "Release summary",
+    "component.update.entity_component._.state_attributes.release_url.name": "Release URL",
+    "component.update.entity_component._.state_attributes.skipped_version.name": "Skipped version",
+    "component.update.entity_component._.state_attributes.title.name": "Title"
+   },
+   "entity": {}
+  }
+ }
+}

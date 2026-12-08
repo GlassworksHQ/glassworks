@@ -127,13 +127,19 @@ internal object HaStateColor {
             }
         }
         if (domain !in STATE_COLORED) return null
+        val target = if (domain == "group") {
+            (s.attributes["entity_id"] as? List<*>)?.map { it.toString().substringBefore('.') }?.toSet()
+                ?.singleOrNull()?.takeIf { it in STATE_COLORED } ?: domain
+        } else {
+            domain
+        }
         val active = HaStateActive.of(s, state)
         val key = state.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_")
         val activeKey = if (active) "active" else "inactive"
         val props = buildList {
-            if (dc != null) add("state-$domain-$dc-$key-color")
-            add("state-$domain-$key-color")
-            add("state-$domain-$activeKey-color")
+            if (dc != null) add("state-$target-$dc-$key-color")
+            add("state-$target-$key-color")
+            add("state-$target-$activeKey-color")
             if (active || inactiveDefault) add("state-$activeKey-color")
         }
         for (p in props) property(ctx, p)?.let { return it }

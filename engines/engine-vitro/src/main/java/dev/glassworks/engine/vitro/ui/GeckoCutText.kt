@@ -65,6 +65,9 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             if (v) {
                 (transformationMethod as? Cut)?.let { transformationMethod = it.inner }
                 gecko = false
+            } else if (clipScrolling) {
+                setHorizontallyScrolling(false)
+                clipScrolling = false
             }
             requestLayout()
             invalidate()
