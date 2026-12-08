@@ -214,7 +214,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // hui-heading-card: `0 4px` around a row with 8 px gaps and an 18 px icon; the title is 16 px / 400 on a
         // 25.6 px line, the subtitle 14 px / 500 on a 16.8 px one, 20 px badges beside them. The card is at least 24 px
         // tall with the row at its bottom (`min-height: 24px; justify-content: flex-end`), so a short row sits lower.
-        val hasBadges = (config.raw.optJSONArray("badges")?.length() ?: 0) > 0
+        val badgeConfigs = headingBadges(config.raw)
+        val hasBadges = badgeConfigs.length() > 0
         val rowHeight = maxOf(if (isSubtitle) 16.8f else 25.6f, if (config.icon.isNullOrBlank()) 0f else 18f, if (hasBadges) 20f else 0f)
         setPadding(ctx.px(4f), ((24f - rowHeight).coerceAtLeast(0f) * ctx.dp).roundToInt(), ctx.px(4f), 0)
         val textColor = if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
@@ -267,11 +268,10 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             VitroAccess.role(content, A11yRole.BUTTON)
             content.setGuardedClickListener { ctx.performAction(headingAction, null) }
         }
-        val badgeConfigs = config.raw.optJSONArray("badges")
-        for (i in 0 until (badgeConfigs?.length() ?: 0)) {
+        for (i in 0 until badgeConfigs.length()) {
             // A bare entity id is an entity badge of that entity, with the defaults.
-            val badge = badgeConfigs?.optJSONObject(i)
-                ?: badgeConfigs?.opt(i)?.let { it as? String }?.let { JSONObject().put("type", "entity").put("entity", it) }
+            val badge = badgeConfigs.optJSONObject(i)
+                ?: badgeConfigs.opt(i)?.let { it as? String }?.let { JSONObject().put("type", "entity").put("entity", it) }
             badge?.takeIf { it.optString("entity", "").contains('.') }?.let { row.addBadge(buildBadge(it)) }
         }
         if (heading.isNotEmpty() || content.childCount > 1 || row.hasBadges) addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -379,6 +379,19 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
     }
 
     companion object {
+        /**
+         * A heading's badges: `badges`, then the deprecated `entities` HA's `migrateHeadingCardConfig` appends to them
+         * (hui-heading-card.ts, 2026.12).
+         */
+        fun headingBadges(raw: JSONObject): JSONArray {
+            val out = JSONArray()
+            for (key in listOf("badges", "entities")) {
+                val arr = raw.optJSONArray(key) ?: continue
+                for (i in 0 until arr.length()) out.put(arr.opt(i))
+            }
+            return out
+        }
+
         /** A heading's `badges`: `{type: entity, entity, icon}` objects or bare entity ids, as `(entity, icon)`. */
         fun parseBadges(arr: JSONArray?): List<Pair<String, String?>> {
             if (arr == null) return emptyList()

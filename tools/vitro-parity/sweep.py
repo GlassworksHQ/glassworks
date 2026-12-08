@@ -120,11 +120,13 @@ KEEP = {"entity", "entities", "cards", "card", "chips", "content", "image", "cam
         "area", "primary", "text", "name"}
 
 # A target that is handed off or refused without one more field keeps it, so its other arms are drawn by Vitro: without
-# `forecast_type` HA's weather card shows no forecast (Vitro hands that to HA's frontend), without `style` a numeric
-# input is a slider (Vitro draws only the buttons). Leaving it out is still an arm of its own.
+# `forecast_type` HA's weather card shows no forecast (it keeps a daily one), without `style` a numeric input is a
+# slider (Vitro draws only the buttons). Leaving it out is still an arm of its own.
 KEEP_FOR = {"card:weather-forecast": {"forecast_type"}, "feature:numeric-input": {"style"},
             # an entity-filter needs `state_filter` (or `conditions`): without it HA refuses the card
-            "card:entity-filter": {"state_filter"}}
+            "card:entity-filter": {"state_filter"},
+            # without `item_tap_action: toggle` a row tap opens HA's item dialog, which Vitro hands to HA's frontend
+            "card:todo-list": {"item_tap_action"}, "card:shopping-list": {"item_tap_action"}}
 
 LIGHT, SWITCH = ("light", "on-dimmed"), ("switch", "on")
 

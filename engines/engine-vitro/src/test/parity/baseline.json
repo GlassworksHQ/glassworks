@@ -409,6 +409,14 @@
   "region": 0.12,
   "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 7.7 px taller (2026-11-30, fake HA, #1235)"
  },
+ "s1/markdown-card-size": {
+  "pixel": 0.0032,
+  "bounds": 2.4,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "The cards sit in HA's columns (card_size 8 keeps the first column to itself); the 2.4 px is markdown-basic's heading line-height drift (GeckoView's `line-height: normal` on Roboto, which Vitro follows, against the Chromium the reference is captured in) on its h2 (2026-12-07, fake HA)"
+ },
  "s1/markdown-img-natural": {
   "pixel": 0.0235,
   "bounds": 3.2,

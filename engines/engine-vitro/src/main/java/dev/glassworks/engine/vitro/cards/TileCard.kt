@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GridCardLayout
@@ -163,9 +164,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
      * The tile's state line when it changes on its own (a relative time, a timer counting down), for [TimestampText] to
      * draw again each second while on screen; null when it doesn't (or the state is hidden).
      */
+    /** The tile's `time_format`: how its `state-display` shows a timestamp (hui-tile-card.ts:279), or null. */
+    private val timeFormat: String? = config.raw.text("time_format")
+
     private val tileStateTicking: (EntityState, Long) -> String? = { s, now ->
         if (config.raw.optBoolean("hide_state", false)) null
-        else HaStateDisplay.of(s, HaStateDisplay.contentOf(config.raw.opt("state_content")), now, ctx.haConfig()).takeIf { it.tickMs != null }?.text
+        else HaStateDisplay.of(s, HaStateDisplay.contentOf(config.raw.opt("state_content")), now, ctx.haConfig(), timeFormat = timeFormat).takeIf { it.tickMs != null }?.text
     }
 
     /** HA draws the tile icon's tinted shape only when the icon has an action. */
@@ -664,7 +668,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // ("In 3 hours") or a running timer is drawn again each second, while on screen.
             isTile && s != null -> ctx.showRelativeOr(
                 stateView, s,
-                HaStateDisplay.of(s, HaStateDisplay.contentOf(config.raw.opt("state_content")), ctx.now(), ctx.haConfig()).text,
+                HaStateDisplay.of(s, HaStateDisplay.contentOf(config.raw.opt("state_content")), ctx.now(), ctx.haConfig(), timeFormat = timeFormat).text,
                 tileStateTicking,
             )
             // Mushroom's cards write HA's formatEntityState ("On") with their own percentages, and a timestamp
