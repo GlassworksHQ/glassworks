@@ -185,6 +185,35 @@ class ParityGatesTest {
     }
 
     @Test
+    fun exactMatchPrefersMatchingPositionAndSizeWhenSameWordAppearsTwice() {
+        // HA renders a climate tile's secondary "Heat · 20.5 °C" as separate text nodes (12px "Heat" at y=61),
+        // while a climate-hvac-modes dropdown also renders standalone 14px "Heat" at y=103. Vitro draws the
+        // secondary line in one view ("Heat · 20.5 °C") and the dropdown as standalone 14px "Heat".
+        val webSecondary = ParityGates.Run("Heat", "Heat", 1, intArrayOf(86, 61, 27, 15), 12.0, 400)
+        val webDropdown = ParityGates.Run("Heat", "Heat", 1, intArrayOf(82, 103, 31, 17), 14.0, 400)
+        val vitroSecondary = ParityGates.Run("Heat · 20.5 °C", "Heat · 20.5 °C", 1, intArrayOf(86, 61, 80, 15), 12.0, 400)
+        val vitroDropdown = ParityGates.Run("Heat", "Heat", 1, intArrayOf(82, 103, 31, 17), 14.0, 400)
+        val pairs = ParityGates.matchTexts(listOf(webSecondary, webDropdown), listOf(vitroSecondary, vitroDropdown))
+        assertEquals(vitroSecondary, pairs[0].vitro)
+        assertEquals(vitroDropdown, pairs[1].vitro)
+
+        // Position stays primary even if Vitro's dropdown had the wrong font size, so a real size bug is caught.
+        val wrongSizeDropdown = vitroDropdown.copy(size = 12.0)
+        val wrongSizePairs = ParityGates.matchTexts(listOf(webSecondary, webDropdown), listOf(vitroSecondary, wrongSizeDropdown))
+        assertEquals(vitroSecondary, wrongSizePairs[0].vitro)
+        assertEquals(wrongSizeDropdown, wrongSizePairs[1].vitro)
+
+        // Different full-page y offsets between web and Vitro (e.g. an earlier card differed in height) still pair accurately.
+        val shiftedVitro = listOf(
+            vitroSecondary.copy(box = intArrayOf(86, 561, 80, 15)),
+            vitroDropdown.copy(box = intArrayOf(82, 603, 31, 17)),
+        )
+        val shiftedPairs = ParityGates.matchTexts(listOf(webSecondary, webDropdown), shiftedVitro)
+        assertEquals(shiftedVitro[0], shiftedPairs[0].vitro)
+        assertEquals(shiftedVitro[1], shiftedPairs[1].vitro)
+    }
+
+    @Test
     fun cutsWithinTwoCharactersPass() {
         fun problems(web: ParityGates.Run, vitro: ParityGates.Run) = ParityGates.matchTexts(listOf(web), listOf(vitro)).flatMap { it.problems }
         val name = "Living Room Lamp"

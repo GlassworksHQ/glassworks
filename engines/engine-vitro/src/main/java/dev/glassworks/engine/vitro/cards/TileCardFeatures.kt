@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -110,8 +111,9 @@ internal fun TileCardView.buildFeatures(
     }
 
     // `features_position: inline`: HA shows the first feature beside the info (36 px tall, or 42 px with features
-    // below in a fixed-height grid), and the rest below it in up to two columns with a centered 1 px divider, a lone
-    // last feature spanning full width (ha-tile-container.ts & hui-card-features.ts).
+    // below in a fixed-height grid), and the rest below it in up to two columns with a 1 px divider (`.divided`:
+    // `margin-inline-start: -16px; padding-inline-start: 16px; border-inline-start: 1px solid`), a lone last feature
+    // spanning full width (ha-tile-container.ts & hui-card-features.ts).
     val inlinePairs = ArrayList<InlineFeaturePair>()
     if (!vertical && config.raw.optString("features_position") == "inline" && built.isNotEmpty()) {
         val first = built.first()
@@ -123,8 +125,10 @@ internal fun TileCardView.buildFeatures(
         } else if (rest.size >= 2) {
             val colGap = if (ctx.cardLayout == "grid") 8f else 0f
             val gutterW = ctx.px(colGap + 24f)
+            val gapAfter = ctx.px(16f)
+            val gapBefore = (gutterW - gapAfter).coerceAtLeast(0)
             val dividerColor = borderNeutralQuiet(ctx)
-            val dividerW = ctx.px(1f).coerceAtLeast(1)
+            val dividerW = CardSurface.borderPx(1f, ctx.dp)
             for (pair in rest.chunked(2)) {
                 if (pair.size == 1) {
                     // `.wide { grid-column: 1 / -1 }`: a lone last feature spans the full width.
@@ -133,16 +137,22 @@ internal fun TileCardView.buildFeatures(
                     val gutter = FrameLayout(ctx.context).apply {
                         addView(
                             View(ctx.context).apply { setBackgroundColor(dividerColor) },
-                            LayoutParams(dividerW, MATCH_PARENT, Gravity.CENTER_HORIZONTAL),
+                            LayoutParams(dividerW, MATCH_PARENT, Gravity.START).apply { marginStart = gapBefore },
                         )
+                    }
+                    // `.divided` uses `border-box`, so the 1 px border reduces column 2's content box by `dividerW`
+                    // and leaves `16dp` empty on both sides of the divider (in grid).
+                    val rightWrap = FrameLayout(ctx.context).apply {
+                        setPaddingRelative(dividerW, 0, 0, 0)
+                        addView(pair[1], LayoutParams(MATCH_PARENT, MATCH_PARENT))
                     }
                     val line = LinearLayout(ctx.context).apply {
                         orientation = LinearLayout.HORIZONTAL
                         addView(pair[0], LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                         addView(gutter, LinearLayout.LayoutParams(gutterW, MATCH_PARENT))
-                        addView(pair[1], LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                        addView(rightWrap, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                     }
-                    inlinePairs += InlineFeaturePair(line, pair[0], gutter, pair[1])
+                    inlinePairs += InlineFeaturePair(line, pair[0], gutter, rightWrap, pair[1], dividerW)
                     rootCol.addView(line, featureLp())
                 }
             }
@@ -166,8 +176,11 @@ internal fun TileCardView.bindFeatures(features: TileFeatureViews, s: EntityStat
     for (p in features.inlinePairs) {
         val leftVis = p.left.visibility == VISIBLE
         val rightVis = p.right.visibility == VISIBLE
+        val bothVis = leftVis && rightVis
         p.line.visibility = if (leftVis || rightVis) VISIBLE else GONE
-        p.gutter.visibility = if (leftVis && rightVis) VISIBLE else GONE
+        p.gutter.visibility = if (bothVis) VISIBLE else GONE
+        p.rightWrap.visibility = if (rightVis) VISIBLE else GONE
+        p.rightWrap.setPaddingRelative(if (bothVis) p.dividerW else 0, 0, 0, 0)
     }
     // A feature the entity doesn't support draws nothing; with none shown, HA's features box stays, empty,
     // with its 12 px bottom padding, and the info centres above it.
@@ -616,7 +629,9 @@ internal class InlineFeaturePair(
     val line: LinearLayout,
     val left: View,
     val gutter: View,
+    val rightWrap: FrameLayout,
     val right: View,
+    val dividerW: Int,
 )
 
 /** What [buildFeatures] made: the card's column and any inline 2-column feature rows. */

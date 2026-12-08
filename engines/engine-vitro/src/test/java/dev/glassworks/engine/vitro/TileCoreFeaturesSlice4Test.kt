@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
@@ -15,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
+import dev.glassworks.engine.vitro.cards.HaColorTempBarView
 import dev.glassworks.engine.vitro.cards.HaControlSelect
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
@@ -42,6 +45,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowPopupMenu
 import java.util.concurrent.TimeUnit
@@ -997,6 +1001,42 @@ class TileCoreFeaturesSlice4Test {
         // Wide last below feature spans full width (matches pairRow's full width, much wider than a single column).
         val firstColWidth = pairRow.getChildAt(0).width
         assertTrue("wide last feature (${wideChild.width}) > half column ($firstColWidth)", wideChild.width > firstColWidth * 1.5f)
+        // HA `.divided` geometry: 16dp gap before the 1px divider AND 16dp gap after the 1px divider
+        // (left track + 16dp -> divider -> 16dp -> right feature), keeping equal inset on both sides.
+        val gutter = pairRow.getChildAt(1) as ViewGroup
+        val divider = gutter.getChildAt(0)
+        val rightCol = pairRow.getChildAt(2)
+        val rightFeatureLeftInRow = if (rightCol is ViewGroup && rightCol.childCount > 0) {
+            rightCol.left + rightCol.getChildAt(0).left
+        } else {
+            rightCol.left
+        }
+        val inset = Math.round(16f * dp)
+        val dividerLeftInRow = gutter.left + divider.left
+        assertEquals("gap before divider equals 16dp inset", inset, dividerLeftInRow - pairRow.getChildAt(0).right)
+        assertEquals("gap after divider equals 16dp inset", inset, rightFeatureLeftInRow - (dividerLeftInRow + divider.width))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun colorTempBarTopEdgeDoesNotBleedBlackInsetShadow() {
+        val bar = HaColorTempBarView(context(EntityStore())) {}
+        bar.bind(minKelvin = 2700, maxKelvin = 6500, kelvin = 3500, active = true, disabled = false)
+        val w = 70
+        val h = 63
+        bar.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        bar.layout(0, 0, w, h)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        bar.draw(Canvas(bmp))
+        // Away from the cursor (at ~21% width) and rounded corners (12dp): top row y=0 should carry only the subtle
+        // 8% inset shadow (~240 red), never a 50% opaque black fringe (~120 red) from an unclipped black outer frame.
+        val sampleX = (w * 0.72f).toInt()
+        val topRed = Color.red(bmp.getPixel(sampleX, 0))
+        val nextRed = Color.red(bmp.getPixel(sampleX, 1))
+        assertTrue(
+            "top row red ($topRed) should stay close to row 1 ($nextRed), not bleed black from inset shadow",
+            topRed >= nextRed - 15 && topRed >= 220,
+        )
     }
 
     @Test
