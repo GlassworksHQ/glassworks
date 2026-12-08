@@ -1274,6 +1274,58 @@ class DeviceShTest(unittest.TestCase):
             self.assertNotIn("525252", out)
             self.assertNotIn("535353", out)
 
+    def _prefill_pipe(self):
+        r_fd, w_fd = os.pipe()
+        os.set_blocking(w_fd, False)
+        try:
+            while True:
+                os.write(w_fd, b"X" * 4096)
+        except BlockingIOError:
+            pass
+        os.set_blocking(w_fd, True)
+        return r_fd, w_fd
+
+    def _drain_fd(self, r_fd):
+        chunks = []
+        with os.fdopen(r_fd, "rb") as rf:
+            while True:
+                b = rf.read(65536)
+                if not b:
+                    break
+                chunks.append(b)
+        return b"".join(chunks)
+
+    def _run_with_stdout_pipe(self, repo, tools_dir, prebuilt_apk, env, *, nonblocking=False, pause_before_drain=None, timeout=15):
+        r_fd, w_fd = os.pipe()
+        proc = None
+        try:
+            if nonblocking:
+                os.set_blocking(w_fd, False)
+            proc = subprocess.Popen(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, stdout=w_fd, stderr=subprocess.PIPE,
+            )
+            os.close(w_fd)
+            w_fd = None
+            if pause_before_drain is not None:
+                time.sleep(pause_before_drain)
+                out_bytes = self._drain_fd(r_fd)
+                r_fd = None
+                _, err_bytes = proc.communicate(timeout=timeout)
+            else:
+                out_bytes = b""
+                _, err_bytes = proc.communicate(timeout=timeout)
+            return proc.returncode, out_bytes.decode("utf-8", errors="replace"), err_bytes.decode("utf-8", errors="replace")
+        finally:
+            if proc is not None and proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+            if w_fd is not None:
+                os.close(w_fd)
+            if r_fd is not None:
+                os.close(r_fd)
+
     def test_failure_path_releases_slot_and_legacy_locks_before_printing_stderr(self):
         # #1672 items 1 & 4: if the caller's stderr pipe is full and unread when a draw fails, device.sh must write
         # .bad and release fds 8 and 9 BEFORE blocking on stderr writes.
@@ -1301,18 +1353,9 @@ class DeviceShTest(unittest.TestCase):
 
             slot_lock = os.path.join(lock_dir, "gw-devparity-5584.lock")
             bad_file = os.path.join(lock_dir, "gw-devparity-5584.bad")
-            err_r, err_w = os.pipe()
+            err_r, err_w = self._prefill_pipe()
             proc = None
             try:
-                # Pre-fill the stderr pipe to capacity so the very first failure-path stderr write blocks.
-                os.set_blocking(err_w, False)
-                try:
-                    while True:
-                        os.write(err_w, b"X" * 4096)
-                except BlockingIOError:
-                    pass
-                os.set_blocking(err_w, True)
-
                 proc = subprocess.Popen(
                     ["bash", os.path.join(tools_dir, "device.sh"),
                      "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
@@ -1332,17 +1375,10 @@ class DeviceShTest(unittest.TestCase):
                 self.assertFalse(_is_locked(slot_lock), "slot lock (fd 8) remained held while blocked on unread stderr")
                 self.assertFalse(_is_locked(legacy_lock), "legacy lock (fd 9) remained held while blocked on unread stderr")
 
-                # Drain the pre-filled stderr pipe so device.sh can finish printing and exit cleanly.
-                chunks = []
-                with os.fdopen(err_r, "rb") as rf:
-                    err_r = None
-                    while True:
-                        b = rf.read(65536)
-                        if not b:
-                            break
-                        chunks.append(b)
+                err_bytes = self._drain_fd(err_r)
+                err_r = None
                 proc.wait(timeout=5)
-                err_text = b"".join(chunks).decode("utf-8", errors="replace").lstrip("X")
+                err_text = err_bytes.decode("utf-8", errors="replace").lstrip("X")
                 self.assertNotEqual(proc.returncode, 0)
                 self.assertIn("marked slot emulator-5584 bad", err_text)
                 self.assertIn("reboot", err_text.lower())
@@ -1366,39 +1402,10 @@ class DeviceShTest(unittest.TestCase):
             prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
             _write_private(prebuilt_apk, "fake\n")
 
-            r_fd, w_fd = os.pipe()
-            proc = None
-            try:
-                os.set_blocking(w_fd, False)
-                proc = subprocess.Popen(
-                    ["bash", os.path.join(tools_dir, "device.sh"),
-                     "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
-                    cwd=repo, env=env, stdout=w_fd, stderr=subprocess.PIPE,
-                )
-                os.close(w_fd)
-                w_fd = None
-                # Stall reading briefly so the non-blocking pipe buffer fills and triggers BlockingIOError.
-                time.sleep(0.5)
-                chunks = []
-                with os.fdopen(r_fd, "rb") as rf:
-                    r_fd = None
-                    while True:
-                        b = rf.read(65536)
-                        if not b:
-                            break
-                        chunks.append(b)
-                _, err = proc.communicate(timeout=15)
-                out = b"".join(chunks).decode("utf-8", errors="replace")
-            finally:
-                if proc is not None and proc.poll() is None:
-                    proc.kill()
-                    proc.wait(timeout=5)
-                if w_fd is not None:
-                    os.close(w_fd)
-                if r_fd is not None:
-                    os.close(r_fd)
-
-            self.assertEqual(proc.returncode, 0, err.decode("utf-8", errors="replace"))
+            rc, out, err = self._run_with_stdout_pipe(
+                repo, tools_dir, prebuilt_apk, env, nonblocking=True, pause_before_drain=0.5,
+            )
+            self.assertEqual(rc, 0, err)
             lines = [l for l in out.splitlines() if l.startswith("NB_LINE_")]
             self.assertEqual(len(lines), 6000, f"expected all 6000 lines across EAGAIN, got {len(lines)}")
 
@@ -1415,33 +1422,111 @@ class DeviceShTest(unittest.TestCase):
             prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
             _write_private(prebuilt_apk, "fake\n")
 
+            rc, _, err_text = self._run_with_stdout_pipe(repo, tools_dir, prebuilt_apk, env, timeout=10)
+            run_log = os.path.join(lock_dir, "gw-devparity-5584.log")
+            self.assertEqual(rc, 0, err_text)
+            self.assertRegex(err_text, r"stdout writer timed out; [1-9]\d* queued and [1-9]\d* dropped bytes undelivered;")
+            self.assertIn(run_log, err_text)
+            self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
+
+    def test_writer_join_timeout_preserves_dropped_count_of_undelivered_marker(self):
+        # #1699 Codacy (PRRT_kwDOVnyXTs7BYArt): when dropped bytes are converted into a drop marker that stays queued
+        # or in-flight until writer_thread.join() times out, the dropped count must still be reported accurately.
+        with tempfile.TemporaryDirectory() as tmp:
+            node_body = (
+                '#!/usr/bin/env python3\n'
+                'import sys, time\n'
+                'w = sys.stdout.buffer\n'
+                # Fill kernel pipe buffer (already holds ~80B slot banner) with 64 KiB so writer blocks mid-chunk 1
+                # while stdout_queue stays empty (stdout_queued_bytes == 0).
+                'w.write(b"A" * 65536)\n'
+                'w.flush()\n'
+                'time.sleep(0.15)\n'
+                # Queue 40 KiB, then drop 40 KiB (> 64 KiB cap), then send 1 KiB which converts dropped->queued marker!
+                'w.write(b"B" * 40960)\n'
+                'w.flush()\n'
+                'time.sleep(0.05)\n'
+                'w.write(b"C" * 40960)\n'
+                'w.flush()\n'
+                'time.sleep(0.05)\n'
+                'w.write(b"D" * 1024)\n'
+                'w.flush()\n'
+            )
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584"
+            env["DEVPARITY_STDOUT_QUEUE_BYTES"] = str(64 * 1024)
+            env["DEVPARITY_WRITER_JOIN_TIMEOUT"] = "0.4"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            rc, _, err_text = self._run_with_stdout_pipe(repo, tools_dir, prebuilt_apk, env, timeout=10)
+            self.assertEqual(rc, 0, err_text)
+            self.assertIn("40960 dropped bytes undelivered", err_text)
+            self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
+
+    def test_writer_join_timeout_with_both_pipes_full_releases_locks_and_records_durably(self):
+        # #1699 Codacy (PRRT_kwDOVnyXTs7BYAr4 & PRRT_kwDOVnyXTs7BYAr6): if BOTH stdout and stderr pipes are full at
+        # writer join timeout, slot/legacy locks must still be released immediately without blocking on stderr, AND
+        # the truncation warning must be durably recorded in run_log (not silently discarded) and printed once stderr drains.
+        with tempfile.TemporaryDirectory() as tmp:
+            node_body = '#!/usr/bin/env python3\nimport sys\nsys.stdout.buffer.write((b"Q" * 63 + b"\\n") * 4096)\nsys.stdout.buffer.flush()\n'
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584"
+            env["DEVPARITY_STDOUT_QUEUE_BYTES"] = str(64 * 1024)
+            env["DEVPARITY_WRITER_JOIN_TIMEOUT"] = "0.4"
+            legacy_lock = os.path.join(lock_dir, "gw-devparity.lock")
+            _write_private(legacy_lock, "")
+            env["DEVPARITY_LEGACY_LOCK"] = legacy_lock
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            slot_lock = os.path.join(lock_dir, "gw-devparity-5584.lock")
+            run_log = os.path.join(lock_dir, "gw-devparity-5584.log")
             out_r, out_w = os.pipe()
+            err_r, err_w = self._prefill_pipe()
             proc = None
             try:
                 proc = subprocess.Popen(
                     ["bash", os.path.join(tools_dir, "device.sh"),
                      "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
-                    cwd=repo, env=env, stdout=out_w, stderr=subprocess.PIPE,
+                    cwd=repo, env=env, stdout=out_w, stderr=err_w,
                 )
                 os.close(out_w)
                 out_w = None
-                # Never read out_r while device.sh runs: stdout pipe fills and writer_thread.join() times out.
-                _, err = proc.communicate(timeout=10)
+                os.close(err_w)
+                err_w = None
+
+                # Neither stdout nor stderr is read; wait for run_log to record the warning and BOTH locks to release!
+                deadline = time.monotonic() + 5.0
+                logged = ""
+                while time.monotonic() < deadline:
+                    if os.path.exists(run_log):
+                        with open(run_log, encoding="utf-8", errors="replace") as f:
+                            logged = f.read()
+                    if "stdout writer timed out" in logged and not _is_locked(slot_lock) and not _is_locked(legacy_lock):
+                        break
+                    time.sleep(0.05)
+
+                self.assertIn("stdout writer timed out", logged, "truncation warning must be durably recorded in run_log")
+                self.assertFalse(_is_locked(slot_lock), "slot lock (fd 8) must release while stderr is full")
+                self.assertFalse(_is_locked(legacy_lock), "legacy lock (fd 9) must release while stderr is full")
+
+                err_bytes = self._drain_fd(err_r)
+                err_r = None
+                proc.wait(timeout=5)
+                err_text = err_bytes.decode("utf-8", errors="replace").lstrip("X")
+                self.assertEqual(proc.returncode, 0, err_text)
+                self.assertRegex(err_text, r"stdout writer timed out; [1-9]\d* queued and [1-9]\d* dropped bytes undelivered;")
+                self.assertIn(run_log, err_text)
             finally:
                 if proc is not None and proc.poll() is None:
                     proc.kill()
                     proc.wait(timeout=5)
-                if out_w is not None:
-                    os.close(out_w)
-                if out_r is not None:
-                    os.close(out_r)
-
-            err_text = err.decode("utf-8", errors="replace")
-            run_log = os.path.join(lock_dir, "gw-devparity-5584.log")
-            self.assertEqual(proc.returncode, 0, err_text)
-            self.assertRegex(err_text, r"stdout writer timed out; [1-9]\d* queued and [1-9]\d* dropped bytes undelivered;")
-            self.assertIn(run_log, err_text)
-            self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
+                for fd in (out_w, out_r, err_w, err_r):
+                    if fd is not None:
+                        os.close(fd)
 
     def test_stdout_queue_floor_below_64kib_does_not_drop_reads(self):
         # #1672 item 4: DEVPARITY_STDOUT_QUEUE_BYTES below 64 KiB must clamp to at least the 64 KiB read chunk size so
@@ -1485,39 +1570,9 @@ class DeviceShTest(unittest.TestCase):
             prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
             _write_private(prebuilt_apk, "fake\n")
 
-            r_fd, w_fd = os.pipe()
-            proc = None
-            try:
-                proc = subprocess.Popen(
-                    ["bash", os.path.join(tools_dir, "device.sh"),
-                     "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
-                    cwd=repo, env=env, stdout=w_fd, stderr=subprocess.PIPE,
-                )
-                os.close(w_fd)
-                w_fd = None
-                # Pause reading so both the kernel pipe buffer and 64 KiB queue overflow.
-                time.sleep(0.5)
-                chunks = []
-                with os.fdopen(r_fd, "rb") as rf:
-                    r_fd = None
-                    while True:
-                        b = rf.read(65536)
-                        if not b:
-                            break
-                        chunks.append(b)
-                _, err = proc.communicate(timeout=15)
-                out = b"".join(chunks).decode("utf-8", errors="replace")
-            finally:
-                if proc is not None and proc.poll() is None:
-                    proc.kill()
-                    proc.wait(timeout=5)
-                if w_fd is not None:
-                    os.close(w_fd)
-                if r_fd is not None:
-                    os.close(r_fd)
-
+            rc, out, err = self._run_with_stdout_pipe(repo, tools_dir, prebuilt_apk, env, pause_before_drain=0.5)
             run_log = os.path.join(lock_dir, "gw-devparity-5584.log")
-            self.assertEqual(proc.returncode, 0, err.decode("utf-8", errors="replace"))
+            self.assertEqual(rc, 0, err)
             self.assertRegex(out, r"\[device parity: dropped \d+ bytes from stdout; full output in ")
             self.assertIn(run_log, out)
             self.assertIn("OVF_TAIL_SENTINEL", out)
