@@ -640,7 +640,7 @@ class DeviceParityRun {
             done = total - pending.size
             late = pending.take(3).joinToString { s ->
                 val st = s.optJSONArray("islandIds")?.optString(0)?.let { states?.optJSONObject(it) }
-                "${s.optString("type")} at ${s.optInt("x")},${s.optInt("y")}: " + (st?.let { "card ${it.optBoolean("card")}, settled ${it.optBoolean("settled")}, hidden ${it.optBoolean("hidden")}, icons ${it.optInt("iconsPending")}, updating ${it.optInt("updating")}, undefined ${it.optInt("undefinedElements")}" } ?: "no report")
+                "${s.optString("type")} at ${s.optInt("x")},${s.optInt("y")}: " + (st?.let { "card ${it.optBoolean("card")}, settled ${it.optBoolean("settled")}, hidden ${it.optBoolean("hidden")}, icons ${it.optInt("iconsPending")}, updating ${it.optInt("updating")}, undefined ${it.optInt("undefinedElements")}, media ${it.optInt("mediaPending")} (measured again ${it.optInt("mediaNudged")})" } ?: "no report")
             }
             if (drawn == total && allDrawnAt < 0) allDrawnAt = now - t0
             if (done == total && allDoneAt < 0) allDoneAt = now - t0
@@ -689,7 +689,9 @@ class DeviceParityRun {
         // A hidden page paints nothing, whatever its DOM holds: its island shows an older frame (Vitro asks it to show
         // again, WebIslandCardView.showPageAgain).
         if (st.optBoolean("hidden")) return false
-        if (!st.optBoolean("card") || !st.optBoolean("settled") || st.optInt("iconsPending") > 0) return false
+        // Nor while a mini-media-player in it hasn't measured the card it draws (`mediaPending`, the parity extension's
+        // islandReport: it keeps a wide layout at 150 px until it does, #1701).
+        if (!st.optBoolean("card") || !st.optBoolean("settled") || st.optInt("iconsPending") > 0 || st.optInt("mediaPending") > 0) return false
         val key = "${st.optInt("updating")}/${st.optInt("undefinedElements")}"
         if (key == "0/0") return true
         val since = held[id]?.takeIf { it.first == key }?.second ?: now.also { held[id] = key to it }
