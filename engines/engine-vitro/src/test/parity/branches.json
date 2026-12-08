@@ -7134,68 +7134,12 @@
   },
   "card:custom:mushroom-empty-card": {
    "source": "mushroom",
-   "type": "T",
+   "type": null,
    "files": [
-    "src/cards/empty-card/empty-card.ts",
-    "src/utils/appearance.ts",
-    "src/utils/base-card.ts",
-    "src/utils/info.ts",
-    "src/shared/state-info.ts"
+    "src/cards/empty-card/empty-card.ts"
    ],
-   "availability": [
-    "src/utils/base-card.ts:111 isActive",
-    "src/utils/base-card.ts:178 isActive",
-    "src/utils/base-card.ts:264 isActive",
-    "src/utils/base-card.ts:266 disabled",
-    "src/utils/base-card.ts:277 isAvailable",
-    "src/utils/info.ts:34 isAvailable"
-   ],
-   "fields": {},
-   "untyped": {
-    "collapsible_controls": [
-     "src/utils/base-card.ts:79",
-     "src/utils/base-card.ts:105",
-     "src/utils/base-card.ts:172"
-    ],
-    "entity": [
-     "src/utils/base-card.ts:45",
-     "src/utils/base-card.ts:47",
-     "src/utils/base-card.ts:254"
-    ],
-    "fill_container": [
-     "src/utils/appearance.ts:15"
-    ],
-    "hide_icon": [
-     "src/utils/appearance.ts:30"
-    ],
-    "hide_name": [
-     "src/utils/appearance.ts:40"
-    ],
-    "hide_state": [
-     "src/utils/appearance.ts:47"
-    ],
-    "icon_type": [
-     "src/utils/appearance.ts:18"
-    ],
-    "layout": [
-     "src/utils/appearance.ts:14"
-    ],
-    "primary_info": [
-     "src/utils/appearance.ts:16"
-    ],
-    "secondary_info": [
-     "src/utils/appearance.ts:17"
-    ],
-    "use_entity_picture": [
-     "src/utils/appearance.ts:33"
-    ],
-    "use_media_artwork": [
-     "src/utils/appearance.ts:33"
-    ],
-    "vertical": [
-     "src/utils/appearance.ts:23"
-    ]
-   }
+   "availability": [],
+   "fields": {}
   },
   "card:custom:mushroom-entity-card": {
    "source": "mushroom",
@@ -15905,7 +15849,7 @@
   "card:horizontal-stack": {
    "source": "frontend",
    "type": "T",
-   "fieldsFrom": "branches.mjs",
+   "fieldsFrom": "configReads",
    "files": [
     "src/panels/lovelace/cards/hui-horizontal-stack-card.ts",
     "src/panels/lovelace/cards/hui-stack-card.ts"
@@ -21312,7 +21256,7 @@
   "card:vertical-stack": {
    "source": "frontend",
    "type": "T",
-   "fieldsFrom": "branches.mjs",
+   "fieldsFrom": "configReads",
    "files": [
     "src/panels/lovelace/cards/hui-vertical-stack-card.ts",
     "src/panels/lovelace/cards/hui-stack-card.ts"
@@ -22526,7 +22470,7 @@
   "feature:climate-hvac-modes": {
    "source": "frontend",
    "type": null,
-   "fieldsFrom": "branches.mjs",
+   "fieldsFrom": "configReads",
    "files": [
     "src/panels/lovelace/card-features/hui-climate-hvac-modes-card-feature.ts"
    ],
@@ -22809,23 +22753,40 @@
   "feature:select-options": {
    "source": "frontend",
    "type": null,
-   "fieldsFrom": "branches.mjs",
+   "fieldsFrom": "configReads",
    "files": [
     "src/panels/lovelace/card-features/hui-select-options-card-feature.ts"
    ],
    "availability": [],
    "fields": {
+    "options": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-select-options-card-feature.ts:49",
+      "src/panels/lovelace/card-features/hui-select-options-card-feature.ts:88"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-select-options-card-feature.ts:49 read",
+        "src/panels/lovelace/card-features/hui-select-options-card-feature.ts:88 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-select-options-card-feature.ts:49 read",
+        "src/panels/lovelace/card-features/hui-select-options-card-feature.ts:88 read"
+       ]
+      }
+     ]
+    },
     "style": {
      "kind": "any",
      "reads": [],
      "arms": []
     }
-   },
-   "untyped": {
-    "options": [
-     "src/panels/lovelace/card-features/hui-select-options-card-feature.ts:49",
-     "src/panels/lovelace/card-features/hui-select-options-card-feature.ts:88"
-    ]
    }
   },
   "feature:target-temperature": {

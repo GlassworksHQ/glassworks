@@ -131,20 +131,31 @@ const TILE_FEATURES = [
 /** Mushroom chips extracted from piitaya/lovelace-mushroom. */
 const MUSHROOM_CHIPS = ["action", "entity", "spacer", "template", "weather"];
 /**
- * Config fields for targets whose config type TypeScript's parser can't resolve on its own (pure JS like Bubble Card,
- * or a generic base class whose parameter hides the concrete config type), kept here so branches.json never depends on
- * Vitro's native-options.json.
+ * Native targets whose upstream source this extractor doesn't read yet, with why:
+ * test/branches.test.mjs fails on any other native target in native-options.json missing from targets().
  */
-const UNTYPED_FIELDS = {
+export const UNSWEPT = {
+  "card:custom:mini-graph-card": "hand-written mini-graph-card* cases cover its options (source not extracted yet)",
+  "card:custom:modern-circular-gauge": "hand-written modern-circular-gauge* cases cover its options (source not extracted yet)",
+  "card:custom:swipe-card": "cards.json pins no source for it, so the harness can't load it in HA either",
+  "card:custom:vertical-stack-in-card": "hand-written vertical-stack-in-card* cases cover its options (source not extracted yet)",
+  "card:custom:weather-card": "cards.json pins no source for it, so the harness can't load it in HA either",
+};
+/**
+ * Config fields for untyped targets that can't be derived from configReads(root, files) alone:
+ * - Bubble Card is pure JS whose configReads finds 150+ keys across all card types (most unsupported);
+ * - climate-hvac-modes and select-options inherit `style` from hui-mode-select-card-feature-base.ts.
+ * Kept here so branches.json never depends on native-options.json; test/branches.test.mjs fails if
+ * native-options.json claims a field on an untyped target that is neither derived nor listed here.
+ */
+export const UNTYPED_FIELDS = {
   "card:custom:bubble-card": [
     "attribute", "button_action", "button_type", "card_layout", "card_type", "double_tap_action",
     "entity", "force_icon", "hold_action", "icon", "modules", "name", "rows", "scrolling_effect",
     "show_attribute", "show_icon", "show_last_changed", "show_last_updated", "show_name",
     "show_state", "tap_action", "use_accent_color",
   ],
-  "card:horizontal-stack": ["cards", "title"],
-  "card:vertical-stack": ["cards", "title"],
-  "feature:climate-hvac-modes": ["hvac_modes", "style"],
+  "feature:climate-hvac-modes": ["style"],
   "feature:select-options": ["style"],
 };
 /** Cards whose file doesn't follow hui-<type>-card.ts. */
@@ -188,9 +199,11 @@ export function targets() {
   }
   for (const n of MUSHROOM_CARDS) {
     const d = `src/cards/${n}-card`;
+    // EmptyCard extends MushroomBaseElement (no config at all), not MushroomBaseCard.
+    const shared = n === "empty" ? [] : MUSHROOM_SHARED;
     out[`card:custom:mushroom-${n}-card`] = {
       source: "mushroom",
-      files: [`${d}/${n}-card.ts`, ...(MUSHROOM_HELPERS[n] || []), ...MUSHROOM_SHARED],
+      files: [`${d}/${n}-card.ts`, ...(MUSHROOM_HELPERS[n] || []), ...shared],
       types: [`${d}/${n}-card-config.ts`],
       editors: [`${d}/${n}-card-editor.ts`],
     };
@@ -279,7 +292,7 @@ export function typeIndex(root, dirs) {
 }
 
 /** Fields every card config has, from LovelaceCardConfig: not the card's own. */
-const BASE_FIELDS = new Set(["type", "index", "view_index", "view_layout", "layout_options", "grid_options", "visibility", "disabled", "card_mod", "theme", "entity_id"]);
+export const BASE_FIELDS = new Set(["type", "index", "view_index", "view_layout", "layout_options", "grid_options", "visibility", "disabled", "card_mod", "theme", "entity_id"]);
 
 function literalValue(n) {
   if (!n) return undefined;
@@ -1069,11 +1082,26 @@ export function extractTarget(id, t, root, idx) {
     for (const f of files) { typeName = configTypeOf(parse(path.join(root, f))); if (typeName) break; }
     if (typeName) fieldsOf(typeName, idx, fields);
   }
-  // A JS card (or a type the parser can't follow) uses its extractor-listed fields (UNTYPED_FIELDS), checked against
-  // the source's own reads below, so branches.json depends only on the upstream sources and this extractor.
+  // The keys it reads that its type doesn't declare, and where the whole config goes that configReads can't follow.
+  const cr = configReads(root, files);
+  // Untyped TypeScript targets derive their fields from what the upstream render path actually reads (configReads),
+  // plus any non-derivable fields listed in UNTYPED_FIELDS. JS targets (Bubble Card) use UNTYPED_FIELDS directly so
+  // unsupported card types don't flood the sweep. Either way, branches.json never depends on native-options.json.
   const typed = fields.size > 0;
-  const fallbackFields = !typed ? (UNTYPED_FIELDS[id] || []) : [];
-  for (const k of fallbackFields) if (!BASE_FIELDS.has(k)) fields.set(k, { kinds: new Set(["any"]), values: [], optional: true });
+  let fieldsFrom = null;
+  if (!typed) {
+    if (t.js) {
+      for (const k of UNTYPED_FIELDS[id] || []) if (!BASE_FIELDS.has(k)) fields.set(k, { kinds: new Set(["any"]), values: [], optional: true });
+      if (fields.size) fieldsFrom = "branches.mjs";
+    } else {
+      const derived = [...cr.reads.keys()].filter((k) => !BASE_FIELDS.has(k));
+      for (const k of derived) fields.set(k, { kinds: new Set(["any"]), values: [], optional: true });
+      const extra = (UNTYPED_FIELDS[id] || []).filter((k) => !BASE_FIELDS.has(k) && !fields.has(k));
+      for (const k of extra) fields.set(k, { kinds: new Set(["any"]), values: [], optional: true });
+      if (derived.length) fieldsFrom = "configReads";
+      else if (extra.length) fieldsFrom = "branches.mjs";
+    }
+  }
   const names = new Set(fields.keys());
   const arms = new Map(); // field -> Map(key -> arm)
   const readAt = new Map();
@@ -1179,11 +1207,9 @@ export function extractTarget(id, t, root, idx) {
       .sort((a, b) => key(a.value).localeCompare(key(b.value)));
     out[f] = entry;
   }
-  // The keys it reads that its type doesn't declare, and where the whole config goes that configReads can't follow.
-  const cr = configReads(root, files);
   const others = Object.fromEntries([...cr.reads].filter(([k]) => !names.has(k) && !BASE_FIELDS.has(k)));
   return {
-    source: t.source, type: typeName, ...(fallbackFields.length ? { fieldsFrom: "branches.mjs" } : {}), files, ...(missing.length ? { missing } : {}),
+    source: t.source, type: typeName, ...(fieldsFrom ? { fieldsFrom } : {}), files, ...(missing.length ? { missing } : {}),
     availability: [...new Set(availability)].sort(sortLoc), fields: out,
     ...(Object.keys(others).length ? { untyped: others } : {}), ...(cr.escapes.length ? { escapes: cr.escapes } : {}),
   };
