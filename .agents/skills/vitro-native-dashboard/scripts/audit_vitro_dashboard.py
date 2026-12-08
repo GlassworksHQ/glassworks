@@ -59,6 +59,7 @@ NATIVE_CORE_TYPES = {
     "toggle-group",
     "shortcut",
     "alert",
+    "home-summary",
     "iframe",
 }
 

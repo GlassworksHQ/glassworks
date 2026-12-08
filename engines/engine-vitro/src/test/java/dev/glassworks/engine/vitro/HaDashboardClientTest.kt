@@ -2287,6 +2287,21 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun nullForecastEventDeliversEmptyListToClearForecast() {
+        val c = connected()
+        val lists = LinkedBlockingQueue<List<dev.glassworks.engine.vitro.data.ForecastDay>>()
+        c.subscribeForecast("weather.home", "daily") { lists.put(it) }
+        assertEquals(14.0, lists.poll(10, TimeUnit.SECONDS)!!.single().temperature)
+        val sub = server.commands("weather/subscribe_forecast").single()
+
+        // HA sends {"type": "daily", "forecast": null} when an integration's forecast clears.
+        server.pushEvent(sub.getInt("id"), JSONObject().put("type", "daily").put("forecast", JSONObject.NULL))
+        val cleared = lists.poll(2, TimeUnit.SECONDS)
+        assertNotNull("null forecast event should reach onForecast instead of being dropped", cleared)
+        assertTrue("null forecast event should deliver an empty list, got $cleared", cleared!!.isEmpty())
+    }
+
+    @Test
     fun everyHeldSubscriptionIsSentAgainAfterAReconnectAndKeepsDelivering() {
         val c = connected()
         val rendered = LinkedBlockingQueue<String>()
