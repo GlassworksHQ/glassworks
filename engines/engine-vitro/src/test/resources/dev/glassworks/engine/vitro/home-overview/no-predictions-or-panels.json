@@ -22,8 +22,7 @@
   "type": "home-overview",
   "home_panel": true,
   "favorite_entities": [
-   "light.kitchen",
-   "camera.door"
+   "light.kitchen"
   ],
   "alert_entities": [
    {
@@ -98,7 +97,10 @@
   {
    "entity_id": "camera.door",
    "state": "idle",
-   "attributes": {}
+   "attributes": {
+    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png",
+    "supported_features": 0
+   }
   },
   {
    "entity_id": "switch.plug",
@@ -315,16 +317,6 @@
        "area_name"
       ],
       "show_entity_picture": true
-     },
-     {
-      "type": "picture-entity",
-      "entity": "camera.door",
-      "show_name": false,
-      "show_state": false,
-      "grid_options": {
-       "columns": 6,
-       "rows": 2
-      }
      }
     ]
    },

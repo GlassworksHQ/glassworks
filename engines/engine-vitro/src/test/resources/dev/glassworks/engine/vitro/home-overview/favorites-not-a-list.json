@@ -111,7 +111,10 @@
   {
    "entity_id": "camera.door",
    "state": "idle",
-   "attributes": {}
+   "attributes": {
+    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png",
+    "supported_features": 0
+   }
   },
   {
    "entity_id": "switch.plug",

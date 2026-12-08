@@ -63,10 +63,22 @@ object WebFallback {
         if (view.type !in NATIVE_VIEW_TYPES) return "a `${view.type}` view (a layout Vitro doesn't draw)"
         if (view.allSections.any { it.strategy }) return "a strategy section (HA's frontend generates its cards)"
         NativeOptions.viewReasons(view.raw).firstOrNull()?.let { return it }
+        fixedRowsPicture(view)?.let { return it }
         // Only the cards the view builds: a panel view's first card, a sections view's section cards.
         for (root in CardRouter.viewRoots(view)) cardReason(root.card, learned)?.let { return it }
         return null
     }
+
+    /**
+     * A sections view whose section holds a picture-entity card with a fixed number of rows (`grid_options.rows` a
+     * number, as HA's Home overview gives a favorite camera): HA keeps it to those rows, Vitro draws it at its image's
+     * height (#1685), so the view goes to HA's frontend whole. Grid options only place a section's own cards; anywhere
+     * else, and without fixed rows, picture-entity is Vitro's.
+     */
+    private fun fixedRowsPicture(view: ViewConfig): String? =
+        CardRouter.viewRoots(view).takeIf { view.isSectionsLayout }
+            ?.firstOrNull { it.card.type == "picture-entity" && it.card.raw.optJSONObject("grid_options")?.opt("rows") is Number }
+            ?.let { "a picture-entity card with a fixed number of grid rows (Vitro draws it at its image's height: #1685)" }
 
     /**
      * Why [card], or a card it builds, needs HA's frontend, or null when Vitro or an island draws all of it.
