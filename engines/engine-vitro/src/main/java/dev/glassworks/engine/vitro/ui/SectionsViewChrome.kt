@@ -56,7 +56,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
         }
         val sideSlices = if (slicing) {
             val hidden = if (conditionsHoldNow(sb.visibility, ctx)) emptySet() else sb.sections.indices.toSet()
-            sectionSlices(sideView, ctx, { 1 }, rowGap, gone = hidden, startPx = sideStart)
+            sectionSlices(sideView, ctx, { 1 }, rowGap, gone = hidden, startPx = sideStart, quiet = hidden)
         } else {
             null
         }

@@ -242,6 +242,21 @@ class SectionsSlicesTest {
     }
 
     @Test
+    fun aHiddenSidebarsLiveCameraWaitsToo() {
+        // A live camera's stream starts with the view, but not in a sidebar its `visibility` hides: nothing of it is
+        // drawn, so its camera is made with the rest of it, later.
+        val store = store().apply { putLocal(EntityState("camera.porch", "idle", mapOf("friendly_name" to "Porch"))) }
+        val side = sections(1, "side")
+        side.getJSONObject(0).getJSONArray("cards").put(JSONObject().put("type", "picture-entity").put("entity", "camera.porch").put("camera_view", "live"))
+        val view = sectionsView("home", sections(1)).put("sidebar", JSONObject().put("sections", side)
+            .put("visibility", JSONArray().put(JSONObject().put("condition", "view_columns").put("min", 9))))
+        val vv = vitroView(dashboard(view), sliced = true, store = store)
+        assertEquals("no camera made up front", 0, all(vv.currentScroll()!!).filterIsInstance<dev.glassworks.engine.vitro.cards.PictureCardView>().size)
+        while (vv.buildInProgress) chunk()
+        assertEquals(1, all(vv.currentScroll()!!).filterIsInstance<dev.glassworks.engine.vitro.cards.PictureCardView>().size)
+    }
+
+    @Test
     fun aSidebarStackedUnderTheSectionsWaitsBelowThem() {
         // One column: the sidebar is under a section longer than the screen, not at the top beside it.
         val view = sectionsView("home", sections(1)).put("max_columns", 1).put("sidebar", JSONObject().put("sections", sections(1, "side")))

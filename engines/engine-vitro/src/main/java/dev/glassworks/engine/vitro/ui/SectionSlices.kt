@@ -56,7 +56,8 @@ internal class SectionSlices(
  * [buildMasonryLayout]. A card hidden now ([shownNow]) goes with the band before it; a section hidden now has no
  * place, so its cards wait (but a live camera's). A pinned card is never left for later ([pinIfFixed]): it's built for
  * the overlay, and its empty slot is in the grid from the first pass. The sections in [gone] hid themselves as the
- * first pass built them ([settleHiddenSections]): no place.
+ * first pass built them ([settleHiddenSections]): no place. The sections in [quiet] (a sidebar its `visibility` hides)
+ * build nothing up front, a live camera included: no stream starts for a part of the view that isn't drawn.
  */
 internal fun VitroView.sectionSlices(
     view: ViewConfig,
@@ -66,6 +67,7 @@ internal fun VitroView.sectionSlices(
     gone: Set<Int> = emptySet(),
     startPx: Int = 0,
     bottom: IntArray? = null,
+    quiet: Set<Int> = emptySet(),
 ): List<SectionSlices> {
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
@@ -159,10 +161,11 @@ internal fun VitroView.sectionSlices(
         // Hidden now: queued after every card that has a place.
         val queueAt = IntArray(n) { Int.MAX_VALUE }
         if (plan == null) {
-            // No place now: each card on its own, after the first screen (a live camera's stream starts at once).
+            // No place now: each card on its own, after the first screen (a live camera's stream starts at once, but in
+            // a [quiet] section).
             for (k in 0 until n) {
                 band[k] = k
-                later[k] = !playsLiveVideo(sec.cards[k])
+                later[k] = i in quiet || !playsLiveVideo(sec.cards[k])
             }
         } else {
             // Bands: cards in config order (the grid's cursor only moves on), a new one at a row past the band's rows.
