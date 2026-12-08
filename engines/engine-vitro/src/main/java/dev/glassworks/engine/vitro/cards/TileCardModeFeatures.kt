@@ -125,15 +125,21 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
     }
     var shownModes: List<String>? = null
     var detached = false
+    var requestGen = 0
     var bind: (EntityState?) -> Unit = {}
     renewingSubscription {
         detached = false
-        { detached = true }
+        {
+            detached = true
+            requestGen++
+            bind(ctx.store[entityId])
+        }
     }
 
     fun setMode(mode: String, optimistic: Boolean) {
         val cur = ctx.store[entityId] ?: return
         val spec = ALARM_MODES_BY_NAME[mode] ?: return
+        val gen = ++requestGen
         val disarm = mode == "disarmed"
         val codeFormat = cur.attributes["code_format"]?.toString()?.takeIf { it.isNotEmpty() }
         val needsCode = (disarm && codeFormat != null) ||
@@ -141,8 +147,8 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
 
         fun send(code: String?) {
             val latest = ctx.store[entityId]
-            if (detached || latest == null || latest.state == "unavailable") {
-                bind(latest)
+            if (detached || gen != requestGen || latest == null || latest.state == "unavailable") {
+                if (gen == requestGen) bind(latest)
                 return
             }
             val payload = JSONObject().put("entity_id", entityId)
@@ -160,8 +166,8 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
         }
         checkRegistryDefaultCode(ctx, entityId, "alarm_control_panel") { hasDefaultCode ->
             val latest = ctx.store[entityId]
-            if (detached || latest == null || latest.state == "unavailable") {
-                bind(latest)
+            if (detached || gen != requestGen || latest == null || latest.state == "unavailable") {
+                if (gen == requestGen) bind(latest)
                 return@checkRegistryDefaultCode
             }
             if (hasDefaultCode) {
@@ -176,7 +182,7 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
                     codeFormat = codeFormat,
                     title = title,
                     submitText = title,
-                    onCancel = { bind(ctx.store[entityId]) },
+                    onCancel = { if (gen == requestGen) bind(ctx.store[entityId]) },
                     onCode = { code -> send(code) },
                 )
             }
@@ -240,16 +246,21 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
 internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
     val group = ButtonGroup(ctx)
     var detached = false
+    var requestGen = 0
     renewingSubscription {
         detached = false
-        { detached = true }
+        {
+            detached = true
+            requestGen++
+        }
     }
 
     fun invokeLock(service: String) {
         val cur = ctx.store[entityId] ?: return
+        val gen = ++requestGen
         fun send(code: String?) {
             val latest = ctx.store[entityId]
-            if (detached || latest == null || latest.state == "unavailable") return
+            if (detached || gen != requestGen || latest == null || latest.state == "unavailable") return
             val payload = JSONObject().put("entity_id", entityId)
             if (code != null) payload.put("code", code)
             ctx.callService("lock", service, payload, null)
@@ -261,7 +272,7 @@ internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
         }
         checkRegistryDefaultCode(ctx, entityId, "lock") { hasDefaultCode ->
             val latest = ctx.store[entityId]
-            if (detached || latest == null || latest.state == "unavailable") return@checkRegistryDefaultCode
+            if (detached || gen != requestGen || latest == null || latest.state == "unavailable") return@checkRegistryDefaultCode
             if (hasDefaultCode) {
                 // HA's callProtectedLockService leaves `code` undefined when default_code is configured;
                 // HA Core applies the registry default_code server-side.

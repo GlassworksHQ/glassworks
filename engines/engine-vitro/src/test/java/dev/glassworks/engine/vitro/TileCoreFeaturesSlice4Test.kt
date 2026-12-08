@@ -73,6 +73,7 @@ class TileCoreFeaturesSlice4Test {
         HaCodeDialog.closeFor(activity)
         HaCodeDialog.lastShown = null
         HaCodeDialog.lastView = null
+        HaDisplay.reset()
     }
 
     private fun context(store: EntityStore, cardLayout: String = "grid") = VitroCardContext(
@@ -675,6 +676,21 @@ class TileCoreFeaturesSlice4Test {
         )
         val tempSlider = tempView.all().filterIsInstance<HaHorizontalSliderView>().single { it.isShown }
         assertEquals("Temperature", tempSlider.contentDescription?.toString())
+
+        // Inverted bounds (min > max) in buttons style return min instead of throwing on +/- tap.
+        calls.clear()
+        val invertedNum = EntityState(
+            "number.inverted",
+            "8",
+            mapOf("friendly_name" to "Inverted", "min" to 10.0, "max" to 5.0, "step" to 1.0),
+        )
+        val (invView, _) = buildTile(
+            """{"type": "tile", "entity": "number.inverted", "features": [{"type": "numeric-input", "style": "buttons"}]}""",
+            invertedNum,
+        )
+        invView.shownWith("Increase")!!.performClick()
+        assertEquals("number.set_value", calls.single().let { "${it.domain}.${it.service}" })
+        assertEquals(10L, calls.single().data.getLong("value"))
     }
 
     @Test
@@ -795,6 +811,76 @@ class TileCoreFeaturesSlice4Test {
         ShadowLooper.idleMainLooper()
         assertEquals("alarm_control_panel.alarm_arm_home", calls.single().let { "${it.domain}.${it.service}" })
         assertEquals("Admin", alarmStore2["alarm_control_panel.home"]!!.attributes["changed_by"])
+    }
+
+    @Test
+    fun alarmAndLockRequestGenerationDropsPreDetachAndSupersededReplies() {
+        // 1. Alarm: detach + re-attach before held WS reply arrives -> pre-detach reply is dropped.
+        holdWsCallbacks = true
+        val (alarmView, _) = buildTile(
+            """{"type": "tile", "entity": "alarm_control_panel.home", "features": [{"type": "alarm-modes"}]}""",
+            alarm("disarmed", features = 7, codeFormat = "number", codeArmRequired = true),
+        )
+        val alarmHost = alarmView.parent as ViewGroup
+        val opts = alarmView.shownSelectOptions()
+        opts[3].performClick() // Home
+        alarmHost.removeView(alarmView)
+        alarmHost.addView(alarmView)
+        pendingWs.toList().forEach { it() }
+        pendingWs.clear()
+        ShadowLooper.idleMainLooper()
+        assertNull("pre-detach alarm WS reply must not open dialog after re-attach", HaCodeDialog.lastView)
+        assertTrue("pre-detach alarm WS reply must not send service after re-attach", calls.isEmpty())
+        assertEquals(Color.WHITE, opts[0].all().filterIsInstance<MdiIconView>().single().tintColor)
+
+        // 2. Lock: detach + re-attach before held WS reply arrives -> pre-detach reply is dropped.
+        val (lockView, _) = buildTile(
+            """{"type": "tile", "entity": "lock.front_door", "features": [{"type": "lock-commands"}]}""",
+            lock("locked", codeFormat = "^\\d{4}$"),
+        )
+        val lockHost = lockView.parent as ViewGroup
+        lockView.shownWith("Unlock")!!.performClick()
+        lockHost.removeView(lockView)
+        lockHost.addView(lockView)
+        pendingWs.toList().forEach { it() }
+        pendingWs.clear()
+        ShadowLooper.idleMainLooper()
+        assertNull("pre-detach lock WS reply must not open dialog after re-attach", HaCodeDialog.lastView)
+        assertTrue("pre-detach lock WS reply must not send service after re-attach", calls.isEmpty())
+
+        // 3. Alarm: two quick taps (Away then Home) with default_code -> only latest (Home) fires.
+        registryDefaultCode = mapOf(
+            "alarm_control_panel.home" to JSONObject("""{"options": {"alarm_control_panel": {"default_code": "9999"}}}"""),
+            "lock.front_door" to JSONObject("""{"options": {"lock": {"default_code": "9999"}}}"""),
+        )
+        val (alarmView2, _) = buildTile(
+            """{"type": "tile", "entity": "alarm_control_panel.home", "features": [{"type": "alarm-modes"}]}""",
+            alarm("disarmed", features = 7, codeFormat = "number", codeArmRequired = true),
+        )
+        val opts2 = alarmView2.shownSelectOptions()
+        opts2[2].performClick() // Away (superseded)
+        opts2[3].performClick() // Home (latest)
+        assertEquals(2, pendingWs.size)
+        pendingWs.toList().forEach { it() }
+        pendingWs.clear()
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, calls.size)
+        assertEquals("alarm_control_panel.alarm_arm_home", calls.single().let { "${it.domain}.${it.service}" })
+
+        // 4. Lock: two quick taps (Lock then Unlock on jammed lock) with default_code -> only latest (Unlock) fires.
+        calls.clear()
+        val (lockView2, _) = buildTile(
+            """{"type": "tile", "entity": "lock.front_door", "features": [{"type": "lock-commands"}]}""",
+            lock("jammed", codeFormat = "^\\d{4}$"),
+        )
+        lockView2.shownWith("Lock")!!.performClick()
+        lockView2.shownWith("Unlock")!!.performClick()
+        assertEquals(2, pendingWs.size)
+        pendingWs.toList().forEach { it() }
+        pendingWs.clear()
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, calls.size)
+        assertEquals("lock.unlock", calls.single().let { "${it.domain}.${it.service}" })
     }
 
     @Test

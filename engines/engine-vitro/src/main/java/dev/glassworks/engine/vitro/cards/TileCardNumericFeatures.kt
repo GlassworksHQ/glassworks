@@ -322,7 +322,11 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
     fun lowOf(st: EntityState?) = num(st, "min") ?: 0.0
     fun highOf(st: EntityState?) = num(st, "max") ?: 100.0
     fun stepOf(st: EntityState?) = num(st, "step")?.takeIf { it > 0 } ?: 1.0
-    fun clamp(v: Double, st: EntityState?): Double = v.coerceIn(lowOf(st), highOf(st))
+    fun clamp(v: Double, st: EntityState?): Double {
+        val lo = lowOf(st)
+        val hi = highOf(st)
+        return if (hi <= lo) lo else v.coerceIn(lo, hi)
+    }
     fun setValue(v: Double) {
         ctx.callOptimistic(
             ctx.proposed(entityId, EntityRowControls.jsNumberText(v)),
