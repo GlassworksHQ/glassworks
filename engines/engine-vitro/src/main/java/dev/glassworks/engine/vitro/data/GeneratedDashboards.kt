@@ -125,7 +125,7 @@ internal class GeneratedDashboards(
      * form: an event that brings the same is no change (HA's `deepEqual`). [UNREAD] until this start's first read.
      */
     private var securitySeen: Any? = UNREAD
-    private var securityRetriedFor: Any? = null
+    private var securityValue: JSONObject? = null
 
     /** The connection dropped: transport cleared its subscriptions, so followed alert states are no longer live. */
     fun connectionEnded() = lock.locked {
@@ -208,16 +208,17 @@ internal class GeneratedDashboards(
      * ([securitySeen]); it's what the panel has from now on. `value || {}`, as HA's panel takes it.
      */
     private fun securityChanged(mine: Int, value: Any?): Boolean {
-        val now = canonical(value.takeUnless { it == null || it == JSONObject.NULL || it == false || it == "" || it == 0 } ?: JSONObject())
+        val effective = value.takeUnless { it == null || it == JSONObject.NULL || it == false || it == "" || it == 0 } ?: JSONObject()
+        val now = canonical(effective)
+        val asObj = effective as? JSONObject
         return lock.locked {
             when {
                 epoch != mine -> false
-                // Before the first read settles: the read is on its way (with cached registries watchRegistries calls
-                // back synchronously before the subscription is sent, or shortly after), so record the event's value;
-                // a successful read has this value or newer, and a failed read retries once via securityReadFailed.
-                securitySeen === UNREAD -> { securitySeen = now; false }
+                // Before the first read settles: record the event's value; a successful read brings this value or
+                // newer, and a failed read falls back to [securityValue] directly via [securityReadFailed].
+                securitySeen === UNREAD -> { securitySeen = now; securityValue = asObj; false }
                 now == securitySeen -> false
-                else -> { securitySeen = now; true }
+                else -> { securitySeen = now; securityValue = asObj; true }
             }
         }
     }
@@ -225,20 +226,14 @@ internal class GeneratedDashboards(
     /**
      * A non-transport failure reading `security` system data (connection still up): record `{}` when [UNREAD] (matching
      * HA's `_loadConfig` setting `_securityConfig = {}` on failure so a subsequent event with alerts triggers
-     * regeneration), or schedule one regeneration if a non-empty subscription event was already recorded.
+     * regeneration), and return the recorded value (`securityValue ?: {}`) for this generation to use.
      */
-    private fun securityReadFailed(mine: Int) {
-        lock.locked {
-            if (epoch != mine) return
-            val empty = canonical(JSONObject())
-            when {
-                securitySeen === UNREAD -> securitySeen = empty
-                securitySeen != empty && securityRetriedFor !== securitySeen -> {
-                    securityRetriedFor = securitySeen
-                    if (running) again = true
-                }
-            }
+    private fun securityReadFailed(mine: Int): JSONObject = lock.locked {
+        if (epoch == mine && securitySeen === UNREAD) {
+            securitySeen = canonical(JSONObject())
+            securityValue = JSONObject()
         }
+        if (epoch == mine) securityValue ?: JSONObject() else JSONObject()
     }
 
     /** [v] compared by content: objects as maps (no key order), lists as lists, numbers by value. */
@@ -291,7 +286,7 @@ internal class GeneratedDashboards(
             livePath = urlPath
             liveRun = run
             securitySeen = UNREAD
-            securityRetriedFor = null
+            securityValue = null
             homeRead = null
             generatedPaths += urlPath
             // The Home panel also follows Home Assistant's config (its start: [configChanged]) and its `security` system data.
@@ -381,10 +376,10 @@ internal class GeneratedDashboards(
             if (key == "security") {
                 val okResult = res?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
                 if (okResult != null) {
-                    lock.locked { if (epoch == mine) securityRetriedFor = null }
                     securityChanged(mine, okResult.opt("value"))
                 } else if (res != null && !HaDashboardClient.isTransportError(res)) {
-                    securityReadFailed(mine)
+                    val fallback = securityReadFailed(mine)
+                    synchronized(results) { results["securityFallback"] = fallback }
                 }
             }
             val areaError = if (key == "areas" && results["areas"] == null) res?.optJSONObject("error")?.optString("code", "").orEmpty() else null
@@ -397,7 +392,7 @@ internal class GeneratedDashboards(
                 if (areas == null) return@settle done(null, results["areaError"]?.optString("code") ?: "unknown_error")
                 val strategy = HomeDashboardStrategy.config(
                     results["home"]?.optJSONObject("result")?.optJSONObject("value"),
-                    results["security"]?.optJSONObject("result")?.optJSONObject("value"),
+                    results["security"]?.optJSONObject("result")?.optJSONObject("value") ?: results["securityFallback"],
                 ).getJSONObject("strategy")
                 // The panel's own config ([raw]) names only the strategy: the system data's options are added here.
                 raw.optJSONObject("strategy")?.let { own -> own.keys().forEach { k -> if (!strategy.has(k)) strategy.put(k, own.get(k)) } }

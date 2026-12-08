@@ -3017,15 +3017,19 @@ class HaDashboardClientTest {
         awaitCondition("alertsKnown set") { alertsKnownField.getBoolean(gen) }
         server.refuseConnections = true
         server.dropConnection()
-        awaitCondition("disconnected") { listener.disconnected.isNotEmpty() }
-        assertFalse("alertsKnown must be cleared on disconnect", alertsKnownField.getBoolean(gen))
-        assertTrue("alertIds must be cleared on disconnect", (alertIdsField.get(gen) as List<*>).isEmpty())
+        awaitCondition("connectionEnded cleared followed alerts after failOutstanding") {
+            !transportOf(c).isAuthenticated && !alertsKnownField.getBoolean(gen) && (alertIdsField.get(gen) as List<*>).isEmpty()
+        }
     }
+
+    private fun transportOf(c: HaDashboardClient): dev.glassworks.engine.vitro.data.HaWsTransport =
+        HaDashboardClient::class.java.getDeclaredField("transport").apply { isAccessible = true }.get(c) as dev.glassworks.engine.vitro.data.HaWsTransport
 
     @Test
     fun aFailedSecurityReadStillGetsAlertsFromSubscriptionEvent() {
         // #1696 item 5 (case 1): when the initial security read fails (non-transport protocol error) before any event
-        // arrives, securitySeen must record {} so the subscription's first event with alerts triggers regeneration.
+        // arrives, securitySeen records {} so the subscription's first event with alerts triggers regeneration, and even
+        // if subsequent security reads keep failing, the overview generates from the recorded event's value.
         val alerts = JSONObject().put("alert_entities", JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke").put("severity", "alert")))
         server.systemData["security"] = alerts
         server.failSystemDataKeys = setOf("security")
@@ -3036,19 +3040,20 @@ class HaDashboardClientTest {
             listener.configs.lastOrNull { it.first == "home" }?.second?.views?.firstOrNull()?.strategy == false
         }
         assertFalse("no alerts after failed read", "\"summary\":\"alerts\"" in overview())
-        server.failSystemDataKeys = emptySet()
         server.release("frontend/subscribe_system_data")
-        awaitCondition("subscription event triggers regeneration with alerts") { "\"summary\":\"alerts\"" in overview() }
+        awaitCondition("subscription event triggers regeneration with alerts even while security reads keep failing") {
+            "\"summary\":\"alerts\"" in overview()
+        }
         c.releaseDashboard()
     }
 
     @Test
-    fun aFailedSecurityReadAfterAnEventAlreadyRecordedRegeneratesOnce() {
-        // #1696 item 5 (case 2): when the subscription event arrives before the failed security read settles, the
-        // failed read must trigger one regeneration so the overview picks up the alerts (without looping on permanent failure).
+    fun aFailedSecurityReadAfterAnEventAlreadyRecordedUsesRecordedValue() {
+        // #1696 item 5 (case 2): when the subscription event arrives before a failing security read settles (even when
+        // every security read fails), the overview generates from the recorded event's value without losing alerts.
         val alerts = JSONObject().put("alert_entities", JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke").put("severity", "alert")))
         server.systemData["security"] = alerts
-        server.failSystemDataOnce.add("security")
+        server.failSystemDataKeys = setOf("security")
         server.holdTypes += "frontend/get_system_data"
         val c = newClient()
         c.subscribeViewEntities(emptySet())
@@ -3059,7 +3064,7 @@ class HaDashboardClientTest {
         Thread.sleep(150)
         server.release("frontend/get_system_data")
         fun overview() = listener.configs.last { it.first == "home" }.second.views.first().raw.toString()
-        awaitCondition("failed read after event regenerates with alerts") {
+        awaitCondition("failed read after event uses recorded alerts value") {
             listener.configs.any { it.first == "home" && it.second.views.firstOrNull()?.strategy == false } && "\"summary\":\"alerts\"" in overview()
         }
         c.releaseDashboard()
@@ -3078,7 +3083,7 @@ class HaDashboardClientTest {
         gen.javaClass.getDeclaredField("lastAreas").apply { isAccessible = true }.set(gen, null)
         server.refuseConnections = true
         server.dropConnection()
-        awaitCondition("disconnected") { listener.disconnected.isNotEmpty() }
+        awaitCondition("transport unauthenticated after failOutstanding") { !transportOf(c).isAuthenticated }
         listener.failedConfigs.clear()
         liveRun.invoke()
         awaitCondition("settled with error") { listener.failedConfigs.isNotEmpty() }
@@ -3139,7 +3144,7 @@ class HaDashboardClientTest {
         // Disconnect and attempt claimDashboard("home") while listener takes entitySubLock on delivery.
         server.refuseConnections = true
         server.dropConnection()
-        awaitCondition("disconnected") { listener.disconnected.isNotEmpty() }
+        awaitCondition("transport unauthenticated after failOutstanding") { !transportOf(c).isAuthenticated }
         val beforeConfigs = listener.configs.size
         listener.onConfigCallback = { _, _ -> c.subscribeViewEntities(setOf("light.lounge_lamp")) }
         c.claimDashboard("home")
