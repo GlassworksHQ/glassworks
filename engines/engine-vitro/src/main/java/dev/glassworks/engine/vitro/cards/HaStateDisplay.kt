@@ -174,13 +174,15 @@ internal object HaStateDisplay {
             }
         }
         if (hasTs) return timestamp(ts, timeFormat ?: "relative", nowMs, ticks)
-        // HA 2026.12 shows a timer's `finishes_at` as a date and time (`TIMESTAMP_DOMAIN_CONTENTS`' `datetime` format);
-        // before, as any other attribute.
+        // HA 2026.12 shows a timer's `finishes_at` as a date and time (`TIMESTAMP_DOMAIN_CONTENTS`' `datetime` format,
+        // under the card's `time_format` when it has one: `this.timeFormat || domainContent.format`); before, as any
+        // other attribute.
         if (domain == "timer" && content == "finishes_at" && HaRelease.has(HaChange.TIMER_FINISHES_AT, config)) {
+            fun shown(ms: Long?) = if (timeFormat != null) timestamp(ms, timeFormat, nowMs, ticks) else dateTime(ms)
             when (val v = s.attributes[content]) {
                 null -> Unit
-                is String -> if (v.isNotEmpty()) return dateTime(jsDate(v))
-                is Number -> return dateTime(v.toLong())
+                is String -> if (v.isNotEmpty()) return shown(jsDate(v))
+                is Number -> return shown(v.toLong())
                 else -> return dateTime(null)
             }
         }

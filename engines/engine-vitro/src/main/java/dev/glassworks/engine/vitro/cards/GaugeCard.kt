@@ -133,7 +133,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             val h = if (nameView.text.isEmpty()) 0 else ctx.px(28f)
             if (lp.height != h) { lp.height = h; nameView.requestLayout() }
         }
-        val attribute = raw.optString("attribute", "").ifEmpty { null }
+        val attribute = raw.text("attribute")
         val eid = config.entity.orEmpty()
         val rawValue = if (attribute != null) s?.attributes?.get(attribute) else s?.state
         // HA's isNaN(value): a missing attribute is undefined, so NaN too.
@@ -151,7 +151,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             else -> HaText.ui("ui.panel.lovelace.warning.entity_non_numeric", "entity" to eid)
         })
         if (s == null || value == null || warningTitle != null) return
-        val customUnit = raw.optString("unit", "").ifEmpty { null }
+        val customUnit = raw.text("unit")
         // HA's parts: formatEntityAttributeValueToParts for an `attribute` (its domain's formatter and unit, a light's
         // brightness in percent), else formatEntityStateToParts; a null attribute is "Unknown".
         val parts: Pair<String, String> = when {

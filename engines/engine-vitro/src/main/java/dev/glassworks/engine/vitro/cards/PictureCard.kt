@@ -188,7 +188,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
         val staticImage = config.raw.optString("image", "").ifEmpty { null }
         // hui-picture-card's `image_entity` (frontend 20261125.1): the picture comes from the entity instead.
-        val imageEntity = if (config.type == "picture") config.raw.optString("image_entity", "").ifEmpty { null } else null
+        val imageEntity = if (config.type == "picture") config.raw.text("image_entity") else null
         if (staticImage != null && imageEntity == null) {
             ctx.loadImage(staticImage, this) { bmp -> if (bmp != null) showBitmap(bmp) }
         }
@@ -258,7 +258,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      * opens its More Info unless `tap_action` says otherwise. The picture's `alt` is `alt_text`, else the entity's name.
      */
     private fun bindImageEntity(imageEntity: String?, staticImage: String?, showPicture: (String?) -> Unit) {
-        val alt = config.raw.optString("alt_text", "").ifEmpty { null }
+        val alt = config.raw.text("alt_text")
         if (imageEntity == null) {
             alt?.let { contentDescription = it }
             return

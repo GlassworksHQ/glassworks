@@ -210,7 +210,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         // with `legacy`) it asks for no forecast and shows the entity's legacy `forecast` attribute when it has more than
         // 2 entries; with one, only what `weather/subscribe_forecast` sends. clock-weather-card asks for a daily one.
         val haForecast = config.type == "weather-forecast"
-        val forecastType = config.raw.optString("forecast_type", "").ifEmpty { null }
+        val forecastType = config.raw.text("forecast_type")
         val legacyOnly = haForecast && (forecastType == null || forecastType == "legacy")
         if (showForecast) {
             // `.forecast` spans the card's width (its 16 px are its own padding), past the column's.
@@ -266,7 +266,10 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                     if (shows) renderForecast(legacy, u)
                     // One that drops to 2 entries or fewer is no forecast: the line under the temperature goes back to
                     // the humidity, not the high and low of a forecast HA no longer has.
-                    else if (legacyOnly && forecast.isNotEmpty()) { forecast = emptyList(); updateMetric() }
+                    else if (legacyOnly && lastDays.isNotEmpty()) {
+                        // Its days go too, so a later size change doesn't draw them back (applySize, measureCard).
+                        forecast = emptyList(); lastDays = emptyList(); forecastRow.removeAllViews(); updateMetric()
+                    }
                 }
             }
             if (showForecast && !legacyOnly) {

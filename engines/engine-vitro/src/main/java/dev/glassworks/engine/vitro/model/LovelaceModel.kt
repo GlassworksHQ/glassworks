@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.model
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.MasonrySize
+import dev.glassworks.engine.vitro.cards.text
 import dev.glassworks.engine.vitro.compat.CardCompat
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
@@ -904,13 +905,13 @@ sealed class VisibilityCondition {
                     val st = parseStringList(o, "state")
                     val not = parseStringList(o, "state_not")
                     if (st == null && not == null) return Unknown(condName)
-                    State(entity, st, not, o.optString("attribute", "").trim().ifEmpty { null })
+                    State(entity, st, not, o.text("attribute")?.trim()?.ifEmpty { null })
                 }
                 "numeric_state" -> {
                     val entity = conditionEntity(o).ifEmpty { return Unknown(condName) }
                     val (above, aboveEntity) = bound(o, "above")
                     val (below, belowEntity) = bound(o, "below")
-                    NumericState(entity, above, below, aboveEntity, belowEntity, o.optString("attribute", "").trim().ifEmpty { null })
+                    NumericState(entity, above, below, aboveEntity, belowEntity, o.text("attribute")?.trim()?.ifEmpty { null })
                 }
                 "screen" -> Screen(o.optString("media_query", ""))
                 "user" -> {
@@ -1322,7 +1323,7 @@ object LovelaceParser {
     // HA moves a title into a heading card and deletes it: the section draws no title of its own then.
     private fun parseSection(raw: JSONObject, titleCard: CardConfig? = sectionTitleCard(raw)): SectionConfig = SectionConfig(
         type = raw.optString("type", "grid"),
-        title = if (titleCard != null) null else raw.optString("title", "").ifEmpty { null },
+        title = if (titleCard != null) null else raw.text("title"),
         columnSpan = raw.optInt("column_span", 1).coerceIn(1, 4),
         cards = titleCard?.let { listOf(it) + parseCards(raw.optJSONArray("cards")) } ?: parseCards(raw.optJSONArray("cards")),
         visibility = VisibilityCondition.parseList(raw.optJSONArray("visibility")),

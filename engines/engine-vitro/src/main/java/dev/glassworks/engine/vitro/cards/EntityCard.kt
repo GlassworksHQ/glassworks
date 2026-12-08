@@ -231,10 +231,10 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
          */
         fun valueAndUnit(raw: JSONObject, s: EntityState?, haConfig: JSONObject = JSONObject()): Pair<String, String> {
             if (s == null) return "–" to ""
-            val unitCfg = raw.optString("unit", "")
+            val unitCfg = raw.text("unit").orEmpty()
             if (raw.has("attribute")) {
                 // `"attribute" in this._config` picks the attribute; computeEntityUnitDisplay reads `config.attribute`.
-                val attr = raw.opt("attribute")?.takeIf { it != JSONObject.NULL }?.toString().orEmpty()
+                val attr = raw.text("attribute").orEmpty()
                 val v = s.attributes[attr]
                 val parts = if (attr.isNotEmpty() && v != null) HaStateDisplay.attributeValueParts(s, attr, v, haConfig) else null
                 val value = if (attr.isNotEmpty() && s.attributes.containsKey(attr)) {
@@ -253,13 +253,15 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
                 }
                 return value to unit
             }
-            val unit = unitCfg.ifEmpty { s.unit.orEmpty() }
+            // computeEntityUnitDisplay: no unit for a duration (HA formats it whole), else the config's, else the state's.
+            val unit = if (s.deviceClass == "duration") "" else unitCfg.ifEmpty { s.unit.orEmpty() }
             if (unit.isNotEmpty() && !s.isUnavailable) {
-                // formatEntityStateToParts: the number as HA formats it (display precision, grouping), the unit apart.
+                // formatEntityStateToParts: the number as HA formats it (display precision, grouping), the unit apart;
+                // a state that isn't a number is its translated state ("On"), the config's unit after it.
                 val number = s.state.trim().toBigDecimalOrNull()?.let {
                     HaDisplay.formatState(s.state, HaDisplay.displayPrecision(s.entityId), (s.attributes["step"] as? Number)?.toDouble())
                 }
-                return (number ?: s.state) to unit
+                return (number ?: s.plainState()) to unit
             }
             // formatEntityStateToParts: HA's formatEntityState, without the tile's extras ("On", not "65%").
             return s.plainState() to ""

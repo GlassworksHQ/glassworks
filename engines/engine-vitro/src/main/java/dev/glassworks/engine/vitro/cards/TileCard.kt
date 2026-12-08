@@ -164,7 +164,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
      * draw again each second while on screen; null when it doesn't (or the state is hidden).
      */
     /** The tile's `time_format`: how its `state-display` shows a timestamp (hui-tile-card.ts:279), or null. */
-    private val timeFormat: String? = config.raw.optString("time_format", "").ifEmpty { null }
+    private val timeFormat: String? = config.raw.text("time_format")
 
     private val tileStateTicking: (EntityState, Long) -> String? = { s, now ->
         if (config.raw.optBoolean("hide_state", false)) null
