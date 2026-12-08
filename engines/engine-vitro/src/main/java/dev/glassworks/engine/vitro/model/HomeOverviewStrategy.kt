@@ -121,7 +121,7 @@ object HomeOverviewStrategy {
         }
 
         val summaryCards = summaryCards(strategy, alertEntities, inputs)
-        val hasVisibleSummaryCards = summaryCards.any { !(it.has("hide_empty") && isTruthy(it.opt("hide_empty"))) }
+        val hasVisibleSummaryCards = summaryCards.any { !(it.has("hide_empty") && jsTruthy(it.opt("hide_empty"))) }
         fun sized(card: JSONObject, columns: Int) = JSONObject(card.toString()).put("grid_options", JSONObject().put("columns", columns))
         val summaryHeading = JSONObject().put("type", "heading").put("heading", inputs.ui("ui.panel.lovelace.strategy.home.summaries"))
             .put("heading_style", "title")
@@ -221,7 +221,7 @@ object HomeOverviewStrategy {
      * then each default summary the user didn't list. A truthy value that isn't a list is HA's error ([ConfigError]).
      */
     private fun shortcutItems(saved: Any?): List<Any?> {
-        if (isTruthy(saved) && saved !is JSONArray) throw ConfigError("shortcuts isn't a list")
+        if (jsTruthy(saved) && saved !is JSONArray) throw ConfigError("shortcuts isn't a list")
         val out = ArrayList<Any?>()
         val seen = HashSet<String>()
         (saved as? JSONArray)?.let { a ->
@@ -250,7 +250,7 @@ object HomeOverviewStrategy {
         for (item in shortcutItems(strategy.opt("shortcuts"))) {
             val o = item as? JSONObject
             if (o != null && o.opt("type") == "summary") {
-                if (isTruthy(o.opt("hidden"))) continue
+                if (jsTruthy(o.opt("hidden"))) continue
                 builders[o.opt("key")]?.invoke()?.let { cards += it }
             } else {
                 // `{label: item.label, icon: item.icon, color: item.color, …}`: a key the item lacks stays out.
@@ -270,7 +270,7 @@ object HomeOverviewStrategy {
         fun find(filters: List<HomeSummaries.Filter>) = HomeEntityFilters.findEntities(inputs.entityIds,
             filters.map { HomeEntityFilters.filter(it.entityFilter, reg, inputs.deviceClass, inputs::hasState) })
         val panels = inputs.panels
-        val homePanel = isTruthy(strategy.opt("home_panel"))
+        val homePanel = jsTruthy(strategy.opt("home_panel"))
         fun summary(key: String, path: String) = JSONObject().put("type", "home-summary").put("summary", key).put("tap_action", navigate(path))
         val weather = inputs.entityIds.filter(HomeEntityFilters.filter(
             HomeEntityFilters.EntityFilter(domains = setOf("weather"), categories = setOf("none")), reg, inputs.deviceClass, inputs::hasState,
@@ -278,7 +278,7 @@ object HomeOverviewStrategy {
         // `energyPrefs?.energy_sources.some(…)`: a grid source that counts energy from the grid.
         val energySources = inputs.energyPrefs?.optJSONArray("energy_sources")
         val hasEnergy = "energy" in panels && energySources != null && (0 until energySources.length()).any { i ->
-            energySources.optJSONObject(i)?.let { it.opt("type") == "grid" && isTruthy(it.opt("stat_energy_from")) } == true
+            energySources.optJSONObject(i)?.let { it.opt("type") == "grid" && jsTruthy(it.opt("stat_energy_from")) } == true
         }
         return mapOf(
             "light" to { summary("light", "/light?historyBack=1").takeIf { "light" in panels && find(HomeSummaries.LIGHT).isNotEmpty() } },
@@ -329,7 +329,7 @@ object HomeOverviewStrategy {
         val card = JSONObject().put("type", "empty-state").put("icon", "mdi:home-assistant").put("content_only", true)
             .put("title", inputs.ui("ui.panel.lovelace.strategy.home.welcome_title"))
             .put("content", inputs.ui("ui.panel.lovelace.strategy.home.welcome_content"))
-        if (isTruthy(strategy.opt("home_panel")) && inputs.isAdmin) {
+        if (jsTruthy(strategy.opt("home_panel")) && inputs.isAdmin) {
             card.put("buttons", JSONArray()
                 .put(JSONObject().put("icon", "mdi:plus").put("text", inputs.ui("ui.panel.lovelace.strategy.home.welcome_add_device"))
                     .put("appearance", "filled").put("variant", "brand")
