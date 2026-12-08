@@ -726,7 +726,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 // the dot (a 150 px card), where coerceIn would throw.
                 val cx = max(x0 + dot / 2f, min(x0 + barW * percent(current) / 100f, x0 + barW - dot / 2f))
                 paint.color = ctx.theme.cardBackgroundColor
-                snapped(rect, cx - dot / 2f, cy - dot / 2f, cx + dot / 2f, cy + dot / 2f)
+                // Across, at the track's snapped edge; down, at its exact place: `transform: translate(-50%, -50%)`
+                // isn't snapped (a 37.2 px dot stays 37.2 px tall, centered on the row).
+                snapped(rect, cx - dot / 2f, cy - dot / 2f, cx + dot / 2f, cy + dot / 2f).apply { top = cy - dot / 2f; bottom = cy + dot / 2f }
                 canvas.drawOval(rect, paint)
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 2f * ctx.dp
