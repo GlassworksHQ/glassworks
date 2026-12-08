@@ -455,7 +455,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
      * integrations.
      */
     private fun applyDisplay(d: JSONObject) {
-        HaDisplay.applyRegistry(JSONObject().put("entities", d.optJSONArray("entities") ?: org.json.JSONArray()))
+        // `ec` indexes HA's fixed table (core's list_for_display sends it with every answer).
+        val categories = JSONObject().put("0", "config").put("1", "diagnostic")
+        HaDisplay.applyRegistry(JSONObject().put("entity_categories", categories).put("entities", d.optJSONArray("entities") ?: org.json.JSONArray()))
         d.optJSONArray("devices")?.let(HaDisplay::applyDevices)
         d.optJSONArray("areas")?.let(HaDisplay::applyAreas)
         d.optJSONArray("floors")?.let(HaDisplay::applyFloors)

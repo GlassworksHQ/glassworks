@@ -51,6 +51,8 @@ object VitroSupport {
         // always-loaded type with no element) HA's error card.
         "shopping-list", "section",
         "statistic", "date", "plant-status", "toggle-group", "shortcut", "alert",
+        // HA's Home dashboard's summaries (the `energy` one goes to HA's frontend).
+        "home-summary",
         // Its page in a browser island of its own, the way HA's iframe shows it.
         "iframe",
     )
@@ -296,7 +298,7 @@ object VitroSupport {
      * own. No custom card draws them either: on those a side border is still a reason to fall back, so a Mushroom card
      * with a stripe keeps its island.
      */
-    val NO_SIDE_BORDER_TYPES: Set<String> = setOf("tile", "toggle-group", "shortcut", "alert", "iframe")
+    val NO_SIDE_BORDER_TYPES: Set<String> = setOf("tile", "toggle-group", "shortcut", "alert", "home-summary", "iframe")
 
     /** Whether a card of [type] draws [CARD_SIDE_BORDER_PROPERTIES] natively. */
     fun drawsSideBorders(type: String): Boolean = type in CORE_CARD_TYPES && type !in NO_SIDE_BORDER_TYPES

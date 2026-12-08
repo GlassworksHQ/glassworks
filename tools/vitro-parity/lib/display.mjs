@@ -2,8 +2,11 @@
 //
 // Touches: nothing (pure functions); capture.mjs fetches the inputs and writes the result through the scrubber.
 
-/** The list_for_display fields HaDisplay.applyRegistry reads (`ai`: an alert card names the area). Labels etc. stay out. */
-const ENTRY_KEYS = ['ei', 'pl', 'tk', 'dp', 'ic', 'di', 'en', 'ai', 'np'];
+/**
+ * The list_for_display fields HaDisplay.applyRegistry reads (`ai`: an alert card names the area; `hb` and `ec`: a home
+ * summary leaves hidden and categorized entities out). Labels etc. stay out.
+ */
+const ENTRY_KEYS = ['ei', 'pl', 'tk', 'dp', 'ic', 'di', 'en', 'ai', 'np', 'hb', 'ec'];
 
 /**
  * The fixture's `display` block for [ids]: their registry entries, their devices' names (the one HA shows,
@@ -118,6 +121,20 @@ export function buildDisplay(ids, registry, devices, icons, translations, device
 
 /** The area registry fields HaDisplay.applyAreas reads. */
 const AREA_KEYS = ['area_id', 'name', 'icon', 'picture', 'temperature_entity_id', 'humidity_entity_id', 'floor_id'];
+
+/** True when a card in [config] reads every area: a home summary (the climate one, each area's temperature sensor). */
+export function readsAllAreas(config) {
+  const walk = (v) => Array.isArray(v) ? v.some(walk) : !!v && typeof v === 'object' && (v.type === 'home-summary' || Object.values(v).some(walk));
+  return walk(config);
+}
+
+/**
+ * The areas a reference of [config] keeps, of HA's [areas] (`config/area_registry/list`): every one for a card that
+ * reads every area ([readsAllAreas]), else the ones its cards name ([referencedAreas]).
+ */
+export function capturedAreaIds(config, areas) {
+  return readsAllAreas(config) ? areas.map((a) => a.area_id) : referencedAreas(config);
+}
 
 /** The areas [config]'s area cards name (`type: area`, `area: <id>`), nested cards included. */
 export function referencedAreas(config) {

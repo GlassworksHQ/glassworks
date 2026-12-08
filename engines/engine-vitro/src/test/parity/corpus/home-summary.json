@@ -1,0 +1,93 @@
+{
+ "title": "Home summary: the lights on in the home, a light group and its bulbs counted once (HA's Home dashboard)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "home-summary",
+  "summary": "light",
+  "tap_action": {
+   "action": "navigate",
+   "navigation_path": "/light?historyBack=1"
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.kitchen_ceiling": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 150,
+     "friendly_name": "Kitchen ceiling",
+     "supported_features": 40
+    }
+   },
+   "light.kitchen_island": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 150,
+     "friendly_name": "Kitchen island",
+     "supported_features": 40
+    }
+   },
+   "light.hall": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Hall",
+     "supported_features": 40
+    }
+   },
+   "light.kitchen": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 150,
+     "friendly_name": "Kitchen",
+     "supported_features": 40,
+     "entity_id": [
+      "light.kitchen_ceiling",
+      "light.kitchen_island"
+     ]
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.kitchen_ceiling",
+    "pl": "hue"
+   },
+   {
+    "ei": "light.kitchen_island",
+    "pl": "hue"
+   },
+   {
+    "ei": "light.hall",
+    "pl": "hue"
+   },
+   {
+    "ei": "light.kitchen",
+    "pl": "group"
+   }
+  ]
+ }
+}

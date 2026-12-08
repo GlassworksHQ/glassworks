@@ -855,7 +855,8 @@ object CardRouter {
     )
 
     /** Cards that pick their entities at runtime from the whole state machine (`auto-entities` filters). */
-    private val FOLLOWS_ALL_TYPES = setOf("custom:auto-entities")
+    // A home summary counts entities across the home (its lights, locks, people), from HA's registries.
+    private val FOLLOWS_ALL_TYPES = setOf("custom:auto-entities", "home-summary")
 
     /**
      * The card's tier. A card of a native type still goes to an island when something in its config is outside

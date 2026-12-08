@@ -198,9 +198,12 @@
         const st = document.createElement('style'); st.id = 'gw-kiosk'; st.textContent = css; hui.appendChild(st);
       }
       // Every screen opens a new tab on the same origin, so HA can read the theme the storage held for the screen
-      // before, ahead of the line above: once HA is up, its own settheme event puts this screen's mode in place.
+      // before, ahead of the line above; and when frontend/get_themes lands ahead of get_config, HA's _applyTheme
+      // returns early and leaves hass.themes.darkMode undefined (Mushroom's toggleAttribute('dark-mode', undefined)
+      // treats that as an omitted force and toggles dark-mode ON on a light screen). Once HA has its config and
+      // themes, strict !== catches undefined as well as the wrong boolean and fires settheme to apply this screen's mode.
       const themes = ha && ha.hass && ha.hass.themes;
-      if (themes && !!themes.darkMode !== ${dark}) {
+      if (themes && ha.hass.config && themes.darkMode !== ${dark}) {
         ha.dispatchEvent(new CustomEvent('settheme', { detail: { theme: 'default', dark: ${dark} }, bubbles: true, composed: true }));
       }
     }, 100);

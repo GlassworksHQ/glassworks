@@ -322,7 +322,14 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
                         (state == "on" && (supports(s, PLAY) || supports(s, PAUSE))))
             ) {
                 val (icon, action) = when {
-                    state == "on" -> "mdi:play-pause" to "media_play"
+                    // HA's default `async_media_play_pause` delegates to `async_media_play` whenever state != "playing",
+                    // which fails for an `on` player that only supports PAUSE. Pick a service the entity supports:
+                    // `media_play_pause` when both PLAY and PAUSE are supported, else `media_play` or `media_pause`.
+                    state == "on" -> "mdi:play-pause" to when {
+                        supports(s, PLAY) && supports(s, PAUSE) -> "media_play_pause"
+                        supports(s, PLAY) -> "media_play"
+                        else -> "media_pause"
+                    }
                     state != "playing" -> "mdi:play" to "media_play"
                     supports(s, PAUSE) -> "mdi:pause" to "media_pause"
                     else -> "mdi:stop" to "media_stop"
@@ -342,7 +349,9 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
             return out
         }
 
-        private val DESCRIPTIONS = mapOf("media_play" to "Play", "media_pause" to "Pause", "media_stop" to "Stop")
+        private val DESCRIPTIONS = mapOf(
+            "media_play" to "Play", "media_play_pause" to "Play/pause", "media_pause" to "Pause", "media_stop" to "Stop",
+        )
 
         /**
          * controls/media-player-volume-control.ts:58-114 (with `isVolumeControlVisible`, :12-21): what the volume
