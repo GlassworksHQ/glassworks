@@ -175,11 +175,9 @@ internal object WeatherForecastHelpers {
     fun dayNightLabel(isDaytime: Boolean?): String =
         HaText.ui(if (isDaytime != false) "ui.card.weather.day" else "ui.card.weather.night")
 
-    /** Parses a legacy `attributes.forecast` list of maps into [ForecastDay] entries. */
+    /** Parses a legacy `attributes.forecast` list of maps or JSONArray into [ForecastDay] entries. */
     fun parseLegacyList(attrs: Map<String, Any?>?): List<ForecastDay> =
-        (attrs?.get("forecast") as? List<*>)?.mapNotNull { item ->
-            (item as? Map<*, *>)?.let { m -> ForecastDay.parse(JSONObject(m.mapKeys { it.key.toString() })) }
-        }.orEmpty()
+        ForecastDay.parseAttribute(attrs?.get("forecast")).orEmpty()
 
     /** `getLegacyForecast` (`data/weather.ts:657-681`): requires > 2 entries and infers type from entry interval. */
     fun resolveLegacyForecast(attrs: Map<String, Any?>?): ResolvedForecast? {

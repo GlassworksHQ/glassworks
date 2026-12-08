@@ -602,6 +602,8 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
 class WeatherIconView(context: Context) : View(context) {
     private var condition = ""
     private var night = false
+    internal val currentCondition: String get() = condition
+    internal val isNight: Boolean get() = night
 
     /** Theme variables (no `--`), for HA's `--weather-icon-*-color` overrides. */
     var themeVars: Map<String, String> = emptyMap()

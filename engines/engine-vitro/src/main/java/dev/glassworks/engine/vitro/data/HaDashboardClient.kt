@@ -22,7 +22,7 @@ data class HistoryPoint(val epochSec: Double, val value: Double)
 
 /**
  * One entry of a `weather/subscribe_forecast` list: `datetime`, `condition`, high/low temperature and precipitation,
- * and a twice-daily/hourly entry's `is_daytime` (null when absent).
+ * and a twice-daily/hourly entry's `is_daytime` (null when the entry has none).
  */
 data class ForecastDay(
     val datetime: String,
@@ -44,13 +44,45 @@ data class ForecastDay(
             isDaytime = if (o.has("is_daytime") && !o.isNull("is_daytime")) o.optBoolean("is_daytime") else null,
         )
 
+        fun parse(m: Map<*, *>): ForecastDay = ForecastDay(
+            datetime = m["datetime"]?.toString().orEmpty(),
+            condition = m["condition"]?.toString()?.ifEmpty { null },
+            temperature = m.optNumber("temperature"),
+            templow = m.optNumber("templow"),
+            precipitation = m.optNumber("precipitation"),
+            precipitationProbability = m.optNumber("precipitation_probability"),
+            isDaytime = m["is_daytime"] as? Boolean,
+        )
+
         fun parseList(arr: JSONArray?): List<ForecastDay> {
             if (arr == null) return emptyList()
             return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(::parse) }
         }
 
+        /**
+         * Parses a weather entity's legacy `forecast` attribute: either the `List<Map<*, *>>` that [EntityStore]
+         * unwraps from incoming HA state JSON, or a raw `JSONArray`. Returns null when [value] is neither.
+         */
+        fun parseAttribute(value: Any?): List<ForecastDay>? = when (value) {
+            is JSONArray -> parseList(value)
+            is List<*> -> value.mapNotNull { item ->
+                when (item) {
+                    is JSONObject -> parse(item)
+                    is Map<*, *> -> parse(item)
+                    else -> null
+                }
+            }
+            else -> null
+        }
+
         private fun JSONObject.optNumber(key: String): Double? =
-            if (has(key) && !isNull(key)) optDouble(key).takeIf { !it.isNaN() } else null
+            if (has(key) && !isNull(key)) optDouble(key).takeIf { it.isFinite() } else null
+
+        private fun Map<*, *>.optNumber(key: String): Double? = when (val v = this[key]) {
+            is Number -> v.toDouble().takeIf { it.isFinite() }
+            is String -> v.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+            else -> null
+        }
     }
 }
 
