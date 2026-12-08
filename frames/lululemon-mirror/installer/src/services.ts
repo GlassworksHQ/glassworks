@@ -277,50 +277,255 @@ async function checkHeader(b: Uint8Array): Promise<void> {
   if (dv.getUint32(8, true) !== adler32(b.subarray(12)) || !(await sha1(b.subarray(32))).every((x, i) => x === b[12 + i])) throw new Error(`services.jar's classes.dex fails its own checksum.${done}`);
 }
 
+function encodeUleb(v: number): number[] {
+  const out: number[] = [];
+  let n = v;
+  do {
+    let byte = n & 0x7f;
+    n >>>= 7;
+    if (n !== 0) byte |= 0x80;
+    out.push(byte);
+  } while (n !== 0);
+  return out;
+}
+
+/** Alignment required by DEX 035 for each map_list section type. */
+function sectionAlign(type: number): number {
+  return type === 0x2000 || type === 0x2002 || type === 0x2003 || type === 0x2004 || type === 0x2005 ? 1 : 4;
+}
+
+/** Exact end offset of a DEX 035 data section, walking its `count` items (no trailing padding). */
+function sectionEnd(b: Uint8Array, type: number, count: number, off: number): number {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const u4 = (at: number) => dv.getUint32(at, true);
+  const skip = (at: number) => uleb(b, at)[1];
+  const value = (at: number): number => {
+    const t = b[at]! & 0x1f, arg = b[at]! >> 5;
+    if (t === 0x1c) return array(at + 1);
+    if (t === 0x1d) return annotation(at + 1);
+    if (t === 0x1e || t === 0x1f) return at + 1;
+    if ([0x00, 0x02, 0x03, 0x04, 0x06, 0x10, 0x11, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b].includes(t)) return at + 2 + arg;
+    throw new Error(`an encoded value of type 0x${t.toString(16)}`);
+  };
+  const array = (at: number): number => { let [n, i] = uleb(b, at); while (n--) i = value(i); return i; };
+  const annotation = (at: number): number => {
+    let i = skip(at), n: number;
+    [n, i] = uleb(b, i);
+    while (n--) i = value(skip(i));
+    return i;
+  };
+  const debug = (at: number): number => {
+    let i = skip(at), n: number;
+    [n, i] = uleb(b, i);
+    while (n--) i = skip(i);
+    for (;;) {
+      const op = b[i++];
+      if (op === 0x00) return i;
+      if (op === 0x01 || op === 0x02 || op === 0x05 || op === 0x06 || op === 0x09) i = skip(i);
+      else if (op === 0x03) i = skip(skip(skip(i)));
+      else if (op === 0x04) i = skip(skip(skip(skip(i))));
+      else if (op === undefined) throw new Error('debug info runs past the end');
+    }
+  };
+  let at = off;
+  if (type === 0x2002) {
+    for (let k = 0; k < count; k++) { at = skip(at); while (at < b.length && b[at] !== 0) at++; if (at >= b.length) throw new Error('string data runs past the end'); at++; }
+    return at;
+  }
+  if (type === 0x2003) { for (let k = 0; k < count; k++) at = debug(at); return at; }
+  if (type === 0x2004) { for (let k = 0; k < count; k++) at = annotation(at + 1); return at; }
+  if (type === 0x2005) { for (let k = 0; k < count; k++) at = array(at); return at; }
+  if (type === 0x2000) {
+    for (let k = 0; k < count; k++) {
+      let sf: number, if_: number, dm: number, vm: number;
+      [sf, at] = uleb(b, at); [if_, at] = uleb(b, at); [dm, at] = uleb(b, at); [vm, at] = uleb(b, at);
+      for (let j = 0; j < 2 * (sf + if_) + 3 * (dm + vm); j++) at = skip(at);
+    }
+    return at;
+  }
+  if (type === 0x1001) { for (let k = 0; k < count; k++) { at = (at + 3) & ~3; at += 4 + 2 * u4(at); } return at; }
+  if (type === 0x1002 || type === 0x1003) { for (let k = 0; k < count; k++) { at = (at + 3) & ~3; at += 4 + 4 * u4(at); } return at; }
+  if (type === 0x2006) { for (let k = 0; k < count; k++) { at = (at + 3) & ~3; at += 16 + 8 * (u4(at + 4) + u4(at + 8) + u4(at + 12)); } return at; }
+  if (type === 0x1000) return at + 4 + 12 * u4(at);
+  throw new Error(`a dex section after string_data of type 0x${type.toString(16)}`);
+}
+
+/**
+ * Relocates `string_data_item` and every section after it when a replaced string changes size (`delta !== 0`),
+ * updating every DEX 035 offset pointer in the header, map_list, ids, code_items and annotation tables.
+ */
+function resizeStringData(tmp: Uint8Array, oldItemOff: number, oldItemLen: number, newItem: Uint8Array): Uint8Array {
+  const dv = new DataView(tmp.buffer, tmp.byteOffset, tmp.byteLength);
+  const u2 = (at: number) => dv.getUint16(at, true), u4 = (at: number) => dv.getUint32(at, true);
+  if (u4(0x2c) !== 0) throw new Error('the dex carries link_data');
+  const mapOff = u4(0x34), mapCount = u4(mapOff);
+  const sections: { type: number; count: number; oldOff: number; oldEnd: number; newOff: number }[] = [];
+  for (let i = 0; i < mapCount; i++) {
+    const e = mapOff + 4 + i * 12;
+    sections.push({ type: u2(e), count: u4(e + 4), oldOff: u4(e + 8), oldEnd: 0, newOff: u4(e + 8) });
+  }
+  for (let i = 1; i < sections.length; i++) if (sections[i]!.oldOff <= sections[i - 1]!.oldOff) throw new Error('map_list is not sorted by offset');
+  const strIdx = sections.findIndex((s) => s.type === 0x2002);
+  if (strIdx < 0) throw new Error('the dex has no string_data_item section');
+  const strSec = sections[strIdx]!;
+  const codeSec = sections.find((s) => s.type === 0x2001);
+  if (codeSec && codeSec.oldOff >= strSec.oldOff) throw new Error('code_item sits after string_data_item');
+  const dataOff = u4(0x6c);
+  if (dataOff > strSec.oldOff) throw new Error('string_data_item sits before the data section');
+
+  for (let i = strIdx; i < sections.length; i++) {
+    const s = sections[i]!;
+    s.oldEnd = sectionEnd(tmp, s.type, s.count, s.oldOff);
+    const limit = i + 1 < sections.length ? sections[i + 1]!.oldOff : tmp.length;
+    if (s.oldEnd > limit) throw new Error(`section 0x${s.type.toString(16)} runs past the next section`);
+    for (let z = s.oldEnd; z < limit; z++) if (tmp[z] !== 0) throw new Error(`non-zero padding after section 0x${s.type.toString(16)}`);
+  }
+  if (oldItemOff < strSec.oldOff || oldItemOff + oldItemLen > strSec.oldEnd) throw new Error('string data sits outside string_data_item');
+
+  const delta = newItem.length - oldItemLen;
+  let cursor = strSec.oldEnd + delta;
+  for (let i = strIdx + 1; i < sections.length; i++) {
+    const s = sections[i]!, align = sectionAlign(s.type);
+    s.newOff = (cursor + align - 1) & ~(align - 1);
+    cursor = s.newOff + (s.oldEnd - s.oldOff);
+  }
+  const newSize = (cursor + 3) & ~3;
+  const out = new Uint8Array(newSize);
+  out.set(tmp.subarray(0, strSec.oldOff), 0);
+  out.set(tmp.subarray(strSec.oldOff, oldItemOff), strSec.newOff);
+  out.set(newItem, oldItemOff);
+  out.set(tmp.subarray(oldItemOff + oldItemLen, strSec.oldEnd), oldItemOff + newItem.length);
+  for (let i = strIdx + 1; i < sections.length; i++) {
+    const s = sections[i]!;
+    out.set(tmp.subarray(s.oldOff, s.oldEnd), s.newOff);
+  }
+
+  const reloc = (off: number): number => {
+    if (off === 0 || off < strSec.oldOff) return off;
+    if (off < strSec.oldEnd) return off > oldItemOff ? off + delta : off;
+    for (let i = strIdx + 1; i < sections.length; i++) {
+      const s = sections[i]!;
+      if (off >= s.oldOff && off < s.oldEnd) return off + (s.newOff - s.oldOff);
+    }
+    throw new Error(`offset 0x${off.toString(16)} sits outside any known section`);
+  };
+  const ov = new DataView(out.buffer);
+  const patchU4 = (at: number) => { const v = ov.getUint32(at, true); if (v !== 0) ov.setUint32(at, reloc(v), true); };
+  const mapSec = sections.find((s) => s.type === 0x1000);
+  if (!mapSec) throw new Error('the dex has no map_list section');
+
+  ov.setUint32(0x20, newSize, true);
+  ov.setUint32(0x34, mapSec.newOff, true);
+  ov.setUint32(0x68, newSize - dataOff, true);
+  for (let i = 0; i < sections.length; i++) ov.setUint32(mapSec.newOff + 4 + i * 12 + 8, sections[i]!.newOff, true);
+
+  for (const s of sections) {
+    if (s.type === 0x0001) { for (let k = 0; k < s.count; k++) patchU4(s.newOff + k * 4); }
+    else if (s.type === 0x0003) { for (let k = 0; k < s.count; k++) patchU4(s.newOff + k * 12 + 8); }
+    else if (s.type === 0x0006) {
+      for (let k = 0; k < s.count; k++) {
+        const base = s.newOff + k * 32;
+        patchU4(base + 12); patchU4(base + 20); patchU4(base + 24); patchU4(base + 28);
+      }
+    } else if (s.type === 0x2001) {
+      let at = s.newOff;
+      for (let k = 0; k < s.count; k++) {
+        at = (at + 3) & ~3;
+        patchU4(at + 8);
+        const tries = ov.getUint16(at + 6, true), insnsSize = ov.getUint32(at + 12, true);
+        let i = at + 16 + insnsSize * 2;
+        if (tries) {
+          i += (insnsSize % 2) * 2 + tries * 8;
+          let [lists, j] = uleb(out, i);
+          while (lists--) {
+            let [n, m] = sleb(out, j);
+            for (let c = 0; c < Math.abs(n); c++) m = uleb(out, uleb(out, m)[1])[1];
+            if (n <= 0) m = uleb(out, m)[1];
+            j = m;
+          }
+          i = j;
+        }
+        at = i;
+      }
+    } else if (s.type === 0x1002 || s.type === 0x1003) {
+      let at = s.newOff;
+      for (let k = 0; k < s.count; k++) {
+        at = (at + 3) & ~3;
+        const n = ov.getUint32(at, true);
+        for (let j = 0; j < n; j++) patchU4(at + 4 + j * 4);
+        at += 4 + n * 4;
+      }
+    } else if (s.type === 0x2006) {
+      let at = s.newOff;
+      for (let k = 0; k < s.count; k++) {
+        at = (at + 3) & ~3;
+        patchU4(at);
+        const total = ov.getUint32(at + 4, true) + ov.getUint32(at + 8, true) + ov.getUint32(at + 12, true);
+        for (let j = 0; j < total; j++) patchU4(at + 16 + j * 8 + 4);
+        at += 16 + total * 8;
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Puts `to` where the string `from` is, in a dex. The string table must stay sorted (ART refuses a
  * dex with "Out-of-order string_ids"), so the string moves to its sorted place, and every reference to
  * a string index (ids, const-string, debug info, static values, annotations) is renumbered in place.
- * Nothing changes size: a reference whose new index needs another encoding length is refused. Then the
- * SHA-1 signature and the Adler-32 checksum are recomputed, and the result is read back: every
- * reference must name the same text as before, but `from` → `to`, and the table must be sorted.
- * `from` and `to`: ASCII of the same length. Throws, with the input untouched, otherwise.
+ * When `from` and `to` have the same length, nothing changes size (required by stock-in-place). When
+ * they differ, `string_data_item` and the sections after it are relocated and every offset updated.
+ * A reference whose new index needs another encoding length is refused. Then the SHA-1 signature and
+ * the Adler-32 checksum are recomputed, and the result is read back: every reference must name the
+ * same text as before, but `from` → `to`, and the table must be sorted.
+ * `from` and `to`: printable ASCII. Throws, with the input untouched, otherwise.
  */
-export async function replaceDexString(dex: Uint8Array, from: string, to: string): Promise<Uint8Array> {
-  if (from.length !== to.length || /[^\x20-\x7e]/.test(from + to)) throw new Error('replaceDexString takes two printable ASCII strings of the same length');
+export async function replaceDexString(dex: Uint8Array, from: string, to: string, what = 'the image\'s adb key fingerprint'): Promise<Uint8Array> {
+  if (!from.length || !to.length || /[^\x20-\x7e]/.test(from + to)) throw new Error('replaceDexString takes two non-empty printable ASCII strings');
   await checkHeader(dex);
   const raw = new TextEncoder().encode(from);
   const seen = count(dex, raw);
-  if (seen !== 1) throw new Error(`services.jar's classes.dex holds the image's adb key fingerprint ${seen === 0 ? 'nowhere' : `${seen} times`}: Kiln knows the image with it exactly once.${done}`);
+  if (seen !== 1) throw new Error(`services.jar's classes.dex holds ${what} ${seen === 0 ? 'nowhere' : `${seen} times`}: Kiln knows the image with it exactly once.${done}`);
   const { text, data } = dexStrings(dex);
   const p = text.indexOf(from);
-  if (p < 0) throw new Error(`services.jar's classes.dex has the image's adb key fingerprint inside a longer string, not as its own.${done}`);
-  if (text.includes(to)) throw new Error(`services.jar's classes.dex has the new fingerprint already as another string.${done}`);
+  if (p < 0) throw new Error(`services.jar's classes.dex has ${what} inside a longer string, not as its own.${done}`);
+  if (text.includes(to)) throw new Error(`services.jar's classes.dex has the new value already as another string.${done}`);
   // k: where `to` goes among the others; every other index keeps its order, shifted by one between p and k
   const k = text.reduce((n, s, i) => n + (i !== p && s < to ? 1 : 0), 0);
   const index = (i: number) => { if (i === p) return k; const j = i < p ? i : i - 1; return j < k ? j : j + 1; };
 
-  const out = dex.slice();
-  const ov = new DataView(out.buffer);
+  const tmp = dex.slice();
+  const tv = new DataView(tmp.buffer);
   const why = (e: unknown) => new Error(`Kiln can't change services.jar's classes.dex: ${(e as Error).message}.${done}`);
   try {
     stringRefs(dex, (at, enc, len, v, key) => {
       if (v >= text.length) throw new Error(`a reference to string ${v} of ${text.length}`);
-      if (key && v === p) throw new Error('the fingerprint is also a name in it');
+      if (key && v === p) throw new Error(`${what} is also a name in it`);
       const nv = index(v);
-      if (enc === 'u2') { if (nv > 0xffff) throw new Error('a const-string would need const-string/jumbo'); ov.setUint16(at, nv, true); }
-      else if (enc === 'u4') ov.setUint32(at, nv, true);
-      else if (enc === 'value') { if (valueLen(nv) !== valueLen(v)) throw new Error('a static value would change size'); for (let i = 0; i < len; i++) out[at + i] = Math.floor(nv / 2 ** (8 * i)) & 0xff; }
+      if (enc === 'u2') { if (nv > 0xffff) throw new Error('a const-string would need const-string/jumbo'); tv.setUint16(at, nv, true); }
+      else if (enc === 'u4') tv.setUint32(at, nv, true);
+      else if (enc === 'value') { if (valueLen(nv) !== valueLen(v)) throw new Error('a static value would change size'); for (let i = 0; i < len; i++) tmp[at + i] = Math.floor(nv / 2 ** (8 * i)) & 0xff; }
       else {
         const [a, c] = enc === 'ulebp1' ? [v + 1, nv + 1] : [v, nv];
         if (ulebLen(a) !== ulebLen(c)) throw new Error('a uleb128 index would change size');
-        for (let i = 0; i < len; i++) out[at + i] = (Math.floor(c / 2 ** (7 * i)) & 0x7f) | (i < len - 1 ? 0x80 : 0);
+        for (let i = 0; i < len; i++) tmp[at + i] = (Math.floor(c / 2 ** (7 * i)) & 0x7f) | (i < len - 1 ? 0x80 : 0);
       }
     });
   } catch (e) { throw why(e); }
-  const ids = ov.getUint32(0x3c, true), dv = new DataView(dex.buffer, dex.byteOffset, dex.byteLength);
-  for (let i = 0; i < text.length; i++) ov.setUint32(ids + index(i) * 4, dv.getUint32(ids + i * 4, true), true);
-  out.set(new TextEncoder().encode(to), data[p]!);
+  const ids = tv.getUint32(0x3c, true), dv = new DataView(dex.buffer, dex.byteOffset, dex.byteLength);
+  for (let i = 0; i < text.length; i++) tv.setUint32(ids + index(i) * 4, dv.getUint32(ids + i * 4, true), true);
+
+  let out: Uint8Array;
+  if (from.length === to.length) {
+    tmp.set(new TextEncoder().encode(to), data[p]!);
+    out = tmp;
+  } else {
+    const oldItemOff = dv.getUint32(ids + p * 4, true);
+    const oldItemLen = (data[p]! - oldItemOff) + from.length + 1;
+    const newItem = Uint8Array.from([...encodeUleb(to.length), ...new TextEncoder().encode(to), 0]);
+    try { out = resizeStringData(tmp, oldItemOff, oldItemLen, newItem); } catch (e) { throw why(e); }
+  }
+  const ov = new DataView(out.buffer);
   out.set(await sha1(out.subarray(32)), 12);
   ov.setUint32(8, adler32(out.subarray(12)), true);
 
@@ -398,17 +603,25 @@ async function replaceEntry(jar: Uint8Array, name: string, data: Uint8Array): Pr
   return out;
 }
 
+/** Optional retarget of DefaultPermissionGrantPolicy's pre-granted kiosk package (`com.nimrod.mirrorkiosk` → our app). */
+export interface ServicesPatchOptions {
+  defaultGrant?: { from: string | readonly string[]; to: string };
+}
+
 /**
- * services.jar that trusts only `adbKey` (an adb_keys line) in place of the image's own constant,
- * or undefined if it trusts that key already (a second run). Throws, before anything is written,
- * for the project key itself, a jar Kiln doesn't know, or a dex it can't change.
+ * services.jar that trusts only `adbKey` (an adb_keys line) in place of the image's own constant
+ * — and, when `o.defaultGrant` is given, grants Android 6's first-boot camera, microphone and
+ * location permissions to `o.defaultGrant.to` in place of `o.defaultGrant.from`
+ * (`DefaultPermissionGrantPolicy.grantDefaultSystemHandlerPermissions`). Returns undefined if the
+ * jar already holds every requested target (a second run). Throws, before anything is written, for
+ * the project key itself, a jar Kiln doesn't know, or a dex it can't change.
  */
-export async function trustAdbKey(jar: Uint8Array, adbKey: string): Promise<Uint8Array | undefined> {
-  return trustFingerprint(jar, adbFingerprint(adbKey));
+export async function trustAdbKey(jar: Uint8Array, adbKey: string, o?: ServicesPatchOptions): Promise<Uint8Array | undefined> {
+  return trustFingerprint(jar, adbFingerprint(adbKey), o);
 }
 
 /** trustAdbKey by the key's fingerprint (`XX:XX:…`, as adbFingerprint makes it). */
-export async function trustFingerprint(jar: Uint8Array, to: string): Promise<Uint8Array | undefined> {
+export async function trustFingerprint(jar: Uint8Array, to: string, o?: ServicesPatchOptions): Promise<Uint8Array | undefined> {
   if (!/^([0-9A-F]{2}:){15}[0-9A-F]{2}$/.test(to)) throw new Error(`that isn't an adb key fingerprint.${done}`);
   if (to === GLASS_PANES_KEY_FINGERPRINT) throw new Error(`that adb key is the Lemon Glass Panes project key, published with its private half: anyone could use it. Use this computer's own key.${done}`);
   const { list } = entries(jar);
@@ -416,18 +629,37 @@ export async function trustFingerprint(jar: Uint8Array, to: string): Promise<Uin
   if (dexes.length !== 1 || dexes[0]!.name !== 'classes.dex') throw new Error(`services.jar has ${dexes.map((e) => e.name).join(', ') || 'no dex'}; Kiln knows it with one classes.dex.${done}`);
   const e = dexes[0]!;
   if (e.flags & 0x9 || (e.method !== 0 && e.method !== 8) || e.csize === 0xffffffff) throw new Error(`services.jar stores classes.dex in a way Kiln doesn't rewrite.${done}`);
-  const dex = await zipEntry(jar, 'classes.dex');
-  if (!dex || crc32(dex) !== e.crc) throw new Error(`services.jar's classes.dex doesn't match its CRC.${done}`);
-  await checkHeader(dex);
+  const orig = await zipEntry(jar, 'classes.dex');
+  if (!orig || crc32(orig) !== e.crc) throw new Error(`services.jar's classes.dex doesn't match its CRC.${done}`);
+  await checkHeader(orig);
   const enc = new TextEncoder();
+  let dex = orig;
+  let changed = false;
+
   // a second run: the dex already names this key, as a string of its own, once
   if (count(dex, enc.encode(IMAGE_OWNER_FINGERPRINT)) === 0 && count(dex, enc.encode(to)) === 1) {
     if (!dexStrings(dex).text.includes(to)) throw new Error(`services.jar's classes.dex has this key's fingerprint only inside a longer string.${done}`);
-    return undefined;
+  } else {
+    dex = await replaceDexString(dex, IMAGE_OWNER_FINGERPRINT, to);
+    changed = true;
   }
-  const next = await replaceDexString(dex, IMAGE_OWNER_FINGERPRINT, to);
-  const out = await replaceEntry(jar, 'classes.dex', next);
+
+  if (o?.defaultGrant) {
+    const candidates = Array.isArray(o.defaultGrant.from) ? o.defaultGrant.from : [o.defaultGrant.from];
+    const pkg = o.defaultGrant.to;
+    const found = candidates.filter((c) => count(dex, enc.encode(c)) > 0);
+    if (found.length > 1) throw new Error(`services.jar's classes.dex holds more than one default-grants package (${found.join(', ')}).${done}`);
+    if (found.length === 0 && count(dex, enc.encode(pkg)) === 1) {
+      if (!dexStrings(dex).text.includes(pkg)) throw new Error(`services.jar's classes.dex has ${pkg} only inside a longer string.${done}`);
+    } else {
+      dex = await replaceDexString(dex, found[0] ?? candidates[0]!, pkg, 'the default-grants package');
+      changed = true;
+    }
+  }
+
+  if (!changed) return undefined;
+  const out = await replaceEntry(jar, 'classes.dex', dex);
   const back = await zipEntry(out, 'classes.dex');
-  if (!back || back.length !== next.length || !back.every((x, i) => x === next[i])) throw new Error(`the rewritten services.jar doesn't read back.${done}`);
+  if (!back || back.length !== dex.length || !back.every((x, i) => x === dex[i])) throw new Error(`the rewritten services.jar doesn't read back.${done}`);
   return out;
 }

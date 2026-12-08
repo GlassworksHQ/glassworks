@@ -146,6 +146,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
       this.d.show({ phase: 'wifi', networks: [], unreachable: true, status: `Couldn't reach ${this.d.appName} on the panel.` });
       return;
     }
+    if (!this.touch) await this.repairRuntimeGrants();
     const on = await this.panelOnWifi();
     if (on) { this.d.show({ phase: 'wifi', on, status: '' }); return; }
     await this.scanWifi();
@@ -181,6 +182,24 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
     for (let i = 0; i < 10 && (await read()) === '0'; i++) await this.d.sleep(1000);
     await this.d.sleep(3000); // the radio's first scan results
     return true;
+  }
+
+  /**
+   * Repairs missing runtime grants on a device without a touchscreen (such as the lululemon Mirror), where nobody can
+   * answer Android's permission dialogs: reads `dumpsys package` once and runs `pm grant` only for permissions Android
+   * explicitly lists as `granted=false`. Covers devices flashed before DefaultPermissionGrantPolicy was retargeted or
+   * whose first-start step didn't finish.
+   */
+  private async repairRuntimeGrants(): Promise<void> {
+    const p = this.d.panel();
+    const pkg = this.d.appPackage;
+    if (!p || !pkg) return;
+    const out = (await p.run(`dumpsys package ${pkg}`, this.d.lid()).catch(() => ({ out: '' }))).out;
+    for (const perm of ['RECORD_AUDIO', 'CAMERA', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) {
+      if (!new RegExp(`android\\.permission\\.${perm}: granted=false`).test(out)) continue;
+      this.d.note(`The app has no ${perm} grant: granting it (pm grant ${perm})`);
+      await p.run(`pm grant ${pkg} android.permission.${perm}`, this.d.lid()).catch(() => {});
+    }
   }
 
   /**

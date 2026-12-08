@@ -9,7 +9,7 @@
 // file goes in, and the patched copy stays in their browser until fastboot writes it.
 // The findings behind each step: frames/lululemon-mirror/research/image-patch.md.
 import { ManifestError, apkHome, apkInfo, apkPermissions, zipEntry, zipNames, type ApkInfo } from '@glassworks/app-adb';
-import { APP_DIRS, GLASSWORKS, PRIVILEGED, type MirrorApp } from './app';
+import { APP_DIRS, GLASSWORKS, MIRROR_PROBE, PRIVILEGED, type MirrorApp } from './app';
 import { mkfs, type Attrs, type Disk, type Ext4 } from '@glassworks/ext4';
 import { SERVICES_JAR, adbKeyLines, trustAdbKey } from './services';
 import { UNUSED_APPS } from './unused';
@@ -249,7 +249,12 @@ export async function patchSystem(fs: Ext4, o: SystemPatch, log: (line: string) 
     payloads.push([dest, data]);
   }
   if (!(await fs.exists(SERVICES_JAR))) throw new Error(`this image has no /system${SERVICES_JAR}. Nothing was changed.`);
-  const services = await trustAdbKey(await fs.readFile(SERVICES_JAR), adbKeyLines(o.adbKey)[0]!);
+  // Retarget both UsbDebuggingManager's owner ADB key and DefaultPermissionGrantPolicy's pre-granted kiosk package
+  // (com.nimrod.mirrorkiosk → our app), so Android 6 grants camera, microphone and location on first boot even before
+  // Kiln's adb first-start runs (or if the person finishes setup from a phone after fastboot).
+  const services = await trustAdbKey(await fs.readFile(SERVICES_JAR), adbKeyLines(o.adbKey)[0]!, {
+    defaultGrant: { from: [IMAGE_KIOSK.package, GLASSWORKS.package, MIRROR_PROBE.package].filter((p) => p !== app.package), to: app.package },
+  });
 
   // What Kiln leaves out goes before the app goes in: image 3's own kiosk alone takes about 246 MB, and with it still
   // there the app's libraries don't fit (no room for libxul.so, Mirror run 2026-11-23).
@@ -309,7 +314,7 @@ export async function patchSystem(fs: Ext4, o: SystemPatch, log: (line: string) 
   // image's services and SettingsProvider dex have the string, read 2026-11-16).
   if (o.settingsOverlay) { next = setProp(next, 'ro.lockscreen.disable.default', 'true'); set.push('ro.lockscreen.disable.default=true'); }
   if (next !== prop) { await fs.replaceFile('/build.prop', new TextEncoder().encode(next), time); log(`build.prop: ${set.join(', ')}`); }
-  if (services) { await fs.replaceFile(SERVICES_JAR, services, time); log(`${SERVICES_JAR}: lets in this adb key without asking, not the image's own`); }
+  if (services) { await fs.replaceFile(SERVICES_JAR, services, time); log(`${SERVICES_JAR}: lets in this adb key without asking, not the image's own, and grants default camera, microphone and location permissions to ${app.package}`); }
   await fs.flush();
 }
 

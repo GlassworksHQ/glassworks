@@ -326,6 +326,22 @@ Checked offline on 2026-12-03 (**verified**, offline):
 
 Not checked: a flash of this image on a unit, from Kiln or by hand. **Untested** until the root's Mirror run.
 
+### Default runtime permissions on first boot (2026-12-07)
+
+A Mirror flashed with the Glassworks image ("replacing lululemon") reported all three runtime permission errors after setup: microphone (`RECORD_AUDIO`), camera (`CAMERA`), and Bluetooth proxy location (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`).
+
+**Read** from `lemonglass-panes-2ao-v1.0.1226`'s `/framework/services.jar` and `/framework/pm.jar` with `jadx` and `dexdump` (downloaded to a temporary scratch folder, deleted after):
+
+- `PackageManagerService.grantRuntimePermission` and `Pm.runGrantRevokePermission` match stock AOSP 6.0.1 — nothing in `v1.0.1226` blocks `pm grant`.
+- `DefaultPermissionGrantPolicy.grantDefaultSystemHandlerPermissions` calls `getSystemPackageLPr("com.nimrod.mirrorkiosk")` and grants `CAMERA_PERMISSIONS`, `MICROPHONE_PERMISSIONS`, and `LOCATION_PERMISSIONS` (`systemFixed = false`) on first boot. Because `patchSystem` removes `MirrorKiosk` and puts Glassworks (`dev.glassworks.generic_android.legacy`, `targetSdk = 35`) in `/system/priv-app/Glassworks`, Android 6 granted none of those runtime permissions on boot. If the person skipped or didn't finish Kiln's post-reboot ADB `first-start` step (for instance, because Glassworks already opened upright in portrait with its setup QR code and hotspot), all three runtime permission groups stayed denied.
+
+**Fix (`services.ts`, `image.ts`).** `replaceDexString` now handles variable-length ASCII strings by relocating `string_data_item` and subsequent DEX 035 sections (`map_list`, `debug_info_item`, `annotation_item`, `encoded_array_item`, `class_data_item`, and any 4-byte-aligned tables) while keeping same-length replacements zero-size-change (required by stock-in-place). `patchSystem` retargets `DefaultPermissionGrantPolicy` from `com.nimrod.mirrorkiosk` to the flashed app's package (`dev.glassworks.generic_android.legacy`), leaving the community Lemon Glass Panes option (`setImageKey`) untouched.
+
+**Verified offline (2026-12-07)** on the real `lemonglass-panes-2ao-v1.0.1226` `services.jar` (`classes.dex`: 5,351,048 → 5,351,064 bytes for `dev.glassworks.generic_android.legacy`, 5,351,056 bytes for `dev.glassworks.mirror.probe`) with build-tools 37 `dexdump -d -a`:
+
+- Early, late, and mid ADB fingerprints combined with Glassworks and Mirror probe packages: all passed `dexdump` verification with zero errors and byte-identical normalized disassembly (~780 ms each), and a second pass returned `undefined` (idempotent).
+- On a real Mirror unit: **untested** (no panel on hand). `firstBoot` also continues running `pm grant` and now logs any grant refusal, and `AdbSetUp` repairs missing runtime grants on touchless frames when reconnected to Kiln set-up.
+
 ## The first real flash (2026-11-16, verified by the root)
 
 The root ran the install headless with `tools/mirror/flash-node.ts` (#370), the same installer

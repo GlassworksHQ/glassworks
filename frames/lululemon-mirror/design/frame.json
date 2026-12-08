@@ -303,7 +303,7 @@
     },
     "bluetooth-proxy": {
       "support": "stable",
-      "note": "It has Bluetooth LE (its WCN3660B, read from a teardown). In the legacy build. It scans only once the location permission is granted, which Kiln doesn't do yet."
+      "note": "It has Bluetooth LE (its WCN3660B, read from a teardown). In the legacy build. Kiln grants the location permission on first boot."
     },
     "camera": {
       "support": "stable",

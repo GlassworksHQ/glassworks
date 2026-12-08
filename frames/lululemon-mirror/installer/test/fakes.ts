@@ -45,7 +45,7 @@ export async function fakeDex(strings: string[]): Promise<Uint8Array> {
 }
 
 /** Strings around the fingerprint as in the pinned image (image 3's neighbours, read 2026-11-22), and on both sides of every slot a key can move it to. */
-export const SERVICES_STRINGS = ['0', '9 lives', IMAGE_OWNER_FINGERPRINT, 'A package name must be specified.', 'A2dpSuspended=false', 'Authorizing the Mirror owner\'s ADB key', 'D', 'D: ', 'DATA', 'Fingerprints do not match', 'G', 'Ljava/lang/String;', 'adb_keys'];
+export const SERVICES_STRINGS = ['0', '9 lives', IMAGE_OWNER_FINGERPRINT, 'A package name must be specified.', 'A2dpSuspended=false', 'Authorizing the Mirror owner\'s ADB key', 'D', 'D: ', 'DATA', 'Fingerprints do not match', 'G', 'Ljava/lang/String;', 'adb_keys', 'com.nimrod.mirrorkiosk'];
 
 /** A services.jar like the image's: META-INF/MANIFEST.MF and classes.dex, deflated (the image's way) or stored, with real CRCs. */
 export async function fakeServicesJar(o: { dex?: Uint8Array; stored?: boolean; extra?: [string, Uint8Array][] } = {}): Promise<Uint8Array> {

@@ -122,9 +122,53 @@ describe('replaceDexString: the fingerprint moves to its sorted place, every ref
     const v = FIXTURE.slice(); v.set(enc('037'), 4);
     await expect(replaceDexString(v, FROM, TARGETS.early)).rejects.toThrow(/isn't dex 035/);
   });
+
+  it.each([
+    ['longer (Glassworks legacy package)', 'dev.glassworks.generic_android.legacy'],
+    ['longer (Mirror probe package)', 'dev.glassworks.mirror.probe'],
+    ['shorter (relocates backward)', 'a.b.c'],
+  ])('replaces a string with a different length (%s), relocating later sections cleanly', async (_, to) => {
+    const out = await replaceDexString(FIXTURE, 'com.nimrod.mirrorkiosk', to, 'the default-grants package');
+    expect(checksumsValid(out)).toBe(true);
+    const s = strings(out);
+    expect([...s].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual(s);
+    expect(s).toContain(to);
+    expect(s).not.toContain('com.nimrod.mirrorkiosk');
+    expect(s.filter((x) => x !== to)).toEqual(strings(FIXTURE).filter((x) => x !== 'com.nimrod.mirrorkiosk'));
+    if (DEXDUMP) {
+      const before = disassemble(FIXTURE, ['com.nimrod.mirrorkiosk']);
+      const after = disassemble(out, [to]);
+      expect(after.err).toBe('');
+      expect(after.text).toBe(before.text);
+    }
+  });
 });
 
 describe('trustAdbKey: services.jar that lets in the installer\'s key, not the project key', () => {
+  it('with defaultGrant, retargets both the owner adb key and DefaultPermissionGrantPolicy\'s package, idempotently', async () => {
+    const jar = await fakeServicesJar({ dex: FIXTURE });
+    const key = fakeAdbKey(9);
+    const pkg = 'dev.glassworks.generic_android.legacy';
+    const out = (await trustAdbKey(jar, key, { defaultGrant: { from: 'com.nimrod.mirrorkiosk', to: pkg } }))!;
+    const dex = (await zipEntry(out, 'classes.dex'))!;
+    expect(occurrences(dex, adbFingerprint(key))).toBe(1);
+    expect(occurrences(dex, FROM)).toBe(0);
+    expect(occurrences(dex, pkg)).toBe(1);
+    expect(occurrences(dex, 'com.nimrod.mirrorkiosk')).toBe(0);
+    expect(checksumsValid(dex)).toBe(true);
+    if (DEXDUMP) {
+      const before = disassemble(FIXTURE, ['com.nimrod.mirrorkiosk']);
+      const after = disassemble(dex, [pkg]);
+      expect(after.err).toBe('');
+      expect(after.text).toBe(before.text);
+    }
+    // second run with same key + package changes nothing
+    expect(await trustAdbKey(out, key, { defaultGrant: { from: 'com.nimrod.mirrorkiosk', to: pkg } })).toBeUndefined();
+    // without defaultGrant (community Lemon Glass Panes image), com.nimrod.mirrorkiosk stays intact
+    const community = (await trustAdbKey(jar, key))!;
+    const communityDex = (await zipEntry(community, 'classes.dex'))!;
+    expect(occurrences(communityDex, 'com.nimrod.mirrorkiosk')).toBe(1);
+  });
   it.each([['deflated, as the image stores it', false], ['stored', true]])('rewrites classes.dex %s, the rest of the jar as it was', async (_, stored) => {
     const jar = await fakeServicesJar({ dex: FIXTURE, stored });
     const key = fakeAdbKey(3);

@@ -257,9 +257,13 @@ export async function firstBoot(p: PanelShell, o: { haUrl?: string; locale?: str
   r.detail(`${ours.name} ${app.name ?? app.code}`);
   await grantPermissions(r, ours);
   // The image carries the APK, so nothing installed it with `pm install -g` as the app alone is: its runtime location
-  // grant is missing, and Android 6 gives an app without it no Wi-Fi scan results (the Mirror, 2026-11-20). These two
-  // are the only ones the app asks for on API 23 that grantPermissions doesn't give.
-  for (const perm of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) await r.try(`pm grant ${ours.package} android.permission.${perm}`);
+  // grant is missing, and Android 6 gives an app without it no Wi-Fi scan results (the Mirror, 2026-11-20). patchSystem
+  // also retargets DefaultPermissionGrantPolicy in services.jar so Android grants camera, microphone and location at
+  // boot even without first-start; granting them here too covers Mirrors flashed before that change.
+  for (const perm of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) {
+    const g = await p.run(`pm grant ${ours.package} android.permission.${perm}`);
+    if (g.code !== 0 || /Exception|Error/i.test(g.out)) r.detail(`${perm}: not granted (${g.out.trim().split('\n')[0] || `exit ${g.code}`})`);
+  }
   const updates = await readMirrorUpdates(p, ours);
   r.detail(describeMirrorUpdates(updates));
 
