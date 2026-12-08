@@ -128,7 +128,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
      * that line, the icon where it sits in it. The header's thermometer and calendar rows are that tall, as the
      * strip's sunrise arrow is; the device run's w150 header was 2 px short with 14 px rows.
      */
-    private fun iconLine(name: String, weight: Int): View {
+    private fun iconLine(name: String, weight: Int, nth: Int = 1): View {
         val probe = segment(rem, weight)
         val fm = probe.paint.fontMetrics
         // The x-height from the glyph's outline, in float px: getTextBounds rounds the ink to whole px, a third of a px
@@ -144,7 +144,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         return android.widget.FrameLayout(ctx.context).apply {
             addView(MdiIconView(ctx.context).apply { setIcon(name, text) },
                 android.widget.FrameLayout.LayoutParams(size.roundToInt(), size.roundToInt()).apply { topMargin = (iconTop - min(strutTop, iconTop)).roundToInt() })
-            layoutParams = LinearLayout.LayoutParams(size.roundToInt(), lineH.roundToInt())
+            // The [nth] such line in a column whose other boxes are whole px: rounded where it ends, as Gecko rounds the
+            // running sum (two 22.62 px lines are 23 and 22, not 23 and 23: the w150 header a px too tall).
+            layoutParams = LinearLayout.LayoutParams(size.roundToInt(), (nth * lineH).roundToInt() - ((nth - 1) * lineH).roundToInt())
         }
     }
 
@@ -443,7 +445,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val r1 = TemperatureRow(iconLine("mdi:thermometer", 400))
             val r2 = row(Gravity.CENTER_HORIZONTAL).apply { addView(timeView) }
             val r3 = row(Gravity.CENTER_HORIZONTAL).apply {
-                addView(iconLine("mdi:calendar", 400))
+                addView(iconLine("mdi:calendar", 400, nth = 2))
                 addView(dateView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(4f) })
             }
             details.addView(r1, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -726,9 +728,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 // the dot (a 150 px card), where coerceIn would throw.
                 val cx = max(x0 + dot / 2f, min(x0 + barW * percent(current) / 100f, x0 + barW - dot / 2f))
                 paint.color = ctx.theme.cardBackgroundColor
-                // Across, at the track's snapped edge; down, at its exact place: `transform: translate(-50%, -50%)`
-                // isn't snapped (a 37.2 px dot stays 37.2 px tall, centered on the row).
-                snapped(rect, cx - dot / 2f, cy - dot / 2f, cx + dot / 2f, cy + dot / 2f).apply { top = cy - dot / 2f; bottom = cy + dot / 2f }
+                snapped(rect, cx - dot / 2f, cy - dot / 2f, cx + dot / 2f, cy + dot / 2f)
                 canvas.drawOval(rect, paint)
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 2f * ctx.dp
