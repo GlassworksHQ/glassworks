@@ -65,19 +65,26 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
         // Any state it counts: queued as an entity's change is, so a hidden card waits and a burst renders once.
         observeAny(::concerns) { render() }
         // HA's registries (areas, hidden entities, categories) land after the states: the store renotifies then.
+        // Its first call is the card's first render, after the subscription above.
         observe(EntityStore.DISPLAY_KEY) { render() }
-        render()
     }
 
-    /** Whether a change to [entityId] can change the summary: its domains, and the alert entities. */
+    /**
+     * Whether a change to [entityId] can change what [HomeSummaries.state] says: the entities it reads, no others (a
+     * summary that says nothing of the states, energy's or an unknown one, none). The registries changing is
+     * [EntityStore.DISPLAY_KEY]'s.
+     */
     private fun concerns(entityId: String): Boolean = when (summary) {
         "light" -> entityId.startsWith("light.")
         "media_players" -> entityId.startsWith("media_player.")
         "persons" -> entityId.startsWith("person.")
-        "climate" -> entityId.startsWith("sensor.")
+        // Each area's temperature sensor.
+        "climate" -> HaDisplay.areas.values.any { it.temperatureEntityId == entityId }
         "maintenance" -> entityId.startsWith("sensor.") || entityId.startsWith("binary_sensor.")
         "alerts" -> alerts.any { it.entity == entityId }
-        else -> true
+        // The locks and alarm panels it counts, and the alert entities its warnings come from.
+        "security" -> entityId.startsWith("lock.") || entityId.startsWith("alarm_control_panel.") || alerts.any { it.entity == entityId }
+        else -> false
     }
 
     private fun render() {
@@ -91,7 +98,7 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
         // ha-tile-info draws no secondary line for an empty one.
         setLines(label, state.ifEmpty { null })
         // Read out as it's drawn: the label and what it says of the home ("Lights, 2 on"), kept up with it.
-        contentDescription = if (state.isEmpty()) label else "$label, $state"
+        contentDescription = listOf(label, state).filter { it.isNotEmpty() }.joinToString(", ")
     }
 
     internal companion object {
@@ -105,6 +112,7 @@ internal object HomeSummaryCardSpec : CardSpec(
     build = { HomeSummaryCardView(ctx, card) },
     // `getCardSize`: 1, 2 vertical.
     masonry = MasonrySize.Static { if (raw.optBoolean("vertical", false)) 2 else 1 },
-    // `getGridOptions`: 6 columns, a row (two vertical).
+    // `getGridOptions`: 6 columns, a row (two vertical), at least 6 columns (3 vertical) and its rows.
     gridDefaults = { HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1) },
+    gridMinimums = { if (raw.optBoolean("vertical", false)) HaGridSize(3, 2) else HaGridSize(6, 1) },
 )

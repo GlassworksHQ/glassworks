@@ -218,6 +218,74 @@ class HomeSummaryCardTest {
         assertEquals(emptyList<String>(), lines(card))
     }
 
+    @Test fun itsGridSizeHasHaMinimums() {
+        // `getGridOptions`' `min_columns` 6 (3 vertical) and `min_rows`: a config asking for fewer is held to them.
+        fun size(raw: JSONObject) = dev.glassworks.engine.vitro.ui.HaGridSize.of(LovelaceParser.parseCard(raw))
+        val narrow = JSONObject().put("columns", 3).put("rows", 1)
+        assertEquals(6, size(summary("light").put("grid_options", narrow)).columns)
+        val vertical = size(summary("light").put("vertical", true).put("grid_options", JSONObject().put("columns", 2).put("rows", 1)))
+        assertEquals(3, vertical.columns)
+        assertEquals(2, vertical.rows)
+    }
+
+    @Test fun aSummaryWakesOnlyForTheStatesItReads() {
+        put("lock.front", "locked"); put("sensor.power", "1"); put("light.kitchen", "off")
+        // No `summary`: HA says nothing of the states (energy's, which reads statistics, goes to HA's frontend).
+        val vv = render(summary("security"), summary("climate"), JSONObject().put("type", "home-summary"))
+        val (security, climate, energy) = cards(vv)
+        val before = listOf(security, climate, energy).map { it.rendersRun }
+        put("sensor.power", "2"); put("light.kitchen", "on")
+        ShadowLooper.idleMainLooper()
+        assertEquals("not a lock, an alarm, an area's temperature or an alert", before, listOf(security, climate, energy).map { it.rendersRun })
+        put("lock.front", "unlocked")
+        ShadowLooper.idleMainLooper()
+        assertEquals(before[0] + 1, security.rendersRun)
+        assertEquals("a lock isn't climate's or an unset summary's", before.drop(1), listOf(climate, energy).map { it.rendersRun })
+    }
+
+    @Test fun itsLinesGrowWithTheFontScale() {
+        // 14 px on 1.6 and 12 px on 1.2, at the dashboard's font scale: at 1.5 the text isn't cut by a 1x line.
+        put("light.kitchen", "on")
+        val theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true)
+        val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme.copy(fontScale = 1.5f), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+        )
+        val card = HomeSummaryCardView(ctx, LovelaceParser.parseCard(summary("light")))
+        activity.setContentView(card)
+        draw(card)
+        val texts = all(card).filterIsInstance<TextView>().associateBy { it.text.toString() }
+        assertEquals("22.4 x 1.5 = 33.6", 34, texts.getValue("Lights").height)
+        assertEquals("14.4 x 1.5 = 21.6", 22, texts.getValue("1 on").height)
+    }
+
+    @Test fun aSummaryWithNothingToSayIsReadOutAsItsLabel() {
+        val vv = render(summary("climate"))
+        assertEquals("no area temperature: no line", "Climate", cards(vv).single().contentDescription)
+    }
+
+    @Test fun aSummarysTapRunsItsActionAndItsAlertWashIsHaRed() {
+        val navigated = ArrayList<String>()
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.useTestSession(fetchHistory = { _, _, done -> done(emptyMap()) }, navigate = { navigated += it })
+        val section = JSONObject().put("type", "grid").put("cards", JSONArray()
+            .put(summary("persons").put("tap_action", JSONObject().put("action", "navigate").put("navigation_path", "/home/people")))
+            .put(summary("alerts")))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(JSONObject().put("type", "sections").put("sections", JSONArray().put(section))))), null)
+        activity.setContentView(vv)
+        draw(vv)
+        val (persons, alerts) = cards(vv)
+        persons.performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("/home/people"), navigated)
+        val wash = (alerts.getChildAt(0).background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
+        val red = dev.glassworks.engine.vitro.cards.HaStateColor.cssColor(
+            dev.glassworks.engine.vitro.ui.VitroCardContext(context = activity, haBase = FakeHaServer.BASE, store = store,
+                theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true),
+                resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}), "red")
+        assertEquals("HOME_SUMMARIES_COLORS.alerts: red", red, wash)
+    }
+
     @Test fun itTakesHaGridSize() {
         val defaults = CardSpecs["home-summary"]!!.gridDefaults!!
         fun size(raw: JSONObject) = defaults.invoke(dev.glassworks.engine.vitro.ui.HaGridSize.GridProbe(LovelaceParser.parseCard(raw), null))

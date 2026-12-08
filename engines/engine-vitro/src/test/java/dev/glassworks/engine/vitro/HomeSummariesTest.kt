@@ -61,6 +61,16 @@ class HomeSummariesTest {
 
     private fun with(id: String, state: String) = home.map { if (it.entityId == id) it.copy(state = state) else it }
 
+    @Test fun aJsonNullSeverityOrEntityIsNoValue() {
+        // `{severity: null}`: the default severity, not the text "null" (an active warning then counts as one).
+        val parsed = HomeSummaries.alertEntities(org.json.JSONArray()
+            .put(org.json.JSONObject().put("entity", "binary_sensor.garage_door").put("severity", org.json.JSONObject.NULL))
+            .put(org.json.JSONObject().put("entity", org.json.JSONObject.NULL)))
+        assertEquals(listOf(AlertEntity("binary_sensor.garage_door", null), AlertEntity("", null)), parsed)
+        val open = src(home + st("binary_sensor.garage_door", "on", "device_class" to "garage_door"))
+        assertTrue(say("security", open, parsed).contains("1 warning"))
+    }
+
     @Test fun theLightsOnCountAGroupOnceAndLeaveAHiddenLightOut() {
         // light.downstairs lists the lamp: the group goes (filterGroupsWithListedMembers); light.spot is hidden.
         assertEquals("1 on", say("light"))

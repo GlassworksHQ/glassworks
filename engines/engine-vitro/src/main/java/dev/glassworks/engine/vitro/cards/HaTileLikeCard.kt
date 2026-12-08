@@ -35,6 +35,11 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
     private val disc = GradientDrawable().apply { shape = GradientDrawable.OVAL }
     protected val row = LinearLayout(ctx.context)
     private val info = LinearLayout(ctx.context)
+
+    /** ha-tile-info's lines, CSS px: the primary's 14 px on `--ha-line-height-normal` (1.6), the secondary's 12 px on
+     *  `--ha-line-height-condensed` (1.2), both at the dashboard's font scale as the text is. */
+    private val primaryLine: Float get() = 22.4f * ctx.theme.fontScale
+    private val secondaryLine: Float get() = 14.4f * ctx.theme.fontScale
     private var fixedInfoApplied = false
 
     init {
@@ -61,8 +66,9 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             secondary.setCssLetterSpacing(0.4f / 12f)
             // Each line as wide as the info, its text centered in it when vertical: Android lays a centered line out at a
             // fraction of a px, where GeckoView centers HA's (`text-align: center`), not at the whole px a view lands on.
-            addView(primary, LinearLayout.LayoutParams(MATCH_PARENT, (22.4f * ctx.dp).roundToInt()))
-            addView(secondary, LinearLayout.LayoutParams(MATCH_PARENT, (14.4f * ctx.dp).roundToInt()))
+            // Their lines grow with the text: 14 px on 1.6 and 12 px on 1.2, at the dashboard's font scale.
+            addView(primary, LinearLayout.LayoutParams(MATCH_PARENT, (primaryLine * ctx.dp).roundToInt()))
+            addView(secondary, LinearLayout.LayoutParams(MATCH_PARENT, (secondaryLine * ctx.dp).roundToInt()))
         }
         row.addView(info, LinearLayout.LayoutParams(if (vertical) MATCH_PARENT else 0, WRAP_CONTENT, if (vertical) 0f else 1f))
         addView(row, LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -168,12 +174,12 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         val lp = secondary.layoutParams as LinearLayout.LayoutParams
         val firstCss = when {
             primary.visibility == GONE -> 0f
-            fixedInfoApplied -> maxOf(22.4f, 32f)
-            else -> 22.4f
+            fixedInfoApplied -> maxOf(primaryLine, 32f)
+            else -> primaryLine
         }
         val startPx = if (primary.visibility == GONE) 0 else (primary.layoutParams.height + lp.topMargin)
         val startCss = firstCss + if (primary.visibility == GONE) 0f else lp.topMargin / ctx.dp
-        val height = ((startCss + 14.4f) * ctx.dp).roundToInt() - startPx
+        val height = ((startCss + secondaryLine) * ctx.dp).roundToInt() - startPx
         if (lp.height != height) {
             lp.height = height
             secondary.layoutParams = lp

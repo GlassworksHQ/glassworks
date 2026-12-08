@@ -81,7 +81,9 @@ object HomeSummaries {
     fun alertEntities(arr: JSONArray?): List<AlertEntity> =
         if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            AlertEntity(o.optString("entity", ""), o.optString("severity", "").ifEmpty { null })
+            // A JSON null is no value (org.json's optString would give "null"): no entity, the default severity.
+            fun text(key: String) = if (o.isNull(key)) null else o.optString(key, "").ifEmpty { null }
+            AlertEntity(text("entity") ?: "", text("severity"))
         }
 
     /** `getSummaryLabel`'s keys: the panel's own name for four of them, the Home strategy's list for the rest. */
