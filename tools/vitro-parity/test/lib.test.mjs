@@ -264,6 +264,17 @@ test('a home summary, however deep, keeps every state and every area, and its en
   ]);
 });
 
+test('frontendKeys finds the frontend and panel keys a source asks for, in one pass however long the string', async () => {
+  const { frontendKeys } = await import('../lib/localekeys.mjs');
+  const src = 'HaText.ui("ui.card.lock.lock"); x("state.default.unknown"); y("panel.light"); z("ui.short"); w("panel.a.b"); '
+    + 'v("ui..bad"); u("not.a.key"); t("state_badge.default.on")';
+  assert.deepEqual(frontendKeys(src), ['panel.light', 'state.default.unknown', 'state_badge.default.on', 'ui.card.lock.lock']);
+  // A long malformed literal (no closing quote, a run of key characters): linear, not catastrophic backtracking.
+  const t0 = Date.now();
+  frontendKeys('"ui.' + 'a.'.repeat(200000) + '!');
+  assert.ok(Date.now() - t0 < 1000, 'linear');
+});
+
 test('the to-do, logbook and forecast subscriptions are recorded and waited for, the logbook scrubbed', async () => {
   const { wsRecorder, pendingFirstEvents } = await import('../lib/wsdata.mjs');
   const { scrubGraphCalls } = await import('../lib/scrub.mjs');

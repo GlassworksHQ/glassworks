@@ -61,12 +61,12 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
             bindDoubleTapAction(doubleTap, null)
             VitroAccess.role(this, A11yRole.BUTTON)
         }
-        contentDescription = label
-        render()
-        // HA's registries (areas, hidden entities, categories) land after the states: the store renotifies then.
-        observe(EntityStore.DISPLAY_KEY) { render() }
+        // Subscribed before the first read, so a change between the two isn't missed: it queues a render.
         // Any state it counts: queued as an entity's change is, so a hidden card waits and a burst renders once.
         observeAny(::concerns) { render() }
+        // HA's registries (areas, hidden entities, categories) land after the states: the store renotifies then.
+        observe(EntityStore.DISPLAY_KEY) { render() }
+        render()
     }
 
     /** Whether a change to [entityId] can change the summary: its domains, and the alert entities. */
@@ -82,6 +82,7 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     private fun render() {
         val src = HomeSummaries.Sources(ctx.store.ordered(), HaDisplay.registry, HaDisplay.areas.values)
+        afterRead?.invoke()
         val state = HomeSummaries.state(
             summary, alerts, src,
             localize = { key, count -> if (count == null) HaText.ui(key) else HaText.ui(key, "count" to count) },
@@ -89,6 +90,13 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
         )
         // ha-tile-info draws no secondary line for an empty one.
         setLines(label, state.ifEmpty { null })
+        // Read out as it's drawn: the label and what it says of the home ("Lights, 2 on"), kept up with it.
+        contentDescription = if (state.isEmpty()) label else "$label, $state"
+    }
+
+    internal companion object {
+        /** Tests: runs once each render has read the store, as a change arriving just after the read would. */
+        @Volatile var afterRead: (() -> Unit)? = null
     }
 }
 

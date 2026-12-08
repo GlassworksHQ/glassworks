@@ -36,6 +36,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { frontendKeys } from './lib/localekeys.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -90,7 +91,7 @@ function usedKeys() {
   const keys = new Set();
   for (const f of kotlinFiles(SRC)) {
     const s = readFileSync(f, 'utf8');
-    for (const m of s.matchAll(/"((?:state|state_badge|ui)\.[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+)+|panel\.[A-Za-z0-9_\-]+)"/g)) keys.add(m[1]);
+    for (const k of frontendKeys(s)) keys.add(k);
   }
   return [...keys].sort();
 }

@@ -88,6 +88,30 @@ class HomeSummaryCardTest {
         assertEquals(listOf("Lights", "2 on"), lines(card))
     }
 
+    @Test fun aChangeJustAfterTheFirstReadIsntMissed() {
+        // The card subscribes before it first reads the store: a light turned on between the read and the
+        // subscription still renders, instead of the card showing the count from before it until the next change.
+        put("light.kitchen", "on"); put("light.hall", "off")
+        var once = true
+        HomeSummaryCardView.afterRead = { if (once) { once = false; put("light.hall", "on") } }
+        try {
+            val vv = render(summary("light"))
+            assertEquals(listOf("Lights", "2 on"), lines(cards(vv).single()))
+        } finally {
+            HomeSummaryCardView.afterRead = null
+        }
+    }
+
+    @Test fun aSummaryIsReadOutWithWhatItSaysAndKeptUp() {
+        put("light.kitchen", "on"); put("light.hall", "off")
+        val vv = render(summary("light"))
+        val card = cards(vv).single()
+        assertEquals("Lights, 1 on", card.contentDescription)
+        put("light.hall", "on")
+        draw(vv)
+        assertEquals("Lights, 2 on", card.contentDescription)
+    }
+
     @Test fun aHiddenSummaryWaitsAndCatchesUpOnceAsItShows() {
         put("light.kitchen", "on"); put("light.hall", "off")
         val vv = render(summary("light"))
