@@ -1252,8 +1252,8 @@ object LovelaceParser {
         val parts = path.split('/').filter { it.isNotEmpty() }
         if (parts.isEmpty()) return null to null
         // `lovelace` is HA's default storage dashboard (Overview). `home` isn't: it's HA's Home panel (2026.11
-        // `src/data/panel.ts` HOME_PANEL, a strategy of its own, no Lovelace config), which isDashboardUrl leaves to
-        // HA's frontend. A dashboard's own url_path always has a hyphen, so neither is ever one.
+        // `src/data/panel.ts` HOME_PANEL, a strategy of its own, no Lovelace config: [HomeDashboardStrategy]). A
+        // dashboard's own url_path always has a hyphen, so neither is ever one.
         val dash = if (parts[0] == "lovelace") null else parts[0]
         val view = parts.getOrNull(1)
         return dash to view
@@ -1277,14 +1277,13 @@ object LovelaceParser {
     private val WEB_FILE = Regex("""\.(html?|m?js|json|css|xml|txt|png|jpe?g|gif|webp|svg|ico)$""", RegexOption.IGNORE_CASE)
 
     /**
-     * HA's own panels and endpoints, not Lovelace dashboards. `home` is HA's Home panel and its default one (2026.11
-     * `src/data/panel.ts` DEFAULT_PANEL): HA's router replaces a route the user has no panel for with it
-     * (`partial-panel-resolver` beforeRender, `/home?<query>`, e.g. `/config/...` for a user who isn't an
-     * administrator, or any route before the panels arrive). Drawn as Overview, it took the page off the panel's
-     * dashboard (`config_not_found` where Overview has no config of its own) on the lululemon Mirror.
+     * HA's own panels and endpoints, not Lovelace dashboards. `home`, HA's Home panel and its default one (2026.11
+     * `src/data/panel.ts` DEFAULT_PANEL), isn't among them: it's drawn from its `home` strategy as a dashboard
+     * ([HomeDashboardStrategy]), never as Overview (drawn as Overview, a route HA's router replaces with `/home?<query>`
+     * took the page off the panel's dashboard on the lululemon Mirror: `config_not_found`).
      */
     private val NON_DASHBOARD_PREFIXES = setOf(
-        "auth", "config", "developer-tools", "profile", "hassio", "hacs", "home",
+        "auth", "config", "developer-tools", "profile", "hassio", "hacs",
         "logbook", "history", "energy", "map", "media-browser", "calendar",
         "todo", "api", "static", "frontend_latest", "local", "hacsfiles",
     )

@@ -225,20 +225,22 @@ class HaDashboardClientTest {
         // asked for later are in that language.
         assertEquals(
             listOf(
-                "frontend/subscribe_user_data", "get_config", "frontend/get_themes", "subscribe_events", "lovelace/dashboards/list",
-                "lovelace/resources", "lovelace/config", "subscribe_events", "subscribe_entities",
+                "frontend/subscribe_user_data", "get_config", "subscribe_events", "frontend/get_themes", "subscribe_events",
+                "lovelace/dashboards/list", "lovelace/resources", "lovelace/config", "subscribe_events", "subscribe_entities",
             ),
-            sent.take(9).map { it.getString("type") },
+            sent.take(10).map { it.getString("type") },
         )
         assertEquals("language", sent[0].getString("key"))
-        assertEquals((1..9).toList(), sent.take(9).map { it.getInt("id") })
+        // HA's config, followed as home-assistant-js-websocket's subscribeConfig follows it.
+        assertEquals("core_config_updated", sent[2].getString("event_type"))
+        assertEquals((1..10).toList(), sent.take(10).map { it.getInt("id") })
         // After the user's: their panels (what HA's frontend opens for them), and HA's changes to them.
-        assertEquals(listOf("get_panels", "subscribe_events"), sent.drop(12).take(2).map { it.getString("type") })
-        assertEquals("panels_updated", sent[13].getString("event_type"))
+        assertEquals(listOf("get_panels", "subscribe_events"), sent.drop(13).take(2).map { it.getString("type") })
+        assertEquals("panels_updated", sent[14].getString("event_type"))
         // Then the registries native cards draw with, followed on every connection.
         awaitCondition("registry events subscribed") { server.eventSubscriptionId("area_registry_updated") != null }
         assertEquals(
-            listOf("themes_updated", "lovelace_updated", "panels_updated", "entity_registry_updated", "device_registry_updated", "area_registry_updated"),
+            listOf("core_config_updated", "themes_updated", "lovelace_updated", "panels_updated", "entity_registry_updated", "device_registry_updated", "area_registry_updated"),
             server.commands("subscribe_events").map { it.getString("event_type") },
         )
     }
@@ -385,13 +387,13 @@ class HaDashboardClientTest {
     }
 
     @Test
-    fun theUserRequestsComeAfterTheFirstNineStartupRequests() {
+    fun theUserRequestsComeAfterTheFirstTenStartupRequests() {
         connected(connect = userDataConnect(JSONObject(), null))
         awaitCondition("user data asked") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "core" } }
         val types = server.received.toList().drop(1).map { it.getString("type") }
         assertEquals(
             listOf("auth/current_user", "frontend/get_user_data", "frontend/subscribe_user_data"),
-            types.drop(9).take(3),
+            types.drop(10).take(3),
         )
     }
 
@@ -1184,8 +1186,8 @@ class HaDashboardClientTest {
         val c = connected(connect = { url ->
             SpySocket(server.connect(url), before = { msg -> writers += msg.optString("type") to Thread.currentThread().name })
         })
-        // auth + 9 startup requests + 3 user-data requests + the panels and their subscription
-        awaitCondition("startup writes") { writers.size >= 15 }
+        // auth + 10 startup requests + 3 user-data requests + the panels and their subscription
+        awaitCondition("startup writes") { writers.size >= 16 }
         val caller = Thread.currentThread()
 
         c.callService("light", "turn_on")
@@ -1207,7 +1209,7 @@ class HaDashboardClientTest {
         // this test orders.
         val display = setOf("config/entity_registry/list_for_display", "config/device_registry/list", "config/area_registry/list", "frontend/get_icons", "frontend/get_translations")
         val after = server.received.drop(1).filter {
-            it.getInt("id") > 14 && it.getString("type") !in display && !it.optString("event_type").endsWith("_registry_updated")
+            it.getInt("id") > 15 && it.getString("type") !in display && !it.optString("event_type").endsWith("_registry_updated")
         }.map {
             if (it.getString("type") == "call_service") it.getString("service") else it.getString("type")
         }
@@ -1811,6 +1813,167 @@ class HaDashboardClientTest {
         server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
         awaitCondition("still generated on a registry change") { listener.configs.size > beforeMove }
         assertFalse(listener.configs.last().second.views.single().cards.any { it.raw.optString("title") == "Lounge" })
+    }
+
+    /**
+     * HA's Home panel (`/home`) has no Lovelace config: its dashboard is its `home` strategy's, generated from the area
+     * registry, Home Assistant's state and the panel's system data, and generated again when `ha-panel-home` does it.
+     */
+    @Test
+    fun theHomePanelIsGeneratedFromItsStrategyAndGeneratedAgainAsHAsPanelDoes() {
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
+        server.systemData["home"] = JSONObject().put("favorite_entities", org.json.JSONArray().put("light.lounge_lamp"))
+        val c = connected(dashboardPath = "home")
+        assertTrue("no Lovelace config asked for: ${server.commands("lovelace/config")}",
+            server.commands("lovelace/config").none { it.optString("url_path") == "home" })
+        fun paths() = listener.configs.last().second.views.map { it.path }
+        fun overview() = listener.configs.last().second.views.first().raw.optJSONObject("strategy")
+        // Home Assistant is starting: the starting card, alone.
+        assertEquals("home", listener.configs.last().first)
+        assertEquals("starting", listener.configs.last().second.views.single().sections.single().cards.single().type)
+
+        // It has started (HA fires `core_config_updated`): the panel's views, each a view strategy of its own.
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("generated again once started") { paths() == listOf("overview", "areas-lounge", "media-players", "other-devices") }
+        assertTrue(listener.configs.last().second.views.all { it.strategy })
+        assertEquals("the home system data's favorites", "[\"light.lounge_lamp\"]", overview()?.optJSONArray("favorite_entities")?.toString())
+
+        // A registry change that leaves the views as they are: generated, and nothing delivered.
+        val delivered = listener.configs.size
+        val asked = server.commands("frontend/get_system_data").size
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitCondition("generated again") { server.commands("frontend/get_system_data").size > asked }
+        Thread.sleep(300)
+        assertEquals("the same dashboard isn't delivered again", delivered, listener.configs.size)
+
+        // An area added: its subview.
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}, {"area_id": "kitchen", "name": "Kitchen"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitCondition("the kitchen's subview") { "areas-kitchen" in paths() }
+
+        // A read Home Assistant refuses is no data: the area list it gave last, and its config, stay.
+        server.failAreaRegistry = true
+        server.failGetConfig = true
+        val beforeFailures = listener.configs.size
+        val configAsked = server.commands("get_config").size
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("asked again") { server.commands("get_config").size > configAsked }
+        // A generation while the area list fails (the security system data's event starts one): the last list it gave.
+        val areasAsked = server.commands("config/area_registry/list").size
+        server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", JSONObject.NULL))
+        awaitCondition("generated while failing") { server.commands("config/area_registry/list").size > areasAsked }
+        Thread.sleep(300)
+        assertEquals("nothing generated from an error", beforeFailures, listener.configs.size)
+        assertEquals("RUNNING", c.haConfig.optString("state"))
+        assertTrue(listener.failedConfigs.isEmpty())
+        server.failAreaRegistry = false
+        server.failGetConfig = false
+
+        // The security system data changes (its subscription's event): the overview's alert entities.
+        val alerts = org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.front_door"))
+        server.systemData["security"] = JSONObject().put("alert_entities", alerts)
+        server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", server.systemData["security"]))
+        awaitCondition("the alert entities") { overview()?.optJSONArray("alert_entities")?.toString() == alerts.toString() }
+
+        // The page leaves for HA's frontend: the panel's subscriptions end with it.
+        val ends = { server.commands("unsubscribe_events").map { it.optInt("subscription") }.toSet() }
+        c.releaseDashboard()
+        awaitCondition("unsubscribed") { server.lastId("frontend/subscribe_system_data")!! in ends() }
+        assertFalse("the connection's own config feed stays", server.eventSubscriptionId("core_config_updated")!! in ends())
+    }
+
+    /** The client's [GeneratedDashboards] (its metadata's), for a test's hook. */
+    private fun generatedOf(c: HaDashboardClient): dev.glassworks.engine.vitro.data.GeneratedDashboards {
+        val metadata = HaDashboardClient::class.java.getDeclaredField("metadata").apply { isAccessible = true }.get(c)
+        return metadata.javaClass.getDeclaredField("generated").apply { isAccessible = true }.get(metadata) as dev.glassworks.engine.vitro.data.GeneratedDashboards
+    }
+
+    /**
+     * The Home panel's answer (on the transport's timer) checked that the page still asks for it, then the page asked
+     * for another generated dashboard before the answer started its generation: the newer one's generation is the one
+     * that stays (it's generated again on a registry change), not cancelled by the older answer arriving late.
+     */
+    @Test
+    fun anOlderHomeAnswerNeverEndsTheNextDashboardsGeneration() {
+        server.dashboardConfig = JSONObject().put("strategy", JSONObject().put("type", "original-states"))
+        server.entityRegistryDisplay = JSONObject().put("entities", org.json.JSONArray()).put("entity_categories", JSONObject())
+        server.deviceRegistry = org.json.JSONArray()
+        val c = connected(dashboardPath = "wall-test")
+        val gen = generatedOf(c)
+        val starts = java.util.concurrent.atomic.AtomicInteger()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        gen.beforeStart = {
+            if (starts.getAndIncrement() == 0) {
+                entered.countDown()
+                resume.await(10, TimeUnit.SECONDS)
+            }
+        }
+        try {
+            c.fetchDashboard("home")
+            assertTrue("the Home answer reached its start", entered.await(10, TimeUnit.SECONDS))
+            val shown = listener.configs.count { it.first == "wall-test" }
+            c.fetchDashboard("wall-test")
+            awaitCondition("the other dashboard generated") { listener.configs.count { it.first == "wall-test" } > shown }
+        } finally {
+            resume.countDown()
+        }
+        Thread.sleep(300)
+        // Still generated: a registry change generates it again.
+        val before = listener.configs.count { it.first == "wall-test" }
+        server.entityRegistryDisplay = JSONObject().put("entity_categories", JSONObject())
+            .put("entities", org.json.JSONArray().put(JSONObject().put("ei", "light.lounge_lamp").put("ai", "lounge")))
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitCondition("generated again") { listener.configs.count { it.first == "wall-test" } > before }
+        assertTrue("never the Home panel's", listener.configs.none { it.first == "home" })
+    }
+
+    /**
+     * On the Home panel's starting card, the page asks for another dashboard and comes back from its cache before that
+     * answers. Home Assistant started meanwhile (`core_config_updated`): the Home panel's running dashboard, made while
+     * the page was away, comes once it's back, not the starting card forever.
+     */
+    @Test
+    fun theHomePanelClaimedAgainFromTheCacheGetsWhatWasGeneratedWhileThePageWasAway() {
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
+        val c = connected(dashboardPath = "home")
+        assertEquals("starting", listener.configs.last().second.views.single().sections.single().cards.single().type)
+        server.holdTypes += "lovelace/config"
+        val asked = server.commands("lovelace/config").size
+        c.fetchDashboard("wall-test")
+        awaitCondition("the other dashboard asked for") { server.commands("lovelace/config").size > asked }
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
+        val generated = server.commands("frontend/get_system_data").size
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("generated while away") { server.commands("frontend/get_system_data").size > generated }
+        Thread.sleep(300)
+        assertEquals("not delivered while away", "starting", listener.configs.last { it.first == "home" }.second.views.single().sections.single().cards.single().type)
+        c.claimDashboard("home")
+        awaitCondition("the running panel's views once back") {
+            listener.configs.last().let { (path, cfg) -> path == "home" && cfg.views.firstOrNull()?.path == "overview" }
+        }
+    }
+
+    /**
+     * The Home panel with no area list Home Assistant gave yet is no dashboard: HA's frontend shows it (the failure),
+     * and the next connection generates it again.
+     */
+    @Test
+    fun theHomePanelWithNoAreaListYetGoesToHAsFrontendUntilTheNextConnection() {
+        server.failAreaRegistry = true
+        val c = newClient()
+        c.subscribeViewEntities(emptySet())
+        c.start("home")
+        awaitCondition("failed") { listener.failedConfigs.isNotEmpty() }
+        assertEquals("home" to "unknown_error", listener.failedConfigs.last())
+        assertTrue("nothing generated from an error: ${listener.configs}", listener.configs.none { it.first == "home" })
+        server.failAreaRegistry = false
+        server.dropConnection()
+        awaitCondition("generated on the next connection") { listener.configs.any { it.first == "home" } }
+        assertEquals("overview", listener.configs.last { it.first == "home" }.second.views.first().path)
     }
 
     @Test

@@ -250,6 +250,7 @@
  "ui.panel.lovelace.editor.action-editor.actions.toggle": "Basculer",
  "ui.panel.lovelace.editor.action-editor.actions.url": "URL",
  "ui.panel.lovelace.editor.section.default_section_title": "Nouvelle section",
+ "ui.panel.lovelace.strategy.home.devices": "Appareils",
  "ui.panel.lovelace.strategy.home.summary_list.alerts": "Alertes",
  "ui.panel.lovelace.strategy.home.summary_list.energy": "Énergie du jour",
  "ui.panel.lovelace.strategy.home.summary_list.media_players": "Lecteurs multimédias",

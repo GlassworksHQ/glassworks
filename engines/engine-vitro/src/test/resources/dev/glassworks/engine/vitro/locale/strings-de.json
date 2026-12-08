@@ -250,6 +250,7 @@
  "ui.panel.lovelace.editor.action-editor.actions.toggle": "Umschalten",
  "ui.panel.lovelace.editor.action-editor.actions.url": "URL",
  "ui.panel.lovelace.editor.section.default_section_title": "Neuer Abschnitt",
+ "ui.panel.lovelace.strategy.home.devices": "Geräte",
  "ui.panel.lovelace.strategy.home.summary_list.alerts": "Warnmeldungen",
  "ui.panel.lovelace.strategy.home.summary_list.energy": "Heutige Energie",
  "ui.panel.lovelace.strategy.home.summary_list.media_players": "Mediaplayer",
