@@ -1,5 +1,6 @@
 {
- "title": "Markdown with keys HA never reads (`id`, `name`): drawn natively, as HA draws it without them",
+ "title": "Markdown with unclaimed keys (`id`, `name`): stays strict (routes to HA's frontend because Markdown exposes `this._config` to Jinja templates and hass-action)",
+ "route": "frontend",
  "frames": [
   "s1"
  ],

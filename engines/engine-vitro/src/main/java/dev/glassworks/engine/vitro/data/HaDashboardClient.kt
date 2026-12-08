@@ -494,7 +494,9 @@ class HaDashboardClient(
             .put("entity_id", entityId)
             .put("forecast_type", forecastType)
         return hold({ JSONObject(msg.toString()) }, { ev, _ ->
-            ev.optJSONArray("forecast")?.let { onForecast(ForecastDay.parseList(it)) }
+            if (ev.has("forecast")) {
+                onForecast(ev.optJSONArray("forecast")?.let(ForecastDay::parseList).orEmpty())
+            }
         }, {})
     }
 

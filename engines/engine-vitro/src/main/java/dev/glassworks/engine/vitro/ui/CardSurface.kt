@@ -13,8 +13,6 @@ import android.os.Build
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewParent
-import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.cards.IslandSpill
@@ -926,30 +924,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (childCount == 1) (getChildAt(0) as? android.view.ViewGroup)?.setPadding(0, 0, 0, 0)
     }
 
-    /**
-     * Subtle tactile press feedback: scales to 0.975 over 70 ms on touch-down and springs back to 1.0
-     * over 120 ms on release/cancel. The touch listener returns false, so clicks still fire normally.
-     */
-    @android.annotation.SuppressLint("ClickableViewAccessibility")
-    fun enablePressFeedback() {
-        // Beside the card's hold and double tap (one touch listener per view: theirs).
-        ActionGestures.observe(this, "press") { v, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    v.animate().cancel()
-                    v.animate().scaleX(PRESS_SCALE).scaleY(PRESS_SCALE).setDuration(70L)
-                        .setInterpolator(DecelerateInterpolator()).start()
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    v.animate().cancel()
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(120L)
-                        .setInterpolator(OvershootInterpolator(2f)).start()
-                }
-            }
-            false
-        }
-    }
-
     /** Wires HA's `hold_action` on this card ([ActionGestures]). */
     fun bindHoldAction(action: ActionConfig, entityId: String?) {
         bindHoldAction(ctx, action, entityId)
@@ -972,6 +946,21 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         )
         add(sub)
         guarded("update") { onState(ctx.store[entityId]) }
+    }
+
+    /**
+     * [observe] for a card that reads many of the store's entities (a summary counting every light): [onChange] runs
+     * after any change to an entity [concerns], through the same queue, so a hidden or culled card waits and catches
+     * up once as it shows, and a burst of changes renders once. The card draws its first state itself.
+     */
+    protected fun observeAny(concerns: (String) -> Boolean, onChange: () -> Unit) {
+        lateinit var sub: Subscription
+        sub = Subscription(
+            subscribe = { ctx.store.subscribeAny { changed -> if (changed.any(concerns)) requestRender(sub) } },
+            renewable = !isAttachedToWindow,
+            catchUp = { rendersRun++; guarded("update") { onChange() } },
+        )
+        add(sub)
     }
 
     /**
@@ -1114,8 +1103,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     }
 
     companion object {
-        private const val PRESS_SCALE = 0.975f
-
         /** No border on any side (left, top, right, bottom). Never written. */
         private val NO_BORDER = IntArray(4)
 
