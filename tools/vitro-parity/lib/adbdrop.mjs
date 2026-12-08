@@ -41,6 +41,7 @@ export class AdbWatch {
     this.drops = [];
     this.timer = null;
     this.polling = false;
+    this.inflight = null;
   }
 
   /**
@@ -88,9 +89,17 @@ export class AdbWatch {
     this.timer = setInterval(() => {
       if (this.polling) return;
       this.polling = true;
-      this.check(getState).finally(() => { this.polling = false; });
+      this.inflight = this.check(getState).finally(() => { this.polling = false; this.inflight = null; });
     }, everyMs);
     this.timer.unref?.();
+  }
+
+  /**
+   * The poll's check still out, if any, done: a capture that ended while one was asking is judged only once it has
+   * answered, so a drop it's about to see counts for that capture.
+   */
+  idle() {
+    return this.inflight ? this.inflight.then(() => {}, () => {}) : Promise.resolve();
   }
 
   stop() {

@@ -532,6 +532,7 @@ async function main() {
           // server with the reverse ports, so its capture shows that, not the cards: drawn again once adb is back, at most
           // MAX_ADB_REDRAWS times, its flags from this draw (blank, overflow) dropped with it. Never judged. The connection
           // is checked once more first, for a drop in the draw's last seconds, which the poll may not have seen yet.
+          await adbWatch.idle();
           await adbWatch.check(() => withTimeout(adb('get-state'), 15000));
           const drops = adbWatch.since(drawStart);
           if (drops.length) {
@@ -695,6 +696,7 @@ async function main() {
       adbWatch.note(log);
       // And the connection checked now: an adb server or transport that went away ends `am instrument` at once, before
       // any other call or the poll could see it (the next call starts the server again, saying so on stderr).
+      await adbWatch.idle();
       await adbWatch.check(() => withTimeout(adb('get-state'), 15000));
       // The current screen's draw's, or between screens this app start's: either way adb is recovered below.
       const screenDrops = adbWatch.since(current ? drawStart : launchStart);
