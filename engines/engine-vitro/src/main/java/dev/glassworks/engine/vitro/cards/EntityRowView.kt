@@ -60,7 +60,7 @@ internal class EntityRowView(
     val switch: HaSwitchView?,
     /** Dynamic toggle rows may show text; flex-slotted `DOMAINS_INPUT_ROW` attribute rows left-align state. */
     allowStateWithSwitch: Boolean = false,
-    stateAlignStart: Boolean = false,
+    private val stateAlignStart: Boolean = false,
 ) : ViewGroup(ctx.context), IconHost, FractionalHeight {
     private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true)
     private val state: RowText? = if (switch == null || allowStateWithSwitch) RowText(paint, if (stateAlignStart) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE, false) else null
@@ -272,6 +272,8 @@ internal class EntityRowView(
 
     private fun textDir(): TextDirectionHeuristic =
         if (rtl) TextDirectionHeuristics.FIRSTSTRONG_RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
+    private fun stateDir(): TextDirectionHeuristic =
+        if (!stateAlignStart && (rtl || ctx.context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL != 0)) TextDirectionHeuristics.LTR else textDir()
 
     /**
      * The end's height: the toggle's, the state's line, or for a state that wraps its lines, each [STATE_LINE_CSS] tall
@@ -281,7 +283,7 @@ internal class EntityRowView(
     private fun endHeight(): Int {
         if (showingSwitch) return switch!!.measuredHeight
         val st = state!!
-        return if (stateWraps) Math.round(st.lineCount * stateLinePx()) else st.height(textDir())
+        return if (stateWraps) Math.round(st.lineCount * stateLinePx()) else st.height(stateDir())
     }
 
     private fun stateLinePx(): Float = STATE_LINE_CSS * ctx.dp * ctx.theme.fontScale
@@ -348,7 +350,7 @@ internal class EntityRowView(
             stateWraps = false
             return
         }
-        val dir = textDir()
+        val dir = stateDir()
         val st = state!!
         val content = (w - padStart - padEnd).coerceAtLeast(0)
         val full = st.desiredWidth(dir)
@@ -374,8 +376,8 @@ internal class EntityRowView(
         var descent = name.height(dir) - ascent
         var tallest = max(iconSize, name.height(dir))
         if (!showingSwitch && state != null) {
-            ascent = max(ascent, state.baseline(dir))
-            descent = max(descent, state.height(dir) - state.baseline(dir))
+            val sdir = stateDir()
+            ascent = max(ascent, state.baseline(sdir)); descent = max(descent, state.height(sdir) - state.baseline(sdir))
         }
         tallest = max(tallest, endHeight())
         return max(minRowHeight, max(tallest, ascent + descent))
@@ -467,7 +469,7 @@ internal class EntityRowView(
             if (showingSwitch) endTop = GeckoSnap.centeredTop(e, box, switch!!.measuredHeight, ctx.dp)
             if (name.laidOut()?.lineCount == 1) nameTop = baseline(name) - name.baseline(dir)
             // A state drawn as one line: one that fits, or a word too long for the row, cut (the TextView's one line).
-            if (!showingSwitch && state != null && !stateWraps && state.laidOut() != null) endTop = baseline(state) - state.baseline(dir)
+            if (!showingSwitch && state != null && !stateWraps && state.laidOut() != null) endTop = baseline(state) - state.baseline(stateDir())
         }
         if (showingSwitch) switch!!.layout(endLeft, endTop, endLeft + endWidth, endTop + switch.measuredHeight)
         return wasIcon != iconTop || wasName != nameTop || wasEnd != endTop || wasNameHeight != nameHeight || wasEndHeight != endHeight
@@ -500,7 +502,7 @@ internal class EntityRowView(
      * (Android 9 and up, and from Android 13 for the boring layout too). An ellipsized left-to-right name is cut by
      * Android's own ellipsis ([NativeCut]) and laid out as one boring line of the kept characters and the "…".
      */
-    private class RowText(val paint: TextPaint, private val alignment: Layout.Alignment, private val ellipsize: Boolean) {
+    private class RowText(val paint: TextPaint, var alignment: Layout.Alignment, private val ellipsize: Boolean) {
         /**
          * Android 13's BoringLayout calls, with fallback fonts' line heights, in a class of their own: Android 10's
          * verifier can't find them, and one inline here would have it verify RowText again at every start
@@ -542,7 +544,7 @@ internal class EntityRowView(
         private var layout: Layout? = null
         private var laidWidth = -1
         private var laidEllipsized = false
-        private var laidDir: TextDirectionHeuristic? = null
+        private var laidDir: TextDirectionHeuristic? = null; private var laidAlign: Layout.Alignment? = null
 
         /**
          * The text's one-line metrics when it's "boring" (no bidi; `BoringLayout.isBoring`), for the direction
@@ -686,11 +688,8 @@ internal class EntityRowView(
 
         fun layOut(width: Int, dir: TextDirectionHeuristic, ellipsize: Boolean) {
             val e = ellipsize && this.ellipsize
-            if (layout != null && laidWidth == width && laidEllipsized == e && laidDir === dir) return
-            layout = make(width, dir, e)
-            laidWidth = width
-            laidEllipsized = e
-            laidDir = dir
+            if (layout != null && laidWidth == width && laidEllipsized == e && laidDir === dir && laidAlign == alignment) return
+            layout = make(width, dir, e); laidWidth = width; laidEllipsized = e; laidDir = dir; laidAlign = alignment
         }
 
         private fun make(width: Int, dir: TextDirectionHeuristic, ellipsize: Boolean): Layout {

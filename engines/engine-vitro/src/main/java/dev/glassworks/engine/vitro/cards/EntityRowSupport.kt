@@ -343,6 +343,8 @@ internal object EntityRowSupport {
     fun buildRowValueView(ctx: VitroCardContext, alignStart: Boolean = false): TextView = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
         maxLines = 1
         gravity = if (alignStart) Gravity.START else Gravity.END
+        // hui-generic-entity-row.ts:221-223: non-input row values sit in `.value { direction: ltr }` ("21°", not "°21").
+        if (!alignStart) textDirection = View.TEXT_DIRECTION_LTR
         // Greedy line breaking matches CSS/GeckoView and [EntityRowView] when a row value wraps.
         breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
     }

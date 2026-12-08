@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -39,6 +40,7 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.ui.Inter
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -291,27 +293,36 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             return missing
         }
 
-        val cardStateColor = EntityRowConfig.explicitStateColor(config.raw) ?: true
+        val cardStateColor = EntityRowConfig.explicitStateColor(config.raw) ?: RowStateColor.STATE
+        fun resolveRowTint(rowCfg: EntityRowConfig, s: EntityState?, control: EntityRowControls.Control?, mode: EntityRowSupport.RowMode, hasAttrAffix: Boolean): Int {
+            val colored = when (rowCfg.stateColor ?: cardStateColor) {
+                RowStateColor.STATE -> true
+                RowStateColor.NONE -> false
+                RowStateColor.UNSET -> s?.domain == "light"
+            }
+            if (!colored) return if (s?.state == "unavailable") HaStateColor.of(ctx, s) ?: ctx.theme.stateIconColor else ctx.theme.stateIconColor
+            return if (control != null && mode != EntityRowSupport.RowMode.EVENT && !hasAttrAffix) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
+        }
 
         /** Renewing manager for nested `group.*` memberships (avoids dynamic [observe] CME and non-renewable drop). */
         fun nestedGroupWatcher(onUpdate: () -> Unit): (EntityState?) -> Unit {
-            var active = true; var posted = false
+            val active = AtomicBoolean(true); val posted = AtomicBoolean(false)
             val watched = LinkedHashSet<String>(); val handles = HashMap<String, () -> Unit>()
+            val replay: () -> Unit = { if (active.get()) guarded("update") { onUpdate() } }
             fun sub(gid: String) {
-                if (!active || gid in handles) return
+                if (!active.get() || gid in handles) return
                 handles[gid] = ctx.store.subscribe(gid) { _ ->
-                    if (!active || posted) return@subscribe
-                    posted = true
+                    if (!active.get() || !posted.compareAndSet(false, true)) return@subscribe
                     ctx.main.post {
-                        posted = false
-                        if (!active) return@post
-                        if (paused) { if (onUpdate !in nestedStale) nestedStale += onUpdate } else onUpdate()
+                        posted.set(false)
+                        if (!active.get()) return@post
+                        if (paused) { if (replay !in nestedStale) nestedStale += replay } else replay()
                     }
                 }
             }
             renewing {
-                active = true; watched.forEach(::sub)
-                ({ active = false; handles.values.forEach { runCatching { it() } }; handles.clear() })
+                active.set(true); watched.forEach(::sub)
+                ({ active.set(false); nestedStale -= replay; handles.values.forEach { runCatching { it() } }; handles.clear() })
             }
             return { s ->
                 val wanted = EntityRowSupport.nestedGroupIds(ctx.store, s)
@@ -326,7 +337,6 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
          */
         fun flatEntityRow(rowCfg: EntityRowConfig, mode: EntityRowSupport.RowMode): View {
             val idx = rowViews.size
-            val rowStateColor = rowCfg.stateColor ?: cardStateColor
             val hasSwitch = mode == EntityRowSupport.RowMode.STATIC_TOGGLE || mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP
             val dynamicSwitch = mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP
             val switchView = if (hasSwitch) HaSwitchView(ctx) else null
@@ -368,8 +378,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
                     row.setPicture(picUrl, EntityRowSupport.isSquareBadge(rowCfg.entity))
                     if (picUrl == null) {
-                        val tint = if (rowStateColor) rowBadgeTint(ctx, s) else ctx.theme.stateIconColor
-                        row.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), tint)
+                        row.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, null, mode, false))
                     }
                     val setsBefore = row.textSets
                     rendering = true
@@ -505,7 +514,6 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 setGuardedClickListener { EntityRowSupport.toggleRowEntity(ctx, rowCfg.entity, ctx.store[rowCfg.entity]) }
             }
 
-            val rowStateColor = rowCfg.stateColor ?: cardStateColor
             val stopTickers = {
                 secondaryView?.let { ctx.showRelativeOr(it, null, "", secondaryTicker) }
                 valueView?.let { ctx.showRelativeOr(it, null, "", stateTicker) }
@@ -516,12 +524,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
                 row.setPicture(ctx, picUrl, EntityRowSupport.isSquareBadge(rowCfg.entity))
                 iconView.visibility = if (picUrl != null) INVISIBLE else VISIBLE
-                val tint = when {
-                    !rowStateColor -> ctx.theme.stateIconColor
-                    control != null && mode != EntityRowSupport.RowMode.EVENT && !hasAttrAffix -> controlRowTint(ctx, s)
-                    else -> rowBadgeTint(ctx, s)
-                }
-                if (picUrl == null) iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), tint)
+                if (picUrl == null) iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, control, mode, hasAttrAffix))
                 nameView.setTextIfChanged(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                 spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
                 switchView?.contentDescription = "Toggle $spokenName"

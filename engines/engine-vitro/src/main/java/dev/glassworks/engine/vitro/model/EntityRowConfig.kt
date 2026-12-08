@@ -10,6 +10,14 @@ import dev.glassworks.engine.vitro.data.HaEntityName
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * Resolved `color` / `state_color` mode for an entities card or row (`entity-color-config.ts` + `state-badge.ts`):
+ * - [STATE]: explicitly state-colored (`color: "state"` or `state_color: true`).
+ * - [NONE]: explicitly uncolored (`color: "none"`, `state_color: false`, or `state_color: null`).
+ * - [UNSET]: explicit `color: null` (skips card default; `<state-badge>` falls back to domain default: `"light"` only).
+ */
+enum class RowStateColor { STATE, NONE, UNSET }
+
 data class EntityRowConfig(
     val entity: String,
     val name: String? = null,
@@ -44,8 +52,8 @@ data class EntityRowConfig(
     val secondaryInfoSpec: Any? = null,
     /** `time_format` (or migrated legacy `format`) on an entity/attribute row, or null when unset. */
     val timeFormat: String? = null,
-    /** Explicit row-level `color`/`state_color` (including JSON `null`), or null to inherit the card default. */
-    val stateColor: Boolean? = null,
+    /** Explicit row-level `color`/`state_color` mode, or null to inherit the parent/card default. */
+    val stateColor: RowStateColor? = null,
 ) {
     val isEntity: Boolean
         get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute"
@@ -56,6 +64,13 @@ data class EntityRowConfig(
      */
     fun nameFor(s: EntityState?): String? =
         if (nameSpec != null) HaEntityName.format(nameSpec, entity.ifEmpty { null }, s?.friendlyName) else name
+
+    /** Propagates a wrapper/card default [color] down to rows without an explicit `color`/`state_color`. */
+    fun withDefaultStateColor(color: RowStateColor): EntityRowConfig = when {
+        rowType == "conditional" && inner != null -> copy(inner = inner.withDefaultStateColor(stateColor ?: color))
+        stateColor == null -> copy(stateColor = color)
+        else -> this
+    }
 
     /** Every entity this row reads: its own, a conditional's conditions and row, a buttons row's buttons. */
     fun referencedEntities(out: MutableSet<String>) {
@@ -179,11 +194,13 @@ data class EntityRowConfig(
                     HaConfigErrors.conditionsError(item)?.let { return errorRow(it, item) }
                     val conds = item.optJSONArray("conditions") ?: return null
                     val row = item.optJSONObject("row") ?: return errorRow("No row configured", item)
-                    // hui-conditional-row passes the card's `color` on to its row (applyDefaultColor).
+                    // hui-conditional-row passes the wrapper's `color`/`state_color` on to its inner row (applyDefaultColor).
                     val inner = parse(row) ?: return null
+                    val condColor = explicitStateColor(item)
                     EntityRowConfig(
                         entity = "", rowType = "conditional", raw = item,
-                        conditions = VisibilityCondition.parseList(conds), inner = inner,
+                        conditions = VisibilityCondition.parseList(conds),
+                        inner = if (condColor != null) inner.withDefaultStateColor(condColor) else inner,
                     )
                 }
                 "attribute" -> {
@@ -227,12 +244,17 @@ data class EntityRowConfig(
 
         /**
          * HA's `migrateStateColorConfig` + `applyDefaultColor` (`entity-color-config.ts:16-34`):
-         * `color !== undefined` (including JSON `null`) wins; else `state_color !== undefined` maps truthy -> `"state"`,
-         * falsy/`null` -> `"none"`; else null (inherit card default).
+         * `color !== undefined` wins (`"state"` -> [RowStateColor.STATE], `null` -> [RowStateColor.UNSET] so `<state-badge>`
+         * falls back to its domain default, other values -> [RowStateColor.NONE]); else `state_color !== undefined` maps
+         * truthy -> [RowStateColor.STATE], falsy/`null` -> [RowStateColor.NONE]; else null (inherit parent/card default).
          */
-        fun explicitStateColor(obj: JSONObject): Boolean? = when {
-            obj.has("color") -> !obj.isNull("color") && obj.optString("color") == "state"
-            obj.has("state_color") -> !obj.isNull("state_color") && obj.optBoolean("state_color", false)
+        fun explicitStateColor(obj: JSONObject): RowStateColor? = when {
+            obj.has("color") -> when {
+                obj.isNull("color") -> RowStateColor.UNSET
+                obj.optString("color") == "state" -> RowStateColor.STATE
+                else -> RowStateColor.NONE
+            }
+            obj.has("state_color") -> if (!obj.isNull("state_color") && obj.optBoolean("state_color", false)) RowStateColor.STATE else RowStateColor.NONE
             else -> null
         }
 

@@ -32,11 +32,14 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import android.text.Layout
 import android.text.Spanned
+import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.HaStateDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.ui.ErrorCardView
 import dev.glassworks.engine.vitro.ui.GeckoMarkerRun
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import java.util.TimeZone
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -723,27 +726,72 @@ class EntityRows3aTest {
     @Test fun jsonNullOnSuffixStateColorAndColorMatchesHa() {
         put("sun.sun", "above_horizon", "friendly_name" to "Sun", "elevation" to 32.5)
         put("light.desk", "on", "friendly_name" to "Desk", "rgb_color" to listOf(255, 120, 0))
-        val themeIcon = ThemeResolver.resolve(ThemeCatalog(), true).stateIconColor
+        put("switch.fan", "on", "friendly_name" to "Fan")
+        put("light.gone", "unavailable", "friendly_name" to "Gone Light")
+        put("switch.gone", "unavailable", "friendly_name" to "Gone Switch")
+        val c0 = ctx()
+        val themeIcon = c0.theme.stateIconColor
+        val lightColored = HaStateColor.icon(c0, store["light.desk"], hvacOverRgb = true)
+        val unavailTint = HaStateColor.of(c0, store["light.gone"]!!)!!
+        assertTrue("sanity: unavailable color differs from default icon color", unavailTint != themeIcon)
         // suffix: null hides unit in HA (hui-attribute-row.ts:70-73).
         val attrCard = entities("""{"type": "attribute", "entity": "sun.sun", "attribute": "elevation", "suffix": null}""")
         layout(attrCard)
         assertTrue("suffix: null hides ° unit: ${texts(attrCard)}", texts(attrCard).contains("32.5") && texts(attrCard).none { it.contains("°") })
-        // state_color: null -> color: "none"; color: null skips default "state".
+        // state_color: null -> color: "none" (uncolored even for light); color: null -> unset (falls through to domain default: colored for light, uncolored for switch).
         val rowNulls = entities(
             """{"entity": "light.desk", "state_color": null}""",
             """{"entity": "light.desk", "color": null}""",
+            """{"entity": "switch.fan", "color": null}""",
+            """{"entity": "light.gone", "state_color": null}""",
+            """{"entity": "switch.gone", "color": null}""",
             """{"entity": "light.desk", "secondary_info": "last_changed", "state_color": null}""",
             """{"entity": "light.desk", "secondary_info": "last_changed", "color": null}""",
+            """{"entity": "switch.fan", "secondary_info": "last_changed", "color": null}""",
         )
         layout(rowNulls)
         val flatIcons = all(rowNulls).filterIsInstance<EntityRowView>().map { it.iconColor }
-        assertEquals("flat rows with state_color/color null stay uncolored", listOf(themeIcon, themeIcon), flatIcons)
+        assertEquals(
+            "flat rows: state_color:null uncolored, light color:null colored, switch color:null uncolored, unavailable keeps unavailable color",
+            listOf(themeIcon, lightColored, themeIcon, unavailTint, unavailTint),
+            flatIcons,
+        )
         val viewIcons = all(rowNulls).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().map { it.tintColor }
-        assertEquals("multi-view rows with state_color/color null stay uncolored", listOf(themeIcon, themeIcon), viewIcons)
-        // Card-level state_color: null disables state color on child rows without their own color.
-        val cardNull = card("""{"type": "entities", "state_color": null, "entities": ["light.desk"]}""")
-        layout(cardNull)
-        assertEquals("card-level state_color: null skips state tint", themeIcon, all(cardNull).filterIsInstance<EntityRowView>().single().iconColor)
+        assertEquals(
+            "multi-view rows: state_color:null uncolored, light color:null colored, switch color:null uncolored",
+            listOf(themeIcon, lightColored, themeIcon),
+            viewIcons,
+        )
+        // Card-level state_color: null -> NONE (even light is uncolored); card-level color: null -> UNSET (light colored, switch uncolored).
+        val cardStateNull = card("""{"type": "entities", "state_color": null, "entities": ["light.desk"]}""")
+        layout(cardStateNull)
+        assertEquals("card-level state_color: null skips state tint on light", themeIcon, all(cardStateNull).filterIsInstance<EntityRowView>().single().iconColor)
+        val cardColorNull = card("""{"type": "entities", "color": null, "entities": ["light.desk", "switch.fan"]}""")
+        layout(cardColorNull)
+        assertEquals(
+            "card-level color: null falls back to domain default (light colored, switch uncolored)",
+            listOf(lightColored, themeIcon),
+            all(cardColorNull).filterIsInstance<EntityRowView>().map { it.iconColor },
+        )
+    }
+
+    @Test fun conditionalRowPassesColorAndStateColorDownToInnerRow() {
+        put("light.desk", "on", "friendly_name" to "Desk", "rgb_color" to listOf(255, 120, 0))
+        put("switch.fan", "on", "friendly_name" to "Fan")
+        val c0 = ctx()
+        val themeIcon = c0.theme.stateIconColor
+        val lightColored = HaStateColor.icon(c0, store["light.desk"], hvacOverRgb = true)
+        val c = entities(
+            """{"type": "conditional", "state_color": null, "conditions": [{"entity": "light.desk", "state": "on"}], "row": {"entity": "light.desk"}}""",
+            """{"type": "conditional", "color": null, "conditions": [{"entity": "light.desk", "state": "on"}], "row": {"entity": "switch.fan"}}""",
+            """{"type": "conditional", "state_color": null, "conditions": [{"entity": "light.desk", "state": "on"}], "row": {"entity": "light.desk", "color": "state"}}""",
+        )
+        layout(c)
+        assertEquals(
+            "conditional passes state_color/color down unless inner overrides",
+            listOf(themeIcon, themeIcon, lightColored),
+            all(c).filterIsInstance<EntityRowView>().map { it.iconColor },
+        )
     }
 
     @Test fun attributeRowDeviceClassFallsBackToFrontend() {
@@ -782,26 +830,84 @@ class EntityRows3aTest {
     }
 
     @Test fun simpleEntityTimestampDomainAndToggleEntitySecondaryHonorTimeFormat() {
-        put("button.restart", "2026-11-12T15:08:00+00:00", "friendly_name" to "Restart")
-        put("light.desk", "on", "friendly_name" to "Desk", lastChangedSec = (NOW - 3_600_000L) / 1000.0)
-        val simpleFormats = listOf("relative", "date", "time").map { fmt ->
-            val c = entities("""{"type": "simple-entity", "entity": "button.restart", "time_format": "$fmt"}""")
-            layout(c)
-            all(c).filterIsInstance<EntityRowView>().single().stateText.toString()
+        val prevTz = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        HaLocale.deviceZoneChanged(null)
+        try {
+            put("button.restart", "2026-11-12T15:08:00+00:00", "friendly_name" to "Restart")
+            put("light.desk", "on", "friendly_name" to "Desk", lastChangedSec = (NOW - 3_600_000L) / 1000.0)
+            val expected = linkedMapOf(
+                "relative" to "1 hour ago",
+                "total" to "1 hour",
+                "date" to "November 12, 2026",
+                "time" to "3:08 PM",
+                "datetime" to "November 12, 2026 at 3:08 PM",
+            )
+            for ((fmt, want) in expected) {
+                val sc = entities("""{"type": "simple-entity", "entity": "button.restart", "time_format": "$fmt"}""")
+                layout(sc)
+                val gotSimple = all(sc).filterIsInstance<EntityRowView>().single().stateText.toString().replace('\u202F', ' ')
+                assertEquals("simple-entity time_format=$fmt", want, gotSimple)
+                val tc = entities("""{"type": "toggle-entity", "entity": "light.desk", "secondary_info": "last_changed", "time_format": "$fmt"}""")
+                layout(tc)
+                val gotToggle = all(tc).filterIsInstance<TextView>().filter { shown(it, tc) }.last { it.text.toString() != "Desk" }.text.toString().replace('\u202F', ' ')
+                assertEquals("toggle-entity time_format=$fmt", want, gotToggle)
+            }
+            // button is in DOMAINS_INPUT_ROW, so hui-generic-entity-row skips .state { text-align: end } -> start-aligned.
+            val wrappedSimple = entities("""{"type": "simple-entity", "entity": "button.restart", "time_format": "datetime"}""")
+            layout(wrappedSimple, 150)
+            val wrappedLayout = all(wrappedSimple).filterIsInstance<EntityRowView>().single().drawnTexts().last().layout
+            assertTrue("datetime wraps at w150", wrappedLayout.lineCount > 1)
+            assertEquals("input-domain simple-entity aligns wrapped state to start like HA", Layout.Alignment.ALIGN_NORMAL, wrappedLayout.alignment)
+        } finally {
+            TimeZone.setDefault(prevTz)
+            HaLocale.deviceZoneChanged(null)
         }
-        assertEquals("simple-entity timestamp domain varies across time_format: $simpleFormats", 3, simpleFormats.toSet().size)
-        // button is in DOMAINS_INPUT_ROW, so hui-generic-entity-row skips .state { text-align: end } -> start-aligned.
-        val wrappedSimple = entities("""{"type": "simple-entity", "entity": "button.restart", "time_format": "datetime"}""")
-        layout(wrappedSimple, 150)
-        val wrappedLayout = all(wrappedSimple).filterIsInstance<EntityRowView>().single().drawnTexts().last().layout
-        assertTrue("datetime wraps at w150", wrappedLayout.lineCount > 1)
-        assertEquals("input-domain simple-entity aligns wrapped state to start like HA", Layout.Alignment.ALIGN_NORMAL, wrappedLayout.alignment)
-        val toggleFormats = listOf("relative", "date", "time").map { fmt ->
-            val c = entities("""{"type": "toggle-entity", "entity": "light.desk", "secondary_info": "last_changed", "time_format": "$fmt"}""")
-            layout(c)
-            all(c).filterIsInstance<TextView>().filter { shown(it, c) }.last { it.text.toString() != "Desk" }.text.toString()
-        }
-        assertEquals("toggle-entity secondary_info varies across time_format: $toggleFormats", 3, toggleFormats.toSet().size)
+    }
+
+    @Test fun nonInputRowStateForcesLtrInRtlLayout() {
+        put("sensor.temp", "21", "friendly_name" to "Temp", "unit_of_measurement" to "°")
+        activity.applicationInfo.flags = activity.applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+        val root = FrameLayout(activity).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        activity.setContentView(root)
+        val dp = activity.resources.displayMetrics.density
+        val c = entities(
+            """"sensor.temp"""",
+            """{"entity": "sensor.temp", "secondary_info": "last_changed"}""",
+        )
+        root.addView(c, FrameLayout.LayoutParams((324 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+        idle()
+        val flatState = all(c).filterIsInstance<EntityRowView>().single().drawnTexts().last().layout
+        assertEquals("flat non-input row forces LTR paragraph direction for state in RTL", Layout.DIR_LEFT_TO_RIGHT, flatState.getParagraphDirection(0))
+        val multiVal = all(c).filterIsInstance<TextView>().first { it.text.toString().contains("21") }
+        assertEquals("multi-view non-input row sets TEXT_DIRECTION_LTR", View.TEXT_DIRECTION_LTR, multiVal.textDirection)
+        assertEquals("multi-view non-input row lays out state LTR in RTL", Layout.DIR_LEFT_TO_RIGHT, multiVal.layout.getParagraphDirection(0))
+    }
+
+    @Test fun nestedGroupWatcherDoesNotReplayStaleAfterDetachAndHandlesWorkerThreadUpdates() {
+        put("sensor.x", "1", "friendly_name" to "X")
+        put("light.lamp", "on", "friendly_name" to "Lamp")
+        put("group.leaf", "off", "friendly_name" to "Leaf", "entity_id" to listOf("sensor.x"))
+        put("group.root", "off", "friendly_name" to "Root", "entity_id" to listOf("group.leaf"))
+        val c = entities(""""group.root"""")
+        activity.setContentView(c)
+        idle()
+        layout(c)
+        assertEquals(0, switches(c).size)
+        // Pause, trigger nested update from a worker thread (simulating socket thread), then detach before unpausing.
+        c.setViewHidden(true)
+        val worker = Thread { put("group.leaf", "on", "friendly_name" to "Leaf", "entity_id" to listOf("light.lamp")) }
+        worker.start(); worker.join()
+        idle()
+        activity.setContentView(FrameLayout(activity))
+        c.setViewHidden(false)
+        idle()
+        assertEquals("stale nested update does not run while detached", 0, switches(c).size)
+        // Re-attaching catches up cleanly and switches to a toggle.
+        activity.setContentView(c)
+        idle()
+        layout(c)
+        assertEquals("re-attach catches up to toggleable nested group", 1, switches(c).size)
     }
 
     @Test fun tickersStopWhenRowBecomesMissingOrFilteredOut() {
