@@ -87,16 +87,21 @@ export async function deviceInfo(p: PanelShell): Promise<{ model: string; sdk: s
 /**
  * What the app asks for that adb's shell can grant: microphone and camera (runtime permissions),
  * secure settings and the language (development permissions), the overlay, and the device admin
- * it locks the screen with. Each is a `try`: a device that refuses one still gets the rest.
+ * it locks the screen with. Each is a `try`: a device that refuses one still gets the rest, and
+ * a refused `pm grant` is noted in the technical log.
  */
 export async function grantPermissions(r: Steps, app: AppId): Promise<void> {
   const pkg = app.package;
   r.step('Permissions');
-  await r.try(`pm grant ${pkg} android.permission.RECORD_AUDIO`);
-  await r.try(`pm grant ${pkg} android.permission.CAMERA`);
-  await r.try(`pm grant ${pkg} android.permission.WRITE_SECURE_SETTINGS`);
+  const grant = async (perm: string) => {
+    const res = await r.p.run(`pm grant ${pkg} android.permission.${perm}`);
+    if (res.code !== 0 || /Exception|Error/i.test(res.out)) r.detail(`${perm}: not granted (${res.out.trim().split('\n')[0] || `exit ${res.code}`})`);
+  };
+  await grant('RECORD_AUDIO');
+  await grant('CAMERA');
+  await grant('WRITE_SECURE_SETTINGS');
   await r.try(`appops set ${pkg} SYSTEM_ALERT_WINDOW allow`);
-  await r.try(`pm grant ${pkg} android.permission.CHANGE_CONFIGURATION`);   // language from the installer
+  await grant('CHANGE_CONFIGURATION');   // language from the installer
   if (app.admin) await r.try(`dpm set-active-admin ${app.admin}`);
 }
 

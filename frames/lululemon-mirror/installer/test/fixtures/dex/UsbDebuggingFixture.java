@@ -16,6 +16,7 @@ import java.lang.annotation.RetentionPolicy;
 @Note(value = "Bravo note", more = {"Echo", "0 zero", "F last", "z last"})
 public class UsbDebuggingFixture {
     static final String OWNER = "9B:D7:32:84:C4:D9:8D:C7:3C:57:94:F4:3E:49:36:9F";
+    static final String DEFAULT_KIOSK = "com.nimrod.mirrorkiosk";
     static final String EARLY = "0 early";
     static String mutable = "Alpha";
 
@@ -55,6 +56,6 @@ public class UsbDebuggingFixture {
             return false;
         }
         System.out.println("Authorizing the Mirror owner's ADB key");
-        return table.length > 0;
+        return table.length > 0 && DEFAULT_KIOSK.length() > 0;
     }
 }
