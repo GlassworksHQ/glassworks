@@ -40,11 +40,11 @@ internal class TwoLineLabels(
     private val line: Float get() = 16f * ctx.theme.fontScale
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = MeasureSpec.getSize(widthMeasureSpec)
-        val content = (w - endPad).coerceAtLeast(0)
+        val content = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(0)
+        val shown = content + endPad
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
-        for ((v, shown) in listOf(first to w, second to content)) {
+        for ((v, box) in listOf(first to shown, second to content)) {
             val squeezed = EntityRowView.squeezes(v.text, v.paint, content, rtl)
             if (v is GeckoCutText) {
                 if (squeezed) {
@@ -60,9 +60,9 @@ internal class TwoLineLabels(
                 if (v.ellipsize != ellipsize) v.ellipsize = ellipsize
                 v.setHorizontallyScrolling(squeezed)
             }
-            v.measure(MeasureSpec.makeMeasureSpec(if (squeezed) shown else content, MeasureSpec.EXACTLY), unspecified)
+            v.measure(MeasureSpec.makeMeasureSpec(if (squeezed) box else content, MeasureSpec.EXACTLY), unspecified)
         }
-        setMeasuredDimension(w, ((3f + line + 6.39f + line + 3.39f) * ctx.dp).roundToInt())
+        setMeasuredDimension(content, ((3f + line + 6.39f + line + 3.39f) * ctx.dp).roundToInt())
     }
 
     /**
@@ -250,6 +250,12 @@ internal class EntityRowLayout(context: Context, private val endPadPx: Int) : Li
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         squeezeName()
+        labels?.let { lb ->
+            if (lb.visibility != GONE) {
+                val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+                lb.layout(if (rtl) lb.left - endPadPx else lb.left, lb.top, if (rtl) lb.right else lb.right + endPadPx, lb.bottom)
+            }
+        }
         // Laid out alone or by the column: the texts go back on Gecko's baselines from the last exact top.
         snapTexts()
     }

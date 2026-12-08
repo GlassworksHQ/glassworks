@@ -412,7 +412,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 row.addView(control.view, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             } else if (secondaryView != null) {
                 val labels = TwoLineLabels(ctx, nameView, secondaryView, ctx.px(8f))
-                row.addView(labels, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                row.addView(labels, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
                 row.labels = labels
             } else {
                 row.addView(nameView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })

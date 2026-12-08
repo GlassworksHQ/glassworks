@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.device.ShownChars
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -463,6 +464,26 @@ class EntityRows3aTest {
         val secRow = secLabel.parent as View
         assertTrue("2-line section label wraps at w150 (lines=${secLabel.lineCount})", secLabel.lineCount == 2)
         assertEquals("2-line section height matches exact CSS 9+16+44.8+8 = 77.8dp", 77.8f * dp, secRow.height.toFloat(), 1.5f)
+    }
+
+    @Test fun narrowSecondaryInfoRowKeepsEndPadSoSqueezedNameShowsFirstLetter() {
+        put("update.speaker", "on", "friendly_name" to "Speaker firmware", "in_progress" to true, "supported_features" to 4, "update_percentage" to 40, "display_precision" to 0)
+        val dp = activity.resources.displayMetrics.density
+        val c = entities("""{"entity": "update.speaker", "secondary_info": "install_status"}""")
+        layout(c, 150)
+        val nameView = all(c).filterIsInstance<TextView>().first { it.text.toString() == "Speaker firmware" }
+        val labels = nameView.parent as View
+        val updateEnd = all(c).filterIsInstance<TextView>().last { it.text.toString() == "Installing (40%)" }
+        assertTrue("TwoLineLabels keeps HA's 8dp padding when squeezed (w=${labels.width}, min=${(8f * dp).toInt()})",
+            labels.width >= (8f * dp).toInt())
+        assertTrue("end value starts after TwoLineLabels without overlapping 'S' (end.left=${updateEnd.left}, labels.right=${labels.right})",
+            updateEnd.left >= labels.right)
+        val l = nameView.layout
+        val shown = (l.getLineStart(0) until l.getLineEnd(0)).filter { o ->
+            val (a, b) = ShownChars.span(l, 0, o, 0f, 0f, null)
+            ShownChars.shows(a, b, 0, nameView.width.toFloat())
+        }.map { l.text[it] }.joinToString("").trim()
+        assertEquals("squeezed secondary_info row shows 'S' as HA's .info padding box does (w=${nameView.width})", "S", shown)
     }
 
     @Test fun ellipsizedPNameUsesGeckoMarkerRunWithoutKerning() {

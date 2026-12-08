@@ -10455,7 +10455,30 @@
       }
      ]
     }
-   }
+   },
+   "untyped": {
+    "hide_icon": [
+     "src/utils/appearance.ts:30"
+    ],
+    "hide_name": [
+     "src/utils/appearance.ts:40"
+    ],
+    "hide_state": [
+     "src/utils/appearance.ts:47"
+    ],
+    "use_entity_picture": [
+     "src/utils/appearance.ts:33"
+    ],
+    "use_media_artwork": [
+     "src/utils/appearance.ts:33"
+    ],
+    "vertical": [
+     "src/utils/appearance.ts:23"
+    ]
+   },
+   "escapes": [
+    "src/cards/media-player-card/media-player-card.ts:157 handleAction(config)"
+   ]
   },
   "card:custom:mushroom-number-card": {
    "source": "mushroom",
@@ -24498,6 +24521,44 @@
       }
      ]
     }
+   },
+   "untyped": {
+    "camera_image": [
+     "src/panels/lovelace/common/handle-action.ts:113"
+    ],
+    "color": [
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:89"
+    ],
+    "double_tap_action": [
+     "src/panels/lovelace/common/handle-action.ts:42",
+     "src/panels/lovelace/common/handle-action.ts:43",
+     "src/panels/lovelace/common/has-action.ts:13",
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:76"
+    ],
+    "hold_action": [
+     "src/panels/lovelace/common/handle-action.ts:44",
+     "src/panels/lovelace/common/handle-action.ts:45",
+     "src/panels/lovelace/common/has-action.ts:12",
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:75"
+    ],
+    "image_entity": [
+     "src/panels/lovelace/common/handle-action.ts:114"
+    ],
+    "secondary_info": [
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:65",
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:106",
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:143"
+    ],
+    "state_color": [
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:88"
+    ],
+    "tap_action": [
+     "src/panels/lovelace/common/handle-action.ts:46",
+     "src/panels/lovelace/common/handle-action.ts:47",
+     "src/panels/lovelace/common/has-action.ts:10",
+     "src/panels/lovelace/common/has-action.ts:11",
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:79"
+    ]
    }
   },
   "row:button": {
@@ -25788,6 +25849,14 @@
      "reads": [],
      "arms": []
     }
+   },
+   "untyped": {
+    "camera_image": [
+     "src/panels/lovelace/common/handle-action.ts:113"
+    ],
+    "image_entity": [
+     "src/panels/lovelace/common/handle-action.ts:114"
+    ]
    }
   },
   "row:text": {
@@ -26081,6 +26150,44 @@
       }
      ]
     }
+   },
+   "untyped": {
+    "camera_image": [
+     "src/panels/lovelace/common/handle-action.ts:113"
+    ],
+    "color": [
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:89"
+    ],
+    "double_tap_action": [
+     "src/panels/lovelace/common/handle-action.ts:42",
+     "src/panels/lovelace/common/handle-action.ts:43",
+     "src/panels/lovelace/common/has-action.ts:13",
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:76"
+    ],
+    "hold_action": [
+     "src/panels/lovelace/common/handle-action.ts:44",
+     "src/panels/lovelace/common/handle-action.ts:45",
+     "src/panels/lovelace/common/has-action.ts:12",
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:75"
+    ],
+    "image_entity": [
+     "src/panels/lovelace/common/handle-action.ts:114"
+    ],
+    "secondary_info": [
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:65",
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:106",
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:143"
+    ],
+    "state_color": [
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:88"
+    ],
+    "tap_action": [
+     "src/panels/lovelace/common/handle-action.ts:46",
+     "src/panels/lovelace/common/handle-action.ts:47",
+     "src/panels/lovelace/common/has-action.ts:10",
+     "src/panels/lovelace/common/has-action.ts:11",
+     "src/panels/lovelace/components/hui-generic-entity-row.ts:79"
+    ]
    }
   },
   "row:weblink": {
