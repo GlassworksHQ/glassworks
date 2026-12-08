@@ -354,6 +354,32 @@ class HomeSummaryCardTest {
             ha.calls.map { it.getString("type") })
     }
 
+    @Test fun theEnergySummaryWaitsForHomeAssistantsConfigBeforeItAsks() {
+        // HA's EnergyCollectionController subscribes only once it has `hass.config`: the day's bounds depend on its zone.
+        val ha = EnergyHa()
+        var config = JSONObject()
+        var onConfig: ((JSONObject) -> Unit)? = null
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.useTestSession(testSession(
+            store = store,
+            haConfig = { config },
+            callWs = ha.callWs,
+            watchConfig = { f -> onConfig = f; { onConfig = null } },
+            now = { java.time.Instant.parse("2026-11-12T15:08:00Z").toEpochMilli() },
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+        ))
+        val section = JSONObject().put("type", "grid").put("cards", JSONArray().put(summary("energy")))
+        val view = JSONObject().put("type", "sections").put("sections", JSONArray().put(section))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view))), null)
+        activity.setContentView(vv)
+        draw(vv)
+        assertTrue("nothing asked before the config: ${ha.calls}", ha.calls.isEmpty())
+        config = JSONObject().put("time_zone", "UTC").put("unit_system", JSONObject().put("length", "km"))
+        onConfig!!(config)
+        draw(vv)
+        assertEquals(1, ha.calls.count { it.getString("type") == "recorder/statistics_during_period" })
+    }
+
     @Test fun aHomeWithoutAnEnergySummaryAsksForNoEnergyData() {
         val ha = EnergyHa()
         renderWith(ha, summary("light"), summary("persons"))

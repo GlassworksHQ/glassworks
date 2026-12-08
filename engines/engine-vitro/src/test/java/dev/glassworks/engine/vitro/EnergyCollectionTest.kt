@@ -39,7 +39,9 @@ class EnergyCollectionTest {
 
     /** Runs every task due by [until] in time order, the clock following them, then sets the clock to [until]. */
     private fun advanceTo(until: Long) {
+        var runs = 0
         while (true) {
+            if (++runs > 500) throw AssertionError("tasks keep coming due: a fetch storm")
             val next = tasks.filter { !it.cancelled && it.at <= until }.minByOrNull { it.at } ?: break
             tasks -= next
             clock = maxOf(clock, next.at)
@@ -171,6 +173,19 @@ class EnergyCollectionTest {
         advanceTo(ms("2026-11-13T00:00:00Z")) // 01:00: today's first statistic exists
         assertEquals("2026-11-12T23:00:00.000Z", statisticsCalls().last().getString("start_time"))
         assertEquals("2026-11-13T22:59:59.999Z", statisticsCalls().last().getString("end_time"))
+    }
+
+    @Test fun inTheRepeatedHourOfAFallBackTheNextFetchIsAtTheTwentyPastStillToCome() {
+        // 02:10 CET on Berlin's fall-back day, the second time 02:10 comes round: 02:20 CEST is already past.
+        clock = ms("2026-10-25T01:10:00Z")
+        val c = collection()
+        c.subscribe {}
+        runDue()
+        assertEquals(1, statisticsCalls().size)
+        advanceTo(ms("2026-10-25T01:19:59Z"))
+        assertEquals("nothing before 02:20 CET", 1, statisticsCalls().size)
+        advanceTo(ms("2026-10-25T01:20:00Z"))
+        assertEquals(2, statisticsCalls().size)
     }
 
     @Test fun aNewConnectionFetchesAgain() {
