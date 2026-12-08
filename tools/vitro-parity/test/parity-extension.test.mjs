@@ -523,6 +523,8 @@ test("an island's mini-media-player that kept a measure from another width is pe
   report.fn();
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(posts.at(-1).state.mediaPending, 0);
+  // The report says the harness measured it, once: a card that fixed itself would say 0.
+  assert.equal(posts.at(-1).state.mediaNudged, 1);
   // One that measured itself as it's drawn is left alone.
   assert.deepEqual(settled.calls, []);
 });
@@ -554,4 +556,5 @@ test("a wide island mini-media-player is not narrow, and one with no card drawn 
   timers.find((x) => x.ms === 400).fn();
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(posts.at(-1).state.mediaPending, 0);
+  assert.equal(posts.at(-1).state.mediaNudged, 0);
 });

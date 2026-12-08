@@ -426,8 +426,11 @@
     // power button, or without its info, where HA's page drew it narrow (#1701). Pending while it disagrees with the
     // card's size; after a second, measured as its observer measures it (at most 3 times a card).
     const MEDIA_BREAK = 390;
-    const mediaSeen = new Map();
-    const mediaNudges = new Map();
+    const mediaSeen = new WeakMap();
+    const mediaNudges = new WeakMap();
+    // How many times this page measured a card again (the island report's mediaNudged, kept in the screen's
+    // islands.json): a run then tells a card that measured itself from one the harness measured.
+    let mediaNudged = 0;
     const mediaOff = (e) => {
       if (e.localName !== 'mini-media-player' || !e.isConnected || !e.shadowRoot) return false;
       const card = e.shadowRoot.querySelector('ha-card');
@@ -442,6 +445,7 @@
         if (since === undefined) { mediaSeen.set(e, performance.now()); continue; }
         if (performance.now() - since < 1000 || (mediaNudges.get(e) || 0) >= 3) continue;
         mediaNudges.set(e, (mediaNudges.get(e) || 0) + 1);
+        mediaNudged++;
         mediaSeen.delete(e);
         try {
           e.break = e.getBoundingClientRect().width < MEDIA_BREAK;
@@ -483,7 +487,7 @@
         hidden: document.visibilityState === 'hidden',
         icons,
         needsFrontend: !!(s && s.needsFrontend), iconsPending,
-        mediaPending: all.filter(mediaOff).length,
+        mediaPending: all.filter(mediaOff).length, mediaNudged,
         updating: all.filter((e) => e.isUpdatePending === true).length,
         undefinedElements: all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length,
       };

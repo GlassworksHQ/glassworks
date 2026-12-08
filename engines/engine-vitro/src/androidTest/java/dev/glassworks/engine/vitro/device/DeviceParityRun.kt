@@ -640,7 +640,7 @@ class DeviceParityRun {
             done = total - pending.size
             late = pending.take(3).joinToString { s ->
                 val st = s.optJSONArray("islandIds")?.optString(0)?.let { states?.optJSONObject(it) }
-                "${s.optString("type")} at ${s.optInt("x")},${s.optInt("y")}: " + (st?.let { "card ${it.optBoolean("card")}, settled ${it.optBoolean("settled")}, hidden ${it.optBoolean("hidden")}, icons ${it.optInt("iconsPending")}, updating ${it.optInt("updating")}, undefined ${it.optInt("undefinedElements")}" } ?: "no report")
+                "${s.optString("type")} at ${s.optInt("x")},${s.optInt("y")}: " + (st?.let { "card ${it.optBoolean("card")}, settled ${it.optBoolean("settled")}, hidden ${it.optBoolean("hidden")}, icons ${it.optInt("iconsPending")}, updating ${it.optInt("updating")}, undefined ${it.optInt("undefinedElements")}, media ${it.optInt("mediaPending")} (measured again ${it.optInt("mediaNudged")})" } ?: "no report")
             }
             if (drawn == total && allDrawnAt < 0) allDrawnAt = now - t0
             if (done == total && allDoneAt < 0) allDoneAt = now - t0
