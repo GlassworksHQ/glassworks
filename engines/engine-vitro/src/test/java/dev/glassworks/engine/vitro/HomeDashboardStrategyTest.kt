@@ -89,15 +89,20 @@ class HomeDashboardStrategyTest {
         assertJson("""{"type":"home","home_panel":true}""", strategy())
     }
 
-    @Test fun vitroDrawsOnlyTheStartingViewOfTheHomePanelForNow() {
+    @Test fun vitroDrawsTheStartingViewAndTheOverviewOfTheHomePanel() {
         val running = JSONObject().put("state", "RUNNING")
-        for (path in listOf(null, "overview", "areas-lounge", "media-players", "other-devices", "nowhere")) {
+        for (path in listOf(null, "overview", "nowhere")) {
+            assertTrue("the overview (a path it doesn't make opens it): $path", HomeDashboardStrategy.drawsView(path, running))
+        }
+        for (path in listOf("areas-lounge", "media-players", "other-devices")) {
             assertFalse("HA's frontend's while running: $path", HomeDashboardStrategy.drawsView(path, running))
         }
+        assertTrue("HA's page going to the overview stays HA's page", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home/overview", running, handBack = true))
+        assertFalse("a load of it is Vitro's", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home/overview", running))
         assertTrue(HomeDashboardStrategy.drawsView(null, JSONObject().put("state", "NOT_RUNNING")))
         assertFalse("not known yet", HomeDashboardStrategy.drawsView(null, JSONObject()))
         assertFalse("not known yet", HomeDashboardStrategy.drawsView(null, null))
-        assertFalse("a config with no state is a running Home Assistant's", HomeDashboardStrategy.drawsView(null, JSONObject().put("time_zone", "UTC")))
+        assertTrue("a config with no state is a running Home Assistant's: its overview", HomeDashboardStrategy.drawsView(null, JSONObject().put("time_zone", "UTC")))
         assertTrue("not known yet: HA's page, as before", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home", null))
         // HA's page going to the panel stays there whatever the state, while Vitro draws none of the running panel's views.
         assertTrue(HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home", JSONObject().put("state", "NOT_RUNNING"), handBack = true))

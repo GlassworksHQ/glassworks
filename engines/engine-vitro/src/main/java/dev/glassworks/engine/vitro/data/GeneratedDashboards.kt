@@ -39,7 +39,12 @@ internal class GeneratedDashboards(
     private val watchRegistries: ((JSONObject) -> Unit) -> (() -> Unit),
     private val haConfig: () -> JSONObject,
     private val currentUser: () -> JSONObject,
+    /** `hass.panels`' url paths, null while HA hasn't listed them (the Home overview's summaries read them). */
+    private val panels: () -> Set<String>? = { null },
 ) {
+    /** The registries the feed gave last ([watchRegistries]): the Home overview reads the entities and devices from them. */
+    @Volatile private var registries: JSONObject? = null
+
     private val lock = OrderedLock(OrderedLock.LEAF, "GeneratedDashboards", leaf = true)
 
     /** Bumped by every [start] and [stop]: a generation for an older one delivers nothing. */
@@ -144,7 +149,7 @@ internal class GeneratedDashboards(
         old?.invoke()
         val home = HomeDashboardStrategy.uses(raw)
         // The feed calls back at once when it has the registries, and again on every change: each is a generation.
-        val feed = watchRegistries { _ -> run() }
+        val feed = watchRegistries { reg -> registries = reg; run() }
         val sub = if (!home) -1 else transport.subscribe(JSONObject().put("type", "frontend/subscribe_system_data").put("key", "security")) { _ -> run() }
         val handle = { if (onConfigChange === run) onConfigChange = null; feed(); if (sub >= 0) transport.unsubscribe(sub) }
         val keep = lock.locked { if (epoch == mine) { unwatch = handle; true } else false }
@@ -233,12 +238,15 @@ internal class GeneratedDashboards(
                 ).getJSONObject("strategy")
                 // The panel's own config ([raw]) names only the strategy: the system data's options are added here.
                 raw.optJSONObject("strategy")?.let { own -> own.keys().forEach { k -> if (!strategy.has(k)) strategy.put(k, own.get(k)) } }
-                done(HomeDashboardStrategy.generate(strategy, HomeDashboardStrategy.Inputs(
+                val dashboard = HomeDashboardStrategy.generate(strategy, HomeDashboardStrategy.Inputs(
                     running = config.optString("state", "RUNNING") != "NOT_RUNNING",
                     recoveryMode = config.optBoolean("recovery_mode", false),
                     areas = HomeDashboardStrategy.areasOf(areas),
                     localize = { HaText.ui(it) },
-                )), null)
+                ))
+                // Its overview generated as HA's `hui-root` generates it ([HomeOverviewRead]).
+                val known = HomeOverviewRead.Known(registries, areas, config, panels().orEmpty(), currentUser().optBoolean("is_admin", false))
+                HomeOverviewRead.expand(transport, dashboard, known) { done(it, null) }
             }
         }
         for ((key, msg) in commands) if (transport.request(msg) { settle(key, it) } < 0) settle(key, null)

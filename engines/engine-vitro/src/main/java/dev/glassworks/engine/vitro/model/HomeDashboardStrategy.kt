@@ -105,10 +105,12 @@ object HomeDashboardStrategy {
     }
 
     /**
-     * The view strategies whose views Vitro generates and draws itself. None yet: the overview, area, media players'
-     * and other devices' views go to HA's frontend ([dev.glassworks.engine.vitro.compat.WebFallback.viewReason]).
+     * The view strategies whose views Vitro generates and draws itself: the overview
+     * ([dev.glassworks.engine.vitro.data.HomeOverviewRead]), which goes to HA's frontend whole if any of it isn't drawn
+     * as HA draws it ([dev.glassworks.engine.vitro.compat.WebFallback.viewReason]). The area, media players' and other
+     * devices' views go to HA's frontend.
      */
-    private val NATIVE_VIEWS = emptySet<String>()
+    private val NATIVE_VIEWS = setOf("home-overview")
 
     /**
      * The view strategy of the Home panel's view at [viewPath] (null: the first, the overview), as [generate] names its
@@ -134,13 +136,17 @@ object HomeDashboardStrategy {
     }
 
     /**
-     * True when [url] opens a view of the Home panel that's HA's frontend's to show ([drawsView]): a load goes straight
-     * there. With [handBack], HA's page going there stays HA's page, which Vitro would only send back to it: every view,
-     * while Vitro draws none of the running panel's ([NATIVE_VIEWS]), since HA's page draws its own starting card and a
-     * config read before Home Assistant started may not have caught up yet.
+     * True when [url] opens a view of the Home panel that's HA's frontend's to show ([drawsView]), or HA's own editor on
+     * it (`?edit=1`): a load goes straight there. With [handBack], HA's page going anywhere on the panel stays HA's page:
+     * a route HA's router replaced with the panel (`/home?<query>`) stays where it was before Vitro drew any of it (the
+     * lululemon Mirror's Back goes to the panel's dashboard, not the Home panel), a view Vitro would only send back is
+     * never reloaded, and a config read before Home Assistant started can't take the page from HA's starting card.
      */
     fun webOnly(url: String, haConfig: JSONObject?, handBack: Boolean = false): Boolean =
-        LovelaceParser.parseRoute(url).let { (dash, view) -> dash == PANEL && (handBack && NATIVE_VIEWS.isEmpty() || !drawsView(view, haConfig)) }
+        LovelaceParser.parseRoute(url).let { (dash, view) ->
+            val editing = runCatching { java.net.URI(url).rawQuery }.getOrNull().orEmpty().split('&').any { it.startsWith("edit=") }
+            dash == PANEL && (handBack || editing || !drawsView(view, haConfig))
+        }
 
     /** A sections view of one section holding one card of [type] (HA's starting and recovery-mode dashboards). */
     private fun oneCardView(type: String): JSONObject {

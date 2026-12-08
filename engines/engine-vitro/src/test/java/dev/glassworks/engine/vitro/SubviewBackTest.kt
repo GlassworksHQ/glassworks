@@ -255,7 +255,9 @@ class SubviewBackTest {
             assertEquals("Entry", p.title)
             assertTrue(p.page.canGoBack)
             p.back()
-            assertEquals("HA's root, its Home panel, in HA's frontend", listOf("$base/home"), p.fallback.pages.flatMap { it.loads })
+            // HA's Home panel, whose overview Vitro draws: no page of HA's frontend opens for it.
+            assertEquals("HA's root, its Home panel", "$base/home", p.host.locations.lastOrNull())
+            assertEquals("drawn natively", emptyList<String>(), p.fallback.pages.flatMap { it.loads })
         } finally {
             server.dashboardConfig = JSONObject(DASHBOARD)
         }

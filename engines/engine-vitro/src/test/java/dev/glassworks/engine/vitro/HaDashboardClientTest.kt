@@ -1828,7 +1828,8 @@ class HaDashboardClientTest {
         assertTrue("no Lovelace config asked for: ${server.commands("lovelace/config")}",
             server.commands("lovelace/config").none { it.optString("url_path") == "home" })
         fun paths() = listener.configs.last().second.views.map { it.path }
-        fun overview() = listener.configs.last().second.views.first().raw.optJSONObject("strategy")
+        /** The overview as Vitro generated it ([HomeOverviewRead]): its config's text. */
+        fun overview() = listener.configs.last().second.views.first().raw.toString()
         // Home Assistant is starting: the starting card, alone.
         assertEquals("home", listener.configs.last().first)
         assertEquals("starting", listener.configs.last().second.views.single().sections.single().cards.single().type)
@@ -1837,8 +1838,12 @@ class HaDashboardClientTest {
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("generated again once started") { paths() == listOf("overview", "areas-lounge", "media-players", "other-devices") }
-        assertTrue(listener.configs.last().second.views.all { it.strategy })
-        assertEquals("the home system data's favorites", "[\"light.lounge_lamp\"]", overview()?.optJSONArray("favorite_entities")?.toString())
+        // The overview generated in place of its strategy; the area, media players' and other devices' views keep theirs.
+        val views = listener.configs.last().second.views
+        assertFalse("the overview generated: ${views.first().raw}", views.first().strategy)
+        assertEquals("overview", views.first().path)
+        assertTrue(views.drop(1).all { it.strategy })
+        assertTrue("the home system data's favorite, pinned: ${overview()}", "\"entity\":\"light.lounge_lamp\"" in overview())
 
         // A registry change that leaves the views as they are: generated, and nothing delivered.
         val delivered = listener.configs.size
@@ -1873,10 +1878,10 @@ class HaDashboardClientTest {
         server.failGetConfig = false
 
         // The security system data changes (its subscription's event): the overview's alert entities.
-        val alerts = org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.front_door"))
+        val alerts = org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.front_door").put("severity", "alert"))
         server.systemData["security"] = JSONObject().put("alert_entities", alerts)
         server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", server.systemData["security"]))
-        awaitCondition("the alert entities") { overview()?.optJSONArray("alert_entities")?.toString() == alerts.toString() }
+        awaitCondition("the alerts summary for it") { "\"summary\":\"alerts\"" in overview() && "binary_sensor.front_door" in overview() }
 
         // The page leaves for HA's frontend: the panel's subscriptions end with it.
         val ends = { server.commands("unsubscribe_events").map { it.optInt("subscription") }.toSet() }
@@ -1955,6 +1960,15 @@ class HaDashboardClientTest {
         awaitCondition("the running panel's views once back") {
             listener.configs.last().let { (path, cfg) -> path == "home" && cfg.views.firstOrNull()?.path == "overview" }
         }
+    }
+
+    /** Without `hass.states` there's no overview to make: it keeps its strategy, and goes to HA's frontend whole. */
+    @Test
+    fun theHomePanelsOverviewWithoutTheStatesKeepsItsStrategy() {
+        server.failStates = true
+        connected(dashboardPath = "home")
+        awaitCondition("the panel's views") { listener.configs.lastOrNull()?.second?.views?.firstOrNull()?.path == "overview" }
+        assertTrue("the overview's strategy: ${listener.configs.last().second.views.first().raw}", listener.configs.last().second.views.first().strategy)
     }
 
     /**

@@ -220,7 +220,7 @@ internal class HaBootstrapMetadata(
                 panelsAnswered = true
             }
             releaseHeldForAccess()
-            recheckDelivered()
+            recheckDelivered().also { generated.configChanged() } // the Home overview follows `hass.panels`
         }
     }
 
@@ -318,7 +318,7 @@ internal class HaBootstrapMetadata(
     }
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
-    private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { currentUser })
+    private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { currentUser }, { panels })
 
     /** Whether [urlPath] is still the dashboard the page shows: a generated config for another one goes nowhere. */
     private fun stillShown(urlPath: String?) = !closed.get() && dashboardActive && requestedDashboardPath == urlPath

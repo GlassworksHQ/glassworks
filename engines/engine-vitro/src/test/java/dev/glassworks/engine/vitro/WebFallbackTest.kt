@@ -125,24 +125,28 @@ class WebFallbackTest {
     }
 
     /**
-     * Every view of HA's Home panel Vitro doesn't draw yet (all of them while Home Assistant runs) shows in HA's frontend
-     * as it did before Vitro drew any of the panel: once, never blank, never half native. HA's page going around the
-     * panel (its subviews, its root, the overview it fills in, its editor) stays HA's page, and a registry change (which
-     * generates the panel again) doesn't load it again.
+     * The Home panel's overview is Vitro's; its other views (an area's, the media players', the other devices') show in
+     * HA's frontend, once, never blank, never half native. HA's page going around the panel (its subviews, its root, the
+     * overview, its editor) stays HA's page, and a registry change (which generates the panel again) doesn't load it again.
      */
-    @Test fun everyRunningHomePanelViewIsHAsFrontendsOnceWithoutReloading() {
+    @Test fun theHomePanelsOverviewIsVitrosAndItsOtherViewsHAsFrontendsWithoutReloading() {
         server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
         server.dashboardConfig = views(living)
         val p = page()
         p.load("$base/wall-test/living")
         awaitMain("ready") { host.messages("ready").isNotEmpty() }
-        val generated = server.commands("frontend/get_system_data").size
+        val readies = host.messages("ready").size
         p.load("$base/home")
-        idle()
-        val fp = pageFallback()!!
+        awaitMain("the overview, or HA's frontend for it") { host.messages("ready").size > readies || pageFallback()?.loads?.isNotEmpty() == true }
         val vv = vitroView(p)
-        assertEquals("straight to HA's frontend, as before", listOf("$base/home"), fp.loads.toList())
-        assertEquals("not generated first", generated, server.commands("frontend/get_system_data").size)
+        assertNull("the overview drawn natively: ${pageFallback()?.loads} ${vv.dashboard?.views?.firstOrNull()?.let { WebFallback.viewReason(it) }}", pageFallback())
+        assertEquals(View.VISIBLE, vv.visibility)
+        assertEquals("overview", vv.dashboard!!.views[vv.currentViewIndex].path)
+        // An area's view: HA's frontend, once.
+        p.load("$base/home/areas-lounge")
+        awaitMain("the area's view in HA's frontend") { pageFallback()?.loads?.isNotEmpty() == true }
+        val fp = pageFallback()!!
+        assertEquals(listOf("$base/home/areas-lounge"), fp.loads.toList())
         assertEquals(View.GONE, vv.visibility)
         for (url in listOf("$base/home/overview", "$base/home/areas-lounge", "$base/home", "$base/home/media-players",
             "$base/home/other-devices", "$base/home/areas-attic", "$base/home/overview?edit=1")) {
@@ -152,7 +156,7 @@ class WebFallbackTest {
         server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
         Thread.sleep(300)
         idle()
-        assertEquals("loaded once, never again", listOf("$base/home"), fp.loads.toList())
+        assertEquals("loaded once, never again", listOf("$base/home/areas-lounge"), fp.loads.toList())
         assertEquals("never restarted", 0, fp.restarts)
         assertEquals(View.GONE, vv.visibility)
     }
@@ -183,7 +187,7 @@ class WebFallbackTest {
     /**
      * Home Assistant's config read while it was starting: HA's page going to the Home panel stays HA's page all the
      * same (it draws its own starting card), and the connection's config follows Home Assistant's start
-     * (`core_config_updated`), so the panel then loads straight in HA's frontend.
+     * (`core_config_updated`), so the panel then loads with its overview, natively.
      */
     @Test fun aConfigReadWhileHomeAssistantStartedNeverReloadsHAsPageOnTheHomePanel() {
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
@@ -207,11 +211,11 @@ class WebFallbackTest {
         awaitMain("read again") { server.commands("get_config").size > asked }
         Thread.sleep(200)
         idle()
-        val generated = server.commands("frontend/get_system_data").size
+        val readies = host.messages("ready").size
         p.load("$base/home")
-        idle()
-        assertEquals(listOf("$base/history", "$base/home"), fp.loads.toList())
-        assertEquals("not generated first", generated, server.commands("frontend/get_system_data").size)
+        awaitMain("the overview") { host.messages("ready").size > readies }
+        assertEquals("not HA's page", listOf("$base/history"), fp.loads.toList())
+        assertEquals(View.VISIBLE, vitroView(p).visibility)
     }
 
     /** HA's page going to the Home panel from another page stays HA's page: the panel's views are its frontend's. */
@@ -230,19 +234,19 @@ class WebFallbackTest {
         idle()
         assertEquals("no reload", listOf("$base/history"), fp.loads.toList())
         assertEquals(View.GONE, vitroView(p).visibility)
-        // Opened with Home Assistant known to run: straight to HA's frontend, as before Vitro drew any of the panel.
-        val asked = server.commands("get_config").size
+        // Opened (not handed back): its overview, natively.
+        val readies = host.messages("ready").size
         p.load("$base/home")
-        idle()
-        assertEquals(listOf("$base/history", "$base/home"), fp.loads.toList())
-        assertEquals("not generated first", asked, server.commands("get_config").size)
+        awaitMain("the overview") { host.messages("ready").size > readies }
+        assertEquals(listOf("$base/history"), fp.loads.toList())
+        assertEquals(View.VISIBLE, vitroView(p).visibility)
     }
 
     /**
      * While Home Assistant starts, the Home panel's only view is the starting card, which Vitro draws. Once it has
-     * started (`core_config_updated`), the overview goes to HA's frontend, once.
+     * started (`core_config_updated`), its overview, which Vitro draws too.
      */
-    @Test fun whileHomeAssistantStartsVitroDrawsTheHomePanelThenHandsItsOverviewToHAsFrontend() {
+    @Test fun whileHomeAssistantStartsVitroDrawsTheHomePanelsStartingCardThenItsOverview() {
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
         server.dashboardConfig = views(living)
         val p = page()
@@ -258,11 +262,11 @@ class WebFallbackTest {
 
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
-        awaitMain("HA's frontend shows the overview") { pageFallback()?.loads?.isNotEmpty() == true }
+        awaitMain("the overview, natively") { vv.dashboard?.views?.firstOrNull()?.path == "overview" && !treeOf(vv).any { it is dev.glassworks.engine.vitro.cards.StartingCardView } }
         Thread.sleep(300)
         idle()
-        assertEquals(listOf("$base/home/overview"), pageFallback()!!.loads.toList())
-        assertEquals(View.GONE, vv.visibility)
+        assertNull("never HA's page: ${pageFallback()?.loads}", pageFallback())
+        assertEquals(View.VISIBLE, vv.visibility)
     }
 
     // ---- Strategies ----
