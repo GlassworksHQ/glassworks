@@ -1,0 +1,61 @@
+{
+ "title": "Weather forecast: round_temperature true with rounded dew_point attribute",
+ "card": {
+  "type": "weather-forecast",
+  "entity": "weather.forecast_home",
+  "forecast_type": "daily",
+  "round_temperature": true,
+  "secondary_info_attribute": "dew_point"
+ },
+ "fixture": {
+  "states": {
+   "weather.forecast_home": {
+    "state": "cloudy",
+    "last_changed": "-159m",
+    "attributes": {
+     "temperature": 16.7,
+     "dew_point": 9.9,
+     "temperature_unit": "°C",
+     "humidity": 64,
+     "cloud_coverage": 99.2,
+     "uv_index": 0.6,
+     "pressure": 1019.3,
+     "pressure_unit": "hPa",
+     "wind_bearing": 154.2,
+     "wind_speed": 16.9,
+     "wind_speed_unit": "km/h",
+     "visibility_unit": "km",
+     "precipitation_unit": "mm",
+     "friendly_name": "Home",
+     "supported_features": 3,
+     "attribution": "Weather forecast from met.no, delivered by the Norwegian Meteorological Institute."
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "weather.forecast_home",
+    "pl": "met",
+    "di": "dev-forecast-home",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-forecast-home",
+    "name": "Home"
+   }
+  ],
+  "forecast": {
+   "weather.forecast_home": {
+    "daily": [
+     { "condition": "partlycloudy", "datetime": "@D+0 12:00", "temperature": 14.7, "templow": 9.1, "precipitation": 0.4 },
+     { "condition": "rainy", "datetime": "@D+1 12:00", "temperature": 12.5, "templow": 8.7, "precipitation": 6.1 },
+     { "condition": "cloudy", "datetime": "@D+2 12:00", "temperature": 11.2, "templow": 6.4, "precipitation": 0.8 },
+     { "condition": "sunny", "datetime": "@D+3 12:00", "temperature": 13.9, "templow": 4.2, "precipitation": 0 },
+     { "condition": "partlycloudy", "datetime": "@D+4 12:00", "temperature": 15.3, "templow": 7.0, "precipitation": 0.1 }
+    ]
+   }
+  }
+ }
+}

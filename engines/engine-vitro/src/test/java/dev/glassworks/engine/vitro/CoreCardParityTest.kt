@@ -680,7 +680,7 @@ class CoreCardParityTest {
     private fun weather(widthDp: Int): WeatherCardView {
         put("weather.home", "sunny", "friendly_name" to "Home", "temperature" to 14.2, "temperature_unit" to "°C")
         forecast = (12..16).map { ForecastDay("2026-11-${it}T12:00:00+00:00", "cloudy", 14.0 + it % 3, 8.0, null, null) }
-        return show(WeatherCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home"}"""))), widthDp)
+        return show(WeatherCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "daily"}"""))), widthDp)
     }
 
     @Test

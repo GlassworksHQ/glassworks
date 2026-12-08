@@ -63,11 +63,8 @@ class HomeSummariesTest {
 
     @Test fun aJsonNullSeverityOrEntityIsNoValue() {
         // `{severity: null}`: the default severity, not the text "null" (an active warning then counts as one). The
-        // tests' org.json (json.org's) reads a null as the fallback; Android's, on the panels, as "null": these objects
-        // read it as Android's does.
-        class AndroidJson : org.json.JSONObject() {
-            override fun optString(key: String, defaultValue: String): String = if (has(key) && isNull(key)) "null" else super.optString(key, defaultValue)
-        }
+        // tests' org.json (json.org's) reads a null as the fallback; Android's, on the panels, as "null": AndroidJson
+        // reads it as Android's does.
         val parsed = HomeSummaries.alertEntities(org.json.JSONArray()
             .put(AndroidJson().put("entity", "binary_sensor.garage_door").put("severity", org.json.JSONObject.NULL))
             .put(AndroidJson().put("entity", org.json.JSONObject.NULL)))
