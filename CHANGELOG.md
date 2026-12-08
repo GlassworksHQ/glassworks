@@ -8,6 +8,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Changed
+- **Vitro opens Home Assistant's Home panel (`/home`) itself.** While Home Assistant is starting, Vitro draws the
+  panel's starting screen natively. Once it's running, the panel's views (the overview, each area, media players and
+  other devices) still open in Home Assistant's frontend, as before, until Vitro draws them.
+
 ### Fixed
 - **lululemon Mirror microphone, camera, and location permissions on fresh installs.** Kiln now retargets Android's first-boot default permission grants in the Lemon Glass Panes image to Glassworks when replacing lululemon's software, so microphone, camera, and location permissions (needed for Bluetooth proxy scanning) are allowed at boot even if setup is finished from a phone instead of over USB. Reconnecting an already-flashed Mirror to Kiln set-up also repairs any missing runtime grants.
 
