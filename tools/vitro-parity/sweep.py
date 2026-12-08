@@ -42,8 +42,58 @@ import matrix  # noqa: E402  (the state matrix's entities and fixtures)
 PARITY = os.path.normpath(os.path.join(HERE, "..", "..", "engines", "engine-vitro", "src", "test", "parity"))
 CORPUS = os.path.join(PARITY, "corpus")
 BRANCHES = os.path.join(PARITY, "branches.json")
+NATIVE_OPTIONS = os.path.normpath(os.path.join(
+    HERE, "..", "..", "engines", "engine-vitro", "src", "main", "resources",
+    "dev", "glassworks", "engine", "vitro", "compat", "native-options.json",
+))
 MARK = "tools/vitro-parity/sweep.py"
 PREFIX = "s-"
+
+
+def load_native_options():
+    with open(NATIVE_OPTIONS, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def claimed_keys(target, native=None):
+    """The config keys native-options.json lets [target] use (what Vitro claims), computed at read time."""
+    if native is None:
+        native = load_native_options()
+    kind, name = target.split(":", 1)
+    defs = native.get("defs") or {}
+
+    def resolve(spec):
+        return defs.get(spec[1:]) if isinstance(spec, str) and spec.startswith("@") else spec
+
+    if kind == "card":
+        spec = (native.get("cards") or {}).get(name)
+    elif kind == "row":
+        cases = (defs.get("rowConfig") or {}).get("cases") or {}
+        spec = resolve(cases.get("(entity)" if name.startswith("(entity") else name))
+    elif kind == "feature":
+        spec = ((defs.get("tileFeature") or {}).get("cases") or {}).get(name)
+    elif kind == "chip":
+        spec = ((defs.get("mushroomChipInner") or {}).get("cases") or {}).get(name)
+    else:
+        spec = None
+
+    keys = set()
+
+    def collect(s):
+        s = resolve(s)
+        if not isinstance(s, dict):
+            return
+        if isinstance(s.get("keys"), dict):
+            keys.update(s["keys"].keys())
+        if isinstance(s.get("cases"), dict):
+            for v in s["cases"].values():
+                collect(v)
+        if isinstance(s.get("anyOf"), list):
+            for v in s["anyOf"]:
+                collect(v)
+
+    collect(spec)
+    return keys
 
 E = lambda d, v: matrix.entity(d, v)[0]  # noqa: E731
 
@@ -548,10 +598,11 @@ def chip_draws_nothing(chip):
     return chip.get("type") == "spacer" or (chip.get("type") in ("entity", "weather") and not chip.get("entity"))
 
 
-def plan():
-    """Every case and every arm: (cases {id: case}, arms [{target, field, arm, case|skip}])."""
+def plan(native=None):
+    """Every case and every arm: (cases {id: case}, arms [{target, field, arm, claimed, case|skip}])."""
     with open(BRANCHES, encoding="utf-8") as fh:
         branches = json.load(fh)
+    native = load_native_options() if native is None else native
     base = bases()
     cases, arms = {}, []
     by_config, base_case, controls = {}, {}, []
@@ -580,6 +631,7 @@ def plan():
         return cid
 
     for target, t in sorted(branches["targets"].items()):
+        claimed = claimed_keys(target, native)
         if target not in base:
             if not (t.get("gap") or t.get("unpinned")) and t.get("fields"):
                 # `section`: the extractor reads a view's grid section (hui-grid-section.ts), while a `type: section`
@@ -587,7 +639,7 @@ def plan():
                 why = "a `type: section` card is HA's error card: no config draws these arms" if target == "card:section" else "no minimal config for this target"
                 for f, spec in t["fields"].items():
                     for a in spec["arms"]:
-                        arms.append({"target": target, "field": f, "arm": a["value"], "skip": why})
+                        arms.append({"target": target, "field": f, "arm": a["value"], "claimed": f in claimed, "skip": why})
             continue
         card0, fx, expect = base[target]
         fields = t.get("fields", {})
@@ -595,12 +647,12 @@ def plan():
         if draws_nothing(target, card):
             for f, spec in sorted(fields.items()):
                 for a in spec["arms"]:
-                    arms.append({"target": target, "field": f, "arm": a["value"], "skip": "HA draws nothing for its minimal config: no card to compare"})
+                    arms.append({"target": target, "field": f, "arm": a["value"], "claimed": f in claimed, "skip": "HA draws nothing for its minimal config: no card to compare"})
             continue
         base_case[target] = add(target, f"{target}: minimal config (branch sweep)", card, fx, expect, [{"field": None, "arm": "base"}])
         for f, spec in sorted(fields.items()):
             for a in spec["arms"]:
-                rec = {"target": target, "field": f, "arm": a["value"]}
+                rec = {"target": target, "field": f, "arm": a["value"], "claimed": f in claimed}
                 if BEHAVIOR.search(f) or spec["kind"] == "action" or ((target, f) in BEHAVIOR_FIELDS and a["value"] != "$unset"):
                     rec["skip"] = "behavior: changes what a tap does, not the drawing"
                     arms.append(rec)
