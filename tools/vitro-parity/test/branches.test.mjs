@@ -213,21 +213,32 @@ test('configReads records an escape when a returned copy cannot be followed', ()
   assert.ok(r.escapes.some((e) => e.includes(':9 ')), r.escapes.join(' ; '));
 });
 
-test('configReads exempts only proven Map/WeakMap key arguments, not values or unresolved receivers', () => {
+test('configReads exempts WeakMap keys and Map lookups, but escapes on Map.set keys, values, or unresolved receivers', () => {
   const ok = reader('map-keys-ok', `
     const mapCache = new Map();
     export class KeyOnlyCard extends LitElement {
       private _keys = new WeakMap();
       render() {
-        mapCache.set(this._config, "a");
         mapCache.get(this._config);
         mapCache.has(this._config);
         mapCache.delete(this._config);
         this._keys.set(this._config, "b");
+        this._keys.has(this._config);
+        this._keys.delete(this._config);
         return this._keys.get(this._config);
       }
     }`);
   assert.deepEqual(ok.escapes, []);
+
+  const mapSetKey = reader('map-key-set-leak', `
+    const mapCache = new Map();
+    export class MapKeySetLeakCard extends LitElement {
+      render() {
+        mapCache.set(this._config, "a");
+        for (const k of mapCache.keys()) return k.extra_option;
+      }
+    }`);
+  assert.ok(mapSetKey.escapes.some((e) => e.includes('mapCache.set(config)')), `expected escape for Map.set key; got [${mapSetKey.escapes.join(' ; ')}]`);
 
   const val = reader('map-value-leak', `
     const cache = new Map();
@@ -355,6 +366,78 @@ test('configReads decodes quoted and computed destructured keys and escapes on u
     }`);
   assert.ok(dynParam.escapes.length > 0, `expected escape for unresolvable parameter computed key; got []`);
   assert.ok(!dynParam.reads.has('[dynamicKey]'), `unresolvable computed key must not be recorded as a read`);
+});
+
+test('configReads tracks block-scoped declarations separately so nested shadowing does not suppress outer parameter reads or escapes', () => {
+  const r = reader('block-shadow-param', `
+    import { someLib } from "some-package";
+    function readParam(cfg, flag) {
+      if (flag) {
+        const cfg = { inner_only: 1 };
+        void cfg.inner_only;
+      }
+      for (const cfg of [{ loop_only: 2 }]) {
+        void cfg.loop_only;
+      }
+      return cfg.outer_option;
+    }
+    function leakAfterBlock(cfg, flag) {
+      if (flag) {
+        const cfg = { inner_only: 1 };
+        someLib(cfg);
+      }
+      someLib(cfg);
+    }
+    export class BlockShadowCard extends LitElement {
+      render(flag) {
+        readParam(this._config, flag);
+        leakAfterBlock(this._config, flag);
+      }
+    }`);
+  assert.ok(r.reads.has('outer_option'), `expected outer_option read; got [${[...r.reads.keys()].join(', ')}]`);
+  assert.ok(!r.reads.has('inner_only'), 'block-shadowed inner_only must not count as a config read');
+  assert.ok(!r.reads.has('loop_only'), 'loop-shadowed loop_only must not count as a config read');
+  assert.equal(r.escapes.length, 1, r.escapes.join(' ; '));
+  assert.ok(r.escapes[0].includes('someLib(config)'), r.escapes.join(' ; '));
+});
+
+test('configReads resolves computed keys by lexical scope and escapes when a local shadows a module constant', () => {
+  const paramShadow = reader('computed-param-shadow', `
+    const KEY = "module_option";
+    function readShadowed(cfg, KEY) {
+      const { [KEY]: v } = cfg;
+      return v;
+    }
+    export class ComputedParamShadowCard extends LitElement {
+      render(k) { return readShadowed(this._config, k); }
+    }`);
+  assert.ok(paramShadow.escapes.length > 0, 'parameter shadowing module constant must escape');
+  assert.ok(!paramShadow.reads.has('module_option'), 'must not resolve shadowed computed key to module constant');
+
+  const letShadow = reader('computed-let-shadow', `
+    const KEY = "module_option";
+    export class ComputedLetShadowCard extends LitElement {
+      render(dyn) {
+        let KEY = dyn;
+        const { [KEY]: v } = this._config;
+        return v + this._config[KEY];
+      }
+    }`);
+  assert.equal(letShadow.escapes.length, 2, letShadow.escapes.join(' ; '));
+  assert.ok(!letShadow.reads.has('module_option'), 'must not resolve let-shadowed computed key to module constant');
+
+  const constShadow = reader('computed-const-shadow', `
+    const KEY = "module_option";
+    export class ComputedConstShadowCard extends LitElement {
+      render() {
+        const KEY = "local_option";
+        const { [KEY]: v } = this._config;
+        return v;
+      }
+    }`);
+  assert.deepEqual(constShadow.escapes, []);
+  assert.ok(constShadow.reads.has('local_option'), `expected local_option; got [${[...constShadow.reads.keys()].join(', ')}]`);
+  assert.ok(!constShadow.reads.has('module_option'), 'must not resolve inner const to outer module constant');
 });
 
 test('configReads dispatches inherited this calls to the concrete derived override while keeping super relative to declaring class', () => {

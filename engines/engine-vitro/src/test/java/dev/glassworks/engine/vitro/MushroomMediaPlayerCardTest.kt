@@ -149,22 +149,26 @@ class MushroomMediaPlayerCardTest {
         assertEquals("media_player.media_stop", last().first)
     }
 
-    @Test fun anOnPlayerShowsPlayPauseAndCallsMediaPlayPause() {
+    @Test fun anOnPlayerCallsAServiceTheEntitySupports() {
+        // Both PLAY and PAUSE supported: `media_play_pause`.
         put("on", play or pause)
         val card = card(""""media_controls": ["play_pause_stop"]""")
         assertEquals("Play/pause", card.shownButtons().single().contentDescription)
         card.tap("mdi:play-pause")
         assertEquals("media_player.media_play_pause", last().first)
-        // A player reporting `on` with only PAUSE (no PLAY) still gets a button HA accepts.
+        // PAUSE only: HA's default `async_media_play_pause` falls through to `media_play` when state != "playing",
+        // so call `media_pause` directly.
         put("on", pause); ShadowLooper.idleMainLooper()
         assertEquals(listOf("mdi:play-pause"), card.icons())
+        assertEquals("Pause", card.shownButtons().single().contentDescription)
         card.tap("mdi:play-pause")
-        assertEquals("media_player.media_play_pause", last().first)
-        // Same with only PLAY.
+        assertEquals("media_player.media_pause", last().first)
+        // PLAY only: call `media_play`.
         put("on", play); ShadowLooper.idleMainLooper()
         assertEquals(listOf("mdi:play-pause"), card.icons())
+        assertEquals("Play", card.shownButtons().single().contentDescription)
         card.tap("mdi:play-pause")
-        assertEquals("media_player.media_play_pause", last().first)
+        assertEquals("media_player.media_play", last().first)
         // Paused and idle players (which require PLAY) keep calling `media_play`.
         put("paused", play); ShadowLooper.idleMainLooper()
         card.tap("mdi:play")
