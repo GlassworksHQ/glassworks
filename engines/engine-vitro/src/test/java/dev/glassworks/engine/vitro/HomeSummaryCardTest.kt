@@ -218,6 +218,19 @@ class HomeSummaryCardTest {
         assertEquals(emptyList<String>(), lines(card))
     }
 
+    /** A card's context of its own, as a view build makes one ([HomeAdminCardsTest]'s), at [fontScale]. */
+    private fun cardContext(fontScale: Float = 1f) = dev.glassworks.engine.vitro.ui.VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true).copy(fontScale = fontScale),
+        resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+        callWs = { _, done -> done(false, null, null) },
+        navigate = {}, openMoreInfo = {},
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        subscribeWs = { _, _, _ -> {} },
+        haUser = { JSONObject() },
+    )
+
     @Test fun itsGridSizeHasHaMinimums() {
         // `getGridOptions`' `min_columns` 6 (3 vertical) and `min_rows`: a config asking for fewer is held to them.
         fun size(raw: JSONObject) = dev.glassworks.engine.vitro.ui.HaGridSize.of(LovelaceParser.parseCard(raw))
@@ -246,11 +259,7 @@ class HomeSummaryCardTest {
     @Test fun itsLinesGrowWithTheFontScale() {
         // 14 px on 1.6 and 12 px on 1.2, at the dashboard's font scale: at 1.5 the text isn't cut by a 1x line.
         put("light.kitchen", "on")
-        val theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true)
-        val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
-            context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme.copy(fontScale = 1.5f), resources = emptyList(),
-            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-        )
+        val ctx = cardContext(fontScale = 1.5f)
         val card = HomeSummaryCardView(ctx, LovelaceParser.parseCard(summary("light")))
         activity.setContentView(card)
         draw(card)
@@ -279,10 +288,7 @@ class HomeSummaryCardTest {
         ShadowLooper.idleMainLooper()
         assertEquals(listOf("/home/people"), navigated)
         val wash = (alerts.getChildAt(0).background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
-        val red = dev.glassworks.engine.vitro.cards.HaStateColor.cssColor(
-            dev.glassworks.engine.vitro.ui.VitroCardContext(context = activity, haBase = FakeHaServer.BASE, store = store,
-                theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true),
-                resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}), "red")
+        val red = dev.glassworks.engine.vitro.cards.HaStateColor.cssColor(cardContext(), "red")
         assertEquals("HOME_SUMMARIES_COLORS.alerts: red", red, wash)
     }
 
