@@ -1,0 +1,96 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.ui.Inter
+
+/**
+ * `ha-button` (webawesome's, 40 px): a pill with 16 px inside a 1 px border, a 14 px medium label. [accent]
+ * (`appearance="accent"`, webawesome's default): filled in `--ha-color-fill-primary-loud-resting` with white text;
+ * [filled] (`appearance="filled"`, ha-button.ts): `--ha-color-fill-primary-normal-resting` with its label in
+ * `--ha-color-on-primary-normal`; else `plain`, the label in `--ha-color-on-primary-normal` on nothing. [small] is
+ * `size="s"` (32 px, 12 px inside the border), as a timer's actions are. Disabled, each takes HA's disabled colors;
+ * loading, the label hides behind a spinner.
+ */
+internal class HaButton(
+    private val ctx: VitroCardContext,
+    private val accent: Boolean,
+    small: Boolean = false,
+    private val filled: Boolean = false,
+) : FrameLayout(ctx.context) {
+    private val label = cssText(ctx, 14f, Color.WHITE, Inter.MEDIUM).apply {
+        maxLines = 1
+        gravity = Gravity.CENTER
+    }
+    private val spinner = HaSpinner(ctx, 14f, small = true)
+    private val fill = GradientDrawable().apply { cornerRadius = 999f * ctx.dp }
+    private var loading = false
+
+    init {
+        val side = ctx.px(if (small) 13f else 17f)
+        setPadding(side, 0, side, 0)
+        background = fill
+        addView(label, LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.CENTER))
+        addView(spinner, LayoutParams(ctx.px(14f), ctx.px(14f), Gravity.CENTER))
+        isClickable = true
+        isFocusable = true
+        applyHaRipple(this, 999f * ctx.dp, ctx.theme.dark)
+        setState(enabled = true, loading = false)
+    }
+
+    fun setLabel(text: String) {
+        label.text = text
+        contentDescription = text
+    }
+
+    fun setState(enabled: Boolean, loading: Boolean) {
+        isEnabled = enabled && !loading
+        this.loading = loading
+        val dark = ctx.theme.dark
+        fun v(name: String) = ThemeResolver.parseColor(ctx.theme.vars[name])
+        val (bg, fg) = when {
+            !enabled && accent -> (v("ha-color-fill-disabled-loud-resting") ?: if (dark) 0xFF4A4A4A.toInt() else 0xFFCCCCCC.toInt()) to
+                (v("ha-color-on-disabled-loud") ?: if (dark) 0xFF7A7A7A.toInt() else 0xFFF3F3F3.toInt())
+            !enabled -> Color.TRANSPARENT to (v("ha-color-on-disabled-quiet") ?: if (dark) 0xFF5E5E5E.toInt() else 0xFFCCCCCC.toInt())
+            !enabled && filled -> (v("ha-color-fill-disabled-normal-resting") ?: if (dark) 0xFF2A2A2A.toInt() else 0xFFF0F0F0.toInt()) to
+                (v("ha-color-on-disabled-normal") ?: if (dark) 0xFF6A6A6A.toInt() else 0xFFA0A0A0.toInt())
+            accent -> (v("ha-color-fill-primary-loud-resting") ?: 0xFF009AC7.toInt()) to (v("ha-color-on-primary-loud") ?: Color.WHITE)
+            filled -> filledFill(ctx) to onPrimaryNormal(ctx)
+            else -> Color.TRANSPARENT to onPrimaryNormal(ctx)
+        }
+        fill.setColor(bg)
+        label.setTextColor(fg)
+        spinner.color = fg
+        // webawesome's button, which ha-button extends: `:host([disabled]) { opacity: .5 }` over the disabled colors
+        // (ha-button resets only `.button.disabled`'s own opacity). Device parity run: the installing update's Skip
+        // read 94 in Vitro where HA's page drew 61 on its 28 background.
+        alpha = if (enabled) 1f else DISABLED_OPACITY
+        // `:host([loading])`: the label keeps its room, hidden; the spinner turns in its place.
+        label.visibility = if (loading) INVISIBLE else VISIBLE
+        spinner.visibility = if (loading) VISIBLE else GONE
+    }
+
+    internal companion object {
+        /** A disabled button's opacity: webawesome's `:host([disabled])`. */
+        const val DISABLED_OPACITY = 0.5f
+    }
+}
+
+/** HA's `--ha-color-fill-primary-normal-resting`: a filled button's fill (the alarm panel's tinted buttons'). */
+internal fun filledFill(ctx: VitroCardContext): Int =
+    ThemeResolver.parseColor(ctx.theme.vars["ha-color-fill-primary-normal-resting"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
+        ?: if (ctx.theme.dark) 0xFF002E3E.toInt() else 0xFFDFF3FC.toInt()
+
+/** HA's `--ha-color-on-primary-normal`: a plain button's label and the progress bar's indicator. */
+internal fun onPrimaryNormal(ctx: VitroCardContext): Int =
+    ThemeResolver.parseColor(ctx.theme.vars["ha-color-on-primary-normal"]) ?: if (ctx.theme.dark) 0xFF37C8FD.toInt() else 0xFF009AC7.toInt()

@@ -334,6 +334,9 @@ class HomeAdminCardsTest {
     }
 
     @Test fun aWrapRowRunsFromTheRightRightToLeft() {
+        // Android lays a view out right to left only in an app that declares RTL support (none of the frames' apps does
+        // yet): the test declares it.
+        activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
         val row = dev.glassworks.engine.vitro.ui.BadgeWrapRow(activity, 8, android.view.Gravity.START).apply {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             repeat(2) { addView(View(activity).apply { minimumWidth = 50; minimumHeight = 20 }) }
