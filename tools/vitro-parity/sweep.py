@@ -400,6 +400,18 @@ FIELD_CONTEXT = {
     ("card:picture-elements", "state_filter"): {"entity": F_SWITCH},
     # auto-entities main.ts render: `else` is drawn only when the filter matches nothing (the base's covers are open)
     ("card:custom:auto-entities", "else"): {"filter": {"include": [{"entity_id": "cover.office_blind", "state": "closed"}]}},
+    # hui-attribute-row / hui-simple-entity-row: `time_format` only formats a date-valued attribute or timestamp entity
+    ("row:attribute", "time_format"): {"entity": E("media_player", "playing"), "attribute": "media_position_updated_at"},
+    ("row:simple-entity", "time_format"): {"entity": "sensor.last_boot"},
+}
+
+# Custom fixture states for fields that need a device_class not in matrix.DOMAINS (timestamp sensor for simple-entity).
+FIELD_STATES = {
+    ("row:simple-entity", "time_format"): (
+        "sensor.last_boot",
+        {"state": "@-1h", "last_changed": "-1h", "attributes": {"device_class": "timestamp", "friendly_name": "Last boot"}},
+        {"ei": "sensor.last_boot", "pl": "demo"},
+    ),
 }
 
 # Entities an arm's path needs in the fixture, by (target, field): [(domain, variant)] and the area they're in. (An
@@ -651,6 +663,13 @@ def plan():
                 named = [p for p in dict.fromkeys(named_entities([value] + list(with_.values()))) if E(*p) not in cfx.get("states", {})]
                 if named:
                     cfx, cexpect = join_fixture(cfx, cexpect, named)
+                if (target, f) in FIELD_STATES:
+                    eid, st, reg = FIELD_STATES[(target, f)]
+                    cfx = copy.deepcopy(cfx)
+                    cfx.setdefault("states", {})[eid] = copy.deepcopy(st)
+                    cfx.setdefault("display", {}).setdefault("entities", []).append(copy.deepcopy(reg))
+                    if not str(st["state"]).startswith("@"):
+                        cexpect = dict(cexpect, **{eid: st["state"]})
                 # an arm on one key of an object is named by that key, not by the base's keys it joined
                 label = {k: value[k] for k in a["value"]} if isinstance(a["value"], dict) and isinstance(value, dict) else value
                 title = f"{target}: {f} = {'left out' if value == 'unset' else json.dumps(value, ensure_ascii=False)}"

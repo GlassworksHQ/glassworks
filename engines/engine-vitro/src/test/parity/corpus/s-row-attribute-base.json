@@ -14,6 +14,10 @@
    "arm": "brightness"
   },
   {
+   "field": "color",
+   "arm": "unset"
+  },
+  {
    "field": "entity",
    "arm": "light-light-on-dimmed"
   },
@@ -34,11 +38,15 @@
    "arm": "unset"
   },
   {
-   "field": "suffix",
+   "field": "secondary_info",
    "arm": "unset"
   },
   {
-   "field": "time_format",
+   "field": "state_color",
+   "arm": "unset"
+  },
+  {
+   "field": "suffix",
    "arm": "unset"
   }
  ],

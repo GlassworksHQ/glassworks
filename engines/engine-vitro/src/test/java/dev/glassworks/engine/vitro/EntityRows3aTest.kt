@@ -6,11 +6,16 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.EntityRowSupport
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
@@ -62,16 +67,19 @@ class EntityRows3aTest {
     private val calls = ArrayList<Triple<String, String, JSONObject?>>()
     private val moreInfo = ArrayList<String>()
     private var now = NOW
+    private var fontScale = 1f
     private var haConfig = JSONObject().put("unit_system", JSONObject().put("temperature", "°C").put("length", "km"))
 
     @After fun reset() {
         EntityRowView.enabled = true
+        fontScale = 1f
+        activity.applicationInfo.flags = activity.applicationInfo.flags and ApplicationInfo.FLAG_SUPPORTS_RTL.inv()
         HaDisplay.reset()
     }
 
     private fun ctx() = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { d, s, data, _ -> calls += Triple(d, s, data) },
         navigate = {}, openMoreInfo = { moreInfo += it },
@@ -552,6 +560,49 @@ class EntityRows3aTest {
             listOf("last_changed", "last_updated", "last_triggered", "current_position", "current_tilt_position", "area_name"),
             migrated,
         )
+    }
+
+    @Test fun scaledThemeMultiViewRowUsesThemeFontScaleForWrappedEndHeight() {
+        fontScale = 1.25f
+        put("update.speaker", "on", "friendly_name" to "Speaker firmware", "in_progress" to true, "supported_features" to 4, "update_percentage" to 40, "display_precision" to 0)
+        val dp = activity.resources.displayMetrics.density
+        val c = entities("""{"entity": "update.speaker", "secondary_info": "install_status"}""")
+        layout(c, 150)
+        val row = all(c).filterIsInstance<EntityRowLayout>().single()
+        val endTv = all(row).filterIsInstance<TextView>().last { it.text.toString() == "Installing (40%)" }
+        val expected = endTv.layout.lineCount * 22.4f * dp * fontScale
+        assertTrue("end text wraps at w150 (lines=${endTv.layout.lineCount})", endTv.layout.lineCount >= 2)
+        assertEquals("fractionalHeight scales wrapped end height by theme.fontScale", expected, row.fractionalHeight(), 0.5f)
+    }
+
+    @Test fun rtlNumberRowClipsOverflowAtLeftPaddingEdge() {
+        put("input_number.vol", "35", "min" to 0, "max" to 100, "step" to 5, "mode" to "slider", "friendly_name" to "Speaker volume")
+        activity.applicationInfo.flags = activity.applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+        val root = FrameLayout(activity).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        activity.setContentView(root)
+        val d = activity.resources.displayMetrics.density
+        val card = EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": ["input_number.vol"]}""")))
+        root.addView(card, FrameLayout.LayoutParams((150 * d).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+        idle()
+        val bmp = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+        card.draw(Canvas(bmp))
+        val row = all(card).filterIsInstance<EntityRowLayout>().single()
+        var y = 0
+        var p: View = row
+        while (p !== card) { y += p.top; p = p.parent as View }
+        val x = (8 * d).toInt()
+        assertEquals("RTL slider stops at left content edge without painting card left padding",
+            bmp.getPixel(x, y - 2), bmp.getPixel(x, y + row.height / 2))
+    }
+
+    @Test fun timeFormatIsNativelyClaimedOnPlainSimpleAndToggleRows() {
+        val raw = JSONObject("""{"type": "entities", "entities": [
+            {"entity": "sensor.boot", "secondary_info": "last_changed", "time_format": "relative"},
+            {"type": "simple-entity", "entity": "sensor.boot", "time_format": "datetime"},
+            {"type": "toggle-entity", "entity": "light.desk", "secondary_info": "last_changed", "time_format": "time"}
+        ]}""")
+        assertEquals("time_format is natively claimed on plain, simple-entity, and toggle-entity rows",
+            emptyList<String>(), NativeOptions.cardReasons("entities", raw))
     }
 
     @Test fun outOfScopeDomainsAndCustomRowsStillFallBackToFrontend() {

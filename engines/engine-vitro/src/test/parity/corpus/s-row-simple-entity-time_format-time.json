@@ -1,5 +1,5 @@
 {
- "title": "row:simple-entity: time_format = \"time\" (branch sweep)",
+ "title": "row:simple-entity: time_format = \"time\", with entity = \"sensor.last_boot\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -13,13 +13,12 @@
  "expect": {
   "light.light_on_dimmed": "on"
  },
- "route": "frontend",
  "card": {
   "type": "entities",
   "entities": [
    {
     "type": "simple-entity",
-    "entity": "light.light_on_dimmed",
+    "entity": "sensor.last_boot",
     "time_format": "time"
    }
   ]
@@ -38,6 +37,14 @@
      "brightness": 166,
      "friendly_name": "Kitchen Pendant"
     }
+   },
+   "sensor.last_boot": {
+    "state": "@-1h",
+    "last_changed": "-1h",
+    "attributes": {
+     "device_class": "timestamp",
+     "friendly_name": "Last boot"
+    }
    }
   },
   "entities": [
@@ -54,6 +61,14 @@
     "id": "dev-kitchen",
     "name": "Kitchen"
    }
-  ]
+  ],
+  "display": {
+   "entities": [
+    {
+     "ei": "sensor.last_boot",
+     "pl": "demo"
+    }
+   ]
+  }
  }
 }

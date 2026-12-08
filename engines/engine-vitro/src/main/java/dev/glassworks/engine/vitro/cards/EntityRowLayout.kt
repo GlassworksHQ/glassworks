@@ -107,7 +107,7 @@ internal class TwoLineLabels(
  * padding. A name too narrow for its first letter and the ellipsis is drawn whole across its box and the 8 px
  * [endPadPx] after it, clipped, with no ellipsis, as GeckoView draws it ([EntityRowView.squeezes]).
  */
-internal class EntityRowLayout(context: Context, private val endPadPx: Int) : LinearLayout(context), FractionalHeight {
+internal class EntityRowLayout(context: Context, private val endPadPx: Int, private val fontScale: Float = 1f) : LinearLayout(context), FractionalHeight {
     var name: TextView? = null
 
     /** The toggle's touch target, a little larger than it ([SwitchTouchTarget]). */
@@ -171,7 +171,7 @@ internal class EntityRowLayout(context: Context, private val endPadPx: Int) : Li
     var wrapEnd: View? = null
 
     override fun fractionalHeight(): Float {
-        val endH = EntityRowSupport.endExactHeight(wrapEnd, resources.displayMetrics.density, 1f)
+        val endH = EntityRowSupport.endExactHeight(wrapEnd, resources.displayMetrics.density, fontScale)
         val exact = maxOf(labels?.exactHeight ?: 0f, endH)
         return if (exact > 0f && kotlin.math.abs(exact - measuredHeight) < 2f) exact else measuredHeight.toFloat()
     }
@@ -209,7 +209,11 @@ internal class EntityRowLayout(context: Context, private val endPadPx: Int) : Li
         }
         if (!clipsEnd) { super.dispatchDraw(canvas); drawPic(); return }
         canvas.save()
-        canvas.clipRect(-1e5f, -1e5f, (width - paddingRight).toFloat(), 1e5f)
+        if (layoutDirection == LAYOUT_DIRECTION_RTL) {
+            canvas.clipRect(paddingLeft.toFloat(), -1e5f, 1e5f, 1e5f)
+        } else {
+            canvas.clipRect(-1e5f, -1e5f, (width - paddingRight).toFloat(), 1e5f)
+        }
         super.dispatchDraw(canvas)
         drawPic()
         canvas.restore()
@@ -243,8 +247,11 @@ internal class EntityRowLayout(context: Context, private val endPadPx: Int) : Li
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         local?.onMeasure(widthMeasureSpec, heightMeasureSpec)
         contentWidth = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
-        wrapEnd?.let { EntityRowSupport.applyEndWrap(it, contentWidth, resources.displayMetrics.density) }
+        val dp = resources.displayMetrics.density
+        wrapEnd?.let { EntityRowSupport.applyEndWrap(it, contentWidth, dp, fontScale) }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val endH = EntityRowSupport.endExactHeight(wrapEnd, dp, fontScale)
+        if (endH > measuredHeight) setMeasuredDimension(measuredWidth, endH.roundToInt())
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

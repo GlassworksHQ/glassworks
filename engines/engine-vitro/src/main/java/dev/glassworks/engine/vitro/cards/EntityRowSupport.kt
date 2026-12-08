@@ -289,7 +289,7 @@ internal object EntityRowSupport {
     }
 
     /** Applies CSS flex-shrink wrapping bounds to a multi-view row's end view (`valueView` or `EventEndBox`). */
-    fun applyEndWrap(endView: View, content: Int, dp: Float) {
+    fun applyEndWrap(endView: View, content: Int, dp: Float, fontScale: Float = 1f) {
         if (endView.visibility == View.GONE || content <= 0) return
         when (endView) {
             is TextView -> {
@@ -298,7 +298,7 @@ internal object EntityRowSupport {
                 val wraps = widest < full && target < full
                 endView.maxLines = if (wraps) Int.MAX_VALUE else 1
                 endView.maxWidth = if (wraps) target else Int.MAX_VALUE
-                val add = if (wraps) (22.4f * dp - endView.paint.getFontMetricsInt(null)).coerceAtLeast(0f) else 0f
+                val add = if (wraps) (22.4f * dp * fontScale - endView.paint.getFontMetricsInt(null)).coerceAtLeast(0f) else 0f
                 endView.setLineSpacing(add, 1f)
             }
             is EventEndBox -> endView.applyWrap(content, dp)
@@ -320,7 +320,7 @@ internal object EntityRowSupport {
         return when (endView) {
             is EventEndBox -> endView.exactHeight()
             is TextView -> {
-                val lines = endView.layout?.lineCount ?: 1
+                val lines = if (endView.maxLines == 1) 1 else (endView.layout?.lineCount ?: 1)
                 if (lines > 1) lines * 22.4f * dp * fontScale else 0f
             }
             else -> 0f

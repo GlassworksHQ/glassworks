@@ -10,6 +10,10 @@
    "arm": "base"
   },
   {
+   "field": "color",
+   "arm": "unset"
+  },
+  {
    "field": "entity",
    "arm": "light-light-on-dimmed"
   },
@@ -23,6 +27,14 @@
   },
   {
    "field": "name",
+   "arm": "unset"
+  },
+  {
+   "field": "secondary_info",
+   "arm": "unset"
+  },
+  {
+   "field": "state_color",
    "arm": "unset"
   },
   {

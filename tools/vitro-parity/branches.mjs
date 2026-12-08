@@ -1046,8 +1046,13 @@ export function extractTarget(id, t, root, idx, native) {
   let fields = new Map();
   let typeName = null;
   if (!t.js) {
-    for (const f of files) { typeName = configTypeOf(parse(path.join(root, f))); if (typeName) break; }
-    if (typeName) fieldsOf(typeName, idx, fields);
+    for (const f of files) {
+      const tn = configTypeOf(parse(path.join(root, f)));
+      if (!tn) continue;
+      if (!typeName) typeName = tn;
+      fieldsOf(tn, idx, fields);
+      if (!id.startsWith("row:")) break;
+    }
   }
   // A JS card (or a type the parser can't follow) reads the fields native-options.json names for it: the list Vitro
   // claims, checked against the source's own reads below.

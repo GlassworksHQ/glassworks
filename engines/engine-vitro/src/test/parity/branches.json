@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "783aeb06d6e2d777fa54df1a4b12c778cf3beea980ee0b93f6d04dbffa688566",
+  "native-options.json": "afacf4c606e66fa3053019a329744b72c864e83c745a93a3cf4feecd6366b224",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -23590,6 +23590,72 @@
     "src/panels/lovelace/entity-rows/hui-toggle-entity-row.ts:47 UNAVAILABLE"
    ],
    "fields": {
+    "action": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "action_name": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [],
+     "arms": []
+    },
+    "color": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:89"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:89 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:89 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:89 read"
+       ]
+      }
+     ]
+    },
+    "data": {
+     "kind": "object",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "double_tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:76"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:76 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:76 read"
+       ]
+      }
+     ]
+    },
     "entity": {
      "kind": "string",
      "required": true,
@@ -23623,6 +23689,27 @@
         "src/panels/lovelace/components/hui-generic-entity-row.ts:48 read",
         "src/panels/lovelace/components/hui-generic-entity-row.ts:59 read",
         "src/panels/lovelace/entity-rows/hui-toggle-entity-row.ts:34 read"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:75"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:75 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:75 read"
        ]
       }
      ]
@@ -23714,9 +23801,120 @@
       }
      ]
     },
+    "secondary_info": {
+     "kind": "array|string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:65",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:106",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:143"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:65 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:143 truthiness"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:65 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:143 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:65 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:143 truthiness"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read"
+       ]
+      }
+     ]
+    },
+    "service": {
+     "kind": "string",
+     "deprecated": true,
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "service_data": {
+     "kind": "object",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "show_icon": {
+     "kind": "boolean",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "show_name": {
+     "kind": "boolean",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "state_color": {
+     "kind": "boolean",
+     "deprecated": true,
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:88"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:88 read"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:88 read"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:79"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 truthiness"
+       ]
+      }
+     ]
+    },
     "time_format": {
      "kind": "object|string",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/panels/lovelace/components/hui-generic-entity-row.ts:107"
      ],
@@ -23770,44 +23968,20 @@
        ]
       }
      ]
+    },
+    "url": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [],
+     "arms": []
     }
    },
    "untyped": {
     "camera_image": [
      "src/panels/lovelace/common/handle-action.ts:113"
     ],
-    "color": [
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:89"
-    ],
-    "double_tap_action": [
-     "src/panels/lovelace/common/handle-action.ts:42",
-     "src/panels/lovelace/common/handle-action.ts:43",
-     "src/panels/lovelace/common/has-action.ts:13",
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:76"
-    ],
-    "hold_action": [
-     "src/panels/lovelace/common/handle-action.ts:44",
-     "src/panels/lovelace/common/handle-action.ts:45",
-     "src/panels/lovelace/common/has-action.ts:12",
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:75"
-    ],
     "image_entity": [
      "src/panels/lovelace/common/handle-action.ts:114"
-    ],
-    "secondary_info": [
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:65",
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:106",
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:143"
-    ],
-    "state_color": [
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:88"
-    ],
-    "tap_action": [
-     "src/panels/lovelace/common/handle-action.ts:46",
-     "src/panels/lovelace/common/handle-action.ts:47",
-     "src/panels/lovelace/common/has-action.ts:10",
-     "src/panels/lovelace/common/has-action.ts:11",
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:79"
     ]
    }
   },
@@ -24146,7 +24320,7 @@
     },
     "time_format": {
      "kind": "object|string",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/panels/lovelace/components/hui-generic-entity-row.ts:107",
       "src/panels/lovelace/entity-rows/hui-sensor-entity-row.ts:63"
@@ -24229,6 +24403,18 @@
    ],
    "availability": [],
    "fields": {
+    "action": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "action_name": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
     "attribute": {
      "kind": "string",
      "required": true,
@@ -24259,6 +24445,60 @@
         "src/panels/lovelace/special-rows/hui-attribute-row.ts:26 truthiness",
         "src/panels/lovelace/special-rows/hui-attribute-row.ts:51 read",
         "src/panels/lovelace/special-rows/hui-attribute-row.ts:75 read"
+       ]
+      }
+     ]
+    },
+    "color": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:89"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:89 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:89 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:89 read"
+       ]
+      }
+     ]
+    },
+    "data": {
+     "kind": "object",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "double_tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:76"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:76 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:76 read"
        ]
       }
      ]
@@ -24300,6 +24540,27 @@
         "src/panels/lovelace/components/hui-generic-entity-row.ts:59 read",
         "src/panels/lovelace/special-rows/hui-attribute-row.ts:23 truthiness",
         "src/panels/lovelace/special-rows/hui-attribute-row.ts:41 read"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:75"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:75 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:75 read"
        ]
       }
      ]
@@ -24418,6 +24679,94 @@
       }
      ]
     },
+    "secondary_info": {
+     "kind": "array|string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:65",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:106",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:143"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:65 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:143 truthiness"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:65 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:143 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:65 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:143 truthiness"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read"
+       ]
+      }
+     ]
+    },
+    "service": {
+     "kind": "string",
+     "deprecated": true,
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "service_data": {
+     "kind": "object",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "show_icon": {
+     "kind": "boolean",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "show_name": {
+     "kind": "boolean",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "state_color": {
+     "kind": "boolean",
+     "deprecated": true,
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:88"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:88 read"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:88 read"
+       ]
+      }
+     ]
+    },
     "suffix": {
      "kind": "string",
      "claimed": true,
@@ -24448,6 +24797,29 @@
         "src/panels/lovelace/special-rows/hui-attribute-row.ts:71 truthiness",
         "src/panels/lovelace/special-rows/hui-attribute-row.ts:72 compare",
         "src/panels/lovelace/special-rows/hui-attribute-row.ts:81 read"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:79"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 truthiness"
        ]
       }
      ]
@@ -24520,44 +24892,20 @@
        ]
       }
      ]
+    },
+    "url": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [],
+     "arms": []
     }
    },
    "untyped": {
     "camera_image": [
      "src/panels/lovelace/common/handle-action.ts:113"
     ],
-    "color": [
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:89"
-    ],
-    "double_tap_action": [
-     "src/panels/lovelace/common/handle-action.ts:42",
-     "src/panels/lovelace/common/handle-action.ts:43",
-     "src/panels/lovelace/common/has-action.ts:13",
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:76"
-    ],
-    "hold_action": [
-     "src/panels/lovelace/common/handle-action.ts:44",
-     "src/panels/lovelace/common/handle-action.ts:45",
-     "src/panels/lovelace/common/has-action.ts:12",
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:75"
-    ],
     "image_entity": [
      "src/panels/lovelace/common/handle-action.ts:114"
-    ],
-    "secondary_info": [
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:65",
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:106",
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:143"
-    ],
-    "state_color": [
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:88"
-    ],
-    "tap_action": [
-     "src/panels/lovelace/common/handle-action.ts:46",
-     "src/panels/lovelace/common/handle-action.ts:47",
-     "src/panels/lovelace/common/has-action.ts:10",
-     "src/panels/lovelace/common/has-action.ts:11",
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:79"
     ]
    }
   },
@@ -25784,7 +26132,7 @@
     },
     "time_format": {
      "kind": "object|string",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/panels/lovelace/components/hui-generic-entity-row.ts:107",
       "src/panels/lovelace/entity-rows/hui-simple-entity-row.ts:56"
@@ -25969,6 +26317,72 @@
     "src/panels/lovelace/entity-rows/hui-toggle-entity-row.ts:47 UNAVAILABLE"
    ],
    "fields": {
+    "action": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "action_name": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "color": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:89"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:89 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:89 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:89 read"
+       ]
+      }
+     ]
+    },
+    "data": {
+     "kind": "object",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "double_tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:76"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:76 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:76 read"
+       ]
+      }
+     ]
+    },
     "entity": {
      "kind": "string",
      "required": true,
@@ -26002,6 +26416,27 @@
         "src/panels/lovelace/components/hui-generic-entity-row.ts:48 read",
         "src/panels/lovelace/components/hui-generic-entity-row.ts:59 read",
         "src/panels/lovelace/entity-rows/hui-toggle-entity-row.ts:34 read"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:75"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:75 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:75 read"
        ]
       }
      ]
@@ -26093,9 +26528,120 @@
       }
      ]
     },
+    "secondary_info": {
+     "kind": "array|string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:65",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:106",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:143"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:65 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:143 truthiness"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:65 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:143 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:65 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:143 truthiness"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read"
+       ]
+      }
+     ]
+    },
+    "service": {
+     "kind": "string",
+     "deprecated": true,
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "service_data": {
+     "kind": "object",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "show_icon": {
+     "kind": "boolean",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "show_name": {
+     "kind": "boolean",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "state_color": {
+     "kind": "boolean",
+     "deprecated": true,
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:88"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:88 read"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:88 read"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:79"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 truthiness"
+       ]
+      }
+     ]
+    },
     "time_format": {
      "kind": "object|string",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/panels/lovelace/components/hui-generic-entity-row.ts:107"
      ],
@@ -26149,44 +26695,20 @@
        ]
       }
      ]
+    },
+    "url": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [],
+     "arms": []
     }
    },
    "untyped": {
     "camera_image": [
      "src/panels/lovelace/common/handle-action.ts:113"
     ],
-    "color": [
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:89"
-    ],
-    "double_tap_action": [
-     "src/panels/lovelace/common/handle-action.ts:42",
-     "src/panels/lovelace/common/handle-action.ts:43",
-     "src/panels/lovelace/common/has-action.ts:13",
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:76"
-    ],
-    "hold_action": [
-     "src/panels/lovelace/common/handle-action.ts:44",
-     "src/panels/lovelace/common/handle-action.ts:45",
-     "src/panels/lovelace/common/has-action.ts:12",
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:75"
-    ],
     "image_entity": [
      "src/panels/lovelace/common/handle-action.ts:114"
-    ],
-    "secondary_info": [
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:65",
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:106",
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:143"
-    ],
-    "state_color": [
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:88"
-    ],
-    "tap_action": [
-     "src/panels/lovelace/common/handle-action.ts:46",
-     "src/panels/lovelace/common/handle-action.ts:47",
-     "src/panels/lovelace/common/has-action.ts:10",
-     "src/panels/lovelace/common/has-action.ts:11",
-     "src/panels/lovelace/components/hui-generic-entity-row.ts:79"
     ]
    }
   },

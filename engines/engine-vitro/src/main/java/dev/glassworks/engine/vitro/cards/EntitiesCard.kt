@@ -374,7 +374,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 return flatEntityRow(rowCfg, mode)
             }
             val idx = rowViews.size
-            val row = EntityRowLayout(ctx.context, ctx.px(8f)).apply {
+            val row = EntityRowLayout(ctx.context, ctx.px(8f), ctx.theme.fontScale).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = ctx.px(40f)

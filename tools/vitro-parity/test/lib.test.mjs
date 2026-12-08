@@ -235,6 +235,35 @@ test('buildDisplay keeps the areas the case names, and referencedAreas finds the
   assert.ok(!('areas' in empty) && !('floors' in empty));
 });
 
+test('buildDisplay keeps areas and floors for unnamed and parent devices', async () => {
+  const { buildDisplay } = await import('../lib/display.mjs');
+  const registry = { entities: [
+    { ei: 'sensor.a', pl: 'demo', di: 'dev-unnamed' },
+    { ei: 'sensor.b', pl: 'demo', di: 'dev-child' },
+  ] };
+  const devices = [
+    { id: 'dev-unnamed', area_id: 'kitchen' },
+    { id: 'dev-child', name: 'Probe', parent_device_id: 'dev-parent' },
+    { id: 'dev-parent', name: 'Bridge', area_id: 'office' },
+  ];
+  const areas = [
+    { area_id: 'kitchen', name: 'Kitchen', floor_id: 'ground' },
+    { area_id: 'office', name: 'Office', floor_id: 'upstairs' },
+  ];
+  const floors = [
+    { floor_id: 'ground', name: 'Ground Floor' },
+    { floor_id: 'upstairs', name: 'Upstairs' },
+  ];
+  const d = buildDisplay(new Set(['sensor.a', 'sensor.b']), registry, devices, () => undefined, () => undefined, {}, areas, [], floors);
+  assert.deepEqual(d.areas.map((a) => a.area_id), ['kitchen', 'office']);
+  assert.deepEqual(d.floors, [
+    { floor_id: 'ground', name: 'Ground Floor' },
+    { floor_id: 'upstairs', name: 'Upstairs' },
+  ]);
+  assert.ok(d.devices.some((x) => x.area_id === 'kitchen'));
+  assert.ok(d.devices.some((x) => x.name === 'Bridge' && x.area_id === 'office'));
+});
+
 test('the to-do, logbook and forecast subscriptions are recorded and waited for, the logbook scrubbed', async () => {
   const { wsRecorder, pendingFirstEvents } = await import('../lib/wsdata.mjs');
   const { scrubGraphCalls } = await import('../lib/scrub.mjs');
