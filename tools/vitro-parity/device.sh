@@ -282,12 +282,12 @@ fi
 
 wait_meta=""
 slot_meta=""
-stdout_note_file=""
+sup_tmp=""
 sup_pid=""
 cleanup_meta() {
   [ -n "$wait_meta" ] && rm -f "$wait_meta" || true
   [ -n "$slot_meta" ] && rm -f "$slot_meta" || true
-  [ -n "$stdout_note_file" ] && rm -f "$stdout_note_file" || true
+  [ -n "$sup_tmp" ] && rm -rf "$sup_tmp" || true
 }
 on_term() {
   if [ -n "$sup_pid" ]; then
@@ -453,7 +453,7 @@ if [ "$draw" = 1 ]; then
     fi
     mkdir -p "$out"
     run_log="$LOCK_DIR/gw-devparity-${chosen_key}.log"
-    timeout_reason_file="$LOCK_DIR/gw-devparity-${chosen_key}.timeout.$$"
+    sup_tmp=$(umask 077; mktemp -d "$LOCK_DIR/gw-devparity-${chosen_key}.tmp.XXXXXX")
     ( umask 077; : > "$run_log" )
     slot_meta="$LOCK_DIR/gw-devparity-${chosen_key}.meta"
     (
@@ -470,21 +470,22 @@ if [ "$draw" = 1 ]; then
         echo "log_file=$run_log"
       } > "$slot_meta"
     )
-    echo "device parity: acquired slot $target_serial (timeout ${draw_timeout}s for ${case_count} case(s), idle watchdog ${IDLE_TIMEOUT}s)" || true
+    acquired_banner="device parity: acquired slot $target_serial (timeout ${draw_timeout}s for ${case_count} case(s), idle watchdog ${IDLE_TIMEOUT}s)"
   else
     mkdir -p "$out"
     run_log="$out/device.log"
-    timeout_reason_file="$out/.timeout-reason.$$"
+    sup_tmp=$(umask 077; mktemp -d "$out/.devparity-sup.XXXXXX")
     ( umask 077; : > "$run_log" )
+    acquired_banner=""
   fi
 
   # Launch the Python supervisor WITH fds 8 and 9 inherited so the slot lock stays held for the exact lifetime of the
   # supervised draw (Popen's close_fds=True keeps fds 8 and 9 away from device.mjs). PR_SET_PDEATHSIG + TERM/INT/HUP
   # handlers + try/finally ensure device.mjs and its entire process group are killed before the lock is released.
-  stdout_note_file="${timeout_reason_file}.stdout"
-  rm -f "$timeout_reason_file" "$stdout_note_file"
+  timeout_reason_file="$sup_tmp/timeout"
+  stdout_note_file="$sup_tmp/stdout"
   set +e
-  python3 - "$run_log" "$draw_timeout" "$IDLE_TIMEOUT" "$WATCH_INTERVAL" "$timeout_reason_file" "$stdout_note_file" "$$" \
+  python3 - "$run_log" "$draw_timeout" "$IDLE_TIMEOUT" "$WATCH_INTERVAL" "$timeout_reason_file" "$stdout_note_file" "$$" "$acquired_banner" \
     node "$here/device.mjs" --apk "$apk" --out "$out" ${pass[@]+"${pass[@]}"} \
     </dev/null <<'PY' &
 import collections, ctypes, os, select, signal, subprocess, sys, threading, time
@@ -510,10 +511,21 @@ def _set_pdeathsig(sig, expected_ppid):
     if os.getppid() != expected_ppid:
         os.kill(os.getpid(), sig)
 
-run_log, draw_timeout, idle_timeout, watch_interval, reason_file, note_file, parent_pid = (
-    sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4]), sys.argv[5], sys.argv[6], int(sys.argv[7]),
+run_log, draw_timeout, idle_timeout, watch_interval, reason_file, note_file, parent_pid, acquired_banner = (
+    sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4]), sys.argv[5], sys.argv[6], int(sys.argv[7]), sys.argv[8],
 )
-cmd = sys.argv[8:]
+cmd = sys.argv[9:]
+
+def _write_private_exclusive(path, text):
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o600)
+    try:
+        f = os.fdopen(fd, "w", encoding="utf-8")
+    except Exception:
+        os.close(fd)
+        raise
+    with f:
+        f.write(text)
 
 signal.signal(signal.SIGPIPE, signal.SIG_IGN)
 terminated_sig = None
@@ -641,6 +653,9 @@ proc = subprocess.Popen(
 os.close(w_fd)
 os.set_blocking(r_fd, False)
 
+if acquired_banner:
+    forward_stdout((acquired_banner + "\n").encode("utf-8"))
+
 writer_thread = threading.Thread(target=_writer_loop, daemon=True)
 writer_thread.start()
 
@@ -747,16 +762,14 @@ finally:
                 reason = f"{reason}; {note.strip()}"
             else:
                 try:
-                    with open(note_file, "w", encoding="utf-8") as nf:
-                        nf.write(note)
+                    _write_private_exclusive(note_file, note)
                 except OSError:
                     pass
 
 if terminated_sig is not None:
     sys.exit(128 + terminated_sig)
 if reason:
-    with open(reason_file, "w", encoding="utf-8") as rf:
-        rf.write(reason + "\n")
+    _write_private_exclusive(reason_file, reason + "\n")
     sys.exit(124)
 sys.exit(rc)
 PY
@@ -769,14 +782,13 @@ PY
   timeout_reason=""
   if [ -f "$timeout_reason_file" ]; then
     timeout_reason=$(cat "$timeout_reason_file")
-    rm -f "$timeout_reason_file"
   fi
   stdout_note=""
   if [ -f "$stdout_note_file" ]; then
     stdout_note=$(cat "$stdout_note_file")
-    rm -f "$stdout_note_file"
   fi
-  stdout_note_file=""
+  rm -rf "$sup_tmp"
+  sup_tmp=""
 
   fail_notes=""
   [ -n "$stdout_note" ] && fail_notes+="$stdout_note"$'\n'
@@ -817,7 +829,8 @@ PY
           } > "$bad_file"
         )
         fail_notes+="device parity: marked slot $target_serial bad ($bad_file); next run will use another slot."$'\n'
-        fail_notes+="$(slot_reboot_hint "$target_serial" 8>&- 9>&-)"$'\n'
+        reboot_hint=$(slot_reboot_hint "$target_serial" 8>&- 9>&- || true)
+        [ -n "$reboot_hint" ] && fail_notes+="$reboot_hint"$'\n'
       else
         fail_notes+="device parity: emulator health check failed (sys.boot_completed != 1 within ${HEALTH_WAIT}s); reboot the emulator."$'\n'
       fi
