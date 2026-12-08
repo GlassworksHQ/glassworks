@@ -57,6 +57,7 @@ try {
   console.log(`services.jar key fingerprints: ${keys.join(', ') || 'none'}`);
   for (const k of keys) console.log(`  ${k}: ${k === IMAGE_OWNER_FINGERPRINT ? 'the one Kiln retargets' : k === GLASS_PANES_KEY_FINGERPRINT ? 'the published project key' : 'unknown to Kiln'}`);
   for (const s of ['Authorizing the Mirror owner\'s ADB key', 'Authorizing an ADB key listed in adb_keys']) console.log(`services.jar logs "${s}": ${strings.includes(s)}`);
+  console.log(`services.jar default grants (${IMAGE_KIOSK.package}): ${strings.filter((s) => s === IMAGE_KIOSK.package).length === 1}`);
   console.log(`its own kiosk (${IMAGE_KIOSK.dir}): ${await sys.fs.exists(IMAGE_KIOSK.dir)}`);
   const unused = [];
   for (const u of UNUSED_APPS) if (await sys.fs.exists(u.dir)) unused.push(u.package);
