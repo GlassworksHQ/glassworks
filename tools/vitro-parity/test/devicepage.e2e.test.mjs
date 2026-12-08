@@ -783,6 +783,10 @@ test("moreInfo: a spinner showing in the dialog is a dialog still loading (dialo
       const sec = document.createElement('hui-grid-section');
       view.appendChild(sec);
       sec.attachShadow({ mode: 'open' }).innerHTML = '<div class="container"><div class="card" style="width:100px;height:80px"><hui-card><div>Update</div><ha-spinner></ha-spinner></hui-card></div></div>';
+      // A card's spinner right under the dialog's box, behind it: the page's, not the dialog's.
+      const under = document.createElement('ha-spinner');
+      under.style.cssText = 'position:fixed;left:300px;top:200px;width:40px;height:40px;display:block';
+      document.body.appendChild(under);
       document.querySelector('home-assistant').addEventListener('hass-more-info', () => {
         const mi = document.createElement('ha-more-info-dialog');
         mi.attachShadow({ mode: 'open' }).innerHTML = '<wa-dialog><ha-more-info-info><more-info-update><div>Home Assistant Core</div><div id="notes"><ha-spinner style="display:block;width:40px;height:40px"></ha-spinner></div></more-info-update></ha-more-info-info></wa-dialog>';
@@ -792,7 +796,8 @@ test("moreInfo: a spinner showing in the dialog is a dialog still loading (dialo
       });
     });
     const probe = (opts) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(opts)})`);
-    // Without a dialog nothing is pending on its account, whatever the cards show.
+    // Without a dialog nothing is pending on its account, whatever the cards show (a spinner under the dialog's box
+    // included: only the dialog's own subtree counts).
     assert.equal((await probe({})).dialogPending, 0);
     await probe({ moreInfo: 'update.home_assistant_core_update' });
     const loading = await probe({ moreInfo: 'update.home_assistant_core_update' });

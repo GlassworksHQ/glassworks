@@ -277,6 +277,25 @@ test('settleDrops: a redraw is queued once, a give-up fails its cards, and adb i
   assert.equal(recovered, between + 1);
 });
 
+test('a poll still running when a capture ends is waited for: its drop counts for that capture (Codacy on #1695)', async () => {
+  const watch = new AdbWatch();
+  let answer;
+  // The poll's get-state is out when the capture ends, and comes back with a drop only afterwards.
+  watch.start(() => new Promise((_, no) => { answer = no; }), 10);
+  try {
+    await sleep(40);
+    assert.ok(answer, 'the poll is out');
+    const idle = watch.idle();
+    setTimeout(() => answer(Object.assign(new Error('Command failed'), { stderr: 'error: device offline\n' })), 30);
+    await idle;
+    assert.deepEqual(watch.drops.map((d) => d.what), ['adb get-state: error: device offline']);
+  } finally {
+    watch.stop();
+  }
+  // With no poll out, nothing to wait for.
+  await new AdbWatch().idle();
+});
+
 test('a burst of failing calls in the same second is one drop', () => {
   let t = 1000;
   const watch = new AdbWatch({ now: () => t });
