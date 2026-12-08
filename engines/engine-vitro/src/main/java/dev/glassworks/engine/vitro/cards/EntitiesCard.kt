@@ -49,9 +49,11 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 /**
  * Native HA `entities` card with live rows and interactive switches, matching `hui-entities-card`: no dividers
  * between rows, but `divider` and `section` special rows, `secondary_info` under the name and inline
- * open / stop / close buttons on cover rows.
+ * open / stop / close buttons on cover rows. [filter]: the `entity-filter` card this one is the inner card of, whose
+ * `state_filter` hides the rows that don't pass; null for an entities card of its own, which HA never filters (its own
+ * `state_filter` is a key HA doesn't read).
  */
-class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
+class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val filter: JSONObject? = null) : CardSurface(ctx) {
     /** The rows whose conditions read the clock or the user: checked each second, and at once as the card resumes. */
     private val timedRows = ArrayList<() -> Unit>()
 
@@ -200,7 +202,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         }
 
         // `entity-filter` support: when `state_filter` is present, rows whose state isn't listed are hidden.
-        val filterArr = config.raw.optJSONArray("state_filter")
+        val filterArr = filter?.optJSONArray("state_filter")
         val stateFilter: Set<String>? = filterArr?.let { arr ->
             (0 until arr.length()).mapNotNull { i ->
                 when (val item = arr.opt(i)) {
@@ -692,7 +694,7 @@ internal object EntitiesCardSpec : CardSpec(
 internal object EntityFilterCardSpec : CardSpec(
     type = "entity-filter",
     // HA wraps the passing entities in its inner card (an entities card by default): its title and toggle.
-    build = { EntitiesCardView(ctx, EntityFilterConfig.innerCard(card)) },
+    build = { EntitiesCardView(ctx, EntityFilterConfig.innerCard(card), card.raw) },
     // hui-entity-filter-card's setConfig makes its card as `{type: "entities", entities: [], ...config.card}`, and
     // gives it the entities that pass the filter only once it's on the page: HA's layouts weigh it empty.
     masonry = MasonrySize.Live {

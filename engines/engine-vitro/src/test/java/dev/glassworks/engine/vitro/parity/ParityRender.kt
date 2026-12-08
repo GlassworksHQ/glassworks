@@ -407,7 +407,13 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         @Volatile internal var lostImageLoads = 0
     }
 
-    fun render(case: ParityCase, ref: ParityReference?): VitroRender {
+    fun render(
+        case: ParityCase,
+        ref: ParityReference?,
+        drawBitmap: Boolean = true,
+        drawIslands: Boolean = true,
+        probeDisabledTaps: Boolean = true,
+    ): VitroRender {
         // First, before the case's own state below: loads an earlier case or test left in flight land now, so their late
         // callbacks run under the default display and locale (the last render's `finally` reset them), not this case's.
         imagesAtStart = landInFlightImages()
@@ -429,7 +435,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 }
             }
             ref?.display?.let(::applyDisplay)
-            return renderWithDisplay(case, ref)
+            return renderWithDisplay(case, ref, drawBitmap, drawIslands, probeDisabledTaps)
         } finally {
             HaDisplay.reset()
             HaLocale.reset()
@@ -474,7 +480,13 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         return JSONObject().put("a", added).put("r", removed)
     }
 
-    private fun renderWithDisplay(case: ParityCase, ref: ParityReference?): VitroRender {
+    private fun renderWithDisplay(
+        case: ParityCase,
+        ref: ParityReference?,
+        drawBitmap: Boolean,
+        drawIslands: Boolean,
+        probeDisabledTaps: Boolean,
+    ): VitroRender {
         // Each reference is a fresh HA page: its timeline's generic state colors start over.
         dev.glassworks.engine.vitro.cards.HaTimelineChart.resetGenericColors()
         val store = EntityStore()
@@ -506,12 +518,12 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures"), restHistory = ws::restHistoryHttp).use { http ->
             // A case whose islands are drawn (`islands: true`): every pinned card is a Lovelace resource, as on a panel,
             // and Vitro's own island server and bridge serve its islands, which Chromium draws (ParityIslands).
-            val islands = case.islands
+            val islands = case.islands && drawIslands
             val islandServer = if (islands) ParityIslands.server(http.base) else null
             val view = VitroView(activity, store, Color.BLACK)
             view.layerPool.cardLayers = LayerPool.CardLayers.forTotalMem(frame.memTotalKb * 1024)
             // The dashboard's resources, as the engine sets them on a panel: every view build's cards get them.
-            view.resourcesList = if (islands) case.resources + ParityIslands.resources else case.resources
+            view.resourcesList = if (case.islands) case.resources + ParityIslands.resources else case.resources
             view.useTestSession(
                 testSession(
                     haBase = http.base,
@@ -632,8 +644,11 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 }
                 val sheet = view.openSheet ?: error("${case.id}: the More Info sheet didn't open")
                 val surface = sheet.surface
-                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                Canvas(bmp).apply { drawColor(Color.BLACK) }.also { view.draw(it) }
+                val bmp = if (drawBitmap) {
+                    Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                        Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> view.draw(c) }
+                    }
+                } else Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
                 val (x, y) = ParityViews.offsetIn(view, surface)
                 val d = frame.density.toDouble()
                 val slot = CssRect(x / d, y / d, surface.width / d, surface.height / d)
@@ -659,15 +674,16 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 view.draw(c)
                 return b
             }
-            var bmp = draw()
             val islandTexts = HashMap<View, String>()
-            if (islands) {
-                try {
+            val bmp: Bitmap = when {
+                islands -> try {
                     val (shot, why) = ParityIslands.shoot(view, frame.density, case.dark, relayout = { settle(view, ref, w, h) }, bitmapAfter = ::draw, texts = islandTexts, nowMs = ref?.now)
-                    bmp = shot ?: error("${case.id}: islands: $why")
+                    shot ?: error("${case.id}: islands: $why")
                 } finally {
                     islandServer?.stop()
                 }
+                drawBitmap -> draw()
+                else -> Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             }
             val content = scroll?.getChildAt(0) ?: view
             val overlay = (0 until view.overlayLayer.childCount).map { view.overlayLayer.getChildAt(it) }.firstOrNull { it.visibility == View.VISIBLE }
@@ -679,7 +695,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             }
             // HA's card disables every control it has after the change (an entity gone unavailable): a tap on each of
             // Vitro's controls in it must call no service. Tapped after the shot, so the picture is the one HA drew.
-            val disabledTaps = ref?.controls?.takeIf { it.optInt("total") > 0 && it.optInt("enabled") == 0 }?.let {
+            val disabledTaps = if (!probeDisabledTaps) emptyList() else ref?.controls?.takeIf { it.optInt("total") > 0 && it.optInt("enabled") == 0 }?.let {
                 serviceCalls.clear()
                 for (s in slotViews) {
                     for (v in ParityViews.all(s).toList()) {
@@ -716,11 +732,18 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
      * Runs the main looper (animations end, posted work runs), then keeps running it until every image load has
      * reached its card, or fails the case after [IMAGE_TIMEOUT_MS].
      */
-    private fun step(view: View) {
+    private fun step(view: View, sleepMs: Long) {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-        Thread.sleep(25)
+        if (sleepMs > 0L) Thread.sleep(sleepMs)
         layout(view, view.width, view.height)
     }
+
+    private fun hasPendingWork(view: View): Boolean =
+        VitroCardContext.pendingImageLoads.get() > imagesAtStart ||
+            WebFonts.pending.get() > 0 ||
+            GraphWork.pending.get() > 0 ||
+            dev.glassworks.engine.vitro.cards.MediaControlCardView.pendingColorExtractions.get() > 0 ||
+            (view as? VitroView)?.buildInProgress == true
 
     /**
      * HA's answer to `frontend/get_icons` from [icons] (a reference's `display.icons`): `entity_component` gives every
@@ -778,16 +801,16 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
      * at that height the page's bottom would stay black. The kiosk has no system bars.
      */
     private fun settle(view: View, ref: ParityReference?, w: Int, h: Int) {
-        repeat(8) { step(view) }
+        // Advance virtual looper time without burning wall-clock sleep when no background task is in flight;
+        // real async work (images, web fonts, graphs, sliced builds) is polled below.
+        repeat(8) { step(view, if (hasPendingWork(view)) 10L else 0L) }
         // Images load on a pool and reach their card through the main looper: run it until none is in flight, so a
         // late image can't leave a card drawn without its picture.
         val deadline = System.nanoTime() + IMAGE_TIMEOUT_MS * 1_000_000L
         // Web fonts too: the view draws again in a font once it has arrived, as HA's page swaps it in. And graph
         // data, which statistics charts build and down-sample off the main thread. And a masonry view's cards, which
         // a slow build adds a slice per frame (SlicedBuild): the shot is of the finished view.
-        while (VitroCardContext.pendingImageLoads.get() > imagesAtStart || WebFonts.pending.get() > 0 || GraphWork.pending.get() > 0 ||
-            (view as? VitroView)?.buildInProgress == true
-        ) {
+        while (hasPendingWork(view)) {
             if (System.nanoTime() > deadline) {
                 throw IllegalStateException(
                     "${VitroCardContext.pendingImageLoads.get() - imagesAtStart} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $IMAGE_TIMEOUT_MS ms" +
@@ -795,7 +818,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else ""),
                 )
             }
-            step(view)
+            step(view, 10L)
         }
         // The clock shows the instant HA's page was frozen at (refs/*.json "now").
         ref?.let { r -> ParityViews.all(view).filterIsInstance<ClockCardView>().forEach { it.renderAt(Date(r.now)) } }
