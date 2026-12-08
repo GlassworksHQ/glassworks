@@ -21,9 +21,9 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.errorCardContent
@@ -134,7 +134,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             val h = if (nameView.text.isEmpty()) 0 else ctx.px(28f)
             if (lp.height != h) { lp.height = h; nameView.requestLayout() }
         }
-        val attribute = raw.optString("attribute", "").ifEmpty { null }
+        val attribute = raw.text("attribute")
         val eid = config.entity.orEmpty()
         val rawValue = if (attribute != null) s?.attributes?.get(attribute) else s?.state
         // HA's isNaN(value): a missing attribute is undefined, so NaN too.
@@ -152,11 +152,24 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             else -> HaText.ui("ui.panel.lovelace.warning.entity_non_numeric", "entity" to eid)
         })
         if (s == null || value == null || warningTitle != null) return
-        val customUnit = raw.optString("unit", "").ifEmpty { null }
+        val customUnit = raw.text("unit")
+        // HA's parts: formatEntityAttributeValueToParts for an `attribute` (its domain's formatter and unit, a light's
+        // brightness in percent), else formatEntityStateToParts; a null attribute is "Unknown".
+        val parts: Pair<String, String> = when {
+            attribute == null -> EntityCardView.stateValue(s) to "" // the bare number, for a custom unit
+            rawValue == null -> HaText.ui("state.default.unknown") to ""
+            else -> HaStateDisplay.attributeValueParts(s, attribute, rawValue, ctx.haConfig())
+        }
         val text = when {
-            // A custom unit can't keep a locale's position: the number, then the unit (HA's ha-gauge `label`).
-            customUnit != null -> numberText(rawValue) + if (customUnit == "%") "%" else " $customUnit"
-            attribute != null -> numberText(rawValue)
+            // A custom unit can't keep a locale's position: the value alone (`valueFromParts`), then the unit (HA's
+            // ha-gauge `label`).
+            // ha-gauge's `valueText || formatNumber(value)`: an empty text shows the gauge's number ("0" for "").
+            customUnit != null -> parts.first.trim().ifEmpty { HaFormat.formatNumber(value) } + if (customUnit == "%") "%" else " $customUnit"
+            attribute != null -> parts.first.ifEmpty { HaFormat.formatNumber(value) }.let { v ->
+                if (parts.second.isEmpty()) v else v + HaFormat.blankBeforeUnit(parts.second) + parts.second
+            }
+            // A blank state is the number 0 to HA (`Number("")`), its unit after it.
+            s.state.isBlank() -> HaFormat.formatNumber(value) + s.unit?.let { HaFormat.blankBeforeUnit(it) + it }.orEmpty()
             else -> s.formattedState()
         }
         val segmentLabel = if (needle) segmentLabel(value) else null
@@ -170,11 +183,6 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         is Boolean -> if (v) 1.0 else 0.0
         is String -> HaFormat.jsNumber(v)?.takeIf { !it.isNaN() }
         else -> null
-    }
-
-    private fun numberText(v: Any?): String {
-        val d = (v as? Number)?.toDouble() ?: v?.toString()?.toDoubleOrNull() ?: return v?.toString().orEmpty()
-        return HaDisplay.formatValue(d, 3)
     }
 
     /** HA's `_computeSeverity`: the segment (or old severity threshold) the value is in, else `--info-color`. */

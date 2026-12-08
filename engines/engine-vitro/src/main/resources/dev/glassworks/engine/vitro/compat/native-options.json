@@ -2,6 +2,7 @@
   "version": 1,
   "about": "What each card Vitro draws natively supports: every option and value it draws exactly as Home Assistant does. A card whose config has anything else falls back (an island for a custom card, HA's frontend for a built-in one). Read by compat/NativeOptions.kt in the engine, site/src/lib/vitroCompat.ts and the audit script; the format is in NativeOptions.kt.",
   "defs": {
+    "configString": {"pattern": "^", "why": "HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it"},
     "action": {
       "by": "action",
       "default": "(default)",
@@ -351,24 +352,32 @@
         "light-brightness": {"keys": {"type": "any"}},
         "toggle": {"keys": {"type": "any"}},
         "cover-open-close": {"keys": {"type": "any"}},
-        "fan-speed": {"keys": {"type": "any"}},
-        "select-options": {"keys": {"type": "any", "style": {"values": ["dropdown"], "why": "Vitro draws the dropdown only"}}},
-        "numeric-input": {
-          "by": "style",
-          "default": "(unset)",
-          "why": "without a style HA draws a slider; Vitro draws the buttons",
-          "cases": {"buttons": {"keys": {"type": "any", "style": "any"}}}
+        "fan-speed": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
+        "select-options": {
+          "keys": {
+            "type": "any",
+            "style": {"values": ["dropdown", "buttons"]},
+            "options": {"list": "text"}
+          }
         },
+        "numeric-input": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
         "climate-hvac-modes": {
           "keys": {
             "type": "any",
-            "style": {"values": ["icons"], "why": "Vitro draws the icons only"},
+            "style": {"values": ["icons", "dropdown"]},
             "hvac_modes": {"list": {"values": ["auto", "heat_cool", "heat", "cool", "dry", "fan_only", "off"]}}
           }
         },
-        "target-temperature": {"keys": {"type": "any", "style": {"values": ["buttons"], "why": "Vitro draws the buttons only"}}},
+        "target-temperature": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
         "cover-position": {"keys": {"type": "any"}},
         "light-color-temp": {"keys": {"type": "any"}},
+        "alarm-modes": {
+          "keys": {
+            "type": "any",
+            "modes": {"list": {"values": ["armed_home", "armed_away", "armed_night", "armed_vacation", "armed_custom_bypass", "disarmed"]}}
+          }
+        },
+        "lock-commands": {"keys": {"type": "any"}},
         "media-player-volume-slider": {"keys": {"type": "any", "show_mute_button": {"values": [true, false]}}},
         "media-player-playback": {
           "keys": {
@@ -390,6 +399,20 @@
       }
     },
     "filterEntity": {"anyOf": ["@rowEntity", "@plainRow"]},
+    "filterCondition": {
+      "by": "condition",
+      "default": "state",
+      "why": "only state and numeric_state conditions on the row's own entity are drawn",
+      "note": "hui-entity-filter-card aims each entity-less state or numeric_state condition at the row's entity (addEntityToCondition) and checks them with checkConditionsMet; EntitiesCardView's filter does the same. One that names another entity, or a value that names one, would need that entity's changes too",
+      "cases": {
+        "state": {"keys": {"condition": "any", "state": "@filterConditionValue", "state_not": "@filterConditionValue", "attribute": "text"}},
+        "numeric_state": {"keys": {"condition": "any", "above": {"range": [null, null]}, "below": {"range": [null, null]}, "attribute": "text"}},
+        "and": {"keys": {"condition": "any", "conditions": {"list": "@filterCondition"}}},
+        "or": {"keys": {"condition": "any", "conditions": {"list": "@filterCondition"}}},
+        "not": {"keys": {"condition": "any", "conditions": {"list": "@filterCondition"}}}
+      }
+    },
+    "filterConditionValue": {"list": {"pattern": "^(?!\\w+\\.\\w+$)", "why": "a value that is an entity id also matches that entity's state"}},
     "stateFilter": {
       "anyOf": [
         {
@@ -511,7 +534,9 @@
         "hide_section_headers": {"values": [false]},
         "display_order": {"values": ["none"], "why": "Vitro doesn't sort the items"},
         "item_tap_action": {"values": ["toggle"], "why": "a row tap toggles in Vitro; HA's edit dialog isn't there"}
-      }
+      },
+      "required": ["item_tap_action"],
+      "note": "HA's default (no item_tap_action, or edit) opens the item's edit dialog (hui-todo-list-card.ts:901-906), which Vitro doesn't draw: only `item_tap_action: toggle` is claimed, so a list without it falls back"
     },
     "bool": {
       "values": [true, false],
@@ -865,6 +890,11 @@
         "type": {"values": ["grid"]},
         "cards": "any",
         "column_span": {"values": [1, 2, 3, 4], "why": "Vitro clamps a section to 4 columns"},
+        "title": {
+          "pattern": "^(?![\\s\\S]*\\{\\{)",
+          "why": "HA shows a heading's text as it is; Vitro would render it as a template",
+          "note": "HA's normalizeSectionConfig (data/lovelace/config/normalize.ts) moves it into a heading card (`heading: title`) ahead of the section's cards, and so does LovelaceParser: this is that heading's own check, so every checker routes it without building the card"
+        },
         "visibility": "@visibility"
       }
     },
@@ -1496,13 +1526,14 @@
         "hide_state": {"values": [true, false]},
         "show_entity_picture": {"values": [true, false]},
         "features": {"list": "@tileFeature"},
-        "features_position": {"values": ["bottom"], "why": "inline features aren't compared with HA yet"},
+        "features_position": {"values": ["bottom", "inline"]},
         "tap_action": "@action",
         "hold_action": "@action",
         "icon_tap_action": "@action",
         "double_tap_action": "@action",
         "icon_hold_action": "@action",
-        "icon_double_tap_action": "@action"
+        "icon_double_tap_action": "@action",
+        "time_format": {"values": ["relative", "total", "date", "time", "datetime"], "why": "an object time format (a type and a style) isn't drawn"}
       }
     },
     "entities": {
@@ -1532,6 +1563,7 @@
       "keys": {
         "entities": {"list": "@filterEntity"},
         "state_filter": {"list": "@stateFilter"},
+        "conditions": {"list": "@filterCondition"},
         "card": "@filterCard",
         "show_empty": {"values": [true], "why": "Vitro shows the card when no entity passes"}
       }
@@ -1545,7 +1577,8 @@
         "heading_style": {"values": ["title", "subtitle"]},
         "icon": "@icon",
         "tap_action": "@entitylessAction",
-        "badges": {"list": "@headingBadge"}
+        "badges": {"list": "@headingBadge"},
+        "entities": {"list": "@headingBadge", "note": "HA's deprecated alias: migrateHeadingCardConfig (hui-heading-card.ts) appends them to `badges`, and so does HeadingCardView.headingBadges"}
       }
     },
     "sensor": {
@@ -1558,6 +1591,7 @@
         "hours_to_show": {"range": [0, null]},
         "limits": {"keys": {"min": {"range": [null, null]}, "max": {"range": [null, null]}}},
         "state_color": {"values": [false]},
+        "unit": "@configString",
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action"
@@ -1569,6 +1603,7 @@
         "name": "@name",
         "icon": "@icon",
         "state_color": {"values": [false]},
+        "unit": "@configString",
         "footer": "@graphFooter",
         "tap_action": "@action",
         "hold_action": "@action",
@@ -1630,6 +1665,8 @@
           "keys": {"green": {"range": [null, null]}, "yellow": {"range": [null, null]}, "red": {"range": [null, null]}}
         },
         "segments": {"list": {"keys": {"from": {"range": [null, null]}, "color": "@cssHexColor", "label": "text"}}},
+        "unit": "@configString",
+        "attribute": "@configString",
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action"
@@ -1748,6 +1785,7 @@
         "title": "text",
         "text_only": {"values": [true, false]},
         "show_empty": {"values": [true]},
+        "card_size": {"values": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], "why": "a size that isn't a whole number from 0 to 20 isn't weighed as HA weighs it"},
         "entity_id": "any",
         "entity_ids": "any",
         "tap_action": "@noAction",
@@ -1770,6 +1808,11 @@
     "logbook": {
       "keys": {
         "entities": {"list": {"anyOf": [{"entity": ["*"]}, {"keys": {"entity": {"entity": ["*"]}}}]}},
+        "target": {
+          "keys": {"entity_id": {"list": {"anyOf": [{"entity": ["*"]}, {"keys": {"entity": {"entity": ["*"]}}}]}}},
+          "required": ["entity_id"],
+          "why": "a target's devices, areas, floors and labels aren't resolved to entities natively"
+        },
         "title": "text",
         "hours_to_show": {"range": [1, 720]},
         "name_detail": {"values": ["auto"]},
@@ -1796,6 +1839,8 @@
     "picture": {
       "keys": {
         "image": "@imageUrl",
+        "image_entity": {"entity": ["*"]},
+        "alt_text": "text",
         "tap_action": "@unboundAction",
         "hold_action": "@unboundAction",
         "double_tap_action": "@unboundAction"
@@ -2338,7 +2383,70 @@
       }
     },
     "custom:bar-card": {"gap": "Vitro's bars don't match bar-card 3.2.0 in shape, size, colors or title"},
-    "custom:mini-media-player": {"gap": "Vitro's volume and progress bars and cover art don't match mini-media-player 1.16.12"},
+    "custom:mini-media-player": {
+      "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Not drawn: artwork material (colors from the art), adaptive_color, info scroll, background, speaker_group, shortcuts, tts, sound_mode, icon_image, idle_view after, hide.sound_mode false",
+      "keys": {
+        "entity": {"entity": ["media_player"]},
+        "name": "text",
+        "icon": {"anyOf": ["@icon", {"values": [""]}]},
+        "artwork": {"values": ["default", "none", "cover", "full-cover", "full-cover-fit"]},
+        "info": {"values": ["default", "short"]},
+        "group": {"values": [true, false]},
+        "volume_stateless": {"values": [true, false]},
+        "volume_step": {"anyOf": [{"values": [0]}, {"range": [0.01, 100]}], "why": "a step under 0.01 % is finer than the native slider takes"},
+        "max_volume": {"range": [1, 100]},
+        "min_volume": {"range": [0, 100]},
+        "replace_mute": {"values": ["play", "play_pause", "stop", "play_stop", "next"]},
+        "jump_amount": {"range": [null, null]},
+        "toggle_power": {"values": [true, false]},
+        "source": {"values": ["default", "icon", "full"]},
+        "scale": {"range": [1, 1.25], "why": "a larger unit grows HA's icon buttons past 48 px, which Vitro doesn't follow yet"},
+        "hide": {
+          "keys": {
+            "repeat": {"values": [true, false]},
+            "shuffle": {"values": [true, false]},
+            "power_state": {"values": [true, false]},
+            "artwork_border": {"values": [true, false]},
+            "icon_state": {"values": [true, false]},
+            "group_button": {"values": [true, false]},
+            "runtime": {"values": [true, false]},
+            "runtime_remaining": {"values": [true, false]},
+            "volume": {"values": [true, false]},
+            "volume_level": {"values": [true, false]},
+            "controls": {"values": [true, false]},
+            "play_pause": {"values": [true, false]},
+            "play_stop": {"values": [true, false]},
+            "prev": {"values": [true, false]},
+            "next": {"values": [true, false]},
+            "jump": {"values": [true, false]},
+            "state_label": {"values": [true, false]},
+            "progress": {"values": [true, false]},
+            "icon": {"values": [true, false]},
+            "name": {"values": [true, false]},
+            "info": {"values": [true, false]},
+            "power": {"values": [true, false]},
+            "mute": {"values": [true, false]},
+            "source": {"values": [true, false]},
+            "sound_mode": {"values": [true]}
+          }
+        },
+        "idle_view": {"keys": {"when_idle": {"values": [true, false]}, "when_paused": {"values": [true, false]}, "when_standby": {"values": [true, false]}}},
+        "tap_action": {
+          "by": "action",
+          "default": "more-info",
+          "why": "the card runs its own tap actions (src/utils/handleClick.js)",
+          "cases": {
+            "more-info": {"keys": {"action": "any", "entity": {"entity": ["*"]}, "haptic": "any"}},
+            "navigate": {"keys": {"action": "any", "navigation_path": {"pattern": "^/"}, "haptic": "any"}},
+            "url": {"keys": {"action": "any", "url": "any", "haptic": "any"}},
+            "none": {"keys": {"action": "any", "haptic": "any"}}
+          }
+        },
+        "show_source": {"anyOf": [{"values": [true, false]}, "text"], "note": "not an option of mini-media-player 1.16.12, which never reads it"},
+        "show_progress": {"anyOf": [{"values": [true, false]}, "text"], "note": "not an option of mini-media-player 1.16.12 (it reads hide.progress), which never reads it"},
+        "artwork_border": {"anyOf": [{"values": [true, false]}, "text"], "note": "not an option of mini-media-player 1.16.12 (it reads hide.artwork_border), which never reads it"}
+      }
+    },
     "custom:vertical-stack-in-card": {
       "note": "vertical-stack-in-card 1.1.4 (VerticalStackInCardView, cards/VerticalStackInCard.kt): one ha-card with the title as its header, the cards in a flex column, or a row with `horizontal`, with no gap, each card's ha-card without its shadow and border, its fill and corners kept. Parity cases vertical-stack-in-card* and x-vertical-stack-in-card-*. Its `styles` (inline CSS on each card's ha-card) aren't drawn, and neither is a title over a horizontal stack, whose row takes the card's whole height under the header (`height: 100%`) and spills past it in HA",
       "by": "horizontal",

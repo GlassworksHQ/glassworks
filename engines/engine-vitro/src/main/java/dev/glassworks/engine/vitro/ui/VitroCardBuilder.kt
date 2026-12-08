@@ -371,7 +371,7 @@ internal fun VitroView.contain(card: CardConfig, built: View, ctx: VitroCardCont
  * decides when it's built.
  */
 internal fun VitroView.shownNow(card: CardConfig, ctx: VitroCardContext): Boolean =
-    conditionsHoldNow(card.visibility + VisibilityCondition.parseList(card.raw.optJSONArray("conditions")), ctx)
+    conditionsHoldNow(card.visibility + card.conditionalConditions(), ctx)
 
 /** Whether every one of [conds] holds now, as [wrapConditions] checks them as it's built ([shownNow]). */
 internal fun VitroView.conditionsHoldNow(conds: List<VisibilityCondition>, ctx: VitroCardContext): Boolean {
@@ -388,7 +388,7 @@ internal fun VitroView.wrapVisibility(
     ctx: VitroCardContext,
     extra: List<VisibilityCondition> = emptyList(),
 ): View {
-    val conds = extra + card.visibility + VisibilityCondition.parseList(card.raw.optJSONArray("conditions"))
+    val conds = extra + card.visibility + card.conditionalConditions()
     if (conds.isEmpty()) return view
     val transitionMs = ThemeResolver.parseCardMod(card.raw.optJSONObject("card_mod"), ctx.theme.vars).transitionOpacityMs
     return wrapConditions(conds, view, ctx, transitionMs)

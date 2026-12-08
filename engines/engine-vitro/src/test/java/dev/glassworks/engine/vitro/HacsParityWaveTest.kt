@@ -13,7 +13,6 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AutoEntitiesCardView
 import dev.glassworks.engine.vitro.cards.AutoEntitiesFilter
 import dev.glassworks.engine.vitro.cards.LayoutCardView
-import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
 import dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView
 import dev.glassworks.engine.vitro.cards.MushroomLockCardView
 import dev.glassworks.engine.vitro.cards.MushroomMediaPlayerCardView
@@ -46,7 +45,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
-/** The 7,447-icon MDI catalog and the Tier 2 wave: Mushroom controls, mini-media-player, auto-entities, stacks, Bubble sub-buttons. */
+/** The 7,447-icon MDI catalog and the Tier 2 wave: Mushroom controls, auto-entities, stacks, Bubble sub-buttons. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class HacsParityWaveTest {
@@ -364,44 +363,6 @@ class HacsParityWaveTest {
         val sel = store(entity("select.preset", "eco", "options" to listOf("eco", "boost")))
         MushroomSelectCardView(context(sel), card("""{"type": "custom:mushroom-select-card", "entity": "select.preset"}""")).choose("boost")
         assertEquals("select.select_option", calls.last().service)
-    }
-
-    // ---- mini-media-player ----
-
-    @Test
-    fun miniMediaPlayerShowsTheTrackAndControlsThePlayer() {
-        val st = store(
-            entity("media_player.lounge", "playing", "media_title" to "Blue in Green", "media_artist" to "Bill Evans",
-                "volume_level" to 0.3, "media_duration" to 300, "media_position" to 150),
-        )
-        val card = MiniMediaPlayerCardView(
-            context(st),
-            card("""{"type": "custom:mini-media-player", "entity": "media_player.lounge", "artwork": "cover", "name": "Lounge", "hide": {"stop": false}}"""),
-        )
-        idle()
-        assertTrue("Lounge" in card.texts())
-        assertTrue("Blue in Green — Bill Evans" in card.texts())
-        card.click("Pause"); assertEquals("media_player.media_play_pause", calls.last().service)
-        card.click("Next track"); assertEquals("media_player.media_next_track", calls.last().service)
-        card.click("Stop"); assertEquals("media_player.media_stop", calls.last().service)
-        card.click("Mute")
-        assertEquals("media_player.volume_mute", calls.last().service)
-        card.click("Power")
-        assertEquals("media_player.turn_off", calls.last().service)
-        assertEquals("media_player.lounge", calls.last().entityId)
-
-        st.putLocal(entity("media_player.lounge", "off"))
-        idle()
-        card.click("Power")
-        assertEquals("media_player.turn_on", calls.last().service)
-
-        val stateless = MiniMediaPlayerCardView(
-            context(store(entity("media_player.den", "paused", "volume_level" to 0.5))),
-            card("""{"type": "custom:mini-media-player", "entity": "media_player.den", "volume_stateless": true}"""),
-        )
-        idle()
-        stateless.click("Volume up"); assertEquals("media_player.volume_up", calls.last().service)
-        stateless.click("Play"); assertEquals("media_player.media_play_pause", calls.last().service)
     }
 
     // ---- auto-entities ----

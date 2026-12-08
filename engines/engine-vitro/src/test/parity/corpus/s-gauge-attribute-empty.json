@@ -10,7 +10,6 @@
    "arm": "empty"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "gauge",
   "entity": "sensor.printer_black_ink",

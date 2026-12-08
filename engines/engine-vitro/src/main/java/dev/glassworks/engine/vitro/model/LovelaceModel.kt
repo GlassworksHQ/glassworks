@@ -366,6 +366,8 @@ data class EntityRowConfig(
     val rowType: String = "entity",
     /** A special row's own config, as HA's `hui-*-row` reads it (null for entity rows). */
     val raw: JSONObject? = null,
+    /** The row's `time_format`, how its timestamps show (`relative`, `total`, `date`, `time`, `datetime`), or null. */
+    val timeFormat: String? = null,
     /** A `conditional` row's `conditions`. */
     val conditions: List<VisibilityCondition> = emptyList(),
     /** A `conditional` row's `row`, or null when it has none HA can build. */
@@ -417,8 +419,6 @@ data class EntityRowConfig(
 
         private val NAME_SPEC_ROWS = setOf("call-service", "perform-action", "button")
 
-        private fun JSONObject.str(key: String): String? = if (isNull(key)) null else optString(key, "").ifEmpty { null }
-
         /** `name: ""`, which a row that requires a name refuses (`!config.name`); `[]` and a part are truthy in JS. */
         private fun JSONObject.emptyName(): Boolean = opt("name") == ""
 
@@ -440,15 +440,15 @@ data class EntityRowConfig(
             EntityRowConfig(entity = "", name = message, rowType = ERROR_ROW, raw = item)
 
         private fun parseRow(item: JSONObject, name: String?): EntityRowConfig? {
-            val icon = item.str("icon")
+            val icon = item.text("icon")
             return when (val type = item.optString("type", "")) {
                 "divider" -> EntityRowConfig(entity = "", rowType = "divider", raw = item)
-                "section" -> EntityRowConfig(entity = "", name = item.str("label"), rowType = "section", raw = item)
+                "section" -> EntityRowConfig(entity = "", name = item.text("label"), rowType = "section", raw = item)
                 // hui-call-service-row: a button row whose tap runs its `action` (or `service`) with its data.
                 // hui-call-service-row: its setConfig throws without a name or an action, and HA draws its error card.
                 "call-service", "perform-action" -> {
                     if (name == null || item.emptyName()) return errorRow("No name specified", item)
-                    val service = item.str("action") ?: item.str("service") ?: return errorRow("No action specified", item)
+                    val service = item.text("action") ?: item.text("service") ?: return errorRow("No action specified", item)
                     val tap = JSONObject().put("action", "perform-action").put("perform_action", service)
                     (item.optJSONObject("data") ?: item.optJSONObject("service_data"))?.let { tap.put("data", it) }
                     val merged = JSONObject(item.toString()).apply {
@@ -458,7 +458,7 @@ data class EntityRowConfig(
                     parseRow(merged, name)
                 }
                 "button" -> {
-                    val entity = item.str("entity")
+                    val entity = item.text("entity")
                     if ((name == null || item.emptyName()) && entity == null) return null
                     EntityRowConfig(
                         entity = entity.orEmpty(), name = name, icon = icon, rowType = "button", raw = item,
@@ -469,11 +469,11 @@ data class EntityRowConfig(
                 }
                 // hui-text-row: both are required (`!config.name`: an empty name too), and without either HA draws its
                 // error card as the row.
-                "text" -> if (name == null || item.emptyName() || item.str("text") == null) errorRow("Name and text required", item)
+                "text" -> if (name == null || item.emptyName() || item.text("text") == null) errorRow("Name and text required", item)
                     else EntityRowConfig(entity = "", name = name, icon = icon, rowType = "text", raw = item)
                 "weblink" -> {
                     // hui-weblink-row's setConfig throws without a url, and HA draws its error card as the row.
-                    val url = item.str("url") ?: return errorRow("URL required", item)
+                    val url = item.text("url") ?: return errorRow("URL required", item)
                     // HA refuses a scheme that would run script (`javascript:`, `data:`, `vbscript:`).
                     if (unsafeUrl(url)) return errorRow("Invalid URL", item)
                     EntityRowConfig(entity = "", name = name ?: url, icon = icon ?: "mdi:link", rowType = "weblink", raw = item)
@@ -507,19 +507,20 @@ data class EntityRowConfig(
                     )
                 }
                 else -> {
-                    val id = item.str("entity") ?: return null
+                    val id = item.text("entity") ?: return null
                     // Any other row with an entity is parsed as an entity row. One Vitro doesn't draw as HA does (an
                     // `attribute` row, a custom row, a domain whose control it lacks) sends its view to HA's frontend.
                     EntityRowConfig(
                         entity = id,
                         name = name,
                         icon = icon,
-                        secondaryInfo = item.str("secondary_info"),
-                        actionName = item.str("action_name"),
+                        secondaryInfo = item.text("secondary_info"),
+                        actionName = item.text("action_name"),
                         tapAction = item.optJSONObject("tap_action")?.let { ActionConfig.parse(it) },
                         holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it) },
                         doubleTapAction = ActionConfig.doubleTap(item),
                         raw = if (type.isEmpty()) null else item,
+                        timeFormat = item.text("time_format"),
                     )
                 }
             }
@@ -869,7 +870,7 @@ sealed class VisibilityCondition {
 
         /** The condition's target: core's `entity_id` before Lovelace's `entity`, as HA's frontend reads it. */
         private fun conditionEntity(o: JSONObject): String =
-            o.optString("entity_id", "").trim().ifEmpty { o.optString("entity", "").trim() }
+            o.text("entity_id")?.trim()?.ifEmpty { null } ?: o.text("entity")?.trim().orEmpty()
 
         /** A numeric bound: a number (or numeric string), or else the entity id whose state is the bound. */
         private fun bound(o: JSONObject, key: String): Pair<Double?, String?> {
@@ -879,6 +880,12 @@ sealed class VisibilityCondition {
             val text = v.toString().trim()
             text.toDoubleOrNull()?.let { return it to null }
             return null to text.takeIf { ENTITY_ID.matches(it) }
+        }
+
+        /** A state condition's `state` or `state_not`: one value or a list, an empty one kept; null when absent or null. */
+        private fun stateOperand(o: JSONObject, key: String): List<String>? = if (o.isNull(key)) null else when (val v = o.opt(key)) {
+            is JSONArray -> (0 until v.length()).mapNotNull { i -> v.opt(i)?.takeIf { it != JSONObject.NULL }?.toString() }
+            else -> listOf(v.toString())
         }
 
         /** Reads [key] as either one string or a JSON array of strings; null when absent or empty. */
@@ -915,20 +922,21 @@ sealed class VisibilityCondition {
 
         /** Parses one condition. Anything Vitro can't evaluate becomes [Unknown], which hides the card. */
         fun parse(o: JSONObject): VisibilityCondition {
-            val condName = o.optString("condition", "state")
+            val condName = o.text("condition") ?: "state" // HA: a null condition is a state one
             return when (condName) {
                 "state" -> {
                     val entity = conditionEntity(o).ifEmpty { return Unknown(condName) }
-                    val st = parseStringList(o, "state")
-                    val not = parseStringList(o, "state_not")
-                    if (st == null && not == null) return Unknown(condName)
-                    State(entity, st, not, o.optString("attribute", "").trim().ifEmpty { null })
+                    // checkStateCondition's `state ?? state_not`: with a `state`, `state_not` isn't read; an empty list
+                    // stays one (`state: []` matches nothing, `state_not: []` everything).
+                    val st = stateOperand(o, "state")
+                    val not = if (st != null) null else stateOperand(o, "state_not") ?: return Unknown(condName)
+                    State(entity, st, not, o.text("attribute")?.trim()?.ifEmpty { null })
                 }
                 "numeric_state" -> {
                     val entity = conditionEntity(o).ifEmpty { return Unknown(condName) }
                     val (above, aboveEntity) = bound(o, "above")
                     val (below, belowEntity) = bound(o, "below")
-                    NumericState(entity, above, below, aboveEntity, belowEntity, o.optString("attribute", "").trim().ifEmpty { null })
+                    NumericState(entity, above, below, aboveEntity, belowEntity, o.text("attribute")?.trim()?.ifEmpty { null })
                 }
                 "screen" -> Screen(o.optString("media_query", ""))
                 // JavaScript's `>=` / `<=` against a number or numeric text; a limit that's neither can't be told.
@@ -943,8 +951,8 @@ sealed class VisibilityCondition {
                 }
                 "time" -> {
                     // `after`/`before` may also name an input_datetime; Vitro can't read those yet, so they fail closed.
-                    val after = o.optString("after", "").ifBlank { null }?.let { parseTimeOfDay(it) ?: return Unknown(condName) }
-                    val before = o.optString("before", "").ifBlank { null }?.let { parseTimeOfDay(it) ?: return Unknown(condName) }
+                    val after = o.text("after")?.ifBlank { null }?.let { parseTimeOfDay(it) ?: return Unknown(condName) }
+                    val before = o.text("before")?.ifBlank { null }?.let { parseTimeOfDay(it) ?: return Unknown(condName) }
                     val weekdays = parseStringList(o, "weekdays")?.let { days ->
                         days.map { WEEKDAYS[it.trim().lowercase(Locale.ROOT)] ?: return Unknown(condName) }.toSet()
                     }
@@ -968,7 +976,14 @@ data class CardConfig(
 ) {
     val entity: String? get() = raw.optString("entity", "").ifEmpty { null }
     val title: String? get() = raw.optString("title", "").ifEmpty { null }
-    val icon: String? get() = raw.optString("icon", "").ifEmpty { null }
+    val icon: String? get() = raw.text("icon")
+
+    /**
+     * A `conditional` card's `conditions`, which show or hide it; none for any other card, whose `conditions` aren't
+     * about its own visibility (an entity-filter's are aimed at each of its rows).
+     */
+    fun conditionalConditions(): List<VisibilityCondition> =
+        if (type == "conditional") VisibilityCondition.parseList(raw.optJSONArray("conditions")) else emptyList()
 
     /**
      * The card's `name` for its [entity], whose state is [s], as HA's `formatEntityName` gives it: text as it is, HA's
@@ -1028,7 +1043,7 @@ object CardRouter {
     val NATIVE_CORE_TYPES: Set<String> get() = VitroSupport.CORE_CARD_TYPES
 
     /** Keys besides `entity` / `entities` where core cards name an entity id. */
-    private val EXTRA_ENTITY_KEYS = listOf("temperature_entity", "humidity_entity", "camera_image")
+    private val EXTRA_ENTITY_KEYS = listOf("temperature_entity", "humidity_entity", "camera_image", "image_entity")
 
     /** HACS cards with a native fast path; defined in [VitroSupport.HACS_CARD_TYPES]. */
     val NATIVE_HACS_TYPES: Set<String> get() = VitroSupport.HACS_CARD_TYPES
@@ -1244,6 +1259,11 @@ object CardRouter {
             c.entities().forEach { it.referencedEntities(out) }
             actionTargets(c.raw)
             c.raw.optJSONArray("entities")?.let { rows -> for (i in 0 until rows.length()) rowTargets(rows.optJSONObject(i)) }
+            // A logbook card's `target` names its entities (one id or a list, each an id or `{entity}`).
+            if (c.type == "logbook") c.raw.optJSONObject("target")?.opt("entity_id")?.let { ids ->
+                val list = ids as? JSONArray ?: JSONArray().put(ids)
+                for (i in 0 until list.length()) EntityRowConfig.parse(list.opt(i))?.takeIf { it.isEntity }?.let { out += it.entity }
+            }
             c.visibility.forEach { it.referencedEntities(out) }
             VisibilityCondition.parseList(c.raw.optJSONArray("conditions")).forEach { it.referencedEntities(out) }
             // Deep-scan custom cards (e.g. room arrays, sleep/outside/camera objects) so the entity
@@ -1254,11 +1274,14 @@ object CardRouter {
             for (key in EXTRA_ENTITY_KEYS) {
                 c.raw.optString(key, "").takeIf { isEntityId(it) }?.let { out += it }
             }
-            // Heading cards carry entity `badges` (objects or bare ids) on their right side.
-            c.raw.optJSONArray("badges")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val id = arr.optJSONObject(i)?.optString("entity", "") ?: arr.optString(i, "")
-                    if (isEntityId(id)) out += id
+            // Heading cards carry entity `badges` (objects or bare ids) on their right side, and their deprecated
+            // `entities`, which HA appends to them.
+            for (key in if (c.type == "heading") listOf("badges", "entities") else listOf("badges")) {
+                c.raw.optJSONArray(key)?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val id = arr.optJSONObject(i)?.optString("entity", "") ?: arr.optString(i, "")
+                        if (isEntityId(id)) out += id
+                    }
                 }
             }
             // picture-elements: every overlay's entity, including those nested in `conditional` elements.
@@ -1296,7 +1319,7 @@ object LovelaceParser {
     fun parseView(index: Int, raw: JSONObject): ViewConfig {
         val sectionsArr = raw.optJSONArray("sections")
         val sections = if (sectionsArr != null) {
-            (0 until sectionsArr.length()).mapNotNull { sectionsArr.optJSONObject(it)?.let(::parseSection) }
+            (0 until sectionsArr.length()).mapNotNull { sectionsArr.optJSONObject(it)?.let { s -> parseSection(s) } }
         } else {
             emptyList()
         }
@@ -1335,14 +1358,32 @@ object LovelaceParser {
     /** HA's own test: a config with a `strategy` is generated from it, whatever else it holds. */
     private fun hasStrategy(raw: JSONObject): Boolean = raw.has("strategy") && !raw.isNull("strategy")
 
-    private fun parseSection(raw: JSONObject): SectionConfig = SectionConfig(
+    // HA moves a title into a heading card and deletes it: the section draws no title of its own then.
+    private fun parseSection(raw: JSONObject, titleCard: CardConfig? = sectionTitleCard(raw)): SectionConfig = SectionConfig(
         type = raw.optString("type", "grid"),
-        title = raw.optString("title", "").ifEmpty { null },
+        title = if (titleCard != null) null else raw.text("title"),
         columnSpan = raw.optInt("column_span", 1).coerceIn(1, 4),
-        cards = parseCards(raw.optJSONArray("cards")),
+        cards = titleCard?.let { listOf(it) + parseCards(raw.optJSONArray("cards")) } ?: parseCards(raw.optJSONArray("cards")),
         visibility = VisibilityCondition.parseList(raw.optJSONArray("visibility")),
         strategy = hasStrategy(raw),
     )
+
+    /**
+     * HA's `normalizeSectionConfig` (data/lovelace/config/normalize.ts, 2026.12): a section's deprecated `title` becomes
+     * a heading card ahead of its cards, `{type: heading, heading: title}`, in any section but a strategy one.
+     */
+    private fun sectionTitleCard(raw: JSONObject): CardConfig? {
+        if (hasStrategy(raw)) return null
+        val title = raw.opt("title")
+        // JavaScript's truthiness: no title, null, "", 0 and false add nothing.
+        val truthy = when (title) {
+            null, JSONObject.NULL, false -> false
+            is String -> title.isNotEmpty()
+            is Number -> title.toDouble() != 0.0 && !title.toDouble().isNaN()
+            else -> true
+        }
+        return if (truthy) parseCard(JSONObject().put("type", "heading").put("heading", title)) else null
+    }
 
     fun parseCards(arr: JSONArray?): List<CardConfig> {
         if (arr == null) return emptyList()
@@ -1440,114 +1481,6 @@ object AreaCardConfig {
     fun readsAreaEntities(raw: JSONObject): Boolean =
         (raw.optJSONArray("sensor_classes")?.length() ?: 0) > 0 || (raw.optJSONArray("alert_classes")?.length() ?: 0) > 0 ||
             displayType(raw) == "camera"
-}
-
-/** HA's `hui-entity-filter-card`: the card it builds around the entities that pass the filter. */
-object EntityFilterConfig {
-    /**
-     * `{type: "entities", ...config.card, entities}`: the inner `card` (an entities card unless it says otherwise),
-     * with the filter's entities. Vitro's entities card hides the rows that don't pass as states change, from the
-     * outer card's `state_filter` (EntitiesCardView's `filter`): an entities card's own one is a key HA never reads.
-     */
-    fun innerCard(outer: CardConfig): CardConfig {
-        val inner = outer.raw.optJSONObject("card")?.let { JSONObject(it.toString()) } ?: JSONObject()
-        if (!inner.has("type")) inner.put("type", "entities")
-        outer.raw.optJSONArray("entities")?.let { inner.put("entities", JSONArray(it.toString())) }
-        return LovelaceParser.parseCard(inner)
-    }
-
-    /**
-     * The card hui-entity-filter-card builds once it has updated on the page (frontend 20261125.1,
-     * `hui-entity-filter-card.ts` `update`, l. 152–224): `{type: "entities", entities: [], ...config.card}` with the
-     * entities that pass, in config order. An entity passes when its state object exists and its `conditions` (else
-     * the card's; each entity-less state or numeric_state condition aimed at it, `addEntityToCondition`) hold, or else
-     * its `state_filter` (else the card's) has a filter it meets ([meets]), or else always. With none passing and
-     * `show_empty: false` the card hides and keeps its empty card.
-     */
-    fun settledCard(outer: CardConfig, lookup: (String) -> EntityState?): CardConfig {
-        val raw = outer.raw
-        val inner = JSONObject().put("type", "entities").put("entities", JSONArray())
-        raw.optJSONObject("card")?.let { c -> c.keys().forEach { k -> inner.put(k, c.get(k)) } }
-        val passing = JSONArray()
-        val list = raw.optJSONArray("entities") ?: JSONArray()
-        for (i in 0 until list.length()) {
-            val conf = when (val e = list.opt(i)) {
-                is String -> JSONObject().put("entity", e)
-                is JSONObject -> e
-                else -> continue
-            }
-            // A row with its own `type` (a divider, a section) isn't an entity: processConfigEntities keeps it, and
-            // `hass.states[undefined]` filters it out.
-            val id = conf.optString("entity").takeIf { conf.has("entity") && !conf.has("type") } ?: continue
-            val obj = lookup(id) ?: continue
-            val conditions = conf.optJSONArray("conditions") ?: raw.optJSONArray("conditions")
-            val filters = conf.optJSONArray("state_filter") ?: raw.optJSONArray("state_filter")
-            val pass = when {
-                conditions != null && !conf.has("state_filter") -> {
-                    val aimed = JSONArray((0 until conditions.length()).mapNotNull { conditions.optJSONObject(it)?.let { c -> aimAt(c, id) } })
-                    VisibilityCondition.parseList(aimed).all { it.evaluate(lookup) }
-                }
-                filters != null -> (0 until filters.length()).any { meets(obj, filters.opt(it)) }
-                else -> true
-            }
-            if (pass) passing.put(conf)
-        }
-        if (passing.length() > 0 || raw.opt("show_empty") != false) inner.put("entities", passing)
-        return LovelaceParser.parseCard(inner)
-    }
-
-    /** HA's `addEntityToCondition`: an entity-less state or numeric_state condition (in and/or/not too) aimed at [id]. */
-    private fun aimAt(c: JSONObject, id: String): JSONObject {
-        val out = JSONObject(c.toString())
-        out.optJSONArray("conditions")?.let { list ->
-            out.put("conditions", JSONArray((0 until list.length()).mapNotNull { list.optJSONObject(it)?.let { k -> aimAt(k, id) } }))
-            return out
-        }
-        val type = out.optString("condition", "state")
-        if ((type == "state" || type == "numeric_state") && !out.has("entity_id") && out.optString("entity").isEmpty()) out.put("entity", id)
-        return out
-    }
-
-    /** HA's `evaluateStateFilter` (`evaluate-filter.ts`): a value is `==`, an object names its operator and attribute. */
-    fun meets(obj: EntityState, filter: Any?): Boolean {
-        val f = filter as? JSONObject
-        val op = f?.optString("operator") ?: "=="
-        var value: Any? = if (f != null) f.opt("value") else filter
-        var state: Any? = if (f != null && f.has("attribute")) obj.attributes[f.optString("attribute")] else obj.state
-        fun numeric(v: Any?) = v is Number || (v is String && v.isNotBlank() && v.trim().toDoubleOrNull() != null)
-        fun num(v: Any?): Double? = (v as? Number)?.toDouble() ?: (v as? String)?.trim()?.takeIf { it.isNotEmpty() }?.toDoubleOrNull()
-        if ((op == "==" || op == "!=") && numeric(value) && numeric(state)) { value = num(value); state = num(state) }
-        fun same(a: Any?, b: Any?) = if (a is Number && b is Number) a.toDouble() == b.toDouble() else a == b
-        // JavaScript's relational operators: numbers when both read as numbers, else strings compared as strings.
-        fun compare(): Int? {
-            val a = num(state); val b = num(value)
-            if (a != null && b != null) return a.compareTo(b)
-            if (state is String && value is String) return (state as String).compareTo(value as String)
-            return null
-        }
-        // `value.map((val) => \`${val}\`)`: a whole number as JavaScript writes it, without ".0".
-        fun strings(v: JSONArray): List<String> = (0 until v.length()).map { v.opt(it).let { x -> if (x is Number && x.toDouble() == Math.floor(x.toDouble())) x.toLong().toString() else x.toString() } }
-        return when (op) {
-            "==" -> same(state, value)
-            "!=" -> !same(state, value)
-            "<=" -> compare()?.let { it <= 0 } ?: false
-            "<" -> compare()?.let { it < 0 } ?: false
-            ">=" -> compare()?.let { it >= 0 } ?: false
-            ">" -> compare()?.let { it > 0 } ?: false
-            "in", "not in" -> {
-                val hit = when (val v = value) {
-                    is String -> state is String && v.contains(state as String)
-                    is JSONArray -> strings(v).contains(state)
-                    else -> return false
-                }
-                if (op == "in") hit else !hit
-            }
-            "regex" -> (value as? String)?.let { re ->
-                runCatching { Regex(re).containsMatchIn(if (state is JSONObject || state is JSONArray || state is Map<*, *>) JSONObject.wrap(state).toString() else state.toString()) }.getOrDefault(false)
-            } ?: false
-            else -> false
-        }
-    }
 }
 
 /**

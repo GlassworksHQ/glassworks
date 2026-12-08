@@ -80,14 +80,27 @@ data class EntityState(
         return kelvin?.let { LightColor.kelvinToArgb(it.toInt()) }
     }
 
+    /**
+     * HA's numeric display path (compute_state_display.ts): `isNumericFromAttributes` (a unit or a truthy state class),
+     * a number domain, or a sensor of a numeric device class. A number state on it is number-formatted.
+     */
+    val numericDisplay: Boolean get() = unit != null || stateClassSet || domain in NUMBER_DOMAINS ||
+        (domain == "sensor" && deviceClass in SENSOR_NUMERIC_DEVICE_CLASSES)
+
+    /** `Boolean(attributes.state_class)`: an empty one is unset. */
+    private val stateClassSet: Boolean get() = when (val c = attributes["state_class"]) {
+        null, "", false -> false
+        is Number -> c.toDouble() != 0.0 && !c.toDouble().isNaN()
+        else -> true
+    }
+
     fun formattedState(): String {
         // HA's computeStateDisplay: "Unavailable" and "Unknown" are the frontend's own words.
         if (isUnavailable) return HaText.ui(if (state == "unknown") "state.default.unknown" else "state.default.unavailable")
         val u = unit
         // Numeric states (a unit, a state class, or a number domain) go through formatNumber with the registry's
         // display precision, in the user's number format; the unit follows with HA's blankBeforeUnit.
-        val numeric = u != null || attributes["state_class"] != null || domain in NUMBER_DOMAINS
-        if (numeric && state.isNotBlank() && HaFormat.jsNumber(state)?.isNaN() == false) {
+        if (numericDisplay && state.isNotBlank() && HaFormat.jsNumber(state)?.isNaN() == false) {
             val n = HaDisplay.formatState(state, HaDisplay.displayPrecision(entityId), (attributes["step"] as? Number)?.toDouble())
             return if (u == null) n else "$n${HaFormat.blankBeforeUnit(u)}$u"
         }

@@ -70,6 +70,7 @@ const CUSTOM = {
   "custom:layout-card": "lovelace-layout-card",
   "custom:stack-in-card": "stack-in-card",
   "custom:mod-card": "lovelace-card-mod",
+  "custom:mini-media-player": "mini-media-player",
 };
 
 export function sources() {
@@ -127,9 +128,10 @@ const MUSHROOM_CARDS = [
 ];
 /** Tile features extracted from home-assistant/frontend. */
 const TILE_FEATURES = [
-  "climate-hvac-modes", "cover-open-close", "cover-position", "fan-speed", "light-brightness",
-  "light-color-temp", "media-player-playback", "media-player-volume-slider", "numeric-input",
-  "select-options", "target-temperature", "toggle", "vacuum-commands",
+  "alarm-modes", "climate-hvac-modes", "cover-open-close", "cover-position", "fan-speed",
+  "light-brightness", "light-color-temp", "lock-commands", "media-player-playback",
+  "media-player-volume-slider", "numeric-input", "select-options", "target-temperature",
+  "toggle", "vacuum-commands",
 ];
 /** Mushroom chips extracted from piitaya/lovelace-mushroom. */
 const MUSHROOM_CHIPS = ["action", "entity", "spacer", "template", "weather"];
