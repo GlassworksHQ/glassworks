@@ -488,6 +488,19 @@
         icons,
         needsFrontend: !!(s && s.needsFrontend), iconsPending,
         mediaPending: all.filter(mediaOff).length, mediaNudged,
+        // Each mini-media-player as it lays out now (#1721): its own measure, and the widths of its info and power
+        // strip, which share one row (a page whose info took the row drew no power button where HA's page has one),
+        // and the page's clock (a page whose progress bar stood elsewhere than HA's read another time).
+        media: all.filter((e) => e.localName === 'mini-media-player').slice(0, 4).map((e) => {
+          const sr = e.shadowRoot;
+          const w = (el) => (el ? Math.round(el.getBoundingClientRect().width * 10) / 10 : null);
+          const strip = sr && sr.querySelector('mmp-powerstrip');
+          const power = strip && strip.shadowRoot && strip.shadowRoot.querySelector('.power-button');
+          const pr = power && power.getBoundingClientRect();
+          return { w: w(e), info: w(sr && sr.querySelector('.entity__info')), strip: w(strip),
+            power: pr ? [Math.round(pr.x), Math.round(pr.width)] : null, brk: e.break, cardHeight: e.cardHeight, initial: e.initial };
+        }),
+        clock: Date.now(),
         updating: all.filter((e) => e.isUpdatePending === true).length,
         undefinedElements: all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length,
       };
