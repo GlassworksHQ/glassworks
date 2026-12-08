@@ -176,8 +176,88 @@ class BarCardLayoutTest {
         // The two cards share the row alike, 8 px apart, and the row doesn't overflow the card's content box.
         assertEquals(a.card.width.toFloat(), b.card.width.toFloat(), 1f)
         assertTrue("${a.card.width + b.card.width} px past ${(150 - 2 - 32 - 8) * dp}", a.card.width + b.card.width <= ((150 - 2 - 32 - 8) * dp).toInt() + 1)
-        // And each icon box shrinks to its icon inside its card's line where the line is too narrow for 40 px.
-        val icon = (a.iconView!!.parent as View)
-        assertTrue("icon box ${icon.width}", icon.width >= (24 * dp).toInt() - 1 && icon.width <= (40 * dp).toInt())
+    }
+
+    @Test
+    fun anIconInsideABarTooNarrowForItShrinksToItsIcon() {
+        // An icon inside the bar is an item of the bar's own line: `width: 40px` whose automatic minimum is its 24 px
+        // icon. Two columns at 110 px leave each bar ~31 px, too narrow for 40, so the box shrinks, to no less than 24.
+        val view = build(
+            """{"type": "custom:bar-card", "columns": 2, "positions": {"icon": "inside", "indicator": "off", "value": "off"},
+               "entities": [{"entity": "sensor.a", "name": "A"}, {"entity": "sensor.b", "name": "B"}]}""",
+            110, sensor("sensor.a", "5"), sensor("sensor.b", "6"),
+        )
+        val dp = activity.resources.displayMetrics.density
+        val icon = view.rows.first().iconView!!.parent as View
+        assertTrue("icon box ${icon.width} px", icon.width < (40 * dp).toInt())
+        assertTrue("icon box ${icon.width} px", icon.width >= (24 * dp).toInt() - 1)
+    }
+
+    @Test
+    fun aHeldBarRunsItsHoldActionElseMoreInfoNeverItsTap() {
+        // bar-card's action handler fires `hold` whenever a press is held, and handleAction runs `hold_action`, else
+        // more-info: a held switch bar with `tap_action: toggle` opens More Info, it doesn't toggle.
+        val store = EntityStore()
+        store.putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
+        val calls = ArrayList<String>()
+        val opened = ArrayList<String>()
+        val session = testSession(store = store, callService = { d, s, _, _ -> calls += "$d.$s" }, openMoreInfo = { opened += it })
+        val view = BarCardView(testContext(activity, store, session = session), CardConfig("custom:bar-card",
+            JSONObject("""{"type": "custom:bar-card", "entity": "switch.fan", "tap_action": {"action": "toggle"}}""")))
+        view.rows.single().card.performLongClick()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(emptyList<String>(), calls)
+        assertEquals(listOf("switch.fan"), opened)
+    }
+
+    @Test
+    fun currentColorPaintsTheBarInTheCardsTextColor() {
+        // `--bar-color: currentColor`: the background and the fill take the text color the bar inherits.
+        val view = build("""{"type": "custom:bar-card", "entity": "sensor.a", "color": "currentColor"}""", 300, sensor("sensor.a", "40"))
+        assertEquals(testTheme().primaryTextColor, view.rows.single().fill.fillColor)
+    }
+
+    @Test
+    fun eightNarrowColumnsFillTheirRowWithoutOverflowing() {
+        // Bars of 12.5 px each: whole px by rounding each far edge, so the row is as wide as its box, not 4 px past it.
+        val entities = (1..8).joinToString(",") { """{"entity": "sensor.s$it", "positions": {"icon": "off", "indicator": "off", "name": "off", "value": "off"}}""" }
+        val view = build("""{"type": "custom:bar-card", "columns": 8, "entities": [$entities]}""", 190, *(1..8).map { sensor("sensor.s$it", "5") }.toTypedArray())
+        val row = view.rows.first().card.parent as View
+        val right = view.rows.maxOf { it.card.right }
+        assertTrue("cards end at $right in a ${row.width} px row", right <= row.width)
+    }
+
+    @Test
+    fun underRtlTheRowStartsOnTheRight() {
+        // `flex-direction: row` starts at inline-start: under RTL the first bar is the right one.
+        val store = EntityStore()
+        store.putLocal(sensor("sensor.a", "5")); store.putLocal(sensor("sensor.b", "6"))
+        val view = BarCardView(testContext(activity, store), CardConfig("custom:bar-card",
+            JSONObject("""{"type": "custom:bar-card", "columns": 2, "entities": ["sensor.a", "sensor.b"]}""")))
+        // Attached under an RTL parent, as on a panel in an RTL language: the rows inherit the direction. A view resolves
+        // right to left only in an app that says it supports it (the test app doesn't by itself; EntityRowViewTest).
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val host = android.widget.FrameLayout(activity).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            activity.setContentView(host)
+            host.addView(view)
+            val dp = activity.resources.displayMetrics.density
+            view.measure(View.MeasureSpec.makeMeasureSpec((300 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            val (a, b) = view.rows
+            assertTrue("first ${a.card.left}, second ${b.card.left}", a.card.left > b.card.left)
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
+    @Test
+    fun anOutsideIndicatorFirstInItsLineShowsPastIt() {
+        // With the icon off, the outside indicator leads its bar (`left: -6px`): it runs past the line's left edge, so
+        // nothing up to the card clips it ([CardSpill]); the -16 px margin hides that from the widths alone.
+        val view = build("""{"type": "custom:bar-card", "entity": "sensor.a", "positions": {"icon": "off"}}""", 300, sensor("sensor.a", "5"))
+        val states = view.rows.single().card.parent.parent as android.view.ViewGroup
+        assertEquals(false, states.clipChildren)
     }
 }

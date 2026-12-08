@@ -1367,7 +1367,7 @@
     "barCardHeight": {"anyOf": [{"range": [0, null]}, {"pattern": "^\\s*\\d+(\\.\\d+)?px\\s*$"}], "why": "a bar's height as a number or in px"},
     "barCardSeverity": {"note": "bar-card 3.2.0's severity range: `from`, `to`, `color`, `icon`, `hide`, and `text` for a state that isn't a number. The last range that matches wins. `value` is bar-card 1.x's key, which 3.2.0 doesn't read: such a range never matches", "keys": {"from": {"range": [null, null]}, "to": {"range": [null, null]}, "color": "@barCardColor", "icon": "@icon", "hide": "any", "text": "text", "value": "any"}},
     "barCardPositions": {"keys": {"icon": {"values": ["outside", "inside", "off"]}, "indicator": {"values": ["outside", "inside", "off"]}, "name": {"values": ["outside", "inside", "off"]}, "value": {"values": ["outside", "inside", "off"]}, "minmax": {"values": ["off"], "why": "Vitro doesn't draw bar-card's min and max"}}},
-    "barCardEntity": {"anyOf": [{"entity": ["*"]}, {"keys": {"entity": {"entity": ["*"]}, "name": "text", "icon": "@icon", "color": "@barCardColor", "min": {"range": [null, null]}, "max": {"range": [null, null]}, "unit_of_measurement": "text", "decimal": {"range": [0, 20]}, "height": "@barCardHeight", "severity": {"list": "@barCardSeverity"}, "positions": "@barCardPositions", "direction": {"values": ["right", "right-reverse", "left-reverse", "up-reverse", "down-reverse"], "why": "Vitro draws bar-card's horizontal bars only (`direction: up` stands them up)"}, "attribute": "text", "limit_value": "any", "complementary": "any", "animation": {"keys": {"state": {"values": ["off"], "why": "Vitro doesn't run bar-card's change animation"}, "speed": "any"}}, "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action", "title": "any"}, "required": ["entity"]}]},
+    "barCardEntity": {"anyOf": [{"entity": ["*"]}, {"keys": {"entity": {"entity": ["*"]}, "name": "text", "icon": "@icon", "color": "@barCardColor", "min": {"range": [null, null]}, "max": {"range": [null, null]}, "unit_of_measurement": "text", "decimal": {"range": [0, 20]}, "height": "@barCardHeight", "severity": {"list": "@barCardSeverity", "array": true, "why": "bar-card calls severity.forEach: a single range isn't a list"}, "positions": "@barCardPositions", "direction": {"values": ["right", "right-reverse", "left-reverse", "up-reverse", "down-reverse"], "why": "Vitro draws bar-card's horizontal bars only (`direction: up` stands them up)"}, "attribute": "text", "limit_value": "any", "complementary": "any", "animation": {"keys": {"state": {"values": ["off"], "why": "Vitro doesn't run bar-card's change animation"}, "speed": "any"}}, "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action", "title": "any"}, "required": ["entity"]}]},
     "vsicCard": {
       "note": "A card vertical-stack-in-card 1.1.4 holds: built with helpers.createCardElement, not hui-card (vertical-stack-in-card.js:199-218), so HA reads no `visibility` on it. Cards Vitro builds another way than HA's DOM does (a divider row, conditional, entity-filter and the custom containers whose shadow roots _styleCard walks differently) go to the fallback; the card's own keys are its own spec's",
       "keys": {
@@ -2331,7 +2331,7 @@
         "unit_of_measurement": "text",
         "decimal": {"range": [0, 20]},
         "height": "@barCardHeight",
-        "severity": {"list": "@barCardSeverity"},
+        "severity": {"list": "@barCardSeverity", "array": true, "why": "bar-card calls severity.forEach: a single range isn't a list"},
         "positions": "@barCardPositions",
         "direction": {"values": ["right", "right-reverse", "left-reverse", "up-reverse", "down-reverse"], "why": "Vitro draws bar-card's horizontal bars only (`direction: up` stands them up)"},
         "attribute": "text",
@@ -2341,7 +2341,7 @@
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action",
-        "entities": {"list": "@barCardEntity"},
+        "entities": {"list": "@barCardEntity", "array": true, "why": "bar-card loops over entities: a single entity there isn't a list"},
         "title": "text",
         "columns": {"values": [1, 2, 3, 4, 5, 6, 7, 8], "why": "a whole number of bars per row"},
         "align": "any",

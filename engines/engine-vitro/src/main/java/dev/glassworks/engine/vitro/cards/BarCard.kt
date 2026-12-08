@@ -162,7 +162,9 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
             // hold_action is set (hasHold), and a double tap only binds when one is set (hasDoubleClick).
             fun action(key: String) = bar.optJSONObject(key)?.let { ActionConfig.parse(it, "none") } ?: ActionConfig("more-info")
             setGuardedClickListener { ctx.performAction(action("tap_action"), entity) }
-            bindHoldAction(ctx, action(if (bar.optJSONObject("hold_action") != null) "hold_action" else "tap_action"), entity)
+            // bar-card's action handler fires `hold` whenever the press is held (its `hasHold` is never read), and
+            // handleAction runs `hold_action`, else more-info: a held switch bar opens More Info, never its tap.
+            bindHoldAction(ctx, action("hold_action"), entity)
             bindDoubleTapAction(ctx, ActionConfig.doubleTap(bar), entity)
         }
         val heightPx = (barHeightCss(bar.opt("height")) * ctx.dp).roundToInt()
@@ -262,8 +264,18 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
         requestLayout()
     }
 
+    /**
+     * `--bar-color` as the page computes it: a color, a theme `var()`, or `currentColor`, which `background`
+     * and the indicator's `color` resolve to the text color the bar inherits (the card's). Null: no fill.
+     */
+    internal fun barColor(css: String): Int? {
+        val v = ThemeResolver.resolveValue(css, vars, 0).trim()
+        if (v.equals("currentcolor", ignoreCase = true)) return textColor
+        return ButtonCardCss.color(css, vars)
+    }
+
     private fun bind(r: Row, out: BarCardModel.Render) {
-        val color = ButtonCardCss.color(out.color, vars)
+        val color = barColor(out.color)
         r.fill.update(out.percent, color)
         r.nameView?.let { (it as BarNameView).full = out.name }
         r.valueView?.let { it.text = out.valueText; lineBox(ctx, it, 14f, 1.6f) }

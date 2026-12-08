@@ -131,4 +131,22 @@ class BarCardModelTest {
         assertEquals(2.5, model.cardSize(), 1e-9)
         assertEquals(5.0, BarCardModel(JSONObject("""{"height": "120px", "entities": ["a.a", "b.b"]}""")).cardSize(), 1e-9)
     }
+
+    @Test
+    fun liveStatesAreNumbersAsJavaScriptReadsThem() {
+        // `Number(entityState)`: trimmed, "" is 0, 0x / 0o / 0b, Infinity.
+        val cfg = """{"entity": "sensor.x", "min": 0, "max": 4}"""
+        assertEquals(50.0, render(cfg, state("0b10")).percent, 1e-9)
+        assertEquals(50.0, render(cfg, state("0x2")).percent, 1e-9)
+        assertEquals(50.0, render(cfg, state(" 2 ")).percent, 1e-9)
+        assertEquals(0.0, render(cfg, state("")).percent, 1e-9)
+        assertEquals(100.0, render(cfg, state("idle")).percent, 1e-9)
+    }
+
+    @Test
+    fun textSeverityMatchesAListAttributeLoosely() {
+        // `value == section.text`: an attribute's ["eco"] is "eco" to JavaScript's ==.
+        val cfg = """{"entity": "sensor.x", "attribute": "modes", "severity": [{"text": "eco", "color": "green"}]}"""
+        assertEquals("green", render(cfg, state("on", "modes" to listOf("eco"))).color)
+    }
 }

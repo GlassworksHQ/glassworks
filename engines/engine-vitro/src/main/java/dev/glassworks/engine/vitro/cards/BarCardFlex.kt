@@ -152,10 +152,14 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
                 if (!violation) break
             }
         }
-        targets = IntArray(n) { target[it].roundToInt().coerceAtLeast(0) }
-        // Items past the line's end show past the card too (`ha-card` doesn't clip): "unavailable" in a 150 px bar, a
-        // warning's entity id longer than the card.
-        if (paddingLeft + (0 until n).sumOf { targets[it] + margins[it].toInt() } > w + 1) spill.spill() else spill.unspill()
+        // Whole px by rounding each item's far edge, not its width: eight 12.5 px bars fill 100 px, not 104.
+        var edge = 0f
+        var last = 0
+        targets = IntArray(n) { i ->
+            edge += target[i].coerceAtLeast(0f)
+            val e = edge.roundToInt()
+            (e - last).also { last = e }
+        }
         // Cross sizes: the items not stretched first, then the line's height.
         var line = 0
         val exactH = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
@@ -193,18 +197,30 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val items = shown()
         val line = (b - t) - paddingTop - paddingBottom
-        var x = paddingLeft
+        // `flex-direction: row` starts at inline-start: from the right under RTL. Margins stay physical (bar-card's
+        // `margin-left: auto`, `margin: 0 0 0 13px`), so the auto margin is still the item's left one.
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        var x = if (rtl) (r - l) - paddingRight else paddingLeft
+        var minLeft = 0f
+        var maxRight = (r - l).toFloat()
         for ((i, v) in items.withIndex()) {
             val lp = v.layoutParams as Lp
-            x += lp.leftMargin + (if (lp.autoStart) autoSpace else 0)
+            val w = targets.getOrElse(i) { v.measuredWidth }
+            val auto = if (lp.autoStart) autoSpace else 0
             val h = v.measuredHeight
             val y = paddingTop + when (lp.align) {
                 Align.CENTER -> lp.topMargin + (line - lp.topMargin - lp.bottomMargin - h) / 2
                 Align.START, Align.STRETCH -> lp.topMargin
             }
-            v.layout(x, y, x + targets.getOrElse(i) { v.measuredWidth }, y + h)
-            x += targets.getOrElse(i) { v.measuredWidth } + lp.rightMargin
+            val left = if (rtl) x - lp.rightMargin - w else x + lp.leftMargin + auto
+            v.layout(left, y, left + w, y + h)
+            x = if (rtl) left - lp.leftMargin - auto else left + w + lp.rightMargin
+            minLeft = minOf(minLeft, left + v.translationX)
+            maxRight = maxOf(maxRight, left + w + v.translationX)
         }
+        // Items past the line's edges show past the card too (`ha-card` doesn't clip): "unavailable" in a 150 px bar, a
+        // warning's entity id longer than the card, an outside indicator first in its line (`left: -6px`).
+        if (minLeft < -0.5f || maxRight > (r - l) + 0.5f) spill.spill() else spill.unspill()
     }
 }
 

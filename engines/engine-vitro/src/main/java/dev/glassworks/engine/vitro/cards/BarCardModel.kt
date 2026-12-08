@@ -160,7 +160,8 @@ internal class BarCardModel(raw: JSONObject) {
                 val s = sections.opt(i) as? JSONObject ?: continue
                 val match = if (n.isNaN()) {
                     val text = s.opt("text")
-                    text is String && value is String && value == text
+                    // `value == section.text`, loose: a list (an attribute's `["eco"]`) compares as its joined text.
+                    text is String && (value is String || value is List<*> || value is JSONArray) && Js.lit(value) == text
                 } else {
                     n >= Js.num(s.optOrUndefined("from")) && n <= Js.num(s.optOrUndefined("to"))
                 }
@@ -226,6 +227,9 @@ internal class BarCardModel(raw: JSONObject) {
             null, JSONObject.NULL -> 0.0
             is JSONArray -> VisibilityCondition.jsToNumber((0 until v.length()).map { v.opt(it) }) ?: Double.NaN
             is JSONObject -> Double.NaN
+            // A live state is text: `Number(string)` (trimmed, "" is 0, 0x / 0o / 0b, Infinity), as bar-card's
+            // `Number(entityState)` reads it.
+            is String -> dev.glassworks.engine.vitro.data.HaFormat.jsNumber(v) ?: Double.NaN
             else -> VisibilityCondition.jsToNumber(v) ?: Double.NaN
         }
 

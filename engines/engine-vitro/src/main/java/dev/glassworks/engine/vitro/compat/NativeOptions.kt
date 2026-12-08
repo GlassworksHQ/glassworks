@@ -30,6 +30,7 @@ import org.json.JSONObject
  *   an object without a `required` key. A null value counts as absent. `"others": spec` checks every key it doesn't
  *   list instead (a card a container holds, whose own keys its own spec checks).
  * - `{"list": spec}`: a list whose items each pass `spec` (a single value that isn't a list is checked as one item).
+ *   With `"array": true` a single value isn't drawn: the card itself expects a list (bar-card's `severity.forEach`).
  * - `{"anyOf": [spec, ...]}`: passes when one of them does.
  * - `{"by": "field", "default": "value", "cases": {"value": spec}}`: an object whose `field` (or `default`, when it
  *   has none) picks the case that checks it; a value with no case isn't drawn.
@@ -191,6 +192,8 @@ object NativeOptions {
                     val item = spec.get("list")
                     if (value is JSONArray) {
                         for (i in 0 until value.length()) if (!value.isNull(i)) check(value.get(i), item, "$path[$i]", null)
+                    } else if (spec.optBoolean("array")) {
+                        fail(join(path, "not a list"), why = why)
                     } else {
                         check(value, item, path, null)
                     }
