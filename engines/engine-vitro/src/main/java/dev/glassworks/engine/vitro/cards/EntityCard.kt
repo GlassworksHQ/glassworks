@@ -14,8 +14,11 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.enablePressFeedback
 import dev.glassworks.engine.vitro.ui.LocalRelayout
@@ -97,7 +100,29 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.info`: baseline-aligned value and unit, line-height 1.2, 4 px up into the header's padding.
         valueView.setLineSpacing(0f, 1f)
-        val info = LinearLayout(ctx.context).apply {
+        val info = object : LinearLayout(ctx.context) {
+            // `.info` is a flex row whose children (`.info > * { overflow: hidden }`) shrink in proportion to their
+            // widths when the value and its unit don't fit: "Unkno…" keeps its "°C" (hui-entity-card.ts:370-391).
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val valueLp = valueView.layoutParams as LayoutParams
+                val unitLp = unitView.layoutParams as LayoutParams
+                valueLp.width = WRAP_CONTENT
+                unitLp.width = WRAP_CONTENT
+                if (unitView.visibility == VISIBLE && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                    val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                    valueView.measure(free, heightMeasureSpec)
+                    unitView.measure(free, heightMeasureSpec)
+                    val avail = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - valueLp.marginEnd
+                    val basis = floatArrayOf(valueView.measuredWidth.toFloat(), unitView.measuredWidth.toFloat())
+                    if (basis.sum() > avail) {
+                        val w = PlantReadingsRow.flexShrink(basis, floatArrayOf(0f, 0f), avail.toFloat())
+                        valueLp.width = w[0].toInt()
+                        unitLp.width = w[1].toInt()
+                    }
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
             orientation = LinearLayout.HORIZONTAL
             isBaselineAligned = true
             setPadding(ctx.px(16f), 0, ctx.px(16f), ctx.px(16f))
@@ -189,7 +214,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         val iconColor = color?.let { stateColorBrightness(s, it) }
             ?: if (unavailable) unavailableIconColor() else ctx.theme.stateIconColor
         iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), iconColor)
-        val (value, unit) = valueAndUnit(config.raw, s)
+        val (value, unit) = valueAndUnit(config.raw, s, ctx.haConfig())
         valueView.setTextIfChanged(value)
         unitView.setTextIfChanged(unit)
         val unitVisibility = if (unit.isEmpty()) GONE else VISIBLE
@@ -200,24 +225,60 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     }
 
     companion object {
-        /** HA's entity card value: the `attribute` if set, else the state; the unit from config or the entity. */
-        fun valueAndUnit(raw: JSONObject, s: EntityState?): Pair<String, String> {
+        /**
+         * HA's entity card value: with an `attribute` key (an empty one too), `ha-attribute-value hide-unit` (the
+         * attribute's value without its unit, or "Unknown" when the entity has no such attribute), else the state; the
+         * unit is `computeEntityUnitDisplay`'s: none while the entity is unavailable or unknown, else the config's
+         * `unit`, else the attribute's (or the state's) own (hui-entity-card.ts, compute_entity_unit_display.ts,
+         * ha-attribute-value.ts, frontend 20261125.1). [haConfig]: HA's config, for an attribute's unit system.
+         */
+        /**
+         * formatEntityStateToParts' value part, never with the unit. On HA's numeric path (the entity's own unit, a
+         * state class or a number domain, compute_state_display.ts): a number as HA formats it, else the state as it is.
+         * Off it: the translated state ("On"), a number-like one untouched ("01234").
+         */
+        fun stateValue(s: EntityState): String {
+            if (!s.numericDisplay) return s.plainState()
+            val n = HaFormat.jsNumber(s.state)
+            // A blank state too: `Number("")` is 0, and formatNumber("") is "0".
+            if (n != null && !n.isNaN()) {
+                return HaDisplay.formatState(s.state, HaDisplay.displayPrecision(s.entityId), (s.attributes["step"] as? Number)?.toDouble())
+            }
+            return s.state
+        }
+
+        fun valueAndUnit(raw: JSONObject, s: EntityState?, haConfig: JSONObject = JSONObject()): Pair<String, String> {
             if (s == null) return "–" to ""
-            val unitCfg = raw.optString("unit", "")
-            val attr = raw.optString("attribute", "")
-            if (attr.isNotEmpty()) {
-                val v = s.attributes[attr]?.toString() ?: "–"
-                return v to unitCfg
-            }
-            val unit = unitCfg.ifEmpty { s.unit.orEmpty() }
-            if (unit.isNotEmpty() && !s.isUnavailable) {
-                // formatEntityStateToParts: the number as HA formats it (display precision, grouping), the unit apart.
-                val number = s.state.trim().toBigDecimalOrNull()?.let {
-                    HaDisplay.formatState(s.state, HaDisplay.displayPrecision(s.entityId), (s.attributes["step"] as? Number)?.toDouble())
+            val unitCfg = raw.text("unit").orEmpty()
+            if (raw.has("attribute")) {
+                // `"attribute" in this._config` picks the attribute; computeEntityUnitDisplay reads `config.attribute`.
+                val attr = raw.text("attribute").orEmpty()
+                val v = s.attributes[attr]
+                val parts = if (attr.isNotEmpty() && v != null) HaStateDisplay.attributeValueParts(s, attr, v, haConfig) else null
+                val value = if (attr.isNotEmpty() && s.attributes.containsKey(attr)) {
+                    // A null attribute is "Unknown" (computeAttributeValueToParts), its value part all there is.
+                    parts?.first ?: HaText.ui("state.default.unknown")
+                } else {
+                    HaText.ui("state.default.unknown")
                 }
-                return (number ?: s.state) to unit
+                val unit = when {
+                    s.state == "unavailable" || s.state == "unknown" -> ""
+                    // `!config.attribute && duration` comes before the config's unit: `attribute: ""` is falsy.
+                    attr.isEmpty() && s.deviceClass == "duration" -> ""
+                    unitCfg.isNotEmpty() -> unitCfg
+                    attr.isNotEmpty() -> parts?.second.orEmpty()
+                    // `attribute: ""` is falsy: the state's own unit, as for a card without one.
+                    else -> valueAndUnit(JSONObject(), s, haConfig).second
+                }
+                return value to unit
             }
-            // formatEntityStateToParts: HA's formatEntityState, without the tile's extras ("On", not "65%").
+            // computeEntityUnitDisplay: no unit for a duration (HA formats it whole), else the config's, else the state's.
+            val unit = if (s.deviceClass == "duration") "" else unitCfg.ifEmpty { s.unit.orEmpty() }
+            if (unit.isNotEmpty() && !s.isUnavailable) {
+                return stateValue(s) to unit
+            }
+            // formatEntityStateToParts: HA's formatEntityState, without the tile's extras ("On", not "65%"); a duration
+            // whole, its unit in it (HA writes it with formatDuration, which Vitro doesn't yet).
             return s.plainState() to ""
         }
     }

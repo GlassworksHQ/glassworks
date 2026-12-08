@@ -14,6 +14,7 @@
  "card": {
   "type": "shopping-list",
   "entity": "todo.chores",
+  "item_tap_action": "toggle",
   "hide_section_headers": true
  },
  "fixture": {

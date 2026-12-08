@@ -13,7 +13,6 @@
  "expect": {
   "weather.sunny": "sunny"
  },
- "route": "frontend",
  "card": {
   "type": "weather-forecast",
   "entity": "weather.sunny",

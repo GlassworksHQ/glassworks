@@ -570,5 +570,28 @@ class CorpusTest(unittest.TestCase):
         self.assertIn("mode=skip", lines)
         self.assertIn("affected_cases=", lines)
 
+    def test_affected_file_writes_only_affected_cases_without_smoke(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            cases_file = os.path.join(d, "cases.txt")
+            affected_file = os.path.join(d, "affected.txt")
+            orig_changed = A.changed_files
+            try:
+                A.changed_files = lambda base, head: [("M", "engines/engine-vitro/src/test/parity/corpus/clock.json")]
+                with open(os.devnull, "w") as null:
+                    old, sys.stdout = sys.stdout, null
+                    try:
+                        A.main(["--base", "HEAD", "--head", "HEAD", "--cases-file", cases_file, "--affected-file", affected_file])
+                    finally:
+                        sys.stdout = old
+            finally:
+                A.changed_files = orig_changed
+            with open(cases_file, encoding="utf-8") as f:
+                drawn_cases = f.read().splitlines()
+            with open(affected_file, encoding="utf-8") as f:
+                affected_only = f.read().splitlines()
+        self.assertEqual(affected_only, ["clock"])
+        self.assertEqual(drawn_cases, ["clock", *A.SMOKE])
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,39 @@
+{
+ "title": "Tile: a timestamp sensor's state in its `time_format` (datetime)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "sensor.next_sunrise",
+  "time_format": "datetime"
+ },
+ "fixture": {
+  "states": {
+   "sensor.next_sunrise": {
+    "state": "@+3h",
+    "last_changed": "-5h",
+    "attributes": {
+     "device_class": "timestamp",
+     "friendly_name": "Next sunrise"
+    }
+   },
+   "sensor.last_boot": {
+    "state": "@-2d",
+    "last_changed": "-2d",
+    "attributes": {
+     "device_class": "timestamp",
+     "friendly_name": "Last boot"
+    }
+   },
+   "sensor.router_uptime": {
+    "state": "@-3d",
+    "last_changed": "-3d",
+    "attributes": {
+     "device_class": "uptime",
+     "friendly_name": "Router uptime"
+    }
+   }
+  }
+ }
+}

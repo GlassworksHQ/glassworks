@@ -1,0 +1,164 @@
+{
+ "case": "markdown-card-size",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 960,
+  "height": 480
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 8,
+   "y": 8,
+   "w": 468,
+   "h": 96.98,
+   "type": "hui-markdown-card"
+  },
+  {
+   "x": 484,
+   "y": 8,
+   "w": 468,
+   "h": 56.39,
+   "type": "hui-markdown-card"
+  },
+  {
+   "x": 484,
+   "y": 72.39,
+   "w": 468,
+   "h": 56.39,
+   "type": "hui-markdown-card"
+  },
+  {
+   "x": 484,
+   "y": 136.78,
+   "w": 468,
+   "h": 56.39,
+   "type": "hui-markdown-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Notes",
+   "x": 17,
+   "y": 17,
+   "w": 53,
+   "h": 24,
+   "size": 20,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "The lights dim at",
+   "x": 17,
+   "y": 60.59,
+   "w": 102,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "sunset",
+   "x": 122,
+   "y": 60.59,
+   "w": 43,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ".",
+   "x": 165,
+   "y": 60.59,
+   "w": 4,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Second",
+   "x": 17,
+   "y": 20,
+   "w": 46,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Third",
+   "x": 17,
+   "y": 20,
+   "w": 32,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Fourth",
+   "x": 17,
+   "y": 20,
+   "w": 42,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ }
+}

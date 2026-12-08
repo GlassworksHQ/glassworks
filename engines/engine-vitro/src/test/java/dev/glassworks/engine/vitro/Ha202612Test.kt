@@ -138,6 +138,18 @@ class Ha202612Test {
     }
 
     @Test
+    fun aTimersFinishTimeFollowsTheCardsTimeFormat() {
+        // state-display: `this.timeFormat || domainContent.format`, so a tile's `time_format` wins over `datetime`.
+        val iso = "2026-11-12T17:00:00+00:00"
+        val timer = EntityState("timer.tea", "active", mapOf("finishes_at" to iso, "remaining" to "0:10:00"))
+        val now = 1_794_500_880_000L
+        val ms = java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli()
+        val relative = HaStateDisplay.of(timer, listOf("finishes_at"), now, cfg("2026.12.0"), timeFormat = "relative")
+        assertEquals(HaStateDisplay.timestampText(ms, "relative", now), relative.text)
+        assertEquals(HaFormat.formatTime(ms), HaStateDisplay.of(timer, listOf("finishes_at"), now, cfg("2026.12.0"), timeFormat = "time").text)
+    }
+
+    @Test
     fun aCustomThemesPrimaryPaletteMatchesHas() {
         // Expected values from HA 20261125.1's palette code run with culori 4.0.2 (its normalizeLuminance,
         // generateColorPalette and convert-color.ts Lab shades), for colors in and out of the luminance range.

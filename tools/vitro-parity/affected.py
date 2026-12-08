@@ -5,7 +5,7 @@ What it touches: reads the repo and runs `git diff` and `git show` between two c
 outputs (--github-output, --summary, --cases-file). No device, no network.
 
     python3 tools/vitro-parity/affected.py --base HEAD^1 [--head HEAD] [--full-label]
-        [--github-output FILE] [--summary FILE] [--cases-file FILE]
+        [--github-output FILE] [--summary FILE] [--cases-file FILE] [--affected-file FILE]
 
 pr.yml's `vitro-parity-select` job runs it on a pull request (README.md, "On the device"). Pushes to main and
 exp/vitro and the nightly never do: they draw the whole corpus in 12 shards.
@@ -1001,6 +1001,7 @@ def main(argv=None):
     ap.add_argument("--github-output")
     ap.add_argument("--summary")
     ap.add_argument("--cases-file")
+    ap.add_argument("--affected-file")
     a = ap.parse_args(argv)
     cases = load_cases(ROOT)
     try:
@@ -1028,6 +1029,9 @@ def main(argv=None):
     if a.cases_file:
         with open(a.cases_file, "w", encoding="utf-8") as fh:
             fh.write("\n".join(p["cases"]) + ("\n" if p["cases"] else ""))
+    if a.affected_file:
+        with open(a.affected_file, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(p["affected_cases"]) + ("\n" if p["affected_cases"] else ""))
     if a.github_output:
         with open(a.github_output, "a", encoding="utf-8") as fh:
             fh.write(f"mode={p['mode']}\n")

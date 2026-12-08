@@ -126,11 +126,13 @@ KEEP = {"entity", "entities", "cards", "card", "chips", "content", "image", "cam
         "area", "primary", "text", "name"}
 
 # A target that is handed off or refused without one more field keeps it, so its other arms are drawn by Vitro: without
-# `forecast_type` HA's weather card shows no forecast (Vitro hands that to HA's frontend), without `style` a numeric
-# input is a slider (Vitro draws only the buttons). Leaving it out is still an arm of its own.
+# `forecast_type` HA's weather card shows no forecast (it keeps a daily one), without `style` a numeric input is a
+# slider (Vitro draws only the buttons). Leaving it out is still an arm of its own.
 KEEP_FOR = {"card:weather-forecast": {"forecast_type"}, "feature:numeric-input": {"style"},
             # an entity-filter needs `state_filter` (or `conditions`): without it HA refuses the card
-            "card:entity-filter": {"state_filter"}}
+            "card:entity-filter": {"state_filter"},
+            # without `item_tap_action: toggle` a row tap opens HA's item dialog, which Vitro hands to HA's frontend
+            "card:todo-list": {"item_tap_action"}, "card:shopping-list": {"item_tap_action"}}
 
 LIGHT, SWITCH = ("light", "on-dimmed"), ("switch", "on")
 
@@ -178,6 +180,7 @@ def bases():
         "card:custom:mushroom-title-card": mat({"type": "custom:mushroom-title-card", "title": "Good evening"}),
         "card:custom:mushroom-chips-card": mat({"type": "custom:mushroom-chips-card", "chips": [{"type": "entity", "entity": E(*LIGHT)}, {"type": "entity", "entity": E(*SWITCH)}]}, LIGHT, SWITCH),
         "card:custom:mushroom-empty-card": mat({"type": "custom:mushroom-empty-card"}),
+        "card:custom:mini-media-player": mat({"type": "custom:mini-media-player", "entity": E("media_player", "playing")}, ("media_player", "playing")),
         "card:custom:bubble-card": mat({"type": "custom:bubble-card", "card_type": "button", "button_type": "switch", "entity": E(*LIGHT)}, LIGHT),
     }
     # Cards whose inputs (history, statistics, events, items, pictures, a camera) a hand-written case already has.
@@ -228,6 +231,8 @@ def bases():
         "feature:target-temperature": ({"type": "target-temperature"}, ("climate", "heat")),
         "feature:cover-position": ({"type": "cover-position"}, ("cover", "open-position")),
         "feature:light-color-temp": ({"type": "light-color-temp"}, ("light", "on-ct")),
+        "feature:alarm-modes": ({"type": "alarm-modes"}, ("alarm_control_panel", "disarmed")),
+        "feature:lock-commands": ({"type": "lock-commands"}, ("lock", "unlocked")),
         "feature:media-player-volume-slider": ({"type": "media-player-volume-slider"}, ("media_player", "playing")),
         "feature:media-player-playback": ({"type": "media-player-playback"}, ("media_player", "playing")),
         "feature:vacuum-commands": ({"type": "vacuum-commands"}, ("vacuum", "cleaning")),
@@ -295,6 +300,10 @@ KIND_SAMPLES = {"string": "Lounge", "number": 2, "boolean": True, "array": None,
 F_SWITCH = SAMPLES["entity"]
 ALBUM = "/local/vitro-harness-fixtures/images/album.png"
 FIELD_SAMPLES = {
+    # mini-media-player's `--mmp-unit` is 40 px times `scale` (main.ts:349-352); Vitro claims 1 to 1.25, where HA's 48 px
+    # icon buttons still hold their icons (past that they grow, and the card goes to its island): the sample is the
+    # largest scale it claims.
+    ("card:custom:mini-media-player", "scale"): 1.25,
     # hui-gauge-card.ts: the old format's thresholds and the new format's segments (the base reads 74 %)
     ("card:gauge", "severity"): {"green": 0, "yellow": 50, "red": 80},
     # (hex with digits only: the case id carries the colors without their `#`, and "db4437" there reads as a MAC
@@ -339,6 +348,7 @@ FIELD_SAMPLES = {
     # HA's tile features: the modes, controls and commands each shows instead of its defaults (the base climate has
     # off, heat, cool and heat_cool; the base player plays and supports every control; the base vacuum every command)
     ("feature:climate-hvac-modes", "hvac_modes"): ["heat", "off"],
+    ("feature:alarm-modes", "modes"): ["armed_home", "disarmed"],
     ("feature:media-player-playback", "controls"): ["media_play_pause", "media_stop", "volume_mute", "shuffle"],
     ("feature:vacuum-commands", "commands"): ["start_pause", "clean_spot", "locate"],
     # hui-alarm-panel-card.ts: the buttons instead of the ones the entity supports

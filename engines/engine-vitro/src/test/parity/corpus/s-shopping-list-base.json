@@ -36,7 +36,8 @@
  ],
  "card": {
   "type": "shopping-list",
-  "entity": "todo.chores"
+  "entity": "todo.chores",
+  "item_tap_action": "toggle"
  },
  "fixture": {
   "states": {

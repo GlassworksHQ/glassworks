@@ -1185,7 +1185,7 @@ internal object EntityRowControls {
      * (no such attribute, a light that's off, a cover at 0) falls back to the entity's state, as `state-display` does.
      * Null: no secondary line (`none`, or no `secondary_info`).
      */
-    fun secondaryText(s: EntityState?, secondaryInfo: String?, nowMs: Long): String? {
+    fun secondaryText(s: EntityState?, secondaryInfo: String?, nowMs: Long, timeFormat: String? = null): String? {
         val content = when (secondaryInfo) {
             null, "", "none" -> return null
             "last-changed" -> "last_changed"
@@ -1197,8 +1197,8 @@ internal object EntityRowControls {
             else -> secondaryInfo
         }
         if (s == null) return ""
-        fun relative(epochSec: Double): String =
-            HaFormat.capitalize(HaFormat.relativeTime((epochSec * 1000).toLong(), nowMs))
+        // `<state-display .timeFormat=${config.time_format}>`: hui-timestamp-display in the row's format, relative by default.
+        fun relative(epochSec: Double): String = HaStateDisplay.timestampText((epochSec * 1000).toLong(), timeFormat ?: "relative", nowMs)
         when (content) {
             "entity-id" -> return s.entityId
             // A name part, never an attribute: no area is the state.

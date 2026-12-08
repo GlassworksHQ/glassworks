@@ -681,8 +681,16 @@ class HaDashboardClientTest {
 
     @Test
     fun fetchDashboardSwitchesOverTheLiveSocketAndFailuresAreSilent() {
+        // "missing" is not among HA's panels (a deleted or nonexistent dashboard), so HA's config_not_found fails
+        // instead of generating HA's default view (#1602). Wait for that failure to settle before switching to
+        // "wall-test", so the test never races the two answers.
+        server.missingDashboards = emptySet()
         val c = connected()
-        c.fetchDashboard("missing") // HA answers config_not_found: no callback
+        server.missingDashboards = setOf("missing")
+        c.fetchDashboard("missing")
+        awaitCondition("missing failed") { listener.failedConfigs.size == 1 }
+        assertEquals(listOf<Pair<String?, String>>("missing" to HaDashboardClient.CONFIG_NOT_FOUND), listener.failedConfigs.toList())
+        assertEquals(listOf<String?>(null), listener.configs.map { it.first })
         c.fetchDashboard("wall-test")
         awaitCondition("second config") { listener.configs.size >= 2 }
         assertEquals(listOf<String?>(null, "wall-test"), listener.configs.map { it.first })
@@ -691,6 +699,22 @@ class HaDashboardClientTest {
             server.commands("lovelace/config").map { if (it.has("url_path")) it.getString("url_path") else null },
         )
         assertEquals(1, server.connectUrls.size) // same connection
+    }
+
+    @Test
+    fun aSupersededDashboardFetchDropsItsLateAnswer() {
+        val c = connected()
+        server.holdTypes += "lovelace/config"
+        c.fetchDashboard("missing")
+        awaitCondition("missing requested") { server.commands("lovelace/config").size == 2 }
+        c.fetchDashboard("wall-test")
+        awaitCondition("wall-test requested") { server.commands("lovelace/config").size == 3 }
+        // Both answers arrive after requestedDashboardPath moved to wall-test: missing's no-config answer is dropped.
+        server.release("lovelace/config")
+        awaitCondition("wall-test config") { listener.configs.any { it.first == "wall-test" } }
+        assertEquals(listOf<String?>(null, "wall-test"), listener.configs.map { it.first })
+        assertTrue(listener.failedConfigs.isEmpty())
+        assertEquals(1, server.connectUrls.size)
     }
 
     @Test

@@ -11,7 +11,7 @@ export {
 /** The outside work each step stands on (kiln-core StepCredits; ids in frame.json `credits`): the Mirror's Android is Glass Panes. */
 export const credits = { image: ['glass-panes-image'] };
 export { IMAGE_PROXY, MAX_RETRY_AFTER_MS, ProxyError, resumableBody, retryAfterMs, type ResumeOptions } from './download';
-export { ADB_KEY_LINE, GLASS_PANES_KEY_FINGERPRINT, IMAGE_OWNER_FINGERPRINT, SERVICES_JAR, adbFingerprint, adbKeyLines, md5, replaceDexString, trustAdbKey, trustFingerprint } from './services';
+export { ADB_KEY_LINE, GLASS_PANES_KEY_FINGERPRINT, IMAGE_OWNER_FINGERPRINT, SERVICES_JAR, adbFingerprint, adbKeyLines, md5, replaceDexString, trustAdbKey, trustFingerprint, type ServicesPatchOptions } from './services';
 export { KEPT_APPS, UNUSED_APPS, type UnusedApp } from './unused';
 export { APP_DIRS, GLASSWORKS, MIRROR_PROBE, PRIVILEGED, type MirrorApp } from './app';
 export { describeMirrorUpdates, isDeviceOwner, parseMirrorUpdates, readMirrorUpdates, type MirrorUpdates } from './updates';
