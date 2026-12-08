@@ -80,14 +80,14 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
         if (buttons != null && buttons.length() > 0) {
             // `.buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ha-space-2) }`: the buttons
             // that don't fit go on to the next row, each row centered.
-            val row = dev.glassworks.engine.vitro.ui.BadgeWrapRow(ctx.context, ctx.px(8f), Gravity.CENTER_HORIZONTAL)
+            val row = dev.glassworks.engine.vitro.ui.BadgeWrapRow(ctx.context, ctx.px(8f), Gravity.CENTER_HORIZONTAL, boundChildren = true)
             for (i in 0 until buttons.length()) {
                 val b = buttons.optJSONObject(i) ?: continue
                 val tap = ActionConfig.parse(b.optJSONObject("tap_action"), "none")
                 // `appearance=${ifDefined(button.appearance)}`: none is webawesome's default, `accent` (the loud fill);
                 // `filled` is the tinted one, `plain` a label alone (ha-button.ts).
                 val appearance = b.truthyText("appearance") ?: "accent"
-                val button = HaButton(ctx, accent = appearance == "accent", filled = appearance == "filled").apply {
+                val button = HaButton(ctx, accent = appearance == "accent", filled = appearance == "filled", wraps = true).apply {
                     // `${button.text}`: Lit draws a missing or null text as nothing.
                     setLabel(b.nullishText("text").orEmpty())
                     setGuardedClickListener { ctx.performAction(tap, null) }

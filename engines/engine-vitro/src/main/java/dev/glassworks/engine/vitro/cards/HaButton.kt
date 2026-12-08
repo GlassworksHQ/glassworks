@@ -20,18 +20,22 @@ import dev.glassworks.ui.Inter
  * [filled] (`appearance="filled"`, ha-button.ts): `--ha-color-fill-primary-normal-resting` with its label in
  * `--ha-color-on-primary-normal`; else `plain`, the label in `--ha-color-on-primary-normal` on nothing. [small] is
  * `size="s"` (32 px, 12 px inside the border), as a timer's actions are. Disabled, each takes HA's disabled colors;
- * loading, the label hides behind a spinner.
+ * loading, the label hides behind a spinner. With [wraps] the label wraps (ha-button's `.button { text-wrap: wrap;
+ * line-height: 1 }`): a button its row narrows below its text grows a line, at least 40 px tall.
  */
 internal class HaButton(
     private val ctx: VitroCardContext,
     private val accent: Boolean,
     small: Boolean = false,
     private val filled: Boolean = false,
+    wraps: Boolean = false,
 ) : FrameLayout(ctx.context) {
     private val label = cssText(ctx, 14f, Color.WHITE, Inter.MEDIUM).apply {
-        maxLines = 1
+        maxLines = if (wraps) Int.MAX_VALUE else 1
         gravity = Gravity.CENTER
+        if (wraps) cssWrap()
     }
+    private val wraps = wraps
     private val spinner = HaSpinner(ctx, 14f, small = true)
     private val fill = GradientDrawable().apply { cornerRadius = 999f * ctx.dp }
     private var loading = false
@@ -40,7 +44,7 @@ internal class HaButton(
         val side = ctx.px(if (small) 13f else 17f)
         setPadding(side, 0, side, 0)
         background = fill
-        addView(label, LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.CENTER))
+        addView(label, LayoutParams(WRAP_CONTENT, if (wraps) WRAP_CONTENT else MATCH_PARENT, Gravity.CENTER))
         addView(spinner, LayoutParams(ctx.px(14f), ctx.px(14f), Gravity.CENTER))
         isClickable = true
         isFocusable = true
@@ -50,6 +54,8 @@ internal class HaButton(
 
     fun setLabel(text: String) {
         label.text = text
+        // Wrapped lines on `line-height: 1`, 14 px each.
+        if (wraps) lineBox(ctx, label, 14f, 1f, cumulative = true)
         contentDescription = text
     }
 
@@ -61,9 +67,10 @@ internal class HaButton(
         val (bg, fg) = when {
             !enabled && accent -> (v("ha-color-fill-disabled-loud-resting") ?: if (dark) 0xFF4A4A4A.toInt() else 0xFFCCCCCC.toInt()) to
                 (v("ha-color-on-disabled-loud") ?: if (dark) 0xFF7A7A7A.toInt() else 0xFFF3F3F3.toInt())
+            // `:host([appearance~="filled"]) .button.disabled` (ha-button.ts): neutral-20 / -50 dark, -95 / -70 light.
+            !enabled && filled -> (v("ha-color-fill-disabled-normal-resting") ?: if (dark) 0xFF363636.toInt() else 0xFFF3F3F3.toInt()) to
+                (v("ha-color-on-disabled-normal") ?: if (dark) 0xFF7A7A7A.toInt() else 0xFFB1B1B1.toInt())
             !enabled -> Color.TRANSPARENT to (v("ha-color-on-disabled-quiet") ?: if (dark) 0xFF5E5E5E.toInt() else 0xFFCCCCCC.toInt())
-            !enabled && filled -> (v("ha-color-fill-disabled-normal-resting") ?: if (dark) 0xFF2A2A2A.toInt() else 0xFFF0F0F0.toInt()) to
-                (v("ha-color-on-disabled-normal") ?: if (dark) 0xFF6A6A6A.toInt() else 0xFFA0A0A0.toInt())
             accent -> (v("ha-color-fill-primary-loud-resting") ?: 0xFF009AC7.toInt()) to (v("ha-color-on-primary-loud") ?: Color.WHITE)
             filled -> filledFill(ctx) to onPrimaryNormal(ctx)
             else -> Color.TRANSPARENT to onPrimaryNormal(ctx)

@@ -141,10 +141,12 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        // A failed card is HA's error card: it asks HA nothing.
+        if (failure != null) return
         // `auth/current_user` may answer after the card is built: it shows (or hides) and asks HA (or stops) then.
         userWatch = ctx.watchToken { ctx.main.post { if (isAttachedToWindow) { render(); askHa() } } }
-        // Changes while detached weren't counted: count again.
-        if (kind == Kind.UPDATES) countUpdates()
+        // Changes while detached weren't counted, and the user may have changed: count again, or show or hide again.
+        if (kind == Kind.UPDATES) countUpdates() else render()
         askHa()
     }
 
@@ -178,7 +180,8 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
             val issues = (result as? JSONObject)?.optJSONArray("issues") ?: return@callWs
             if (!ok) return@callWs
             val n = (0 until issues.length()).count { issues.optJSONObject(it)?.optBoolean("ignored", false) == false }
-            ctx.main.post { count = n; render() }
+            // A reply that lands after the card stopped asking (detached, failed, no longer an administrator's) is dropped.
+            ctx.main.post { if (asking != null && failure == null) { count = n; render() } }
         }
     }
 

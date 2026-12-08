@@ -15,10 +15,17 @@ import kotlin.math.max
  * align-items: flex-start; gap: var(--ha-space-2)`, each badge as wide as its content (`min-width: fit-content`). The
  * badges fill a row and go on to the next once the next doesn't fit, [gap] apart both ways, each row placed by
  * [horizontal] (`--badges-aligmnent`: [Gravity.START], [Gravity.CENTER_HORIZONTAL] or [Gravity.END]), from the right
- * in a right-to-left layout as a flex row is. A badge (`min-width: fit-content`) or a button wider than the row keeps
- * its width and spills past it, on both sides when centered, as HA's do (`justify-content: center`, not `safe`).
+ * in a right-to-left layout as a flex row is. A badge (`.badges > * { min-width: fit-content }`) wider than the row
+ * keeps its width and spills past it, on both sides when centered (`justify-content: center`, not `safe`). With
+ * [boundChildren] a child is at most the row's width, as a flex item without that rule shrinks to it (the empty-state
+ * card's buttons, `flex-shrink: 1`, whose text then wraps).
  */
-internal class BadgeWrapRow(context: Context, private val gap: Int, private val horizontal: Int) : ViewGroup(context) {
+internal class BadgeWrapRow(
+    context: Context,
+    private val gap: Int,
+    private val horizontal: Int,
+    private val boundChildren: Boolean = false,
+) : ViewGroup(context) {
     /** The shown badges, row by row, as the last measure broke them. */
     private val rows = ArrayList<List<View>>()
 
@@ -32,7 +39,7 @@ internal class BadgeWrapRow(context: Context, private val gap: Int, private val 
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
-            c.measure(unspecified, unspecified)
+            c.measure(if (boundChildren && bounded) MeasureSpec.makeMeasureSpec(room.coerceAtLeast(0), MeasureSpec.AT_MOST) else unspecified, unspecified)
             if (row.isNotEmpty() && bounded && x + gap + c.measuredWidth > room) {
                 rows += row
                 row = ArrayList()

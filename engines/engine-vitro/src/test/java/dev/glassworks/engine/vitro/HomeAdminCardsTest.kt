@@ -50,7 +50,11 @@ class HomeAdminCardsTest {
         context = activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), true).let { it.copy(vars = it.vars + vars) }, resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
-        callWs = { msg, done -> calls += msg; if (msg.optString("type") == "repairs/list_issues") done(true, JSONObject().put("issues", repairs), null) else done(false, null, null) },
+        callWs = { msg, done ->
+            calls += msg
+            val answer = { if (msg.optString("type") == "repairs/list_issues") done(true, JSONObject().put("issues", repairs), null) else done(false, null, null) }
+            if (holdReplies) heldReplies += answer else answer()
+        },
         navigate = { navigated += it }, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         subscribeWs = { msg, onEvent, _ -> subscribed += msg to onEvent; { ended += msg.optString("type") } },
@@ -61,6 +65,9 @@ class HomeAdminCardsTest {
     )
     private val watched = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val ended = java.util.concurrent.CopyOnWriteArrayList<String>()
+    /** While true, HA's replies wait in [heldReplies] (in flight) until the test lets them land. */
+    private var holdReplies = false
+    private val heldReplies = ArrayList<() -> Unit>()
     private val userWatchers = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
     /** HA answered `auth/current_user` again (VitroEngine's onCurrentUser tells [VitroCardContext.watchToken]). */
     private fun userArrives() { userWatchers.forEach { it() }; ShadowLooper.idleMainLooper() }
@@ -219,6 +226,38 @@ class HomeAdminCardsTest {
         assertEquals("one to install: the section shows", View.VISIBLE, section.visibility)
     }
 
+    @Test fun aFailedAdminTileLetsGoOfWhatItAskedHa() {
+        val card = admin(AdminCountCardView.Kind.REPAIRS)
+        ShadowLooper.idleMainLooper()
+        assertTrue(subscribed.any { it.first.optString("type") == "subscribe_events" })
+        card.fail("test", IllegalStateException("broken"))
+        ShadowLooper.idleMainLooper()
+        assertTrue("its subscription ended: $ended", "subscribe_events" in ended)
+    }
+
+    @Test fun aRepairsReplyLandingAfterTheTileStoppedAskingChangesNothing() {
+        repairs = JSONArray().put(JSONObject().put("issue_id", "a").put("ignored", false))
+        holdReplies = true
+        val card = admin(AdminCountCardView.Kind.REPAIRS)
+        ShadowLooper.idleMainLooper()
+        assertEquals("the list hasn't come", listOf("Repairs"), lines(card))
+        activity.setContentView(View(activity))
+        ShadowLooper.idleMainLooper()
+        heldReplies.forEach { it() }
+        ShadowLooper.idleMainLooper()
+        assertEquals("detached: the late reply is dropped", listOf("Repairs"), lines(card))
+    }
+
+    @Test fun aTileReattachedForANonAdministratorHides() {
+        val card = admin(AdminCountCardView.Kind.REPAIRS)
+        assertEquals(View.VISIBLE, card.visibility)
+        activity.setContentView(View(activity))
+        ShadowLooper.idleMainLooper()
+        admin = false
+        lay(card)
+        assertEquals("no longer an administrator's: hidden", View.GONE, card.visibility)
+    }
+
     @Test fun theUpdatesCardCountsAgainWhenItComesBack() {
         val card = admin(AdminCountCardView.Kind.UPDATES)
         assertEquals(listOf("Updates", "Up to date"), lines(card))
@@ -344,6 +383,24 @@ class HomeAdminCardsTest {
         lay(row, 300)
         assertEquals("the first at the right edge", 300, row.getChildAt(0).right)
         assertEquals("the second to its left, 8 px apart", row.getChildAt(0).left - 8, row.getChildAt(1).right)
+    }
+
+    @Test fun aDisabledFilledButtonTakesHasDisabledNormalColors() {
+        // `:host([appearance~="filled"]) .button.disabled`: --ha-color-fill-disabled-normal-resting (neutral-20, #363636 dark).
+        val button = dev.glassworks.engine.vitro.cards.HaButton(ctx(), accent = false, filled = true).apply { setLabel("Add"); setState(enabled = false, loading = false) }
+        lay(button)
+        assertEquals(0xFF363636.toInt(), (button.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor)
+    }
+
+    @Test fun aLongButtonShrinksToTheRowAndWrapsItsText() {
+        // ha-button in `.buttons` (no `min-width: fit-content`) shrinks to the row, `text-wrap: wrap` inside the pill.
+        val long = "Add a device from the integrations page so it shows on this dashboard"
+        val card = EmptyStateCardView(ctx(), LovelaceParser.parseCard(raw("empty-state")
+            .put("buttons", JSONArray().put(JSONObject().put("text", long).put("appearance", "filled"))))).also { lay(it, 200) }
+        val button = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>().single()
+        val row = button.parent as View
+        assertTrue("within the row: ${button.left}..${button.right} of ${row.width}", button.left >= 0 && button.right <= row.width)
+        assertTrue("more than one line: ${button.height}", button.height > 40)
     }
 
     @Test fun theEmptyStatesColumnIsAtMost640PxCentered() {
