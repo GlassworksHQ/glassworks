@@ -107,9 +107,11 @@ class VitroTestActivity : Activity() {
             fallback = StubFallbackEngine,
             settings = { EngineSettings(secureHosts = emptyList(), zoom = 0f, remoteDebugging = false, dashboard = url) },
             enabled = { true },
+            // No token set: Vitro connects with none and the server decides (Withheld), as Clarity's fakeha.py lets any
+            // in. SignedOut would hand the page to a sign-in this app doesn't have, and it would stay on "Connecting".
             tokenProvider = { _, done ->
                 val token = prefs.getString(KEY_TOKEN, null)?.takeIf { it.isNotBlank() }
-                done(if (token != null) HaToken.Ok(token) else HaToken.SignedOut("no token set"))
+                done(if (token != null) HaToken.Ok(token) else HaToken.Withheld("no token set"))
             },
         )
         CameraProbe.install()
