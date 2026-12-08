@@ -30,10 +30,11 @@ internal class HaButton(
     private val filled: Boolean = false,
     wraps: Boolean = false,
 ) : FrameLayout(ctx.context) {
-    private val label = cssText(ctx, 14f, Color.WHITE, Inter.MEDIUM).apply {
+    // One line cut as HA's `white-space: nowrap` text is (GeckoCutText), or lines broken between words as CSS breaks
+    // them (CssBlockText) for a button whose text wraps.
+    private val label: android.widget.TextView = (if (wraps) cssBlockText(ctx, 14f, Color.WHITE, Inter.MEDIUM) else cssText(ctx, 14f, Color.WHITE, Inter.MEDIUM)).apply {
         maxLines = if (wraps) Int.MAX_VALUE else 1
         gravity = Gravity.CENTER
-        if (wraps) cssWrap()
     }
     private val wraps = wraps
     private val spinner = HaSpinner(ctx, 14f, small = true)
