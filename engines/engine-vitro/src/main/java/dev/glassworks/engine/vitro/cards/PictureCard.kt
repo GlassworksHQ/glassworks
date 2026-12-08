@@ -107,6 +107,25 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private var imageAspect: Float? = null
 
     /**
+     * hui-picture-entity-card in a section's slot of a fixed number of rows (`layout === "grid"`, and the rows hui-card
+     * reads: `grid_options.rows` a number, else, without `grid_options`, `layout_options.grid_rows`). `ha-card` is
+     * `height: 100%` of the slot (`min-height: 75px`, `overflow: hidden`) and `hui-image` fills it (`object-fit: cover`).
+     */
+    private val fixedRowsSlot: Boolean = config.type == "picture-entity" && ctx.cardLayout == "grid" && run {
+        val grid = config.raw.optJSONObject("grid_options")
+        if (grid != null) grid.opt("rows") is Number else config.raw.optJSONObject("layout_options")?.opt("grid_rows") is Number
+    }
+
+    /**
+     * The image's shape in [fixedRowsSlot], or null to fill the card: the card's `aspect_ratio`, unless `grid_options.rows`
+     * is a number (`ignoreAspectRatio`). A legacy `layout_options.grid_rows` sizes only the slot (hui-card migrates it
+     * for the grid, not the card's config), so there hui-image keeps its `.ratio` box, from the top, clipped by the card.
+     */
+    private val slotAspect: Float? = aspect.takeIf {
+        fixedRowsSlot && !naturalAspect && config.raw.optJSONObject("grid_options")?.opt("rows") !is Number
+    }
+
+    /**
      * hui-image's filter: the card's `state_filter` for the state, else `grayscale(100%)` while the entity is missing
      * or closed / locked / off.
      */
@@ -342,6 +361,14 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         }
         // hui-image takes the card's width inside its border: the picture's height comes from that, then the border.
         val inner = (width - paddingLeft - paddingRight).coerceAtLeast(1)
+        if (fixedRowsSlot && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            // The slot's height, at least `min-height: 75px` (one 56 px row: the card runs over the gap below).
+            val height = maxOf(MeasureSpec.getSize(heightMeasureSpec), ctx.px(75f))
+            val box = slotAspect?.let { Math.round(inner / it).coerceAtLeast(1) } ?: MATCH_PARENT
+            for (v in listOf(img, streamHost)) v.layoutParams?.height = box
+            super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+            return
+        }
         val height = (Math.round(inner / (imageAspect ?: aspect)) + paddingTop + paddingBottom).coerceAtLeast(1)
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
