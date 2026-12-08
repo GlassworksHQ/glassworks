@@ -300,7 +300,9 @@ function sectionEnd(b: Uint8Array, type: number, count: number, off: number): nu
   const u4 = (at: number) => dv.getUint32(at, true);
   const skip = (at: number) => uleb(b, at)[1];
   const value = (at: number): number => {
-    const t = b[at]! & 0x1f, arg = b[at]! >> 5;
+    const head = b[at];
+    if (head === undefined) throw new Error('encoded value runs past the end');
+    const t = head & 0x1f, arg = head >> 5;
     if (t === 0x1c) return array(at + 1);
     if (t === 0x1d) return annotation(at + 1);
     if (t === 0x1e || t === 0x1f) return at + 1;
@@ -364,28 +366,34 @@ function resizeStringData(tmp: Uint8Array, oldItemOff: number, oldItemLen: numbe
     const e = mapOff + 4 + i * 12;
     sections.push({ type: u2(e), count: u4(e + 4), oldOff: u4(e + 8), oldEnd: 0, newOff: u4(e + 8) });
   }
-  for (let i = 1; i < sections.length; i++) if (sections[i]!.oldOff <= sections[i - 1]!.oldOff) throw new Error('map_list is not sorted by offset');
+  for (let i = 1; i < sections.length; i++) {
+    const prev = sections[i - 1], cur = sections[i];
+    if (!prev || !cur || cur.oldOff <= prev.oldOff) throw new Error('map_list is not sorted by offset');
+  }
   const strIdx = sections.findIndex((s) => s.type === 0x2002);
-  if (strIdx < 0) throw new Error('the dex has no string_data_item section');
-  const strSec = sections[strIdx]!;
+  const strSec = strIdx >= 0 ? sections[strIdx] : undefined;
+  if (!strSec) throw new Error('the dex has no string_data_item section');
   const codeSec = sections.find((s) => s.type === 0x2001);
   if (codeSec && codeSec.oldOff >= strSec.oldOff) throw new Error('code_item sits after string_data_item');
   const dataOff = u4(0x6c);
   if (dataOff > strSec.oldOff) throw new Error('string_data_item sits before the data section');
 
   for (let i = strIdx; i < sections.length; i++) {
-    const s = sections[i]!;
+    const s = sections[i];
+    if (!s) throw new Error('missing map_list section entry');
     s.oldEnd = sectionEnd(tmp, s.type, s.count, s.oldOff);
-    const limit = i + 1 < sections.length ? sections[i + 1]!.oldOff : tmp.length;
+    const next = sections[i + 1];
+    const limit = next ? next.oldOff : tmp.length;
     if (s.oldEnd > limit) throw new Error(`section 0x${s.type.toString(16)} runs past the next section`);
     for (let z = s.oldEnd; z < limit; z++) if (tmp[z] !== 0) throw new Error(`non-zero padding after section 0x${s.type.toString(16)}`);
   }
   if (oldItemOff < strSec.oldOff || oldItemOff + oldItemLen > strSec.oldEnd) throw new Error('string data sits outside string_data_item');
 
   const delta = newItem.length - oldItemLen;
+  const trailing = sections.slice(strIdx + 1);
   let cursor = strSec.oldEnd + delta;
-  for (let i = strIdx + 1; i < sections.length; i++) {
-    const s = sections[i]!, align = sectionAlign(s.type);
+  for (const s of trailing) {
+    const align = sectionAlign(s.type);
     s.newOff = (cursor + align - 1) & ~(align - 1);
     cursor = s.newOff + (s.oldEnd - s.oldOff);
   }
@@ -395,16 +403,12 @@ function resizeStringData(tmp: Uint8Array, oldItemOff: number, oldItemLen: numbe
   out.set(tmp.subarray(strSec.oldOff, oldItemOff), strSec.newOff);
   out.set(newItem, oldItemOff);
   out.set(tmp.subarray(oldItemOff + oldItemLen, strSec.oldEnd), oldItemOff + newItem.length);
-  for (let i = strIdx + 1; i < sections.length; i++) {
-    const s = sections[i]!;
-    out.set(tmp.subarray(s.oldOff, s.oldEnd), s.newOff);
-  }
+  for (const s of trailing) out.set(tmp.subarray(s.oldOff, s.oldEnd), s.newOff);
 
   const reloc = (off: number): number => {
     if (off === 0 || off < strSec.oldOff) return off;
     if (off < strSec.oldEnd) return off > oldItemOff ? off + delta : off;
-    for (let i = strIdx + 1; i < sections.length; i++) {
-      const s = sections[i]!;
+    for (const s of trailing) {
       if (off >= s.oldOff && off < s.oldEnd) return off + (s.newOff - s.oldOff);
     }
     throw new Error(`offset 0x${off.toString(16)} sits outside any known section`);
@@ -417,7 +421,7 @@ function resizeStringData(tmp: Uint8Array, oldItemOff: number, oldItemLen: numbe
   ov.setUint32(0x20, newSize, true);
   ov.setUint32(0x34, mapSec.newOff, true);
   ov.setUint32(0x68, newSize - dataOff, true);
-  for (let i = 0; i < sections.length; i++) ov.setUint32(mapSec.newOff + 4 + i * 12 + 8, sections[i]!.newOff, true);
+  for (const [i, s] of sections.entries()) ov.setUint32(mapSec.newOff + 4 + i * 12 + 8, s.newOff, true);
 
   for (const s of sections) {
     if (s.type === 0x0001) { for (let k = 0; k < s.count; k++) patchU4(s.newOff + k * 4); }
@@ -515,13 +519,18 @@ export async function replaceDexString(dex: Uint8Array, from: string, to: string
   const ids = tv.getUint32(0x3c, true), dv = new DataView(dex.buffer, dex.byteOffset, dex.byteLength);
   for (let i = 0; i < text.length; i++) tv.setUint32(ids + index(i) * 4, dv.getUint32(ids + i * 4, true), true);
 
+  const strDataOff = data[p];
+  if (strDataOff === undefined || strDataOff < 0 || strDataOff + from.length >= tmp.length) {
+    throw why(new Error('the string-data offset sits outside the dex'));
+  }
   let out: Uint8Array;
   if (from.length === to.length) {
-    tmp.set(new TextEncoder().encode(to), data[p]!);
+    tmp.set(new TextEncoder().encode(to), strDataOff);
     out = tmp;
   } else {
     const oldItemOff = dv.getUint32(ids + p * 4, true);
-    const oldItemLen = (data[p]! - oldItemOff) + from.length + 1;
+    if (oldItemOff > strDataOff) throw why(new Error('the string-data offset precedes its item header'));
+    const oldItemLen = (strDataOff - oldItemOff) + from.length + 1;
     const newItem = Uint8Array.from([...encodeUleb(to.length), ...new TextEncoder().encode(to), 0]);
     try { out = resizeStringData(tmp, oldItemOff, oldItemLen, newItem); } catch (e) { throw why(e); }
   }
@@ -646,13 +655,15 @@ export async function trustFingerprint(jar: Uint8Array, to: string, o?: Services
 
   if (o?.defaultGrant) {
     const candidates = Array.isArray(o.defaultGrant.from) ? o.defaultGrant.from : [o.defaultGrant.from];
+    const fallback = candidates[0];
+    if (!fallback) throw new Error(`defaultGrant.from must name at least one package.${done}`);
     const pkg = o.defaultGrant.to;
     const found = candidates.filter((c) => count(dex, enc.encode(c)) > 0);
     if (found.length > 1) throw new Error(`services.jar's classes.dex holds more than one default-grants package (${found.join(', ')}).${done}`);
     if (found.length === 0 && count(dex, enc.encode(pkg)) === 1) {
       if (!dexStrings(dex).text.includes(pkg)) throw new Error(`services.jar's classes.dex has ${pkg} only inside a longer string.${done}`);
     } else {
-      dex = await replaceDexString(dex, found[0] ?? candidates[0]!, pkg, 'the default-grants package');
+      dex = await replaceDexString(dex, found[0] ?? fallback, pkg, 'the default-grants package');
       changed = true;
     }
   }

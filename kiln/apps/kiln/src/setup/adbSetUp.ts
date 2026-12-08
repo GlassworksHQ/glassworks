@@ -185,20 +185,46 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
   }
 
   /**
-   * Repairs missing runtime grants on a device without a touchscreen (such as the lululemon Mirror), where nobody can
-   * answer Android's permission dialogs: reads `dumpsys package` once and runs `pm grant` only for permissions Android
-   * explicitly lists as `granted=false`. Covers devices flashed before DefaultPermissionGrantPolicy was retargeted or
-   * whose first-start step didn't finish.
+   * Repairs missing runtime grants on a device without a touchscreen, where nobody can answer Android's permission
+   * dialogs: reads `dumpsys package` once and runs `pm grant` only for permissions Android explicitly lists as
+   * `granted=false` without a user-revocation flag (`USER_SET` / `USER_FIXED`). Covers devices flashed before
+   * DefaultPermissionGrantPolicy was retargeted or whose first-start step didn't finish.
    */
   private async repairRuntimeGrants(): Promise<void> {
     const p = this.d.panel();
     const pkg = this.d.appPackage;
     if (!p || !pkg) return;
-    const out = (await p.run(`dumpsys package ${pkg}`, this.d.lid()).catch(() => ({ out: '' }))).out;
+    let out: string;
+    try {
+      const dump = await p.run(`dumpsys package ${pkg}`, this.d.lid());
+      if (dump.code !== 0) {
+        this.d.note(`Could not read package permissions (exit ${dump.code})`);
+        return;
+      }
+      out = dump.out;
+    } catch (e) {
+      this.d.note(`Could not read package permissions (${e instanceof Error ? e.message : String(e)})`);
+      return;
+    }
+    const lines = out.split(/\r?\n/).map((line) => line.trim());
     for (const perm of ['RECORD_AUDIO', 'CAMERA', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) {
-      if (!new RegExp(`android\\.permission\\.${perm}: granted=false`).test(out)) continue;
+      const prefix = `android.permission.${perm}: granted=false`;
+      const match = lines.find((line) => line === prefix || line.startsWith(`${prefix},`) || line.startsWith(`${prefix} `));
+      if (!match) continue;
+      if (match.includes('USER_SET') || match.includes('USER_FIXED')) {
+        this.d.note(`Keeping ${perm} denied (explicitly revoked by user)`);
+        continue;
+      }
       this.d.note(`The app has no ${perm} grant: granting it (pm grant ${perm})`);
-      await p.run(`pm grant ${pkg} android.permission.${perm}`, this.d.lid()).catch(() => {});
+      try {
+        const res = await p.run(`pm grant ${pkg} android.permission.${perm}`, this.d.lid());
+        if (res.code !== 0 || /Exception|Error/i.test(res.out)) {
+          const detail = res.out.trim().split('\n')[0] || `exit ${res.code}`;
+          this.d.note(`Could not grant ${perm} (${detail})`);
+        }
+      } catch (e) {
+        this.d.note(`Could not grant ${perm} (${e instanceof Error ? e.message : String(e)})`);
+      }
     }
   }
 

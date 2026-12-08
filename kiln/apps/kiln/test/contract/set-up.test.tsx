@@ -36,6 +36,7 @@ const PACKAGES: Record<string, string> = { [s1Frame.id]: s1Frame.appId.package, 
 /** Set-up as every session builds it, for frame `id`, on `panel`; `shown` is every state it showed, in order. */
 function setUpOn(id: string, panel: PanelShell, simulated = true) {
   const shown: Setup[] = [];
+  const notes: string[] = [];
   let setup: Setup = { phase: 'waiting', note: '' };
   const ends = { done: false, error: undefined as unknown };
   const s = new AdbSetUp({
@@ -49,7 +50,7 @@ function setUpOn(id: string, panel: PanelShell, simulated = true) {
     appName: 'Glassworks',
     wifiName: async () => ({}),
     click: async (_n, run) => { await run(); },
-    note: () => {},
+    note: (n) => { notes.push(n); },
     lid: () => new AbortController().signal,
     sleep: async () => {},
     openTab: () => null,
@@ -57,7 +58,7 @@ function setUpOn(id: string, panel: PanelShell, simulated = true) {
     touch: touchOf(id),
     appPackage: PACKAGES[id],
   });
-  return { s, shown, ends, now: () => setup };
+  return { s, shown, notes, ends, now: () => setup };
 }
 
 /** Cards as Glassworks' Panes step sends them: a pane the frame can't run has none. */
@@ -136,26 +137,47 @@ describe.each(ENGINE)('set-up on %s', (id) => {
     expect(cmds.filter((c) => c.startsWith('pm grant'))).toEqual([`pm grant ${PACKAGES[id]} android.permission.ACCESS_FINE_LOCATION`]);
   });
 
-  it(touchOf(id) ? 'a frame with touch does not auto-grant mic/camera during Wi-Fi setup' : 'a frame without touch repairs missing mic, camera and location grants during set-up even when already on Wi-Fi', async () => {
+  it(touchOf(id) ? 'a frame with touch does not auto-grant mic/camera during Wi-Fi setup' : 'a frame without touch repairs missing mic, camera and location grants during set-up even when already on Wi-Fi, respecting user revocations and logging grant errors', async () => {
     const { p } = shell();
     const streams = withAppStreams(p, { online: true, radio: false });
     const pkg = PACKAGES[id]!;
-    const missing = ['RECORD_AUDIO', 'CAMERA', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION'];
     const ran: string[] = [];
     const panel: PanelShell = {
       ...streams,
       run: async (cmd, signal) => {
         ran.push(cmd);
         if (cmd === `dumpsys package ${pkg}`) {
-          return { out: `  runtime permissions:\n${missing.map((x) => `    android.permission.${x}: granted=false`).join('\n')}\n`, code: 0 };
+          return {
+            out: [
+              '  runtime permissions:',
+              '    android.permission.RECORD_AUDIO: granted=false',
+              '    android.permission.CAMERA: granted=false, flags=[ USER_SET ]',
+              '    android.permission.ACCESS_FINE_LOCATION: granted=false',
+              '    android.permission.ACCESS_COARSE_LOCATION: granted=false',
+            ].join('\n') + '\n',
+            code: 0,
+          };
+        }
+        if (cmd === `pm grant ${pkg} android.permission.ACCESS_COARSE_LOCATION`) {
+          return { out: 'SecurityException: Package cannot be granted', code: 255 };
         }
         return streams.run(cmd, signal);
       },
     };
-    await setUpOn(id, panel).s.wifi();
+    const { s, notes } = setUpOn(id, panel);
+    await s.wifi();
     const grants = ran.filter((c) => c.startsWith('pm grant'));
-    if (touchOf(id)) expect(grants).toEqual([]);
-    else expect(grants).toEqual(missing.map((x) => `pm grant ${pkg} android.permission.${x}`));
+    if (touchOf(id)) {
+      expect(grants).toEqual([]);
+    } else {
+      expect(grants).toEqual([
+        `pm grant ${pkg} android.permission.RECORD_AUDIO`,
+        `pm grant ${pkg} android.permission.ACCESS_FINE_LOCATION`,
+        `pm grant ${pkg} android.permission.ACCESS_COARSE_LOCATION`,
+      ]);
+      expect(notes).toContain('Keeping CAMERA denied (explicitly revoked by user)');
+      expect(notes).toContain('Could not grant ACCESS_COARSE_LOCATION (SecurityException: Package cannot be granted)');
+    }
   });
 
   it('Wi-Fi already on: nothing is switched', async () => {

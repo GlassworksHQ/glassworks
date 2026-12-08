@@ -252,7 +252,9 @@ export async function patchSystem(fs: Ext4, o: SystemPatch, log: (line: string) 
   // Retarget both UsbDebuggingManager's owner ADB key and DefaultPermissionGrantPolicy's pre-granted kiosk package
   // (com.nimrod.mirrorkiosk → our app), so Android 6 grants camera, microphone and location on first boot even before
   // Kiln's adb first-start runs (or if the person finishes setup from a phone after fastboot).
-  const services = await trustAdbKey(await fs.readFile(SERVICES_JAR), adbKeyLines(o.adbKey)[0]!, {
+  const adbKey = adbKeyLines(o.adbKey)[0];
+  if (!adbKey) throw new Error('no adb key given. Nothing was changed.');
+  const services = await trustAdbKey(await fs.readFile(SERVICES_JAR), adbKey, {
     defaultGrant: { from: [IMAGE_KIOSK.package, GLASSWORKS.package, MIRROR_PROBE.package].filter((p) => p !== app.package), to: app.package },
   });
 
