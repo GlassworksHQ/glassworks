@@ -46,8 +46,12 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
     private val highs = ArrayList<TextView>()
     private val icons = ArrayList<MeteoconView>()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(89, 0, 0, 0) }
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(89, 0, 0, 0)
+        maskFilter = android.graphics.BlurMaskFilter(MeteoconView.blurRadius(0.5f * ctx.dp), android.graphics.BlurMaskFilter.Blur.NORMAL)
+    }
     private val rect = RectF()
+    private val trackPath = android.graphics.Path()
     /** `--cwc-list-row-height` (28 px): the icon column, and every row's least height. */
     private val iconCol = ctx.px(28f)
     /** `grid-auto-rows: minmax(row-height, auto)`: 28 px, or the row's text when a larger font scale needs more. */
@@ -166,11 +170,11 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
             // `box-shadow: 0 0 1px rgb(0 0 0 / 0.35)`: the track's shape blurred by a 1 px radius, outside it only.
             if (rect.width() > 0f) {
                 val clip = canvas.save()
-                val shape = android.graphics.Path().apply { addRoundRect(rect, thickness / 2f, thickness / 2f, android.graphics.Path.Direction.CW) }
+                trackPath.reset()
+                trackPath.addRoundRect(rect, thickness / 2f, thickness / 2f, android.graphics.Path.Direction.CW)
                 // Outside the track only. `clipPath(…, DIFFERENCE)` is in every Android this runs on (API 23 up; later
                 // versions keep DIFFERENCE, refusing only the expanding ops), where `clipOutPath` is API 26.
-                @Suppress("DEPRECATION") canvas.clipPath(shape, android.graphics.Region.Op.DIFFERENCE)
-                shadowPaint.maskFilter = android.graphics.BlurMaskFilter(MeteoconView.blurRadius(0.5f * ctx.dp), android.graphics.BlurMaskFilter.Blur.NORMAL)
+                @Suppress("DEPRECATION") canvas.clipPath(trackPath, android.graphics.Region.Op.DIFFERENCE)
                 canvas.drawRoundRect(rect, thickness / 2f, thickness / 2f, shadowPaint)
                 canvas.restoreToCount(clip)
             }

@@ -84,7 +84,7 @@ object HaFormat {
     /** The decimal `Intl` formats for [value]: the string's own digits when it is a plain decimal, else the double's. */
     private fun decimalOf(num: Any?, value: Double): BigDecimal {
         if (num is String) {
-            val t = num.trim()
+            val t = jsTrim(num)
             if (PLAIN_DECIMAL.matches(t)) runCatching { return BigDecimal(t).abs() }
         }
         return BigDecimal(value.toString()).abs()
@@ -92,9 +92,18 @@ object HaFormat {
 
     private val PLAIN_DECIMAL = Regex("""[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?""")
 
+    /** ECMAScript `StrWhiteSpace`: WhiteSpace (including BOM, NBSP, Space_Separator) and LineTerminator, not ASCII controls. */
+    private fun isJsWhitespace(c: Char): Boolean = when (c) {
+        '\t', '\n', '\u000B', '\u000C', '\r', ' ', '\u00A0', '\u2028', '\u2029', '\uFEFF' -> true
+        else -> Character.getType(c) == Character.SPACE_SEPARATOR.toInt()
+    }
+
+    /** JavaScript's `String.prototype.trim()`: strips ECMAScript WhiteSpace and LineTerminator characters. */
+    fun jsTrim(s: String): String = s.trim(::isJsWhitespace)
+
     /** JavaScript's `Number(string)`: null for NaN. */
     fun jsNumber(s: String): Double? {
-        val t = s.trim()
+        val t = jsTrim(s)
         if (t.isEmpty()) return 0.0
         when (t) { "Infinity", "+Infinity" -> return Double.POSITIVE_INFINITY; "-Infinity" -> return Double.NEGATIVE_INFINITY }
         if (t.length > 2 && t[0] == '0') {
