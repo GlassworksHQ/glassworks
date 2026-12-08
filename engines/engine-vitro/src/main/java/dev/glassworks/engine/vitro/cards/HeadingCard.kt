@@ -382,7 +382,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val color = HaStateColor.cssColor(ctx, cfg.optString("color", "").ifEmpty { null })
         val text = cfg.optString("text", "").ifEmpty { null }
         val iconName = cfg.optString("icon", "").ifEmpty { null }
-        val disabled = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]) ?: 0xFFBDBDBD.toInt()
+        // `--disabled-color`: #464646 in HA's dark theme, #bdbdbd in its light one (color.globals.ts).
+        val disabled = disabledColor(ctx)
         val size = ctx.px(26f)
         val item = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL

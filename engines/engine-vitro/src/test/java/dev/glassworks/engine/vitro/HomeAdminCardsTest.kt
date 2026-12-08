@@ -271,6 +271,18 @@ class HomeAdminCardsTest {
         assertEquals("no color: --primary-text-color", ThemeResolver.resolve(ThemeCatalog(), true).primaryTextColor, plain.currentTextColor)
     }
 
+    @Test fun anUncoloredButtonBadgeIsFilledWithTheThemesDisabledColor() {
+        // ha-control-button: `--control-button-background-color: var(--disabled-color)` at 0.2. HA's dark theme's
+        // `--disabled-color` is #464646 (its light one's #bdbdbd): HA's ⋮ badge on the dark card is ~rgb(27,27,27).
+        val raw = raw("heading").put("heading", "Kitchen").put("badges", JSONArray().put(JSONObject().put("type", "button").put("icon", "mdi:dots-vertical").put("label", "More")))
+        val dark = ThemeResolver.resolve(ThemeCatalog(), true)
+        assertTrue("the dark theme", dark.dark)
+        val heading = HeadingCardView(ctx(), LovelaceParser.parseCard(raw)).also { lay(it, 600) }
+        val pill = all(heading).filterIsInstance<android.widget.LinearLayout>().single { it.contentDescription == "More" }
+        val fill = (pill.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
+        assertEquals(dev.glassworks.engine.vitro.ui.CardSurface.withAlpha(0xFF464646.toInt(), 0.2f), fill)
+    }
+
     @Test fun aButtonBadgesCornersFollowTheThemesHeadingBadgeRadius() {
         val squared = ctx(mapOf("ha-heading-badge-border-radius" to "4px"))
         val raw = raw("heading").put("heading", "Kitchen").put("badges", JSONArray().put(JSONObject().put("type", "button").put("text", "Go")))
