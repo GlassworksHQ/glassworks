@@ -1138,8 +1138,21 @@ object CardRouter {
         return templates
     }
 
-    /** One top-level card `VitroView` builds for a view, with its section (null outside sections) and index. */
-    data class ViewRoot(val section: Int?, val index: Int, val card: CardConfig)
+    /**
+     * One top-level card `VitroView` builds for a view: its section (null outside sections; a sidebar's counted in the
+     * sidebar), its index, and where in a sections view it sits ([place]: the grid, the sidebar or the header).
+     */
+    data class ViewRoot(val section: Int?, val index: Int, val card: CardConfig, val place: Place = Place.MAIN) {
+        /** Where the card is, as a report names it: "Home › sidebar › section 1 › card 2", "Home › header › card". */
+        fun location(viewName: String?): String = when (place) {
+            Place.HEADER -> "$viewName › header › card"
+            Place.SIDEBAR -> "$viewName › sidebar › section ${(section ?: 0) + 1} › card ${index + 1}"
+            Place.MAIN -> section?.let { "$viewName › section ${it + 1} › card ${index + 1}" } ?: "$viewName › card ${index + 1}"
+        }
+    }
+
+    /** A sections view's parts: its grid of sections (and any other view's cards), its sidebar, its header. */
+    enum class Place { MAIN, SIDEBAR, HEADER }
 
     /**
      * The top-level cards `VitroView` builds for [view], the same choice its `buildViewTree` makes: a panel view's
@@ -1147,10 +1160,11 @@ object CardRouter {
      */
     fun viewRoots(view: ViewConfig): List<ViewRoot> = when {
         view.type == "panel" && view.cards.isNotEmpty() -> listOf(ViewRoot(null, 0, view.cards.first()))
-        // The sidebar's sections number on from the view's; the header's card comes last, in no section.
+        // The grid's sections, then the sidebar's (each numbered within its part), then the header's card.
         view.isSectionsLayout ->
-            view.allSections.flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c) } } +
-                listOfNotNull(view.header.card?.let { ViewRoot(null, 0, it) })
+            view.sections.flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c) } } +
+                view.sidebar?.sections.orEmpty().flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c, Place.SIDEBAR) } } +
+                listOfNotNull(view.header.card?.let { ViewRoot(null, 0, it, Place.HEADER) })
         // A vertical layout-card view consumes its `custom:layout-break` markers, as the card does.
         view.layoutCardType == "vertical-layout" -> view.cards.withIndex().filter { it.value.type != LAYOUT_BREAK }.map { ViewRoot(null, it.index, it.value) }
         // Masonry, sidebar and the other layout-card views: the view's own cards.

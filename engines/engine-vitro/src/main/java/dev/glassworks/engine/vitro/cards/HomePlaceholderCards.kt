@@ -34,7 +34,19 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
             dropSurface()
             elevation = 0f
         }
-        val column = LinearLayout(ctx.context).apply {
+        // `.container { max-width: 640px; margin: 0 auto }`: as wide as the card up to 640 px, centered in it.
+        val maxWidth = ctx.px(640f)
+        val column = object : LinearLayout(ctx.context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val w = MeasureSpec.getSize(widthMeasureSpec)
+                val capped = if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && w > maxWidth) {
+                    MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.EXACTLY)
+                } else {
+                    widthMeasureSpec
+                }
+                super.onMeasure(capped, heightMeasureSpec)
+            }
+        }.apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(ctx.px(16f), ctx.px(32f), ctx.px(16f), ctx.px(32f))
@@ -66,7 +78,9 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
         }
         val buttons = raw.optJSONArray("buttons")
         if (buttons != null && buttons.length() > 0) {
-            val row = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+            // `.buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ha-space-2) }`: the buttons
+            // that don't fit go on to the next row, each row centered.
+            val row = dev.glassworks.engine.vitro.ui.BadgeWrapRow(ctx.context, ctx.px(8f), Gravity.CENTER_HORIZONTAL)
             for (i in 0 until buttons.length()) {
                 val b = buttons.optJSONObject(i) ?: continue
                 val tap = ActionConfig.parse(b.optJSONObject("tap_action"), "none")
@@ -75,9 +89,10 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
                     setLabel(b.optString("text", ""))
                     setGuardedClickListener { ctx.performAction(tap, null) }
                 }
-                row.addView(button, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(40f)).apply { if (row.childCount > 0) marginStart = ctx.px(8f) })
+                button.minimumHeight = ctx.px(40f)
+                row.addView(button)
             }
-            column.addView(row, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gapBefore() })
+            column.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = gapBefore() })
         }
         addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
     }

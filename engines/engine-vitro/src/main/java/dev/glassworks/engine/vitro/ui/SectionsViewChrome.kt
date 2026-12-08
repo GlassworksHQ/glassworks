@@ -40,12 +40,23 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     ctx.scope.viewColumns = maxColumns
     val header = buildViewHeader(view, ctx, widthDp)
     // The sidebar's cards below the first screen wait for chunks as the sections' do ([SectionSlices]): planned as one
-    // column of its sections, stacked, their chunks queued with the sections' by their tops.
+    // column of its sections, stacked, their chunks queued with the sections' by their tops. Planned where it is: beside
+    // the sections from the top, or on a single column under them (from where their plan ends, the badges counted
+    // there); a sidebar its `visibility` hides now has no place, so its cards wait.
     val sideSteps = ArrayList<Pair<Int, CardStep>>()
+    val stacked = maxColumns <= 1
     val sidebar = view.sidebar?.let { sb ->
-        val sideView = view.copy(sections = sb.sections, sidebar = null, header = dev.glassworks.engine.vitro.model.ViewHeader.NONE)
-        val sideSlices = if (scheduler.pendingSteps != null && scheduler.sliceSections && sb.sections.isNotEmpty()) {
-            sectionSlices(sideView, ctx, { 1 }, rowGap)
+        val none = dev.glassworks.engine.vitro.model.ViewHeader.NONE
+        val sideView = view.copy(sections = sb.sections, sidebar = null, header = none, badges = if (stacked) emptyList() else view.badges)
+        val slicing = scheduler.pendingSteps != null && scheduler.sliceSections && sb.sections.isNotEmpty()
+        val sideStart = if (slicing && stacked) {
+            IntArray(1).also { sectionSlices(view.copy(sidebar = null, header = none), ctx, { 1 }, rowGap, bottom = it) }[0]
+        } else {
+            0
+        }
+        val sideSlices = if (slicing) {
+            val hidden = if (conditionsHoldNow(sb.visibility, ctx)) emptySet() else sb.sections.indices.toSet()
+            sectionSlices(sideView, ctx, { 1 }, rowGap, gone = hidden, startPx = sideStart)
         } else {
             null
         }
@@ -61,7 +72,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
             }
             wrapConditions(sb.visibility, this, ctx)
             // A sidebar section that hid itself as it built: the ones below come up, as the sections' do.
-            if (sideSlices != null) settleHiddenSections(sideView, ctx, { 1 }, rowGap, sideViews, sideSlices, sideSteps)
+            if (sideSlices != null) settleHiddenSections(sideView, ctx, { 1 }, rowGap, sideViews, sideSlices, sideSteps, sideStart)
         }
     }
     var frame: SectionsViewLayout? = null

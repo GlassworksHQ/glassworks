@@ -345,6 +345,8 @@
       "card": { "type": "custom:mushroom-entity-card", "entity": "light.a", "id": "m" } }
   ],
   "views": [
+    { "what": "a sections view with only badges: HA draws its badges in the header and never its `cards` (an unused custom card there doesn't count)", "route": "native",
+      "view": { "type": "sections", "sections": [], "badges": ["light.a"], "cards": [{ "type": "custom:acme-card" }] } },
     { "what": "I8: a typed badge", "route": "frontend",
       "view": { "badges": [{ "type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"] }], "cards": [] } },
     { "what": "I8: a custom badge", "route": "frontend",

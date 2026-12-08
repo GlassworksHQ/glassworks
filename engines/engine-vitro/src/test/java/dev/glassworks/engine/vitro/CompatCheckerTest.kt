@@ -702,6 +702,29 @@ class CompatCheckerTest {
     }
 
     @Test
+    fun aSectionsViewsSidebarAndHeaderCardsAreReportedWhereTheyAre() {
+        // The sidebar's sections are numbered in the sidebar, and the header's card is the header's: a report (and
+        // Labs) can say where a card that falls back sits.
+        val view = LovelaceParser.parseView(
+            0,
+            JSONObject(
+                """{"type": "sections", "sections": [{"cards": [{"type": "tile", "entity": "light.a"}]}],
+                    "sidebar": {"sections": [{"cards": [{"type": "tile", "entity": "light.b"}, {"type": "tile", "entity": "light.c"}]}]},
+                    "header": {"card": {"type": "markdown", "content": "Hi"}}}""",
+            ),
+        )
+        assertEquals(
+            listOf(
+                "View 1 › section 1 › card 1 (tile)",
+                "View 1 › sidebar › section 1 › card 1 (tile)",
+                "View 1 › sidebar › section 1 › card 2 (tile)",
+                "View 1 › header › card (markdown)",
+            ),
+            CompatChecker.check(view).entries.map { it.path },
+        )
+    }
+
+    @Test
     fun theCheckerSeesOnlyTheCardsTheViewBuilds() {
         // A sections view builds its sections and ignores `cards:`; a panel view builds its first card.
         val sections = LovelaceParser.parseView(

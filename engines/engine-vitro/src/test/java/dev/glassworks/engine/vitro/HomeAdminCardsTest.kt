@@ -236,6 +236,31 @@ class HomeAdminCardsTest {
         assertTrue("the content's line, 22.4 px: $content", content in 22..23)
     }
 
+    @Test fun theEmptyStatesColumnIsAtMost640PxCentered() {
+        // `.container { max-width: 640px; margin: 0 auto }`.
+        val card = EmptyStateCardView(ctx(), LovelaceParser.parseCard(raw("empty-state").put("title", "Welcome home"))).also { lay(it, 1000) }
+        val column = all(card).filterIsInstance<TextView>().single { it.text.toString() == "Welcome home" }.parent as View
+        assertEquals(640, column.width)
+        val around = (column.parent as View).width
+        assertTrue("centered in $around: ${column.left}", kotlin.math.abs(column.left - (around - 640) / 2) <= 1)
+    }
+
+    @Test fun theEmptyStatesButtonsWrapOntoCenteredRows() {
+        // `.buttons { flex-wrap: wrap; justify-content: center; gap: 8px }`: buttons that don't fit go on to a next row.
+        val buttons = JSONArray()
+        repeat(4) { buttons.put(JSONObject().put("text", "A longer button $it").put("appearance", "plain")) }
+        val card = EmptyStateCardView(ctx(), LovelaceParser.parseCard(raw("empty-state").put("buttons", buttons))).also { lay(it, 300) }
+        val pills = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>()
+        assertEquals(4, pills.size)
+        val rows = pills.map { it.top }.distinct()
+        assertTrue("more than one row: $rows", rows.size > 1)
+        val row = pills.first().parent as View
+        assertTrue("each inside the card's row", pills.all { it.left >= 0 && it.right <= row.width })
+        val first = pills.filter { it.top == rows[0] }
+        val spare = row.width - (first.last().right - first.first().left)
+        assertTrue("centered: ${first.first().left} of $spare", kotlin.math.abs(first.first().left - spare / 2) <= 1)
+    }
+
     @Test fun theStartingCardFillsTheScreenUnderTheHeaderWithItsMessage() {
         val card = StartingCardView(ctx(), LovelaceParser.parseCard(raw("starting"))).also { lay(it, 600) }
         assertEquals(listOf("Home Assistant is starting, please wait…"), lines(card))

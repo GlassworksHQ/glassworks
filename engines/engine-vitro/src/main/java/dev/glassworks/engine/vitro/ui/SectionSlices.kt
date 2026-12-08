@@ -64,6 +64,8 @@ internal fun VitroView.sectionSlices(
     columnsFor: (Int) -> Int,
     viewRowGapDp: Float,
     gone: Set<Int> = emptySet(),
+    startPx: Int = 0,
+    bottom: IntArray? = null,
 ): List<SectionSlices> {
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
@@ -136,11 +138,14 @@ internal fun VitroView.sectionSlices(
     val outerRows = HaCssGrid.rows(outerCount, shown.indices.map { HaCssGrid.Item(outerCells[it].first, 1, planned[shown[it]]!!.height) }, px(viewRowGapDp))
     val outerTops = IntArray(outerCount)
     // The badges above the grid (36 px and the row gap over them), then the grid's own top padding.
-    var y = (if (view.badges.isNotEmpty()) px(viewRowGapDp + 36f) else 0) + px(viewRowGapDp)
+    // [startPx]: where the grid starts in the view (a stacked sidebar starts under the sections).
+    var y = startPx + (if (view.badges.isNotEmpty()) px(viewRowGapDp + 36f) else 0) + px(viewRowGapDp)
     for (r in 0 until outerCount) {
         outerTops[r] = y
         y += outerRows[r] + px(viewRowGapDp)
     }
+    // Where the planned grid ends: what a sidebar stacked under it starts at.
+    bottom?.set(0, y)
     val sectionTop = IntArray(sections.size)
     shown.forEachIndexed { n, i -> sectionTop[i] = outerTops[outerCells[n].first] }
 
@@ -218,6 +223,7 @@ internal fun VitroView.settleHiddenSections(
     sectionViews: List<View>,
     first: List<SectionSlices>,
     steps: MutableList<Pair<Int, CardStep>>,
+    startPx: Int = 0,
 ) {
     var plan = first
     val gone = HashSet<Int>()
@@ -226,7 +232,7 @@ internal fun VitroView.settleHiddenSections(
         val newly = view.sections.indices.filter { plan[it].placed && sectionViews[it].visibility == View.GONE }
         if (newly.isEmpty()) return
         gone += newly
-        plan = sectionSlices(view, ctx, columnsFor, viewRowGapDp, gone)
+        plan = sectionSlices(view, ctx, columnsFor, viewRowGapDp, gone, startPx)
         if (at.isEmpty()) view.sections.forEachIndexed { i, s -> s.cards.forEachIndexed { k, c -> at[c] = i to k } }
         val now = ArrayList<CardStep>()
         val queued = steps.listIterator()
