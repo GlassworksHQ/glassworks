@@ -843,11 +843,20 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     // Even inside a native wrapper with unsupported card_mod, the nested unknown wrapper still routes to HA's frontend.
     frontend(
       {
-        type: "custom:mod-card",
+        type: "custom:vertical-stack-in-card",
         card_mod: { style: "ha-card { filter: blur(4px) }" },
-        card: { type: "custom:acme-wrapper", card: { type: "tile", entity: "light.a" } },
+        cards: [{ type: "custom:acme-wrapper", card: { type: "tile", entity: "light.a" } }],
       },
       "wrapping the built-in `tile` card",
+    );
+    // For custom:mod-card wrapping a built-in card, unsupported wrapper card_mod itself routes straight to HA's frontend.
+    frontend(
+      {
+        type: "custom:mod-card",
+        card_mod: { style: { "hui-horizontal-stack-card$": "#root { justify-content: space-between }" } },
+        card: { type: "horizontal-stack", cards: [{ type: "tile", entity: "light.a" }] },
+      },
+      "hui-horizontal-stack-card$",
     );
 
     // An unknown custom wrapper whose nested cards are all `custom:` stays an island (not HA's frontend).

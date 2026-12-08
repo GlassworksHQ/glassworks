@@ -13,7 +13,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.ModCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.CardCompat
@@ -32,7 +31,7 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.ErrorCardView
+import dev.glassworks.engine.vitro.ui.EmptyCardView
 import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -178,12 +177,15 @@ class ModCardTest {
     }
 
     @Test
-    fun missingCardDrawsErrorCardInsideModCard() {
+    fun missingCardDrawsEmptyTransparentModCard() {
         val ctx = context()
         val cfg = card("""{"type": "custom:mod-card"}""")
         val view = ModCardView(ctx, cfg, childBuilder(ctx))
-        assertTrue("missing card builds HaErrorCardView inside mod-card", view.child is HaErrorCardView)
-        assertTrue("missing card shows HA error card title", texts(view).any { it == ErrorCardView.TITLE || "No card type configured" in it })
+        view.applyCardMod(cfg)
+        assertTrue("missing card builds EmptyCardView inside mod-card", view.child is EmptyCardView)
+        assertNull("NO_STYLE keeps missing-card mod-card transparent", view.background)
+        assertEquals("NO_STYLE keeps missing-card mod-card borderless", 0, view.drawnBorderSides.sum())
+        assertTrue("missing card draws no error text (matching HA's empty ha-card)", texts(view).isEmpty())
     }
 
     @Test
@@ -274,7 +276,7 @@ class ModCardTest {
                                         }
                                     },
                                     "card_mod": {
-                                        "style": "ha-card{background:none;border:none;border-bottom:1px solid transparent;border-image:linear-gradient(90deg,#ffb86b,#9a8cff) 1;padding-bottom:6px;} ha-card::after{content:'';animation:sweep 9s infinite;} @keyframes sweep{0%{transform:translateX(-120%)}}"
+                                        "style": "ha-card{background:none;border:none;border-bottom:1px solid rgba(255,184,107,0.45);padding-bottom:6px;}"
                                     }
                                 },
                                 {
@@ -342,7 +344,7 @@ class ModCardTest {
         val vstack = rootMod.childCards.single()
         assertFalse("vertical-stack is native", vstack.inIsland(scripts))
         val mdMod = vstack.childCards[0]
-        assertFalse("mod-card around markdown stays native despite ::after/border-image", mdMod.inIsland(scripts))
+        assertFalse("mod-card around markdown stays native with supported border-bottom/padding", mdMod.inIsland(scripts))
         assertFalse("markdown stays native", mdMod.childCards.single().inIsland(scripts))
         val innerStack = vstack.childCards[1].childCards[0]
         assertFalse("heading stays native", innerStack.childCards[0].inIsland(scripts))
@@ -375,6 +377,84 @@ class ModCardTest {
         )
         assertEquals(CardRoute.ISLAND, CardCompat.check(c).route)
         assertTrue("mod-card with only custom child and ::after goes to island", c.inIsland(scripts))
+    }
+
+    @Test
+    fun modCardAroundBuiltInWithUnsupportedWrapperCardModRoutesToWebFrontend() {
+        val cases = listOf(
+            "shadow DOM path" to """{"type": "custom:mod-card", "card_mod": {"style": {"hui-horizontal-stack-card$": "#root{justify-content:space-between}"}}, "card": {"type": "horizontal-stack", "cards": [{"type": "tile", "entity": "light.a"}]}}""",
+            "pseudo-element" to """{"type": "custom:mod-card", "card_mod": {"style": "ha-card::after { content: ''; }"}, "card": {"type": "markdown", "content": "Hi"}}""",
+            "at-rule" to """{"type": "custom:mod-card", "card_mod": {"style": "@media (max-width: 600px) { ha-card { padding: 0; } }"}, "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}}""",
+            "border-image" to """{"type": "custom:mod-card", "card_mod": {"style": "ha-card { border-image: linear-gradient(90deg, #ffb86b, #9a8cff) 1; }"}, "card": {"type": "markdown", "content": "Hi"}}""",
+            "keyframes" to """{"type": "custom:mod-card", "card_mod": {"style": "@keyframes sweep { 0% { opacity: 0; } }"}, "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}}""",
+        )
+        for ((label, json) in cases) {
+            val c = card(json)
+            assertNotNull("$label sends mod-card wrapping built-in to HA frontend", WebFallback.cardReason(c))
+        }
+        val supported = card(
+            """{"type": "custom:mod-card", "card_mod": {"style": "ha-card { background: none; border: none; border-bottom: 1px solid #ffb86b; padding-bottom: 6px; }"}, "card": {"type": "markdown", "content": "Hi"}}""",
+        )
+        assertNull("supported wrapper card_mod with side border stays native", WebFallback.cardReason(supported))
+    }
+
+    @Test
+    fun modCardIgnoresDirectStackChildOwnCardModWhileApplyingOwnAndGrandchildCardMod() {
+        val store = EntityStore().apply {
+            putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
+            putLocal(EntityState("light.lamp", "off", mapOf("friendly_name" to "Lamp")))
+        }
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.holdFirstBuildForStatesMs = 0
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        val dash = LovelaceParser.parseDashboard(
+            JSONObject(
+                """{
+                    "views": [{
+                        "title": "Test",
+                        "type": "panel",
+                        "cards": [{
+                            "type": "custom:mod-card",
+                            "card_mod": {"style": "ha-card { --vertical-stack-card-gap: 14px; background: none; border: none; }"},
+                            "card": {
+                                "type": "vertical-stack",
+                                "card_mod": {"style": ":host { padding: 40px; margin: 30px; --vertical-stack-card-gap: 4px; }"},
+                                "cards": [
+                                    {"type": "tile", "entity": "light.desk", "card_mod": {"style": "ha-card { background: #112233; }"}},
+                                    {"type": "tile", "entity": "light.lamp"}
+                                ]
+                            }
+                        }]
+                    }]
+                }""",
+            ),
+        )
+        vv.setDashboard(dash, null)
+        shadowOf(Looper.getMainLooper()).idle()
+        fun findMod(v: View): ModCardView? {
+            if (v is ModCardView) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) findMod(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        val mod = findMod(vv)!!
+        mod.measure(
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        mod.layout(0, 0, mod.measuredWidth, mod.measuredHeight)
+        // The direct vertical-stack child must NOT receive its own 40px padding or 30px margin (no hui-card around it in HA).
+        fun findStack(v: View): LinearLayout? {
+            if (v is LinearLayout && v.orientation == LinearLayout.VERTICAL && v.childCount == 2) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) findStack(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        val stack = findStack(mod)!!
+        assertEquals("direct stack child ignores its own card_mod padding", 0, stack.paddingLeft)
+        assertEquals("direct stack child ignores its own card_mod top padding", 0, stack.paddingTop)
+        assertEquals("direct stack child keeps mod-card's 14px gap (ignoring its own 4px)", Math.round(14f * activity.resources.displayMetrics.density), stack.getChildAt(1).top - stack.getChildAt(0).bottom)
+        // Grandchild tile still keeps its own card_mod background.
+        val tileSurface = stack.getChildAt(0) as CardSurface
+        assertEquals(Color.parseColor("#112233"), (tileSurface.background as GradientDrawable).color!!.defaultColor)
     }
 
     @Test

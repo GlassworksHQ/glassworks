@@ -94,13 +94,16 @@ class IslandEndToEndTest {
     }
 
     /** The fake Home Assistant: the cards at /hacsfiles/, and REST history for a graph (a day's wave of each case's history spec). */
-    private fun startHa(history: Map<String, JSONObject>) {
-        ha = HttpServer(0, { req -> serve(req, history) }, bindAddress = loopback, workers = 8)
+    private fun startHa(history: Map<String, JSONObject>, syntheticScripts: Map<String, String> = emptyMap()) {
+        ha = HttpServer(0, { req -> serve(req, history, syntheticScripts) }, bindAddress = loopback, workers = 8)
         ha.start()
         haOrigin = "http://127.0.0.1:${ha.localPort}"
     }
 
-    private fun serve(req: HttpRequest, history: Map<String, JSONObject>): HttpResponse {
+    private fun serve(req: HttpRequest, history: Map<String, JSONObject>, syntheticScripts: Map<String, String> = emptyMap()): HttpResponse {
+        syntheticScripts[req.path]?.let { js ->
+            return HttpResponse(200, mapOf("Content-Type" to "application/javascript; charset=utf-8"), js.toByteArray())
+        }
         if (req.path.startsWith("/hacsfiles/")) {
             val parts = req.path.removePrefix("/hacsfiles/").split('/', limit = 2)
             val f = parts.takeIf { it.size == 2 && ".." !in it[1] }?.let { cardFile(it[0], it[1]) }
@@ -154,11 +157,13 @@ class IslandEndToEndTest {
         haConfig: () -> JSONObject,
         watchConfig: (onChange: (JSONObject) -> Unit) -> () -> Unit = { { } },
         registries: JSONObject,
+        needsFrontend: (card: dev.glassworks.engine.vitro.model.CardConfig, tags: List<String>, owners: List<String>) -> Unit = { _, _, _ -> },
     ) = VitroCardContext(
         context = activity, haBase = haOrigin, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
         resources = resources, accessToken = { TOKEN }, haConfig = haConfig,
         callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> },
         subscribeTemplate = { _, _ -> {} },
+        needsFrontend = needsFrontend,
         // What HA answers the cards' own calls with: nothing they need here (Bubble's modules, translations).
         callWs = { msg, done ->
             when (msg.optString("type")) {
@@ -305,6 +310,85 @@ class IslandEndToEndTest {
         // Every request the cards made reached Home Assistant: their own absolute paths too (by the page's Referer).
         for (r in refusals) problems += "island server $r"
         assertTrue(problems.joinToString("\n") + "\n\n" + out, problems.isEmpty())
+    }
+
+    @Test
+    fun islandCardCreatingBuiltInHaCardHandsOffToFrontendOnce() {
+        if (System.getenv("GW_VITRO_ISLAND_E2E") != "1") assumeTrue("set GW_VITRO_ISLAND_E2E=1 (CI's app-tests does)", false)
+        val node = IslandNode.require()
+        val playwright = File(RepoFiles.root, "tools/vitro-parity/node_modules/playwright-core")
+        if (!playwright.isDirectory) fail("playwright-core isn't installed: npm ci --prefix tools/vitro-parity")
+
+        val scriptPath = "/hacsfiles/e2e-builtin-wrapper/e2e-builtin-wrapper.js"
+        val script = """
+            class E2eBuiltInWrapper extends HTMLElement {
+              setConfig(config) {
+                this._config = config;
+                // Call createCardElement twice (including synchronously via loadCardHelpers) to verify needsFrontend fires once.
+                window.loadCardHelpers().then((h) => {
+                  const a = h.createCardElement({ type: "vertical-stack", cards: [{ type: "tile", entity: "light.a" }] });
+                  const b = h.createCardElement({ type: "markdown", content: "Hi" });
+                  this.appendChild(a);
+                  this.appendChild(b);
+                });
+              }
+              set hass(v) { this._hass = v; }
+            }
+            customElements.define("e2e-builtin-wrapper", E2eBuiltInWrapper);
+        """.trimIndent()
+        startHa(emptyMap(), mapOf(scriptPath to script))
+
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        activity.setContentView(column)
+        val store = EntityStore().apply { markSnapshot(emptySet()) }
+        val server = VitroIslandServer(session = { haOrigin to TOKEN }, log = { line ->
+            if (line.startsWith("refused: no capability") && "/favicon.ico" !in line) refusals += line
+        }).also { islands += it }
+        val handoffs = java.util.concurrent.CopyOnWriteArrayList<Triple<String, List<String>, List<String>>>()
+        val ctx = context(
+            activity, store, server, listOf(LovelaceResource(scriptPath, "module")),
+            haConfig = { config },
+            registries = JSONObject().put("entities", JSONObject()).put("devices", JSONObject()).put("areas", JSONObject()).put("floors", JSONObject()),
+            needsFrontend = { card, tags, owners -> handoffs += Triple(card.type, tags, owners) },
+        )
+        val island = WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:e2e-builtin-wrapper"}""")))
+        column.addView(island)
+        idle()
+
+        val jobs = JSONArray().put(
+            JSONObject()
+                .put("name", "e2e-builtin-wrapper")
+                .put("url", islandUrl(island))
+                .put("tag", "e2e-builtin-wrapper")
+                .put("expectNeedsFrontend", true),
+        )
+        val jobFile = File.createTempFile("island-e2e-handoff", ".json").apply { writeText(JSONObject().put("cases", jobs).toString()) }
+        var result: Pair<Int, String>? = null
+        var failure: Throwable? = null
+        val runner = thread {
+            try { result = IslandNode.run(node, listOf(File(RepoFiles.root, "engines/engine-vitro/src/test/js/island-e2e.mjs").path, jobFile.path), timeoutSeconds = 120) }
+            catch (t: Throwable) { failure = t }
+        }
+        while (runner.isAlive) {
+            idle()
+            Thread.sleep(50)
+        }
+        idle()
+        jobFile.delete()
+        failure?.let { throw it }
+        val (code, out) = result!!
+        assertEquals(out, 0, code)
+
+        val report = out.lines().filter { it.startsWith("{") }.map(::JSONObject).single { it.getString("name") == "e2e-builtin-wrapper" }
+        assertTrue("browser page flagged window.__vitroIsland.needsFrontend: $report", report.optBoolean("needsFrontend"))
+        assertTrue("no page errors: $report", (report.optJSONArray("errors")?.length() ?: 0) == 0)
+        assertTrue("fallback never printed bare card type 'vertical-stack': $report", !report.optString("text").contains("vertical-stack"))
+        assertEquals("WebIslandBridge delivered needsFrontend exactly once to VitroCardContext: $handoffs", 1, handoffs.size)
+        val (cardType, tags, _) = handoffs.single()
+        assertEquals("custom:e2e-builtin-wrapper", cardType)
+        assertTrue("reported tag names the built-in HA card element: $tags", tags.any { "vertical-stack" in it })
+        assertTrue("no island server refusals: $refusals", refusals.isEmpty())
     }
 
     private companion object {

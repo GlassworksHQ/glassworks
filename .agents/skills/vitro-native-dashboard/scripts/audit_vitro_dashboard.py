@@ -971,28 +971,47 @@ def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, 
 
 
 def wrapped_built_in(card: dict, depth: int = 0) -> str | None:
-    """The first built-in HA card type nested under `card:` or `cards:` inside a custom card Vitro doesn't draw
-    natively, recursively, or None when every nested card is `custom:` (WebFallback.wrappedBuiltIn)."""
+    """The first built-in HA card type nested under any `card:` or `cards:` key inside a custom card Vitro doesn't draw
+    natively, recursively (including inside nested lists/maps such as `tabs: [{ card: ... }]`), or None when every
+    nested card is `custom:` (WebFallback.wrappedBuiltIn)."""
     if depth > 32:
         return None
 
-    def inspect(child: dict) -> str | None:
+    def inspect_card(child: dict) -> str | None:
         raw_type = child.get("type")
         child_type = raw_type.strip() if isinstance(raw_type, str) else ""
         if child_type and not child_type.startswith("custom:"):
             return child_type
         return wrapped_built_in(child, depth + 1)
 
+    def walk(value, d: int) -> str | None:
+        if d > 32:
+            return None
+        if isinstance(value, dict):
+            return wrapped_built_in(value, d)
+        if isinstance(value, list):
+            for item in value:
+                hit = walk(item, d + 1)
+                if hit:
+                    return hit
+        return None
+
     nested = card.get("card")
     if isinstance(nested, dict):
-        hit = inspect(nested)
+        hit = inspect_card(nested)
         if hit:
             return hit
     for item in as_list(card.get("cards")):
         if isinstance(item, dict):
-            hit = inspect(item)
+            hit = inspect_card(item)
             if hit:
                 return hit
+    for k, v in card.items():
+        if k in ("card", "cards"):
+            continue
+        hit = walk(v, depth + 1)
+        if hit:
+            return hit
     return None
 
 
@@ -1063,6 +1082,10 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     if ctype in NATIVE_CORE_TYPES or (ctype in NATIVE_HACS_TYPES and needs_ha_frontend(card)):
         # The island can't draw it: what its native card doesn't draw as HA does sends the view to HA's frontend.
         frontend = own_frontend_reasons(card, ctype) + native_option_reasons(card, ctype)
+        if ctype == "custom:mod-card":
+            cm = card_mod_reason(card, ctype)
+            if cm:
+                frontend.append(cm)
         if ctype == "markdown":
             frontend += [f"Markdown <{t.lower()}> isn't drawn natively"
                          for t in re.findall(r"<([a-zA-Z][a-zA-Z0-9-]*)", str(card.get("content") or ""))

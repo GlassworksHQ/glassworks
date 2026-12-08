@@ -9,6 +9,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.EmptyCardView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
 /**
@@ -30,7 +31,7 @@ class ModCardView(
     private val config: CardConfig,
     build: CardBuilder,
 ) : CardSurface(ctx) {
-    /** The wrapped child card view (or HA's error card when `card` is missing). */
+    /** The wrapped child card view, or an empty view when `card` is missing (HA renders an empty transparent `<ha-card modcard>`). */
     val child: View
 
     override val defaultCardModCss: String get() = NO_STYLE
@@ -41,7 +42,9 @@ class ModCardView(
         clipToPadding = false
         // Start at NO_STYLE immediately (even standalone or before a templated card_mod resolves).
         applyStyleCss(NO_STYLE)
-        child = config.childCards.firstOrNull()?.let(build) ?: HaErrorCardView(ctx, "No card type configured")
+        // Without `card:`, mod-card calls createCardElement(undefined), which throws before assigning `this.card`,
+        // leaving an empty transparent `<ha-card modcard>` that draws nothing.
+        child = config.childCards.firstOrNull()?.let(build) ?: EmptyCardView(ctx.context)
         addView(child, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 

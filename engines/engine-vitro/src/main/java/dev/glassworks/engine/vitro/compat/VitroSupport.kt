@@ -301,7 +301,8 @@ object VitroSupport {
     val NO_SIDE_BORDER_TYPES: Set<String> = setOf("tile", "toggle-group", "shortcut", "alert", "home-summary", "iframe")
 
     /** Whether a card of [type] draws [CARD_SIDE_BORDER_PROPERTIES] natively. */
-    fun drawsSideBorders(type: String): Boolean = type in CORE_CARD_TYPES && type !in NO_SIDE_BORDER_TYPES
+    fun drawsSideBorders(type: String): Boolean =
+        (type in CORE_CARD_TYPES && type !in NO_SIDE_BORDER_TYPES) || type == "custom:mod-card"
 
     /** A stack's `:host { }`: what Vitro applies around its children. */
     val STACK_PROPERTIES: Set<String> = setOf(

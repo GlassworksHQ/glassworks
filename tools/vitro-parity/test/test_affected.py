@@ -169,12 +169,12 @@ class KotlinTest(unittest.TestCase):
         self.assertIn("custom:mushroom-template-card", built["TileCardView"])
         self.assertIn("tile", built["TileCardView"])
         self.assertEqual(built["MushroomLightCardView"], {"custom:mushroom-light-card"})
-        # Every spec CardSpecs lists, and each type once: the 72 types Vitro builds and the 3 it only sizes.
+        # Every spec CardSpecs lists, and each type once: the 73 types Vitro builds and the 3 it only sizes.
         with open(os.path.join(A.ROOT, A.SPECS_FILE), encoding="utf-8") as fh:
             listed = set(re.findall(r"^        (\w+),$", fh.read(), re.M))
         self.assertEqual({name for _, name in specs}, listed)
         self.assertEqual(len(set(specs.values())), len(specs))
-        self.assertEqual(len(specs), 75)
+        self.assertEqual(len(specs), 76)
 
     def climb(self, *changed, m=None):
         m = m or module()

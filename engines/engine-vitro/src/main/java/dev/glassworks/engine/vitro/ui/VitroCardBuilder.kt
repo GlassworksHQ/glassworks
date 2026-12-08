@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.clarity.BuildSplit
 import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaConfigErrors
@@ -121,12 +122,13 @@ internal fun VitroView.buildCard(
     fillViewport: Boolean,
     layout: String? = null,
     islandGrid: dev.glassworks.engine.vitro.cards.IslandGrid? = null,
+    ignoreStackCardMod: Boolean = false,
 ): View {
     // While Clarity opens a view, each card type's own build time ([BuildSplit]).
-    val split = buildSplit ?: return makeCard(card, parentCtx, fillViewport, layout, islandGrid)
+    val split = buildSplit ?: return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)
     split.cardStart()
     try {
-        return makeCard(card, parentCtx, fillViewport, layout, islandGrid)
+        return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)
     } finally {
         split.cardEnd(card.type)
     }
@@ -138,6 +140,7 @@ internal fun VitroView.makeCard(
     fillViewport: Boolean,
     layout: String?,
     islandGrid: dev.glassworks.engine.vitro.cards.IslandGrid?,
+    ignoreStackCardMod: Boolean = false,
 ): View {
     // A card with its own `theme:` is built in its parent's scope under that theme: the same session and view build,
     // whatever view is on screen when it's built (a child an auto-entities refresh builds while another view shows).
@@ -154,7 +157,13 @@ internal fun VitroView.makeCard(
     // inside it, as they do through the browser's shadow roots; `var()` in them sees the inherited ones.
     val outerVars = parentCtx.cardVars
     // With nothing inherited, the theme's own map: the same scope, and the parse is shared with the card's surface.
-    val stackMod = ThemeResolver.parseCardMod(card.raw.optJSONObject("card_mod"), if (outerVars.isEmpty()) themedCtx.theme.vars else themedCtx.theme.vars + outerVars)
+    // Inside custom:mod-card, HA creates the direct child via createCardElement with no hui-card wrapper, so a direct
+    // stack/grid child's own card_mod isn't applied by card-mod's hui-card patch (only cards with their own ha-card keep it).
+    val stackMod = if (ignoreStackCardMod && card.type in VitroSupport.STACK_TYPES) {
+        CardModStyle()
+    } else {
+        ThemeResolver.parseCardMod(card.raw.optJSONObject("card_mod"), if (outerVars.isEmpty()) themedCtx.theme.vars else themedCtx.theme.vars + outerVars)
+    }
     // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
     val fontCtx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
     val scope = if (stackMod.customProperties.isEmpty()) outerVars else outerVars + stackMod.customProperties
@@ -166,7 +175,9 @@ internal fun VitroView.makeCard(
         VitroCardContext(fontCtx.session, fontCtx.scope.forChild(scope, layout))
     }
     // Children built later (a refresh, a filter that changes) are built in this card's scope.
-    val childBuilder: CardBuilder = { child -> wrapVisibility(child, buildCard(child, ctx, false), ctx) }
+    val childBuilder: CardBuilder = { child ->
+        wrapVisibility(child, buildCard(child, ctx, false, ignoreStackCardMod = card.type == "custom:mod-card"), ctx)
+    }
     return try {
         buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod, islandGrid)
     } catch (e: Exception) {

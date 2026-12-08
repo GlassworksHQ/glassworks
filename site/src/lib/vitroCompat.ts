@@ -34,8 +34,8 @@ const CARD_PROPERTIES = new Set<string>(manifest.cardProperties);
 const CARD_FONT_PROPERTIES = new Set<string>(manifest.cardFontProperties);
 const CARD_SIDE_BORDER_PROPERTIES = new Set<string>(manifest.cardSideBorderProperties);
 const NO_SIDE_BORDER_TYPES = new Set<string>(manifest.noSideBorderTypes);
-/** VitroSupport.drawsSideBorders: the built-in cards whose content sits inside their border. */
-const drawsSideBorders = (type: string) => CORE.has(type) && !NO_SIDE_BORDER_TYPES.has(type);
+/** VitroSupport.drawsSideBorders: the cards whose content sits inside their border (including custom:mod-card). */
+const drawsSideBorders = (type: string) => (CORE.has(type) && !NO_SIDE_BORDER_TYPES.has(type)) || type === "custom:mod-card";
 const STACK_PROPERTIES = new Set<string>(manifest.stackProperties);
 const CARD_VARIABLES = new Set<string>(manifest.cardVariables);
 const CASCADE_PROPERTIES = new Set<string>(manifest.cascadeProperties);
@@ -598,27 +598,44 @@ function producedCards(card: Obj, perEntity: boolean): [number, Obj][] {
 }
 
 /**
- * The first built-in HA card type nested under `card:` or `cards:` inside a custom card Vitro doesn't draw natively,
- * recursively, or null when every nested card is `custom:` (WebFallback.wrappedBuiltIn).
+ * The first built-in HA card type nested under any `card:` or `cards:` key inside a custom card Vitro doesn't draw
+ * natively, recursively (including inside nested lists/maps such as `tabs: [{ card: ... }]`), or null when every
+ * nested card is `custom:` (WebFallback.wrappedBuiltIn).
  */
 function wrappedBuiltIn(card: Obj, depth = 0): string | null {
   if (depth > 32) return null;
-  const inspect = (child: Obj): string | null => {
+  const inspectCard = (child: Obj): string | null => {
     const childType = typeof child.type === "string" ? child.type.trim() : "";
     if (childType && !childType.startsWith("custom:")) return childType;
     return wrappedBuiltIn(child, depth + 1);
   };
+  const walk = (value: unknown, d: number): string | null => {
+    if (d > 32) return null;
+    if (isObj(value)) return wrappedBuiltIn(value, d);
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const hit = walk(item, d + 1);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  };
   if (isObj(card.card)) {
-    const hit = inspect(card.card);
+    const hit = inspectCard(card.card);
     if (hit) return hit;
   }
   if (Array.isArray(card.cards)) {
     for (const item of card.cards) {
       if (isObj(item)) {
-        const hit = inspect(item);
+        const hit = inspectCard(item);
         if (hit) return hit;
       }
     }
+  }
+  for (const [k, v] of Object.entries(card)) {
+    if (k === "card" || k === "cards") continue;
+    const hit = walk(v, depth + 1);
+    if (hit) return hit;
   }
   return null;
 }
@@ -665,7 +682,9 @@ function verdict(card: Obj): Verdict {
   const options = cardOptionReasons(NATIVE_OPTIONS, type, card, HA_READS);
   const frontendOnly = staysNative(card, type);
   if (frontendOnly) {
-    const frontend = [...options, ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : [])];
+    const modCardReasons = new Set<string>();
+    if (type === "custom:mod-card") checkCardMod(card, type, modCardReasons, new Set());
+    const frontend = [...options, ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : []), ...modCardReasons];
     if (frontend.length > 0) return { native: false, frontend: true, reasons: frontend, notes: [] };
   } else {
     for (const r of options) reasons.add(r);
@@ -1110,7 +1129,8 @@ function checkSheet(type: string, key: string, rawCss: string, sheet: Sheet, rea
   // Template blocks go; expressions become a placeholder so the shape around them still parses.
   const css = stripCssComments(rawCss).replace(JINJA_BLOCK, " ").replace(JINJA_EXPR, TPL);
   for (const at of topLevelAtRules(css)) {
-    if (!HARMLESS_AT_RULES.has(at)) reasons.add(`card_mod \`@${at}\` rules aren't evaluated natively`);
+    const harmless = type === "custom:mod-card" ? at === "charset" : HARMLESS_AT_RULES.has(at);
+    if (!harmless) reasons.add(`card_mod \`@${at}\` rules aren't evaluated natively`);
   }
   const rules = cssRules(css).map(({ selector, decls }) => ({
     decls,

@@ -551,7 +551,6 @@ BEHAVIOR = re.compile(r"(^|_)(tap|hold|double_tap)_action$")
 UNCAPTURED = {
     "s-shopping-list-entity-unset": "HA's shopping-list card without an entity showed no card within the capture's wait",
     "s-bubble-card_type-pop-up": "a Bubble Card pop-up draws nothing until it opens",
-    "s-mod-card-unset": "mod-card throws in setConfig without `card:` (createCardElement reads undefined.type)",
 }
 
 
@@ -573,11 +572,13 @@ def join_fixture(fx, expect, pairs, area=None):
 
 
 def draws_nothing(target, card):
-    """A config HA draws as nothing at all, so the capture has no card to crop: a chips card with no chips, or whose
-    one chip is a spacer or an entity or weather chip with no entity (Mushroom renders no chip). Found by the capture of
-    2026-11-28."""
+    """A config HA (and Vitro) draws as nothing at all, so the capture has no card to crop: a chips card with no
+    chips, a mod-card without `card:` (empty transparent `<ha-card modcard>`), or a chip whose one chip is a spacer or
+    an entity or weather chip with no entity (Mushroom renders no chip). Found by the capture of 2026-11-28."""
     if target == "card:custom:mushroom-chips-card":
         return not card.get("chips")
+    if target == "card:custom:mod-card":
+        return not card.get("card")
     if not target.startswith("chip:"):
         return False
     return all(chip_draws_nothing(chip) for chip in card["chips"])
