@@ -392,6 +392,8 @@ class HomeAdminCardsTest {
         assertEquals(0xFF363636.toInt(), (button.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor)
     }
 
+    // Native graphics: Robolectric's legacy text layout doesn't break lines.
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun aLongButtonShrinksToTheRowAndWrapsItsText() {
         // ha-button in `.buttons` (no `min-width: fit-content`) shrinks to the row, `text-wrap: wrap` inside the pill. A
         // narrow card: wider than its row whatever the text metrics.
