@@ -393,10 +393,11 @@ class HomeAdminCardsTest {
     }
 
     @Test fun aLongButtonShrinksToTheRowAndWrapsItsText() {
-        // ha-button in `.buttons` (no `min-width: fit-content`) shrinks to the row, `text-wrap: wrap` inside the pill.
+        // ha-button in `.buttons` (no `min-width: fit-content`) shrinks to the row, `text-wrap: wrap` inside the pill. A
+        // narrow card: wider than its row whatever the text metrics.
         val long = "Add a device from the integrations page so it shows on this dashboard"
         val card = EmptyStateCardView(ctx(), LovelaceParser.parseCard(raw("empty-state")
-            .put("buttons", JSONArray().put(JSONObject().put("text", long).put("appearance", "filled"))))).also { lay(it, 200) }
+            .put("buttons", JSONArray().put(JSONObject().put("text", long).put("appearance", "filled"))))).also { lay(it, 120) }
         val button = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>().single()
         val row = button.parent as View
         assertTrue("within the row: ${button.left}..${button.right} of ${row.width}", button.left >= 0 && button.right <= row.width)
