@@ -62,7 +62,13 @@ internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit
         this.disabled = disabled
         isEnabled = !disabled
         contentDescription = label
-        if (!dragging) {
+        // Muted mid-drag, the drag ends without sending, as a cancel does.
+        if (disabled && dragging) {
+            dragging = false
+            parent?.requestDisallowInterceptTouchEvent(false)
+        }
+        // A drag or a key's pending step keeps its value over an update; it's restored or sent when it ends.
+        if (!dragging && !access.editing) {
             this.value = value
             invalidate()
         }
@@ -126,7 +132,7 @@ internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit
     }
 
     private val steps: Int get() = ((hi - lo) / step).roundToInt().coerceAtLeast(0)
-    private fun at(i: Int): Double = (lo + i.coerceIn(0, steps) * step).coerceIn(lo, hi)
+    private fun at(i: Int): Double = (lo + i.coerceIn(0, steps) * step).coerceIn(minOf(lo, hi), maxOf(lo, hi))
     private fun index(v: Double): Int = ((v - lo) / step).roundToInt().coerceIn(0, steps)
 
     /** TalkBack and keys move it by its steps, and send it as letting go does; TalkBack reads the percentage. */
@@ -174,6 +180,39 @@ internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.cont
     /** The card's corner radius, device px (the container's clip); the view is the card's content box. */
     var radiusPx = 0f
 
+    /** A seek to this share of the track (progress.js handleSeek); null: the bar only draws. */
+    var onSeek: ((Float) -> Unit)? = null
+    private var seeking: Float? = null
+
+    /**
+     * `.mmp-progress` takes touches in its strip along the card's bottom (`min-height: calc(var(--mmp-progress-height) +
+     * 10px)`, progress.js:146-153): a press there previews the position under it, letting go seeks there, and the tap is
+     * the bar's (`@click=${e => e.stopPropagation()}`). Anywhere else the card's own tap goes through.
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val seek = onSeek ?: return false
+        val strip = (heightCss + 10f) * ctx.dp
+        val f = if (width > 0) (event.x / width).coerceIn(0f, 1f) else 0f
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (event.y < height - strip) return false
+                parent?.requestDisallowInterceptTouchEvent(true)
+                seeking = f
+            }
+            MotionEvent.ACTION_MOVE -> if (seeking != null) seeking = f else return false
+            MotionEvent.ACTION_UP -> {
+                if (seeking == null) return false
+                seeking = null
+                parent?.requestDisallowInterceptTouchEvent(false)
+                seek(f)
+            }
+            MotionEvent.ACTION_CANCEL -> seeking = null
+        }
+        invalidate()
+        return true
+    }
+
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val bottom = height.toFloat()
@@ -186,7 +225,10 @@ internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.cont
         paint.color = TRACK
         canvas.drawRect(0f, bottom - h, w, bottom, paint)
         paint.color = fill
-        canvas.drawRect(0f, bottom - h, w * fraction.coerceIn(0f, 1f), bottom, paint)
+        // Seeking, the bar shows the position under the finger, 4 px taller (`.progress-bar.seeking`).
+        val at = seeking ?: fraction
+        val bh = if (seeking != null) h + 4f * ctx.dp else h
+        canvas.drawRect(0f, bottom - bh, w * at.coerceIn(0f, 1f), bottom, paint)
         canvas.restore()
     }
 

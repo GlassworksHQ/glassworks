@@ -56,7 +56,12 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private val remainingView = text(fontCss * 0.8f, cut = false).apply { alpha = 0.5f }
     private val durationView = text(fontCss * 0.8f, cut = false)
     private val slider = MmpSlider(ctx) { v -> send(player?.setVolume(v / 100.0)) }
-    private val progress = MmpProgressBar(ctx).apply { heightCss = if (c.group) 4f else 6f; visibility = GONE }
+    private val progress = MmpProgressBar(ctx).apply {
+        heightCss = if (c.group) 4f else 6f
+        visibility = GONE
+        // progress.js:119-124 handleSeek and 140-143 calcProgress: the position under the finger, kept in 0.1..duration.
+        onSeek = { f -> player?.let { p -> p.mediaDuration.takeIf { it > 0.0 }?.let { d -> send(p.seek((f * d).coerceIn(0.1, d))) } } }
+    }
     private val buttons = HashMap<Any, FrameLayout>()
     /** The source menu's button: its name and chevron placed as dropdown.js places them, whenever it's laid out. */
     private val sourceButton = object : FrameLayout(ctx.context) {
@@ -131,6 +136,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     /** handleClick.js reads a `url` action's `url` where HA's actions read `url_path`. */
     private fun tapAction(): JSONObject {
         val t = c.tapAction
+        // config.ts:31-35 puts a supplied `tap_action` in place of its `{action: 'more-info'}` default, and
+        // handleClick.js:10 switches on `action`: an object without one does nothing.
+        if (!t.has("action")) return JSONObject().put("action", "none")
         if (t.optString("action") != "url" || t.has("url_path")) return t
         return JSONObject(t.toString()).put("url_path", t.optString("url", ""))
     }
@@ -450,17 +458,31 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (url == null || url == artUrl) return
         artUrl = url
         // main.ts:366-376: the old art stays until the new one has loaded.
-        ctx.loadImage(url, this) { bmp ->
-            if (artUrl != url || bmp == null) return@loadImage
-            bitmap = bmp
-            render(last)
-        }
+        ctx.loadImage(url, this) { bmp -> artArrived(url, bmp) }
     }
+
+    /** An image load's answer, from the loader's callback: under the card's guard, so a throw shows HA's error card. */
+    internal fun artArrived(url: String, bmp: Bitmap?) = runGuarded("art") { onArtLoaded(url, bmp) }
+
+    /**
+     * The art for [url] arrived ([bmp]) or failed (null). Only the current track's counts. A failed load drops the
+     * previous track's art (main.ts:366-376 sets the new URL either way; the page's background then shows nothing).
+     */
+    internal fun onArtLoaded(url: String, bmp: Bitmap?) {
+        if (artUrl != url) return
+        if (bmp == null && bitmap == null) return
+        bitmap = bmp
+        render(last)
+    }
+
+    /** The art the card draws now (tests). */
+    internal val shownArt: Bitmap? get() = bitmap
 
     private fun updateProgress() {
         val p = player
         val shown = p != null && p.isActive && p.hasProgress
         progress.visibility = if (shown) VISIBLE else GONE
+        progress.contentDescription = "Track position"
         val runtime = shown && !c.hide("runtime")
         for (v in listOf(elapsedView, remainingView, durationView)) v.visibility = if (runtime) VISIBLE else GONE
         if (!shown || p == null) return
@@ -745,7 +767,10 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     private fun followShown() {
         if (!isAttachedToWindow) return
-        if (isShown && !paused) updateProgress()
+        // A failed card (HA's error card) has nothing to catch up; a healthy one catches up under its guard, and ticks
+        // again only if that ran.
+        if (failure != null) return
+        if (isShown && !paused && !runGuarded("resume") { updateProgress() }) return
         setTicking(shouldTick())
     }
 }
@@ -791,4 +816,6 @@ internal object MiniMediaPlayerCardSpec : CardSpec(
             else -> null
         }
     },
+    // A slider whose range runs backwards (`min_volume` above `max_volume`) isn't one Vitro draws.
+    optionCheck = { MmpConfig(raw).let { c -> if (c.minVolume > c.maxVolume) reasons += "mini-media-player `min_volume` above `max_volume`" } },
 )

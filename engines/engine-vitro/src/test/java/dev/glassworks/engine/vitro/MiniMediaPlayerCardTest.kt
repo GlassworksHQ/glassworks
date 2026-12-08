@@ -439,4 +439,125 @@ class MiniMediaPlayerCardTest {
         assertTrue("the word was broken ($lines)", i > 1)
         assertEquals("the words after it wrap at spaces ($lines)", "and more - Trio", (listOf(tail) + lines.drop(i)).filter { it.isNotEmpty() }.joinToString(" "))
     }
+
+    // ---- CodeRabbit review of d355e19 (#1638) ----
+
+    @Test
+    fun aTapActionWithoutAnActionDoesNothing() {
+        // config.ts:31-35 replaces the `{action: 'more-info'}` default with the supplied object; handleClick.js:10 finds
+        // no `action` and does nothing. Absent, the tap still opens More Info.
+        val v = card(store(entity("playing", *playing)), """, "tap_action": {"entity": "light.kitchen"}""")
+        v.performClick()
+        assertTrue(actions.toString(), actions.isEmpty())
+        card(store(entity("playing", *playing))).performClick()
+        assertEquals("more-info:media_player.den", actions.last())
+    }
+
+    @Test
+    fun aFailedArtLoadDropsThePreviousTracksArt() {
+        val v = card(store(entity("playing", *playing, "entity_picture" to "/local/a.png")))
+        val bmp = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+        v.onArtLoaded("/local/a.png", bmp)
+        assertTrue(v.shownArt === bmp)
+        // The next track's picture fails to load: no art, not the last track's.
+        v.onArtLoaded("/local/a.png", null)
+        assertEquals(null, v.shownArt)
+    }
+
+    /** A playing card whose clock throws once [boom] says so; [reads] counts the clock's reads. */
+    private inner class Clocked {
+        var boom = false
+        var reads = 0
+        val view: MiniMediaPlayerCardView = MiniMediaPlayerCardView(
+            VitroCardContext(
+                context = activity, haBase = FakeHaServer.BASE, store = store(entity("playing", *playing, "entity_picture" to "/local/a.png")),
+                theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+                callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                now = { reads++; if (boom) throw IllegalStateException("clock gone") else System.currentTimeMillis() },
+            ),
+            LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den"}""")),
+        )
+    }
+
+    @Test
+    fun anArtCompletionRunsUnderTheCardsGuard() {
+        // An image that arrives after the card failed (its tick threw) renders nothing and throws nothing.
+        val c = Clocked()
+        activity.setContentView(c.view)
+        ShadowLooper.idleMainLooper()
+        c.boom = true
+        c.view.artArrived("/local/a.png", android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888))
+        assertNotNull(c.view.failure)
+    }
+
+    @Test
+    fun aResumeAfterAFailedTickThrowsNothing() {
+        // followShown's catch-up runs under the card's guard and skips a failed card.
+        val c = Clocked()
+        activity.setContentView(c.view)
+        ShadowLooper.idleMainLooper()
+        c.boom = true
+        c.view.setCulled(true)
+        c.view.setCulled(false)
+        assertNotNull(c.view.failure)
+        c.view.setCulled(true)
+        c.view.setCulled(false)
+    }
+
+    @Test
+    fun anUnreadablePositionTimeSeeksNowhere() {
+        // model.ts:189-195: an unparseable `media_position_updated_at` makes the progress NaN; the jump sends nothing
+        // rather than a NaN `seek_position`, and the times read as getProgress.ts writes NaN.
+        val v = card(store(entity("playing", *playing, "media_position_updated_at" to "not a time")), """, "hide": {"jump": false}""")
+        val before = calls.size
+        v.find("Fast forward")!!.performClick()
+        assertEquals(before, calls.size)
+        assertEquals(null, v.failure)
+        assertEquals("NaN:NaN:NaN", MmpPlayer.time(Double.NaN))
+    }
+
+    @Test
+    fun aMuteMidDragEndsTheDragAndTheSliderFollowsTheVolume() {
+        val v = laidOut(card(store(entity("playing", *playing))), 500f)
+        val s = v.all().filterIsInstance<MmpSlider>().single()
+        s.onTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, s.width * 0.9f, s.height / 2f, 0))
+        s.bind(0.0, 100.0, 1.0, 31.0, disabled = true, label = "Volume")
+        s.bind(0.0, 100.0, 1.0, 45.0, disabled = false, label = "Volume")
+        assertEquals(45.0, s.value, 1e-9)
+    }
+
+    @Test
+    fun aKeyStepPendingOverAnUpdateIsStillSent() {
+        val v = card(store(entity("playing", *playing)))
+        val s = v.all().filterIsInstance<MmpSlider>().single()
+        s.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        // A track update reports the old volume before the key comes up.
+        s.bind(0.0, 100.0, 1.0, 31.0, disabled = false, label = "Volume")
+        s.onKeyUp(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertEquals("media_player.volume_set", calls.last().service)
+        assertEquals(0.32, calls.last().data.getDouble("volume_level"), 1e-9)
+    }
+
+    @Test
+    fun theProgressBarSeeksWhereItsTapped() {
+        // progress.js:56-65, 99-124 and 140-143: a tap on the bar's strip seeks there; the bar takes the tap.
+        val v = laidOut(card(store(entity("paused", *playing))), 500f)
+        val bar = v.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpProgressBar>().single()
+        val y = bar.height - 2f
+        bar.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, bar.width / 2f, y, 0))
+        bar.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 10, android.view.MotionEvent.ACTION_UP, bar.width / 2f, y, 0))
+        assertEquals("media_player.media_seek", calls.last().service)
+        assertEquals(122.5, calls.last().data.getDouble("seek_position"), 1.0)
+        // Above its strip, the touch isn't the bar's.
+        assertFalse(bar.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 20, android.view.MotionEvent.ACTION_DOWN, bar.width / 2f, bar.height / 2f, 0)))
+    }
+
+    @Test
+    fun aBackwardsVolumeRangeFallsBack() {
+        // `min_volume` above `max_volume` routes to the island; an ordered or equal range stays native.
+        fun reasons(extra: String) = LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den"$extra}""")).compat.reasons
+        assertTrue(reasons(""", "min_volume": 80, "max_volume": 20""").isNotEmpty())
+        assertTrue(reasons(""", "min_volume": 20, "max_volume": 60""").isEmpty())
+        assertTrue(reasons(""", "min_volume": 40, "max_volume": 40""").isEmpty())
+    }
 }

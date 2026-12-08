@@ -248,8 +248,11 @@ internal class MmpPlayer(val s: EntityState, private val c: MmpConfig) {
     }
 
     /** model.ts:339-344: from the current position by [amount] seconds, kept within the track. */
-    fun jump(amount: Double, nowMs: Long): Call {
+    fun jump(amount: Double, nowMs: Long): Call? {
         val p = progress(nowMs) + amount
+        // An unreadable `media_position_updated_at` makes model.ts:189-195's progress NaN, which the card would send as
+        // `seek_position` (null in JSON, an error from HA): nothing is sent.
+        if (p.isNaN()) return null
         val d = mediaDuration.takeIf { it != 0.0 } ?: p
         return call("media_seek", "seek_position" to min(max(p, 0.0), d))
     }
@@ -288,7 +291,8 @@ internal class MmpPlayer(val s: EntityState, private val c: MmpConfig) {
 
         /** src/utils/getProgress.ts: `[hh:]mm:ss` of [seconds], each part `parseInt`'s whole part. */
         fun time(seconds: Double): String {
-            if (seconds.isNaN()) return "NaN:NaN"
+            // getProgress.ts with NaN: every part "NaN", the hours shown since they aren't "00".
+            if (seconds.isNaN()) return "NaN:NaN:NaN"
             val s = abs((seconds % 60).toLong())
             val m = abs(((seconds / 60) % 60).toLong())
             val h = abs(((seconds / 3600) % 24).toLong())

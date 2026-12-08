@@ -11,7 +11,10 @@ menu, the controls when the card is collapsed), the volume slider or its buttons
 shuffle, repeat, jump and stop, the progress bar and its times, the `cover`, `full-cover` and `full-cover-fit` art,
 `group`, `scale` up to 1.25 and every `hide` flag but `sound_mode`. `artwork: material`, `adaptive_color`, `info: scroll`,
 `background`, `speaker_group`, `shortcuts`, `tts`, the sound menu, `icon_image` and `idle_view.after` still go to the
-card's island, option by option. The device run (how it looks on Android) hasn't been run on these cases yet.
+card's island, option by option. The device run (how it looks on Android) has judged these cases at its four widths
+(runs 47921266114, 47935915945 and 47953829703; what each found and fixed is under What we tried). One w150 case is
+still open: mini-media-player-long-title, where GeckoView breaks "at" onto one line of the 12 px info and Vitro breaks
+it as "a", "t".
 
 Tools: mini-media-player v1.16.12's source (`git clone --depth 1 --branch v1.16.12 https://github.com/kalkih/mini-media-player`)
 and its pinned release bundle (`tools/vitro-parity/cards.json`), HA's frontend 20261125.1 on the parity harness's fake
@@ -47,7 +50,7 @@ and the group list), so the honest route was a port of its stylesheet and its mo
 
 1. **Probe the real card at each option** (2026-12-07, verified)
    ```
-   $ node tools/vitro-parity/debug/mini-media-probe.mjs engines/engine-vitro/src/test/parity/corpus/x-census-mini-media-player-bare.json [--width 150]
+   $ node tools/vitro-parity/debug/mini-media-probe.mjs engines/engine-vitro/src/test/parity/corpus/x-census-mini-media-player-bare.json --width 150
    ```
    Every box of the card's shadow tree, through mmp-*, ha-icon-button and ha-slider, with its font, color and
    background. 25 hand cases and four widths (150, 246, 324, 500, 672); `MiniMediaPlayerLayoutTest` holds `MmpLayout`
@@ -98,10 +101,11 @@ mute sends the opposite of `is_volume_muted`, the slider `volume_set` in its ste
 
 ## How to reproduce
 
-`tools/vitro-parity/run.sh --refresh --cases 'mini-media-player*'` (fake HA, read-only, writes the corpus's refs), then
+`tools/vitro-parity/run.sh --refresh --cases 'mini-media-player*,s-mini-media-player*,t-mini-media-player*,x-census-mini-media-player-*'` (fake HA, read-only, writes the corpus's refs), then
 `./gradlew :engine-vitro:testDebugUnitTest --tests '*MiniMediaPlayer*'`.
 
 ## Open questions
 
-- The device run hasn't judged the look on Android yet (ink, text weight, the thumb's anti-aliasing).
+- w150/mini-media-player-long-title: GeckoView keeps "at" on one line of the 12 px info where Android's measure says it
+  doesn't fit; the media line breaks an over-wide word itself (`breakWordLines`), as Android's breaker already did.
 - `material` needs node-vibrant's colors from the art (`colorGenerator.js`); `speaker_group` needs the group list.
