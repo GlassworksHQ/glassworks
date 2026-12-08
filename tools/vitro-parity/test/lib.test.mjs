@@ -457,6 +457,8 @@ test('a card that filters every state keeps them all, in the page order', async 
   assert.equal(followsAllEntities(glob), true);
   assert.equal(followsAllEntities({ type: 'vertical-stack', cards: [{ type: 'markdown' }, glob] }), true);
   assert.equal(followsAllEntities({ type: 'entities', entities: ['sensor.a'] }), false);
+  // HA's `updates` tile counts every `update.*` entity: its reference keeps every state too.
+  assert.equal(followsAllEntities({ type: 'sections', sections: [{ type: 'grid', cards: [{ type: 'updates' }] }] }), true);
   // The page's own order: the order HA added the entities, which auto-entities lists its matches in.
   const states = { 'sensor.t': { s: '1', a: {} }, 'sensor.p': { s: '2', a: {} }, 'sensor.b': { s: '3', a: {} } };
   const ids = new Set(['sensor.b', 'sensor.t', 'sensor.p', 'sensor.none']);
@@ -557,6 +559,13 @@ test('keepCall keeps the user list only from the fake HA and only for a logbook 
   assert.equal(keepCall(entry, true, { type: 'tile' }, 'cover.shade'), true);
   assert.equal(keepCall(entry, true, { type: 'tile' }), false);
   assert.equal(keepCall(entry, false, { type: 'tile' }, 'cover.shade'), false);
+  // A home's repairs and discovered devices name its integrations and devices: the fake HA's fixtures only.
+  for (const request of [{ type: 'repairs/list_issues' }, { type: 'config_entries/flow/subscribe' },
+    { type: 'subscribe_events', event_type: 'repairs_issue_registry_updated' }]) {
+    assert.equal(keepCall({ request }, true, { type: 'repairs' }), true, request.type);
+    assert.equal(keepCall({ request }, false, { type: 'repairs' }), false, request.type);
+  }
+  assert.equal(keepCall({ request: { type: 'subscribe_events', event_type: 'state_changed' } }, false, { type: 'tile' }), true);
 });
 
 // An island page draws as a panel resolves its families: HA's Roboto under its own name and under each family Android

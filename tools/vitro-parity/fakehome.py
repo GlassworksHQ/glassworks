@@ -1055,6 +1055,11 @@ HANDLERS = {
     "config/floor_registry/list": _const(lambda: fixture().get("floors") or []),
     "config/label_registry/list": _const(lambda: []),
     "person/list": _const(lambda: {"storage": fixture().get("persons") or [], "config": []}),
+    # HA's admin tiles (the Home dashboard's repairs and discovered-devices cards): the fixture's open repairs issues,
+    # and its config flows in progress, sent as HA's first, whole-list event (`type: null`). None in a made-up home.
+    "repairs/list_issues": _const(lambda: {"issues": fixture().get("repairs") or []}),
+    "config_entries/flow/subscribe": lambda c, m: (c.result(m["id"]), c.event(m["id"], [
+        {"type": None, "flow_id": f["flow_id"], "flow": f} for f in fixture().get("flows") or []])),
     # In the language the page asks for (the user's profile, user_data below), English filling the rest.
     "frontend/get_translations": lambda c, m: c.result(m["id"], {"resources": translations_for(
         m.get("category"), m.get("integration"), m.get("language") or "en")}),

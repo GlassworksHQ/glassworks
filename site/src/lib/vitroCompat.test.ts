@@ -28,7 +28,7 @@ describe("the published compatibility manifest", () => {
   it("lists the card types the Vitro engine draws natively, verbatim", () => {
     expect(published.nativeCoreTypes).toEqual(kotlinSet("CORE_CARD_TYPES"));
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
-    expect(published.nativeCoreTypes).toHaveLength(42);
+    expect(published.nativeCoreTypes).toHaveLength(47);
     expect(published.nativeHacsTypes).toHaveLength(30);
   });
 

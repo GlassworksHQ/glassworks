@@ -538,6 +538,18 @@
       "default": "entity",
       "why": "a heading badge type Vitro doesn't draw",
       "cases": {
+        "button": {
+          "keys": {
+            "type": "any",
+            "text": "text",
+            "label": "text",
+            "icon": "@icon",
+            "color": "@cssColor",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        },
         "entity": {
           "keys": {
             "type": "any",
@@ -1958,6 +1970,50 @@
     },
     "plant-status": {"keys": {"entity": "any", "name": "@name"}},
     "toggle-group": {"keys": {"title": "text", "entities": {"list": {"entity": ["*"]}}, "color": "@cssColor", "vertical": "@bool"}},
+    "updates": {
+      "keys": {
+        "hide_empty": "@bool",
+        "vertical": "@bool",
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
+      }
+    },
+    "repairs": {
+      "keys": {
+        "hide_empty": "@bool",
+        "vertical": "@bool",
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
+      }
+    },
+    "discovered-devices": {
+      "keys": {
+        "hide_empty": "@bool",
+        "vertical": "@bool",
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
+      }
+    },
+    "empty-state": {
+      "keys": {
+        "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
+        "icon_color": {"anyOf": ["@cssColor", {"values": [""]}], "why": "an empty color is none, the icon in --secondary-text-color"},
+        "title": "text",
+        "content": "text",
+        "content_only": "@bool",
+        "buttons": {"list": {"keys": {
+          "text": "text",
+          "appearance": {"values": ["accent", "filled", "plain"], "why": "Vitro draws HA's accent (the default), filled and plain buttons"},
+          "variant": {"values": ["brand"], "why": "Vitro draws HA's brand buttons"},
+          "icon": {"gap": "an empty-state button's icon isn't drawn"},
+          "tap_action": "@action"
+        }}}
+      }
+    },
+    "starting": {"keys": {}},
     "home-summary": {
       "keys": {
         "summary": {

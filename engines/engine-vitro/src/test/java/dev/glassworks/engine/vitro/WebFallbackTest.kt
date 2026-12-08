@@ -1139,6 +1139,8 @@ class WebFallbackTest {
         "plant-status" -> """{"type": "$type", "entity": "plant.fern"}"""
         "alert" -> """{"type": "$type", "entity": "binary_sensor.door"}"""
         "home-summary" -> """{"type": "$type", "summary": "light"}"""
+        "updates", "repairs", "discovered-devices", "starting" -> """{"type": "$type"}"""
+        "empty-state" -> """{"type": "$type", "title": "Welcome"}"""
         "toggle-group" -> """{"type": "$type", "entities": ["light.lounge_lamp"]}"""
         "iframe" -> """{"type": "$type", "url": "https://example.com/"}"""
         "date", "shortcut", "section" -> """{"type": "$type"}"""

@@ -32,13 +32,25 @@ export const RECORDED_TYPES = new Set([
   // The More Info dialog's entity registry entry: a cover's favorite positions are its options. Recorded only from the
   // fake HA and only for a More Info case (keepCall): a real HA's entry carries its unique ids.
   'config/entity_registry/get',
+  // HA's admin tiles: the repairs card's open issues, and the discovered-devices card's config flows in progress.
+  'repairs/list_issues',
+  'config_entries/flow/subscribe',
 ]);
+
+/**
+ * The bus events a card subscribes to (`subscribe_events` with that `event_type`) whose subscription is recorded: the
+ * repairs card's registry updates (`subscribeRepairsIssueRegistry`). HA's page's own subscriptions to other events aren't.
+ */
+export const RECORDED_EVENTS = new Set(['repairs_issue_registry_updated']);
+
+/** Whether the page's message [msg] is a call the recorder keeps. */
+const recorded = (msg) => RECORDED_TYPES.has(msg.type) || (msg.type === 'subscribe_events' && RECORDED_EVENTS.has(msg.event_type));
 
 /**
  * Subscriptions whose first answer is what the card draws: the capture waits for it. The logbook sends its history
  * in parts (`partial: true`), so it waits for the part that ends it.
  */
-const FIRST_EVENT = new Set(['todo/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast', 'calendar/event/subscribe']);
+const FIRST_EVENT = new Set(['todo/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast', 'calendar/event/subscribe', 'config_entries/flow/subscribe']);
 
 /** The subscriptions in [calls] still waiting for the event a card draws, by type. */
 export const pendingFirstEvents = (calls) =>
@@ -69,7 +81,7 @@ export function wsRecorder() {
       return {
         sent(msg) {
           if (!msg || typeof msg !== 'object') return;
-          if (!RECORDED_TYPES.has(msg.type) || typeof msg.id !== 'number') return;
+          if (!recorded(msg) || typeof msg.id !== 'number') return;
           const { id, ...request } = msg;
           const call = { request, events: [] };
           byId.set(id, call);
@@ -92,16 +104,24 @@ export function wsRecorder() {
 }
 
 /** The commands answered by one result (everything recorded but the subscriptions). */
-const ONE_SHOT = new Set(['history/history_during_period', 'recorder/statistics_during_period', 'recorder/statistic_during_period', 'recorder/get_statistics_metadata', 'rest/history/period', 'config/auth/list', 'update/release_notes']);
+const ONE_SHOT = new Set(['history/history_during_period', 'recorder/statistics_during_period', 'recorder/statistic_during_period', 'recorder/get_statistics_metadata', 'rest/history/period', 'config/auth/list', 'update/release_notes', 'repairs/list_issues']);
+
+/** The calls whose answers describe the home itself (its repairs, its discovered devices): only the fake HA's are kept. */
+const PRIVATE_TYPES = new Set(['repairs/list_issues', 'config_entries/flow/subscribe']);
+const PRIVATE_EVENTS = new Set(['repairs_issue_registry_updated']);
 
 /**
  * Whether a recorded call belongs in a reference: the user list only from the fake HA ([fake]) and only for a case
  * whose card shows a logbook ([config]) or that opens a More Info dialog ([moreInfo]), whose Activity section is one;
- * every other recorded call always.
+ * a home's repairs and discovered devices only from the fake HA; every other recorded call always.
  */
 export function keepCall(call, fake, config, moreInfo) {
   const type = call?.request?.type;
   if (type === 'config/entity_registry/get') return Boolean(fake) && Boolean(moreInfo);
+  // A home's repairs and the devices it discovered name its integrations, hosts and devices: only the fake HA's
+  // fixtures go into a reference, never a real home's.
+  if (PRIVATE_TYPES.has(type)) return Boolean(fake);
+  if (type === 'subscribe_events' && PRIVATE_EVENTS.has(call?.request?.event_type)) return Boolean(fake);
   if (type !== 'config/auth/list') return true;
   return Boolean(fake) && (Boolean(moreInfo) || JSON.stringify(config ?? null).includes('"logbook"'));
 }
