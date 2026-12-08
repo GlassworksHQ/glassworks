@@ -97,12 +97,12 @@ class WeatherCardTest {
         ShadowLooper.idleMainLooper()
         assertTrue(texts(card).toString(), texts(card).any { "16.4" in it })
         // The integration's next list (a new hour or day): drawn, the subscription stays.
-        push(listOf(day(0, 11.7, 4.6), day(1, 13.9, 5.5), day(2, 14.8, 6.2)))
+        push!!(listOf(day(0, 11.7, 4.6), day(1, 13.9, 5.5), day(2, 14.8, 6.2)))
         ShadowLooper.idleMainLooper()
         assertTrue(texts(card).toString(), texts(card).any { "13.9" in it })
         assertFalse(texts(card).any { "16.4" in it })
         // An empty push keeps the last list on screen.
-        push(emptyList())
+        push!!(emptyList())
         ShadowLooper.idleMainLooper()
         assertTrue(texts(card).toString(), texts(card).any { "13.9" in it })
         assertFalse(ended)
@@ -559,6 +559,17 @@ class WeatherCardTest {
 
         val (_, defaultSub) = cardWithSub("""{"type": "custom:clock-weather-card", "entity": "weather.home"}""")
         assertEquals("clock-weather-card without forecast_type defaults to daily", listOf("daily"), defaultSub.first)
+    }
+
+    @Test
+    fun emptySecondaryInfoAttributeRendersUnknownToMatchHomeAssistant() {
+        // HA checks `this._config.secondary_info_attribute !== undefined` (hui-weather-forecast-card.ts:414), so an
+        // empty string enters the attribute branch and formatEntityAttributeValue returns "Unknown" rather than humidity.
+        val (card, _) = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "show_forecast": false, "secondary_info_attribute": ""}""")
+        ShadowLooper.idleMainLooper()
+        val shown = texts(card)
+        assertTrue("empty secondary_info_attribute renders Unknown to match HA: $shown", "Unknown" in shown)
+        assertFalse("empty secondary_info_attribute does not fall back to humidity: $shown", "82%" in shown)
     }
 
     private companion object {

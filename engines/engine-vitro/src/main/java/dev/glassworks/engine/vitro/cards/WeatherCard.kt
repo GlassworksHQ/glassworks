@@ -81,6 +81,8 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     private val configuredType: String? = if (hasConfiguredType) config.raw.optString("forecast_type", "") else null
     private val forecastSlots = WeatherForecastHelpers.parseForecastSlots(config.raw)
     private val roundTemperature = config.raw.optBoolean("round_temperature", false)
+    // Matches HA's hui-weather-forecast-card.ts:414 (`this._config.secondary_info_attribute !== undefined`): an empty
+    // string still takes the attribute branch and renders "Unknown" (compute_attribute_display.ts:61-62), not extrema.
     private val secondaryInfoAttribute: String? =
         if (config.raw.has("secondary_info_attribute") && !config.raw.isNull("secondary_info_attribute")) {
             config.raw.optString("secondary_info_attribute", "")
