@@ -187,7 +187,7 @@ def bases():
         "card:logbook": "logbook", "card:todo-list": "todo-list", "card:shopping-list": "todo-list", "card:statistic": "statistic-mean",
         "card:picture": "picture", "card:picture-entity": "picture-entity", "card:picture-glance": "picture-glance",
         "card:picture-elements": "picture-elements", "card:area": "area", "card:plant-status": "plant-status",
-        "card:shortcut": "shortcut", "card:alert": "alert", "card:custom:auto-entities": "auto-entities",
+        "card:shortcut": "shortcut", "card:alert": "alert", "card:home-summary": "home-summary", "card:custom:auto-entities": "auto-entities",
         "card:custom:layout-card": "layout-card",
     }.items():
         card, fx, expect = hand(case_id)

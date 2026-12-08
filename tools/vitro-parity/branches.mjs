@@ -112,10 +112,11 @@ const FE = "src/panels/lovelace";
 const BUILTIN_CARDS = [
   "alarm-panel", "alert", "area", "button", "calendar", "clock", "conditional", "date", "discovered-devices",
   "empty-state", "entities", "entity", "entity-button", "entity-filter", "gauge", "glance", "grid",
-  "heading", "history-graph", "horizontal-stack", "humidifier", "iframe", "light", "logbook", "markdown",
-  "media-control", "picture", "picture-elements", "picture-entity", "picture-glance", "plant-status",
-  "repairs", "section", "sensor", "shopping-list", "shortcut", "starting", "statistic", "statistics-graph",
-  "thermostat", "tile", "todo-list", "toggle-group", "updates", "vertical-stack", "weather-forecast",
+  "heading", "history-graph", "home-summary", "horizontal-stack", "humidifier", "iframe", "light", "logbook",
+  "markdown", "media-control", "picture", "picture-elements", "picture-entity", "picture-glance",
+  "plant-status", "repairs", "section", "sensor", "shopping-list", "shortcut", "starting", "statistic",
+  "statistics-graph", "thermostat", "tile", "todo-list", "toggle-group", "updates", "vertical-stack",
+  "weather-forecast",
 ];
 /** Mushroom cards extracted from piitaya/lovelace-mushroom (without the `custom:mushroom-` prefix or `-card` suffix). */
 const MUSHROOM_CARDS = [

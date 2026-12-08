@@ -1043,11 +1043,12 @@ object CardRouter {
     )
 
     /**
-     * Cards that pick their entities at runtime from the whole state machine (`auto-entities` filters). HA's `updates`
-     * card counts every update entity too, but asks HA for those of the registry itself, an administrator's only
-     * (AdminCountCardView): a hidden one follows nothing.
+     * Cards that pick their entities at runtime from the whole state machine (`auto-entities` filters, and a home
+     * summary, which counts entities across the home from HA's registries). HA's `updates` card counts every update
+     * entity too, but asks HA for those of the registry itself, an administrator's only (AdminCountCardView): a hidden
+     * one follows nothing.
      */
-    private val FOLLOWS_ALL_TYPES = setOf("custom:auto-entities")
+    private val FOLLOWS_ALL_TYPES = setOf("custom:auto-entities", "home-summary")
 
     /**
      * The card's tier. A card of a native type still goes to an island when something in its config is outside

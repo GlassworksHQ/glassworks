@@ -37,6 +37,7 @@ internal object CardSpecs {
         GaugeCardSpec,
         GlanceCardSpec,
         GridCardSpec,
+        HomeSummaryCardSpec,
         HeadingCardSpec,
         HistoryGraphCardSpec,
         HorizontalStackCardSpec,

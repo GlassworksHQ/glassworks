@@ -24,7 +24,8 @@ export function applyEntityEvent(states, ev, first) {
 }
 
 /** The cards that pick their entities from every state HA's page holds (LovelaceModel's FOLLOWS_ALL_TYPES). */
-const FOLLOWS_ALL_TYPES = new Set(['custom:auto-entities', 'updates']);
+// A home summary counts across the home: its lights, locks, people (hui-home-summary-card's own filters).
+const FOLLOWS_ALL_TYPES = new Set(['custom:auto-entities', 'updates', 'home-summary']);
 
 /**
  * True when a card in [config] picks its entities at run time from every state HA's page holds: auto-entities'
