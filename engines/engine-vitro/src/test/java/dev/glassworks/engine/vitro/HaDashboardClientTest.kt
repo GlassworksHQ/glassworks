@@ -1962,6 +1962,30 @@ class HaDashboardClientTest {
         }
     }
 
+    /**
+     * HA generates the overview again when an alert entity's severity changes (`shouldRegenerate`), not only on a
+     * registry change: a smoke sensor whose state comes after the overview was made (Home Assistant restarting) brings
+     * its red alerts summary.
+     */
+    @Test
+    fun theHomeOverviewFollowsItsAlertEntitiesSeverities() {
+        server.systemData["security"] = JSONObject().put("alert_entities", org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke")))
+        connected(dashboardPath = "home")
+        fun overview() = listener.configs.last().second.views.first().raw.toString()
+        awaitCondition("the overview generated") { listener.configs.last().second.views.firstOrNull()?.strategy == false }
+        assertFalse("no state yet: a warning, no alerts summary: ${overview()}", "\"summary\":\"alerts\"" in overview())
+        // Followed: one subscription for the alert entities.
+        val sub = server.commands("subscribe_entities").lastOrNull { m ->
+            m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).map { a.getString(it) } } == listOf("binary_sensor.smoke")
+        }
+        assertTrue("the alert entities followed: ${server.commands("subscribe_entities")}", sub != null)
+        // Its state comes, a smoke detector's: an alert. No registry event.
+        server.initialEntities.put("binary_sensor.smoke", JSONObject().put("s", "off").put("a", JSONObject().put("device_class", "smoke")))
+        server.pushEvent(sub!!.getInt("id"), JSONObject().put("a", JSONObject().put("binary_sensor.smoke",
+            JSONObject().put("s", "off").put("a", JSONObject().put("device_class", "smoke")))))
+        awaitCondition("the alerts summary") { "\"summary\":\"alerts\"" in overview() }
+    }
+
     /** Without `hass.states` there's no overview to make: it keeps its strategy, and goes to HA's frontend whole. */
     @Test
     fun theHomePanelsOverviewWithoutTheStatesKeepsItsStrategy() {

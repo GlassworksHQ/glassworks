@@ -53,11 +53,23 @@ internal object HomeOverviewRead {
         val isAdmin: Boolean,
     )
 
-    /** [dashboard] with its overview generated, to [done]; as it was when there's none to make. Answers come on the socket's thread. */
-    fun expand(transport: HaWsTransport, dashboard: JSONObject, known: Known, done: (JSONObject) -> Unit) {
-        val views = dashboard.optJSONArray("views") ?: return done(dashboard)
+    /**
+     * The alert entities a generated overview follows ([ids]) and the severities it was generated with ([severities]):
+     * HA generates the view again when one of them resolves to another (`shouldRegenerate`).
+     */
+    class Alerts(val strategy: JSONObject, val ids: List<String>, val severities: List<String?>)
+
+    /**
+     * [dashboard] with its overview generated, to [done] with the overview's [Alerts]; as it was when there's none to
+     * make. Null while it can't be made yet (the registry feed hasn't answered, or the connection dropped): the feed's
+     * next answer or the reconnect generates it again, and the page isn't sent to HA's frontend for a blip. Answers come
+     * on the socket's thread.
+     */
+    fun expand(transport: HaWsTransport, dashboard: JSONObject, known: Known, done: (JSONObject?, Alerts?) -> Unit) {
+        val views = dashboard.optJSONArray("views") ?: return done(dashboard, null)
         val index = (0 until views.length()).firstOrNull { views.optJSONObject(it)?.optJSONObject("strategy")?.optString("type") == "home-overview" }
-        if (index == null || known.registries == null) return done(dashboard)
+            ?: return done(dashboard, null)
+        if (known.registries == null) return done(null, null)
         val strategy = views.getJSONObject(index).getJSONObject("strategy")
         val components = known.haConfig.optJSONArray("components")
         fun loaded(c: String) = components != null && (0 until components.length()).any { components.optString(it) == c }
@@ -72,7 +84,12 @@ internal object HomeOverviewRead {
         val left = java.util.concurrent.atomic.AtomicInteger(commands.size)
         val settle = { key: String, res: JSONObject? ->
             synchronized(results) { results[key] = res }
-            if (left.decrementAndGet() == 0) done(generate(dashboard, index, strategy, known, predictions, synchronized(results) { HashMap(results) }))
+            if (left.decrementAndGet() == 0) {
+                val all = synchronized(results) { HashMap(results) }
+                // A dropped connection isn't Home Assistant's answer: nothing now, the reconnect asks again.
+                if (all.values.any { it == null || HaDashboardClient.isTransportError(it) }) done(null, null)
+                else generate(dashboard, index, strategy, known, predictions, all).let { (d, a) -> done(d, a) }
+            }
         }
         for ((key, msg) in commands) if (transport.request(msg) { settle(key, it) } < 0) settle(key, null)
     }
@@ -86,9 +103,9 @@ internal object HomeOverviewRead {
         known: Known,
         predictions: Boolean,
         results: Map<String, JSONObject?>,
-    ): JSONObject {
-        val registries = known.registries ?: return dashboard
-        val states = results["states"]?.takeIf(::ok)?.optJSONArray("result") ?: return dashboard
+    ): Pair<JSONObject, Alerts?> {
+        val registries = known.registries ?: return dashboard to null
+        val states = results["states"]?.takeIf(::ok)?.optJSONArray("result") ?: return dashboard to null
         val ids = ArrayList<String>(states.length())
         val classes = HashMap<String, Any?>()
         for (i in 0 until states.length()) {
@@ -129,7 +146,7 @@ internal object HomeOverviewRead {
         val view = try {
             HomeOverviewStrategy.generate(strategy, inputs)
         } catch (_: HomeOverviewStrategy.ConfigError) {
-            return dashboard
+            return dashboard to null
         }
         // The overview's taps go where HA's browser takes them from the view's address ([absolutePaths]).
         absolutePaths(view, "/${dev.glassworks.engine.vitro.model.HomeDashboardStrategy.PANEL}/${dashboard.getJSONArray("views").getJSONObject(index).optString("path")}")
@@ -138,6 +155,8 @@ internal object HomeOverviewRead {
         for (k in view.keys()) base.put(k, view.get(k))
         val out = JSONObject(dashboard.toString())
         out.getJSONArray("views").put(index, base)
-        return out
+        val alerts = Alerts(strategy, HomeOverviewStrategy.alertEntityIds(strategy),
+            HomeOverviewStrategy.alertSeverities(strategy, { it in classes }, { classes[it] }))
+        return out to alerts
     }
 }

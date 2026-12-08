@@ -111,7 +111,7 @@ object HomeOverviewStrategy {
             else -> throw ConfigError("alert_entities isn't a list")
         }
         val alertItems = (0 until alertEntities.length()).map { alertEntities.opt(it) }
-        val alertSeverityEntities = alertItems.filter { severity(it, inputs) == "alert" }
+        val alertSeverityEntities = alertItems.filter { severity(it, inputs::hasState, inputs.deviceClass) == "alert" }
         val alertActiveConditions = JSONArray().also { a ->
             alertSeverityEntities.forEach { e ->
                 // `computeAlertActiveStates(undefined)`: an alert with no entity throws in HA's view.
@@ -178,18 +178,29 @@ object HomeOverviewStrategy {
 
     /**
      * `resolveSecurityAlertSeverity` (`security/strategies/security-alerts.ts`): the item's own `severity` (`??`: any
-     * value but null), else `computeDefaultSecurityAlertSeverity` from its entity's state.
+     * value but null), else `computeDefaultSecurityAlertSeverity` from its entity's state ([hasState], [deviceClass]).
      */
-    private fun severity(item: Any?, inputs: Inputs): String? {
+    private fun severity(item: Any?, hasState: (String) -> Boolean, deviceClass: (String) -> Any?): String? {
         val own = (item as? JSONObject)?.takeIf { it.has("severity") && !it.isNull("severity") }?.opt("severity")
         if (own != null) return own.toString().takeIf { own is String }
-        val entity = entityOf(item)?.takeIf(inputs::hasState) ?: return "warning"
+        val entity = entityOf(item)?.takeIf(hasState) ?: return "warning"
         return when (entity.substringBefore('.')) {
             "alarm_control_panel" -> "alert"
-            "binary_sensor" -> if ((inputs.deviceClass(entity) as? String) in DANGER_CLASSES) "alert" else "warning"
+            "binary_sensor" -> if ((deviceClass(entity) as? String) in DANGER_CLASSES) "alert" else "warning"
             else -> "warning"
         }
     }
+
+    /**
+     * Each `alert_entities` item's resolved severity: what `HomeOverviewViewStrategy.shouldRegenerate` compares between
+     * two `hass` (a change generates the view again). None for a config whose `alert_entities` isn't a list.
+     */
+    fun alertSeverities(strategy: JSONObject, hasState: (String) -> Boolean, deviceClass: (String) -> Any?): List<String?> =
+        (strategy.opt("alert_entities") as? JSONArray)?.let { a -> (0 until a.length()).map { severity(a.opt(it), hasState, deviceClass) } }.orEmpty()
+
+    /** The entities `alert_entities` names: the states [alertSeverities] read. */
+    fun alertEntityIds(strategy: JSONObject): List<String> =
+        (strategy.opt("alert_entities") as? JSONArray)?.let { a -> (0 until a.length()).mapNotNull { entityOf(a.opt(it)) } }.orEmpty().distinct()
 
     /** `DANGER_BINARY_SENSOR_DEVICE_CLASSES`. */
     private val DANGER_CLASSES = setOf("carbon_monoxide", "gas", "glass_break", "moisture", "safety", "smoke")

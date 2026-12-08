@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.data
 
 import dev.glassworks.engine.vitro.model.HaStringCompare
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.HomeOverviewStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
 import dev.glassworks.engine.vitro.theme.HaRootVars
@@ -106,6 +107,56 @@ internal class GeneratedDashboards(
     /** Tests: runs as [start] begins, before it decides whether its fetch still owns the generation. */
     @Volatile internal var beforeStart: (() -> Unit)? = null
 
+    /** The Home overview's alert entities' subscription (`subscribe_entities`), its ids, and what it knows of them. */
+    private var alertSub = -1
+    private var alertIds: List<String> = emptyList()
+    private var alertsGenerated: HomeOverviewRead.Alerts? = null
+    private val alertStates = HashMap<String, Any?>()
+
+    /**
+     * Follows the states of the alert entities the Home overview was generated with ([alerts]; null: none), as HA's
+     * `shouldRegenerate` does: when an entity's resolved severity changes (its state appears or goes, or its device
+     * class changes), the overview is generated again. A smoke sensor whose state comes after the overview was made
+     * thus brings its red alerts summary, without waiting for a registry change.
+     */
+    private fun followAlerts(alerts: HomeOverviewRead.Alerts?) {
+        val ids = alerts?.ids.orEmpty()
+        val (old, subscribe) = lock.locked {
+            alertsGenerated = alerts
+            if (ids == alertIds) return
+            alertIds = ids
+            alertStates.clear()
+            (alertSub.also { alertSub = -1 }) to ids.isNotEmpty()
+        }
+        if (old >= 0) transport.unsubscribe(old)
+        if (!subscribe) return
+        val msg = JSONObject().put("type", "subscribe_entities").put("entity_ids", JSONArray().also { a -> ids.forEach { a.put(it) } })
+        val id = transport.subscribe(msg) { ev -> alertEvent(ids, ev) }
+        val keep = lock.locked { if (alertIds == ids) { alertSub = id; true } else false }
+        if (!keep && id >= 0) transport.unsubscribe(id)
+    }
+
+    /** One `subscribe_entities` event for the alert entities [ids]: their presence and device class, and a regeneration when a severity moved. */
+    private fun alertEvent(ids: List<String>, ev: JSONObject) {
+        val run = lock.locked {
+            if (alertIds != ids) return
+            ev.optJSONObject("a")?.let { a -> for (k in a.keys()) alertStates[k] = a.optJSONObject(k)?.optJSONObject("a")?.opt("device_class") }
+            ev.optJSONObject("c")?.let { c ->
+                for (k in c.keys()) {
+                    val change = c.optJSONObject(k) ?: continue
+                    change.optJSONObject("+")?.optJSONObject("a")?.takeIf { it.has("device_class") }?.let { alertStates[k] = it.opt("device_class") }
+                    if (change.optJSONObject("-")?.optJSONArray("a")?.let { r -> (0 until r.length()).any { r.optString(it) == "device_class" } } == true) alertStates[k] = null
+                }
+            }
+            ev.optJSONArray("r")?.let { r -> for (i in 0 until r.length()) alertStates.remove(r.optString(i)) }
+            val generated = alertsGenerated ?: return
+            val now = HomeOverviewStrategy.alertSeverities(generated.strategy, { it in alertStates }, { alertStates[it]?.takeUnless { v -> v == JSONObject.NULL } })
+            if (now == generated.severities) return
+            liveRun
+        }
+        run?.invoke()
+    }
+
     /** Home Assistant's config changed (`core_config_updated`, [HaCoreConfig]): the Home panel's is generated again. */
     fun configChanged() {
         onConfigChange?.invoke()
@@ -151,7 +202,7 @@ internal class GeneratedDashboards(
         // The feed calls back at once when it has the registries, and again on every change: each is a generation.
         val feed = watchRegistries { reg -> registries = reg; run() }
         val sub = if (!home) -1 else transport.subscribe(JSONObject().put("type", "frontend/subscribe_system_data").put("key", "security")) { _ -> run() }
-        val handle = { if (onConfigChange === run) onConfigChange = null; feed(); if (sub >= 0) transport.unsubscribe(sub) }
+        val handle = { if (onConfigChange === run) onConfigChange = null; feed(); if (sub >= 0) transport.unsubscribe(sub); followAlerts(null) }
         val keep = lock.locked { if (epoch == mine) { unwatch = handle; true } else false }
         if (!keep) handle()
     }
@@ -246,7 +297,7 @@ internal class GeneratedDashboards(
                 ))
                 // Its overview generated as HA's `hui-root` generates it ([HomeOverviewRead]).
                 val known = HomeOverviewRead.Known(registries, areas, config, panels().orEmpty(), currentUser().optBoolean("is_admin", false))
-                HomeOverviewRead.expand(transport, dashboard, known) { done(it, null) }
+                HomeOverviewRead.expand(transport, dashboard, known) { d, alerts -> followAlerts(alerts); done(d, null) }
             }
         }
         for ((key, msg) in commands) if (transport.request(msg) { settle(key, it) } < 0) settle(key, null)
