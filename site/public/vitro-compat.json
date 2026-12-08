@@ -877,12 +877,7 @@
       "cwcHeader": {
         "keys": {
           "hide": "@bool",
-          "animated_icons": {
-            "values": [
-              false
-            ],
-            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
-          },
+          "animated_icons": "@bool",
           "weather_icon_type": {
             "values": [
               "fill",
@@ -893,7 +888,7 @@
           },
           "round_temperatures": "@bool"
         },
-        "note": "The default rows only: `rows` and `weather_icon_size` go to the island. `animated_icons` defaults to true, which ClockWeatherCardSpec.optionCheck sends to the island unless the header is hidden"
+        "note": "The default rows only: `rows` and `weather_icon_size` go to the island. `animated_icons` (true by default) goes to the island through ClockWeatherCardSpec.optionCheck unless the header is hidden: a hidden header draws no icon"
       },
       "configString": {
         "pattern": "^",

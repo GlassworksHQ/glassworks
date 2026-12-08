@@ -104,6 +104,34 @@ class ClockWeatherCardTest {
     }
 
     @Test
+    fun sunEventsShiftByTheZonesCalendarDays() {
+        // Europe/Berlin's 2026-10-25 lasts 25 h (summer time ends). The card's luxon `minus({days: ceil(diff(n, "days"))})`
+        // counts calendar days in the zone, and the last day's fraction over that day's own length: at 17:30 the
+        // setting stays on the 24th (−0.98 days rounds to 0) and the morning's rising is later, so it's day.
+        // Whole 24 h days would move the setting to 17:00 on the 25th, after the rising, and call it night.
+        val m = ClockWeatherCardModel(JSONObject(base).put("time_zone", "Europe/Berlin"), utc, JSONObject())
+        val sun = EntityState("sun.sun", "below_horizon", mapOf("next_setting" to "2026-10-24T18:00:00+02:00", "next_rising" to "2026-10-25T07:00:00+01:00"))
+        fun at(s: String) = java.time.OffsetDateTime.parse(s).toInstant().toEpochMilli()
+        assertFalse(m.isNight(sun, at("2026-10-25T17:30:00+01:00")))
+        assertTrue(m.isNight(sun, at("2026-10-25T18:30:00+01:00")))
+        assertFalse(m.isNight(sun, at("2026-10-25T07:30:00+01:00")))
+        assertTrue(m.isNight(sun, at("2026-10-25T06:30:00+01:00")))
+        // The live state, with no forecast time, is still the sun entity's own.
+        assertTrue(m.isNight(sun))
+        assertFalse(m.isNight(EntityState("sun.sun", "above_horizon", sun.attributes)))
+    }
+
+    @Test
+    fun timeZonesAndGradientKeysReadAsTheCardsJavaScriptDoes() {
+        // luxon's zones go through Intl, which matches IANA names in any case: the zone is the canonical one.
+        val m = ClockWeatherCardModel(JSONObject(base).put("time_zone", "europe/london"), utc, JSONObject())
+        assertEquals("Europe/London", m.timeZone.id)
+        // The card's keys are Number(key): hex, padding and exponents read; "0x-10" is NaN.
+        val g = model("""{"entity": "weather.home", "sections": {"forecast_list": {"gradient": {"0x10": "#ff0000", " 5 ": "#00ff00", "1e1": "#0000ff", "0x-10": "#000000"}}}}""")
+        assertEquals(listOf(5.0, 10.0, 16.0), g.gradient.map { it.first })
+    }
+
+    @Test
     fun whatTheOptionListsCantSayFallsBack() {
         fun reasons(json: String) = ClockWeatherCardModel.optionReasons(JSONObject(json))
         assertEquals(1, reasons(base).size)
@@ -675,6 +703,39 @@ class ClockWeatherCardTest {
         }
         // The cloud itself has no dark pixel: each one is the shadow's halo, a px or so around the strokes.
         assertTrue("$dark shadow pixels", dark > 0)
+    }
+
+    @Test
+    fun aNarrowedCardsStripSpreadsAcrossItsNewWidth() {
+        // `.strip` is `justify-content: space-between` across the card: when the card narrows, the items spread across
+        // the new width. The row measured against its scroller's last width (still the wider one) stayed wide, its last
+        // item past the card's edge and the strip scrolling.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "cloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 2)))
+        val pushes = ArrayList<(JSONObject) -> Unit>()
+        val session = testSession(store = store, now = { now }, subscribeWs = { _, onEvent, _ -> pushes += onEvent; {} })
+        val view = ClockWeatherCardView(testContext(activity, store, session = session), CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC")
+            .put("sections", JSONObject().put("header", JSONObject().put("hide", true)).put("forecast_strip", JSONObject().put("count", 3)).put("forecast_list", JSONObject().put("hide", true)))))
+        val host = FrameLayout(activity)
+        activity.setContentView(host)
+        host.addView(view, FrameLayout.LayoutParams(900, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        ShadowLooper.idleMainLooper()
+        val hours = org.json.JSONArray()
+        for (h in 10..14) hours.put(JSONObject().put("datetime", iso(h)).put("condition", "cloudy").put("temperature", 13.0))
+        pushes.forEach { it(JSONObject().put("forecast", hours)) }
+        ShadowLooper.idleMainLooper()
+        fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val scroll = all(view).filterIsInstance<android.widget.HorizontalScrollView>().single()
+        val row = scroll.getChildAt(0) as android.view.ViewGroup
+        assertEquals(scroll.width - scroll.paddingLeft - scroll.paddingRight, row.width)
+        view.layoutParams = FrameLayout.LayoutParams(600, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+        ShadowLooper.idleMainLooper()
+        val inner = scroll.width - scroll.paddingLeft - scroll.paddingRight
+        assertTrue("a ${scroll.width} px scroller", scroll.width < 900)
+        assertEquals(inner, row.width)
+        val last = row.getChildAt(row.childCount - 1)
+        assertEquals(inner, last.right)
     }
 
     @Test

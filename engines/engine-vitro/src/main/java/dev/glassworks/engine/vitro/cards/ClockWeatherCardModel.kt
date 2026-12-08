@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaIntl
 import dev.glassworks.engine.vitro.data.HaLocale
 import org.json.JSONObject
@@ -36,7 +37,7 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
     val sunEntity: String = raw.str("sun_entity") ?: "sun.sun"
     /** `sun_entity` set in the config (the card's error when it doesn't exist), not the default. */
     val sunEntityConfigured: Boolean = raw.str("sun_entity") != null
-    val timeZone: TimeZone = raw.str("time_zone")?.let { TimeZone.getTimeZone(it) } ?: HaLocale.timeZone(locale)
+    val timeZone: TimeZone = raw.str("time_zone")?.let { TimeZone.getTimeZone(zoneId(it) ?: it) } ?: HaLocale.timeZone(locale)
 
     /** `config.locale || hass.language`, without the `-u-hc-…` the card adds (the hour cycle is [use12h]). */
     val localeTag: String = raw.str("locale") ?: locale.language
@@ -79,7 +80,7 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
     val listHideIndicator = (listRaw.bool("hide_current_temp_indicator") ?: false)
     val gradient: List<Pair<Double, Int>> = (listRaw.opt("gradient") as? JSONObject ?: DEFAULT_GRADIENT).let { g ->
         g.keys().asSequence().mapNotNull { k ->
-            val t = k.trim().toDoubleOrNull() ?: return@mapNotNull null
+            val t = gradientKey(k) ?: return@mapNotNull null
             val c = rgb(g.optString(k)) ?: return@mapNotNull null
             t to c
         }.sortedBy { it.first }.toList()
@@ -132,11 +133,38 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
         if (at == null) return sun.state == "below_horizon"
         val rising = (sun.attributes["next_rising"] as? String)?.let { EntityStore.parseIsoEpochSeconds(it) } ?: return false
         val setting = (sun.attributes["next_setting"] as? String)?.let { EntityStore.parseIsoEpochSeconds(it) } ?: return false
-        fun lastBefore(eventSec: Double): Double {
-            val days = ceil((eventSec * 1000 - at) / DAY_MS)
-            return eventSec * 1000 - days * DAY_MS
+        // luxon's `e.minus({ days: Math.ceil(e.diff(n, "days").days) })`, in the card's zone.
+        fun lastBefore(eventSec: Double): Long {
+            val e = Math.round(eventSec * 1000)
+            return plusDays(e, -ceil(dayDiff(e, at)).toInt())
         }
         return lastBefore(setting) > lastBefore(rising)
+    }
+
+    /** luxon's `DateTime.plus({ days })`: calendar days in [timeZone], the wall time kept (23 or 25 h across a DST change). */
+    private fun plusDays(ms: Long, days: Int): Long =
+        Calendar.getInstance(timeZone).apply { timeInMillis = ms; add(Calendar.DAY_OF_MONTH, days) }.timeInMillis
+
+    /**
+     * luxon's `a.diff(b, "days").days`: the whole calendar days in [timeZone] from the earlier to the later, then the
+     * rest as a fraction of the next calendar day's own length; negative when [b] is the later one.
+     */
+    private fun dayDiff(a: Long, b: Long): Double {
+        if (b > a) return -dayDiff(b, a)
+        val earlier = b
+        val later = a
+        fun localDay(ms: Long) = floor((ms + timeZone.getOffset(ms)) / DAY_MS).toLong()
+        var days = (localDay(later) - localDay(earlier)).toInt()
+        var high = plusDays(earlier, days)
+        val cursor: Long
+        if (high > later) {
+            days--
+            var c = plusDays(earlier, days)
+            if (c > later) { high = c; days--; c = plusDays(earlier, days) }
+            cursor = c
+        } else cursor = high
+        if (high < later) high = plusDays(cursor, 1)
+        return days + if (high != cursor) (later - cursor).toDouble() / (high - cursor) else 0.0
     }
 
     /** The weather entity's own temperature, in [temperatureUnit]. */
@@ -324,14 +352,21 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
             val strip = sections.optJSONObject("forecast_strip")
             if (strip?.opt("hide_sunrise_sunset") == true && (strip.str("forecast_type") ?: "hourly") != "hourly") out += "clock-weather-card's `hide_sunrise_sunset` needs an hourly strip (the card shows an error)"
             sections.optJSONObject("forecast_list")?.opt("gradient")?.let { g ->
-                val ok = g is JSONObject && g.keys().asSequence().all { k -> k.trim().toDoubleOrNull()?.isFinite() == true && (g.opt(k) as? String)?.let(::rgb) != null }
+                val ok = g is JSONObject && g.keys().asSequence().all { k -> gradientKey(k) != null && (g.opt(k) as? String)?.let(::rgb) != null }
                 if (!ok) out += "clock-weather-card's `gradient` isn't numbers to hex or rgb() colors (the card shows an error)"
             }
             raw.str("time_zone")?.let { z ->
-                if (z !in TimeZone.getAvailableIDs()) out += "clock-weather-card's `time_zone` isn't a time zone Vitro knows"
+                if (zoneId(z) == null) out += "clock-weather-card's `time_zone` isn't a time zone Vitro knows"
             }
             return out
         }
+
+        /** The card's gradient key, `Number(key)` (hex and exponents read; NaN and infinities refused), not an empty key. */
+        internal fun gradientKey(k: String): Double? =
+            k.takeIf { it.isNotBlank() }?.let { HaFormat.jsNumber(it) }?.takeIf { it.isFinite() }
+
+        /** The IANA zone `time_zone` names, in any case (luxon's zones go through Intl, which matches names so). */
+        internal fun zoneId(z: String): String? = TimeZone.getAvailableIDs().let { ids -> ids.firstOrNull { it == z } ?: ids.firstOrNull { it.equals(z, ignoreCase = true) } }
 
         /** `mapWeatherStateToIconFileName`. */
         fun iconFile(state: String, isNight: Boolean): String {

@@ -99,7 +99,8 @@ object HaFormat {
         when (t) { "Infinity", "+Infinity" -> return Double.POSITIVE_INFINITY; "-Infinity" -> return Double.NEGATIVE_INFINITY }
         if (t.length > 2 && t[0] == '0') {
             val radix = when (t[1]) { 'x', 'X' -> 16; 'o', 'O' -> 8; 'b', 'B' -> 2; else -> 0 }
-            if (radix != 0) return t.substring(2).toBigIntegerOrNull(radix)?.toDouble()
+            // Digits only: Number("0x-10") is NaN, where toBigIntegerOrNull would read the sign.
+            if (radix != 0) return t.substring(2).takeIf { d -> d.all { Character.digit(it, radix) >= 0 } }?.toBigIntegerOrNull(radix)?.toDouble()
         }
         if (!PLAIN_DECIMAL.matches(t)) return null
         return t.toDoubleOrNull()

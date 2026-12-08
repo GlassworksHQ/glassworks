@@ -628,9 +628,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             var total = 0
             var h = 0
             for (i in 0 until childCount) getChildAt(i).let { it.measure(unspecified, unspecified); total += it.measuredWidth; h = max(h, it.measuredHeight) }
-            // The strip's width as asked (EXACTLY from the scroll view filling its viewport), else its parent's.
-            val avail = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec)
-            else (parent as? View)?.width?.takeIf { it > 0 } ?: MeasureSpec.getSize(widthMeasureSpec)
+            // The items' own width, unless asked EXACTLY: the scroll view filling its viewport (`isFillViewport`) measures
+            // again at its width when the items are narrower. Its parent's width is the last layout's, stale while a card resizes.
+            val avail = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else 0
             setMeasuredDimension(max(total, avail), h)
         }
 
