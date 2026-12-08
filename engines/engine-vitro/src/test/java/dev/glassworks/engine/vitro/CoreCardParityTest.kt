@@ -847,6 +847,32 @@ class CoreCardParityTest {
     }
 
     @Test
+    fun aNumericSensorDeviceClassIsOnHasNumericPath() {
+        // compute_state_display.ts: a sensor of a numeric device class is formatted as a number without a unit or a
+        // state class; an empty state class is unset (`Boolean(state_class)`).
+        put("sensor.aqi", "1500", "friendly_name" to "AQI", "device_class" to "aqi")
+        assertEquals("1,500" to "AQI", EntityCardView.valueAndUnit(JSONObject("""{"unit": "AQI"}"""), store.get("sensor.aqi")))
+        put("sensor.count", "1500", "friendly_name" to "Count", "state_class" to "")
+        assertEquals("1500" to "pts", EntityCardView.valueAndUnit(JSONObject("""{"unit": "pts"}"""), store.get("sensor.count")))
+    }
+
+    @Test
+    fun aGaugesEmptyValueShowsItsNumber() {
+        // ha-gauge's `valueText || formatNumber(value)`, and `Number("")` is 0: an empty attribute shows "0", an empty
+        // state "0" with its unit.
+        fun dial(json: String): List<String> {
+            val g = show(dev.glassworks.engine.vitro.cards.GaugeCardView(ctx(), LovelaceParser.parseCard(JSONObject(json))))
+            return all(g).filter { it !is ViewGroup && !it.contentDescription.isNullOrBlank() }.map { it.contentDescription.toString() }
+        }
+        put("sensor.level", "5", "friendly_name" to "Level", "level" to "")
+        val level = dial("""{"type": "gauge", "entity": "sensor.level", "attribute": "level"}""")
+        assertTrue(level.toString(), level.any { it.startsWith("0") })
+        put("sensor.blank", "", "friendly_name" to "Blank", "unit_of_measurement" to "kWh")
+        val blank = dial("""{"type": "gauge", "entity": "sensor.blank"}""")
+        assertTrue(blank.toString(), blank.any { it.startsWith("0 kWh") })
+    }
+
+    @Test
     fun aNullInAFilterConditionIsNoValue() {
         // checkConditionsMet's default and addEntityToCondition's `?? "state"`: a null `condition` is a state one, a
         // null `entity` takes the row's (`entity || entityId`), a null `entity_id` gives way to `entity`.

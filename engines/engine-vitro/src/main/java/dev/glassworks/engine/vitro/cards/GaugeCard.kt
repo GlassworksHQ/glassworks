@@ -165,7 +165,11 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             // ha-gauge `label`).
             // ha-gauge's `valueText || formatNumber(value)`: an empty text shows the gauge's number ("0" for "").
             customUnit != null -> parts.first.trim().ifEmpty { HaFormat.formatNumber(value) } + if (customUnit == "%") "%" else " $customUnit"
-            attribute != null -> if (parts.second.isEmpty()) parts.first else parts.first + HaFormat.blankBeforeUnit(parts.second) + parts.second
+            attribute != null -> parts.first.ifEmpty { HaFormat.formatNumber(value) }.let { v ->
+                if (parts.second.isEmpty()) v else v + HaFormat.blankBeforeUnit(parts.second) + parts.second
+            }
+            // A blank state is the number 0 to HA (`Number("")`), its unit after it.
+            s.state.isBlank() -> HaFormat.formatNumber(value) + s.unit?.let { HaFormat.blankBeforeUnit(it) + it }.orEmpty()
             else -> s.formattedState()
         }
         val segmentLabel = if (needle) segmentLabel(value) else null

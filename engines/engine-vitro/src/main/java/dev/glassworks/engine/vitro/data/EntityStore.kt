@@ -80,8 +80,19 @@ data class EntityState(
         return kelvin?.let { LightColor.kelvinToArgb(it.toInt()) }
     }
 
-    /** HA's numeric display path (`isNumericFromAttributes` or a number domain): a number state is number-formatted. */
-    val numericDisplay: Boolean get() = unit != null || attributes["state_class"] != null || domain in NUMBER_DOMAINS
+    /**
+     * HA's numeric display path (compute_state_display.ts): `isNumericFromAttributes` (a unit or a truthy state class),
+     * a number domain, or a sensor of a numeric device class. A number state on it is number-formatted.
+     */
+    val numericDisplay: Boolean get() = unit != null || stateClassSet || domain in NUMBER_DOMAINS ||
+        (domain == "sensor" && deviceClass in SENSOR_NUMERIC_DEVICE_CLASSES)
+
+    /** `Boolean(attributes.state_class)`: an empty one is unset. */
+    private val stateClassSet: Boolean get() = when (val c = attributes["state_class"]) {
+        null, "", false -> false
+        is Number -> c.toDouble() != 0.0 && !c.toDouble().isNaN()
+        else -> true
+    }
 
     fun formattedState(): String {
         // HA's computeStateDisplay: "Unavailable" and "Unknown" are the frontend's own words.
