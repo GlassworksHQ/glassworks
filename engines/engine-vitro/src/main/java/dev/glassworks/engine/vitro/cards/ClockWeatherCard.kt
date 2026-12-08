@@ -76,6 +76,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     private val failedState = HashMap<String, Any?>()
     /** The card's error in place of its content ("Referenced entity … does not exist"), while one is shown. */
     private var entityError: View? = null
+    /** Each box's height before rounding ([ExactHeights]), for the list's rows. */
+    private val exacts = ExactHeights { it is SpaceBetween }
     private lateinit var column: LinearLayout
 
     init {
@@ -121,6 +123,12 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     /** An `em` of the card's 14 px text as px, at the theme's font scale (icons sized `1em`, the `5em` caps). */
     private fun em(css: Float): Int = ctx.px(css * ctx.theme.fontScale)
 
+    /** [lineBox], its line's exact height recorded. */
+    private fun lined(tv: TextView, size: Float, lineHeight: Float) {
+        lineBox(ctx, tv, size, lineHeight)
+        exacts.set(tv, lineHeight * size * ctx.theme.fontScale * ctx.dp)
+    }
+
     /**
      * An `ha-icon` of [name] at `--mdc-icon-size: 1em` in a 14 px line of [weight]: blockified, its `ha-svg-icon` is an
      * inline box at `vertical-align: middle`, so its line is the 14 px strut (half-leading below zero) and the icon's
@@ -142,6 +150,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         val iconTop = -xHeight / 2f - size / 2f
         val lineH = max(strutBottom, iconTop + size) - min(strutTop, iconTop)
         return android.widget.FrameLayout(ctx.context).apply {
+            exacts.set(this, lineH)
             addView(MdiIconView(ctx.context).apply { setIcon(name, text) },
                 android.widget.FrameLayout.LayoutParams(size.roundToInt(), size.roundToInt()).apply { topMargin = (iconTop - min(strutTop, iconTop)).roundToInt() })
             // The [nth] such line in a column whose other boxes are whole px: rounded where it ends, as Gecko rounds the
@@ -314,8 +323,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             conditionView.text = model.conditionText(weather, sun).orEmpty()
             timeView.text = model.time(now)
             dateView.text = model.date(now)
-            listOf(temperatureView, temperatureUnitView, conditionView, dateView).forEach { lineBox(ctx, it, rem, 1f) }
-            lineBox(ctx, timeView, clockSize, 1f)
+            listOf(temperatureView, temperatureUnitView, conditionView, dateView).forEach { lined(it, rem, 1f) }
+            lined(timeView, clockSize, 1f)
             header.requestLayout()
         }
         subscribe(model.stripType, !model.stripHide)
@@ -327,6 +336,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /** `.card-content > :first-child > clock-weather-card-divider:first-child { display: none }`. */
     private fun divider(section: View): View = View(ctx.context).apply {
+        exacts.set(this, ctx.dp)
         setBackgroundColor(ctx.theme.dividerColor)
         visibility = if (content.indexOfChild(section) == 0) GONE else VISIBLE
     }
@@ -372,7 +382,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             alpha = 0.7f
             maxWidth = em(rem * 0.8f * 5f)
             ellipsize = TextUtils.TruncateAt.END
-            lineBox(ctx, this, rem * 0.8f, 1f)
+            lined(this, rem * 0.8f, 1f)
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         addView(MeteoconView(ctx.context).apply { set(model.stripIconType, ClockWeatherCardModel.iconFile(item.condition, item.isNight)) },
             LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
@@ -382,7 +392,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         } else {
             addView(whole(rem, 500).apply {
                 text = item.temperature?.let { it + model.temperatureUnit } ?: ClockWeatherCardModel.MISSING
-                lineBox(ctx, this, rem, 1f)
+                lined(this, rem, 1f)
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         item.temperatureLow?.let { low ->
@@ -391,7 +401,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 orientation = LinearLayout.HORIZONTAL
                 alpha = 0.6f
                 for (part in listOf(low, model.temperatureUnit)) {
-                    addView(whole(rem * 0.8f).apply { text = part; lineBox(ctx, this, rem * 0.8f, 1f) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                    addView(whole(rem * 0.8f).apply { text = part; lined(this, rem * 0.8f, 1f) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 }
             }
             addView(pair, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(2f) })
@@ -406,8 +416,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 minimumHeight = em(size)
             }
             item.attribute?.let { v ->
-                row.addView(MdiIconView(ctx.context).apply { setIcon("mdi:water", color) }, LinearLayout.LayoutParams(em(size), em(size)).apply { marginEnd = ctx.px(2f) })
-                row.addView(segment(size).apply { text = v; setTextColor(color); lineBox(ctx, this, size, 1f) })
+                row.addView(MdiIconView(ctx.context).apply { setIcon("mdi:water", color); exacts.set(this, size * ctx.theme.fontScale * ctx.dp) }, LinearLayout.LayoutParams(em(size), em(size)).apply { marginEnd = ctx.px(2f) })
+                row.addView(segment(size).apply { text = v; setTextColor(color); lined(this, size, 1f) })
             }
             addView(row, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(2f) })
         }
@@ -467,7 +477,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 timeSize = size
                 clockSize = size
                 timeView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
-                lineBox(ctx, timeView, size, 1f)
+                lined(timeView, size, 1f)
             }
             val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             details.measure(unspecified, unspecified)
@@ -484,6 +494,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             iconX = free.roundToInt()
             detailsX = (2 * free + iconW + gap).roundToInt()
             setMeasuredDimension(w, max(iconH, details.measuredHeight))
+            exacts.set(this, max(iconCss * 98f / 96f * ctx.dp, exacts.of(details)))
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -535,6 +546,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val condW = if (over > 0) (cond - over).coerceIn(0, cond) else cond
             if (condW != cond) conditionView.measure(MeasureSpec.makeMeasureSpec(condW, MeasureSpec.EXACTLY), unspecified)
             setMeasuredDimension(w, maxOf(icon.measuredHeight, value.measuredHeight, conditionView.measuredHeight))
+            exacts.set(this, maxOf(exacts.of(icon), exacts.of(value), exacts.of(conditionView)))
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -623,10 +635,10 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             extentLow = spans.minOfOrNull { min(it.first, it.second) } ?: 0.0
             range = (spans.maxOfOrNull { max(it.first, it.second) } ?: 0.0) - extentLow
             bars?.forEach { b ->
-                labels += segment(rem, 500).apply { text = b.row.label; ellipsize = TextUtils.TruncateAt.END; maxWidth = em(rem * 5); lineBox(ctx, this, rem, 1f) }.also(::addView)
+                labels += segment(rem, 500).apply { text = b.row.label; ellipsize = TextUtils.TruncateAt.END; maxWidth = em(rem * 5); lined(this, rem, 1f) }.also(::addView)
                 icons += MeteoconView(ctx.context).apply { set(model.listIconType, ClockWeatherCardModel.iconFile(b.row.forecast.condition.orEmpty(), b.row.isNight)) }.also(::addView)
-                lows += whole(rem, 500).apply { text = b.low.orEmpty(); fontFeatureSettings = "tnum"; gravity = Gravity.END; lineBox(ctx, this, rem, 1f) }.also(::addView)
-                highs += whole(rem, 500).apply { text = b.high.orEmpty(); fontFeatureSettings = "tnum"; lineBox(ctx, this, rem, 1f) }.also(::addView)
+                lows += whole(rem, 500).apply { text = b.low.orEmpty(); fontFeatureSettings = "tnum"; gravity = Gravity.END; lined(this, rem, 1f) }.also(::addView)
+                highs += whole(rem, 500).apply { text = b.high.orEmpty(); fontFeatureSettings = "tnum"; lined(this, rem, 1f) }.also(::addView)
             }
         }
 
@@ -663,13 +675,20 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         private val barX get() = col1 + gap + iconCol + gap + col3 + gap
         private val barW get() = max(0f, width - barX - gap - col5)
 
+        /** How far the grid's exact top (Gecko's, [ExactHeights]) is below its whole-px one: its rows are placed by it. */
+        private var shiftY = 0f
+
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            var actual = 0f
+            var c: View = this
+            while (c !== this@ClockWeatherCardView) { actual += c.top; c = c.parent as? View ?: break }
+            shiftY = (exacts.top(this, this@ClockWeatherCardView) - actual).coerceIn(-2f, 2f)
             // The grid's columns run from inline-start: mirrored under RTL.
             val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
             for (i in labels.indices) {
-                val top = i * rowH
+                val top = shiftY + i * rowH
                 fun place(v: View, x: Int, w: Int = v.measuredWidth, h: Int = v.measuredHeight) {
-                    val y = top + (rowH - h) / 2
+                    val y = (top + (rowH - h) / 2f).roundToInt()
                     val left = if (rtl) width - x - w else x
                     v.layout(left, y, left + w, y + h)
                 }
@@ -702,7 +721,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val track = withAlpha(ctx.theme.secondaryTextColor, 0.1f)
             val rows = bars?.size ?: model.listCount
             for (i in 0 until rows) {
-                val cy = i * rowH + rowH / 2f
+                val cy = shiftY + i * rowH + rowH / 2f
                 val x0 = barX.toFloat()
                 snapped(rect, x0, cy - thickness / 2f, x0 + barW, cy + thickness / 2f)
                 paint.shader = null

@@ -88,3 +88,55 @@ internal object ForecastMerge {
         return java.util.TimeZone.getTimeZone("GMT${m.groupValues[1]}:${m.groupValues[2]}")
     }
 }
+
+/**
+ * The card's boxes at their heights before rounding (device px), as Gecko lays them out: a 1 px divider at 1.5x is 1.5
+ * px, a 0.8em line 16.8, a strip item 147.72. Vitro's views are whole px, so the list's rows began up to a px above
+ * HA's, and its tracks and today's dot (which Gecko snaps where they fall) a device row off (the w150 device run's
+ * daily strip). The card records each leaf's exact height as it builds it ([set]); a vertical LinearLayout sums its
+ * children's (with their margins and its padding), a row takes its tallest ([maxOfChildren] names the card's own
+ * such rows), anything else is its laid-out height. [top] is a view's exact top in [top]'s root.
+ */
+internal class ExactHeights(private val maxOfChildren: (View) -> Boolean) {
+    private val leaves = java.util.WeakHashMap<View, Float>()
+
+    fun set(v: View, h: Float) { leaves[v] = h }
+
+    fun of(v: View): Float {
+        if (v.visibility == View.GONE) return 0f
+        leaves[v]?.let { return it }
+        val g = v as? android.view.ViewGroup ?: return v.height.toFloat()
+        val kids = (0 until g.childCount).map { g.getChildAt(it) }.filter { it.visibility != View.GONE }
+        val pads = (g.paddingTop + g.paddingBottom).toFloat()
+        return when {
+            g is android.widget.LinearLayout && g.orientation == android.widget.LinearLayout.VERTICAL -> pads + kids.sumOf { outer(it).toDouble() }.toFloat()
+            g is android.widget.LinearLayout || g is android.widget.HorizontalScrollView || maxOfChildren(g) -> pads + (kids.maxOfOrNull(::outer) ?: 0f)
+            else -> v.height.toFloat()
+        }
+    }
+
+    private fun outer(c: View): Float {
+        val lp = c.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+        return of(c) + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
+    }
+
+    /** [v]'s top before rounding in [root]: the exact heights of what's above it in each vertical column it's in. */
+    fun top(v: View, root: View): Float {
+        var y = 0f
+        var c = v
+        while (c !== root) {
+            val p = c.parent as? android.view.ViewGroup ?: break
+            y += if (p is android.widget.LinearLayout && p.orientation == android.widget.LinearLayout.VERTICAL) {
+                var acc = p.paddingTop.toFloat()
+                for (i in 0 until p.childCount) {
+                    val k = p.getChildAt(i)
+                    if (k === c) break
+                    if (k.visibility != View.GONE) acc += outer(k)
+                }
+                acc + ((c.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin ?: 0)
+            } else c.top.toFloat()
+            c = p
+        }
+        return y
+    }
+}
