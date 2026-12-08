@@ -166,7 +166,7 @@ class VisualParityWave2Test {
         // modern-circular-gauge 0.15.0's standard ring is drawn natively, its script a resource or not.
         val gauge = """{"type": "custom:modern-circular-gauge", "entity": "sensor.x"}"""
         assertEquals(CardTier.NATIVE_HACS, CardRouter.tier(card(gauge)))
-        assertEquals(30, CardRouter.NATIVE_HACS_TYPES.size)
+        assertEquals(31, CardRouter.NATIVE_HACS_TYPES.size)
     }
 
     // ---- Mirror polish: clock zone and alignment, icons, markdown images, chip card-mod, to-do limits ----

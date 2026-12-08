@@ -23,17 +23,21 @@ export function applyEntityEvent(states, ev, first) {
   return states;
 }
 
+/** The cards that pick their entities from every state HA's page holds (LovelaceModel's FOLLOWS_ALL_TYPES). */
+// A home summary counts across the home: its lights, locks, people (hui-home-summary-card's own filters).
+const FOLLOWS_ALL_TYPES = new Set(['custom:auto-entities', 'updates', 'home-summary']);
+
 /**
  * True when a card in [config] picks its entities at run time from every state HA's page holds: auto-entities'
- * filters walk all of `hass.states`. Vitro follows every entity for such a view (CardRouter.followsAllEntities), so a
- * reference must keep every state the page held, not only the ones the config names (a `sensor.*` glob names none).
+ * filters walk all of `hass.states`, and HA's `updates` tile counts every `update.*` entity that can install.
+ * Vitro follows every entity for such a view (CardRouter.followsAllEntities), so a reference must keep every state
+ * the page held, not only the ones the config names (a `sensor.*` glob names none).
  */
 export function followsAllEntities(config) {
   const walk = (o) => {
     if (Array.isArray(o)) return o.some(walk);
     if (!o || typeof o !== 'object') return false;
-    // A home summary counts across the home: its lights, locks, people (hui-home-summary-card's own filters).
-    return o.type === 'custom:auto-entities' || o.type === 'home-summary' || Object.values(o).some(walk);
+    return FOLLOWS_ALL_TYPES.has(o.type) || Object.values(o).some(walk);
   };
   return walk(config) || usesOriginalStates(config);
 }

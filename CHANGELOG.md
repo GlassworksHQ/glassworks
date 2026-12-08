@@ -8,7 +8,13 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Changed
+- **Vitro opens Home Assistant's Home panel (`/home`) itself.** While Home Assistant is starting, Vitro draws the
+  panel's starting screen natively. Once it's running, the panel's views (the overview, each area, media players and
+  other devices) still open in Home Assistant's frontend, as before, until Vitro draws them.
+
 ### Fixed
+- **Vitro now draws `custom:mod-card` natively, and custom wrappers around HA-native cards fall back to Home Assistant's frontend.** A panel view or container wrapped in `custom:mod-card` keeps its built-in children native instead of collapsing into a single island, Jinja-templated `card_mod` styles now resolve inside islands, unknown custom cards whose config wraps built-in HA cards under `card:` or `cards:` route straight to Home Assistant's frontend up front (in both the app and the site compatibility checker), and any island that builds an HA-native card dynamically through `loadCardHelpers` hands off to Home Assistant's frontend for the session instead of printing a bare card type.
 - **lululemon Mirror microphone, camera, and location permissions on fresh installs.** Kiln now retargets Android's first-boot default permission grants in the Lemon Glass Panes image to Glassworks when replacing lululemon's software, so microphone, camera, and location permissions (needed for Bluetooth proxy scanning) are allowed at boot even if setup is finished from a phone instead of over USB. Reconnecting an already-flashed Mirror to Kiln set-up also repairs any missing runtime grants.
 
 ## [1.0.9] - 2026-12-07
@@ -36,6 +42,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
     dashboard does.
   - The summary cards of Home Assistant's new Home dashboard (lights on, rooms' temperatures, locks, what's playing,
     batteries, who's home, active alerts) draw natively, all but today's energy.
+  - Home Assistant's updates, repairs and discovered-devices tiles (for administrators), its welcome and "starting"
+    cards, and button badges on headings draw natively.
   - It follows Home Assistant 2026.12, and keeps an older Home Assistant's look where the two differ.
   - **Settings → Labs** and the Manage page's Engine tile show how each view is drawn: all natively, with some cards
     in browser views, or by Home Assistant's frontend.

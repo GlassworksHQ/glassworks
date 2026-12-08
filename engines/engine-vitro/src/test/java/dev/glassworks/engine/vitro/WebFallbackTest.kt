@@ -93,9 +93,9 @@ class WebFallbackTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     private fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
 
-    private fun page(): Page {
+    private fun page(panel: EngineSettings = settings): Page {
         val engine = VitroEngine(
-            fallback = fallback, settings = { settings }, enabled = { true },
+            fallback = fallback, settings = { panel }, enabled = { true },
             tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
         ).also { engines += it }
         return engine.open(activity, host, Color.BLACK).also {
@@ -115,6 +115,155 @@ class WebFallbackTest {
     private fun views(vararg views: String) = JSONObject("""{"views": [${views.joinToString(",")}]}""")
 
     private val living = """{"title": "Living", "path": "living", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
+
+    // ---- HA's Home panel ----
+
+    /** Each view in [root]'s tree. */
+    private fun treeOf(root: View): Sequence<View> = sequence {
+        yield(root)
+        if (root is ViewGroup) for (i in 0 until root.childCount) yieldAll(treeOf(root.getChildAt(i)))
+    }
+
+    /**
+     * Every view of HA's Home panel Vitro doesn't draw yet (all of them while Home Assistant runs) shows in HA's frontend
+     * as it did before Vitro drew any of the panel: once, never blank, never half native. HA's page going around the
+     * panel (its subviews, its root, the overview it fills in, its editor) stays HA's page, and a registry change (which
+     * generates the panel again) doesn't load it again.
+     */
+    @Test fun everyRunningHomePanelViewIsHAsFrontendsOnceWithoutReloading() {
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
+        server.dashboardConfig = views(living)
+        val p = page()
+        p.load("$base/wall-test/living")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        val generated = server.commands("frontend/get_system_data").size
+        p.load("$base/home")
+        idle()
+        val fp = pageFallback()!!
+        val vv = vitroView(p)
+        assertEquals("straight to HA's frontend, as before", listOf("$base/home"), fp.loads.toList())
+        assertEquals("not generated first", generated, server.commands("frontend/get_system_data").size)
+        assertEquals(View.GONE, vv.visibility)
+        for (url in listOf("$base/home/overview", "$base/home/areas-lounge", "$base/home", "$base/home/media-players",
+            "$base/home/other-devices", "$base/home/areas-attic", "$base/home/overview?edit=1")) {
+            pageFallbackHost().onLocationChange(url)
+            idle()
+        }
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        Thread.sleep(300)
+        idle()
+        assertEquals("loaded once, never again", listOf("$base/home"), fp.loads.toList())
+        assertEquals("never restarted", 0, fp.restarts)
+        assertEquals(View.GONE, vv.visibility)
+    }
+
+    /**
+     * A panel set to the Home panel starts on HA's page, as before Vitro drew any of it, with its deep link: Back from it
+     * has nowhere to go and loads nothing (it reloaded HA's page).
+     */
+    @Test fun aColdStartOnTheHomePanelIsHAsPageAndBackLoadsNothing() {
+        val p = page(settings.copy(dashboard = "$base/home"))
+        p.load("$base/home")
+        idle()
+        val fp = pageFallback()!!
+        assertEquals(listOf("$base/home"), fp.loads.toList())
+        assertFalse("nowhere to go back to", p.canGoBack)
+        p.goBack()
+        idle()
+        Thread.sleep(200)
+        idle()
+        assertEquals("no reload", listOf("$base/home"), fp.loads.toList())
+        assertEquals(0, fp.restarts)
+        val deepLink = "$base/home?more-info-entity-id=light.lounge_lamp"
+        p.load(deepLink)
+        idle()
+        assertEquals("its deep link kept", deepLink, fp.loads.last())
+    }
+
+    /**
+     * Home Assistant's config read while it was starting: HA's page going to the Home panel stays HA's page all the
+     * same (it draws its own starting card), and the connection's config follows Home Assistant's start
+     * (`core_config_updated`), so the panel then loads straight in HA's frontend.
+     */
+    @Test fun aConfigReadWhileHomeAssistantStartedNeverReloadsHAsPageOnTheHomePanel() {
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
+        server.dashboardConfig = views(living)
+        val p = page()
+        p.load("$base/wall-test/living")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        p.load("$base/history")
+        idle()
+        val fp = pageFallback()!!
+        pageFallbackHost().onLocationChange("$base/home")
+        idle()
+        Thread.sleep(200)
+        idle()
+        assertEquals("no reload", listOf("$base/history"), fp.loads.toList())
+        assertEquals(View.GONE, vitroView(p).visibility)
+
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
+        val asked = server.commands("get_config").size
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitMain("read again") { server.commands("get_config").size > asked }
+        Thread.sleep(200)
+        idle()
+        val generated = server.commands("frontend/get_system_data").size
+        p.load("$base/home")
+        idle()
+        assertEquals(listOf("$base/history", "$base/home"), fp.loads.toList())
+        assertEquals("not generated first", generated, server.commands("frontend/get_system_data").size)
+    }
+
+    /** HA's page going to the Home panel from another page stays HA's page: the panel's views are its frontend's. */
+    @Test fun theHomePanelFromHAsPageStaysThere() {
+        server.dashboardConfig = views(living)
+        val p = page()
+        p.load("$base/wall-test/living")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        p.load("$base/history")
+        idle()
+        val fp = pageFallback()!!
+        assertEquals(listOf("$base/history"), fp.loads.toList())
+        pageFallbackHost().onLocationChange("$base/home")
+        idle()
+        pageFallbackHost().onLocationChange("$base/home/overview")
+        idle()
+        assertEquals("no reload", listOf("$base/history"), fp.loads.toList())
+        assertEquals(View.GONE, vitroView(p).visibility)
+        // Opened with Home Assistant known to run: straight to HA's frontend, as before Vitro drew any of the panel.
+        val asked = server.commands("get_config").size
+        p.load("$base/home")
+        idle()
+        assertEquals(listOf("$base/history", "$base/home"), fp.loads.toList())
+        assertEquals("not generated first", asked, server.commands("get_config").size)
+    }
+
+    /**
+     * While Home Assistant starts, the Home panel's only view is the starting card, which Vitro draws. Once it has
+     * started (`core_config_updated`), the overview goes to HA's frontend, once.
+     */
+    @Test fun whileHomeAssistantStartsVitroDrawsTheHomePanelThenHandsItsOverviewToHAsFrontend() {
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
+        server.dashboardConfig = views(living)
+        val p = page()
+        p.load("$base/wall-test/living")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        val readies = host.messages("ready").size
+        p.load("$base/home")
+        awaitMain("ready") { host.messages("ready").size > readies }
+        val vv = vitroView(p)
+        assertNull("drawn natively", pageFallback())
+        assertEquals(View.VISIBLE, vv.visibility)
+        assertTrue("the starting card", treeOf(vv).any { it is dev.glassworks.engine.vitro.cards.StartingCardView })
+
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitMain("HA's frontend shows the overview") { pageFallback()?.loads?.isNotEmpty() == true }
+        Thread.sleep(300)
+        idle()
+        assertEquals(listOf("$base/home/overview"), pageFallback()!!.loads.toList())
+        assertEquals(View.GONE, vv.visibility)
+    }
 
     // ---- Strategies ----
 
@@ -642,6 +791,120 @@ class WebFallbackTest {
         assertTrue(IslandFrontend.isEmpty)
     }
 
+    @Test fun anIslandWrapperBuildingBuiltInHaCardsSendsViewToWebViewOnce() {
+        // Dynamic/opaque configs the static check can't see (no static `card:`/`cards:` built-in child): the island
+        // opens, calls loadCardHelpers().createCardElement() for a built-in type, reports needsFrontend once, and the
+        // handoff is remembered for the rest of the session.
+        val cases = listOf(
+            Triple("wrap-stack", "custom:acme-stack-wrapper", "hui-vertical-stack-card"),
+            Triple("wrap-grid", "custom:acme-grid-wrapper", "hui-grid-card"),
+            Triple("wrap-markdown", "custom:acme-md-wrapper", "hui-markdown-card"),
+        )
+        val extraViews = cases.map { (path, cardType, _) ->
+            """{"title": "$path", "path": "$path", "cards": [{"type": "$cardType", "entity": "light.lounge_lamp"}]}"""
+        }
+        server.dashboardConfig = views(living, *extraViews.toTypedArray())
+        val p = page()
+        val vv = vitroView(p)
+        val expectedLoads = ArrayList<String>()
+        for ((index, entry) in cases.withIndex()) {
+            val (path, cardType, tag) = entry
+            val url = "$base/wall-test/$path"
+            p.load(url)
+            awaitMain("view:$path") { vv.visibility == View.VISIBLE && vv.currentViewIndex == index + 1 && vv.currentViewBuilt }
+            val opensBeforeReport = islandOpens()
+            val island = islandOf(vv, cardType)
+            val owner = cardType.removePrefix("custom:")
+            island.handleIslandMessage(needsFrontend(listOf(tag), listOf(owner))) { throw AssertionError("no reply") }
+            // A second report from the same island is ignored by needsFrontendSent.
+            island.handleIslandMessage(needsFrontend(listOf(tag), listOf(owner))) { throw AssertionError("no reply") }
+            idle()
+            expectedLoads += url
+            val fp = pageFallback()
+            assertNotNull("$tag: engine routes view to web view", fp)
+            assertEquals("$tag: web view loads HA frontend once", expectedLoads, fp!!.loads)
+            assertEquals("$tag: Vitro view hidden", View.GONE, vv.visibility)
+
+            // Navigating to a native view and returning remembers the handoff for the session: no new island opens.
+            p.load("$base/wall-test/living")
+            awaitMain("back-to-living:$path") { vv.visibility == View.VISIBLE && vv.currentViewIndex == 0 }
+            tab(vv, path).performClick()
+            idle()
+            expectedLoads += url
+            assertEquals("$tag: remembered for session, no new island", opensBeforeReport, islandOpens())
+            assertEquals("$tag: returns straight to HA frontend", expectedLoads, fp.loads)
+            assertEquals("$tag: Vitro view hidden on return", View.GONE, vv.visibility)
+        }
+    }
+
+    @Test fun anUnknownCustomWrapperAroundABuiltInCardRoutesStraightToWebView() {
+        fun view(card: String) = LovelaceParser.parseView(0, JSONObject("""{"title": "Test", "path": "test", "cards": [$card]}"""))
+
+        // Unknown custom wrappers around built-in HA types (direct or nested) go straight to HA's frontend up front.
+        val builtInWrappers = listOf(
+            "vertical-stack" to """{"type": "custom:acme-mod-card", "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}}""",
+            "grid" to """{"type": "custom:acme-wrapper", "cards": [{"type": "custom:mushroom-entity-card", "entity": "light.lounge_lamp"}, {"type": "grid", "cards": []}]}""",
+            "markdown" to """{"type": "custom:acme-outer", "card": {"type": "custom:acme-inner", "card": {"type": "markdown", "content": "hi"}}}""",
+            "tile" to """{"type": "custom:acme-wrapper", "cards": [{"type": "custom:mod-card", "card": {"type": "tile", "entity": "light.lounge_lamp"}}]}""",
+            "entities" to """{"type": "custom:acme-wrapper", "card": {"type": "entities", "entities": ["light.lounge_lamp"]}}""",
+        )
+        for ((innerType, cardJson) in builtInWrappers) {
+            val v = view(cardJson)
+            val reason = WebFallback.viewReason(v)
+            assertNotNull("expected HA frontend for $innerType", reason)
+            assertTrue("reason names $innerType: $reason", "`$innerType`" in reason!!)
+            val report = CompatChecker.check(v)
+            assertEquals("no islands for $innerType", emptyList<Any>(), report.islands)
+            assertEquals("view routed to HA frontend for $innerType", 1, report.webPages.size)
+            val planned = VitroDrawing.planned(v, IslandScripts.ANY, IslandBudget.LARGE, null) { null }
+            assertNotNull("Labs reports HA frontend instead of browser view for $innerType", planned.frontend)
+            assertEquals("no browser views listed for $innerType", emptyList<Any>(), planned.islands)
+        }
+
+        // An island card whose nested cards are all `custom:` stays an island.
+        val allCustom = view("""{"type": "custom:acme-wrapper", "cards": [
+            {"type": "custom:mushroom-entity-card", "entity": "light.lounge_lamp"},
+            {"type": "custom:acme-inner", "card": {"type": "custom:apexcharts-card"}}]}""")
+        assertNull("all-custom nested wrapper stays an island", WebFallback.viewReason(allCustom))
+        assertEquals(1, CompatChecker.check(allCustom).islands.size)
+
+        // Native wrappers Vitro draws recurse as today, so their built-in children stay native.
+        val nativeWrappers = listOf(
+            """{"type": "custom:mod-card", "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}}""",
+            """{"type": "custom:stack-in-card", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}, {"type": "markdown", "content": "hi"}]}""",
+            """{"type": "custom:vertical-stack-in-card", "cards": [{"type": "entities", "entities": ["light.lounge_lamp"]}]}""",
+            """{"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}""",
+        )
+        for (cardJson in nativeWrappers) {
+            val v = view(cardJson)
+            assertNull("native wrapper stays native: $cardJson", WebFallback.viewReason(v))
+            assertEquals("no islands for native wrapper: $cardJson", emptyList<Any>(), CompatChecker.check(v).islands)
+        }
+
+        // End-to-end in VitroEngine: unknown wrapper around vertical-stack routes straight to HA's web view with zero
+        // island opens, while an unknown wrapper around only custom: cards still opens its island.
+        server.dashboardConfig = views(
+            living,
+            """{"title": "Wrapped", "path": "wrapped", "cards": [{"type": "custom:acme-mod-card", "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}}]}""",
+            """{"title": "CustomWrap", "path": "custom-wrap", "cards": [{"type": "custom:acme-wrapper", "card": {"type": "custom:mushroom-entity-card", "entity": "light.lounge_lamp"}}]}""",
+        )
+        val p = page()
+        val vv = vitroView(p)
+        p.load("$base/wall-test/living")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+
+        tab(vv, "Wrapped").performClick()
+        idle()
+        assertEquals(listOf("$base/wall-test/wrapped"), pageFallback()!!.loads)
+        assertEquals(View.GONE, vv.visibility)
+        assertEquals("no island started for a wrapper bound to fail", 0, islandOpens())
+
+        p.load("$base/wall-test/custom-wrap")
+        awaitMain("custom-wrap") { vv.visibility == View.VISIBLE && vv.currentViewIndex == 2 }
+        assertEquals("all-custom wrapper stays an island", 1, islandOpens())
+        assertEquals("no extra frontend load for all-custom wrapper", listOf("$base/wall-test/wrapped"), pageFallback()!!.loads)
+    }
+
     @Test fun aReportingIslandInAViewWithNoPageIsOnlyRemembered() {
         // A view with no page (no onWebView) can't leave: it stays as it is, and builds no new island to ask again.
         val store = EntityStore()
@@ -756,37 +1019,44 @@ class WebFallbackTest {
 
     // ---- entities rows Vitro doesn't draw ----
 
-    @Test fun aViewWithAnAttributeRowShowsInHomeAssistantsFrontend() {
-        // Drawn as a plain row, it showed the entity's state ("Above horizon") where HA shows the attribute.
-        server.dashboardConfig = views("""{"title": "Sun", "path": "sun", "cards": [{"type": "entities", "entities": [
-            {"type": "attribute", "entity": "sun.sun", "attribute": "elevation", "suffix": "°"}]}]}""")
-        page().load("$base/wall-test/sun")
+    @Test fun aViewWithACastRowShowsInHomeAssistantsFrontend() {
+        // Cast rows still need HA's frontend (not drawn natively).
+        server.dashboardConfig = views("""{"title": "Cast", "path": "cast", "cards": [{"type": "entities", "entities": [
+            {"type": "cast", "view": "0"}]}]}""")
+        page().load("$base/wall-test/cast")
         awaitMain("fallback") { pageFallback() != null }
-        assertEquals(listOf("$base/wall-test/sun"), pageFallback()!!.loads)
+        assertEquals(listOf("$base/wall-test/cast"), pageFallback()!!.loads)
     }
 
     @Test fun everySpecialRowVitroDoesntDrawCountsAndTheOnesItDrawsDont() {
         fun reason(row: String) = WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject(
             """{"cards": [{"type": "entities", "entities": ["light.a", $row]}]}""",
         )))
-        for (t in listOf("attribute", "cast", "section", "toggle-entity", "custom:slider-entity-row")) {
+        for (t in listOf("cast", "climate-entity", "custom:slider-entity-row")) {
             assertTrue(t, reason("""{"type": "$t", "name": "x", "entity": "light.b"}""")!!.startsWith("`entities` `entities[1].type: $t` isn't drawn natively"))
         }
         // In a conditional row too.
-        assertEquals("`entities` `entities[1].row.type: attribute` isn't drawn natively: a row type Vitro doesn't draw as HA does (section, attribute, cast, an explicit *-entity type or a custom row)", reason(
-            """{"type": "conditional", "conditions": [], "row": {"type": "attribute", "entity": "sun.sun", "attribute": "elevation"}}""",
+        assertEquals("`entities` `entities[1].row.type: cast` isn't drawn natively: a row type Vitro doesn't draw as HA does (cast, another explicit *-entity type or a custom row)", reason(
+            """{"type": "conditional", "conditions": [], "row": {"type": "cast", "view": "0"}}""",
         ))
         // A plain row of a domain HA draws with a control Vitro doesn't have (target temperatures, cover buttons, a
-        // date picker, a timer, media controls).
-        for (domain in listOf("climate", "cover", "input_datetime", "timer", "media_player", "input_text")) {
+        // date picker, media controls).
+        for (domain in listOf("climate", "cover", "input_datetime", "media_player", "input_text", "valve", "water_heater", "humidifier")) {
             assertTrue(domain, reason("\"$domain.x\"")!!.contains("(a `$domain` entity) isn't drawn natively"))
         }
-        // The rows EntityRowControls draws: a slider or a box, a dropdown, Run, Activate, Press, Lock.
-        for (domain in listOf("input_number", "number", "input_select", "select", "script", "scene", "button", "input_button", "lock")) {
+        // The rows EntityRowControls and EntityRowSupport draw natively.
+        for (domain in listOf(
+            "input_number", "number", "input_select", "select", "script", "scene", "button", "input_button", "lock",
+            "device_tracker", "person", "group", "remote", "vacuum", "alert", "event", "update", "timer",
+        )) {
             assertNull(domain, reason("\"$domain.x\""))
         }
         for (row in listOf(
-            """{"type": "divider"}""", """{"entity": "light.b"}""", "\"light.b\"", "\"sensor.b\"", "\"input_boolean.b\"",
+            """{"type": "divider"}""", """{"type": "section", "label": "Lights"}""",
+            """{"type": "attribute", "entity": "sun.sun", "attribute": "elevation", "suffix": "°"}""",
+            """{"type": "simple-entity", "entity": "light.b"}""",
+            """{"type": "toggle-entity", "entity": "binary_sensor.door"}""",
+            """{"entity": "light.b"}""", "\"light.b\"", "\"sensor.b\"", "\"input_boolean.b\"",
             """{"type": "button", "name": "Go", "tap_action": {"action": "toggle"}}""",
             """{"type": "call-service", "name": "Ring", "action": "script.ring"}""",
             """{"type": "text", "name": "Wi-Fi", "text": "Guest"}""",
@@ -1132,6 +1402,8 @@ class WebFallbackTest {
         "plant-status" -> """{"type": "$type", "entity": "plant.fern"}"""
         "alert" -> """{"type": "$type", "entity": "binary_sensor.door"}"""
         "home-summary" -> """{"type": "$type", "summary": "light"}"""
+        "updates", "repairs", "discovered-devices", "starting" -> """{"type": "$type"}"""
+        "empty-state" -> """{"type": "$type", "title": "Welcome"}"""
         "toggle-group" -> """{"type": "$type", "entities": ["light.lounge_lamp"]}"""
         "iframe" -> """{"type": "$type", "url": "https://example.com/"}"""
         "date", "shortcut", "section" -> """{"type": "$type"}"""

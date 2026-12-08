@@ -1,0 +1,44 @@
+{
+ "title": "HA's empty-state buttons in each appearance: filled (the tinted brand fill), plain, and none (webawesome's default, accent)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "empty-state",
+  "icon": "mdi:home-assistant",
+  "content_only": true,
+  "title": "Welcome home",
+  "content": "Add your devices and areas to see them here.",
+  "buttons": [
+   {
+    "text": "Add device",
+    "appearance": "filled",
+    "variant": "brand",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/config/integrations/dashboard"
+    }
+   },
+   {
+    "text": "Edit areas",
+    "appearance": "plain",
+    "variant": "brand",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/config/areas/dashboard"
+    }
+   },
+   {
+    "text": "Default",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/config"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

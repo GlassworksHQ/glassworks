@@ -28,8 +28,8 @@ describe("the published compatibility manifest", () => {
   it("lists the card types the Vitro engine draws natively, verbatim", () => {
     expect(published.nativeCoreTypes).toEqual(kotlinSet("CORE_CARD_TYPES"));
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
-    expect(published.nativeCoreTypes).toHaveLength(42);
-    expect(published.nativeHacsTypes).toHaveLength(30);
+    expect(published.nativeCoreTypes).toHaveLength(47);
+    expect(published.nativeHacsTypes).toHaveLength(31);
   });
 
   // Every list CardCompat routes with, so a card the engine learns to draw (or a new option, sheet or property)
@@ -69,7 +69,7 @@ describe("the published compatibility manifest", () => {
     // The audit script reads the engine's native-options.json itself.
     expect(python).toContain("engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json");
     expect(python).toContain("engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json");
-    expect(published.containerTypes).toHaveLength(8);
+    expect(published.containerTypes).toHaveLength(9);
   });
 
   it("lists button-card's native subset and swipe-card's parameters as the engine does", () => {
@@ -95,9 +95,9 @@ describe("the published compatibility manifest", () => {
 
   it("walks the same containers the engine flattens", () => {
     expect(published.containerTypes).toEqual(kotlinSet("CONTAINER_TYPES"));
-    // The checker reads a container's `cards:` for all but `conditional`, whose child is its `card:`.
-    expect(kotlinSet("CARDS_FIELD_TYPES")).toEqual(published.containerTypes.filter((t: string) => t !== "conditional"));
-    expect(kotlin).toContain('"conditional" -> listOfNotNull(raw.optJSONObject("card")');
+    // The checker reads a container's `cards:` for all but `conditional` and `custom:mod-card`, whose child is `card:`.
+    expect(kotlinSet("CARDS_FIELD_TYPES")).toEqual(published.containerTypes.filter((t: string) => t !== "conditional" && t !== "custom:mod-card"));
+    expect(kotlin).toContain('"conditional", "custom:mod-card" -> listOfNotNull(raw.optJSONObject("card")');
     expect(kotlin).toContain("c.type in CONTAINER_TYPES");
   });
 });
@@ -820,5 +820,60 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     );
     expect(r.isFullyNative).toBe(true);
     expect(r.totals.tier1).toBe(1);
+  });
+
+  it("routes unknown custom wrappers around built-in cards to HA's frontend, keeps all-custom wrappers as islands, and leaves native wrappers native", () => {
+    // Unknown custom wrappers around built-in HA types (direct or recursive) send the view straight to HA's frontend.
+    frontend(
+      { type: "custom:acme-mod-card", card: { type: "vertical-stack", cards: [{ type: "tile", entity: "light.a" }] } },
+      "wrapping the built-in `vertical-stack` card",
+    );
+    frontend(
+      { type: "custom:acme-wrapper", cards: [{ type: "custom:mushroom-entity-card", entity: "light.a" }, { type: "grid", cards: [] }] },
+      "wrapping the built-in `grid` card",
+    );
+    frontend(
+      { type: "custom:acme-outer", card: { type: "custom:acme-inner", card: { type: "markdown", content: "hi" } } },
+      "wrapping the built-in `markdown` card",
+    );
+    frontend(
+      { type: "custom:acme-wrapper", card: { type: "entities", entities: ["light.a"] } },
+      "wrapping the built-in `entities` card",
+    );
+    // Even inside a native wrapper with unsupported card_mod, the nested unknown wrapper still routes to HA's frontend.
+    frontend(
+      {
+        type: "custom:vertical-stack-in-card",
+        card_mod: { style: "ha-card { filter: blur(4px) }" },
+        cards: [{ type: "custom:acme-wrapper", card: { type: "tile", entity: "light.a" } }],
+      },
+      "wrapping the built-in `tile` card",
+    );
+    // For custom:mod-card wrapping a built-in card, unsupported wrapper card_mod itself routes straight to HA's frontend.
+    frontend(
+      {
+        type: "custom:mod-card",
+        card_mod: { style: { "hui-horizontal-stack-card$": "#root { justify-content: space-between }" } },
+        card: { type: "horizontal-stack", cards: [{ type: "tile", entity: "light.a" }] },
+      },
+      "hui-horizontal-stack-card$",
+    );
+
+    // An unknown custom wrapper whose nested cards are all `custom:` stays an island (not HA's frontend).
+    const allCustom = one({
+      type: "custom:acme-wrapper",
+      cards: [
+        { type: "custom:mushroom-entity-card", entity: "light.a" },
+        { type: "custom:acme-inner", card: { type: "custom:apexcharts-card" } },
+      ],
+    });
+    expect(allCustom.triggers).toHaveLength(1);
+    expect(allCustom.triggers[0].reasons[0]).toBe("`custom:acme-wrapper` is a custom card with no native renderer");
+
+    // Native wrappers Vitro draws recurse as today so their built-in children stay native.
+    expect(native({ type: "custom:mod-card", card: { type: "vertical-stack", cards: [{ type: "tile", entity: "light.a" }] } })).toEqual([]);
+    expect(native({ type: "custom:stack-in-card", cards: [{ type: "tile", entity: "light.a" }, { type: "markdown", content: "hi" }] })).toEqual([]);
+    expect(native({ type: "custom:vertical-stack-in-card", cards: [{ type: "entities", entities: ["light.a"] }] })).toEqual([]);
+    native({ type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ domain: "light" }] } });
   });
 });

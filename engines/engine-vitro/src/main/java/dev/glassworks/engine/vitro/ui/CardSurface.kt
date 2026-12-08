@@ -757,25 +757,19 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     var activeCardMod: CardModStyle = CardModStyle()
         private set
 
-    /**
-     * Applies the card's `card_mod.style` (a string, or the `"."` entry of a selector map) natively: gradient or solid
-     * fill, border, radius, padding and opacity. A Jinja style (`{{ }}` / `{% %}`) is rendered by HA and re-applied
-     * every time it changes; like Mushroom, `entity` is set to the card's entity first when the template uses it.
-     */
+    /** Base CSS prepended to this card's `card_mod.style` (e.g. mod-card's `NO_STYLE`). */
+    protected open val defaultCardModCss: String? get() = null
+
+    /** Applies `card_mod.style` (string or `"."` entry) natively; Jinja templates subscribe via HA `render_template`. */
     fun applyCardMod(config: CardConfig, surfaceOnly: Boolean = false) {
         cardModSurfaceOnly = surfaceOnly
-        val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod")) ?: return
+        val base = defaultCardModCss
+        val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod")) ?: run { base?.let(::applyStyleCss); return }
         if ("{{" in rawStyle || "{%" in rawStyle) {
             val entity = config.entity
-            val tpl = if (entity != null && ENTITY_WORD.containsMatchIn(rawStyle)) {
-                "{% set entity = '$entity' %}$rawStyle"
-            } else {
-                rawStyle
-            }
-            renewing { ctx.subscribeTemplate(tpl) { rendered -> ctx.main.post { applyStyleCss(rendered) } } }
-        } else {
-            applyStyleCss(rawStyle)
-        }
+            val tpl = if (entity != null && ENTITY_WORD.containsMatchIn(rawStyle)) "{% set entity = '$entity' %}$rawStyle" else rawStyle
+            renewing { ctx.subscribeTemplate(tpl) { r -> ctx.main.post { applyStyleCss(if (base != null) "$base\n$r" else r) } } }
+        } else applyStyleCss(if (base != null) "$base\n$rawStyle" else rawStyle)
     }
 
     /**
@@ -1073,7 +1067,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (!subscriptionsDropped) return
         subscriptionsDropped = false
         // A cached card back on screen: what it subscribed to in its setup follows again, from the current state.
-        for (s in subscriptions) {
+        // Snapshot first: a catchUp callback may add or alter subscriptions while iterating.
+        for (s in subscriptions.toList()) {
             s.handle = s.subscribe()
             s.catchUp?.invoke()
         }

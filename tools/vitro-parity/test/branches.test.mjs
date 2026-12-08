@@ -50,7 +50,10 @@ export class DemoCard extends LitElement {
 }`;
 
 const EDITOR = `const SCHEMA = [{ name: "mode", selector: { select: { options: [{ value: "compact" }, { value: "tall" }] } } },
-  { name: "detail", selector: { boolean: {} } }];`;
+  { name: "detail", selector: { boolean: {} } },
+  { name: "entities", selector: { object: { multiple: true, fields: {
+    look: { selector: { select: { options: [{ value: "bold" }, { value: "faint" }] } } },
+    pinned: { selector: { boolean: {} } } } } } }];`;
 
 function extract() {
   const root = mkdtempSync(join(tmpdir(), 'branches-'));
@@ -144,6 +147,12 @@ test('a constant array in a file with no types gives the values of a type that r
 
 test('a parameter that shadows a local holding a field is not a read of the field', () => {
   assert.ok(!values(extract().fields.shade).includes('unrelated'));
+});
+
+test("an object selector's own fields' options are theirs, not the list's", () => {
+  // `buttons: [{appearance: "filled"}]` in HA's empty-state editor: "filled" is a button's, never `buttons: "filled"`.
+  const v = values(extract().fields.entities);
+  for (const not of ['bold', 'faint', true, false]) assert.ok(!v.includes(not), JSON.stringify(v));
 });
 
 test('an editor toggle on a field that is not a boolean gives no true or false', () => {

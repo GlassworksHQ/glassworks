@@ -81,9 +81,17 @@ if (!customElements.get('ha-card')) {
 // `hc-main`, the element of HA's Cast receiver, which holds the same hass. card-mod styles nothing until one has a
 // hass with its themes: without it, an island's card_mod never applied. The island stands in as `hc-main`, a hidden
 // element whose hass is the card's: `home-assistant` stays undefined, as cards that look inside HA's own page (Bubble
-// Card's view lookups) expect of an island. card-mod's templates then see `browser` as "CAST", as on a Cast screen.
+// Card's view lookups) expect of an island. card-mod v4's templated styles (`bind_template` -> `getPanelState`,
+// `src/helpers/panel.ts`) also wait for `hc-main $ hc-lovelace` whose `route.path` matches `location.pathname`:
+// without that shadow child, every Jinja card_mod in an island hung forever before calling `render_template`.
 if (!customElements.get('home-assistant') && !customElements.get('hc-main')) {
   customElements.define('hc-main', class extends HTMLElement {
+    constructor() {
+      super();
+      const lovelace = document.createElement('hc-lovelace');
+      lovelace.route = { prefix: '', path: (location.pathname || '').replace(/^\/+/, '') };
+      this.attachShadow({ mode: 'open' }).appendChild(lovelace);
+    }
     get hass() { return window.__vitroHass; }
     connectedCallback() { this.style.display = 'none'; }
   });
@@ -846,52 +854,25 @@ vitroDefine('ha-input', class extends HTMLElement {
 });
 // The latest hass object, for elements cards create through loadCardHelpers().
 window.__vitroHass = null;
-function vitroFallbackCard(c) {
-  // A built-in card nested in a custom one (stack-in-card, auto-entities, mod-card): a calm summary, not HA's frontend.
-  const card = document.createElement('ha-card');
-  card.className = 'vitro-fallback';
-  // Inline styles: inside another card's shadow root the page's own rules don't reach this card.
-  card.style.cssText = 'padding:12px 16px;display:block';
-  let cfg = c || {};
-  const ids = () => {
-    const list = [];
-    if (cfg.entity) list.push(cfg.entity);
-    for (const e of (cfg.entities || [])) {
-      const id = typeof e === 'string' ? e : (e && e.entity);
-      if (id) list.push(id);
-    }
-    return list;
-  };
-  const render = () => {
-    const hass = card._hass;
-    const list = ids();
-    // Text goes in through textContent only: names and states never become markup.
-    card.innerHTML = (cfg.title ? '<div class="vitro-title" style="font-size:1.15em;font-weight:500;padding-bottom:8px"></div>' : '') +
-      list.map(() => '<div class="vitro-row" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0"><span></span><span class="vitro-state" style="color:var(--secondary-text-color)"></span></div>').join('');
-    if (cfg.title) card.querySelector('.vitro-title').textContent = cfg.title;
-    const rowEls = card.querySelectorAll('.vitro-row');
-    list.forEach((id, i) => {
-      const st = hass && hass.states ? hass.states[id] : undefined;
-      rowEls[i].children[0].textContent = (st && st.attributes && st.attributes.friendly_name) || id;
-      rowEls[i].children[1].textContent = st && hass ? hass.formatEntityState(st) : '';
-    });
-    if (!cfg.title && !rowEls.length) card.textContent = cfg.type || 'card';
-  };
-  // Its own config where card-mod looks for one (findConfig: `_config` before the host's), so the card_mod of the card
-  // around it never styles it.
-  card._config = cfg;
-  card.setConfig = (next) => { cfg = next || {}; card._config = cfg; render(); };
-  Object.defineProperty(card, 'hass', { get() { return card._hass; }, set(h) { card._hass = h; render(); } });
-  card.getCardSize = () => 1 + ids().length;
-  render();
-  return card;
+// HA element tag name for a built-in (non-`custom:`) card or hui element requested through loadCardHelpers():
+// e.g. `vertical-stack` -> `hui-vertical-stack-card`, `state-badge` -> `hui-state-badge-element`.
+function vitroHaCardTag(type, suffix) {
+  const sfx = suffix || 'card';
+  const slug = String(type || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 58 - sfx.length).replace(/-+$/, '');
+  return slug ? 'hui-' + slug + '-' + sfx : 'hui-' + sfx;
 }
-function vitroCreateCardElement(c) {
+function vitroCreateCardElement(c, kind) {
   const cfg = c || {};
   const type = String(cfg.type || '');
   if (!type.startsWith('custom:')) {
-    const el = vitroFallbackCard(cfg);
-    if (window.__vitroHass) el.hass = window.__vitroHass;
+    // An island has no HA frontend: when a custom card builds an HA-native card through loadCardHelpers, hand the
+    // card's view to HA's frontend through the existing needsFrontend path instead of laying it out or summarizing it.
+    const haTag = vitroHaCardTag(type, kind || 'card');
+    const el = document.createElement(haTag);
+    el.setConfig = () => {};
+    el.getCardSize = () => 1;
+    if (typeof window.__vitroFrontendElement === 'function') window.__vitroFrontendElement(haTag, el);
+    else (window.__vitroPendingFrontend = window.__vitroPendingFrontend || []).push([haTag, el]);
     return el;
   }
   const t = type.slice(7);
@@ -905,7 +886,7 @@ function vitroCreateCardElement(c) {
   return el;
 }
 window.loadCardHelpers = () => Promise.resolve({
-  createCardElement: vitroCreateCardElement,
-  createHuiElement: (c) => vitroCreateCardElement(c),
+  createCardElement: (c) => vitroCreateCardElement(c, 'card'),
+  createHuiElement: (c) => vitroCreateCardElement(c, 'element'),
   importMoreInfoControl: () => Promise.resolve(),
 });

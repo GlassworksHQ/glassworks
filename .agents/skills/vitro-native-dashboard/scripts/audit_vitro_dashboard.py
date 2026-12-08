@@ -60,6 +60,11 @@ NATIVE_CORE_TYPES = {
     "shortcut",
     "alert",
     "home-summary",
+    "updates",
+    "repairs",
+    "discovered-devices",
+    "empty-state",
+    "starting",
     "iframe",
 }
 
@@ -94,6 +99,7 @@ NATIVE_HACS_TYPES = {
     "custom:mushroom-empty-card",
     "custom:swipe-card",
     "custom:weather-card",
+    "custom:mod-card",
 }
 
 # What each native card draws exactly as HA does: the engine's declaration, which NativeOptions.kt documents.
@@ -533,6 +539,7 @@ CONTAINER_TYPES = {
     "custom:vertical-stack-in-card",
     "custom:layout-card",
     "custom:swipe-card",
+    "custom:mod-card",
 }
 
 
@@ -924,14 +931,14 @@ def as_list(value) -> list:
 def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, int, dict]]:
     """The cards a card builds one level down (CardRouter.producedCards): a report label, the index, the card."""
     out = []
-    if ctype in CONTAINER_TYPES and ctype != "conditional":
+    if ctype in CONTAINER_TYPES and ctype not in ("conditional", "custom:mod-card"):
         # Each child keeps its index among the parsed cards, also when a layout-break before it isn't built.
         kids = list(enumerate(c for c in as_list(card.get("cards")) if isinstance(c, dict)))
         if ctype == "custom:layout-card" and str(card.get("layout_type") or "").removeprefix("custom:") in ("vertical-layout", "vertical"):
             kids = [(i, c) for i, c in kids if card_type_of(c) != "custom:layout-break"]
         out = [(f"{ctype}[{i}]", i, c) for i, c in kids]
-    elif ctype == "conditional" and isinstance(card.get("card"), dict):
-        out = [("conditional[0]", 0, card["card"])]
+    elif ctype in ("conditional", "custom:mod-card") and isinstance(card.get("card"), dict):
+        out = [(f"{ctype}[0]", 0, card["card"])]
     if ctype != "custom:auto-entities":
         return out
     # As the runtime builds it: a copy, `type: entities` when it names none, without the field `card_param` fills.
@@ -968,10 +975,56 @@ def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, 
     return out
 
 
+def wrapped_built_in(card: dict, depth: int = 0) -> str | None:
+    """The first built-in HA card type nested under any `card:` or `cards:` key inside a custom card Vitro doesn't draw
+    natively, recursively (including inside nested lists/maps such as `tabs: [{ card: ... }]`), or None when every
+    nested card is `custom:` (WebFallback.wrappedBuiltIn)."""
+    if depth > 32:
+        return None
+
+    def inspect_card(child: dict) -> str | None:
+        raw_type = child.get("type")
+        child_type = raw_type.strip() if isinstance(raw_type, str) else ""
+        if child_type and not child_type.startswith("custom:"):
+            return child_type
+        return wrapped_built_in(child, depth + 1)
+
+    def walk(value, d: int) -> str | None:
+        if d > 32:
+            return None
+        if isinstance(value, dict):
+            return wrapped_built_in(value, d)
+        if isinstance(value, list):
+            for item in value:
+                hit = walk(item, d + 1)
+                if hit:
+                    return hit
+        return None
+
+    nested = card.get("card")
+    if isinstance(nested, dict):
+        hit = inspect_card(nested)
+        if hit:
+            return hit
+    for item in as_list(card.get("cards")):
+        if isinstance(item, dict):
+            hit = inspect_card(item)
+            if hit:
+                return hit
+    for k, v in card.items():
+        if k in ("card", "cards"):
+            continue
+        hit = walk(v, depth + 1)
+        if hit:
+            return hit
+    return None
+
+
 def needs_ha_frontend(card: dict) -> bool:
     """A built-in card, or a card that builds one at any depth: the island would draw those as plain summaries."""
     ctype = card_type_of(card)
     return (not ctype.startswith("custom:") or ctype == "custom:stack-in-card"
+            or (ctype not in NATIVE_HACS_TYPES and wrapped_built_in(card) is not None)
             or any(needs_ha_frontend(c) for _, _, c in produced_cards(card, ctype, True)))
 
 
@@ -1034,6 +1087,10 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     if ctype in NATIVE_CORE_TYPES or (ctype in NATIVE_HACS_TYPES and needs_ha_frontend(card)):
         # The island can't draw it: what its native card doesn't draw as HA does sends the view to HA's frontend.
         frontend = own_frontend_reasons(card, ctype) + native_option_reasons(card, ctype)
+        if ctype == "custom:mod-card":
+            cm = card_mod_reason(card, ctype)
+            if cm:
+                frontend.append(cm)
         if ctype == "markdown":
             frontend += [f"Markdown <{t.lower()}> isn't drawn natively"
                          for t in re.findall(r"<([a-zA-Z][a-zA-Z0-9-]*)", str(card.get("content") or ""))
@@ -1052,6 +1109,11 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         if cm:
             reasons.append(cm)
     elif ctype.startswith("custom:"):
+        built_in = wrapped_built_in(card)
+        if built_in:
+            counts["tier3"] += 1
+            triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a `{ctype}` card wrapping the built-in `{built_in}` card")
+            return
         reasons = ["a custom card with no native renderer"]
     else:
         # A built-in card Vitro has no renderer for (`map`, the energy cards): the island can't draw it, so its view
@@ -1101,7 +1163,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             triggers.append(found[0])
         # Its rows are picked at run time, so no config check can claim them: the engine checks what it matched.
         warnings.append(f"  WARN  {loc}: {MATCHED_ROWS_NOTE}")
-    if explicit >= 0 and ctype in CONTAINER_TYPES and ctype != "conditional":
+    if explicit >= 0 and ctype in CONTAINER_TYPES and ctype not in ("conditional", "custom:mod-card"):
         # auto-entities' inner card: only its explicit `entities:` entries are known before it runs.
         for _, i, child in children:
             if i < explicit:
@@ -1134,7 +1196,7 @@ def view_type(view: dict) -> str:
 
 def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
     """The cards the engine builds for a view: a panel view's first card, a sections view's sections (its sidebar's
-    after them, then its header's card), or its cards."""
+    after them, then its header's card; a sections view with only badges has none), or its cards."""
     sections = [s for s in view.get("sections") or [] if isinstance(s, dict)]
     vtype = view_type(view)
     cards = view.get("cards") or []
@@ -1144,7 +1206,9 @@ def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
     sidebar = view.get("sidebar") if isinstance(view.get("sidebar"), dict) else None
     header = view.get("header") if isinstance(view.get("header"), dict) else {}
     header_card = header.get("card") if isinstance(header.get("card"), dict) else None
-    if vtype == "sections" and (sections or sidebar is not None or header_card is not None):
+    # badges: the engine's ViewConfig.badges, each a bare entity id or a config (isSectionsLayout).
+    badges = [b for b in view.get("badges") or [] if isinstance(b, (str, dict))] if isinstance(view.get("badges"), list) else []
+    if vtype == "sections" and (sections or sidebar is not None or header_card is not None or badges):
         side = [s for s in (sidebar or {}).get("sections") or [] if isinstance(s, dict)]
         return ([(f"{vname}/section[{si}]/card[{ci}]", c) for si, s in enumerate(sections) for ci, c in enumerate(s.get("cards") or [])]
                 + [(f"{vname}/sidebar/section[{si}]/card[{ci}]", c) for si, s in enumerate(side) for ci, c in enumerate(s.get("cards") or [])]

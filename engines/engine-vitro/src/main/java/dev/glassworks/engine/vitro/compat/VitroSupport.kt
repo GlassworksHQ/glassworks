@@ -53,6 +53,8 @@ object VitroSupport {
         "statistic", "date", "plant-status", "toggle-group", "shortcut", "alert",
         // HA's Home dashboard's summaries (the `energy` one goes to HA's frontend).
         "home-summary",
+        // HA's Home dashboard's administrator tiles and placeholders (`recovery-mode`, with HA's error log, isn't).
+        "updates", "repairs", "discovered-devices", "empty-state", "starting",
         // Its page in a browser island of its own, the way HA's iframe shows it.
         "iframe",
     )
@@ -67,7 +69,7 @@ object VitroSupport {
         "custom:mushroom-vacuum-card", "custom:mushroom-humidifier-card", "custom:mushroom-number-card",
         "custom:mushroom-select-card", "custom:mini-media-player", "custom:auto-entities", "custom:stack-in-card",
         "custom:vertical-stack-in-card", "custom:layout-card", "custom:button-card", "custom:mushroom-empty-card",
-        "custom:swipe-card", "custom:weather-card",
+        "custom:swipe-card", "custom:weather-card", "custom:mod-card",
     )
 
     /**
@@ -80,6 +82,7 @@ object VitroSupport {
             type == "custom:mini-graph-card" -> setOf("mini-graph-card-bundle.js", "mini-graph-card.js")
             type == "custom:mini-media-player" -> setOf("mini-media-player-bundle.js", "mini-media-player.js")
             type == "custom:weather-card" -> setOf("weather-card.js")
+            type == "custom:mod-card" -> setOf("card-mod.js")
             else -> setOf(type.removePrefix("custom:") + ".js")
         }
     }
@@ -97,6 +100,7 @@ object VitroSupport {
      */
     val ENTITIES_ROW_TYPES: Set<String> = setOf(
         "divider", "section", "button", "call-service", "perform-action", "text", "weblink", "buttons", "conditional",
+        "attribute", "simple-entity", "toggle-entity",
     )
 
     // ---------------------------------------------------------------------------------------------------------
@@ -297,10 +301,11 @@ object VitroSupport {
      * own. No custom card draws them either: on those a side border is still a reason to fall back, so a Mushroom card
      * with a stripe keeps its island.
      */
-    val NO_SIDE_BORDER_TYPES: Set<String> = setOf("tile", "toggle-group", "shortcut", "alert", "home-summary", "iframe")
+    val NO_SIDE_BORDER_TYPES: Set<String> = setOf("tile", "toggle-group", "shortcut", "alert", "home-summary", "updates", "repairs", "discovered-devices", "iframe")
 
     /** Whether a card of [type] draws [CARD_SIDE_BORDER_PROPERTIES] natively. */
-    fun drawsSideBorders(type: String): Boolean = type in CORE_CARD_TYPES && type !in NO_SIDE_BORDER_TYPES
+    fun drawsSideBorders(type: String): Boolean =
+        (type in CORE_CARD_TYPES && type !in NO_SIDE_BORDER_TYPES) || type == "custom:mod-card"
 
     /** A stack's `:host { }`: what Vitro applies around its children. */
     val STACK_PROPERTIES: Set<String> = setOf(

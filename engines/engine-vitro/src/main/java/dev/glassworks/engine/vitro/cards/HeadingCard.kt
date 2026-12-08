@@ -24,6 +24,7 @@ import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -142,7 +143,8 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
     /** One badge, [gap] after the one before it (`.badges-row { gap: 8px }`). */
     fun addBadge(v: View) {
         if (!hasBadges) addView(badges)
-        val lp = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+        // A badge of a set height (the button badge's 26 px pill) keeps it.
+        val lp = LinearLayout.LayoutParams(WRAP_CONTENT, v.layoutParams?.height ?: WRAP_CONTENT)
         if (hasBadges) lp.marginStart = gap
         badgesRow.addView(v, lp)
     }
@@ -206,8 +208,15 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             unsubs.clear()
         }
         orientation = VERTICAL
-        // hui-heading-card's `ha-card { min-height: 24px }`: with no heading, icon or badges it still takes its row.
-        minimumHeight = ctx.px(24f)
+        // hui-heading-card's `ha-card { min-height: 24px; justify-content: flex-end }`: with no heading, icon or
+        // badges it still takes its row; a literal card_mod `height:` on `ha-card` grows the card and keeps the row
+        // at the bottom (inheriting any custom properties set on an enclosing mod-card). Non-literal expressions like
+        // `calc(...)` or `%` are rejected rather than taking the first numeric substring.
+        val vars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
+        val modHeight = ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), vars)
+            .fixedHeight?.let(::parseLiteralHeightDp)
+        val cardMinHeight = maxOf(24f, modHeight ?: 0f)
+        minimumHeight = (cardMinHeight * ctx.dp).roundToInt()
         val heading = config.raw.optString("heading", config.raw.optString("title", "")).ifEmpty { config.name(null).orEmpty() }
         val subtitle = config.raw.optString("subtitle", "")
         val isSubtitle = config.raw.optString("heading_style", "title") == "subtitle"
@@ -215,9 +224,14 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // 25.6 px line, the subtitle 14 px / 500 on a 16.8 px one, 20 px badges beside them. The card is at least 24 px
         // tall with the row at its bottom (`min-height: 24px; justify-content: flex-end`), so a short row sits lower.
         val badgeConfigs = headingBadges(config.raw)
-        val hasBadges = badgeConfigs.length() > 0
-        val rowHeight = maxOf(if (isSubtitle) 16.8f else 25.6f, if (config.icon.isNullOrBlank()) 0f else 18f, if (hasBadges) 20f else 0f)
-        setPadding(ctx.px(4f), ((24f - rowHeight).coerceAtLeast(0f) * ctx.dp).roundToInt(), ctx.px(4f), 0)
+        // A badge is 20 px tall, a button badge `--ha-heading-badge-size` (26 px, hui-button-heading-badge).
+        val badgeHeight = when {
+            badgeConfigs.length() == 0 -> 0f
+            (0 until badgeConfigs.length()).any { badgeConfigs.optJSONObject(it)?.optString("type") == "button" } -> 26f
+            else -> 20f
+        }
+        val rowHeight = maxOf(if (isSubtitle) 16.8f else 25.6f, if (config.icon.isNullOrBlank()) 0f else 18f, badgeHeight)
+        setPadding(ctx.px(4f), ((cardMinHeight - rowHeight).coerceAtLeast(0f) * ctx.dp).roundToInt(), ctx.px(4f), 0)
         val textColor = if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
 
         // HA's `hui-heading-card`: [icon] heading ........ [entity badges]
@@ -272,7 +286,10 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             // A bare entity id is an entity badge of that entity, with the defaults.
             val badge = badgeConfigs.optJSONObject(i)
                 ?: badgeConfigs.opt(i)?.let { it as? String }?.let { JSONObject().put("type", "entity").put("entity", it) }
-            badge?.takeIf { it.optString("entity", "").contains('.') }?.let { row.addBadge(buildBadge(it)) }
+            when {
+                badge?.optString("type") == "button" -> row.addBadge(buildButtonBadge(badge))
+                else -> badge?.takeIf { it.optString("entity", "").contains('.') }?.let { row.addBadge(buildBadge(it)) }
+            }
         }
         if (heading.isNotEmpty() || content.childCount > 1 || row.hasBadges) addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
@@ -366,6 +383,62 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         return item
     }
 
+    /**
+     * HA's `hui-button-heading-badge` (frontend 20261125.1): an `ha-control-button` pill `--ha-heading-badge-size` (26 px)
+     * tall and at least as wide, its `icon` at 16 px and its `text` (12 px, 500, `0 4px`) in a row, padded `0 8px` with
+     * text, rounded by `--ha-heading-badge-border-radius` (else the pill's). Its fill is the control button's at 20%:
+     * `color`'s, which colors the icon and the text too (`.colored`'s `--control-button-icon-color`, the button's
+     * `color`), else `--disabled-color` under `--primary-text-color` content. The text is on a `line-height: 1` line. It
+     * acts only on its own actions (none by default), and is named by `label`, else its text.
+     */
+    private fun buildButtonBadge(cfg: JSONObject): View {
+        // `config.color ? computeCssColor(…)`, `config.text ?`, `config.icon ?`: truthy, a JSON null none.
+        val color = HaStateColor.cssColor(ctx, cfg.truthyText("color"))
+        val text = cfg.truthyText("text")
+        val iconName = cfg.truthyText("icon")
+        // `--disabled-color`: #464646 in HA's dark theme, #bdbdbd in its light one (color.globals.ts).
+        val disabled = disabledColor(ctx)
+        val size = ctx.px(26f)
+        val item = LinearLayout(ctx.context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER
+            minimumWidth = size
+            layoutParams = LayoutParams(WRAP_CONTENT, size)
+            if (text != null) setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                val radius = ctx.theme.vars["ha-heading-badge-border-radius"] ?: ctx.theme.vars["ha-border-radius-pill"]
+                cornerRadius = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(radius, 9999f) * ctx.dp
+                // `--control-button-background-opacity: 0.2` over the color: its own alpha kept (a transparent color, none).
+                val base = color ?: disabled
+                setColor(dev.glassworks.engine.vitro.ui.CardSurface.withAlpha(base, 0.2f * android.graphics.Color.alpha(base) / 255f))
+            }
+        }
+        iconName?.let {
+            item.addView(MdiIconView(ctx.context).apply { setIcon(it, color ?: ctx.theme.primaryTextColor) }, LayoutParams(ctx.px(16f), ctx.px(16f)))
+        }
+        text?.let {
+            item.addView(cssText(ctx, 12f, color ?: ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+                this.text = it
+                maxLines = 1
+                setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
+                lineBox(ctx, this, 12f, 1f)
+            }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+        val tap = ActionConfig.parse(cfg.optJSONObject("tap_action"), "none")
+        val hold = ActionConfig.parse(cfg.optJSONObject("hold_action"), "none")
+        val doubleTap = ActionConfig.doubleTap(cfg)
+        if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
+            item.isClickable = true
+            if (tap.action != "none") item.setGuardedClickListener { ctx.performAction(tap, null) }
+            if (hold.action != "none") item.bindHoldAction(ctx, hold, null)
+            item.bindDoubleTapAction(ctx, doubleTap, null)
+            VitroAccess.role(item, A11yRole.BUTTON)
+        }
+        // `.label=${config.label ?? config.text}`: a label of "" is no name, not the text.
+        item.contentDescription = cfg.nullishText("label") ?: text
+        return item
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         // Bound in the constructor, before attachment: the badges are drawn again, with the current state.
@@ -402,6 +475,18 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 else eid to o?.optString("icon", "")?.ifEmpty { null }
             }
         }
+    }
+}
+
+private val LITERAL_HEIGHT_DP = Regex("""^\s*(\d+(?:\.\d+)?)\s*(px|dp|rem|em)?\s*$""", RegexOption.IGNORE_CASE)
+
+/** Parses a complete positive literal CSS length (`36px`, `2.5rem`, `40`) in dp, rejecting `calc(...)`, `%`, etc. */
+private fun parseLiteralHeightDp(raw: String): Float? {
+    val m = LITERAL_HEIGHT_DP.matchEntire(raw) ?: return null
+    val value = m.groupValues[1].toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: return null
+    return when (m.groupValues[2].lowercase()) {
+        "rem", "em" -> value * 16f
+        else -> value
     }
 }
 

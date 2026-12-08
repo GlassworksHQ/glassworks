@@ -337,6 +337,16 @@ class FakeHaServer {
     /** `config/device_registry/list`'s answer; null refuses it. */
     @Volatile var deviceRegistry: org.json.JSONArray? = null
 
+    /**
+     * The frontend's system data (`frontend/get_system_data` and `frontend/subscribe_system_data`, whose first event is
+     * the value), by key: none set is `value: null`, as HA answers.
+     */
+    val systemData = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
+
+    /** `config/area_registry/list` and `get_config` fail (`unknown_error`) while set. */
+    @Volatile var failAreaRegistry: Boolean = false
+    @Volatile var failGetConfig: Boolean = false
+
     /** `config/area_registry/list`'s answer. */
     @Volatile var areaRegistry: org.json.JSONArray = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
 
@@ -526,7 +536,7 @@ class FakeHaServer {
                 } else {
                     sock.push(JSONObject().put("type", "auth_invalid").put("message", "Invalid access token or password"))
                 }
-            "get_config" -> ok(sock, id, haConfig)
+            "get_config" -> if (failGetConfig) fail(sock, id, "unknown_error") else ok(sock, id, haConfig)
             "frontend/get_themes" -> ok(sock, id, themes)
             "subscribe_events", "unsubscribe_events" -> ok(sock, id, JSONObject.NULL)
             "lovelace/dashboards/list" -> if (failDashboardList) fail(sock, id, "unknown_error") else ok(sock, id, dashboards)
@@ -574,6 +584,8 @@ class FakeHaServer {
                     put(JSONObject().put("entity_id", k).put("state", e.optString("s")).put("attributes", e.optJSONObject("a") ?: JSONObject()))
                 }
             })
+            // HA's config flows in progress: accepted; a test pushes the flow messages (a list) itself.
+            "config_entries/flow/subscribe" -> ok(sock, id, JSONObject.NULL)
             "ping" -> if (answerPings) sock.push(JSONObject().put("id", id).put("type", "pong"))
             "weather/subscribe_forecast" -> {
                 ok(sock, id, JSONObject.NULL)
@@ -589,7 +601,12 @@ class FakeHaServer {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("result", templateResult))
             }
-            "config/area_registry/list" -> ok(sock, id, areaRegistry)
+            "config/area_registry/list" -> if (failAreaRegistry) fail(sock, id, "unknown_error") else ok(sock, id, areaRegistry)
+            "frontend/get_system_data" -> ok(sock, id, JSONObject().put("value", systemData[m.optString("key")] ?: JSONObject.NULL))
+            "frontend/subscribe_system_data" -> {
+                ok(sock, id, JSONObject.NULL)
+                event(sock, id, JSONObject().put("value", systemData[m.optString("key")] ?: JSONObject.NULL))
+            }
             "config/entity_registry/list_for_display" ->
                 entityRegistryDisplay?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/device_registry/list" -> deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")

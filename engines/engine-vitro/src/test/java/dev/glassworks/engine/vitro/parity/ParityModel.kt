@@ -494,7 +494,8 @@ class ParityWs(recorded: JSONArray?) {
         }
         val events = hit.optJSONArray("events") ?: JSONArray()
         for (i in 0 until events.length()) {
-            val ev = events.optJSONObject(i) ?: continue
+            // An event that is a list (`config_entries/flow/subscribe`'s) as HaWsTransport hands it on: `{"items": [...]}`.
+            val ev = events.optJSONObject(i) ?: events.optJSONArray(i)?.let { JSONObject().put("items", it) } ?: continue
             deliver(Runnable { if (live) onEvent(ev) })
         }
         return { live = false }

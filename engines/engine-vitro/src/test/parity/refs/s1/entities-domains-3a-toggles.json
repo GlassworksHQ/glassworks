@@ -1,0 +1,351 @@
+{
+ "case": "entities-domains-3a-toggles",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 426
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 410,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "All Lights",
+   "x": 73,
+   "y": 28.8,
+   "w": 57,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Family",
+   "x": 73,
+   "y": 76.8,
+   "w": 41,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Home",
+   "x": 446,
+   "y": 76.8,
+   "w": 37,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Living Room TV",
+   "x": 73,
+   "y": 124.8,
+   "w": 97,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Robo Vac",
+   "x": 73,
+   "y": 172.8,
+   "w": 60,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Docked",
+   "x": 437,
+   "y": 172.8,
+   "w": 46,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Old Vac",
+   "x": 73,
+   "y": 220.8,
+   "w": 48,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garage Door",
+   "x": 73,
+   "y": 268.8,
+   "w": 79,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Idle",
+   "x": 461,
+   "y": 268.8,
+   "w": 22,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Water Leak",
+   "x": 73,
+   "y": 316.8,
+   "w": 70,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Leak Acknowledged",
+   "x": 73,
+   "y": 364.8,
+   "w": 124,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "alert.garage": {
+   "s": "idle",
+   "a": {
+    "friendly_name": "Garage Door"
+   },
+   "lc": 1794478080,
+   "lu": 1794478080
+  },
+  "alert.leak": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Water Leak"
+   },
+   "lc": 1794499560,
+   "lu": 1794499560
+  },
+  "alert.leak_ack": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Leak Acknowledged"
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  },
+  "group.all_lights": {
+   "s": "on",
+   "a": {
+    "entity_id": [
+     "light.desk"
+    ],
+    "friendly_name": "All Lights"
+   },
+   "lc": 1794497880,
+   "lu": 1794497880
+  },
+  "group.family": {
+   "s": "home",
+   "a": {
+    "entity_id": [
+     "person.sam"
+    ],
+    "friendly_name": "Family"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "remote.living_room_tv": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Living Room TV"
+   },
+   "lc": 1794498780,
+   "lu": 1794498780
+  },
+  "vacuum.old_vac": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Old Vac"
+   },
+   "lc": 1794485280,
+   "lu": 1794485280
+  },
+  "vacuum.robo": {
+   "s": "docked",
+   "a": {
+    "friendly_name": "Robo Vac"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "alert.garage",
+    "pl": "alert",
+    "en": "Garage Door"
+   },
+   {
+    "ei": "alert.leak",
+    "pl": "alert",
+    "en": "Water Leak"
+   },
+   {
+    "ei": "alert.leak_ack",
+    "pl": "alert",
+    "en": "Leak Acknowledged"
+   },
+   {
+    "ei": "group.all_lights",
+    "pl": "group",
+    "en": "All Lights"
+   },
+   {
+    "ei": "group.family",
+    "pl": "group",
+    "en": "Family"
+   },
+   {
+    "ei": "remote.living_room_tv",
+    "pl": "demo",
+    "en": "Living Room TV"
+   },
+   {
+    "ei": "vacuum.old_vac",
+    "pl": "demo",
+    "en": "Old Vac"
+   },
+   {
+    "ei": "vacuum.robo",
+    "pl": "demo",
+    "en": "Robo Vac"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "alert",
+    "group",
+    "remote",
+    "vacuum"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "remote": {
+     "_": {
+      "default": "mdi:remote",
+      "state": {
+       "off": "mdi:remote-off"
+      }
+     }
+    },
+    "vacuum": {
+     "_": {
+      "default": "mdi:robot-vacuum"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.alert.entity_component._.state.idle": "Idle",
+    "component.alert.entity_component._.state.off": "Acknowledged",
+    "component.alert.entity_component._.state.on": "Active",
+    "component.group.entity_component._.state.closed": "Closed",
+    "component.group.entity_component._.state.home": "Home",
+    "component.group.entity_component._.state.locked": "Locked",
+    "component.group.entity_component._.state.not_home": "Away",
+    "component.group.entity_component._.state.off": "Off",
+    "component.group.entity_component._.state.ok": "OK",
+    "component.group.entity_component._.state.on": "On",
+    "component.group.entity_component._.state.open": "Open",
+    "component.group.entity_component._.state.problem": "Problem",
+    "component.group.entity_component._.state.unlocked": "Unlocked",
+    "component.group.entity_component._.state_attributes.entity_id.name": "Members",
+    "component.remote.entity_component._.state.off": "Off",
+    "component.remote.entity_component._.state.on": "On",
+    "component.vacuum.entity_component._.state.cleaning": "Cleaning",
+    "component.vacuum.entity_component._.state.docked": "Docked",
+    "component.vacuum.entity_component._.state.error": "Error",
+    "component.vacuum.entity_component._.state.idle": "Idle",
+    "component.vacuum.entity_component._.state.off": "Off",
+    "component.vacuum.entity_component._.state.on": "On",
+    "component.vacuum.entity_component._.state.paused": "Paused",
+    "component.vacuum.entity_component._.state.returning": "Returning to dock"
+   },
+   "entity": {}
+  }
+ }
+}

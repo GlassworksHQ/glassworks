@@ -21,10 +21,11 @@ CORPUS = os.path.join(ROOT, "engines", "engine-vitro", "src", "test", "parity")
 
 
 class Conn:
-    """What fakeha's Conn gives a handler: result() and event(), kept here."""
+    """What fakeha's Conn gives a handler: result() and event(), kept here, and its event subscriptions."""
 
     def __init__(self):
         self.out = []
+        self.event_subs = {}        # fakeha's Conn: subscribe_events id -> its event type
 
     def result(self, mid, result=None, success=True, error=None):
         self.out.append({"id": mid, "type": "result", "success": success, ("result" if success else "error"): result if success else error})
