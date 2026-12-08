@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -105,6 +106,21 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     private fun segment(size: Float, weight: Int = 400): TextView = cssText(ctx, size, text, weight).apply {
         maxLines = 1
         includeFontPadding = false
+    }
+
+    /**
+     * A run the card never cuts (`.label`, `.temperature-low`, the list's temperatures: no `overflow` or
+     * `text-overflow` of their own): one line, its own width, never ellipsized. [segment]'s text is cut where
+     * GeckoView would cut it, which dropped the "C" of a strip's "12°C" on the device (its advances there are wider
+     * than Android's by a fraction of a pixel).
+     */
+    private fun whole(size: Float, weight: Int = 400): TextView = TextView(ctx.context).apply {
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
+        setTextColor(this@ClockWeatherCardView.text)
+        cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, weight, size)
+        includeFontPadding = false
+        maxLines = 1
+        setHorizontallyScrolling(true)
     }
 
     /** `_sourceForecastType`: the type itself when the entity supports it, else for daily a twice-daily or hourly one. */
@@ -271,13 +287,13 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             }
             addView(box, LinearLayout.LayoutParams(ctx.px(rem), lineH.roundToInt()))
         } else {
-            addView(segment(rem, 500).apply {
+            addView(whole(rem, 500).apply {
                 text = item.temperature?.let { it + model.temperatureUnit } ?: ClockWeatherCardModel.MISSING
                 lineBox(ctx, this, rem, 1f)
             })
         }
         item.temperatureLow?.let { low ->
-            addView(segment(rem * 0.8f).apply { text = low + model.temperatureUnit; alpha = 0.6f; lineBox(ctx, this, rem * 0.8f, 1f) },
+            addView(whole(rem * 0.8f).apply { text = low + model.temperatureUnit; alpha = 0.6f; lineBox(ctx, this, rem * 0.8f, 1f) },
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(2f) })
         }
         if (item.hasAttribute) {
@@ -442,8 +458,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             bars?.forEach { b ->
                 labels += segment(rem, 500).apply { text = b.row.label; ellipsize = TextUtils.TruncateAt.END; maxWidth = ctx.px(rem * 5); lineBox(ctx, this, rem, 1f) }.also(::addView)
                 icons += MeteoconView(ctx.context).apply { set(model.listIconType, ClockWeatherCardModel.iconFile(b.row.forecast.condition.orEmpty(), b.row.isNight)) }.also(::addView)
-                lows += segment(rem, 500).apply { text = b.low.orEmpty(); fontFeatureSettings = "tnum"; gravity = Gravity.END; lineBox(ctx, this, rem, 1f) }.also(::addView)
-                highs += segment(rem, 500).apply { text = b.high.orEmpty(); fontFeatureSettings = "tnum"; lineBox(ctx, this, rem, 1f) }.also(::addView)
+                lows += whole(rem, 500).apply { text = b.low.orEmpty(); fontFeatureSettings = "tnum"; gravity = Gravity.END; lineBox(ctx, this, rem, 1f) }.also(::addView)
+                highs += whole(rem, 500).apply { text = b.high.orEmpty(); fontFeatureSettings = "tnum"; lineBox(ctx, this, rem, 1f) }.also(::addView)
             }
         }
 
@@ -503,7 +519,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 }
                 val current = bar.current ?: continue
                 val dot = max(14f * ctx.dp, thickness + 8f * ctx.dp)
-                val cx = (x0 + barW * percent(current) / 100f).coerceIn(x0 + dot / 2f, x0 + barW - dot / 2f)
+                // `clamp(dot / 2, left, 100% - dot / 2)`: CSS's clamp keeps the minimum when the bar is narrower than
+                // the dot (a 150 px card), where coerceIn would throw.
+                val cx = max(x0 + dot / 2f, min(x0 + barW * percent(current) / 100f, x0 + barW - dot / 2f))
                 paint.color = ctx.theme.cardBackgroundColor
                 canvas.drawCircle(cx, cy, dot / 2f, paint)
                 paint.style = Paint.Style.STROKE

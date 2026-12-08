@@ -148,4 +148,34 @@ class ClockWeatherCardTest {
         assertEquals("10:10 AM", view.timeView.text.toString())
         assertTrue(view.ticking)
     }
+
+    @Test
+    fun aNarrowCardDrawsAndKeepsItsTemperaturesWhole() {
+        // The device run's w150: today's dot is wider than its bar there, which the clamp must keep (Vitro drew an error
+        // tile, 184-220 px short of HA's card), and at every width a strip's "12°C" and a list's "9°C" are shown whole
+        // ("12°" on the device, its "C" cut by an ellipsis rule the card doesn't have there).
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "cloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 3)))
+        var forecast: ((JSONObject) -> Unit)? = null
+        val session = testSession(store = store, now = { now }, subscribeWs = { msg, onEvent, _ -> if (msg.optString("forecast_type") == "daily") forecast = onEvent; {} })
+        val view = ClockWeatherCardView(testContext(activity, store, session = session), CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC")
+            .put("sections", JSONObject().put("header", JSONObject().put("animated_icons", false)).put("forecast_strip", JSONObject().put("forecast_type", "daily")))))
+        forecast?.invoke(JSONObject().put("forecast", org.json.JSONArray().put(JSONObject().put("datetime", iso(12)).put("condition", "sunny").put("temperature", 14.7).put("templow", 9.1))))
+        ShadowLooper.idleMainLooper()
+        val dp = activity.resources.displayMetrics.density
+        // 150 px, and 110 px, where no room is left for the bar at all.
+        for (width in listOf(150, 110)) {
+            view.measure(android.view.View.MeasureSpec.makeMeasureSpec((width * dp).toInt(), android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            view.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)))
+            // A throw in measure, layout or draw turns the card into HA's error card (what the device run showed).
+            org.junit.Assert.assertNull("at $width px: ${view.failure}", view.failure)
+        }
+        fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        // The header's own temperature is a segment the card does cut (`text-overflow: ellipsis`); the rest aren't.
+        val temps = all(view).filterIsInstance<android.widget.TextView>().filter { it.text.endsWith("°C") && it !== view.temperatureView }
+        assertTrue(temps.map { it.text }.toString(), temps.size >= 4)
+        for (t in temps) assertFalse("${t.text} is cut by GeckoView's ellipsis rule", t is dev.glassworks.engine.vitro.ui.GeckoCutText)
+    }
 }
