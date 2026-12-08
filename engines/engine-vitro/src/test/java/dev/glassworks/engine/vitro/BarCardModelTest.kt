@@ -85,6 +85,13 @@ class BarCardModelTest {
         assertEquals(0.0, gone.percent, 1e-9)
         assertEquals("var(--bar-card-disabled-color, ${BarCardModel.DEFAULT_COLOR})", gone.color)
         assertEquals(25.0, render("""{"entity": "sensor.x", "direction": "right-reverse"}""", state("75")).percent, 1e-9)
+        // bar-card.ts l. 174-189: only `direction: 'up'` stands a bar up (`barDirection = 'top'`, a column); every other
+        // value keeps `barDirection = 'right'`, a left-anchored horizontal fill, and `_computePercent` (l. 525-529)
+        // reverses only the percent for the four `*-reverse` values. So `up-reverse` and `down-reverse` are horizontal
+        // bars filled to 100 - p from the left, which is what Vitro draws; `up` itself goes to the island.
+        for (dir in listOf("left-reverse", "up-reverse", "down-reverse")) {
+            assertEquals(dir, 25.0, render("""{"entity": "sensor.x", "direction": "$dir"}""", state("75")).percent, 1e-9)
+        }
     }
 
     @Test

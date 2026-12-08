@@ -159,4 +159,25 @@ class BarCardLayoutTest {
         assertEquals(cut, name.text.toString())
         assertTrue(dp > 0f)
     }
+
+    @Test
+    fun aNarrowRowOfOutsideIconsSharesItsWidthAsGeckoViewDoes() {
+        // Two columns of bars with their icons outside, at the device run's w150. Each `bar-card-card` is
+        // `flex-basis: 100%`, so the two shrink alike; a card's min-content contribution counts its icon box at its
+        // specified `width: 40px` (CSS Flexbox §9.9.3: the larger of its min-content and preferred size, and Gecko's
+        // intrinsic size of a specified width), not at the 24 px icon it may shrink to inside the card's own line.
+        // The device run's w150 bar-card-positions (a 2-column row with an outside icon) matches HA with this.
+        val view = build(
+            """{"type": "custom:bar-card", "columns": 2, "entities": [{"entity": "sensor.a", "name": "A"}, {"entity": "sensor.b", "name": "B"}]}""",
+            150, sensor("sensor.a", "5"), sensor("sensor.b", "6"),
+        )
+        val (a, b) = view.rows
+        val dp = activity.resources.displayMetrics.density
+        // The two cards share the row alike, 8 px apart, and the row doesn't overflow the card's content box.
+        assertEquals(a.card.width.toFloat(), b.card.width.toFloat(), 1f)
+        assertTrue("${a.card.width + b.card.width} px past ${(150 - 2 - 32 - 8) * dp}", a.card.width + b.card.width <= ((150 - 2 - 32 - 8) * dp).toInt() + 1)
+        // And each icon box shrinks to its icon inside its card's line where the line is too narrow for 40 px.
+        val icon = (a.iconView!!.parent as View)
+        assertTrue("icon box ${icon.width}", icon.width >= (24 * dp).toInt() - 1 && icon.width <= (40 * dp).toInt())
+    }
 }
