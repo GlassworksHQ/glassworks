@@ -217,4 +217,18 @@ class HomeOverviewSummariesTest {
         assertEquals("the empty state, the alerts, the summaries", 3, sections.size)
         assertNull(sections[0].opt("visibility"))
     }
+
+    @Test fun nullItemsInAlertEntitiesOrShortcutsThrowConfigError() {
+        // #1696 item 1: HA reads alertEntity.severity and item.type directly, so JSON null items throw in HA's strategy.
+        try {
+            HomeOverviewStrategy.generate(strategy("alert_entities" to JSONArray().put(JSONObject.NULL)), inputs())
+            fail("expected ConfigError for null alert_entities item")
+        } catch (_: HomeOverviewStrategy.ConfigError) {
+        }
+        try {
+            HomeOverviewStrategy.generate(strategy("shortcuts" to JSONArray().put(JSONObject.NULL)), inputs())
+            fail("expected ConfigError for null shortcuts item")
+        } catch (_: HomeOverviewStrategy.ConfigError) {
+        }
+    }
 }

@@ -32,7 +32,9 @@ class HaEntityNameAreaTest {
             .put(o().put("id", "lamp").put("name", "Lamp").put("area_id", "kitchen").put("parent_device_id", JSONObject.NULL))
             .put(o().put("id", "hub").put("name", "Hub").put("area_id", "hall").put("parent_device_id", JSONObject.NULL))
             .put(o().put("id", "sensor").put("name", "Sensor").put("area_id", JSONObject.NULL).put("parent_device_id", "hub"))
-            .put(o().put("id", "loose").put("name", "Loose").put("area_id", JSONObject.NULL).put("parent_device_id", JSONObject.NULL)))
+            .put(o().put("id", "loose").put("name", "Loose").put("area_id", JSONObject.NULL).put("parent_device_id", JSONObject.NULL))
+            // #1696 item 3: a device literally named "null" in an area ensures di=JSONObject.NULL doesn't match it.
+            .put(o().put("id", "null").put("name", "Bogus").put("area_id", "kitchen").put("parent_device_id", JSONObject.NULL)))
         HaDisplay.applyRegistry(o().put("entities", JSONArray()
             .put(o().put("ei", "light.own").put("ai", "hall").put("di", "lamp"))
             .put(o().put("ei", "light.lamp").put("ai", JSONObject.NULL).put("di", "lamp"))
