@@ -105,7 +105,11 @@ One emulator job runs on pull requests: `pr.yml`'s `vitro-parity`, Vitro's devic
 ([On the device](../tools/vitro-parity/README.md#on-the-device)). The maintainer's call (2026-11-29): CI minutes are
 free, so every PR that touches Vitro, the engines, the parity corpus or the harness draws on API 29 emulators, every
 card at four card widths on one canvas, in shards that each build, draw and compare on their own, behind the `changes`
-job like every PR job. A PR draws only the cases its change can affect and a smoke set, in as few shards as they need,
+job like every PR job. Draft pull requests skip the device parity run (`vitro-parity-select`, `vitro-parity-apk` and
+`vitro-parity`) while still running unit tests, generated host parity, and every required check; `changes` notes the
+skip in its job summary. Marking a draft PR ready for review (`ready_for_review`) triggers a fresh run that includes
+the device parity run, or you can run it on a branch by hand with `workflow_dispatch`. A non-draft PR draws only the
+cases its change can affect and a smoke set, in as few shards as they need,
 or none when nothing drawn changed (`vitro-parity-select`, [On a pull
 request](../tools/vitro-parity/README.md#on-a-pull-request)): the free plan runs 20 jobs at once, and twelve shards a PR
 kept them queued for up to two hours (2026-11-30). A change every card depends on, and the `device-full` label, draw

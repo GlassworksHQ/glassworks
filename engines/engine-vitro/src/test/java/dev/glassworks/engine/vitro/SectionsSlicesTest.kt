@@ -204,6 +204,24 @@ class SectionsSlicesTest {
     }
 
     @Test
+    fun aLongSidebarsCardsWaitForTheirChunksAndAreCulledAsTheSectionsAre() {
+        // A sidebar of four sections of 24 cards: its cards below the first screen wait for chunks too, instead of all
+        // being built before the view's first frame.
+        val view = sectionsView("home", sections(1)).put("sidebar", JSONObject().put("sections", sections(4, "side")))
+        val config = dashboard(view)
+        val vv = vitroView(config, sliced = true)
+        val sidebar = all(vv.currentScroll()!!).filterIsInstance<dev.glassworks.engine.vitro.ui.SidebarColumn>().single()
+        fun sideGrids() = all(sidebar).filterIsInstance<HaGridLayout>()
+        fun waiting() = sideGrids().sumOf { g -> (0 until g.childCount).count { isPlaceholder(g.getChildAt(it)) } }
+        assertTrue("the sidebar's cards below the first screen wait: ${waiting()}", waiting() > 24)
+        while (vv.buildInProgress) chunk()
+        assertEquals(0, waiting())
+        // Finished, it's the view a build of every card makes, and its grid sections draw only what's near the screen.
+        assertEquals(layoutDump(vitroView(config, sliced = false)), layoutDump(vv))
+        assertTrue("culled", sideGrids().all { it.cullsChildren && it.cull != null })
+    }
+
+    @Test
     fun theFinishedViewIsTheOneABuildOfEveryCardMakes() {
         val config = dashboard(sectionsView("home", sections(8)))
         val once = layoutDump(vitroView(config, sliced = false))
@@ -609,6 +627,33 @@ class SectionsSlicesTest {
         assertTrue("the first screen has cards", onScreen.isNotEmpty())
         assertEquals("placeholders on the first screen", 0, onScreen.count(::isPlaceholder))
         assertTrue("the rest still waits", placeholders(vv) > 0)
+        val once = layoutDump(vitroView(config, sliced = false))
+        while (vv.buildInProgress) chunk()
+        assertEquals(once, layoutDump(vv))
+    }
+
+    // The same in the sidebar: an untitled sidebar section that hides itself as it builds takes no room, so the
+    // sidebar's section below it comes up into the first screen and is built at once, not left as placeholders at
+    // its old place (#1633's review: the sidebar's chunks were planned once, never again without it).
+    @Test
+    fun aSidebarSectionThatHidesItselfAsItBuildsLeavesNoPlaceholderOnTheFirstScreen() {
+        val empty = JSONObject().put("type", "custom:auto-entities").put("show_empty", false)
+            .put("filter", JSONObject().put("include", JSONArray().put(JSONObject().put("entity_id", "switch.none*").put("state", "on"))))
+            .put("grid_options", JSONObject().put("rows", 30))
+        val side = JSONArray().put(JSONObject().put("type", "grid").put("cards", JSONArray().put(empty))).apply {
+            put(sections(1, "side").getJSONObject(0))
+        }
+        val config = dashboard(sectionsView("home", sections(1)).put("sidebar", JSONObject().put("sections", side)))
+        val vv = vitroView(config, sliced = true)
+        assertTrue(vv.buildInProgress)
+        layOut(vv)
+        val sidebar = all(vv.currentScroll()!!).filterIsInstance<dev.glassworks.engine.vitro.ui.SidebarColumn>().single()
+        val (hidden, shown) = all(sidebar).filterIsInstance<HaGridLayout>()
+        assertEquals("the empty card hid its sidebar section", View.GONE, hidden.visibility)
+        val onScreen = (0 until shown.childCount).map { shown.getChildAt(it) }
+            .filter { it.visibility != View.GONE && placeIn(it, vv).second < 720 }
+        assertTrue("the sidebar's first screen has cards", onScreen.isNotEmpty())
+        assertEquals("placeholders on the sidebar's first screen", 0, onScreen.count(::isPlaceholder))
         val once = layoutDump(vitroView(config, sliced = false))
         while (vv.buildInProgress) chunk()
         assertEquals(once, layoutDump(vv))
