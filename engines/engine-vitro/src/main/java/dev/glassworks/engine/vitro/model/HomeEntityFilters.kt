@@ -74,9 +74,11 @@ object HomeEntityFilters {
 
         companion object {
             /**
-             * From `hass`-shaped registries: [entities], [devices], [areas] and [floors] each an object by id, as
-             * [dev.glassworks.engine.vitro.data.HassRegistries.build] makes them. A JSON null, and an empty string where
-             * HA tests the value for truth, is none.
+             * From `hass`-shaped registries: [entities] and [devices] each an object by id, as
+             * [dev.glassworks.engine.vitro.data.HassRegistries.build] makes them, and [areas] and [floors] each their
+             * registry's entries in the registry's order (a list: Android's org.json keeps an object's order, a JVM's
+             * doesn't, so the order comes from the list, then [jsObjectOrder]). A JSON null (which Android's `optString`
+             * reads as "null"), and an empty string where HA tests the value for truth, is none.
              */
             fun of(entities: JSONObject?, devices: JSONObject?, areas: List<JSONObject>, floors: List<JSONObject>): Registries {
                 fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key, "").ifEmpty { null }
@@ -140,8 +142,11 @@ object HomeEntityFilters {
                 fun truthy(key: String): Set<String>? {
                     val v = if (json.isNull(key)) return null else json.opt(key)
                     return when (v) {
-                        is JSONArray -> (0 until v.length()).map { if (v.isNull(it)) "null" else v.opt(it).toString() }.toSet()
+                        // A null item never equals an id; an object item is no string either.
+                        is JSONArray -> (0 until v.length()).mapNotNull { i -> v.opt(i)?.takeUnless { v.isNull(i) || it is JSONObject || it is JSONArray }?.toString() }.toSet()
                         is String -> v.ifEmpty { null }?.let { setOf(it) }
+                        // An object is truthy: `ensureArray` wraps it, and it equals no string, so the filter matches nothing.
+                        is JSONObject -> emptySet()
                         is Boolean -> if (v) setOf("true") else null
                         is Number -> if (v.toDouble() == 0.0 || v.toDouble().isNaN()) null else setOf(v.toString())
                         else -> null

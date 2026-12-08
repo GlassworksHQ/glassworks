@@ -37,12 +37,17 @@ class HomeEntityFiltersTest {
             Entity("automation.wake", deviceId = "plug", platform = "automation"),
             Entity("sensor.labelled", areaId = "lounge", labels = listOf("energy")),
             Entity("light.nowhere", areaId = "attic"),
+            // Its own area, on a device in another: its own.
+            Entity("light.shed_lamp", deviceId = "lamp", areaId = "shed"),
+            // A child device with its own area, under a parent in another: the child's.
+            Entity("sensor.lounge_child", deviceId = "lounge_child"),
         ).associateBy { it.entityId },
         devices = listOf(
             Device("lamp", areaId = "lounge"),
             Device("shed_hub", areaId = "shed"),
             Device("shed_hub_child", parentDeviceId = "shed_hub"),
             Device("plug"),
+            Device("lounge_child", areaId = "lounge", parentDeviceId = "shed_hub"),
         ).associateBy { it.id },
         areas = listOf(Area("lounge", "ground"), Area("loft", "upstairs"), Area("shed")),
         floors = listOf(Floor("ground")),
@@ -71,6 +76,8 @@ class HomeEntityFiltersTest {
         assertNull("on no floor", shed.floor)
         assertNull("a floor the registry doesn't have", reg.context("light.loft").floor)
         assertNull("an area the registry doesn't have", reg.context("light.nowhere").area)
+        assertEquals("the entity's own area over its device's", "shed", reg.context("light.shed_lamp").area?.id)
+        assertEquals("the child device's area over its parent's", "lounge", reg.context("sensor.lounge_child").area?.id)
         val none = reg.context("light.unregistered")
         assertTrue(none.entity == null && none.device == null && none.area == null)
     }
@@ -104,6 +111,8 @@ class HomeEntityFiltersTest {
         assertEquals(setOf("none"), f.categories)
         assertEquals("an empty list is a filter that hides nothing", emptySet<String>(), f.hiddenPlatforms)
         assertEquals(setOf("light"), EntityFilter.of(JSONObject().put("domain", "light")).domains)
+        assertEquals("a null item equals no domain", setOf("light"), EntityFilter.of(JSONObject().put("domain", JSONArray().put("light").put(JSONObject.NULL))).domains)
+        assertEquals("an object matches nothing", emptySet<String>(), EntityFilter.of(JSONObject().put("domain", JSONObject())).domains)
     }
 
     @Test fun findEntitiesListsEachFiltersMatchesInOrderOnce() {
@@ -134,16 +143,44 @@ class HomeEntityFiltersTest {
         assertFalse("diagnostic", has(reg, listOf("sensor.plug_power")))
         assertFalse("HA's own platform and domain", has(reg, listOf("automation.wake")))
         assertFalse("no device", has(reg, listOf("light.unregistered", "light.nowhere")))
+        // HA's own lists: a domain only the domain rule hides, a platform only the platform rule does, on an area-less device.
+        val own = Registries(
+            listOf(Entity("sun.sun", deviceId = "d", platform = "sun"), Entity("sensor.phone_battery", deviceId = "d", platform = "mobile_app"),
+                Entity("sensor.outdoor", deviceId = "d", platform = "met")).associateBy { it.entityId },
+            mapOf("d" to Device("d")), emptyList(), emptyList(),
+        )
+        fun hasOwn(id: String) = HomeEntityFilters.hasOtherDevices(listOf(id), own, { null }, { true })
+        assertFalse("sun is a hidden domain", hasOwn("sun.sun"))
+        assertFalse("mobile_app is a hidden platform", hasOwn("sensor.phone_battery"))
+        assertTrue("any other", hasOwn("sensor.outdoor"))
+        assertEquals(
+            listOf("ai_task", "automation", "configurator", "device_tracker", "event", "geo_location", "notify", "persistent_notification",
+                "script", "sun", "tag", "todo", "zone", "assist_satellite", "conversation", "stt", "tts"),
+            HomeEntityFilters.OTHER_DEVICES_FILTERS.single().hiddenDomains!!.toList(),
+        )
+        assertEquals(listOf("automation", "script", "hassio", "backup", "mobile_app", "zone", "person"),
+            HomeEntityFilters.OTHER_DEVICES_FILTERS.single().hiddenPlatforms!!.toList())
+        assertEquals(setOf<String?>(null), HomeEntityFilters.OTHER_DEVICES_FILTERS.single().areas)
     }
 
+    /** As a panel reads HA's JSON ([AndroidJson]): a JSON null's `optString` is "null" there, not the fallback. */
     @Test fun registriesFromHassShapedJson() {
+        fun o() = AndroidJson()
         val r = Registries.of(
-            entities = JSONObject().put("light.a", JSONObject().put("entity_id", "light.a").put("device_id", "d").put("area_id", JSONObject.NULL)
+            entities = o().put("light.a", o().put("entity_id", "light.a").put("device_id", "d").put("area_id", JSONObject.NULL)
                 .put("hidden", true).put("entity_category", "config").put("platform", "hue").put("labels", JSONArray().put("x"))),
-            devices = JSONObject().put("d", JSONObject().put("id", "d").put("area_id", "").put("parent_device_id", "p")),
-            areas = listOf(JSONObject().put("area_id", "k").put("floor_id", JSONObject.NULL)),
-            floors = listOf(JSONObject().put("floor_id", "g")),
+            devices = o().put("d", o().put("id", "d").put("area_id", "").put("parent_device_id", "p"))
+                // HA's most common device: no area, no parent.
+                .put("u", o().put("id", "u").put("area_id", JSONObject.NULL).put("parent_device_id", JSONObject.NULL)),
+            areas = listOf(o().put("area_id", "k").put("floor_id", JSONObject.NULL), o().put("area_id", "f").put("floor_id", "g")),
+            floors = listOf(o().put("floor_id", "g")),
         )
+        val u = r.devices.getValue("u")
+        assertNull("no area: none, not \"null\"", u.areaId)
+        assertNull("no parent: none, not \"null\"", u.parentDeviceId)
+        assertNull(r.deviceAreaId(u))
+        assertEquals("an area on no floor is among the areas on none", listOf("k"), HomeEntityFilters.hierarchy(r).areas)
+        assertEquals(listOf("g" to listOf("f")), HomeEntityFilters.hierarchy(r).floors)
         val e = r.entities.getValue("light.a")
         assertTrue(e.hidden)
         assertNull(e.areaId)
