@@ -487,7 +487,9 @@ if [ "$draw" = 1 ]; then
 import collections, ctypes, os, select, signal, subprocess, sys, threading, time
 
 PR_SET_PDEATHSIG = 1
-MAX_STDOUT_QUEUE_BYTES = max(4096, int(os.environ.get("DEVPARITY_STDOUT_QUEUE_BYTES", str(16 * 1024 * 1024))))
+READ_CHUNK_BYTES = 65536
+MAX_STDOUT_QUEUE_BYTES = max(READ_CHUNK_BYTES, int(os.environ.get("DEVPARITY_STDOUT_QUEUE_BYTES", str(16 * 1024 * 1024))))
+WRITER_JOIN_TIMEOUT = max(0.1, float(os.environ.get("DEVPARITY_WRITER_JOIN_TIMEOUT", "5.0")))
 _LIBC = None
 if sys.platform == "linux":
     try:
@@ -533,12 +535,13 @@ if terminated_sig is not None:
 stdout_cond = threading.Condition()
 stdout_queue = collections.deque()
 stdout_queued_bytes = 0
+stdout_inflight_bytes = 0
 stdout_dropped_bytes = 0
 stdout_eof = False
 stdout_broken = False
 
 def _writer_loop():
-    global stdout_queued_bytes, stdout_dropped_bytes, stdout_broken
+    global stdout_queued_bytes, stdout_inflight_bytes, stdout_dropped_bytes, stdout_broken
     while True:
         with stdout_cond:
             while not stdout_queue and stdout_dropped_bytes == 0 and not stdout_eof:
@@ -546,15 +549,18 @@ def _writer_loop():
             if stdout_broken:
                 stdout_queue.clear()
                 stdout_queued_bytes = 0
+                stdout_inflight_bytes = 0
                 stdout_dropped_bytes = 0
                 return
             if stdout_queue:
                 data = stdout_queue.popleft()
                 stdout_queued_bytes -= len(data)
+                stdout_inflight_bytes = len(data)
             elif stdout_dropped_bytes > 0:
                 dropped = stdout_dropped_bytes
                 stdout_dropped_bytes = 0
                 data = f"\n[device parity: dropped {dropped} bytes from stdout; full output in {run_log}]\n".encode("utf-8")
+                stdout_inflight_bytes = len(data)
             elif stdout_eof:
                 return
             else:
@@ -566,13 +572,26 @@ def _writer_loop():
                 if written <= 0:
                     break
                 view = view[written:]
+                with stdout_cond:
+                    stdout_inflight_bytes = len(view)
+            except BlockingIOError:
+                try:
+                    select.select([], [1], [], 0.25)
+                except InterruptedError:
+                    pass
+                with stdout_cond:
+                    if stdout_broken:
+                        return
             except (BrokenPipeError, OSError):
                 with stdout_cond:
                     stdout_broken = True
                     stdout_queue.clear()
                     stdout_queued_bytes = 0
+                    stdout_inflight_bytes = 0
                     stdout_dropped_bytes = 0
                 return
+        with stdout_cond:
+            stdout_inflight_bytes = 0
 
 def forward_stdout(chunk):
     global stdout_queued_bytes, stdout_dropped_bytes
@@ -653,7 +672,7 @@ try:
                 continue
             if ready:
                 try:
-                    chunk = os.read(r_fd, 65536)
+                    chunk = os.read(r_fd, READ_CHUNK_BYTES)
                 except BlockingIOError:
                     chunk = b""
                 if chunk:
@@ -666,7 +685,7 @@ try:
             if proc.poll() is not None:
                 while True:
                     try:
-                        chunk = os.read(r_fd, 65536)
+                        chunk = os.read(r_fd, READ_CHUNK_BYTES)
                     except BlockingIOError:
                         break
                     if not chunk:
@@ -692,7 +711,26 @@ finally:
     with stdout_cond:
         stdout_eof = True
         stdout_cond.notify_all()
-    writer_thread.join(timeout=5.0)
+    writer_thread.join(timeout=WRITER_JOIN_TIMEOUT)
+    if writer_thread.is_alive():
+        with stdout_cond:
+            undelivered_queued = stdout_queued_bytes + stdout_inflight_bytes
+            undelivered_dropped = stdout_dropped_bytes
+        if undelivered_queued > 0 or undelivered_dropped > 0:
+            note = (
+                f"[device parity: stdout writer timed out; "
+                f"{undelivered_queued} queued and {undelivered_dropped} dropped bytes undelivered; "
+                f"full output in {run_log}]\n"
+            )
+            if reason:
+                reason = f"{reason}; {note.strip()}"
+            else:
+                try:
+                    _, writable, _ = select.select([], [2], [], 0.0)
+                    if writable:
+                        os.write(2, note.encode("utf-8"))
+                except OSError:
+                    pass
 
 if terminated_sig is not None:
     sys.exit(128 + terminated_sig)
@@ -714,10 +752,11 @@ PY
     rm -f "$timeout_reason_file"
   fi
 
+  fail_notes=""
   if [ -n "$timeout_reason" ] || [ "$draw_rc" -ne 0 ]; then
     fail_reason="${timeout_reason:-device.mjs exited with status $draw_rc}"
     if [ -n "$timeout_reason" ]; then
-      echo "device parity: killed stalled run on ${target_serial:-default emulator}: $timeout_reason" >&2 || true
+      fail_notes+="device parity: killed stalled run on ${target_serial:-default emulator}: $timeout_reason"$'\n'
       draw_rc=124
     fi
     # Health check on any non-zero draw exit (timeout or crash/disconnect): poll wait-for-device + boot_completed
@@ -750,17 +789,18 @@ PY
             echo "reason=$fail_reason; emulator health check failed (sys.boot_completed != 1 within ${HEALTH_WAIT}s)"
           } > "$bad_file"
         )
-        echo "device parity: marked slot $target_serial bad ($bad_file); next run will use another slot." >&2 || true
-        slot_reboot_hint "$target_serial" >&2 || true
+        fail_notes+="device parity: marked slot $target_serial bad ($bad_file); next run will use another slot."$'\n'
+        fail_notes+="$(slot_reboot_hint "$target_serial" 8>&- 9>&-)"$'\n'
       else
-        echo "device parity: emulator health check failed (sys.boot_completed != 1 within ${HEALTH_WAIT}s); reboot the emulator." >&2 || true
+        fail_notes+="device parity: emulator health check failed (sys.boot_completed != 1 within ${HEALTH_WAIT}s); reboot the emulator."$'\n'
       fi
     elif [ -n "$timeout_reason" ]; then
-      echo "device parity: emulator ${target_serial:-default} passed health check (sys.boot_completed=1); keeping slot healthy and releasing lock." >&2 || true
+      fail_notes+="device parity: emulator ${target_serial:-default} passed health check (sys.boot_completed=1); keeping slot healthy and releasing lock."$'\n'
     fi
   fi
 
-  # Release emulator slot locks BEFORE Phase 3 (Gradle compare).
+  # Release emulator slot locks BEFORE printing failure notes or Phase 3 (Gradle compare), so a full unread stderr
+  # pipe can never keep the slot locked.
   if [ "$slot_locked" = 1 ]; then
     rm -f "$slot_meta"
     slot_meta=""
@@ -770,6 +810,10 @@ PY
   if [ "$legacy_locked" = 1 ]; then
     exec 9>&-
     legacy_locked=0
+  fi
+
+  if [ -n "$fail_notes" ]; then
+    printf '%s' "$fail_notes" >&2 || true
   fi
 
   if [ "$draw_rc" -ne 0 ]; then

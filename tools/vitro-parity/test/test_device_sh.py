@@ -124,7 +124,8 @@ class DeviceShTest(unittest.TestCase):
         env["DEVPARITY_HEALTH_POLL"] = "0.1"
         for k in ("GRADLE_LOCK", "GRADLE_NO_DAEMON", "DEVPARITY_SLOTS", "DEVPARITY_LEGACY_LOCK",
                   "DEVPARITY_TIMEOUT_BASE", "DEVPARITY_TIMEOUT_PER_CASE", "DEVPARITY_TIMEOUT_MAX",
-                  "DEVPARITY_IDLE_TIMEOUT", "DEVPARITY_HEALTH_TIMEOUT", "VITRO_DEVICE_ABI"):
+                  "DEVPARITY_IDLE_TIMEOUT", "DEVPARITY_HEALTH_TIMEOUT", "VITRO_DEVICE_ABI",
+                  "DEVPARITY_STDOUT_QUEUE_BYTES", "DEVPARITY_WRITER_JOIN_TIMEOUT"):
             env.pop(k, None)
         return repo, tools_dir, lock_dir, log_path, env
 
@@ -1272,6 +1273,351 @@ class DeviceShTest(unittest.TestCase):
             self.assertIn("tools/perf/fakeha.py --port 8123", out)
             self.assertNotIn("525252", out)
             self.assertNotIn("535353", out)
+
+    def test_failure_path_releases_slot_and_legacy_locks_before_printing_stderr(self):
+        # #1672 items 1 & 4: if the caller's stderr pipe is full and unread when a draw fails, device.sh must write
+        # .bad and release fds 8 and 9 BEFORE blocking on stderr writes.
+        with tempfile.TemporaryDirectory() as tmp:
+            died_flag = os.path.join(tmp, "emu.died")
+            node_body = f'#!/usr/bin/env bash\ntouch "{died_flag}"\nexit 1\n'
+            adb_body = (
+                f'#!/usr/bin/env bash\n'
+                f'case "$*" in\n'
+                f'  "devices"*) printf "List of devices attached\\nemulator-5584\\tdevice\\n" ;;\n'
+                f'  *"get-state"*) [ -f "{died_flag}" ] && exit 1 || echo device ;;\n'
+                f'  *"getprop sys.boot_completed"*) [ -f "{died_flag}" ] && exit 1 || echo 1 ;;\n'
+                f'  *"getprop ro.product.cpu.abi"*) echo x86_64 ;;\n'
+                f'esac\n'
+            )
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, adb_body=adb_body, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584"
+            env["DEVPARITY_HEALTH_WAIT"] = "0"
+            legacy_lock = os.path.join(lock_dir, "gw-devparity.lock")
+            _write_private(legacy_lock, "")
+            env["DEVPARITY_LEGACY_LOCK"] = legacy_lock
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            slot_lock = os.path.join(lock_dir, "gw-devparity-5584.lock")
+            bad_file = os.path.join(lock_dir, "gw-devparity-5584.bad")
+            err_r, err_w = os.pipe()
+            proc = None
+            try:
+                # Pre-fill the stderr pipe to capacity so the very first failure-path stderr write blocks.
+                os.set_blocking(err_w, False)
+                try:
+                    while True:
+                        os.write(err_w, b"X" * 4096)
+                except BlockingIOError:
+                    pass
+                os.set_blocking(err_w, True)
+
+                proc = subprocess.Popen(
+                    ["bash", os.path.join(tools_dir, "device.sh"),
+                     "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                    cwd=repo, env=env, stdout=subprocess.DEVNULL, stderr=err_w,
+                )
+                os.close(err_w)
+                err_w = None
+
+                # Wait for .bad to be written AND both lock fds (8 and 9) to be released while stderr stays unread!
+                deadline = time.monotonic() + 5.0
+                while time.monotonic() < deadline:
+                    if os.path.exists(bad_file) and not _is_locked(slot_lock) and not _is_locked(legacy_lock):
+                        break
+                    time.sleep(0.05)
+
+                self.assertTrue(os.path.exists(bad_file), "expected .bad marker to be written")
+                self.assertFalse(_is_locked(slot_lock), "slot lock (fd 8) remained held while blocked on unread stderr")
+                self.assertFalse(_is_locked(legacy_lock), "legacy lock (fd 9) remained held while blocked on unread stderr")
+
+                # Drain the pre-filled stderr pipe so device.sh can finish printing and exit cleanly.
+                chunks = []
+                with os.fdopen(err_r, "rb") as rf:
+                    err_r = None
+                    while True:
+                        b = rf.read(65536)
+                        if not b:
+                            break
+                        chunks.append(b)
+                proc.wait(timeout=5)
+                err_text = b"".join(chunks).decode("utf-8", errors="replace").lstrip("X")
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("marked slot emulator-5584 bad", err_text)
+                self.assertIn("reboot", err_text.lower())
+            finally:
+                if proc is not None and proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                if err_w is not None:
+                    os.close(err_w)
+                if err_r is not None:
+                    os.close(err_r)
+
+    def test_nonblocking_stdout_eagain_retries_and_delivers_all_output(self):
+        # #1672 item 2: if fd 1 is already non-blocking and fills up (EAGAIN / BlockingIOError), the writer thread must
+        # wait via select and retry instead of treating EAGAIN as a broken pipe and silently dropping remaining output.
+        with tempfile.TemporaryDirectory() as tmp:
+            node_body = '#!/usr/bin/env python3\nfor i in range(6000):\n    print(f"NB_LINE_{i:05d}_" + "x" * 40)\n'
+            repo, tools_dir, _, _, env = self._setup_workspace(tmp, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            r_fd, w_fd = os.pipe()
+            proc = None
+            try:
+                os.set_blocking(w_fd, False)
+                proc = subprocess.Popen(
+                    ["bash", os.path.join(tools_dir, "device.sh"),
+                     "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                    cwd=repo, env=env, stdout=w_fd, stderr=subprocess.PIPE,
+                )
+                os.close(w_fd)
+                w_fd = None
+                # Stall reading briefly so the non-blocking pipe buffer fills and triggers BlockingIOError.
+                time.sleep(0.5)
+                chunks = []
+                with os.fdopen(r_fd, "rb") as rf:
+                    r_fd = None
+                    while True:
+                        b = rf.read(65536)
+                        if not b:
+                            break
+                        chunks.append(b)
+                _, err = proc.communicate(timeout=15)
+                out = b"".join(chunks).decode("utf-8", errors="replace")
+            finally:
+                if proc is not None and proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                if w_fd is not None:
+                    os.close(w_fd)
+                if r_fd is not None:
+                    os.close(r_fd)
+
+            self.assertEqual(proc.returncode, 0, err.decode("utf-8", errors="replace"))
+            lines = [l for l in out.splitlines() if l.startswith("NB_LINE_")]
+            self.assertEqual(len(lines), 6000, f"expected all 6000 lines across EAGAIN, got {len(lines)}")
+
+    def test_writer_join_timeout_reports_undelivered_counts_and_run_log(self):
+        # #1672 item 3: when the stdout reader stays stalled past writer_thread.join(), queued/dropped byte counts and
+        # the run-log path must be reported rather than discarded silently.
+        with tempfile.TemporaryDirectory() as tmp:
+            node_body = '#!/usr/bin/env python3\nimport sys\nsys.stdout.buffer.write((b"Q" * 63 + b"\\n") * 4096)\nsys.stdout.buffer.flush()\n'
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584"
+            env["DEVPARITY_STDOUT_QUEUE_BYTES"] = str(64 * 1024)
+            env["DEVPARITY_WRITER_JOIN_TIMEOUT"] = "0.4"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            out_r, out_w = os.pipe()
+            proc = None
+            try:
+                proc = subprocess.Popen(
+                    ["bash", os.path.join(tools_dir, "device.sh"),
+                     "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                    cwd=repo, env=env, stdout=out_w, stderr=subprocess.PIPE,
+                )
+                os.close(out_w)
+                out_w = None
+                # Never read out_r while device.sh runs: stdout pipe fills and writer_thread.join() times out.
+                _, err = proc.communicate(timeout=10)
+            finally:
+                if proc is not None and proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                if out_w is not None:
+                    os.close(out_w)
+                if out_r is not None:
+                    os.close(out_r)
+
+            err_text = err.decode("utf-8", errors="replace")
+            run_log = os.path.join(lock_dir, "gw-devparity-5584.log")
+            self.assertEqual(proc.returncode, 0, err_text)
+            self.assertRegex(err_text, r"stdout writer timed out; [1-9]\d* queued and [1-9]\d* dropped bytes undelivered;")
+            self.assertIn(run_log, err_text)
+            self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
+
+    def test_stdout_queue_floor_below_64kib_does_not_drop_reads(self):
+        # #1672 item 4: DEVPARITY_STDOUT_QUEUE_BYTES below 64 KiB must clamp to at least the 64 KiB read chunk size so
+        # a normal single read is never dropped when the queue is empty.
+        with tempfile.TemporaryDirectory() as tmp:
+            node_body = '#!/usr/bin/env python3\nimport sys\nsys.stdout.buffer.write(b"A" * 60000 + b"\\n")\nsys.stdout.buffer.flush()\n'
+            repo, tools_dir, _, _, env = self._setup_workspace(tmp, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584"
+            env["DEVPARITY_STDOUT_QUEUE_BYTES"] = "1024"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("A" * 60000, proc.stdout)
+            self.assertNotIn("dropped", proc.stdout)
+
+    def test_stdout_overflow_emits_drop_marker_and_preserves_full_run_log(self):
+        # #1672 item 4: overflowing the bounded stdout queue emits a drop marker on stdout while preserving every byte
+        # in the run log.
+        with tempfile.TemporaryDirectory() as tmp:
+            node_body = (
+                '#!/usr/bin/env python3\n'
+                'import sys, time\n'
+                'for i in range(6000):\n'
+                '    sys.stdout.write(f"OVF_{i:05d}_" + "z" * 52 + "\\n")\n'
+                'sys.stdout.flush()\n'
+                'time.sleep(0.8)\n'
+                'sys.stdout.write("OVF_TAIL_SENTINEL\\n")\n'
+                'sys.stdout.flush()\n'
+            )
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584"
+            env["DEVPARITY_STDOUT_QUEUE_BYTES"] = str(64 * 1024)
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            r_fd, w_fd = os.pipe()
+            proc = None
+            try:
+                proc = subprocess.Popen(
+                    ["bash", os.path.join(tools_dir, "device.sh"),
+                     "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                    cwd=repo, env=env, stdout=w_fd, stderr=subprocess.PIPE,
+                )
+                os.close(w_fd)
+                w_fd = None
+                # Pause reading so both the kernel pipe buffer and 64 KiB queue overflow.
+                time.sleep(0.5)
+                chunks = []
+                with os.fdopen(r_fd, "rb") as rf:
+                    r_fd = None
+                    while True:
+                        b = rf.read(65536)
+                        if not b:
+                            break
+                        chunks.append(b)
+                _, err = proc.communicate(timeout=15)
+                out = b"".join(chunks).decode("utf-8", errors="replace")
+            finally:
+                if proc is not None and proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                if w_fd is not None:
+                    os.close(w_fd)
+                if r_fd is not None:
+                    os.close(r_fd)
+
+            run_log = os.path.join(lock_dir, "gw-devparity-5584.log")
+            self.assertEqual(proc.returncode, 0, err.decode("utf-8", errors="replace"))
+            self.assertRegex(out, r"\[device parity: dropped \d+ bytes from stdout; full output in ")
+            self.assertIn(run_log, out)
+            self.assertIn("OVF_TAIL_SENTINEL", out)
+            with open(run_log, encoding="utf-8") as f:
+                logged = f.read()
+            self.assertIn("OVF_00000_", logged)
+            self.assertIn("OVF_05999_", logged)
+            self.assertIn("OVF_TAIL_SENTINEL", logged)
+
+    def test_health_check_wait_for_device_closes_lock_fds_and_respects_timeout(self):
+        # #1672 item 4: wait-for-device inside the health-check poll loop must not inherit lock fds 8/9 and must be
+        # bounded by step_t timeout when it hangs.
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = os.path.join(tmp, "calls.log")
+            died_flag = os.path.join(tmp, "emu.died")
+            node_body = f'#!/usr/bin/env bash\ntouch "{died_flag}"\nexit 1\n'
+            adb_body = (
+                f'#!/usr/bin/env bash\n'
+                f'if [ -e /proc/self/fd/8 ] || [ -e /proc/self/fd/9 ]; then\n'
+                f'  echo "adb:LEAKED_LOCK_FD:$*" >> "{log_path}"\n'
+                f'  exit 99\n'
+                f'fi\n'
+                f'echo "adb:clean_fds:$*" >> "{log_path}"\n'
+                f'case "$*" in\n'
+                f'  "devices"*) printf "List of devices attached\\nemulator-5584\\tdevice\\n" ;;\n'
+                f'  *"get-state"*) echo device ;;\n'
+                f'  *"wait-for-device"*) sleep 30 ;;\n'
+                f'  *"getprop sys.boot_completed"*) [ -f "{died_flag}" ] && echo 0 || echo 1 ;;\n'
+                f'  *"getprop ro.product.cpu.abi"*) echo x86_64 ;;\n'
+                f'esac\n'
+            )
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, adb_body=adb_body, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584"
+            legacy_lock = os.path.join(lock_dir, "gw-devparity.lock")
+            _write_private(legacy_lock, "")
+            env["DEVPARITY_LEGACY_LOCK"] = legacy_lock
+            env["DEVPARITY_HEALTH_TIMEOUT"] = "1"
+            env["DEVPARITY_HEALTH_WAIT"] = "2"
+            env["DEVPARITY_HEALTH_POLL"] = "0.1"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            t0 = time.monotonic()
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=12,
+            )
+            elapsed = time.monotonic() - t0
+            calls = self._read_calls(log_path)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertLess(elapsed, 8.0, f"hung wait-for-device should time out quickly (took {elapsed:.1f}s)")
+            self.assertFalse(any("LEAKED_LOCK_FD" in c for c in calls), calls)
+            self.assertTrue(any("adb:clean_fds:" in c and "wait-for-device" in c for c in calls), calls)
+            self.assertTrue(os.path.exists(os.path.join(lock_dir, "gw-devparity-5584.bad")))
+            self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
+
+    def test_one_slot_busy_and_other_abi_mismatched_waits_for_busy_slot(self):
+        # #1672 item 4: when one healthy slot is busy (locked) and the other mismatches built_abi, device.sh must wait
+        # for the busy slot to free up instead of exiting 2.
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = os.path.join(tmp, "calls.log")
+            adb_body = (
+                f'#!/usr/bin/env bash\n'
+                f'echo "adb:$*" >> "{log_path}"\n'
+                f'case "$*" in\n'
+                f'  "devices"*) printf "List of devices attached\\nemulator-5584\\tdevice\\nemulator-5586\\tdevice\\n" ;;\n'
+                f'  *"get-state"*) echo device ;;\n'
+                f'  *"getprop sys.boot_completed"*) echo 1 ;;\n'
+                f'  "-s emulator-5584 shell getprop ro.product.cpu.abi") echo x86_64 ;;\n'
+                f'  "-s emulator-5586 shell getprop ro.product.cpu.abi") echo arm64-v8a ;;\n'
+                f'esac\n'
+            )
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, adb_body=adb_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            env["VITRO_DEVICE_ABI"] = "x86_64"
+
+            slot_a = os.path.join(lock_dir, "gw-devparity-5584.lock")
+            fd = os.open(slot_a, os.O_RDWR | os.O_CREAT, 0o600)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            def _release_later():
+                time.sleep(0.5)
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                os.close(fd)
+            t = threading.Thread(target=_release_later, daemon=True)
+            t.start()
+            try:
+                proc = subprocess.run(
+                    ["bash", os.path.join(tools_dir, "device.sh"),
+                     "--no-compare", "--cases", "tile-light"],
+                    cwd=repo, env=env, capture_output=True, text=True, timeout=10,
+                )
+            finally:
+                t.join(timeout=5)
+            calls = self._read_calls(log_path)
+            self.assertEqual(proc.returncode, 0, f"should wait for busy x86_64 slot instead of exiting 2; stderr={proc.stderr}")
+            self.assertTrue(any("node:serial=emulator-5584:" in c for c in calls), calls)
+            self.assertFalse(any("node:serial=emulator-5586:" in c for c in calls), calls)
 
 
 if __name__ == "__main__":
