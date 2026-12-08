@@ -167,7 +167,7 @@ export class ReaderCard extends LitElement {
     const c = this._config;
     handleIt(this._config, "tap");
     this._renderThing(this._config);
-    return html\`\${[1].map((config) => html\`<hui-other .config=\${config}></hui-other>\`)}<div .config=\${this._config}></div>\`;
+    return html\`\${[1].map((config) => html\`<hui-other .config=\${config}></hui-other>\`)}\`;
   }
   _renderThing = memoizeOne((config) => config.untyped_key);
   _later() { return this._config.typed_key + this._config["quoted_key"]; }
@@ -214,7 +214,7 @@ test('configReads follows the config into helpers, copies and memoized methods',
   const r = reader('reader', READER);
   for (const k of ['camera_image', 'entity', 'legacy_key', 'untyped_key', 'typed_key', 'quoted_key']) assert.ok(r.reads.has(k), k);
   assert.match(r.reads.get('camera_image')[0], /^src\/helper\.ts:2$/);
-  // an item callback's own `config` (a list item bound to another element) and a plain element's `.config` aren't escapes
+  // an item callback's own `config` (a list item bound to another element) isn't an escape
   assert.deepEqual(r.escapes, []);
 });
 
@@ -524,6 +524,133 @@ test('configReads dispatches inherited this calls to the concrete derived overri
   assert.ok(rShadow.escapes.length > 0, `expected escape when derived overrides with unresolvable property; got []`);
 });
 
+test('configReads records an escape when .config is bound on a plain HTML element while exempting own custom elements', () => {
+  const root = mkdtempSync(join(tmpdir(), 'plain-el-'));
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src/actions.ts'), `export function handleAction(c) { return c.camera_image; }`);
+  writeFileSync(join(root, 'src/plain-card.ts'), `
+    import { handleAction } from "./actions";
+    @customElement("hui-plain-card")
+    export class PlainCard extends LitElement {
+      render() {
+        return html\`<div @action=\${this._handleAction} .config=\${this._config}></div>\`;
+      }
+      _handleAction(ev) {
+        const config = (ev.currentTarget as any).config;
+        handleAction(config);
+      }
+    }`);
+  const plain = configReads(root, ['src/plain-card.ts']);
+  assert.ok(plain.escapes.some((e) => e.includes('<div> ${config}')), `expected plain <div> escape; got [${plain.escapes.join(' ; ')}]`);
+
+  writeFileSync(join(root, 'src/own-child.ts'), `
+    @customElement("hui-own-child")
+    export class OwnChild extends LitElement {
+      render() { return this.config.child_opt; }
+    }`);
+  writeFileSync(join(root, 'src/parent-card.ts'), `
+    @customElement("hui-parent-card")
+    export class ParentCard extends LitElement {
+      render() { return html\`<hui-own-child .config=\${this._config}></hui-own-child>\`; }
+    }`);
+  const own = configReads(root, ['src/parent-card.ts', 'src/own-child.ts']);
+  assert.deepEqual(own.escapes, []);
+  assert.ok(own.reads.has('child_opt'));
+
+  writeFileSync(join(root, 'src/ext-card.ts'), `
+    @customElement("hui-ext-card")
+    export class ExtCard extends LitElement {
+      render() { return html\`<hui-other-child .config=\${this._config}></hui-other-child>\`; }
+    }`);
+  const ext = configReads(root, ['src/ext-card.ts']);
+  assert.ok(ext.escapes.some((e) => e.includes('<hui-other-child> ${config}')), ext.escapes.join(' ; '));
+});
+
+test('configReads guards mapKindReceiver and mapKindMember against shadowing, static members, and subclass overrides', () => {
+  const reader = (name, src) => {
+    const root = mkdtempSync(join(tmpdir(), `${name}-`));
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, `src/${name}.ts`), src);
+    return configReads(root, [`src/${name}.ts`]);
+  };
+
+  const cases = [
+    ['destructured', `const cache = new WeakMap(); export class C { render(obj) { const { cache } = obj; cache.set(this._config, 1); } }`],
+    ['for-of', `const cache = new WeakMap(); export class C { render(xs) { for (const cache of xs) { cache.set(this._config, 1); } } }`],
+    ['catch-param', `const cache = new WeakMap(); export class C { render() { try {} catch (cache) { cache.set(this._config, 1); } } }`],
+    ['fn-decl', `const cache = new WeakMap(); export class C { render() { function cache() {} cache.set(this._config, 1); } }`],
+    ['class-decl', `const cache = new WeakMap(); export class C { render() { class cache {} cache.set(this._config, 1); } }`],
+    ['hoisted-var', `const cache = new WeakMap(); export class C { render(cond) { cache.set(this._config, 1); if (cond) { var cache = new Map(); } } }`],
+    ['later-const', `const cache = new WeakMap(); export class C { render() { cache.set(this._config, 1); const cache = new Map(); } }`],
+    ['switch-case-block', `const cache = new WeakMap(); export class C { render(x) { switch (x) { case 1: cache.set(this._config, 1); break; case 2: let cache = new Map(); break; } } }`],
+    ['static-member', `export class C { static _cache = new WeakMap(); render() { this._cache.set(this._config, 1); } }`],
+    ['subclass-override', `export class Base { _cache = new WeakMap(); render() { this._cache.set(this._config, 1); } } export class Sub extends Base { _cache = new Map(); }`],
+  ];
+  for (const [label, src] of cases) {
+    const r = reader(`map-guard-${label}`, src);
+    assert.ok(r.escapes.length > 0, `expected escape for ${label}; got []`);
+  }
+
+  // Subclass static member with the same name does not mask Base's instance WeakMap.
+  const ok = reader('map-guard-static-sub', `
+    export class Base {
+      _cache = new WeakMap();
+      render() { this._cache.set(this._config, 1); }
+    }
+    export class Sub extends Base {
+      static _cache = new Map();
+    }`);
+  assert.deepEqual(ok.escapes, []);
+});
+
+test('configReads treats a switch CaseBlock as one lexical scope for computed keys', () => {
+  const reader = (name, src) => {
+    const root = mkdtempSync(join(tmpdir(), `${name}-`));
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, `src/${name}.ts`), src);
+    return configReads(root, [`src/${name}.ts`]);
+  };
+
+  const letInSiblingCase = reader('switch-let', `
+    const KEY = "module_option";
+    export class C {
+      render(x, dyn) {
+        switch (x) {
+          case 1: return this._config[KEY];
+          case 2: let KEY = dyn; return KEY;
+        }
+      }
+    }`);
+  assert.ok(letInSiblingCase.escapes.length > 0, 'sibling case let must shadow outer const KEY');
+  assert.ok(!letInSiblingCase.reads.has('module_option'));
+
+  const laterConstInSiblingCase = reader('switch-const', `
+    const KEY = "module_option";
+    export class C {
+      render(x) {
+        switch (x) {
+          case 1: { const { [KEY]: v } = this._config; return v; }
+          case 2: const KEY = "later"; return KEY;
+        }
+      }
+    }`);
+  assert.ok(laterConstInSiblingCase.escapes.length > 0, 'later sibling case const must shadow outer const KEY');
+  assert.ok(!laterConstInSiblingCase.reads.has('module_option'));
+
+  const blockScopedCase = reader('switch-block', `
+    const KEY = "module_option";
+    export class C {
+      render(x) {
+        switch (x) {
+          case 1: { const KEY = "block_only"; return KEY; }
+          case 2: return this._config[KEY];
+        }
+      }
+    }`);
+  assert.deepEqual(blockScopedCase.escapes, []);
+  assert.ok(blockScopedCase.reads.has('module_option'));
+});
+
 test("haReads lists only the frontend's own cards with fully known reads, each with the base fields and `style`", () => {
   const branches = {
     sources: { frontend: { ref: '1' } },
@@ -569,6 +696,15 @@ test('withSiteHaReads updates the published site copy from ha-reads.json without
   assert.deepEqual(JSON.parse(updated).haReads, fresh);
   // And the committed site manifest matches the engine ha-reads.json.
   assert.deepEqual(JSON.parse(readFileSync(SITE_COMPAT, 'utf8')).haReads, JSON.parse(readFileSync(HA_READS, 'utf8')));
+});
+
+test('withSiteHaReads falls back cleanly when regex replacement produces invalid JSON', () => {
+  const sample = '{\n  "other": { "haReads": { "x": 1 } },\n  "haReads": {\n    "frontend": "old",\n    "cards": {}\n  }\n}\n';
+  const fresh = { frontend: 'new', cards: { markdown: ['content', 'style', 'type'] } };
+  const updated = withSiteHaReads(sample, fresh);
+  const parsed = JSON.parse(updated);
+  assert.deepEqual(parsed.other, { haReads: { x: 1 } });
+  assert.deepEqual(parsed.haReads, fresh);
 });
 
 test('an untyped TypeScript target derives its fields from configReads', () => {
