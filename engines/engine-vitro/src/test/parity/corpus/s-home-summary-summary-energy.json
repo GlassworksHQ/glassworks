@@ -10,7 +10,7 @@
    "arm": "energy"
   }
  ],
- "route": "frontend",
+ "route": "native",
  "card": {
   "type": "home-summary",
   "summary": "energy"

@@ -1058,6 +1058,11 @@ HANDLERS = {
     # HA's admin tiles (the Home dashboard's repairs and discovered-devices cards): the fixture's open repairs issues,
     # and its config flows in progress, sent as HA's first, whole-list event (`type: null`). None in a made-up home.
     "repairs/list_issues": _const(lambda: {"issues": fixture().get("repairs") or []}),
+    # HA's energy preferences: the fixture's `energy_prefs`, else what Home Assistant answers a home without them.
+    "energy/get_prefs": lambda c, m: (c.result(m["id"], fixture()["energy_prefs"]) if fixture().get("energy_prefs") is not None
+                                      else c.result(m["id"], None, success=False, error={"code": "not_found", "message": "No prefs"})),
+    # The cost statistics Home Assistant made for priced sources: none in a made-up home without prices.
+    "energy/info": _const(lambda: {"cost_sensors": {}, "solar_forecast_domains": []}),
     "config_entries/flow/subscribe": lambda c, m: (c.result(m["id"]), c.event(m["id"], [
         {"type": None, "flow_id": f["flow_id"], "flow": f} for f in fixture().get("flows") or []])),
     # In the language the page asks for (the user's profile, user_data below), English filling the rest.

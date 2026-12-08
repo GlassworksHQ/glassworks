@@ -111,7 +111,10 @@ class EnergyCollectionTest {
         assertEquals("2026-11-11T23:00:00.000Z", stats.getString("start_time"))
         assertEquals("2026-11-12T22:59:59.999Z", stats.getString("end_time"))
         assertEquals("hour", stats.getString("period"))
-        assertEquals("""{"energy":"kWh","volume":"m³"}""", stats.getJSONObject("units").toString())
+        val units = stats.getJSONObject("units")
+        assertEquals(setOf("energy", "volume"), units.keySet())
+        assertEquals("kWh", units.getString("energy"))
+        assertEquals("m³", units.getString("volume"))
         assertEquals("""["change"]""", stats.getJSONArray("types").toString())
         assertEquals(1.75, got.single().usedTotal(), 1e-9)
     }
