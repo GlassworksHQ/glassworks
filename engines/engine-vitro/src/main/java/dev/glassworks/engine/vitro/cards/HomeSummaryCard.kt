@@ -98,11 +98,27 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
     /** The energy summary's subscription to its collection, while attached. */
     private var energySubscription: (() -> Unit)? = null
 
+    /** Waits for Home Assistant's config ([startEnergy]) while it isn't read yet. */
+    private var configWatch: (() -> Unit)? = null
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         // A failed card is HA's error card: it reads nothing. Only the energy summary reads the collection, so a home
         // without one asks Home Assistant for no energy data.
         if (summary != "energy" || failure != null || energySubscription != null) return
+        // HA's controller subscribes once it has `hass.config`: the day's bounds are in its zone.
+        if (ctx.haConfig().has("time_zone")) return startEnergy()
+        if (configWatch == null) {
+            configWatch = ctx.session.watchConfig { config ->
+                ctx.main.post { if (isAttachedToWindow && config.has("time_zone")) startEnergy() }
+            }
+        }
+    }
+
+    private fun startEnergy() {
+        configWatch?.invoke()
+        configWatch = null
+        if (failure != null || energySubscription != null) return
         val collection = ctx.session.energyCollection(ENERGY_COLLECTION_KEY)
         // `beforeSubscribe`: always today's energy.
         val (start, end) = collection.todayPeriod()
@@ -121,6 +137,8 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
     }
 
     private fun stopEnergy() {
+        configWatch?.invoke()
+        configWatch = null
         energySubscription?.invoke()
         energySubscription = null
     }

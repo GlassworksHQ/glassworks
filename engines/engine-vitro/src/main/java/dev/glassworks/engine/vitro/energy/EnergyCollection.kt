@@ -242,7 +242,12 @@ class EnergyCollection(
         var next = LocalDateTime.ofInstant(Instant.ofEpochMilli(n), local)
         if (next.minute >= 20) next = next.plusHours(1)
         next = next.withMinute(20).withSecond(0).withNano(0)
-        val at = java.time.ZonedDateTime.ofLocal(next, local, null).toInstant().toEpochMilli()
+        // HA's `setMinutes(20)` takes the earlier of a repeated wall time: in a fall-back's second hour that one has
+        // passed, and HA's timer fires at once, again and again until it comes round. The 20 past still to come instead.
+        val zoned = java.time.ZonedDateTime.ofLocal(next, local, null)
+        var at = zoned.toInstant().toEpochMilli()
+        if (at <= n) at = zoned.withLaterOffsetAtOverlap().toInstant().toEpochMilli()
+        at = maxOf(at, n + 1)
         refreshTimeout = scheduler.schedule(maxOf(0L, at - n)) {
             refreshTimeout = null
             refresh()
