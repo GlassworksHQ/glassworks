@@ -6704,10 +6704,20 @@
             ]
           },
           "volume_step": {
-            "range": [
-              0,
-              100
-            ]
+            "anyOf": [
+              {
+                "values": [
+                  0
+                ]
+              },
+              {
+                "range": [
+                  0.01,
+                  100
+                ]
+              }
+            ],
+            "why": "a step under 0.01 % is finer than the native slider takes"
           },
           "max_volume": {
             "range": [

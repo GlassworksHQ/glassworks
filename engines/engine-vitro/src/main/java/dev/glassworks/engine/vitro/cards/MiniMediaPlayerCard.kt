@@ -16,7 +16,6 @@ import android.widget.FrameLayout
 import android.widget.PopupMenu
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -60,7 +59,14 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         heightCss = if (c.group) 4f else 6f
         visibility = GONE
         // progress.js:119-124 handleSeek and 140-143 calcProgress: the position under the finger, kept in 0.1..duration.
-        onSeek = { f -> player?.let { p -> p.mediaDuration.takeIf { it > 0.0 }?.let { d -> send(p.seek(kotlin.math.min(kotlin.math.max((f * d).toDouble(), 0.1), d))) } } }
+        // Only while the bar shows (an active player with progress), as the bar is only on the page then.
+        onSeek = { f ->
+            player?.takeIf { it.isActive && it.hasProgress }?.let { p ->
+                p.mediaDuration.takeIf { it > 0.0 }?.let { d -> send(p.seek(mmpSeekPosition(f, d))) }
+            }
+        }
+        // progress.js:65-75: the times show the position under the finger while seeking (`seekProgress || progress`).
+        onPreview = { f -> seekPreview = f; updateProgress() }
     }
     private val buttons = HashMap<Any, FrameLayout>()
     /** The source menu's button: its name and chevron placed as dropdown.js places them, whenever it's laid out. */
@@ -248,12 +254,12 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         var stripControls: MmpLayout.Controls? = null
         if (p.isUnavailable) {
             if (showLabel) strip += MmpStrip.LABEL
-            labelView.setTextIfChanged(stateLabel("unavailable"))
+            labelView.setTextIfChanged(mmpStateLabel("unavailable"))
         }
         if (!(p.isUnavailable && showLabel)) {
             if (p.idle) {
                 if (p.isPaused) strip += MmpStrip.IDLE_PLAY
-                else if (showLabel) { strip += MmpStrip.LABEL; labelView.setTextIfChanged(stateLabel("idle")) }
+                else if (showLabel) { strip += MmpStrip.LABEL; labelView.setTextIfChanged(mmpStateLabel("idle")) }
             }
             if (p.isActive && c.hide("controls") != c.hide("volume")) {
                 strip += MmpStrip.CONTROLS
@@ -450,13 +456,6 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     /** The source menu while it's open: closed with the card (detached, or failed). */
     private var sourceMenu: PopupMenu? = null
 
-    /** translations.ts `state.idle` / `state.unavailable` in the user's language, else English. */
-    private fun stateLabel(key: String): String {
-        val lang = HaLocale.current.language
-        val t = MMP_STATE_LABELS[lang] ?: MMP_STATE_LABELS[lang.substringBefore('-')] ?: MMP_STATE_LABELS.getValue("en")
-        return if (key == "idle") t.first else t.second
-    }
-
     private fun loadArt(url: String?) {
         if (url == null || url == artUrl) return
         artUrl = url
@@ -481,10 +480,15 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     /** The art the card draws now (tests). */
     internal val shownArt: Bitmap? get() = bitmap
 
+    /** The share of the track under the finger while the bar is pressed, null otherwise. */
+    private var seekPreview: Float? = null
+
     private fun updateProgress() {
         val p = player
         val shown = p != null && p.isActive && p.hasProgress
         progress.visibility = if (shown) VISIBLE else GONE
+        // The bar gone (the player went off mid-drag), its gesture ends with no seek.
+        if (!shown) progress.cancelSeek()
         progress.contentDescription = "Track position"
         val runtime = shown && !c.hide("runtime")
         for (v in listOf(elapsedView, remainingView, durationView)) v.visibility = if (runtime) VISIBLE else GONE
@@ -498,8 +502,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (runtime) {
             val text = if (onArt) Color.WHITE else baseText
             val before = elapsedView.text.length + remainingView.text.length + durationView.text.length
-            elapsedView.setTextIfChanged(MmpPlayer.time(pos))
-            remainingView.setTextIfChanged("-${MmpPlayer.time(d - pos)} | ")
+            val at = seekPreview?.let { mmpSeekPosition(it, d) } ?: pos
+            elapsedView.setTextIfChanged(MmpPlayer.time(at))
+            remainingView.setTextIfChanged("-${MmpPlayer.time(d - at)} | ")
             durationView.setTextIfChanged(MmpPlayer.time(d))
             // A time of another length moves the others: the card places them again.
             if (elapsedView.text.length + remainingView.text.length + durationView.text.length != before) requestLayout()
@@ -560,7 +565,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             // `.entity__info__name` is cut with an ellipsis, but where not one letter fits before the "…" GeckoView
             // draws the name itself, clipped at its box ("Re" in the 12 px info of a 150 px card).
             if (v === nameView) (v as GeckoCutText).let { tv ->
-                val clip = noLetterFits(tv, b.w)
+                val clip = noLetterFits(tv, b.w, ctx.dp)
                 if (tv.clip != clip) { tv.clip = clip; if (!clip) tv.ellipsize = TextUtils.TruncateAt.END }
                 nameView.clipCss = if (clip) b.w else null
             }
@@ -651,14 +656,6 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         progress.radiusPx = radius
     }
 
-    /** Gecko's TextOverflow keeps no character of [tv]'s line in [boxCss]: its first one and the "…" are wider. */
-    private fun noLetterFits(tv: TextView, boxCss: Float): Boolean {
-        val t = tv.text
-        if (t.isEmpty()) return false
-        val first = Character.charCount(Character.codePointAt(t, 0))
-        return (tv.paint.measureText(t, 0, first) + tv.paint.measureText("\u2026")) / ctx.dp > boxCss
-    }
-
     /**
      * A short media line in [boxCss]: cut with an ellipsis after the characters that end before it, as Gecko's
      * TextOverflow cuts; where not even the first one fits before the "…", GeckoView draws no "…" but the line itself,
@@ -668,7 +665,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (!shownShort) return
         val t = mediaView.text
         if (t.isEmpty()) return
-        val clip = noLetterFits(mediaView, boxCss)
+        val clip = noLetterFits(mediaView, boxCss, ctx.dp)
         val want = if (clip) null else TextUtils.TruncateAt.END
         if (mediaView.ellipsize != want) {
             mediaView.ellipsize = want
@@ -794,5 +791,10 @@ internal object MiniMediaPlayerCardSpec : CardSpec(
         }
     },
     // A slider whose range runs backwards (`min_volume` above `max_volume`) isn't one Vitro draws.
-    optionCheck = { MmpConfig(raw).let { c -> if (c.minVolume > c.maxVolume) reasons += "mini-media-player `min_volume` above `max_volume`" } },
+    optionCheck = {
+        MmpConfig(raw).let { c -> if (c.minVolume > c.maxVolume) reasons += "mini-media-player `min_volume` above `max_volume`" }
+        // mediaControls.js:37-39 and model.ts:339-344: a quoted `jump_amount` is added to the position as text ("30" +
+        // "5" seeks to 305), which Vitro doesn't do.
+        if (raw.opt("jump_amount") is String) reasons += "mini-media-player `jump_amount` given as text"
+    },
 )

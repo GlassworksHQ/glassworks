@@ -100,7 +100,7 @@ internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit
     private fun dragTo(x: Float) {
         val inset = 8f * ctx.dp
         val f = ((x - inset) / max(1f, width - 2 * inset)).coerceIn(0f, 1f)
-        value = at(((f * (hi - lo)) / step).roundToInt())
+        value = at(((f * (hi - lo)) / stepSize).roundToInt())
         invalidate()
     }
 
@@ -132,9 +132,12 @@ internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit
         return true
     }
 
-    private val steps: Int get() = ((hi - lo) / step).roundToInt().coerceAtLeast(0)
-    private fun at(i: Int): Double = (lo + i.coerceIn(0, steps) * step).coerceIn(minOf(lo, hi), maxOf(lo, hi))
-    private fun index(v: Double): Int = ((v - lo) / step).roundToInt().coerceIn(0, steps)
+    // At most a million steps: a finer step (the claim takes `volume_step` from 0.01) is a millionth of the range, so an
+    // index never passes Int's range and the end of the range stays reachable.
+    private val stepSize: Double get() = maxOf(step, (hi - lo) / 1_000_000.0)
+    private val steps: Int get() = ((hi - lo) / stepSize).roundToInt().coerceAtLeast(0)
+    private fun at(i: Int): Double = (lo + i.coerceIn(0, steps) * stepSize).coerceIn(minOf(lo, hi), maxOf(lo, hi))
+    private fun index(v: Double): Int = ((v - lo) / stepSize).roundToInt().coerceIn(0, steps)
 
     /** TalkBack and keys move it by its steps, and send it as letting go does; TalkBack reads the percentage. */
     private val access = AdjustableAccess(
@@ -183,7 +186,18 @@ internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.cont
 
     /** A seek to this share of the track (progress.js handleSeek); null: the bar only draws. */
     var onSeek: ((Float) -> Unit)? = null
+    /** The share under the finger while pressed, then null when the gesture ends. */
+    var onPreview: ((Float?) -> Unit)? = null
     private var seeking: Float? = null
+        set(v) { if (field != v) { field = v; onPreview?.invoke(v) } }
+
+    /** Ends a press without seeking (the bar went away under it). */
+    fun cancelSeek() {
+        if (seeking == null) return
+        seeking = null
+        parent?.requestDisallowInterceptTouchEvent(false)
+        invalidate()
+    }
 
     /**
      * `.mmp-progress` takes touches in its strip along the card's bottom (`min-height: calc(var(--mmp-progress-height) +

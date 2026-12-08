@@ -22,7 +22,9 @@ internal fun breakWordLines(text: String, paint: android.graphics.Paint, boxPx: 
     val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(density)
     val adv = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances(text, paint, au)
     val box = dev.glassworks.engine.vitro.ui.GeckoTextCut.toAppUnits(boxPx, au)
-    fun width(from: Int, to: Int): Long { var w = 0L; for (k in from until to) w += adv[k]; return w }
+    // Prefix sums: any range's width in one step, so a long unbroken title breaks in linear time.
+    val pre = LongArray(adv.size + 1).also { p -> for (k in adv.indices) p[k + 1] = p[k] + adv[k] }
+    fun width(from: Int, to: Int): Long { BreakWordStats.widthCalls++; return pre[to] - pre[from] }
     // The words, as [start, end) ranges between spaces.
     val words = ArrayList<IntArray>()
     var i = 0
@@ -89,3 +91,26 @@ internal fun mediaProgressFraction(s: EntityState?, nowMs: Long = VitroClock.now
     }
     return (pos / duration).toFloat().coerceIn(0f, 1f)
 }
+
+/** How many range widths [breakWordLines] took (tests: one each, not one per char). */
+internal object BreakWordStats {
+    @Volatile var widthCalls = 0L
+}
+
+/** Gecko's TextOverflow keeps no character of [tv]'s line in [boxCss]: its first one and the "…" are wider. */
+internal fun noLetterFits(tv: android.widget.TextView, boxCss: Float, dp: Float): Boolean {
+    val t = tv.text
+    if (t.isEmpty()) return false
+    val first = Character.charCount(Character.codePointAt(t, 0))
+    return (tv.paint.measureText(t, 0, first) + tv.paint.measureText("\u2026")) / dp > boxCss
+}
+
+/** translations.ts `state.idle` / `state.unavailable` in the user's language, else English. */
+internal fun mmpStateLabel(key: String): String {
+    val lang = dev.glassworks.engine.vitro.data.HaLocale.current.language
+    val t = MMP_STATE_LABELS[lang] ?: MMP_STATE_LABELS[lang.substringBefore('-')] ?: MMP_STATE_LABELS.getValue("en")
+    return if (key == "idle") t.first else t.second
+}
+
+/** progress.js:140-143 calcProgress: [f] of [d], kept in 0.1..duration (min/max: no throw under 0.1 s). */
+internal fun mmpSeekPosition(f: Float, d: Double): Double = kotlin.math.min(kotlin.math.max((f * d).toDouble(), 0.1), d)

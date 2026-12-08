@@ -707,4 +707,65 @@ class MiniMediaPlayerCardTest {
         val lines = (0 until minOf(4, l.lineCount)).map { media.text.substring(l.getLineStart(it), l.getLineEnd(it)).trim() }
         assertEquals(listOf("A", "R", "at", "h"), lines)
     }
+
+    // ---- CodeRabbit review of b01e637 (#1638) ----
+
+    @Test
+    fun aSeekStartedBeforeThePlayerTurnedOffSendsNothing() {
+        val st = store(entity("paused", *playing))
+        val v = laidOut(card(st), 500f)
+        val bar = v.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpProgressBar>().single()
+        val y = bar.height - 2f
+        bar.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, bar.width / 2f, y, 0))
+        // Off, it still reports its track (a player that keeps its attributes): the bar's gone all the same.
+        st.putLocal(entity("off", *playing))
+        ShadowLooper.idleMainLooper()
+        val before = calls.size
+        bar.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 10, android.view.MotionEvent.ACTION_UP, bar.width / 2f, y, 0))
+        assertEquals(before, calls.size)
+    }
+
+    @Test
+    fun theTimesShowThePositionUnderTheFingerWhileSeeking() {
+        // progress.js:65-75: `seekProgress || progress`. A paused 240 s track at 00:30, pressed halfway, shows 02:00.
+        val v = laidOut(card(store(entity("paused", *playing, "media_duration" to 240, "media_position" to 30)), """, "hide": {"runtime": false}"""), 500f)
+        val bar = v.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpProgressBar>().single()
+        fun texts() = v.all().filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE }.map { it.text.toString() }
+        assertTrue(texts().toString(), "00:30" in texts())
+        bar.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, bar.width / 2f, bar.height - 2f, 0))
+        assertTrue(texts().toString(), "02:00" in texts() && "-02:00 | " in texts())
+        // A cancel puts the reported position back.
+        bar.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 5, android.view.MotionEvent.ACTION_CANCEL, bar.width / 2f, bar.height - 2f, 0))
+        assertTrue(texts().toString(), "00:30" in texts())
+    }
+
+    @Test
+    fun aVeryFineVolumeStepStillReachesTheTop() {
+        val v = laidOut(card(store(entity("playing", *playing))), 500f)
+        val s = v.all().filterIsInstance<MmpSlider>().single()
+        s.bind(0.0, 100.0, 0.000000001, 31.0, disabled = false, label = "Volume")
+        val y = s.height / 2f
+        s.onTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, s.width.toFloat(), y, 0))
+        s.onTouchEvent(android.view.MotionEvent.obtain(0, 5, android.view.MotionEvent.ACTION_UP, s.width.toFloat(), y, 0))
+        assertEquals(1.0, calls.last().data.getDouble("volume_level"), 1e-6)
+    }
+
+    @Test
+    fun aLongUnbrokenTitleBreaksInLinearTime() {
+        // A 10,000-character word in a box a character or two wide: each range's width is one prefix-sum step.
+        val paint = android.text.TextPaint().apply { textSize = 21f }
+        val word = "W".repeat(10_000)
+        dev.glassworks.engine.vitro.cards.BreakWordStats.widthCalls = 0
+        val lines = dev.glassworks.engine.vitro.cards.breakWordLines(word, paint, 20f, 1.5f)!!
+        assertEquals(word, lines.joinToString(""))
+        assertTrue("${dev.glassworks.engine.vitro.cards.BreakWordStats.widthCalls} width steps", dev.glassworks.engine.vitro.cards.BreakWordStats.widthCalls < 10L * word.length)
+    }
+
+    @Test
+    fun aQuotedJumpAmountFallsBack() {
+        // model.ts:339-344 adds a quoted `jump_amount` to the position as text ("30" + "5" seeks to 305).
+        fun reasons(extra: String) = LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den"$extra}""")).compat.reasons
+        assertTrue(reasons(""", "jump_amount": "5"""").isNotEmpty())
+        assertTrue(reasons(""", "jump_amount": 5""").isEmpty())
+    }
 }

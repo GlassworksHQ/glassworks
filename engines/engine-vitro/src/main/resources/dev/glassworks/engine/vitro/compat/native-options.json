@@ -2339,7 +2339,7 @@
         "info": {"values": ["default", "short"]},
         "group": {"values": [true, false]},
         "volume_stateless": {"values": [true, false]},
-        "volume_step": {"range": [0, 100]},
+        "volume_step": {"anyOf": [{"values": [0]}, {"range": [0.01, 100]}], "why": "a step under 0.01 % is finer than the native slider takes"},
         "max_volume": {"range": [1, 100]},
         "min_volume": {"range": [0, 100]},
         "replace_mute": {"values": ["play", "play_pause", "stop", "play_stop", "next"]},
