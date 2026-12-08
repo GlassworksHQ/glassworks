@@ -1073,7 +1073,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (!subscriptionsDropped) return
         subscriptionsDropped = false
         // A cached card back on screen: what it subscribed to in its setup follows again, from the current state.
-        for (s in subscriptions) {
+        // Snapshot first: a catchUp callback may add or alter subscriptions while iterating.
+        for (s in subscriptions.toList()) {
             s.handle = s.subscribe()
             s.catchUp?.invoke()
         }

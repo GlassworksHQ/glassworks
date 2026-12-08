@@ -350,7 +350,9 @@
       "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [], "id": "plan" } },
     { "what": "ha-reads: a custom card isn't HA's, so an unclaimed key still sends it to its island", "route": "island",
       "reason": "`custom:mushroom-entity-card` `id` isn't drawn natively",
-      "card": { "type": "custom:mushroom-entity-card", "entity": "light.a", "id": "m" } }
+      "card": { "type": "custom:mushroom-entity-card", "entity": "light.a", "id": "m" } },
+    { "what": "attribute row with device_class falls back (translated via integration entity_component)", "route": "frontend",
+      "card": { "type": "entities", "entities": [{ "type": "attribute", "entity": "sensor.t", "attribute": "device_class" }] } }
   ],
   "views": [
     { "what": "I8: a typed badge", "route": "frontend",

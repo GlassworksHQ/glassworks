@@ -109,7 +109,14 @@ internal object EntityRowSupport {
             spec in SECONDARY_SUBSTITUTIONS -> listOf(SECONDARY_SUBSTITUTIONS.getValue(spec))
             else -> listOf(spec)
         }
-        is List<*> -> spec.mapNotNull { it?.toString() }.map { s -> SECONDARY_SUBSTITUTIONS[s] ?: s }
+        // `entity-secondary-info-config.ts:26-32` skips non-strings; `<state-display>` normalizes only last-changed/last-updated.
+        is List<*> -> spec.mapNotNull { it?.toString() }.map { s ->
+            when (s) {
+                "last-changed" -> "last_changed"
+                "last-updated" -> "last_updated"
+                else -> s
+            }
+        }
         else -> null
     }
 
@@ -244,6 +251,10 @@ internal object EntityRowSupport {
 
     fun isInputRowDomain(entityId: String): Boolean = entityId.substringBefore('.') in DOMAINS_INPUT_ROW
 
+    /** `hui-generic-entity-row.ts:121-127`: input domains skip `.state { text-align: end }`, so wrapped values align start. */
+    fun alignsStateStart(mode: RowMode, entityId: String): Boolean =
+        (mode == RowMode.ATTRIBUTE || mode == RowMode.SIMPLE_ENTITY) && isInputRowDomain(entityId)
+
     fun hasAttributeAffix(rowCfg: EntityRowConfig): Boolean {
         if (rowCfg.rowType != "attribute") return false
         val raw = rowCfg.raw ?: return false
@@ -329,9 +340,9 @@ internal object EntityRowSupport {
         }
     }
 
-    fun buildRowValueView(ctx: VitroCardContext): TextView = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+    fun buildRowValueView(ctx: VitroCardContext, alignStart: Boolean = false): TextView = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
         maxLines = 1
-        gravity = Gravity.END
+        gravity = if (alignStart) Gravity.START else Gravity.END
         // Greedy line breaking matches CSS/GeckoView and [EntityRowView] when a row value wraps.
         breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
     }
@@ -350,7 +361,8 @@ internal object EntityRowSupport {
     ): HaStateDisplay.Display {
         val raw = rowCfg.raw
         val attrName = raw?.optString("attribute", "").orEmpty()
-        val suffix = raw?.takeIf { it.has("suffix") && !it.isNull("suffix") }?.optString("suffix", "")?.takeIf { it.isNotEmpty() }
+        // hui-attribute-row.ts:70-73: `suffix !== undefined && suffix !== ""` (JSON `null` also hides the unit).
+        val hideUnit = raw != null && raw.has("suffix") && (raw.isNull("suffix") || raw.optString("suffix", "").isNotEmpty())
         val timeFormat = rowCfg.timeFormat
         val present = attrName in s.attributes
         val value = if (present) s.attributes[attrName] else null
@@ -371,7 +383,7 @@ internal object EntityRowSupport {
             value == null -> HaText.ui("state.default.unknown").ifEmpty { "Unknown" }
             else -> HaStateDisplay.attributeValue(
                 s, attrName, value, haConfig,
-                hideUnit = suffix != null,
+                hideUnit = hideUnit,
                 translateOptionsList = true,
             )
         }
@@ -432,7 +444,7 @@ internal object EntityRowSupport {
         }
         return EntityRowControls.Control(box, update = { s ->
             if (s == null) {
-                valView.setTextIfChanged("…")
+                ctx.showRelativeOr(valView, null, "…", ticker)
             } else {
                 val disp = attributeBodyDisplay(rowCfg, s, ctx.now(), ctx.haConfig())
                 ctx.showRelativeOr(valView, s, disp.text, ticker)
@@ -453,11 +465,13 @@ internal object EntityRowSupport {
         init {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            // hui-generic-entity-row.ts:121-125, 221-223: non-input domains sit inside `.value { direction: ltr }`.
+            if (!inputRow) layoutDirection = LAYOUT_DIRECTION_LTR
             prefixText?.let { p ->
                 val pv = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; text = p }
                 views += pv
                 addView(pv, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                    if (!inputRow && !p.last().isWhitespace()) rightMargin = spacePx
+                    if (!inputRow && !p.last().isWhitespace()) marginEnd = spacePx
                 })
             }
             views += valView
@@ -466,7 +480,7 @@ internal object EntityRowSupport {
                 val sv = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; text = sf }
                 views += sv
                 addView(sv, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                    if (!inputRow && !sf.first().isWhitespace()) leftMargin = spacePx
+                    if (!inputRow && !sf.first().isWhitespace()) marginStart = spacePx
                 })
             }
         }
@@ -597,8 +611,9 @@ internal object EntityRowSupport {
             })
             labelView?.let { tv ->
                 addView(tv, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    leftMargin = ctx.px(24f)
-                    rightMargin = ctx.px(16f)
+                    // hui-section-row.ts:43: margin-inline-start: 8px inside #states's 16px (= 24dp start, 16dp end).
+                    marginStart = ctx.px(24f)
+                    marginEnd = ctx.px(16f)
                     topMargin = if (firstWithoutHeader) 0 else ctx.px(16f)
                     bottomMargin = ctx.px(8f)
                 })
@@ -669,7 +684,7 @@ internal object EntityRowSupport {
         }
         return EntityRowControls.Control(box, update = { s ->
             if (s == null) {
-                whenView.setTextIfChanged("…")
+                ctx.showRelativeOr(whenView, null, "…", relativeWhen)
                 whatView.visibility = View.GONE
                 return@Control
             }

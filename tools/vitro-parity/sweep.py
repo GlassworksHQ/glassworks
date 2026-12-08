@@ -450,17 +450,19 @@ FIELD_CONTEXT = {
     ("card:picture-elements", "state_filter"): {"entity": F_SWITCH},
     # auto-entities main.ts render: `else` is drawn only when the filter matches nothing (the base's covers are open)
     ("card:custom:auto-entities", "else"): {"filter": {"include": [{"entity_id": "cover.office_blind", "state": "closed"}]}},
-    # hui-attribute-row / hui-simple-entity-row: `time_format` only formats a date-valued attribute or timestamp entity
+    # hui-attribute-row / hui-simple-entity-row / hui-toggle-entity-row: `time_format` only formats a date-valued
+    # attribute, a TIMESTAMP_STATE_DOMAINS entity (common/const.ts), or a row's secondary_info timestamp
     ("row:attribute", "time_format"): {"entity": E("media_player", "playing"), "attribute": "media_position_updated_at"},
-    ("row:simple-entity", "time_format"): {"entity": "sensor.last_boot"},
+    ("row:simple-entity", "time_format"): {"entity": "button.restart"},
+    ("row:toggle-entity", "time_format"): {"secondary_info": "last_changed"},
 }
 
-# Custom fixture states for fields that need a device_class not in matrix.DOMAINS (timestamp sensor for simple-entity).
+# Custom fixture states for fields that need a TIMESTAMP_STATE_DOMAINS entity not in matrix.DOMAINS.
 FIELD_STATES = {
     ("row:simple-entity", "time_format"): (
-        "sensor.last_boot",
-        {"state": "@-1h", "last_changed": "-1h", "attributes": {"device_class": "timestamp", "friendly_name": "Last boot"}},
-        {"ei": "sensor.last_boot", "pl": "demo"},
+        "button.restart",
+        {"state": "@-1h", "last_changed": "-1h", "attributes": {"friendly_name": "Restart"}},
+        {"ei": "button.restart", "pl": "demo"},
     ),
 }
 

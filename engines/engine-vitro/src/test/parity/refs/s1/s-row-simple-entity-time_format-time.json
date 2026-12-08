@@ -33,10 +33,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Last boot",
+   "text": "Restart",
    "x": 73,
    "y": 28.8,
-   "w": 60,
+   "w": 46,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -46,10 +46,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "November 12, 2026 at 9:08 AM",
-   "x": 292,
+   "text": "9:08 AM",
+   "x": 432,
    "y": 28.8,
-   "w": 191,
+   "w": 51,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -58,6 +58,14 @@
   }
  ],
  "states": {
+  "button.restart": {
+   "s": "2026-11-12T15:08:00+00:00",
+   "a": {
+    "friendly_name": "Restart"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
   "light.light_on_dimmed": {
    "s": "on",
    "a": {
@@ -71,15 +79,6 @@
    },
    "lc": 1794497580,
    "lu": 1794497580
-  },
-  "sensor.last_boot": {
-   "s": "2026-11-12T15:08:00+00:00",
-   "a": {
-    "device_class": "timestamp",
-    "friendly_name": "Last boot"
-   },
-   "lc": 1794496080,
-   "lu": 1794496080
   }
  },
  "templates": {},
@@ -101,13 +100,18 @@
   ],
   "requested": {
    "domains": [
-    "light",
-    "sensor"
+    "button",
+    "light"
    ],
    "platforms": []
   },
   "icons": {
    "entity_component": {
+    "button": {
+     "_": {
+      "default": "mdi:button-pointer"
+     }
+    },
     "light": {
      "_": {
       "default": "mdi:lightbulb",
@@ -122,14 +126,6 @@
         }
        }
       }
-     }
-    },
-    "sensor": {
-     "_": {
-      "default": "mdi:eye"
-     },
-     "timestamp": {
-      "default": "mdi:clock"
      }
     }
    },
@@ -167,16 +163,7 @@
     "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
-    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
-    "component.sensor.entity_component._.state.off": "Off",
-    "component.sensor.entity_component._.state.on": "On",
-    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
-    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
-    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
-    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
-    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY"
    },
    "entity": {}
   }

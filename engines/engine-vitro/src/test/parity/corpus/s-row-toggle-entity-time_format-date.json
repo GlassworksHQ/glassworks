@@ -1,5 +1,5 @@
 {
- "title": "row:toggle-entity: time_format = \"date\" (branch sweep)",
+ "title": "row:toggle-entity: time_format = \"date\", with secondary_info = \"last_changed\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -19,6 +19,7 @@
    {
     "type": "toggle-entity",
     "entity": "light.light_on_dimmed",
+    "secondary_info": "last_changed",
     "time_format": "date"
    }
   ]

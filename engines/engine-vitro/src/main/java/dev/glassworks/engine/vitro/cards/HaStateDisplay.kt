@@ -454,6 +454,8 @@ internal object HaStateDisplay {
     /** HA's `DOMAIN_VALUE_ATTRIBUTES` (`get_states.ts`): options-list attribute -> its value attribute (`_` = main state). */
     private val DOMAIN_VALUE_ATTRIBUTES: Map<String, Map<String, String>> = mapOf(
         "climate" to mapOf("hvac_modes" to "_", "fan_modes" to "fan_mode", "preset_modes" to "preset_mode", "swing_modes" to "swing_mode", "swing_horizontal_modes" to "swing_horizontal_mode"),
+        "cover" to mapOf("supported_speeds" to "speed"),
+        "event" to mapOf("event_types" to "event_type"),
         "fan" to mapOf("preset_modes" to "preset_mode"),
         "humidifier" to mapOf("available_modes" to "mode"),
         "input_select" to mapOf("options" to "_"),

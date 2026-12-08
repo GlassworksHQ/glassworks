@@ -44,6 +44,8 @@ data class EntityRowConfig(
     val secondaryInfoSpec: Any? = null,
     /** `time_format` (or migrated legacy `format`) on an entity/attribute row, or null when unset. */
     val timeFormat: String? = null,
+    /** Explicit row-level `color`/`state_color` (including JSON `null`), or null to inherit the card default. */
+    val stateColor: Boolean? = null,
 ) {
     val isEntity: Boolean
         get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute"
@@ -215,12 +217,23 @@ data class EntityRowConfig(
             return EntityRowConfig(
                 entity = id, name = name, nameSpec = nameSpec, icon = icon,
                 secondaryInfo = secSpec as? String, secondaryInfoSpec = secSpec,
-                timeFormat = item.rowTimeFormat(), actionName = item.str("action_name"),
+                timeFormat = item.rowTimeFormat(), stateColor = explicitStateColor(item), actionName = item.str("action_name"),
                 tapAction = item.optJSONObject("tap_action")?.let { ActionConfig.parse(it) },
                 holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it) },
                 doubleTapAction = ActionConfig.doubleTap(item),
                 rowType = rowType, raw = if (keepRaw) item else null,
             )
+        }
+
+        /**
+         * HA's `migrateStateColorConfig` + `applyDefaultColor` (`entity-color-config.ts:16-34`):
+         * `color !== undefined` (including JSON `null`) wins; else `state_color !== undefined` maps truthy -> `"state"`,
+         * falsy/`null` -> `"none"`; else null (inherit card default).
+         */
+        fun explicitStateColor(obj: JSONObject): Boolean? = when {
+            obj.has("color") -> !obj.isNull("color") && obj.optString("color") == "state"
+            obj.has("state_color") -> !obj.isNull("state_color") && obj.optBoolean("state_color", false)
+            else -> null
         }
 
         /** `@braintree/sanitize-url` turning [url] into `about:blank`: a script-running scheme, as HA's weblink row and iframe card check. */

@@ -14,7 +14,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 90
+  "height": 95
  },
  "docSize": {
   "width": 960,
@@ -25,7 +25,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 74,
+   "h": 78.78,
    "type": "hui-entities-card"
   }
  ],
@@ -35,12 +35,25 @@
    "clipped": false,
    "text": "Kitchen Pendant",
    "x": 73,
-   "y": 28.8,
+   "y": 20,
    "w": 103,
    "h": 16,
    "size": 14,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "November 12, 2026",
+   "x": 73,
+   "y": 42.39,
+   "w": 121,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
    "transform": "none"
   }
  ],

@@ -1,5 +1,5 @@
 {
- "title": "row:simple-entity: time_format = \"date\", with entity = \"sensor.last_boot\" (branch sweep)",
+ "title": "row:simple-entity: time_format = \"date\", with entity = \"button.restart\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -18,7 +18,7 @@
   "entities": [
    {
     "type": "simple-entity",
-    "entity": "sensor.last_boot",
+    "entity": "button.restart",
     "time_format": "date"
    }
   ]
@@ -38,12 +38,11 @@
      "friendly_name": "Kitchen Pendant"
     }
    },
-   "sensor.last_boot": {
+   "button.restart": {
     "state": "@-1h",
     "last_changed": "-1h",
     "attributes": {
-     "device_class": "timestamp",
-     "friendly_name": "Last boot"
+     "friendly_name": "Restart"
     }
    }
   },
@@ -65,7 +64,7 @@
   "display": {
    "entities": [
     {
-     "ei": "sensor.last_boot",
+     "ei": "button.restart",
      "pl": "demo"
     }
    ]

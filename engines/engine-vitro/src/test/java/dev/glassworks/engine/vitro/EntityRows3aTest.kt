@@ -26,13 +26,16 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.device.ShownChars
+import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import android.text.Layout
 import android.text.Spanned
+import dev.glassworks.engine.vitro.cards.HaStateDisplay
 import dev.glassworks.engine.vitro.ui.ErrorCardView
 import dev.glassworks.engine.vitro.ui.GeckoMarkerRun
+import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -102,7 +105,11 @@ class EntityRows3aTest {
     private fun switches(v: View): List<HaSwitchView> = all(v).filterIsInstance<HaSwitchView>().filter { shown(it, v) }
     private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>, lastChangedSec: Double = (NOW - 5 * 60_000) / 1000.0) =
         store.putLocal(EntityState(id, state, mapOf(*attrs), lastChanged = lastChangedSec, lastUpdated = lastChangedSec))
-    private fun card(json: String) = EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject(json)))
+    private fun card(json: String): EntitiesCardView {
+        val parsed = LovelaceParser.parseCard(JSONObject(json))
+        return if (parsed.type == "entity-filter") EntitiesCardView(ctx(), EntityFilterConfig.innerCard(parsed), parsed.raw)
+        else EntitiesCardView(ctx(), parsed)
+    }
     private fun entities(vararg rows: String, title: String? = null): EntitiesCardView {
         val t = if (title != null) """"title": "$title", """ else ""
         return card("""{"type": "entities", $t"entities": [${rows.joinToString(",")}]}""")
@@ -552,12 +559,18 @@ class EntityRows3aTest {
         assertEquals(listOf("Desk Lamp custom", "Desk Lamp custom", "Desk Lamp custom"), names)
     }
 
-    @Test fun secondaryInfoListNormalizesEveryLegacyAlias() {
+    @Test fun secondaryInfoListNormalizesOnlyLastChangedAndLastUpdated() {
+        // String form runs HA's migrateSecondaryInfoConfig (all 6 legacy aliases).
+        assertEquals(listOf("area_name"), EntityRowSupport.migrateSecondaryInfo("area"))
+        assertEquals(listOf("current_position"), EntityRowSupport.migrateSecondaryInfo("position"))
+        assertEquals(listOf("current_tilt_position"), EntityRowSupport.migrateSecondaryInfo("tilt-position"))
+        assertEquals(listOf("last_triggered"), EntityRowSupport.migrateSecondaryInfo("last-triggered"))
+        // List form skips migrateSecondaryInfoConfig; <state-display> only normalizes last-changed / last-updated.
         val migrated = EntityRowSupport.migrateSecondaryInfo(
             listOf("last-changed", "last-updated", "last-triggered", "position", "tilt-position", "area"),
         )
         assertEquals(
-            listOf("last_changed", "last_updated", "last_triggered", "current_position", "current_tilt_position", "area_name"),
+            listOf("last_changed", "last_updated", "last-triggered", "position", "tilt-position", "area"),
             migrated,
         )
     }
@@ -655,6 +668,190 @@ class EntityRows3aTest {
         assertNotNull("custom row stays out of scope", WebFallback.viewReason(customView))
         val deviceClassView = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": [{"entity": "sensor.t", "secondary_info": "device_class"}]}]}"""))
         assertNotNull("device_class secondary_info falls back", WebFallback.viewReason(deviceClassView))
+    }
+
+    @Test fun nestedGroupAddedWhileDetachedReattachesWithoutCmeAndUpdates() {
+        put("sensor.x", "1", "friendly_name" to "X")
+        put("sensor.y", "2", "friendly_name" to "Y")
+        put("light.lamp", "on", "friendly_name" to "Lamp")
+        put("group.mid", "off", "friendly_name" to "Mid", "entity_id" to listOf("sensor.x"))
+        put("group.root", "off", "friendly_name" to "Root", "entity_id" to listOf("group.mid"))
+        val c = entities(""""group.root"""")
+        activity.setContentView(c)
+        idle()
+        layout(c)
+        assertEquals(0, switches(c).size)
+        // Detach, add a new nested group while detached, then re-attach (must not CME during catch-up).
+        activity.setContentView(FrameLayout(activity))
+        put("group.detached_leaf", "off", "friendly_name" to "Detached", "entity_id" to listOf("sensor.y"))
+        put("group.root", "off", "friendly_name" to "Root", "entity_id" to listOf("group.mid", "group.detached_leaf"))
+        activity.setContentView(c)
+        idle()
+        layout(c)
+        assertEquals(0, switches(c).size)
+        // Updating the newly discovered nested group must still re-evaluate the root row.
+        put("group.detached_leaf", "on", "friendly_name" to "Detached", "entity_id" to listOf("light.lamp"))
+        idle()
+        layout(c)
+        assertEquals("nested group added while detached updates root after re-attach", 1, switches(c).size)
+    }
+
+    @Test fun nestedGroupAddedWhileAttachedSurvivesDetachAndReattach() {
+        put("sensor.x", "1", "friendly_name" to "X")
+        put("sensor.y", "2", "friendly_name" to "Y")
+        put("light.lamp", "on", "friendly_name" to "Lamp")
+        put("group.root", "off", "friendly_name" to "Root", "entity_id" to listOf("sensor.x"))
+        val c = entities(""""group.root"""")
+        activity.setContentView(c)
+        idle()
+        layout(c)
+        assertEquals(0, switches(c).size)
+        // Add nested group while attached.
+        put("group.dyn", "off", "friendly_name" to "Dyn", "entity_id" to listOf("sensor.y"))
+        put("group.root", "off", "friendly_name" to "Root", "entity_id" to listOf("group.dyn"))
+        idle()
+        // Detach and re-attach: nested subscription must renew instead of being dropped permanently.
+        activity.setContentView(FrameLayout(activity))
+        activity.setContentView(c)
+        idle()
+        put("group.dyn", "on", "friendly_name" to "Dyn", "entity_id" to listOf("light.lamp"))
+        idle()
+        layout(c)
+        assertEquals("nested group added while attached keeps updating after detach+reattach", 1, switches(c).size)
+    }
+
+    @Test fun jsonNullOnSuffixStateColorAndColorMatchesHa() {
+        put("sun.sun", "above_horizon", "friendly_name" to "Sun", "elevation" to 32.5)
+        put("light.desk", "on", "friendly_name" to "Desk", "rgb_color" to listOf(255, 120, 0))
+        val themeIcon = ThemeResolver.resolve(ThemeCatalog(), true).stateIconColor
+        // suffix: null hides unit in HA (hui-attribute-row.ts:70-73).
+        val attrCard = entities("""{"type": "attribute", "entity": "sun.sun", "attribute": "elevation", "suffix": null}""")
+        layout(attrCard)
+        assertTrue("suffix: null hides ° unit: ${texts(attrCard)}", texts(attrCard).contains("32.5") && texts(attrCard).none { it.contains("°") })
+        // state_color: null -> color: "none"; color: null skips default "state".
+        val rowNulls = entities(
+            """{"entity": "light.desk", "state_color": null}""",
+            """{"entity": "light.desk", "color": null}""",
+            """{"entity": "light.desk", "secondary_info": "last_changed", "state_color": null}""",
+            """{"entity": "light.desk", "secondary_info": "last_changed", "color": null}""",
+        )
+        layout(rowNulls)
+        val flatIcons = all(rowNulls).filterIsInstance<EntityRowView>().map { it.iconColor }
+        assertEquals("flat rows with state_color/color null stay uncolored", listOf(themeIcon, themeIcon), flatIcons)
+        val viewIcons = all(rowNulls).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().map { it.tintColor }
+        assertEquals("multi-view rows with state_color/color null stay uncolored", listOf(themeIcon, themeIcon), viewIcons)
+        // Card-level state_color: null disables state color on child rows without their own color.
+        val cardNull = card("""{"type": "entities", "state_color": null, "entities": ["light.desk"]}""")
+        layout(cardNull)
+        assertEquals("card-level state_color: null skips state tint", themeIcon, all(cardNull).filterIsInstance<EntityRowView>().single().iconColor)
+    }
+
+    @Test fun attributeRowDeviceClassFallsBackToFrontend() {
+        val raw = JSONObject("""{"type": "entities", "entities": [{"type": "attribute", "entity": "sensor.t", "attribute": "device_class"}]}""")
+        assertTrue("attribute: device_class rejected by NativeOptions", NativeOptions.cardReasons("entities", raw).isNotEmpty())
+        val view = LovelaceParser.parseView(0, JSONObject().put("cards", JSONArray().put(raw)))
+        assertNotNull("attribute: device_class falls back to HA frontend", WebFallback.viewReason(view))
+    }
+
+    @Test fun sectionRowAndAttributeAffixBoxHonorRtlAndLtrValueDirection() {
+        put("sensor.t", "21", "friendly_name" to "Temp", "battery_level" to 80)
+        put("light.desk", "on", "friendly_name" to "Desk", "brightness" to 166)
+        activity.applicationInfo.flags = activity.applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+        val root = FrameLayout(activity).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        activity.setContentView(root)
+        val dp = activity.resources.displayMetrics.density
+        val c = card("""{"type": "entities", "title": "RTL", "entities": [
+            {"type": "section", "label": "Group"},
+            {"type": "attribute", "entity": "sensor.t", "attribute": "battery_level", "prefix": "P", "suffix": "S"},
+            {"type": "attribute", "entity": "light.desk", "attribute": "brightness", "prefix": "P", "suffix": "S"}
+        ]}""")
+        root.addView(c, FrameLayout.LayoutParams((324 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+        idle()
+        val secLabel = all(c).filterIsInstance<TextView>().first { it.text == "Group" }
+        val secParent = secLabel.parent as ViewGroup
+        // HA hui-section-row .label has margin-inline-start: 8px inside 16px -> 24dp from right edge in RTL.
+        assertEquals("RTL section label starts 24dp from right edge", 24f * dp, (secParent.width - secLabel.right).toFloat(), 1.5f)
+        assertEquals("RTL section label ends 16dp from left edge", 16f * dp, secLabel.left.toFloat(), 1.5f)
+        val affixBoxes = all(c).filter { it.javaClass.simpleName == "AttributeAffixBox" }.map { it as ViewGroup }
+        assertEquals(2, affixBoxes.size)
+        // Non-input domain (sensor): HA wraps in .value { direction: ltr }, so P is left of S.
+        assertEquals("non-input attribute box forces LTR", View.LAYOUT_DIRECTION_LTR, affixBoxes[0].layoutDirection)
+        assertTrue("non-input prefix sits left of suffix in RTL", affixBoxes[0].getChildAt(0).left < affixBoxes[0].getChildAt(2).left)
+        // Input domain (light): slotted directly in .row, inherits RTL.
+        assertEquals("input-domain attribute box inherits RTL", View.LAYOUT_DIRECTION_RTL, affixBoxes[1].layoutDirection)
+    }
+
+    @Test fun simpleEntityTimestampDomainAndToggleEntitySecondaryHonorTimeFormat() {
+        put("button.restart", "2026-11-12T15:08:00+00:00", "friendly_name" to "Restart")
+        put("light.desk", "on", "friendly_name" to "Desk", lastChangedSec = (NOW - 3_600_000L) / 1000.0)
+        val simpleFormats = listOf("relative", "date", "time").map { fmt ->
+            val c = entities("""{"type": "simple-entity", "entity": "button.restart", "time_format": "$fmt"}""")
+            layout(c)
+            all(c).filterIsInstance<EntityRowView>().single().stateText.toString()
+        }
+        assertEquals("simple-entity timestamp domain varies across time_format: $simpleFormats", 3, simpleFormats.toSet().size)
+        // button is in DOMAINS_INPUT_ROW, so hui-generic-entity-row skips .state { text-align: end } -> start-aligned.
+        val wrappedSimple = entities("""{"type": "simple-entity", "entity": "button.restart", "time_format": "datetime"}""")
+        layout(wrappedSimple, 150)
+        val wrappedLayout = all(wrappedSimple).filterIsInstance<EntityRowView>().single().drawnTexts().last().layout
+        assertTrue("datetime wraps at w150", wrappedLayout.lineCount > 1)
+        assertEquals("input-domain simple-entity aligns wrapped state to start like HA", Layout.Alignment.ALIGN_NORMAL, wrappedLayout.alignment)
+        val toggleFormats = listOf("relative", "date", "time").map { fmt ->
+            val c = entities("""{"type": "toggle-entity", "entity": "light.desk", "secondary_info": "last_changed", "time_format": "$fmt"}""")
+            layout(c)
+            all(c).filterIsInstance<TextView>().filter { shown(it, c) }.last { it.text.toString() != "Desk" }.text.toString()
+        }
+        assertEquals("toggle-entity secondary_info varies across time_format: $toggleFormats", 3, toggleFormats.toSet().size)
+    }
+
+    @Test fun tickersStopWhenRowBecomesMissingOrFilteredOut() {
+        put("sensor.boot", "2026-11-12T15:08:00+00:00", "friendly_name" to "Boot", "device_class" to "timestamp")
+        put("sensor.door", "21", "friendly_name" to "Door", lastChangedSec = (NOW - 60_000L) / 1000.0)
+        put("media_player.den", "playing", "friendly_name" to "Den", "media_position_updated_at" to "2026-11-12T15:08:00+00:00")
+        put("event.bell", "2026-11-12T15:08:00+00:00", "friendly_name" to "Bell", "event_type" to "ring")
+        store.markSnapshot(emptySet())
+        val c = entities(
+            """"sensor.boot"""",
+            """{"entity": "sensor.door", "secondary_info": "last_changed"}""",
+            """{"type": "attribute", "entity": "media_player.den", "attribute": "media_position_updated_at", "prefix": "At ", "time_format": "relative"}""",
+            """"event.bell"""",
+        )
+        activity.setContentView(c)
+        idle()
+        layout(c)
+        val tickingBefore = all(c).filter { TimestampText.isTicking(it) }
+        assertEquals("all 4 timestamp/relative rows tick while present", 4, tickingBefore.size)
+        // Removing entities replaces rows with hui-warning -> every ticker must stop.
+        store.applyCompressedEvent(JSONObject().put("r", JSONArray(listOf("sensor.boot", "sensor.door", "media_player.den", "event.bell"))))
+        idle()
+        assertEquals("missing rows stop all tickers", emptyList<View>(), all(c).filter { TimestampText.isTicking(it) })
+
+        // entity-filter hiding a row must also stop its ticker.
+        put("sensor.filtered", "on", "friendly_name" to "Filtered", lastChangedSec = (NOW - 60_000L) / 1000.0)
+        val fc = card("""{"type": "entity-filter", "state_filter": ["on"], "entities": [{"entity": "sensor.filtered", "secondary_info": "last_changed"}]}""")
+        activity.setContentView(fc)
+        idle()
+        assertTrue("filtered-in row ticks", all(fc).any { TimestampText.isTicking(it) })
+        put("sensor.filtered", "off", "friendly_name" to "Filtered", lastChangedSec = (NOW - 60_000L) / 1000.0)
+        idle()
+        assertFalse("filtered-out row stops ticking", all(fc).any { TimestampText.isTicking(it) })
+    }
+
+    @Test fun attributeOptionsListTranslatesCoverSupportedSpeedsAndEventTypes() {
+        HaDisplay.applyTranslations(
+            JSONObject().put(
+                "resources",
+                JSONObject()
+                    .put("component.cover.entity_component._.state_attributes.speed.state.low", "Low")
+                    .put("component.event.entity_component._.state_attributes.event_type.state.single_press", "Single press"),
+            ),
+            component = true,
+            requested = listOf("cover", "event"),
+        )
+        val cover = EntityState("cover.blind", "open", mapOf("supported_speeds" to listOf("low")))
+        val ev = EntityState("event.btn", "2026-11-12T15:08:00+00:00", mapOf("event_types" to listOf("single_press")))
+        assertEquals("Low", HaStateDisplay.attributeValue(cover, "supported_speeds", listOf("low"), haConfig, translateOptionsList = true))
+        assertEquals("Single press", HaStateDisplay.attributeValue(ev, "event_types", listOf("single_press"), haConfig, translateOptionsList = true))
     }
 
     private companion object {

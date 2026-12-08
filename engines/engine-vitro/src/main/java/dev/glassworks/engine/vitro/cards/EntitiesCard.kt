@@ -56,6 +56,8 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val filter: JSONObject? = null) : CardSurface(ctx) {
     /** The rows whose conditions read the clock or the user: checked each second, and at once as the card resumes. */
     private val timedRows = ArrayList<() -> Unit>()
+    /** Nested group membership refreshes deferred while [paused]. */
+    private val nestedStale = ArrayList<() -> Unit>()
 
     /** Checks [timedRows] each second while the card is attached and doesn't wait ([paused]). */
     private val timedTick = object : Runnable {
@@ -72,6 +74,11 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
      */
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
+        if (!paused && isAttachedToWindow && nestedStale.isNotEmpty()) {
+            val due = nestedStale.toList()
+            nestedStale.clear()
+            due.forEach { it() }
+        }
         if (timedRows.isEmpty()) return
         ctx.main.removeCallbacks(timedTick)
         if (!paused && isAttachedToWindow) {
@@ -284,16 +291,46 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             return missing
         }
 
+        val cardStateColor = EntityRowConfig.explicitStateColor(config.raw) ?: true
+
+        /** Renewing manager for nested `group.*` memberships (avoids dynamic [observe] CME and non-renewable drop). */
+        fun nestedGroupWatcher(onUpdate: () -> Unit): (EntityState?) -> Unit {
+            var active = true; var posted = false
+            val watched = LinkedHashSet<String>(); val handles = HashMap<String, () -> Unit>()
+            fun sub(gid: String) {
+                if (!active || gid in handles) return
+                handles[gid] = ctx.store.subscribe(gid) { _ ->
+                    if (!active || posted) return@subscribe
+                    posted = true
+                    ctx.main.post {
+                        posted = false
+                        if (!active) return@post
+                        if (paused) { if (onUpdate !in nestedStale) nestedStale += onUpdate } else onUpdate()
+                    }
+                }
+            }
+            renewing {
+                active = true; watched.forEach(::sub)
+                ({ active = false; handles.values.forEach { runCatching { it() } }; handles.clear() })
+            }
+            return { s ->
+                val wanted = EntityRowSupport.nestedGroupIds(ctx.store, s)
+                for (old in watched.toList()) if (old !in wanted) { watched -= old; handles.remove(old)?.let { runCatching { it() } } }
+                for (gid in wanted) { watched += gid; sub(gid) }
+            }
+        }
+
         /**
          * A row with a toggle or its state at the end and nothing else ([EntityRowView]): one view, the toggle its only
          * child. It reads, taps and updates as [entityRow]'s row of views does.
          */
         fun flatEntityRow(rowCfg: EntityRowConfig, mode: EntityRowSupport.RowMode): View {
             val idx = rowViews.size
+            val rowStateColor = rowCfg.stateColor ?: cardStateColor
             val hasSwitch = mode == EntityRowSupport.RowMode.STATIC_TOGGLE || mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP
             val dynamicSwitch = mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP
             val switchView = if (hasSwitch) HaSwitchView(ctx) else null
-            val alignStart = mode == EntityRowSupport.RowMode.ATTRIBUTE && EntityRowSupport.isInputRowDomain(rowCfg.entity)
+            val alignStart = EntityRowSupport.alignsStateStart(mode, rowCfg.entity)
             val row = EntityRowView(ctx, rowPaint, switchView, allowStateWithSwitch = dynamicSwitch, stateAlignStart = alignStart).apply {
                 isClickable = true
                 applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
@@ -311,25 +348,29 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val getState = { row.stateText }
             var rendering = false
             val setState = { t: CharSequence -> if (row.setState(t) && !rendering) row.commit() }
+            val stopTickers = { TimestampText.show(row, getState, setState, null, "", ctx.now, { ctx.store[it] }, ctx.main) { _, _ -> null } }
             val stateTicker: (EntityState, Long) -> String? = { st, nowMs ->
                 EntityRowSupport.rowStateDisplay(mode, rowCfg, st, nowMs, ctx.haConfig()).takeIf { it.tickMs != null }?.text
             }
-            val watchedNested = if (mode == EntityRowSupport.RowMode.GROUP) HashSet<String>() else null
             lateinit var bindState: (EntityState?) -> Unit
+            val syncNested = if (mode == EntityRowSupport.RowMode.GROUP) nestedGroupWatcher { bindState(ctx.store[rowCfg.entity]) } else null
             bindState = { s ->
                 if (stateFilter != null) {
                     rowVisible[idx] = s != null && s.state in stateFilter
                     refreshFilter()
-                }
-                if (!rowNotFound(row, rowCfg.entity)) {
-                    watchedNested?.let { seen ->
-                        for (gid in EntityRowSupport.nestedGroupIds(ctx.store, s)) {
-                            if (seen.add(gid)) observe(gid) { bindState(ctx.store[rowCfg.entity]) }
-                        }
+                    if (!rowVisible[idx]) {
+                        stopTickers()
+                        syncNested?.invoke(null)
                     }
+                }
+                if ((stateFilter == null || rowVisible[idx]) && !rowNotFound(row, rowCfg.entity)) {
+                    syncNested?.invoke(s)
                     val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
                     row.setPicture(picUrl, EntityRowSupport.isSquareBadge(rowCfg.entity))
-                    if (picUrl == null) row.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), rowBadgeTint(ctx, s))
+                    if (picUrl == null) {
+                        val tint = if (rowStateColor) rowBadgeTint(ctx, s) else ctx.theme.stateIconColor
+                        row.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), tint)
+                    }
                     val setsBefore = row.textSets
                     rendering = true
                     try {
@@ -346,7 +387,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                             switchView.contentDescription = "Toggle ${row.accessibleName}"
                             switchView.setOn(EntityRowSupport.isToggleChecked(s))
                             switchView.isEnabled = s?.state != "unavailable"
-                            if (dynamicSwitch) TimestampText.show(row, getState, setState, null, "", ctx.now, { ctx.store[it] }, ctx.main) { _, _ -> null }
+                            if (dynamicSwitch) stopTickers()
                         } else {
                             row.stateUnit = if (mode == EntityRowSupport.RowMode.PLAIN_STATE || mode == EntityRowSupport.RowMode.SIMPLE_ENTITY ||
                                 mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP) s?.unit else null
@@ -357,6 +398,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                         rendering = false
                     }
                     if (row.textSets != setsBefore) row.commit()
+                } else if (stateFilter == null) {
+                    stopTickers()
+                    syncNested?.invoke(null)
                 }
             }
             observe(rowCfg.entity, bindState)
@@ -396,7 +440,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val hasSwitch = control == null && (mode == EntityRowSupport.RowMode.STATIC_TOGGLE || mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP)
             val dynamicSwitch = control == null && (mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP)
             val switchView = if (hasSwitch) HaSwitchView(ctx) else null
-            val valueView = if (control == null && !isCover && (!hasSwitch || dynamicSwitch)) EntityRowSupport.buildRowValueView(ctx) else null
+            val alignStart = EntityRowSupport.alignsStateStart(mode, rowCfg.entity)
+            val valueView = if (control == null && !isCover && (!hasSwitch || dynamicSwitch)) EntityRowSupport.buildRowValueView(ctx, alignStart) else null
             val secondaryView = if (control?.hideName != true && hasSecondary) {
                 textView(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             } else null
@@ -460,11 +505,22 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 setGuardedClickListener { EntityRowSupport.toggleRowEntity(ctx, rowCfg.entity, ctx.store[rowCfg.entity]) }
             }
 
+            val rowStateColor = rowCfg.stateColor ?: cardStateColor
+            val stopTickers = {
+                secondaryView?.let { ctx.showRelativeOr(it, null, "", secondaryTicker) }
+                valueView?.let { ctx.showRelativeOr(it, null, "", stateTicker) }
+                if (mode == EntityRowSupport.RowMode.EVENT || hasAttrAffix) control?.update?.invoke(null)
+            }
+
             fun renderRow(s: EntityState?) {
                 val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
                 row.setPicture(ctx, picUrl, EntityRowSupport.isSquareBadge(rowCfg.entity))
                 iconView.visibility = if (picUrl != null) INVISIBLE else VISIBLE
-                val tint = if (control != null && mode != EntityRowSupport.RowMode.EVENT && !hasAttrAffix) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
+                val tint = when {
+                    !rowStateColor -> ctx.theme.stateIconColor
+                    control != null && mode != EntityRowSupport.RowMode.EVENT && !hasAttrAffix -> controlRowTint(ctx, s)
+                    else -> rowBadgeTint(ctx, s)
+                }
                 if (picUrl == null) iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), tint)
                 nameView.setTextIfChanged(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                 spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
@@ -489,6 +545,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                         if (showSwitch && switchView != null) {
                             switchView.setOn(EntityRowSupport.isToggleChecked(s))
                             switchView.isEnabled = s?.state != "unavailable"
+                            valueView?.let { ctx.showRelativeOr(it, null, "", stateTicker) }
                         } else if (valueView != null) {
                             valueView.tag = if (mode == EntityRowSupport.RowMode.PLAIN_STATE || mode == EntityRowSupport.RowMode.SIMPLE_ENTITY ||
                                 mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP) s?.unit else null
@@ -499,20 +556,23 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 }
             }
 
-            val watchedNested = if (mode == EntityRowSupport.RowMode.GROUP) HashSet<String>() else null
             lateinit var onEntity: (EntityState?) -> Unit
+            val syncNested = if (mode == EntityRowSupport.RowMode.GROUP) nestedGroupWatcher { onEntity(ctx.store[rowCfg.entity]) } else null
             onEntity = { s ->
                 if (stateFilter != null) {
                     rowVisible[idx] = s != null && s.state in stateFilter
                     refreshFilter()
-                }
-                if (!rowNotFound(row, rowCfg.entity)) {
-                    watchedNested?.let { seen ->
-                        for (gid in EntityRowSupport.nestedGroupIds(ctx.store, s)) {
-                            if (seen.add(gid)) observe(gid) { onEntity(ctx.store[rowCfg.entity]) }
-                        }
+                    if (!rowVisible[idx]) {
+                        stopTickers()
+                        syncNested?.invoke(null)
                     }
+                }
+                if ((stateFilter == null || rowVisible[idx]) && !rowNotFound(row, rowCfg.entity)) {
+                    syncNested?.invoke(s)
                     row.updateContent { renderRow(s) }
+                } else if (stateFilter == null) {
+                    stopTickers()
+                    syncNested?.invoke(null)
                 }
             }
             observe(rowCfg.entity, onEntity)

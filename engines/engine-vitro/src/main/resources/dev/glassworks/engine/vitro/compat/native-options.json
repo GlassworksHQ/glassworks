@@ -186,7 +186,10 @@
           "keys": {
             "type": "any",
             "entity": {"entity": ["*"]},
-            "attribute": "text",
+            "attribute": {
+              "pattern": "^(?!device_class$)[\\s\\S]*$",
+              "why": "device_class is translated via integration entity_component names"
+            },
             "name": "@name",
             "icon": "@icon",
             "prefix": "text",

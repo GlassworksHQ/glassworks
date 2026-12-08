@@ -1270,7 +1270,10 @@
                   "*"
                 ]
               },
-              "attribute": "text",
+              "attribute": {
+                "pattern": "^(?!device_class$)[\\s\\S]*$",
+                "why": "device_class is translated via integration entity_component names"
+              },
               "name": "@name",
               "icon": "@icon",
               "prefix": "text",
@@ -7432,26 +7435,6 @@
         "theme",
         "title",
         "type",
-        "view_index",
-        "view_layout",
-        "visibility"
-      ],
-      "home-summary": [
-        "alert_entities",
-        "card_mod",
-        "disabled",
-        "double_tap_action",
-        "entity_id",
-        "grid_options",
-        "hold_action",
-        "index",
-        "layout_options",
-        "style",
-        "summary",
-        "tap_action",
-        "theme",
-        "type",
-        "vertical",
         "view_index",
         "view_layout",
         "visibility"
