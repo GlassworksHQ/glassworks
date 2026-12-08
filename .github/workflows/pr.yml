@@ -59,7 +59,10 @@
 name: PR checks
 
 on:
+  # ready_for_review too: draft PRs skip the Vitro device parity run, and marking a draft ready starts a run with it.
+  # converted_to_draft: a new run in the same concurrency group cancels the device run already going.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # exp/vitro too: Vitro's parity harness lives there until it reaches main, and vitro-parity-issues files its
   # differences from a push's run (the nightly only runs main's workflow). A push run checks only what it changed.
   push:
@@ -173,6 +176,12 @@ jobs:
           esac
           echo "Compared with: ${base:-HEAD^1 or everything}" >> "$GITHUB_STEP_SUMMARY"
           python3 tools/ci/changes.py "$@" --summary "$GITHUB_STEP_SUMMARY" >> "$GITHUB_OUTPUT"
+
+      # Draft PRs skip the Vitro device parity run (vitro-parity-select, vitro-parity-apk, vitro-parity).
+      - name: Device parity skipped on draft PR
+        if: always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft == true && (steps.pick.outcome != 'success' || steps.pick.outputs.vitro_parity != 'false')
+        run: |
+          printf '\nDevice parity skipped: draft PR. Mark it ready for review to run it.\n' >> "$GITHUB_STEP_SUMMARY"
 
       # The size job's artifact, for the PR its numbers would have gone to: size-comment.yml replaces an earlier
       # size comment with a note, since this PR no longer changes anything that goes into the APKs.
@@ -1152,17 +1161,19 @@ jobs:
       - name: Mechanically enforced repository rules
         run: python3 tools/check-repo-rules.py
 
-  # Which corpus cases the device parity run draws (tools/vitro-parity/affected.py, README.md "On the device"). On a
-  # pull request: the cases its change can affect, picked from what changed (Vitro's code by the card types it reaches,
-  # the corpus case by case), plus a fixed smoke set, in as few shards as they need (about 120 cases a shard); none
-  # when nothing drawn changed. The whole corpus in 12 shards when the change reaches every card (Vitro's view, the
-  # device harness, the fake HA, the core, the workflow) or the pull request has the `device-full` label (add it, then
-  # push or re-run all jobs). Pushes to main and exp/vitro and the nightly always draw the whole corpus: the issue
-  # reporter files and closes from those. It fails closed: unless this job succeeds, the whole corpus runs. No required
-  # check waits on it or on the device run (app, web, scripts, root and wake-word are main's).
+  # Which corpus cases the device parity run draws (tools/vitro-parity/affected.py, README.md "On the device"). Draft
+  # pull requests skip the device run (vitro-parity-select, vitro-parity-apk, vitro-parity); marking a PR ready for
+  # review triggers a new run that includes it. On a non-draft pull request: the cases its change can affect, picked
+  # from what changed (Vitro's code by the card types it reaches, the corpus case by case), plus a fixed smoke set, in
+  # as few shards as they need (about 120 cases a shard); none when nothing drawn changed. The whole corpus in 12 shards
+  # when the change reaches every card (Vitro's view, the device harness, the fake HA, the core, the workflow) or the
+  # pull request has the `device-full` label (add it, then push or re-run all jobs). Pushes to main and exp/vitro and
+  # the nightly always draw the whole corpus: the issue reporter files and closes from those. It fails closed: unless
+  # this job succeeds, the whole corpus runs. No required check waits on it or on the device run (app, web, scripts,
+  # root and wake-word are main's).
   vitro-parity-select:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # pull-requests: read for the PR's labels as they are now; actions: read for the last finished push run on main.
@@ -1235,7 +1246,7 @@ jobs:
   # Builds the device parity androidTest APK ONCE instead of once per shard (up to 12x), saving ~15-30 runner-minutes.
   vitro-parity-apk:
     needs: [changes, vitro-parity-select]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && needs.vitro-parity-select.outputs.mode != 'skip' }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && needs.vitro-parity-select.outputs.mode != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -1268,7 +1279,7 @@ jobs:
   # cards per screenshot, then compared with the strict gates. Downloads the APK built once by vitro-parity-apk.
   vitro-parity:
     needs: [changes, vitro-parity-select, vitro-parity-apk]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && needs.vitro-parity-select.outputs.mode != 'skip' }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && needs.vitro-parity-select.outputs.mode != 'skip' }}
     runs-on: ubuntu-24.04
     # 60: a batch whose Vitro screen stops drawing is split to find the card (at most 6 redraws a shard, #1318), and
     # a shard can hold a dozen such screens at about 90 s each.

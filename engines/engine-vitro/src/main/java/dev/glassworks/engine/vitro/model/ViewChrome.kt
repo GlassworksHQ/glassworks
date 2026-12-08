@@ -1,0 +1,59 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.model
+
+import org.json.JSONObject
+
+/**
+ * A sections view's `sidebar` (`LovelaceViewSidebarConfig`, drawn by `hui-view-sidebar.ts`): its own [sections],
+ * stacked in one column beside the view's, shown while its [visibility] conditions hold. HA's Home dashboard puts its
+ * summaries there on screens of two columns or more (`view_columns` conditions).
+ */
+data class ViewSidebar(
+    val sections: List<SectionConfig>,
+    val visibility: List<VisibilityCondition>,
+) {
+    companion object {
+        /** The view's `sidebar`, or null when it has none (HA tests `this._config?.sidebar`: any object is one). */
+        fun parse(raw: JSONObject?, parseSection: (JSONObject) -> SectionConfig): ViewSidebar? {
+            raw ?: return null
+            val arr = raw.optJSONArray("sections")
+            val sections = if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(parseSection) }
+            return ViewSidebar(sections, VisibilityCondition.parseList(raw.optJSONArray("visibility")))
+        }
+    }
+}
+
+/**
+ * A sections view's `header` (`LovelaceViewHeaderConfig`, drawn by `hui-view-header.ts`): an optional [card] (HA's
+ * own header is a text-only markdown card, "Welcome {{ user }}") with the view's badges, laid out as [layout]
+ * (`center`, `start`, or `responsive`: side by side from 768 px wide), the badges under the card or over it
+ * ([badgesPosition]), wrapping or scrolling ([badgesWrap]).
+ */
+data class ViewHeader(
+    val card: CardConfig?,
+    val layout: String = DEFAULT_LAYOUT,
+    val badgesPosition: String = DEFAULT_BADGES_POSITION,
+    val badgesWrap: String = DEFAULT_BADGES_WRAP,
+) {
+    companion object {
+        // `hui-view-header.ts`: DEFAULT_VIEW_HEADER_LAYOUT, _BADGES_POSITION and _BADGES_WRAP.
+        const val DEFAULT_LAYOUT = "center"
+        const val DEFAULT_BADGES_POSITION = "bottom"
+        const val DEFAULT_BADGES_WRAP = "wrap"
+
+        val NONE = ViewHeader(null)
+
+        fun parse(raw: JSONObject?, parseCard: (JSONObject) -> CardConfig): ViewHeader {
+            raw ?: return NONE
+            return ViewHeader(
+                card = raw.optJSONObject("card")?.let(parseCard),
+                layout = raw.optString("layout", "").ifEmpty { DEFAULT_LAYOUT },
+                badgesPosition = raw.optString("badges_position", "").ifEmpty { DEFAULT_BADGES_POSITION },
+                badgesWrap = raw.optString("badges_wrap", "").ifEmpty { DEFAULT_BADGES_WRAP },
+            )
+        }
+    }
+}
