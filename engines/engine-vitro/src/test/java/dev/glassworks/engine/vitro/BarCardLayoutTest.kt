@@ -383,6 +383,32 @@ class BarCardLayoutTest {
         assertEquals(View.GONE, view.rows.single().card.visibility)
         // The next layout pass has run (the hidden bar's own lines got none).
         org.junit.Assert.assertFalse("spills once hidden", view.contentSpills)
+        // Shown again (12 → 80 → 20): its lines lay out again and spill again (their measure specs haven't changed, so
+        // only a layout they ask for reaches them).
+        store.putLocal(EntityState("sensor.battery_low", "20", mapOf("unit_of_measurement" to "%", "friendly_name" to "Living Room Temperature Sensor")))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue("spills when shown again", view.contentSpills)
+    }
+
+    @Test
+    fun aCardShownAgainAfterItsParentWasHiddenSpillsAgain() {
+        // A bar-card under a conditional (or `visibility:`) is hidden and shown by an ancestor: content that ran past
+        // the card (a wrapped name taller than it) runs past it again once shown.
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.battery_low", "12", mapOf("unit_of_measurement" to "%", "friendly_name" to "Living Room Temperature Sensor")))
+        val view = BarCardView(testContext(activity, store), CardConfig("custom:bar-card", JSONObject(
+            """{"type": "custom:bar-card", "entity": "sensor.battery_low", "height": "24px", "positions": {"icon": "outside"}}""")))
+        val dp = activity.resources.displayMetrics.density
+        val holder = android.widget.FrameLayout(activity).apply { addView(view, android.widget.FrameLayout.LayoutParams((150 * dp).toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        activity.setContentView(android.widget.FrameLayout(activity).apply { addView(holder) })
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue("spills while shown", view.contentSpills)
+        holder.visibility = View.GONE
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        org.junit.Assert.assertFalse("spills while hidden", view.contentSpills)
+        holder.visibility = View.VISIBLE
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue("spills when shown again", view.contentSpills)
     }
 
     @Test

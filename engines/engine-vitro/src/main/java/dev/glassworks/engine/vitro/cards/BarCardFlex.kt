@@ -270,13 +270,26 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
         super.onDetachedFromWindow()
     }
 
+    /** Whether hiding let this line's spill go, so showing it again must lay it out again ([onVisibilityChanged]). */
+    private var releasedByHide = false
+
     /**
      * A line that stops showing (its bar hidden by a severity range, or anything above it gone) no longer lays out, so
-     * it lets its spill go; the next visible layout spills again where its content still runs past the card.
+     * it lets its spill go. Shown again, it asks for a layout: Android lays out only the view whose visibility changed
+     * and its ancestors, and a line whose measure specs haven't changed would come from the measure cache with no
+     * onLayout, so its content would stay clipped at the card's edge.
      */
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (visibility != VISIBLE) spill.unspill()
+        if (visibility != VISIBLE) {
+            if (spill.spilled) {
+                spill.unspill()
+                releasedByHide = true
+            }
+        } else if (releasedByHide) {
+            releasedByHide = false
+            requestLayout()
+        }
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
