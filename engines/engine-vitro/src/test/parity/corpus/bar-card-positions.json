@@ -1,0 +1,144 @@
+{
+ "title": "bar-card: two columns of 24 px bars with the icon and indicator inside, a name outside, a value outside, an icon and value off, a reversed bar, a missing entity's warning, and bar-card 1.x keys 3.2.0 ignores",
+ "card": {
+  "type": "custom:bar-card",
+  "title": "Batteries",
+  "columns": 2,
+  "height": "24px",
+  "color": "#4caf50",
+  "align": "split",
+  "title_position": "left",
+  "padding": "4px",
+  "show_icon": true,
+  "rounding": "50px",
+  "entity_config": true,
+  "positions": {
+   "icon": "inside",
+   "indicator": "inside"
+  },
+  "entities": [
+   {
+    "entity": "sensor.hall_motion_battery",
+    "name": "Hall"
+   },
+   {
+    "entity": "sensor.door_contact_battery",
+    "name": "Door",
+    "positions": {
+     "name": "outside",
+     "icon": "off"
+    }
+   },
+   {
+    "entity": "sensor.kitchen_leak_battery",
+    "name": "Kitchen",
+    "positions": {
+     "value": "outside"
+    },
+    "height": 40
+   },
+   {
+    "entity": "sensor.porch_light_battery",
+    "name": "Porch",
+    "direction": "right-reverse",
+    "positions": {
+     "value": "off",
+     "icon": "outside"
+    }
+   },
+   "sensor.missing_attic_battery"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.hall_motion_battery": {
+    "state": "88",
+    "last_changed": "-2h",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "state_class": "measurement",
+     "friendly_name": "Hall Motion Battery"
+    }
+   },
+   "sensor.door_contact_battery": {
+    "state": "41",
+    "last_changed": "-2h",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "state_class": "measurement",
+     "friendly_name": "Door Contact Battery"
+    }
+   },
+   "sensor.kitchen_leak_battery": {
+    "state": "17",
+    "last_changed": "-2h",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "state_class": "measurement",
+     "friendly_name": "Kitchen Leak Battery"
+    }
+   },
+   "sensor.porch_light_battery": {
+    "state": "64",
+    "last_changed": "-2h",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "state_class": "measurement",
+     "friendly_name": "Porch Light Battery"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.hall_motion_battery",
+    "pl": "demo",
+    "di": "dev-hall",
+    "en": "Battery",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.door_contact_battery",
+    "pl": "demo",
+    "di": "dev-door",
+    "en": "Battery",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.kitchen_leak_battery",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Battery",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.porch_light_battery",
+    "pl": "demo",
+    "di": "dev-porch",
+    "en": "Battery",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-hall",
+    "name": "Hall Motion"
+   },
+   {
+    "id": "dev-door",
+    "name": "Door Contact"
+   },
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen Leak"
+   },
+   {
+    "id": "dev-porch",
+    "name": "Porch Light"
+   }
+  ]
+ }
+}

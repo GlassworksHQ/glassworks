@@ -129,6 +129,8 @@ class Walk {
       }
     } else if (has(spec, "list")) {
       if (Array.isArray(value)) value.forEach((item, i) => item !== null && item !== undefined && this.check(item, spec.list, `${path}[${i}]`, null));
+      // `"array": true`: the card itself expects a list, so a single value isn't drawn (NativeOptions.kt).
+      else if (spec.array === true) this.fail(join(path, "not a list"), null, why);
       else this.check(value, spec.list, path, null);
     } else if (has(spec, "anyOf")) {
       const options = spec.anyOf as Spec[];

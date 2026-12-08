@@ -1,0 +1,139 @@
+{
+ "title": "bar-card: values as bar-card keeps them (the state's own digits, a space before the unit, decimal's toFixed, limit_value, complementary), a state that isn't a number filling the bar, and unavailable",
+ "card": {
+  "type": "custom:bar-card",
+  "title": "Readings",
+  "entities": [
+   {
+    "entity": "sensor.office_temperature",
+    "name": "Office"
+   },
+   {
+    "entity": "sensor.office_power",
+    "name": "Power",
+    "max": 2000
+   },
+   {
+    "entity": "sensor.office_humidity",
+    "name": "Humidity"
+   },
+   {
+    "entity": "sensor.office_temperature",
+    "name": "Rounded",
+    "decimal": 1,
+    "max": 40
+   },
+   {
+    "entity": "sensor.office_power",
+    "name": "Limited",
+    "limit_value": true,
+    "decimal": 0
+   },
+   {
+    "entity": "sensor.office_humidity",
+    "name": "Left",
+    "complementary": true
+   },
+   {
+    "entity": "sensor.office_mode",
+    "name": "Mode"
+   },
+   {
+    "entity": "sensor.office_co2",
+    "name": "CO2"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.office_temperature": {
+    "state": "21.37",
+    "last_changed": "-2h",
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "state_class": "measurement",
+     "device_class": "temperature",
+     "friendly_name": "Office Temperature"
+    }
+   },
+   "sensor.office_power": {
+    "state": "1234.5",
+    "last_changed": "-2h",
+    "attributes": {
+     "unit_of_measurement": "W",
+     "state_class": "measurement",
+     "device_class": "power",
+     "friendly_name": "Office Power"
+    }
+   },
+   "sensor.office_humidity": {
+    "state": "30",
+    "last_changed": "-2h",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "state_class": "measurement",
+     "device_class": "humidity",
+     "friendly_name": "Office Humidity"
+    }
+   },
+   "sensor.office_mode": {
+    "state": "eco",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Office Mode"
+    }
+   },
+   "sensor.office_co2": {
+    "state": "unavailable",
+    "last_changed": "-2h",
+    "attributes": {
+     "unit_of_measurement": "ppm",
+     "friendly_name": "Office CO2"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.office_temperature",
+    "pl": "demo",
+    "di": "dev-office",
+    "en": "Temperature",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.office_power",
+    "pl": "demo",
+    "di": "dev-office",
+    "en": "Power",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.office_humidity",
+    "pl": "demo",
+    "di": "dev-office",
+    "en": "Humidity",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.office_mode",
+    "pl": "demo",
+    "di": "dev-office",
+    "en": "Mode",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.office_co2",
+    "pl": "demo",
+    "di": "dev-office",
+    "en": "CO2",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-office",
+    "name": "Office"
+   }
+  ]
+ }
+}

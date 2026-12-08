@@ -142,6 +142,7 @@ const MUSHROOM_CHIPS = ["action", "entity", "spacer", "template", "weather"];
  */
 export const UNSWEPT = {
   "card:custom:clock-weather-card": "hand-written clock-weather-card* cases cover its options (source not extracted yet)",
+  "card:custom:bar-card": "hand-written bar-card* cases cover its options (source not extracted yet)",
   "card:custom:mini-graph-card": "hand-written mini-graph-card* cases cover its options (source not extracted yet)",
   "card:custom:modern-circular-gauge": "hand-written modern-circular-gauge* cases cover its options (source not extracted yet)",
   "card:custom:swipe-card": "cards.json pins no source for it, so the harness can't load it in HA either",
