@@ -1,0 +1,319 @@
+{
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.devices": "Devices",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other Areas",
+  "ui.panel.lovelace.strategy.home.favorites": "Favorites",
+  "ui.panel.lovelace.strategy.home.summaries": "Summaries",
+  "ui.panel.lovelace.strategy.home.welcome_user": "Welcome User {user}",
+  "ui.panel.lovelace.strategy.home.welcome_title": "Welcome Title",
+  "ui.panel.lovelace.strategy.home.welcome_content": "Welcome Content",
+  "ui.panel.lovelace.strategy.home.welcome_add_device": "Welcome Add Device",
+  "ui.panel.lovelace.strategy.home.welcome_edit_areas": "Welcome Edit Areas",
+  "ui.panel.lovelace.strategy.home.summary_list.weather": "Summary List.Weather",
+  "ui.panel.lovelace.strategy.common_controls.not_loaded": "Not loaded",
+  "ui.panel.lovelace.strategy.common_controls.no_data": "No data"
+ },
+ "components": [
+  "usage_prediction",
+  "energy"
+ ],
+ "panels": [],
+ "is_admin": true,
+ "energy_prefs": {
+  "energy_sources": [
+   {
+    "type": "grid",
+    "stat_energy_from": "sensor.grid_in"
+   }
+  ]
+ },
+ "strategy": {
+  "type": "home-overview",
+  "home_panel": true,
+  "alert_entities": [
+   {
+    "entity": "binary_sensor.smoke"
+   }
+  ]
+ },
+ "states": [
+  {
+   "entity_id": "binary_sensor.smoke",
+   "state": "off",
+   "attributes": {
+    "device_class": "smoke"
+   }
+  },
+  {
+   "entity_id": "zone.home",
+   "state": "0",
+   "attributes": {}
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "binary_sensor.smoke"
+   }
+  ],
+  "entity_categories": {}
+ },
+ "devices": [],
+ "areas": [],
+ "floors": [],
+ "prediction": [],
+ "expected": {
+  "type": "sections",
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 3,
+    "cards": [
+     {
+      "type": "conditional",
+      "conditions": [
+       {
+        "condition": "not",
+        "conditions": [
+         {
+          "condition": "or",
+          "conditions": [
+           {
+            "condition": "and",
+            "conditions": [
+             {
+              "condition": "state",
+              "entity": "binary_sensor.smoke",
+              "state": "on"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "card": {
+       "type": "empty-state",
+       "icon": "mdi:home-assistant",
+       "content_only": true,
+       "title": "Welcome Title",
+       "content": "Welcome Content",
+       "buttons": [
+        {
+         "icon": "mdi:plus",
+         "text": "Welcome Add Device",
+         "appearance": "filled",
+         "variant": "brand",
+         "tap_action": {
+          "action": "fire-dom-event",
+          "home_panel": {
+           "type": "add_integration"
+          }
+         }
+        },
+        {
+         "icon": "mdi:home-edit",
+         "text": "Welcome Edit Areas",
+         "appearance": "plain",
+         "variant": "brand",
+         "tap_action": {
+          "action": "navigate",
+          "navigation_path": "/config/areas/dashboard"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 3,
+    "visibility": [
+     {
+      "condition": "view_columns",
+      "max": 1
+     }
+    ],
+    "cards": [
+     {
+      "type": "home-summary",
+      "summary": "alerts",
+      "alert_entities": [
+       {
+        "entity": "binary_sensor.smoke"
+       }
+      ],
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/security?historyBack=1"
+      },
+      "visibility": [
+       {
+        "condition": "or",
+        "conditions": [
+         {
+          "condition": "and",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "binary_sensor.smoke",
+            "state": "on"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "grid_options": {
+       "columns": 6
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 3,
+    "visibility": [
+     {
+      "condition": "view_columns",
+      "max": 1
+     }
+    ],
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Summaries",
+      "heading_style": "title"
+     },
+     {
+      "type": "repairs",
+      "hide_empty": true,
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/config/repairs?historyBack=1"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "updates",
+      "hide_empty": true,
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/config/updates?historyBack=1"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "discovered-devices",
+      "hide_empty": true,
+      "grid_options": {
+       "columns": 6
+      }
+     }
+    ]
+   }
+  ],
+  "header": {
+   "layout": "responsive",
+   "card": {
+    "type": "markdown",
+    "text_only": true,
+    "content": "## Welcome User {{ user }}"
+   }
+  },
+  "sidebar": {
+   "sections": [
+    {
+     "type": "grid",
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Summaries",
+       "heading_style": "title",
+       "grid_options": {
+        "rows": "auto"
+       }
+      },
+      {
+       "type": "home-summary",
+       "summary": "alerts",
+       "alert_entities": [
+        {
+         "entity": "binary_sensor.smoke"
+        }
+       ],
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/security?historyBack=1"
+       },
+       "visibility": [
+        {
+         "condition": "or",
+         "conditions": [
+          {
+           "condition": "and",
+           "conditions": [
+            {
+             "condition": "state",
+             "entity": "binary_sensor.smoke",
+             "state": "on"
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "repairs",
+       "hide_empty": true,
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/config/repairs?historyBack=1"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "updates",
+       "hide_empty": true,
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/config/updates?historyBack=1"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "discovered-devices",
+       "hide_empty": true,
+       "grid_options": {
+        "columns": 12
+       }
+      }
+     ]
+    }
+   ],
+   "visibility": [
+    {
+     "condition": "view_columns",
+     "min": 2
+    }
+   ]
+  }
+ },
+ "frontend": "20261125.1"
+}

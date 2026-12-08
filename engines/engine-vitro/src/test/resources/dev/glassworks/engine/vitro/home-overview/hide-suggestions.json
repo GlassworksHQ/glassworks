@@ -1,0 +1,788 @@
+{
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.devices": "Devices",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other Areas",
+  "ui.panel.lovelace.strategy.home.favorites": "Favorites",
+  "ui.panel.lovelace.strategy.home.summaries": "Summaries",
+  "ui.panel.lovelace.strategy.home.welcome_user": "Welcome User {user}",
+  "ui.panel.lovelace.strategy.home.welcome_title": "Welcome Title",
+  "ui.panel.lovelace.strategy.home.welcome_content": "Welcome Content",
+  "ui.panel.lovelace.strategy.home.welcome_add_device": "Welcome Add Device",
+  "ui.panel.lovelace.strategy.home.welcome_edit_areas": "Welcome Edit Areas",
+  "ui.panel.lovelace.strategy.home.summary_list.weather": "Summary List.Weather",
+  "ui.panel.lovelace.strategy.common_controls.not_loaded": "Not loaded",
+  "ui.panel.lovelace.strategy.common_controls.no_data": "No data"
+ },
+ "components": [
+  "usage_prediction",
+  "energy"
+ ],
+ "panels": [
+  "light",
+  "climate",
+  "security",
+  "maintenance",
+  "energy"
+ ],
+ "is_admin": true,
+ "energy_prefs": {
+  "energy_sources": [
+   {
+    "type": "grid",
+    "stat_energy_from": "sensor.grid_in"
+   }
+  ]
+ },
+ "strategy": {
+  "type": "home-overview",
+  "home_panel": true,
+  "favorite_entities": [
+   "light.kitchen",
+   "camera.door"
+  ],
+  "alert_entities": [
+   {
+    "entity": "binary_sensor.smoke"
+   },
+   {
+    "entity": "lock.front",
+    "severity": "alert"
+   }
+  ],
+  "shortcuts": [
+   {
+    "type": "custom",
+    "path": "/lovelace/garden",
+    "label": "Garden",
+    "icon": "mdi:flower"
+   },
+   {
+    "type": "summary",
+    "key": "weather",
+    "hidden": true
+   }
+  ],
+  "hide_suggested_entities": true,
+  "hide_welcome_message": true
+ },
+ "states": [
+  {
+   "entity_id": "light.kitchen",
+   "state": "on",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.lounge",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "sensor.kitchen_temp",
+   "state": "21.5",
+   "attributes": {
+    "device_class": "temperature"
+   }
+  },
+  {
+   "entity_id": "lock.front",
+   "state": "locked",
+   "attributes": {}
+  },
+  {
+   "entity_id": "binary_sensor.smoke",
+   "state": "off",
+   "attributes": {
+    "device_class": "smoke"
+   }
+  },
+  {
+   "entity_id": "media_player.tv",
+   "state": "playing",
+   "attributes": {}
+  },
+  {
+   "entity_id": "sensor.phone_battery",
+   "state": "15",
+   "attributes": {
+    "device_class": "battery"
+   }
+  },
+  {
+   "entity_id": "weather.home",
+   "state": "sunny",
+   "attributes": {}
+  },
+  {
+   "entity_id": "camera.door",
+   "state": "idle",
+   "attributes": {}
+  },
+  {
+   "entity_id": "switch.plug",
+   "state": "on",
+   "attributes": {}
+  },
+  {
+   "entity_id": "zone.home",
+   "state": "0",
+   "attributes": {}
+  },
+  {
+   "entity_id": "sun.sun",
+   "state": "above_horizon",
+   "attributes": {}
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "light.kitchen",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "light.lounge",
+    "di": "lamp"
+   },
+   {
+    "ei": "sensor.kitchen_temp",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "lock.front",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.smoke",
+    "ai": "hall"
+   },
+   {
+    "ei": "media_player.tv",
+    "ai": "lounge"
+   },
+   {
+    "ei": "sensor.phone_battery",
+    "di": "phone",
+    "pl": "mobile_app",
+    "ec": 1
+   },
+   {
+    "ei": "switch.plug",
+    "di": "plug"
+   },
+   {
+    "ei": "camera.door",
+    "ai": "hall"
+   },
+   {
+    "ei": "sun.sun",
+    "pl": "sun"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "devices": [
+  {
+   "id": "lamp",
+   "area_id": "lounge"
+  },
+  {
+   "id": "phone",
+   "area_id": null
+  },
+  {
+   "id": "plug",
+   "area_id": null
+  }
+ ],
+ "areas": [
+  {
+   "area_id": "kitchen",
+   "name": "Kitchen",
+   "floor_id": "ground",
+   "temperature_entity_id": "sensor.kitchen_temp"
+  },
+  {
+   "area_id": "lounge",
+   "name": "Lounge",
+   "floor_id": "ground"
+  },
+  {
+   "area_id": "hall",
+   "name": "Hall",
+   "floor_id": null
+  },
+  {
+   "area_id": "loft",
+   "name": "Loft",
+   "floor_id": "upstairs"
+  }
+ ],
+ "floors": [
+  {
+   "floor_id": "ground",
+   "name": "Ground floor",
+   "level": 0,
+   "icon": null
+  },
+  {
+   "floor_id": "upstairs",
+   "name": "Upstairs",
+   "level": 1,
+   "icon": "mdi:stairs-up"
+  }
+ ],
+ "prediction": [
+  "switch.plug",
+  "light.lounge",
+  "sun.sun"
+ ],
+ "expected": {
+  "type": "sections",
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 3,
+    "visibility": [
+     {
+      "condition": "view_columns",
+      "max": 1
+     }
+    ],
+    "cards": [
+     {
+      "type": "home-summary",
+      "summary": "alerts",
+      "alert_entities": [
+       {
+        "entity": "binary_sensor.smoke"
+       },
+       {
+        "entity": "lock.front",
+        "severity": "alert"
+       }
+      ],
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/security?historyBack=1"
+      },
+      "visibility": [
+       {
+        "condition": "or",
+        "conditions": [
+         {
+          "condition": "and",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "binary_sensor.smoke",
+            "state": "on"
+           }
+          ]
+         },
+         {
+          "condition": "and",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "lock.front",
+            "state": [
+             "jammed",
+             "unlocked",
+             "open"
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "grid_options": {
+       "columns": 6
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 3,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Favorites",
+      "heading_style": "title",
+      "visibility": [
+       {
+        "condition": "view_columns",
+        "min": 2
+       }
+      ],
+      "grid_options": {
+       "rows": "auto"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.kitchen",
+      "state_content": [
+       "state",
+       "area_name"
+      ],
+      "show_entity_picture": true
+     },
+     {
+      "type": "picture-entity",
+      "entity": "camera.door",
+      "show_name": false,
+      "show_state": false,
+      "grid_options": {
+       "columns": 6,
+       "rows": 2
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 3,
+    "visibility": [
+     {
+      "condition": "view_columns",
+      "max": 1
+     }
+    ],
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Summaries",
+      "heading_style": "title"
+     },
+     {
+      "type": "repairs",
+      "hide_empty": true,
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/config/repairs?historyBack=1"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "updates",
+      "hide_empty": true,
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/config/updates?historyBack=1"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "discovered-devices",
+      "hide_empty": true,
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "shortcut",
+      "label": "Garden",
+      "icon": "mdi:flower",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/lovelace/garden"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "light",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/light?historyBack=1"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "climate",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/climate?historyBack=1"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "security",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/security?historyBack=1"
+      },
+      "alert_entities": [
+       {
+        "entity": "binary_sensor.smoke"
+       },
+       {
+        "entity": "lock.front",
+        "severity": "alert"
+       }
+      ],
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "media_players",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "media-players"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "maintenance",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/maintenance?historyBack=1&backPath=/home"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     },
+     {
+      "type": "home-summary",
+      "summary": "energy",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/energy?historyBack=1&backPath=/home"
+      },
+      "grid_options": {
+       "columns": 6
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 3,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Ground floor",
+      "heading_style": "title",
+      "icon": "mdi:home-floor-0"
+     },
+     {
+      "type": "area",
+      "area": "kitchen",
+      "display_type": "compact",
+      "sensor_classes": [
+       "temperature"
+      ],
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "areas-kitchen"
+      },
+      "vertical": true,
+      "grid_options": {
+       "rows": 2,
+       "columns": 4
+      }
+     },
+     {
+      "type": "area",
+      "area": "lounge",
+      "display_type": "compact",
+      "sensor_classes": [],
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "areas-lounge"
+      },
+      "vertical": true,
+      "grid_options": {
+       "rows": 2,
+       "columns": 4
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 3,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Upstairs",
+      "heading_style": "title",
+      "icon": "mdi:stairs-up"
+     },
+     {
+      "type": "area",
+      "area": "loft",
+      "display_type": "compact",
+      "sensor_classes": [],
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "areas-loft"
+      },
+      "vertical": true,
+      "grid_options": {
+       "rows": 2,
+       "columns": 4
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 3,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other Areas",
+      "heading_style": "title"
+     },
+     {
+      "type": "area",
+      "area": "hall",
+      "display_type": "compact",
+      "sensor_classes": [],
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "areas-hall"
+      },
+      "vertical": true,
+      "grid_options": {
+       "rows": 2,
+       "columns": 4
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "zone.home",
+      "vertical": true,
+      "name": "Devices",
+      "icon": "mdi:devices",
+      "hide_state": true,
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "other-devices"
+      },
+      "grid_options": {
+       "rows": 2,
+       "columns": 4
+      }
+     }
+    ]
+   }
+  ],
+  "sidebar": {
+   "sections": [
+    {
+     "type": "grid",
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Summaries",
+       "heading_style": "title",
+       "grid_options": {
+        "rows": "auto"
+       }
+      },
+      {
+       "type": "home-summary",
+       "summary": "alerts",
+       "alert_entities": [
+        {
+         "entity": "binary_sensor.smoke"
+        },
+        {
+         "entity": "lock.front",
+         "severity": "alert"
+        }
+       ],
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/security?historyBack=1"
+       },
+       "visibility": [
+        {
+         "condition": "or",
+         "conditions": [
+          {
+           "condition": "and",
+           "conditions": [
+            {
+             "condition": "state",
+             "entity": "binary_sensor.smoke",
+             "state": "on"
+            }
+           ]
+          },
+          {
+           "condition": "and",
+           "conditions": [
+            {
+             "condition": "state",
+             "entity": "lock.front",
+             "state": [
+              "jammed",
+              "unlocked",
+              "open"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "repairs",
+       "hide_empty": true,
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/config/repairs?historyBack=1"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "updates",
+       "hide_empty": true,
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/config/updates?historyBack=1"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "discovered-devices",
+       "hide_empty": true,
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "shortcut",
+       "label": "Garden",
+       "icon": "mdi:flower",
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/lovelace/garden"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "home-summary",
+       "summary": "light",
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/light?historyBack=1"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "home-summary",
+       "summary": "climate",
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/climate?historyBack=1"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "home-summary",
+       "summary": "security",
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/security?historyBack=1"
+       },
+       "alert_entities": [
+        {
+         "entity": "binary_sensor.smoke"
+        },
+        {
+         "entity": "lock.front",
+         "severity": "alert"
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "home-summary",
+       "summary": "media_players",
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "media-players"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "home-summary",
+       "summary": "maintenance",
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/maintenance?historyBack=1&backPath=/home"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "home-summary",
+       "summary": "energy",
+       "tap_action": {
+        "action": "navigate",
+        "navigation_path": "/energy?historyBack=1&backPath=/home"
+       },
+       "grid_options": {
+        "columns": 12
+       }
+      }
+     ]
+    }
+   ],
+   "visibility": [
+    {
+     "condition": "view_columns",
+     "min": 2
+    }
+   ]
+  }
+ },
+ "frontend": "20261125.1"
+}
