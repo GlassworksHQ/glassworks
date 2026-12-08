@@ -74,7 +74,6 @@ for s in "${raw_slots[@]}"; do
 done
 
 echo "Emulator slots ($LOCK_DIR):"
-first_slot="${slots[0]:-}"
 for s in ${slots[@]+"${slots[@]}"}; do
   key=$(slot_key "$s")
   lock_file="$LOCK_DIR/gw-devparity-${key}.lock"
@@ -93,7 +92,7 @@ for s in ${slots[@]+"${slots[@]}"}; do
   legacy_busy=0
   if is_file_locked "$lock_file"; then
     busy=1
-  elif [ -n "$LEGACY_LOCK" ] && { [ "$key" = "5584" ] || [ "$s" = "$first_slot" ]; } && is_file_locked "$LEGACY_LOCK"; then
+  elif [ -n "$LEGACY_LOCK" ] && [ "$key" = "5584" ] && is_file_locked "$LEGACY_LOCK"; then
     busy=1
     legacy_busy=1
   fi

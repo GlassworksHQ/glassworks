@@ -369,7 +369,7 @@ METIS runs two CI-matching API 29 emulators inside WSL2 (`Ubuntu-24.04`) with `/
 
 **Single WSL distribution rule:** `/tmp` is per WSL distribution. Every lane on METIS must run Gradle and `device.sh` inside **`Ubuntu-24.04`** so all lanes share `/tmp/gw-heavy.lock` and `/tmp/gw-devparity-*.lock`.
 
-**USB panel safety and ports:** the Aqara S1 panel is plugged into METIS over USB and only the root session drives it. Never use default port `5037` or Clarity's port `5071`. Always address the emulator slots through port `5081` with USB and mDNS off:
+**USB panel safety and ports:** the Aqara S1 panel is plugged into METIS over USB and only the root session drives it. Never use default port `5037` or Clarity's port `5071` (`device.sh` refuses slot-mode runs if `ANDROID_ADB_SERVER_PORT` is unset, `5037`, or `5071`, or if `ADB_USB` is not `0`). Always address the emulator slots through port `5081` with USB and mDNS off:
 
 ```sh
 export ANDROID_HOME="$HOME/android-sdk"
@@ -433,7 +433,7 @@ tools/vitro-parity/device.sh --apk "$APK" --cases 'clock-weather-card*'
 tools/vitro-parity/device.sh --serial emulator-5586 --apk "$APK" --no-install --cases 'clock-weather-card*'
 ```
 
-**Timeouts, watchdogs, and rebooting a bad slot:** `device.sh` bounds every draw with a total timeout of `180 s + 60 s × cases` (capped at `30 min`) and a `5 min` no-progress watchdog (kills the run if `device.mjs` produces no new output for 5 min). On any timeout it checks `adb -s <serial> shell getprop sys.boot_completed` (15 s timeout); if the emulator doesn't answer `1`, `device.sh` marks `/tmp/gw-devparity-<port>.bad` so subsequent runs skip that slot. Reboot a bad slot and clear its marker:
+**Timeouts, watchdogs, and rebooting a bad slot:** `device.sh` bounds every draw with a total timeout of `180 s + 60 s × cases` (capped at `30 min`; prints a `--shard i/n` hint when a large selection hits the cap) and a `5 min` no-progress watchdog (kills the run if `device.mjs` produces no new output for 5 min). On any timeout it checks `adb -s <serial> shell getprop sys.boot_completed` (15 s timeout); if the emulator doesn't answer `1`, `device.sh` marks `/tmp/gw-devparity-<port>.bad` so subsequent runs skip that slot. Reboot a bad slot and clear its marker:
 
 ```sh
 "$ADB" -s emulator-5586 emu kill </dev/null || true

@@ -110,6 +110,10 @@ class DeviceShTest(unittest.TestCase):
         env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
         env["ADB"] = os.path.join(bin_dir, "adb")
         env["ANDROID_SERIAL"] = "emulator-5584"
+        env["ANDROID_ADB_SERVER_PORT"] = "5081"
+        env["ADB_USB"] = "0"
+        env["ADB_MDNS"] = "0"
+        env["ADB_MDNS_AUTO_CONNECT"] = "0"
         env["DEVPARITY_LOCK_DIR"] = lock_dir
         env["DEVPARITY_WATCH_INTERVAL"] = "0.1"
         env["DEVPARITY_POLL_INTERVAL"] = "0.1"
@@ -402,8 +406,8 @@ class DeviceShTest(unittest.TestCase):
 
     def test_sigkill_releases_slot_lock_via_kernel_fd(self):
         with tempfile.TemporaryDirectory() as tmp:
-            ready_file = os.path.join(tmp, "node.ready")
-            node_body = f'#!/usr/bin/env bash\ntouch "{ready_file}"\nsleep 30\n'
+            pid_file = os.path.join(tmp, "node.pid")
+            node_body = f'#!/usr/bin/env bash\necho $$ > "{pid_file}"\nsleep 30\n'
             repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, node_body=node_body)
             env.pop("ANDROID_SERIAL", None)
             env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
@@ -417,23 +421,264 @@ class DeviceShTest(unittest.TestCase):
                 cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                 start_new_session=True,
             )
+            node_pid = None
             try:
                 deadline = time.monotonic() + 10
-                while not os.path.exists(ready_file) and time.monotonic() < deadline:
+                while not (os.path.exists(pid_file) and os.path.getsize(pid_file) > 0) and time.monotonic() < deadline:
                     time.sleep(0.05)
-                self.assertTrue(os.path.exists(ready_file), "fake node never started")
+                self.assertTrue(os.path.exists(pid_file), "fake node never started")
+                with open(pid_file, encoding="utf-8") as f:
+                    node_pid = int(f.read().strip())
                 self.assertTrue(_is_locked(slot_lock), "slot lock should be held while drawing")
                 os.kill(proc.pid, signal.SIGKILL)
                 proc.wait(timeout=5)
-                # Kill any child sleep in the test session after verifying the lock is already free.
-                self.assertFalse(_is_locked(slot_lock), "kernel must drop fd lock immediately on SIGKILL")
+                # Supervisor catches PR_SET_PDEATHSIG(SIGTERM), kills fake node, then exits releasing the slot lock.
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    node_alive = True
+                    try:
+                        os.kill(node_pid, 0)
+                    except ProcessLookupError:
+                        node_alive = False
+                    if not node_alive and not _is_locked(slot_lock):
+                        break
+                    time.sleep(0.05)
+                self.assertFalse(_is_locked(slot_lock), "slot lock must be released after SIGKILL")
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(node_pid, 0)
             finally:
+                if node_pid is not None:
+                    try:
+                        os.kill(node_pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
                 try:
                     os.killpg(proc.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
                 proc.stdout.close()
                 proc.stderr.close()
+
+    def test_sigterm_device_sh_kills_device_mjs_and_releases_slot_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pid_file = os.path.join(tmp, "node.pid")
+            node_body = f'#!/usr/bin/env bash\necho $$ > "{pid_file}"\nsleep 30\n'
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            slot_lock = os.path.join(lock_dir, "gw-devparity-5584.lock")
+            proc = subprocess.Popen(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                start_new_session=True,
+            )
+            node_pid = None
+            try:
+                deadline = time.monotonic() + 10
+                while not (os.path.exists(pid_file) and os.path.getsize(pid_file) > 0) and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue(os.path.exists(pid_file), "fake node never started")
+                with open(pid_file, encoding="utf-8") as f:
+                    node_pid = int(f.read().strip())
+                self.assertTrue(_is_locked(slot_lock), "slot lock should be held while drawing")
+                os.kill(proc.pid, signal.SIGTERM)
+                proc.wait(timeout=5)
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline:
+                    try:
+                        os.kill(node_pid, 0)
+                    except ProcessLookupError:
+                        break
+                    time.sleep(0.05)
+                with self.assertRaises(ProcessLookupError, msg="fake node must die when device.sh gets SIGTERM"):
+                    os.kill(node_pid, 0)
+                self.assertFalse(_is_locked(slot_lock), "slot lock must be released after SIGTERM")
+            finally:
+                if node_pid is not None:
+                    try:
+                        os.kill(node_pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.stdout.close()
+                proc.stderr.close()
+
+    def test_health_check_adb_does_not_inherit_slot_lock_fds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = os.path.join(tmp, "calls.log")
+            node_body = '#!/usr/bin/env bash\necho "starting"\nsleep 30\n'
+            adb_body = (
+                f'#!/usr/bin/env bash\n'
+                f'if [ -e /proc/self/fd/8 ] || [ -e /proc/self/fd/9 ]; then\n'
+                f'  echo "adb:LEAKED_LOCK_FD:$*" >> "{log_path}"\n'
+                f'  exit 99\n'
+                f'fi\n'
+                f'echo "adb:clean_fds:$*" >> "{log_path}"\n'
+                f'echo 1\n'
+            )
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, adb_body=adb_body, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            legacy_lock = os.path.join(lock_dir, "gw-devparity.lock")
+            _write_private(legacy_lock, "")
+            env["DEVPARITY_LEGACY_LOCK"] = legacy_lock
+            env["DEVPARITY_TIMEOUT_BASE"] = "30"
+            env["DEVPARITY_TIMEOUT_PER_CASE"] = "30"
+            env["DEVPARITY_TIMEOUT_MAX"] = "60"
+            env["DEVPARITY_IDLE_TIMEOUT"] = "1"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=15,
+            )
+            calls = self._read_calls(log_path)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertFalse(any("LEAKED_LOCK_FD" in c for c in calls), calls)
+            self.assertTrue(any("adb:clean_fds:" in c and "sys.boot_completed" in c for c in calls), calls)
+
+    def test_serial_5586_does_not_wait_on_legacy_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, lock_dir, log_path, env = self._setup_workspace(tmp)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            legacy_lock = os.path.join(lock_dir, "gw-devparity.lock")
+            env["DEVPARITY_LEGACY_LOCK"] = legacy_lock
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            fd = os.open(legacy_lock, os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                proc = subprocess.run(
+                    ["bash", os.path.join(tools_dir, "device.sh"),
+                     "--serial", "emulator-5586", "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                    cwd=repo, env=env, capture_output=True, text=True, timeout=10,
+                )
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                os.close(fd)
+
+            calls = self._read_calls(log_path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue(any("node:serial=emulator-5586:" in c for c in calls), calls)
+
+    def test_waiter_rechecks_bad_marker_after_acquiring_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, lock_dir, log_path, env = self._setup_workspace(tmp)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            # Simulate the TOCTOU window deterministically: the slot A .bad file appears ONLY after `flock -n 8`
+            # succeeds on gw-devparity-5584.lock (not before the outer healthy-slot scan).
+            real_flock = shutil.which("flock")
+            bin_dir = os.path.join(tmp, "bin")
+            slot_a_lock = os.path.join(lock_dir, "gw-devparity-5584.lock")
+            slot_a_bad = os.path.join(lock_dir, "gw-devparity-5584.bad")
+            _write_exec(
+                os.path.join(bin_dir, "flock"),
+                f'#!/usr/bin/env bash\n'
+                f'"{real_flock}" "$@"\n'
+                f'rc=$?\n'
+                f'if [ "$rc" = 0 ] && [ "${{1:-}}" = "-n" ] && [ "${{2:-}}" = "8" ]; then\n'
+                f'  target=$(readlink -f /proc/self/fd/8 2>/dev/null || true)\n'
+                f'  if [ "$target" = "{slot_a_lock}" ]; then\n'
+                f'    printf "died right before release\\n" > "{slot_a_bad}"\n'
+                f'    chmod 600 "{slot_a_bad}"\n'
+                f'  fi\n'
+                f'fi\n'
+                f'exit "$rc"\n',
+            )
+
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=10,
+            )
+            calls = self._read_calls(log_path)
+            self.assertEqual(proc.returncode, 0, f"stdout={proc.stdout}\nstderr={proc.stderr}")
+            self.assertTrue(any("node:serial=emulator-5586:" in c for c in calls), calls)
+            self.assertFalse(any("node:serial=emulator-5584:" in c for c in calls), calls)
+
+    def test_android_serial_only_takes_slot_lock_when_lockfile_exists_and_enforces_adb_safety(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            real_flock = shutil.which("flock")
+            log_path = os.path.join(tmp, "calls.log")
+            lock_dir = os.path.join(tmp, "locks")
+            slot_a = os.path.join(lock_dir, "gw-devparity-5584.lock")
+            node_body = (
+                f'#!/usr/bin/env bash\n'
+                f'if "{real_flock}" -n "{slot_a}" true 2>/dev/null; then\n'
+                f'  echo "node:UNLOCKED" >> "{log_path}"\n'
+                f'  exit 97\n'
+                f'fi\n'
+                f'echo "node:LOCKED:serial=${{ANDROID_SERIAL:-}}" >> "{log_path}"\n'
+            )
+            repo, tools_dir, _, _, env = self._setup_workspace(tmp, node_body=node_body)
+            _write_private(slot_a, "")
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            # With lock file present and safe adb env, ANDROID_SERIAL alone acquires the slot lock.
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True,
+            )
+            calls = self._read_calls(log_path)
+            self.assertEqual(proc.returncode, 0, f"stderr={proc.stderr}\ncalls={calls}")
+            self.assertIn("node:LOCKED:serial=emulator-5584", calls)
+
+            # Unsafe adb settings in slot mode must be refused.
+            for bad_env in (
+                {"ANDROID_ADB_SERVER_PORT": ""},
+                {"ANDROID_ADB_SERVER_PORT": "5037"},
+                {"ANDROID_ADB_SERVER_PORT": "5071"},
+                {"ADB_USB": "1"},
+                {"ADB_USB": ""},
+            ):
+                e = env.copy()
+                for k, v in bad_env.items():
+                    if v == "":
+                        e.pop(k, None)
+                    else:
+                        e[k] = v
+                p = subprocess.run(
+                    ["bash", os.path.join(tools_dir, "device.sh"),
+                     "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                    cwd=repo, env=e, capture_output=True, text=True,
+                )
+                self.assertEqual(p.returncode, 2, f"expected refusal for {bad_env}; stderr={p.stderr}")
+
+    def test_timeout_cap_prints_shard_hint(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, _, _, env = self._setup_workspace(tmp)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            env["DEVPARITY_TIMEOUT_BASE"] = "10"
+            env["DEVPARITY_TIMEOUT_PER_CASE"] = "10"
+            env["DEVPARITY_TIMEOUT_MAX"] = "25"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "*"],
+                cwd=repo, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("--shard", proc.stderr)
 
     def test_device_status_prints_slots_bad_markers_and_waiters(self):
         with tempfile.TemporaryDirectory() as tmp:

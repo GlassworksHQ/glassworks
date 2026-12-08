@@ -158,7 +158,7 @@ current_branch() {
   printf '%s' "$b"
 }
 
-# Build slot list when slot management is active (DEVPARITY_SLOTS set or --serial passed).
+# Build slot list when slot management is active (DEVPARITY_SLOTS set, --serial passed, or ANDROID_SERIAL's slot lock exists).
 use_slots=0
 slots=()
 if [ -n "$serial_override" ]; then
@@ -171,6 +171,26 @@ elif [ -n "${DEVPARITY_SLOTS:-}" ]; then
     s=$(printf '%s' "$s" | tr -d '[:space:]')
     [ -n "$s" ] && slots+=("$s")
   done
+elif [ -n "${ANDROID_SERIAL:-}" ]; then
+  serial_key=$(slot_key "$ANDROID_SERIAL")
+  if [ -e "$LOCK_DIR/gw-devparity-${serial_key}.lock" ]; then
+    use_slots=1
+    slots=("$ANDROID_SERIAL")
+  fi
+fi
+
+# In slot mode on shared hosts, refuse unsafe adb configurations that could see a USB panel (5037) or Clarity (5071).
+if [ "$use_slots" = 1 ]; then
+  case "${ANDROID_ADB_SERVER_PORT:-}" in
+    ""|5037|5071)
+      echo "device parity: refusing slot-mode run with ANDROID_ADB_SERVER_PORT=${ANDROID_ADB_SERVER_PORT:-unset} (5037 is USB/S1, 5071 is Clarity; use e.g. 5081)" >&2
+      exit 2
+      ;;
+  esac
+  if [ "${ADB_USB:-}" != "0" ]; then
+    echo "device parity: refusing slot-mode run without ADB_USB=0 (ADB_USB=${ADB_USB:-unset}; USB panel safety)" >&2
+    exit 2
+  fi
 fi
 
 legacy_lock=""
@@ -208,7 +228,7 @@ probe_abi() {
     local cmd=("$ADB")
     [ -n "$s" ] && cmd+=(-s "$s")
     local abi
-    abi=$(run_with_timeout_cmd "$HEALTH_TIMEOUT" "${cmd[@]}" shell getprop ro.product.cpu.abi </dev/null 2>/dev/null | tr -d '\r' || true)
+    abi=$(run_with_timeout_cmd "$HEALTH_TIMEOUT" "${cmd[@]}" shell getprop ro.product.cpu.abi </dev/null 2>/dev/null 8>&- 9>&- | tr -d '\r' || true)
     if [ -n "$abi" ]; then
       printf '%s' "$abi"
       return 0
@@ -227,18 +247,31 @@ fi
 
 wait_meta=""
 slot_meta=""
+sup_pid=""
 cleanup_meta() {
   [ -n "$wait_meta" ] && rm -f "$wait_meta" || true
   [ -n "$slot_meta" ] && rm -f "$slot_meta" || true
 }
+on_term() {
+  if [ -n "$sup_pid" ]; then
+    kill -TERM "$sup_pid" 2>/dev/null || true
+    wait "$sup_pid" 2>/dev/null || true
+  fi
+  exit 143
+}
 trap cleanup_meta EXIT
+trap on_term TERM INT HUP
 
 # Phase 2: Acquire a free healthy emulator slot (fd-based flock, kernel-released on exit/SIGKILL), then draw under
 # total timeout + no-progress watchdog. Never hold GRADLE_LOCK here.
 if [ "$draw" = 1 ]; then
   case_count=$(count_selected_cases)
-  draw_timeout=$((TIMEOUT_BASE + TIMEOUT_PER_CASE * case_count))
-  if [ "$draw_timeout" -gt "$TIMEOUT_MAX" ]; then draw_timeout=$TIMEOUT_MAX; fi
+  raw_timeout=$((TIMEOUT_BASE + TIMEOUT_PER_CASE * case_count))
+  draw_timeout=$raw_timeout
+  if [ "$draw_timeout" -gt "$TIMEOUT_MAX" ]; then
+    draw_timeout=$TIMEOUT_MAX
+    echo "device parity: warning: ${case_count} cases hit the ${TIMEOUT_MAX}s draw timeout cap (unclamped ${raw_timeout}s); split large runs with --shard i/n (e.g. --shard 0/2 and --shard 1/2)" >&2
+  fi
 
   target_serial="${ANDROID_SERIAL:-}"
   chosen_key=""
@@ -248,7 +281,6 @@ if [ "$draw" = 1 ]; then
 
   if [ "$use_slots" = 1 ]; then
     mkdir -p "$LOCK_DIR"
-    first_slot="${slots[0]}"
     wait_meta="$LOCK_DIR/gw-devparity-wait.$$.meta"
     (
       umask 077
@@ -288,11 +320,21 @@ if [ "$draw" = 1 ]; then
         ( umask 077; : >> "$lock_file" )
         exec 8>"$lock_file"
         if flock -n 8; then
-          # For slot A (first configured slot or port 5584), also take legacy /tmp/gw-devparity.lock if present
+          # Re-check .bad after acquiring the lock so a waiter never takes a slot marked bad right before release.
+          if [ -f "$LOCK_DIR/gw-devparity-${key}.bad" ]; then
+            exec 8>&-
+            continue
+          fi
+          # For slot A (port 5584 only), also take legacy /tmp/gw-devparity.lock if present
           # so queued legacy runs drain safely without colliding with this slot.
-          if [ -n "$legacy_lock" ] && [ -e "$legacy_lock" ] && { [ "$key" = "5584" ] || [ "$s" = "$first_slot" ]; }; then
+          if [ -n "$legacy_lock" ] && [ -e "$legacy_lock" ] && [ "$key" = "5584" ]; then
             exec 9>"$legacy_lock"
             if ! flock -n 9; then
+              exec 9>&-
+              exec 8>&-
+              continue
+            fi
+            if [ -f "$LOCK_DIR/gw-devparity-${key}.bad" ]; then
               exec 9>&-
               exec 8>&-
               continue
@@ -340,22 +382,59 @@ if [ "$draw" = 1 ]; then
     ( umask 077; : > "$run_log" )
   fi
 
-  # Launch device.mjs in its own process group (start_new_session=True) with lock fds closed (8>&- 9>&-) so
-  # ONLY device.sh holds the kernel flock, and supervise total timeout + no-progress watchdog cleanly.
+  # Launch the Python supervisor WITH fds 8 and 9 inherited so the slot lock stays held for the exact lifetime of the
+  # supervised draw (Popen's close_fds=True keeps fds 8 and 9 away from device.mjs). PR_SET_PDEATHSIG + TERM/INT/HUP
+  # handlers + try/finally ensure device.mjs and its children are always killed before the lock is released.
   timeout_reason_file="$out/.timeout-reason"
   rm -f "$timeout_reason_file"
   set +e
-  python3 - "$run_log" "$draw_timeout" "$IDLE_TIMEOUT" "$WATCH_INTERVAL" "$timeout_reason_file" \
+  python3 - "$run_log" "$draw_timeout" "$IDLE_TIMEOUT" "$WATCH_INTERVAL" "$timeout_reason_file" "$$" \
     node "$here/device.mjs" --apk "$apk" --out "$out" ${pass[@]+"${pass[@]}"} \
-    </dev/null 8>&- 9>&- <<'PY'
-import os, select, signal, subprocess, sys, time
+    </dev/null <<'PY' &
+import ctypes, os, select, signal, subprocess, sys, time
 
-run_log, draw_timeout, idle_timeout, watch_interval, reason_file = (
-    sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4]), sys.argv[5],
+PR_SET_PDEATHSIG = 1
+
+def _set_pdeathsig(sig, expected_ppid):
+    if sys.platform != "linux":
+        return
+    try:
+        libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        libc.prctl(PR_SET_PDEATHSIG, sig, 0, 0, 0)
+    except Exception:
+        return
+    if os.getppid() != expected_ppid:
+        os.kill(os.getpid(), sig)
+
+run_log, draw_timeout, idle_timeout, watch_interval, reason_file, parent_pid = (
+    sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4]), sys.argv[5], int(sys.argv[6]),
 )
-cmd = sys.argv[6:]
+cmd = sys.argv[7:]
+
+terminated_sig = None
+def _on_signal(signum, _frame):
+    global terminated_sig
+    terminated_sig = signum
+
+for _sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    signal.signal(_sig, _on_signal)
+
+_set_pdeathsig(signal.SIGTERM, parent_pid)
+
+sup_pid = os.getpid()
+def _child_preexec():
+    _set_pdeathsig(signal.SIGKILL, sup_pid)
+
 r_fd, w_fd = os.pipe()
-proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=w_fd, stderr=w_fd, start_new_session=True)
+proc = subprocess.Popen(
+    cmd,
+    stdin=subprocess.DEVNULL,
+    stdout=w_fd,
+    stderr=w_fd,
+    close_fds=True,
+    start_new_session=True,
+    preexec_fn=_child_preexec,
+)
 os.close(w_fd)
 os.set_blocking(r_fd, False)
 
@@ -376,54 +455,69 @@ def kill_group():
             if proc.poll() is not None:
                 break
 
-with open(run_log, "wb") as lf:
-    while True:
-        ready, _, _ = select.select([r_fd], [], [], min(watch_interval, 0.25))
-        if ready:
-            try:
-                chunk = os.read(r_fd, 65536)
-            except BlockingIOError:
-                chunk = b""
-            if chunk:
-                lf.write(chunk)
-                lf.flush()
-                sys.stdout.buffer.write(chunk)
-                sys.stdout.buffer.flush()
-                last_progress = time.monotonic()
-            elif proc.poll() is not None:
+try:
+    with open(run_log, "wb") as lf:
+        while True:
+            if terminated_sig is not None:
+                kill_group()
                 break
-        if proc.poll() is not None:
-            while True:
+            try:
+                ready, _, _ = select.select([r_fd], [], [], min(watch_interval, 0.25))
+            except InterruptedError:
+                continue
+            if ready:
                 try:
                     chunk = os.read(r_fd, 65536)
                 except BlockingIOError:
+                    chunk = b""
+                if chunk:
+                    lf.write(chunk)
+                    lf.flush()
+                    sys.stdout.buffer.write(chunk)
+                    sys.stdout.buffer.flush()
+                    last_progress = time.monotonic()
+                elif proc.poll() is not None:
                     break
-                if not chunk:
-                    break
-                lf.write(chunk)
-                lf.flush()
-                sys.stdout.buffer.write(chunk)
-                sys.stdout.buffer.flush()
-            break
-        now = time.monotonic()
-        if now - start >= draw_timeout:
-            reason = f"total draw timeout ({int(draw_timeout)}s exceeded)"
-            kill_group()
-            break
-        if now - last_progress >= idle_timeout:
-            reason = f"no progress for {int(idle_timeout)}s"
-            kill_group()
-            break
+            if proc.poll() is not None:
+                while True:
+                    try:
+                        chunk = os.read(r_fd, 65536)
+                    except BlockingIOError:
+                        break
+                    if not chunk:
+                        break
+                    lf.write(chunk)
+                    lf.flush()
+                    sys.stdout.buffer.write(chunk)
+                    sys.stdout.buffer.flush()
+                break
+            now = time.monotonic()
+            if now - start >= draw_timeout:
+                reason = f"total draw timeout ({int(draw_timeout)}s exceeded)"
+                kill_group()
+                break
+            if now - last_progress >= idle_timeout:
+                reason = f"no progress for {int(idle_timeout)}s"
+                kill_group()
+                break
+finally:
+    if proc.poll() is None:
+        kill_group()
+    rc = proc.wait()
+    os.close(r_fd)
 
-os.close(r_fd)
-rc = proc.wait()
+if terminated_sig is not None:
+    sys.exit(128 + terminated_sig)
 if reason:
     with open(reason_file, "w", encoding="utf-8") as rf:
         rf.write(reason + "\n")
     sys.exit(124)
 sys.exit(rc)
 PY
+  sup_pid=$!
+  wait "$sup_pid"
   draw_rc=$?
+  sup_pid=""
   set -e
 
   timeout_reason=""
@@ -434,10 +528,10 @@ PY
 
   if [ -n "$timeout_reason" ]; then
     echo "device parity: killed stalled run on ${target_serial:-default emulator}: $timeout_reason" >&2
-    # Health check on timeout: if the emulator is dead, mark its slot bad so the next run picks another slot.
+    # Health check on timeout: close lock fds 8 and 9 so a newly spawned adb server never inherits them!
     hc_cmd=("$ADB")
     [ -n "$target_serial" ] && hc_cmd+=(-s "$target_serial")
-    boot_ok=$(run_with_timeout_cmd "$HEALTH_TIMEOUT" "${hc_cmd[@]}" shell getprop sys.boot_completed </dev/null 2>/dev/null | tr -d '\r' || true)
+    boot_ok=$(run_with_timeout_cmd "$HEALTH_TIMEOUT" "${hc_cmd[@]}" shell getprop sys.boot_completed </dev/null 2>/dev/null 8>&- 9>&- | tr -d '\r' || true)
     if [ "$boot_ok" != "1" ]; then
       if [ -n "$chosen_key" ]; then
         bad_file="$LOCK_DIR/gw-devparity-${chosen_key}.bad"
