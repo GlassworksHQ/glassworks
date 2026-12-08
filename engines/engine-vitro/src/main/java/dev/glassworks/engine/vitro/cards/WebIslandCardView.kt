@@ -373,6 +373,9 @@ class WebIslandCardView(
                         // again in a view still wider than the island keeps its card at the island's width. Only for an
                         // island whose card ran past it: any other page's card is the viewport's width already.
                         if (overflowEndPx > 0 || overflowEndCss > 0f) send(overflowMessage(overflowEndPx, ctx.dp))
+                        // The backdrop this theme carries: one that changes before the socket is a sender below (the
+                        // island attached onto a card's fill meanwhile) is sent to it again once it is (#1329).
+                        val seededBackdrop = backdrop
                         send(themeMessage())
                         // The cell's exact width, before the card is made (on the snapshot): the card's first layout is
                         // HA's width. None too, to a page that may hold another ([trimTold]).
@@ -401,7 +404,12 @@ class WebIslandCardView(
                         // only now that this socket is one of the senders. Posted before, it could run while this
                         // thread was still seeding, reach only an older socket of the slot, and leave this page without
                         // it until the island moved.
-                        ctx.main.post { sendPlace(force = true) }
+                        ctx.main.post {
+                            // Read on the main thread, which writes it: a change it made while this socket was still
+                            // seeding reached only the senders before it (updateBackdrop), not this page.
+                            if (backdrop != seededBackdrop && send in senders) send(themeMessage())
+                            sendPlace(force = true)
+                        }
                         // What earlier cards spill onto the island, drawn now for this page, under its card
                         // ([IslandSpill]): rendered on the main thread, sent to every page of the slot.
                         ctx.main.post { spill.pageConnected() }

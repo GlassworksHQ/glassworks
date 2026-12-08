@@ -224,6 +224,40 @@ class IslandBackdropTest {
     }
 
     @Test
+    fun aPageThatConnectsBeforeItsIslandAttachesOntoAFillGetsThatBackdrop() {
+        // #1329: an island's page loads before the island is attached (a view built ahead), so its socket can still be
+        // seeding when the island attaches. The seed sends its theme (the backdrop then: the view's) first and registers
+        // the socket last; the attach's backdrop (a card's fill under it) went to the senders registered then, none,
+        // and the page kept the view's color under its card until the next theme or placement message.
+        val ctx = context()
+        val island = WebIslandCardView(ctx, lockCard())
+        val red = dev.glassworks.engine.vitro.ui.CardSurface(ctx).apply { setBackgroundColor(Color.RED); addView(island) }
+        val handler = slot()
+        val page = CopyOnWriteArrayList<JSONObject>()
+        val seeding = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        val bridge = Thread {
+            handler.onConnected { m ->
+                page += m
+                if (m.optString("type") == "auth") {
+                    seeding.countDown()
+                    go.await(5, TimeUnit.SECONDS)
+                }
+            }
+        }
+        bridge.start()
+        assertTrue(seeding.await(5, TimeUnit.SECONDS))
+        // While the bridge is still seeding: the island attaches, on the red card.
+        show(red)
+        idle()
+        go.countDown()
+        bridge.join(5000)
+        idle()
+        val css = page.last { it.optString("type") == "theme" }.getString("css")
+        assertTrue(page.joinToString(" | ") { it.optString("type") }, css.contains("html:root { background-color: ${ctx.theme.hex(Color.RED)}; }"))
+    }
+
+    @Test
     fun fillsAreCompositedOntoTheFirstOpaqueOneOrKeptOverAViewThatIsntOneColor() {
         val solid = context()
         val view = solid.theme.backgroundColor
