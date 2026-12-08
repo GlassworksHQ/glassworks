@@ -54,6 +54,11 @@ data class CardScope(
      * null outside a view (More Info, tests). Bubble Card picks its layout from it.
      */
     var viewType: String? = null,
+    /**
+     * The sections view's column count (`hui-sections-view.ts` `_maxColumns`: as many as fit, at most `max_columns`),
+     * which HA gives its cards and sections for `view_columns` conditions; null outside a sections view.
+     */
+    var viewColumns: Int? = null,
 ) {
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density

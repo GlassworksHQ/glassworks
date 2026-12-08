@@ -263,22 +263,28 @@ object ParityViews {
         val grids = all(viewRoot).filterIsInstance<HaGridLayout>().toList()
         val sectionsGrid = grids.firstOrNull() ?: return panelViewSlots(viewRoot)
         val out = ArrayList<View>()
+        // The view's sections, then its sidebar's (`hui-view-sidebar` comes after them in HA's document), if it shows.
+        val frame = all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
+        val sectionViews = frame?.sectionsInDocumentOrder() ?: (0 until sectionsGrid.childCount).map(sectionsGrid::getChildAt)
+        // A pinned card (card-mod `position: fixed`) leaves a bare placeholder in its grid and draws in the overlay, which
+        // holds the pins in build order: the sidebar's first, a hidden section's too. Each placeholder takes its own.
+        val pinOf = java.util.IdentityHashMap<View, View>()
         val pins = pinned.iterator()
-        for (i in 0 until sectionsGrid.childCount) {
-            val section = sectionsGrid.getChildAt(i)
+        for (section in frame?.sectionsInBuildOrder() ?: sectionViews) {
             val grid = all(section).filterIsInstance<HaGridLayout>().firstOrNull() ?: continue
-            if (section.visibility != View.VISIBLE) {
-                // Hidden: nothing of it is reported, but its pinned cards still take their overlay entries, so a
-                // later section's placeholder pairs with its own pin.
-                for (j in 0 until grid.childCount) if (grid.getChildAt(j).javaClass == View::class.java && pins.hasNext()) pins.next()
-                continue
-            }
             for (j in 0 until grid.childCount) {
                 val c = grid.getChildAt(j)
-                // A pinned card (card-mod `position: fixed`) leaves a bare placeholder here and draws in the overlay,
-                // in the same order; a hidden one still takes its overlay entry.
+                if (c.javaClass == View::class.java && pins.hasNext()) pinOf[c] = pins.next()
+            }
+        }
+        for (section in sectionViews) {
+            val grid = all(section).filterIsInstance<HaGridLayout>().firstOrNull() ?: continue
+            // Hidden: nothing of it is reported.
+            if (section.visibility != View.VISIBLE) continue
+            for (j in 0 until grid.childCount) {
+                val c = grid.getChildAt(j)
                 if (c.javaClass == View::class.java) {
-                    val pin = if (pins.hasNext()) pins.next() else null
+                    val pin = pinOf[c]
                     if (pin != null && c.visibility == View.VISIBLE && pin.visibility == View.VISIBLE && pin.width > 0 && pin.height > 0) out += pin
                     continue
                 }
@@ -458,7 +464,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
      * integrations.
      */
     private fun applyDisplay(d: JSONObject) {
-        HaDisplay.applyRegistry(JSONObject().put("entities", d.optJSONArray("entities") ?: org.json.JSONArray()))
+        // `ec` indexes HA's fixed table (core's list_for_display sends it with every answer).
+        val categories = JSONObject().put("0", "config").put("1", "diagnostic")
+        HaDisplay.applyRegistry(JSONObject().put("entity_categories", categories).put("entities", d.optJSONArray("entities") ?: org.json.JSONArray()))
         d.optJSONArray("devices")?.let(HaDisplay::applyDevices)
         d.optJSONArray("areas")?.let(HaDisplay::applyAreas)
         val requested = d.optJSONObject("requested") ?: JSONObject()

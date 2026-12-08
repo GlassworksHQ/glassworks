@@ -69,9 +69,11 @@ object VitroDump {
     fun slots(viewRoot: View): List<Pair<View, Int>> {
         otherViewSlots(viewRoot)?.let { return it.map { v -> v to -1 } }
         val sectionsGrid = all(viewRoot).filterIsInstance<HaGridLayout>().firstOrNull() ?: return emptyList()
+        // The view's sections, then its sidebar's while it shows, as HA's document has them (the host's ParityRender too).
+        val sections = all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
+            ?.sectionsInDocumentOrder() ?: (0 until sectionsGrid.childCount).map(sectionsGrid::getChildAt)
         val out = ArrayList<Pair<View, Int>>()
-        for (i in 0 until sectionsGrid.childCount) {
-            val section = sectionsGrid.getChildAt(i)
+        for ((i, section) in sections.withIndex()) {
             if (section.visibility != View.VISIBLE) continue
             val grid = all(section).filterIsInstance<HaGridLayout>().firstOrNull() ?: continue
             for (j in 0 until grid.childCount) {

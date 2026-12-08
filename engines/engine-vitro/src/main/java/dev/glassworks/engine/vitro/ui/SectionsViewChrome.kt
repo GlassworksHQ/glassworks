@@ -1,0 +1,352 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.ViewHeader
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * HA's sections view as a whole (`hui-sections-view.ts`): the `.wrapper`, padded by the column gap and at most
+ * `--column-count` columns wide, centered; in it the view's header ([buildViewHeader], `hui-view-header`, `padding-top:
+ * var(--row-gap)`), then the `.container` grid, `--row-gap` above and below: the sections ([buildSectionsLayout]) in
+ * `--content-column-count` columns, and the sidebar (`hui-view-sidebar`) in one more column at the end. With a single
+ * column (`_maxColumns <= 1`) the two stack, the sidebar under the sections at full width (HA's tab switcher isn't
+ * drawn: any `sidebar_label` sends the view to HA's frontend, native-options.json). A sidebar hidden by its `visibility` takes
+ * no column, and the sections take its room.
+ *
+ * The view's column count is HA's `_maxColumns` (as many columns of `--column-min-width` as fit, at most `max_columns`),
+ * which the view's cards and sections read in `view_columns` conditions ([CardScope.viewColumns]).
+ */
+internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext, widthDp: Int): View {
+    val vars = ctx.theme.vars
+    fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
+    val colGap = if (widthDp <= 600) dim("ha-view-sections-narrow-column-gap", 8f) else dim("ha-view-sections-column-gap", 32f)
+    val rowGap = dim("ha-view-sections-row-gap", 24f)
+    val maxColumns = sectionsMaxColumns(view, ctx, widthDp)
+    // Before anything is built: the header, the sidebar and the sections all check `view_columns` against it.
+    ctx.scope.viewColumns = maxColumns
+    val header = buildViewHeader(view, ctx, widthDp)
+    // The sidebar's cards below the first screen wait for chunks as the sections' do ([SectionSlices]): planned as one
+    // column of its sections, stacked, their chunks queued with the sections' by their tops.
+    val sideSteps = ArrayList<Pair<Int, CardStep>>()
+    val sidebar = view.sidebar?.let { sb ->
+        val sideView = view.copy(sections = sb.sections, sidebar = null, header = dev.glassworks.engine.vitro.model.ViewHeader.NONE)
+        val sideSlices = if (scheduler.pendingSteps != null && scheduler.sliceSections && sb.sections.isNotEmpty()) {
+            sectionSlices(sideView, ctx, { 1 }, rowGap)
+        } else {
+            null
+        }
+        val sideViews = ArrayList<HaGridLayout>()
+        SidebarColumn(context, px(rowGap)).apply {
+            for ((i, sec) in sb.sections.withIndex()) {
+                // A sidebar section is one column wide, whatever its `column_span` (`hui-view-sidebar`'s flex column),
+                // and hidden with the sidebar: its pinned cards leave the overlay with it.
+                val inner = buildSection(sec, ctx, 1, sideSlices?.get(i), sideSteps, outerVisibility = sb.visibility)
+                wrapConditions(sec.visibility, inner, ctx, contentShown = { !sectionContentHidden(sec, inner) }, onRecheck = { r -> inner.onChildVisibilityChanged = { snap -> r(snap) } })
+                addView(inner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                sideViews += inner
+            }
+            wrapConditions(sb.visibility, this, ctx)
+            // A sidebar section that hid itself as it built: the ones below come up, as the sections' do.
+            if (sideSlices != null) settleHiddenSections(sideView, ctx, { 1 }, rowGap, sideViews, sideSlices, sideSteps)
+        }
+    }
+    var frame: SectionsViewLayout? = null
+    val content = buildSectionsLayout(view, ctx, widthDp, sidebarShown = { sidebar != null && sidebar.visibility != View.GONE },
+        onColumns = { total -> frame?.columnCount = total }, extraSteps = sideSteps)
+    val built = SectionsViewLayout(context, px(colGap), px(rowGap), dim("ha-view-sections-column-max-width", 500f) * dp, content, header, sidebar).apply {
+        singleColumn = maxColumns <= 1
+    }
+    frame = built
+    // The grid counted its columns as it was built (the sidebar's included): the frame takes the same count.
+    content.onChildVisibilityChanged?.invoke(true)
+    // The sidebar shown or hidden: the sections take its column or give it back.
+    sidebar?.onShownChanged = { content.onChildVisibilityChanged?.invoke(true) }
+    return built
+}
+
+/** `hui-sections-view.ts` `_maxColumns`: as many columns of `--column-min-width` as fit [widthDp], at most `max_columns`. */
+internal fun VitroView.sectionsMaxColumns(view: ViewConfig, ctx: VitroCardContext, widthDp: Int): Int {
+    val vars = ctx.theme.vars
+    fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
+    val colGap = if (widthDp <= 600) dim("ha-view-sections-narrow-column-gap", 8f) else dim("ha-view-sections-column-gap", 32f)
+    val minW = dim("ha-view-sections-column-min-width", 320f)
+    val fit = kotlin.math.floor((widthDp - 2 * colGap + colGap) / (minW + colGap)).toInt().coerceAtLeast(1)
+    return minOf(fit, view.maxColumns).coerceAtLeast(1)
+}
+
+/**
+ * HA's view header (`hui-view-header.ts`), or null when the view has neither a header card nor badges: the card in
+ * `.heading` (at most 700 px wide, `min-height` of an XL line, its markdown aligned by `--card-text-align`) and the
+ * badges, laid out by [ViewHeader.layout] ([ViewHeaderLayout]).
+ */
+internal fun VitroView.buildViewHeader(view: ViewConfig, ctx: VitroCardContext, widthDp: Int): View? {
+    val h = view.header
+    if (h.card == null && view.badges.isEmpty()) return null
+    val row = h.layout == "responsive" && widthDp >= 768 && h.card != null
+    val heading = h.card?.let { card ->
+        // `.layout.center .heading { --card-text-align: center }`, `start` everywhere else.
+        val align = if (h.layout == "center") "center" else "start"
+        val cardCtx = VitroCardContext(ctx.session, ctx.scope.withTheme(ctx.theme.copy(vars = ctx.theme.vars + ("card-text-align" to align))))
+        val vars = ctx.theme.vars
+        // `--ha-font-size-xl` is 20 px in HA's theme: the heading at least 28 px.
+        val xl = ThemeResolver.parseDimensionDp(vars["ha-font-size-xl"], 20f)
+        val condensed = vars["ha-line-height-condensed"]?.trim()?.toFloatOrNull() ?: 1.2f
+        FrameLayout(context).apply {
+            minimumHeight = px(xl * condensed + 4f)
+            addView(wrapVisibility(card, buildCard(card, cardCtx, false), cardCtx), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+    }
+    // `--badges-aligmnent`: flex-start, center in the centered layout, flex-end beside the card in the responsive row.
+    val badgeGravity = when {
+        row -> Gravity.END
+        h.layout == "center" -> Gravity.CENTER_HORIZONTAL
+        else -> Gravity.START
+    }
+    // `badges_wrap`: HA's default `wrap` goes on to more rows, `scroll` keeps one scrolling row.
+    val badges = if (view.badges.isEmpty()) null else buildBadgeBar(view.badges, ctx, fixedHeight = true, gravity = badgeGravity or Gravity.CENTER_VERTICAL, wrap = h.badgesWrap != "scroll")
+    return ViewHeaderLayout(
+        context, heading, badges,
+        center = h.layout == "center", row = row, badgesTop = h.badgesPosition == "top",
+        gapV = px(16f), gapH = px(8f), headingMax = px(700f),
+    )
+}
+
+/**
+ * `hui-view-header`'s `.layout`, a flex box: a column of the heading and the badges, 16 px apart (the badges first with
+ * `badges_position: top`), each at the start or, [center]ed, in the middle; or with [row] (`responsive` from 768 px
+ * wide) a row, 8 px apart, the two sharing the width (`flex: 1`, the heading at most [headingMax]) and aligned at the
+ * bottom (the top with the badges on top). Hidden (no room, no gap) while the card is hidden and no badge shows.
+ */
+internal class ViewHeaderLayout(
+    context: Context,
+    private val heading: ViewGroup?,
+    private val badges: View?,
+    private val center: Boolean,
+    private val row: Boolean,
+    private val badgesTop: Boolean,
+    private val gapV: Int,
+    private val gapH: Int,
+    private val headingMax: Int,
+) : ViewGroup(context) {
+    init {
+        heading?.let { addView(it) }
+        badges?.let { addView(it) }
+    }
+
+    /** `.heading:has(> *[hidden])`: the card inside it hidden hides it. */
+    private fun headingShown() = heading != null && heading.getChildAt(0)?.visibility == View.VISIBLE
+
+    /** `badges.every(hidden)`: no pill shows. */
+    private fun badgesShown(): Boolean {
+        val scroll = badges as? ViewGroup ?: return false
+        val pills = scroll.getChildAt(0) as? ViewGroup ?: return false
+        return (0 until pills.childCount).any { pills.getChildAt(it).visibility == View.VISIBLE }
+    }
+
+    /** `hui-view-header`'s `hidden`: nothing to show. */
+    fun shown(): Boolean = headingShown() || badgesShown()
+
+    private val order get() = listOfNotNull(heading?.takeIf { headingShown() }, badges?.takeIf { badgesShown() }).let { if (badgesTop && !row) it.reversed() else it }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        for (i in 0 until childCount) if (getChildAt(i) !in order) getChildAt(i).measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY), unspecified)
+        val shownNow = order
+        var h = 0
+        if (row && shownNow.size == 2) {
+            // flex: 1 each, from a basis of 0: half the width apiece, the heading capped and the badges taking the rest.
+            val half = (w - gapH) / 2
+            val headingW = min(half, headingMax)
+            heading!!.measure(exactly(headingW), unspecified)
+            badges!!.measure(exactly(w - gapH - headingW), unspecified)
+            h = max(heading.measuredHeight, badges.measuredHeight)
+        } else {
+            shownNow.forEachIndexed { i, c ->
+                c.measure(exactly(if (c === heading) min(w, headingMax) else w), unspecified)
+                h += c.measuredHeight + if (i > 0) gapV else 0
+            }
+        }
+        setMeasuredDimension(w, h)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val w = r - l
+        val shownNow = order
+        if (row && shownNow.size == 2) {
+            val h = b - t
+            // align-items: flex-end, or flex-start with the badges on top.
+            fun top(c: View) = if (badgesTop) 0 else h - c.measuredHeight
+            heading!!.layout(0, top(heading), heading.measuredWidth, top(heading) + heading.measuredHeight)
+            val bx = heading.measuredWidth + gapH
+            badges!!.layout(bx, top(badges), bx + badges.measuredWidth, top(badges) + badges.measuredHeight)
+            return
+        }
+        var y = 0
+        for (c in shownNow) {
+            val x = if (center) (w - c.measuredWidth) / 2 else 0
+            c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
+            y += c.measuredHeight + gapV
+        }
+    }
+
+    private fun exactly(px: Int) = MeasureSpec.makeMeasureSpec(px.coerceAtLeast(0), MeasureSpec.EXACTLY)
+}
+
+/**
+ * `hui-view-sidebar`'s `.container`: its sections stacked, `--row-gap` apart (a hidden one takes no gap). Tells
+ * [onShownChanged] when its `visibility` conditions show or hide it, so the sections give or take its column.
+ */
+internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(context) {
+    var onShownChanged: (() -> Unit)? = null
+
+    init {
+        orientation = VERTICAL
+        // HA's sections are `overflow: visible`: a card that spills past its section (layout-card's tracks) draws on.
+        clipChildren = false
+        clipToPadding = false
+        showDividers = SHOW_DIVIDER_MIDDLE
+        dividerDrawable = GradientDrawable().apply { setSize(0, rowGapPx) }
+    }
+
+    override fun setVisibility(visibility: Int) {
+        val changed = visibility != this.visibility
+        super.setVisibility(visibility)
+        if (changed) onShownChanged?.invoke()
+    }
+}
+
+/**
+ * The sections view's `.wrapper` and `.container` ([buildSectionsView]): [header] on top, then [content] (the sections
+ * grid) and [sidebar], in [columnCount] columns at most `--column-max-width` ([columnMaxPx]) each.
+ */
+internal class SectionsViewLayout(
+    context: Context,
+    private val colGap: Int,
+    private val rowGap: Int,
+    private val columnMaxPx: Float,
+    val content: View,
+    val header: View?,
+    val sidebar: View?,
+) : ViewGroup(context) {
+    /** `--column-count`: the sections' columns, and the sidebar's while it shows. */
+    var columnCount: Int = 1
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+            }
+        }
+
+    /** `_maxColumns <= 1`: the sidebar goes under the sections. */
+    var singleColumn = false
+
+    init {
+        // HA's `.wrapper` and `.container` clip nothing: a card spilling past its section paints over the view's
+        // padding (layout-card's tracks wider than a 150 px section), as it did when the sections grid spanned it.
+        clipChildren = false
+        clipToPadding = false
+        header?.let { addView(it) }
+        addView(content)
+        sidebar?.let { addView(it) }
+    }
+
+    /**
+     * The view's sections in HA's document order, as its card slots go (`hui-grid-section` after `hui-grid-section`):
+     * the view's own, hidden ones in place, then the sidebar's while it shows.
+     */
+    fun sectionsInDocumentOrder(): List<View> {
+        val own = (content as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt) }.orEmpty()
+        val side = (sidebar as? ViewGroup)?.takeIf { sidebarShown() }?.let { g -> (0 until g.childCount).map(g::getChildAt) }.orEmpty()
+        return own + side
+    }
+
+    /**
+     * Every section in the order they were built: the sidebar's first ([buildSectionsView] builds it before the grid),
+     * shown or not, then the grid's. Pinned cards enter the overlay in this order ([pinIfFixed]).
+     */
+    fun sectionsInBuildOrder(): List<View> {
+        val own = (content as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt) }.orEmpty()
+        val side = (sidebar as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt) }.orEmpty()
+        return side + own
+    }
+
+    private fun headerShown() = header != null && header.visibility != View.GONE && (header as? ViewHeaderLayout)?.shown() != false
+    private fun sidebarShown() = sidebar != null && sidebar.visibility != View.GONE
+
+    private var headerTop = 0
+    private var bodyTop = 0
+    private var innerLeft = 0
+    private var innerWidth = 0
+    private var sideTop = 0
+    private var sideLeft = 0
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        val cols = columnCount.coerceAtLeast(1)
+        val avail = (width - 2 * colGap).coerceAtLeast(0)
+        innerWidth = min(avail, (cols * columnMaxPx + (cols - 1) * colGap).roundToInt())
+        innerLeft = colGap + (avail - innerWidth) / 2
+        var y = 0
+        if (headerShown()) {
+            header!!.measure(exactly(innerWidth), unspecified)
+            headerTop = rowGap
+            y = rowGap + header.measuredHeight
+        } else {
+            header?.measure(exactly(innerWidth), unspecified)
+        }
+        y += rowGap
+        bodyTop = y
+        if (sidebarShown() && !singleColumn) {
+            // `[content-start] repeat(content columns, 1fr) [sidebar-start] 1fr`, the column gap between every two: the
+            // content's columns and one more, whatever `--column-count` (a sidebar beside sections all hidden: one
+            // column's width split in two, as HA's grid does).
+            val contentCols = (cols - 1).coerceAtLeast(1)
+            val colW = (innerWidth - contentCols * colGap).toFloat() / (contentCols + 1)
+            val contentW = (contentCols * colW + (contentCols - 1) * colGap).roundToInt()
+            content.measure(exactly(contentW), unspecified)
+            sidebar!!.measure(exactly(innerWidth - contentW - colGap), unspecified)
+            sideTop = bodyTop
+            sideLeft = innerLeft + contentW + colGap
+            y += max(content.measuredHeight, sidebar.measuredHeight)
+        } else {
+            content.measure(exactly(innerWidth), unspecified)
+            y += content.measuredHeight
+            if (sidebarShown()) {
+                sidebar!!.measure(exactly(innerWidth), unspecified)
+                y += rowGap
+                sideTop = y
+                sideLeft = innerLeft
+                y += sidebar.measuredHeight
+            } else {
+                sidebar?.measure(exactly(0), unspecified)
+            }
+        }
+        y += rowGap
+        val height = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) max(y, MeasureSpec.getSize(heightMeasureSpec)) else y
+        setMeasuredDimension(width, height)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        if (headerShown()) header!!.layout(innerLeft, headerTop, innerLeft + header.measuredWidth, headerTop + header.measuredHeight)
+        content.layout(innerLeft, bodyTop, innerLeft + content.measuredWidth, bodyTop + content.measuredHeight)
+        if (sidebarShown()) sidebar!!.layout(sideLeft, sideTop, sideLeft + sidebar.measuredWidth, sideTop + sidebar.measuredHeight)
+    }
+
+    private fun exactly(px: Int) = MeasureSpec.makeMeasureSpec(px.coerceAtLeast(0), MeasureSpec.EXACTLY)
+}

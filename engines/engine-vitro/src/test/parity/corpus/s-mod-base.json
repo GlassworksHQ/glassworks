@@ -16,6 +16,10 @@
   {
    "field": "report_size",
    "arm": "unset"
+  },
+  {
+   "field": "style",
+   "arm": "unset"
   }
  ],
  "expect": {
