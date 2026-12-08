@@ -238,9 +238,11 @@ describe.skipIf(!haveTools)('the Mirror\'s images, judged by e2fsprogs', () => {
     const dex = Buffer.from((await zipEntry(new Uint8Array(services), 'classes.dex'))!).toString('latin1');
     expect(dex).toContain(adbFingerprint(KEY));
     expect(dex).not.toContain(IMAGE_OWNER_FINGERPRINT);
+    expect(dex).toContain(GLASSWORKS.package);
+    expect(dex).not.toContain(IMAGE_KIOSK.package);
     expect(owner(debugfs(img, 'stat /framework/services.jar'))).toEqual(jarOwner);
     expect(debugfs(img, 'ea_get /framework/services.jar security.selinux')).toContain('u:object_r:system_file:s0');
-    expect(log).toContain('/framework/services.jar: lets in this adb key without asking, not the image\'s own');
+    expect(log).toContain(`/framework/services.jar: lets in this adb key without asking, not the image's own, and grants default camera, microphone and location permissions to ${GLASSWORKS.package}`);
   }, 60_000);
 
   it('leaves out the image\'s kiosk and the unused apps before the app goes in: image 3 has room for Glassworks only after', async () => {
@@ -525,8 +527,10 @@ describe.skipIf(!REAL || !haveTools || !existsSync(REAL ?? ''))('the real Lemon 
       const patched = (await zipEntry(new Uint8Array(debugfsCat(img, '/framework/services.jar')), 'classes.dex'))!;
       expect(Buffer.from(patched).toString('latin1')).toContain(adbFingerprint(KEY));
       expect(Buffer.from(patched).toString('latin1')).not.toContain(IMAGE_OWNER_FINGERPRINT);
+      expect(Buffer.from(patched).toString('latin1')).toContain(GLASSWORKS.package);
+      expect(Buffer.from(patched).toString('latin1')).not.toContain(IMAGE_KIOSK.package);
       if (DEXDUMP) {
-        const a = disassemble(original), b = disassemble(patched);
+        const a = disassemble(original, [IMAGE_KIOSK.package]), b = disassemble(patched, [GLASSWORKS.package]);
         expect(b.err).toBe('');
         expect(b.text === a.text, 'dexdump prints the patched services.jar like the original').toBe(true);
       }

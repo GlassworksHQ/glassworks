@@ -8,6 +8,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Fixed
+- **lululemon Mirror microphone, camera, and location permissions on fresh installs.** Kiln now retargets Android's first-boot default permission grants in the Lemon Glass Panes image to Glassworks when replacing lululemon's software, so microphone, camera, and location permissions (needed for Bluetooth proxy scanning) are allowed at boot even if setup is finished from a phone instead of over USB. Reconnecting an already-flashed Mirror to Kiln set-up also repairs any missing runtime grants.
+
 ## [1.0.9] - 2026-12-07
 
 ### Added
@@ -31,6 +34,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   - Sections views draw their header (a card such as "Welcome", with the badges beside or under it) and their sidebar
     natively, and cards and sections can show or hide by how many columns the view has, as Home Assistant's new Home
     dashboard does.
+  - The summary cards of Home Assistant's new Home dashboard (lights on, rooms' temperatures, locks, what's playing,
+    batteries, who's home, active alerts) draw natively, all but today's energy.
   - It follows Home Assistant 2026.12, and keeps an older Home Assistant's look where the two differ.
   - **Settings → Labs** and the Manage page's Engine tile show how each view is drawn: all natively, with some cards
     in browser views, or by Home Assistant's frontend.

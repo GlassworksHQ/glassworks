@@ -32,7 +32,8 @@ export function followsAllEntities(config) {
   const walk = (o) => {
     if (Array.isArray(o)) return o.some(walk);
     if (!o || typeof o !== 'object') return false;
-    return o.type === 'custom:auto-entities' || Object.values(o).some(walk);
+    // A home summary counts across the home: its lights, locks, people (hui-home-summary-card's own filters).
+    return o.type === 'custom:auto-entities' || o.type === 'home-summary' || Object.values(o).some(walk);
   };
   return walk(config) || usesOriginalStates(config);
 }

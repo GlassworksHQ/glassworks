@@ -25,11 +25,13 @@ describe('Glassworks over adb', () => {
     expect(q(`a'b`)).toBe(`'a'\\''b'`);
   });
 
-  it('grants what it can and carries on past a refusal', async () => {
+  it('grants what it can, logs a refused pm grant, and carries on past a refusal', async () => {
     const s = new Shell((c) => (c.includes('CAMERA') ? { out: 'Security exception', code: 255 } : { out: '', code: 0 }));
-    await grantPermissions(new Steps(s), S1);
+    const details: string[] = [];
+    await grantPermissions(new Steps(s, (_step, detail) => { if (detail) details.push(detail); }), S1);
     expect(s.cmds.at(-1)).toBe('dpm set-active-admin sh.edm.s1kiosk/.AdminReceiver');
     expect(s.cmds).toHaveLength(6);
+    expect(details).toEqual(['CAMERA: not granted (Security exception)']);
   });
 
   it('a run that fails throws with the command; an install pushes, installs and cleans up', async () => {
