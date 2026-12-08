@@ -793,7 +793,7 @@ internal object MiniMediaPlayerCardSpec : CardSpec(
     // A slider whose range runs backwards (`min_volume` above `max_volume`) isn't one Vitro draws.
     optionCheck = {
         MmpConfig(raw).let { c -> if (c.minVolume > c.maxVolume) reasons += "mini-media-player `min_volume` above `max_volume`" }
-        // mediaControls.js:37-39 and model.ts:339-344: a quoted `jump_amount` is added to the position as text ("30" +
+        // mediaControls.js:36-38 and model.ts:357-361: a quoted `jump_amount` is added to the position as text ("30" +
         // "5" seeks to 305), which Vitro doesn't do.
         if (raw.opt("jump_amount") is String) reasons += "mini-media-player `jump_amount` given as text"
     },

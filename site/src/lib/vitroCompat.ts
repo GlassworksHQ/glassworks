@@ -776,6 +776,23 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
     case "custom:weather-card":
       if (!optString(card, "entity", "")) reasons.add("weather-card needs an `entity` (HA shows an error)");
       break;
+    // MiniMediaPlayerCardSpec.optionCheck: backwards volume range or quoted jump_amount ("30" + "5" seeks to 305).
+    case "custom:mini-media-player": {
+      const mmpNum = (v: unknown): number | undefined => {
+        if (typeof v === "number") return Number.isNaN(v) ? undefined : v;
+        if (typeof v === "boolean") return v ? 1 : 0;
+        if (typeof v === "string") {
+          const n = v.trim() === "" ? 0 : Number(v);
+          return Number.isNaN(n) ? undefined : n;
+        }
+        return undefined;
+      };
+      const maxVol = mmpNum(card.max_volume) || 100;
+      const minVol = mmpNum(card.min_volume) ?? 0;
+      if (minVol > maxVol) reasons.add("mini-media-player `min_volume` above `max_volume`");
+      if (typeof card.jump_amount === "string") reasons.add("mini-media-player `jump_amount` given as text");
+      break;
+    }
   }
 }
 

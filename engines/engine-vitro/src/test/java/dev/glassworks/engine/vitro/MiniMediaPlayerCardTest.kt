@@ -752,18 +752,21 @@ class MiniMediaPlayerCardTest {
 
     @Test
     fun aLongUnbrokenTitleBreaksInLinearTime() {
-        // A 10,000-character word in a box a character or two wide: each range's width is one prefix-sum step.
+        // #1674: a 300k-char word at one char per line breaks in linear time with prefix sums (quadratic summing takes >10s).
+        // Measure wall time directly because RobolectricTestRunner does not enforce JUnit's @Test(timeout = ...).
         val paint = android.text.TextPaint().apply { textSize = 21f }
-        val word = "W".repeat(10_000)
-        dev.glassworks.engine.vitro.cards.BreakWordStats.widthCalls = 0
-        val lines = dev.glassworks.engine.vitro.cards.breakWordLines(word, paint, 20f, 1.5f)!!
+        val word = "W".repeat(300_000)
+        val t0 = System.nanoTime()
+        val lines = dev.glassworks.engine.vitro.cards.breakWordLines(word, paint, 10f, 1.5f)!!
+        val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
+        assertEquals(word.length, lines.size)
         assertEquals(word, lines.joinToString(""))
-        assertTrue("${dev.glassworks.engine.vitro.cards.BreakWordStats.widthCalls} width steps", dev.glassworks.engine.vitro.cards.BreakWordStats.widthCalls < 10L * word.length)
+        assertTrue("breakWordLines took ${elapsedMs}ms for ${word.length} chars (expected < 5000ms)", elapsedMs < 5_000L)
     }
 
     @Test
     fun aQuotedJumpAmountFallsBack() {
-        // model.ts:339-344 adds a quoted `jump_amount` to the position as text ("30" + "5" seeks to 305).
+        // mediaControls.js:36-38 and model.ts:357-361: a quoted `jump_amount` is added to the position as text ("30" + "5" seeks to 305).
         fun reasons(extra: String) = LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den"$extra}""")).compat.reasons
         assertTrue(reasons(""", "jump_amount": "5"""").isNotEmpty())
         assertTrue(reasons(""", "jump_amount": 5""").isEmpty())

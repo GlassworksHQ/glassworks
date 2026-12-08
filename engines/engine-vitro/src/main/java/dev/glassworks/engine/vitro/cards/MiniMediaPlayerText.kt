@@ -24,7 +24,7 @@ internal fun breakWordLines(text: String, paint: android.graphics.Paint, boxPx: 
     val box = dev.glassworks.engine.vitro.ui.GeckoTextCut.toAppUnits(boxPx, au)
     // Prefix sums: any range's width in one step, so a long unbroken title breaks in linear time.
     val pre = LongArray(adv.size + 1).also { p -> for (k in adv.indices) p[k + 1] = p[k] + adv[k] }
-    fun width(from: Int, to: Int): Long { BreakWordStats.widthCalls++; return pre[to] - pre[from] }
+    fun width(from: Int, to: Int): Long = pre[to] - pre[from]
     // The words, as [start, end) ranges between spaces.
     val words = ArrayList<IntArray>()
     var i = 0
@@ -90,11 +90,6 @@ internal fun mediaProgressFraction(s: EntityState?, nowMs: Long = VitroClock.now
         if (updatedAt != null) pos += (nowMs - updatedAt).coerceAtLeast(0L) / 1000.0
     }
     return (pos / duration).toFloat().coerceIn(0f, 1f)
-}
-
-/** How many range widths [breakWordLines] took (tests: one each, not one per char). */
-internal object BreakWordStats {
-    @Volatile var widthCalls = 0L
 }
 
 /** Gecko's TextOverflow keeps no character of [tv]'s line in [boxCss]: its first one and the "…" are wider. */
