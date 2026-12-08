@@ -2,7 +2,9 @@
 // a config only when it draws every option and value in it the way Home Assistant does. What each card supports is
 // the engine's own declaration (native-options.json, published in vitro-compat.json as `nativeOptions`); this walks a
 // config against it with the engine's rules and words its reasons the same way. The format is documented in
-// NativeOptions.kt.
+// NativeOptions.kt. A key HA never reads passes, as HA ignores it: `ha-reads.json` (published as `haReads`) lists the
+// keys HA's code reads for each built-in card and a view, and a top-level key a spec doesn't list and HA doesn't read
+// isn't checked.
 
 type Spec = unknown;
 type Obj = Record<string, unknown>;
@@ -12,6 +14,13 @@ export interface NativeOptionsSchema {
   common: Record<string, Spec>;
   cards: Record<string, Spec>;
   view: Spec;
+  [key: string]: unknown;
+}
+
+/** What HA's code reads from each built-in card's config, and a view's: the engine's ha-reads.json. */
+export interface HaReads {
+  cards: Record<string, string[]>;
+  view?: string[];
   [key: string]: unknown;
 }
 
@@ -41,6 +50,8 @@ class Walk {
   constructor(
     private readonly schema: NativeOptionsSchema,
     private readonly subject: string,
+    /** The keys HA reads from the config's top level, or null when that isn't known. */
+    private readonly read: Set<string> | null = null,
   ) {}
 
   private fail(path: string, detail: string | null = null, why: string | null = null) {
@@ -101,6 +112,8 @@ class Walk {
         if (v === null || v === undefined) continue;
         const sub = has(keys, k) ? keys[k] : extra && has(extra, k) ? extra[k] : has(spec, "others") ? (spec.others as Spec) : undefined;
         const at = path === "" ? k : `${path}.${k}`;
+        // A top-level key HA never reads: HA ignores it, and so does Vitro.
+        if (sub === undefined && path === "" && this.read !== null && !this.read.has(k)) continue;
         if (sub === undefined) this.fail(SAFE.test(k) ? at : join(path, "an option"), null, why);
         else this.check(v, sub, at, null);
       }
@@ -110,7 +123,7 @@ class Walk {
     } else if (has(spec, "anyOf")) {
       const options = spec.anyOf as Spec[];
       const tries = options.map((o) => {
-        const w = new Walk(this.schema, this.subject);
+        const w = new Walk(this.schema, this.subject, this.read);
         w.check(value, o, path, extra);
         return w;
       });
@@ -146,16 +159,17 @@ class Walk {
 }
 
 /** Why a `type` card's config isn't drawn exactly natively (NativeOptions.cardReasons): empty when it is, or undeclared. */
-export function cardOptionReasons(schema: NativeOptionsSchema, type: string, card: Obj): string[] {
+export function cardOptionReasons(schema: NativeOptionsSchema, type: string, card: Obj, reads?: HaReads): string[] {
   if (!has(schema.cards, type)) return [];
-  const w = new Walk(schema, `\`${type}\``);
+  const read = reads && has(reads.cards, type) ? new Set(reads.cards[type]) : null;
+  const w = new Walk(schema, `\`${type}\``, read);
   w.check(card, schema.cards[type], "", schema.common as Obj);
   return [...w.reasons];
 }
 
 /** Why a view's own config (its keys, sections and badges) isn't drawn exactly natively (NativeOptions.viewReasons). */
-export function viewOptionReasons(schema: NativeOptionsSchema, view: Obj): string[] {
-  const w = new Walk(schema, "the view");
+export function viewOptionReasons(schema: NativeOptionsSchema, view: Obj, reads?: HaReads): string[] {
+  const w = new Walk(schema, "the view", reads?.view ? new Set(reads.view) : null);
   w.check(view, schema.view, "", null);
   return [...w.reasons];
 }

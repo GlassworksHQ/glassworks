@@ -8,6 +8,7 @@ const repo = join(import.meta.dirname, "../../..");
 const python = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"), "utf8");
 const published = JSON.parse(readFileSync(join(import.meta.dirname, "../../public/vitro-compat.json"), "utf8"));
 const engineCompat = join(repo, "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json");
+const engineReads = join(repo, "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json");
 const nativeOptionsCases = JSON.parse(
   readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"), "utf8"),
 );
@@ -36,6 +37,8 @@ describe("the published compatibility manifest", () => {
   it("holds every list the engine routes a card with, verbatim", () => {
     // The strict compat rule: what each native card draws exactly as HA does, the engine's own file verbatim.
     expect(published.nativeOptions).toEqual(JSON.parse(readFileSync(engineCompat, "utf8")));
+    // What HA reads from each built-in card, so a key HA ignores passes: the engine's generated file verbatim.
+    expect(published.haReads).toEqual(JSON.parse(readFileSync(engineReads, "utf8")));
     expect(published.stackTypes).toEqual(kotlinSet("STACK_TYPES"));
     expect(published.cardModSheets).toEqual(kotlinCardModSheets());
     expect(published.cardModOtherKeys).toEqual(kotlinStringMap("CARD_MOD_OTHER_KEYS"));
@@ -65,6 +68,7 @@ describe("the published compatibility manifest", () => {
     expect(new Set(Object.keys(published.undrawnMarkdownTags))).toEqual(new Set(pythonSet("UNDRAWN_MARKDOWN_TAGS")));
     // The audit script reads the engine's native-options.json itself.
     expect(python).toContain("engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json");
+    expect(python).toContain("engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json");
     expect(published.containerTypes).toHaveLength(8);
   });
 
