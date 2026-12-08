@@ -24,7 +24,8 @@
 #   GRADLE_NO_DAEMON=1: pass --no-daemon to Gradle (recommended on shared machines).
 #   DEVPARITY_TIMEOUT_BASE / _PER_CASE / _MAX: draw timeout formula (default 360 + 60*cases, capped at 1800 s).
 #   DEVPARITY_IDLE_TIMEOUT: no-progress watchdog seconds (default 300 s).
-#   DEVPARITY_HEALTH_TIMEOUT: adb boot_completed health check timeout on draw timeout (default 15 s).
+#   DEVPARITY_HEALTH_TIMEOUT: per-command adb timeout during health checks (default 15 s).
+#   DEVPARITY_HEALTH_WAIT: max seconds to poll wait-for-device/boot_completed on any non-zero draw exit before marking a slot bad (default 180 s).
 #
 # --update-known: rewrites device-known.json from this run (DeviceParityReportTest, -PvitroDeviceKnownUpdate): keeps
 # every entry's issue, drops what matches now, and adds new differences without one, which backfill_known.py then
@@ -77,6 +78,8 @@ TIMEOUT_PER_CASE=${DEVPARITY_TIMEOUT_PER_CASE:-60}
 TIMEOUT_MAX=${DEVPARITY_TIMEOUT_MAX:-1800}
 IDLE_TIMEOUT=${DEVPARITY_IDLE_TIMEOUT:-300}
 HEALTH_TIMEOUT=${DEVPARITY_HEALTH_TIMEOUT:-15}
+HEALTH_WAIT=${DEVPARITY_HEALTH_WAIT:-180}
+HEALTH_POLL=${DEVPARITY_HEALTH_POLL:-5}
 WATCH_INTERVAL=${DEVPARITY_WATCH_INTERVAL:-5}
 POLL_INTERVAL=${DEVPARITY_POLL_INTERVAL:-1}
 
@@ -364,7 +367,7 @@ if [ "$draw" = 1 ]; then
       fi
 
       acquired=0
-      abi_mismatch_only=0
+      abi_mismatch_count=0
       unready_count=0
       for s in ${healthy[@]+"${healthy[@]}"}; do
         key=$(slot_key "$s")
@@ -392,7 +395,7 @@ if [ "$draw" = 1 ]; then
           if [ -n "$built_abi" ]; then
             slot_abi=$(run_with_timeout_cmd "$HEALTH_TIMEOUT" "$ADB" -s "$s" shell getprop ro.product.cpu.abi </dev/null 2>/dev/null 8>&- 9>&- | tr -d '\r' || true)
             if [ -n "$slot_abi" ] && [ "$slot_abi" != "$built_abi" ]; then
-              abi_mismatch_only=1
+              abi_mismatch_count=$((abi_mismatch_count + 1))
               exec 8>&-
               continue
             fi
@@ -423,15 +426,16 @@ if [ "$draw" = 1 ]; then
       done
 
       [ "$acquired" = 1 ] && break
-      if [ "$unready_count" -ge "${#healthy[@]}" ]; then
-        echo "device parity: no attached booted emulator slot available:" >&2
-        for s in ${slots[@]+"${slots[@]}"}; do
-          slot_reboot_hint "$s" >&2
-        done
-        exit 2
-      fi
-      if [ "$abi_mismatch_only" = 1 ] && [ "${#healthy[@]}" -eq 1 ]; then
-        echo "device parity: no healthy slot matches built APK ABI ($built_abi)" >&2
+      if [ $((unready_count + abi_mismatch_count)) -ge "${#healthy[@]}" ]; then
+        if [ "$abi_mismatch_count" -gt 0 ]; then
+          echo "device parity: no healthy attached slot matches built APK ABI ($built_abi)" >&2
+        fi
+        if [ "$unready_count" -gt 0 ]; then
+          echo "device parity: no attached booted emulator slot available:" >&2
+          for s in ${slots[@]+"${slots[@]}"}; do
+            slot_reboot_hint "$s" >&2
+          done
+        fi
         exit 2
       fi
       sleep "$POLL_INTERVAL"
@@ -480,16 +484,22 @@ if [ "$draw" = 1 ]; then
   python3 - "$run_log" "$draw_timeout" "$IDLE_TIMEOUT" "$WATCH_INTERVAL" "$timeout_reason_file" "$$" \
     node "$here/device.mjs" --apk "$apk" --out "$out" ${pass[@]+"${pass[@]}"} \
     </dev/null <<'PY' &
-import ctypes, errno, os, select, signal, subprocess, sys, time
+import collections, ctypes, os, select, signal, subprocess, sys, threading, time
 
 PR_SET_PDEATHSIG = 1
+MAX_STDOUT_QUEUE_BYTES = max(4096, int(os.environ.get("DEVPARITY_STDOUT_QUEUE_BYTES", str(16 * 1024 * 1024))))
+_LIBC = None
+if sys.platform == "linux":
+    try:
+        _LIBC = ctypes.CDLL("libc.so.6", use_errno=True)
+    except Exception:
+        _LIBC = None
 
 def _set_pdeathsig(sig, expected_ppid):
-    if sys.platform != "linux":
+    if _LIBC is None:
         return
     try:
-        libc = ctypes.CDLL("libc.so.6", use_errno=True)
-        libc.prctl(PR_SET_PDEATHSIG, sig, 0, 0, 0)
+        _LIBC.prctl(PR_SET_PDEATHSIG, sig, 0, 0, 0)
     except Exception:
         return
     if os.getppid() != expected_ppid:
@@ -518,6 +528,72 @@ def _child_preexec():
 if terminated_sig is not None:
     sys.exit(128 + terminated_sig)
 
+# Dedicated writer thread with a bounded queue: never modifies fd 1's blocking mode (which is shared with bash,
+# Phase 3 Gradle, and the caller), never blocks the watchdog loop, and marks any overflow bytes cleanly.
+stdout_cond = threading.Condition()
+stdout_queue = collections.deque()
+stdout_queued_bytes = 0
+stdout_dropped_bytes = 0
+stdout_eof = False
+stdout_broken = False
+
+def _writer_loop():
+    global stdout_queued_bytes, stdout_dropped_bytes, stdout_broken
+    while True:
+        with stdout_cond:
+            while not stdout_queue and stdout_dropped_bytes == 0 and not stdout_eof:
+                stdout_cond.wait(timeout=0.25)
+            if stdout_broken:
+                stdout_queue.clear()
+                stdout_queued_bytes = 0
+                stdout_dropped_bytes = 0
+                return
+            if stdout_queue:
+                data = stdout_queue.popleft()
+                stdout_queued_bytes -= len(data)
+            elif stdout_dropped_bytes > 0:
+                dropped = stdout_dropped_bytes
+                stdout_dropped_bytes = 0
+                data = f"\n[device parity: dropped {dropped} bytes from stdout; full output in {run_log}]\n".encode("utf-8")
+            elif stdout_eof:
+                return
+            else:
+                continue
+        view = memoryview(data)
+        while view:
+            try:
+                written = os.write(1, view)
+                if written <= 0:
+                    break
+                view = view[written:]
+            except (BrokenPipeError, OSError):
+                with stdout_cond:
+                    stdout_broken = True
+                    stdout_queue.clear()
+                    stdout_queued_bytes = 0
+                    stdout_dropped_bytes = 0
+                return
+
+def forward_stdout(chunk):
+    global stdout_queued_bytes, stdout_dropped_bytes
+    if not chunk:
+        return
+    with stdout_cond:
+        if stdout_broken:
+            return
+        if stdout_queued_bytes + len(chunk) > MAX_STDOUT_QUEUE_BYTES:
+            stdout_dropped_bytes += len(chunk)
+        else:
+            if stdout_dropped_bytes > 0:
+                marker = f"\n[device parity: dropped {stdout_dropped_bytes} bytes from stdout; full output in {run_log}]\n".encode("utf-8")
+                stdout_dropped_bytes = 0
+                stdout_queue.append(marker)
+                stdout_queued_bytes += len(marker)
+            stdout_queue.append(chunk)
+            stdout_queued_bytes += len(chunk)
+        stdout_cond.notify()
+
+# Spawn child BEFORE starting writer_thread so fork()+preexec_fn runs strictly single-threaded (no fork lock deadlock).
 r_fd, w_fd = os.pipe()
 proc = subprocess.Popen(
     cmd,
@@ -531,24 +607,8 @@ proc = subprocess.Popen(
 os.close(w_fd)
 os.set_blocking(r_fd, False)
 
-stdout_open = True
-try:
-    os.set_blocking(1, False)
-except OSError:
-    pass
-
-def forward_stdout(chunk):
-    global stdout_open
-    if not stdout_open or not chunk:
-        return
-    try:
-        # Non-blocking forward so a stalled stdout consumer never delays watchdog deadline checks.
-        _, wready, _ = select.select([], [1], [], 0)
-        if wready:
-            os.write(1, chunk)
-    except (BlockingIOError, BrokenPipeError, OSError) as e:
-        if isinstance(e, BrokenPipeError) or getattr(e, "errno", None) == errno.EPIPE:
-            stdout_open = False
+writer_thread = threading.Thread(target=_writer_loop, daemon=True)
+writer_thread.start()
 
 start = time.monotonic()
 last_progress = start
@@ -629,6 +689,10 @@ finally:
         kill_group()
     rc = proc.wait()
     os.close(r_fd)
+    with stdout_cond:
+        stdout_eof = True
+        stdout_cond.notify_all()
+    writer_thread.join(timeout=5.0)
 
 if terminated_sig is not None:
     sys.exit(128 + terminated_sig)
@@ -653,14 +717,27 @@ PY
   if [ -n "$timeout_reason" ] || [ "$draw_rc" -ne 0 ]; then
     fail_reason="${timeout_reason:-device.mjs exited with status $draw_rc}"
     if [ -n "$timeout_reason" ]; then
-      echo "device parity: killed stalled run on ${target_serial:-default emulator}: $timeout_reason" >&2
+      echo "device parity: killed stalled run on ${target_serial:-default emulator}: $timeout_reason" >&2 || true
       draw_rc=124
     fi
-    # Health check on any non-zero draw exit (timeout or crash/disconnect): close lock fds 8 and 9 so a newly
-    # spawned adb server never inherits them!
+    # Health check on any non-zero draw exit (timeout or crash/disconnect): poll wait-for-device + boot_completed
+    # up to HEALTH_WAIT (default 180 s) with lock fds 8 and 9 closed so a mid-reboot emulator is not falsely marked bad.
     hc_cmd=("$ADB")
     [ -n "$target_serial" ] && hc_cmd+=(-s "$target_serial")
     boot_ok=$(run_with_timeout_cmd "$HEALTH_TIMEOUT" "${hc_cmd[@]}" shell getprop sys.boot_completed </dev/null 2>/dev/null 8>&- 9>&- | tr -d '\r' || true)
+    if [ "$boot_ok" != "1" ] && [ "$HEALTH_WAIT" -gt 0 ]; then
+      hc_deadline=$(( $(date +%s) + HEALTH_WAIT ))
+      while [ "$(date +%s)" -lt "$hc_deadline" ]; do
+        rem=$(( hc_deadline - $(date +%s) ))
+        [ "$rem" -le 0 ] && break
+        step_t=$HEALTH_TIMEOUT
+        [ "$rem" -lt "$step_t" ] && step_t=$rem
+        run_with_timeout_cmd "$step_t" "${hc_cmd[@]}" wait-for-device </dev/null >/dev/null 2>&1 8>&- 9>&- || true
+        boot_ok=$(run_with_timeout_cmd "$step_t" "${hc_cmd[@]}" shell getprop sys.boot_completed </dev/null 2>/dev/null 8>&- 9>&- | tr -d '\r' || true)
+        [ "$boot_ok" = "1" ] && break
+        sleep "$HEALTH_POLL"
+      done
+    fi
     if [ "$boot_ok" != "1" ]; then
       if [ -n "$chosen_key" ]; then
         bad_file="$LOCK_DIR/gw-devparity-${chosen_key}.bad"
@@ -670,16 +747,16 @@ PY
             echo "marked_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "serial=$target_serial"
             echo "avd=$(slot_avd_name "$chosen_key")"
-            echo "reason=$fail_reason; emulator health check failed (sys.boot_completed != 1 within ${HEALTH_TIMEOUT}s)"
+            echo "reason=$fail_reason; emulator health check failed (sys.boot_completed != 1 within ${HEALTH_WAIT}s)"
           } > "$bad_file"
         )
-        echo "device parity: marked slot $target_serial bad ($bad_file); next run will use another slot." >&2
-        slot_reboot_hint "$target_serial" >&2
+        echo "device parity: marked slot $target_serial bad ($bad_file); next run will use another slot." >&2 || true
+        slot_reboot_hint "$target_serial" >&2 || true
       else
-        echo "device parity: emulator health check failed (sys.boot_completed != 1 within ${HEALTH_TIMEOUT}s); reboot the emulator." >&2
+        echo "device parity: emulator health check failed (sys.boot_completed != 1 within ${HEALTH_WAIT}s); reboot the emulator." >&2 || true
       fi
     elif [ -n "$timeout_reason" ]; then
-      echo "device parity: emulator ${target_serial:-default} passed health check (sys.boot_completed=1); keeping slot healthy and releasing lock." >&2
+      echo "device parity: emulator ${target_serial:-default} passed health check (sys.boot_completed=1); keeping slot healthy and releasing lock." >&2 || true
     fi
   fi
 

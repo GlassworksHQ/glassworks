@@ -9,6 +9,7 @@ import signal
 import stat
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 
@@ -119,6 +120,8 @@ class DeviceShTest(unittest.TestCase):
         env["DEVPARITY_LOCK_DIR"] = lock_dir
         env["DEVPARITY_WATCH_INTERVAL"] = "0.1"
         env["DEVPARITY_POLL_INTERVAL"] = "0.1"
+        env["DEVPARITY_HEALTH_WAIT"] = "1"
+        env["DEVPARITY_HEALTH_POLL"] = "0.1"
         for k in ("GRADLE_LOCK", "GRADLE_NO_DAEMON", "DEVPARITY_SLOTS", "DEVPARITY_LEGACY_LOCK",
                   "DEVPARITY_TIMEOUT_BASE", "DEVPARITY_TIMEOUT_PER_CASE", "DEVPARITY_TIMEOUT_MAX",
                   "DEVPARITY_IDLE_TIMEOUT", "DEVPARITY_HEALTH_TIMEOUT", "VITRO_DEVICE_ABI"):
@@ -825,6 +828,165 @@ class DeviceShTest(unittest.TestCase):
             _, err = proc.communicate(timeout=10)
             self.assertEqual(proc.returncode, 0, err.decode("utf-8", errors="replace"))
             self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
+            run_log = os.path.join(lock_dir, "gw-devparity-5584.log")
+            with open(run_log, encoding="utf-8") as f:
+                logged = f.read()
+            for i in range(1, 6):
+                self.assertIn(f"line {i}", logged)
+
+    def test_slow_stdout_reader_preserves_blocking_mode_and_delivers_all_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            node_body = '#!/usr/bin/env python3\nfor i in range(20000):\n    print(f"DRAW_LINE_{i}")\n'
+            gradlew_body = '#!/usr/bin/env python3\nfor i in range(2000):\n    print(f"GRADLE_LINE_{i}")\n'
+            repo, tools_dir, _, _, env = self._setup_workspace(tmp, node_body=node_body, gradlew_body=gradlew_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            r_fd, w_fd = os.pipe()
+            try:
+                self.assertTrue(os.get_blocking(w_fd))
+                proc = subprocess.Popen(
+                    ["bash", os.path.join(tools_dir, "device.sh"),
+                     "--apk", prebuilt_apk, "--cases", "tile-light"],
+                    cwd=repo, env=env, stdout=w_fd, stderr=subprocess.PIPE, text=True,
+                )
+                # Pause reading for 2 s to fill the kernel pipe buffer while device.sh runs.
+                time.sleep(2.0)
+                os.close(w_fd)
+                w_fd = None
+                chunks = []
+                with os.fdopen(r_fd, "rb") as rf:
+                    r_fd = None
+                    while True:
+                        b = rf.read(65536)
+                        if not b:
+                            break
+                        chunks.append(b)
+                _, err = proc.communicate(timeout=15)
+                out = b"".join(chunks).decode("utf-8", errors="replace")
+            finally:
+                if w_fd is not None:
+                    os.close(w_fd)
+                if r_fd is not None:
+                    os.close(r_fd)
+
+            self.assertEqual(proc.returncode, 0, err)
+            self.assertNotIn("Resource temporarily unavailable", err)
+            draw_lines = [l for l in out.splitlines() if l.startswith("DRAW_LINE_")]
+            gradle_lines = [l for l in out.splitlines() if l.startswith("GRADLE_LINE_")]
+            self.assertEqual(len(draw_lines), 20000, f"got {len(draw_lines)} draw lines")
+            self.assertEqual(len(gradle_lines), 2000, f"got {len(gradle_lines)} gradle lines")
+
+            # Also explicitly verify fd 1's blocking flag on an inherited pipe is still True after exit.
+            r2, w2 = os.pipe()
+            try:
+                proc2 = subprocess.Popen(
+                    ["bash", os.path.join(tools_dir, "device.sh"),
+                     "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                    cwd=repo, env=env, stdout=w2, stderr=subprocess.PIPE,
+                )
+                with os.fdopen(r2, "rb") as rf2:
+                    r2 = None
+                    drained = []
+                    def _drain():
+                        while True:
+                            b = rf2.read(65536)
+                            if not b:
+                                break
+                            drained.append(b)
+                    t = threading.Thread(target=_drain, daemon=True)
+                    t.start()
+                    proc2.wait(timeout=10)
+                    self.assertTrue(os.get_blocking(w2), "device.sh must not leave shared stdout pipe non-blocking")
+                    os.close(w2)
+                    w2 = None
+                    t.join(timeout=5)
+                proc2.stderr.close()
+            finally:
+                if w2 is not None:
+                    os.close(w2)
+                if r2 is not None:
+                    os.close(r2)
+
+    def test_abi_mismatch_skips_bad_abi_slot_and_exits_when_all_slots_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = os.path.join(tmp, "calls.log")
+            # Slot 5584 reports arm64-v8a while Phase 1 builds x86_64 (via VITRO_DEVICE_ABI); slot 5586 reports x86_64.
+            adb_body = (
+                f'#!/usr/bin/env bash\n'
+                f'echo "adb:$*" >> "{log_path}"\n'
+                f'case "$*" in\n'
+                f'  "devices"*) printf "List of devices attached\\nemulator-5584\\tdevice\\nemulator-5586\\tdevice\\n" ;;\n'
+                f'  *"get-state"*) echo device ;;\n'
+                f'  *"getprop sys.boot_completed"*) echo 1 ;;\n'
+                f'  "-s emulator-5584 shell getprop ro.product.cpu.abi") echo arm64-v8a ;;\n'
+                f'  "-s emulator-5586 shell getprop ro.product.cpu.abi") echo x86_64 ;;\n'
+                f'esac\n'
+            )
+            repo, tools_dir, _, _, env = self._setup_workspace(tmp, adb_body=adb_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584,emulator-5586"
+            env["VITRO_DEVICE_ABI"] = "x86_64"
+
+            p1 = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"), "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=10,
+            )
+            calls = self._read_calls(log_path)
+            self.assertEqual(p1.returncode, 0, p1.stderr)
+            self.assertTrue(any("node:serial=emulator-5586:" in c for c in calls), calls)
+            self.assertFalse(any("node:serial=emulator-5584:" in c for c in calls), calls)
+
+            # Now BOTH slots mismatch the built ABI (riscv64): must exit 2 immediately rather than looping forever!
+            env2 = env.copy()
+            env2["VITRO_DEVICE_ABI"] = "riscv64"
+            p2 = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"), "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env2, capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(p2.returncode, 2, p2.stderr)
+            self.assertIn("ABI", p2.stderr)
+
+    def test_health_check_waits_for_rebooting_emulator_before_marking_bad(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            count_file = os.path.join(tmp, "hc.count")
+            node_body = '#!/usr/bin/env bash\nexit 1\n'
+            # First two post-draw boot_completed checks fail (simulating mid-reboot), 3rd returns 1!
+            adb_body = (
+                f'#!/usr/bin/env bash\n'
+                f'case "$*" in\n'
+                f'  "devices"*) printf "List of devices attached\\nemulator-5584\\tdevice\\n" ;;\n'
+                f'  *"get-state"*) echo device ;;\n'
+                f'  *"wait-for-device"*) exit 0 ;;\n'
+                f'  *"getprop sys.boot_completed"*)\n'
+                f'    n=$(cat "{count_file}" 2>/dev/null || echo 0)\n'
+                f'    n=$((n + 1))\n'
+                f'    echo "$n" > "{count_file}"\n'
+                f'    # Call 1 is pre-draw acquisition; calls 2-3 fail mid-reboot; call 4 recovers.\n'
+                f'    if [ "$n" -eq 1 ] || [ "$n" -ge 4 ]; then echo 1; else echo 0; fi ;;\n'
+                f'  *"getprop ro.product.cpu.abi"*) echo x86_64 ;;\n'
+                f'esac\n'
+            )
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, adb_body=adb_body, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584"
+            env["DEVPARITY_HEALTH_WAIT"] = "3"
+            env["DEVPARITY_HEALTH_POLL"] = "0.1"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertFalse(
+                os.path.exists(os.path.join(lock_dir, "gw-devparity-5584.bad")),
+                f"rebooting emulator that recovers within DEVPARITY_HEALTH_WAIT must not be marked bad; stderr={proc.stderr}",
+            )
 
     def test_post_flock_get_state_and_boot_check_skips_unbooted_slot(self):
         with tempfile.TemporaryDirectory() as tmp:

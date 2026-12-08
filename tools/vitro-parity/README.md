@@ -437,7 +437,7 @@ tools/vitro-parity/device.sh --apk "$APK" --cases 'clock-weather-card*'
 tools/vitro-parity/device.sh --serial emulator-5586 --apk "$APK" --no-install --cases 'clock-weather-card*'
 ```
 
-**Timeouts, watchdogs, and rebooting a bad slot:** `device.sh` bounds every draw with a total timeout of `360 s + 60 s × cases` (capped at `30 min`; prints a `--shard i/n` hint when a large selection hits the cap) and a `5 min` no-progress watchdog (kills the run if `device.mjs` produces no new output for 5 min). On any timeout it checks `adb -s <serial> shell getprop sys.boot_completed` (15 s timeout); if the emulator doesn't answer `1`, `device.sh` marks `/tmp/gw-devparity-<port>.bad` so subsequent runs skip that slot. Reboot a bad slot and clear its marker:
+**Timeouts, watchdogs, and rebooting a bad slot:** `device.sh` bounds every draw with a total timeout of `360 s + 60 s × cases` (scaled by `--shard i/n`, capped at `30 min`; prints a `--shard` hint when a large selection hits the cap) and a `5 min` no-progress watchdog (kills the run if `device.mjs` produces no new output for 5 min). On any non-zero draw exit (timeout, crash, or disconnect) it polls `adb -s <serial> wait-for-device` and `getprop sys.boot_completed` for up to 180 s (so a mid-reboot emulator is not falsely marked bad); if the emulator still doesn't answer `1`, `device.sh` marks `/tmp/gw-devparity-<port>.bad` so subsequent runs skip that slot. Reboot a bad slot and clear its marker:
 
 ```sh
 "$ADB" -s emulator-5586 emu kill </dev/null || true
