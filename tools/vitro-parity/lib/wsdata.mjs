@@ -106,14 +106,22 @@ export function wsRecorder() {
 /** The commands answered by one result (everything recorded but the subscriptions). */
 const ONE_SHOT = new Set(['history/history_during_period', 'recorder/statistics_during_period', 'recorder/statistic_during_period', 'recorder/get_statistics_metadata', 'rest/history/period', 'config/auth/list', 'update/release_notes', 'repairs/list_issues']);
 
+/** The calls whose answers describe the home itself (its repairs, its discovered devices): only the fake HA's are kept. */
+const PRIVATE_TYPES = new Set(['repairs/list_issues', 'config_entries/flow/subscribe']);
+const PRIVATE_EVENTS = new Set(['repairs_issue_registry_updated']);
+
 /**
  * Whether a recorded call belongs in a reference: the user list only from the fake HA ([fake]) and only for a case
  * whose card shows a logbook ([config]) or that opens a More Info dialog ([moreInfo]), whose Activity section is one;
- * every other recorded call always.
+ * a home's repairs and discovered devices only from the fake HA; every other recorded call always.
  */
 export function keepCall(call, fake, config, moreInfo) {
   const type = call?.request?.type;
   if (type === 'config/entity_registry/get') return Boolean(fake) && Boolean(moreInfo);
+  // A home's repairs and the devices it discovered name its integrations, hosts and devices: only the fake HA's
+  // fixtures go into a reference, never a real home's.
+  if (PRIVATE_TYPES.has(type)) return Boolean(fake);
+  if (type === 'subscribe_events' && PRIVATE_EVENTS.has(call?.request?.event_type)) return Boolean(fake);
   if (type !== 'config/auth/list') return true;
   return Boolean(fake) && (Boolean(moreInfo) || JSON.stringify(config ?? null).includes('"logbook"'));
 }

@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -74,25 +75,68 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
                 countUpdates()
                 renewing { ctx.store.subscribeAny { changed -> if (changed.any { it.startsWith("update.") }) ctx.main.post { countUpdates() } } }
             }
-            // Only an administrator's card asks HA (HA's discovered-devices subscribes only then; repairs is an
-            // administrator's command too).
-            Kind.REPAIRS -> if (admin) {
-                fetchRepairs()
-                renewing {
-                    ctx.subscribeWs(JSONObject().put("type", "subscribe_events").put("event_type", "repairs_issue_registry_updated"),
-                        { ctx.main.post { fetchRepairs() } }, {})
-                }
-            }
-            Kind.DISCOVERED -> if (admin) {
-                renewing {
-                    ctx.subscribeWs(JSONObject().put("type", "config_entries/flow/subscribe"),
-                        { ev -> val items = ev.optJSONArray("items"); ctx.main.post { handleFlows(items) } }, {})
-                }
-            }
+            // Repairs and discovered devices ask HA while attached, once the user is known to be an administrator
+            // ([askHa]).
+            Kind.REPAIRS, Kind.DISCOVERED -> Unit
         }
         render()
-        // The user arrives with HA's registries and panels: the card shows or hides once it's known.
-        observe(EntityStore.DISPLAY_KEY) { render() }
+        // The user arrives with HA's registries and panels: the card shows or hides once it's known, and asks HA then.
+        observe(EntityStore.DISPLAY_KEY) { render(); askHa() }
+    }
+
+    /** What [askHa] started, ended on detach; null while the card asks HA nothing. */
+    private var asking: List<() -> Unit>? = null
+
+    /**
+     * Only an administrator's card asks HA: HA's discovered-devices card subscribes only then (its controller's
+     * `enabled: is_admin`), and `repairs/list_issues` is an administrator's command. Started while the card is
+     * attached and the user is an administrator, which may be known only after the card was built (HA's registries and
+     * the user arrive after the dashboard). The repairs count is fetched with the subscription, and again on each new
+     * connection: `subscribe_events` doesn't replay the issues, as HA's own collection fetches them again on a reconnect.
+     */
+    private fun askHa() {
+        if (asking != null || !isAttachedToWindow || !admin) return
+        asking = when (kind) {
+            Kind.REPAIRS -> {
+                fetchRepairs()
+                listOf(
+                    ctx.subscribeWs(JSONObject().put("type", "subscribe_events").put("event_type", "repairs_issue_registry_updated"),
+                        { ctx.main.post { fetchRepairs() } }, {}),
+                    ctx.watchConnection { connected -> if (connected) ctx.main.post { if (asking != null) fetchRepairs() } },
+                )
+            }
+            Kind.DISCOVERED -> listOf(
+                ctx.subscribeWs(JSONObject().put("type", "config_entries/flow/subscribe"),
+                    { ev -> val items = ev.optJSONArray("items"); ctx.main.post { if (asking != null) handleFlows(items) } }, {}),
+            )
+            Kind.UPDATES -> {
+                followUpdates()
+                return
+            }
+        }
+    }
+
+    /** The update entities the card has asked HA for ([followUpdates]). */
+    private val followedUpdates = HashSet<String>()
+
+    /**
+     * HA's card counts every `update.*` entity in `hass.states`. Vitro asks HA for those of HA's entity registry, each
+     * on its own ([VitroCardContext.watchEntity]), never for every entity, as the Mushroom person card does for zones:
+     * an administrator's card only (anyone else's is hidden and asks for nothing), again as the registry arrives.
+     */
+    private fun followUpdates() {
+        for (id in HaDisplay.registry.keys) if (id.startsWith("update.") && followedUpdates.add(id)) ctx.watchEntity(id)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        askHa()
+    }
+
+    override fun onDetachedFromWindow() {
+        asking?.forEach { it() }
+        asking = null
+        super.onDetachedFromWindow()
     }
 
     /** `filterUpdateEntities(...).filter(updateCanInstall)`: updates on (`updateAvailable`) that can install (feature 1). */

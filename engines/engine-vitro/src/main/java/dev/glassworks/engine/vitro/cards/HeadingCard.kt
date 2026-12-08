@@ -373,7 +373,9 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
     /**
      * HA's `hui-button-heading-badge` (frontend 20261125.1): an `ha-control-button` pill `--ha-heading-badge-size` (26 px)
      * tall and at least as wide, its `icon` at 16 px and its `text` (12 px, 500, `0 4px`) in a row, padded `0 8px` with
-     * text. Its fill is the control button's at 20%: `color`'s (which colors the icon too), else `--disabled-color`. It
+     * text, rounded by `--ha-heading-badge-border-radius` (else the pill's). Its fill is the control button's at 20%:
+     * `color`'s, which colors the icon and the text too (`.colored`'s `--control-button-icon-color`, the button's
+     * `color`), else `--disabled-color` under `--primary-text-color` content. The text is on a `line-height: 1` line. It
      * acts only on its own actions (none by default), and is named by `label`, else its text.
      */
     private fun buildButtonBadge(cfg: JSONObject): View {
@@ -389,7 +391,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             layoutParams = LayoutParams(WRAP_CONTENT, size)
             if (text != null) setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
             background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = 999f * ctx.dp
+                val radius = ctx.theme.vars["ha-heading-badge-border-radius"] ?: ctx.theme.vars["ha-border-radius-pill"]
+                cornerRadius = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(radius, 9999f) * ctx.dp
                 setColor(dev.glassworks.engine.vitro.ui.CardSurface.withAlpha(color ?: disabled, 0.2f))
             }
         }
@@ -397,10 +400,11 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             item.addView(MdiIconView(ctx.context).apply { setIcon(it, color ?: ctx.theme.primaryTextColor) }, LayoutParams(ctx.px(16f), ctx.px(16f)))
         }
         text?.let {
-            item.addView(cssText(ctx, 12f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+            item.addView(cssText(ctx, 12f, color ?: ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
                 this.text = it
                 maxLines = 1
                 setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
+                lineBox(ctx, this, 12f, 1f)
             }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         val tap = ActionConfig.parse(cfg.optJSONObject("tap_action"), "none")

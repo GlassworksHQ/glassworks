@@ -46,16 +46,40 @@ class HomeAdminCardsTest {
     private var admin = true
     private var repairs = JSONArray()
 
-    private fun ctx() = VitroCardContext(
+    private fun ctx(vars: Map<String, String> = emptyMap()) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        theme = ThemeResolver.resolve(ThemeCatalog(), true).let { it.copy(vars = it.vars + vars) }, resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
         callWs = { msg, done -> calls += msg; if (msg.optString("type") == "repairs/list_issues") done(true, JSONObject().put("issues", repairs), null) else done(false, null, null) },
         navigate = { navigated += it }, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         subscribeWs = { msg, onEvent, _ -> subscribed += msg to onEvent; {} },
         haUser = { JSONObject().put("id", "u1").put("name", "Wall").put("is_admin", admin) },
+        watchConnection = { onChange -> connectionWatchers += onChange; { connectionWatchers -= onChange } },
+        watchEntity = { watched += it },
     )
+    private val watched = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    @org.junit.After fun forgetRegistry() = dev.glassworks.engine.vitro.data.HaDisplay.reset()
+
+    @Test fun anAdministratorsUpdatesCardAsksForTheRegistrysUpdatesNotEveryEntity() {
+        // HA's card counts every update entity: Vitro asks HA for each of the registry's, never for every entity (a
+        // view with the card doesn't follow them all), and a hidden card (anyone but an administrator) asks for none.
+        dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray()
+            .put(JSONObject().put("ei", "update.core")).put(JSONObject().put("ei", "light.kitchen")).put(JSONObject().put("ei", "update.esphome"))))
+        val view = LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(JSONObject().put("type", "sections")
+            .put("sections", JSONArray().put(JSONObject().put("type", "grid").put("cards", JSONArray().put(raw("updates")))))))).views.single()
+        assertTrue("no view-wide subscription", !dev.glassworks.engine.vitro.model.CardRouter.followsAllEntities(view))
+        admin = false
+        admin(AdminCountCardView.Kind.UPDATES)
+        ShadowLooper.idleMainLooper()
+        assertTrue("hidden: $watched", watched.isEmpty())
+        admin = true
+        admin(AdminCountCardView.Kind.UPDATES)
+        ShadowLooper.idleMainLooper()
+        assertEquals(setOf("update.core", "update.esphome"), watched.toSet())
+    }
+    private val connectionWatchers = java.util.concurrent.CopyOnWriteArrayList<(Boolean) -> Unit>()
 
     private fun raw(type: String) = JSONObject().put("type", type)
     private fun admin(kind: AdminCountCardView.Kind, raw: JSONObject = raw(kind.type)) =
@@ -101,8 +125,10 @@ class HomeAdminCardsTest {
     @Test fun withNoTapActionATileOpensItsPage() {
         admin(AdminCountCardView.Kind.UPDATES).performClick()
         admin(AdminCountCardView.Kind.REPAIRS).performClick()
+        // HA opens its add-integration dialog on the discovered devices; Vitro the integrations page that lists them.
+        admin(AdminCountCardView.Kind.DISCOVERED).performClick()
         ShadowLooper.idleMainLooper()
-        assertEquals(listOf("/config/updates", "/config/repairs"), navigated)
+        assertEquals(listOf("/config/updates", "/config/repairs", "/config/integrations/dashboard"), navigated)
         // A tap_action of `none` is no button at all.
         val none = admin(AdminCountCardView.Kind.UPDATES, raw("updates").put("tap_action", JSONObject().put("action", "none")))
         assertTrue(!none.isClickable)
@@ -121,6 +147,36 @@ class HomeAdminCardsTest {
         onEvent(JSONObject())
         ShadowLooper.idleMainLooper()
         assertEquals(listOf("Repairs", "No issues"), lines(card))
+    }
+
+    @Test fun theRepairsCountIsFetchedAgainOnEachNewConnection() {
+        // `subscribe_events` doesn't replay the issues: a count from before a disconnect would stay until the next change.
+        repairs = JSONArray().put(JSONObject().put("issue_id", "a").put("ignored", false))
+        val card = admin(AdminCountCardView.Kind.REPAIRS)
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("Repairs", "1 issue"), lines(card))
+        repairs = JSONArray()
+        connectionWatchers.forEach { it(false) }
+        connectionWatchers.forEach { it(true) }
+        ShadowLooper.idleMainLooper()
+        assertEquals("fetched again on the new connection", listOf("Repairs", "No issues"), lines(card))
+    }
+
+    @Test fun anAdminTileAsksHaOnceTheUserIsKnownToBeAnAdministrator() {
+        // HA's user arrives after the dashboard: a card built before it shows and asks HA once it's known.
+        admin = false
+        val repairsCard = AdminCountCardView(ctx(), LovelaceParser.parseCard(raw("repairs")), AdminCountCardView.Kind.REPAIRS)
+        val discovered = AdminCountCardView(ctx(), LovelaceParser.parseCard(raw("discovered-devices")), AdminCountCardView.Kind.DISCOVERED)
+        lay(android.widget.LinearLayout(activity).apply { addView(repairsCard); addView(discovered) })
+        ShadowLooper.idleMainLooper()
+        assertTrue(calls.isEmpty() && subscribed.isEmpty())
+        admin = true
+        store.renotifyAll()
+        ShadowLooper.idleMainLooper()
+        assertEquals(View.VISIBLE, repairsCard.visibility)
+        assertEquals(View.VISIBLE, discovered.visibility)
+        assertTrue("repairs/list_issues: $calls", calls.any { it.optString("type") == "repairs/list_issues" })
+        assertEquals(setOf("subscribe_events", "config_entries/flow/subscribe"), subscribed.map { it.first.optString("type") }.toSet())
     }
 
     @Test fun aNonAdminCardAsksHaForNothing() {
@@ -200,5 +256,26 @@ class HomeAdminCardsTest {
         pill.performClick()
         ShadowLooper.idleMainLooper()
         assertEquals(listOf("/light"), navigated)
+    }
+
+    @Test fun aColoredButtonBadgesTextTakesItsColorOnALineAsTallAsItsFont() {
+        // `.colored { --control-button-icon-color: var(--color) }`, which ha-control-button's `.button` takes as its
+        // `color`: the text is amber too (HA's reference: "All off" in rgb(255, 193, 7)). `.text { line-height: 1 }`.
+        fun badge(color: String?) = HeadingCardView(ctx(), LovelaceParser.parseCard(raw("heading").put("heading", "Kitchen").put("badges",
+            JSONArray().put(JSONObject().put("type", "button").put("text", "All off").apply { color?.let { put("color", it) } })))).also { lay(it, 600) }
+        fun label(v: View) = all(v).filterIsInstance<TextView>().single { it.text.toString() == "All off" }
+        val amber = label(badge("amber"))
+        assertEquals("amber", 0xFFFFC107.toInt(), amber.currentTextColor)
+        assertEquals("a 12 px line", 12, amber.height)
+        val plain = label(badge(null))
+        assertEquals("no color: --primary-text-color", ThemeResolver.resolve(ThemeCatalog(), true).primaryTextColor, plain.currentTextColor)
+    }
+
+    @Test fun aButtonBadgesCornersFollowTheThemesHeadingBadgeRadius() {
+        val squared = ctx(mapOf("ha-heading-badge-border-radius" to "4px"))
+        val raw = raw("heading").put("heading", "Kitchen").put("badges", JSONArray().put(JSONObject().put("type", "button").put("text", "Go")))
+        val heading = HeadingCardView(squared, LovelaceParser.parseCard(raw)).also { lay(it, 600) }
+        val pill = all(heading).filterIsInstance<android.widget.LinearLayout>().single { it.contentDescription == "Go" }
+        assertEquals("--ha-heading-badge-border-radius", 4f, (pill.background as android.graphics.drawable.GradientDrawable).cornerRadius, 0.01f)
     }
 }

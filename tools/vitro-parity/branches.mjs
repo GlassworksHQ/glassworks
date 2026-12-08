@@ -1012,7 +1012,10 @@ function editorValues(sf, fields) {
     if (def) { const v = literalValue(def.initializer); if (v !== undefined) vals.values.push({ value: v, how: "editor-default" }); }
     const selector = prop(n, "selector");
     if (selector && ts.isObjectLiteralExpression(selector.initializer)) {
-      walk(selector.initializer, (m) => {
+      const visit = (m) => {
+        // An object selector's `fields` (a list of objects, `buttons: [{appearance: …}]`) and a nested `schema` hold
+        // their own fields' options: values of those, not of this field.
+        if (ts.isPropertyAssignment(m) && ["fields", "schema"].includes(m.name.getText().replace(/["']/g, ""))) return;
         if (ts.isPropertyAssignment(m) && m.name.getText() === "options" && ts.isArrayLiteralExpression(m.initializer)) {
           for (const e of m.initializer.elements) {
             if (ts.isObjectLiteralExpression(e)) { const v = prop(e, "value"); const lv = v && literalValue(v.initializer); if (lv !== undefined) vals.values.push({ value: lv, how: "editor-option" }); }
@@ -1020,7 +1023,9 @@ function editorValues(sf, fields) {
           }
         }
         if (ts.isPropertyAssignment(m) && m.name.getText() === "boolean") vals.values.push({ value: true, how: "editor-option", boolean: true }, { value: false, how: "editor-option", boolean: true });
-      });
+        ts.forEachChild(m, visit);
+      };
+      visit(selector.initializer);
     }
     if (vals.values.length) out.set(name, vals);
   });

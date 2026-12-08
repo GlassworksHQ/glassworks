@@ -14061,60 +14061,6 @@
        ]
       },
       {
-       "value": "accent",
-       "from": [
-        "src/panels/lovelace/editor/config-elements/hui-empty-state-card-editor.ts:99 editor-option"
-       ]
-      },
-      {
-       "value": "brand",
-       "from": [
-        "src/panels/lovelace/editor/config-elements/hui-empty-state-card-editor.ts:99 editor-option"
-       ]
-      },
-      {
-       "value": "danger",
-       "from": [
-        "src/panels/lovelace/editor/config-elements/hui-empty-state-card-editor.ts:99 editor-option"
-       ]
-      },
-      {
-       "value": "filled",
-       "from": [
-        "src/panels/lovelace/editor/config-elements/hui-empty-state-card-editor.ts:99 editor-option"
-       ]
-      },
-      {
-       "value": "neutral",
-       "from": [
-        "src/panels/lovelace/editor/config-elements/hui-empty-state-card-editor.ts:99 editor-option"
-       ]
-      },
-      {
-       "value": "outlined",
-       "from": [
-        "src/panels/lovelace/editor/config-elements/hui-empty-state-card-editor.ts:99 editor-option"
-       ]
-      },
-      {
-       "value": "plain",
-       "from": [
-        "src/panels/lovelace/editor/config-elements/hui-empty-state-card-editor.ts:99 editor-option"
-       ]
-      },
-      {
-       "value": "success",
-       "from": [
-        "src/panels/lovelace/editor/config-elements/hui-empty-state-card-editor.ts:99 editor-option"
-       ]
-      },
-      {
-       "value": "warning",
-       "from": [
-        "src/panels/lovelace/editor/config-elements/hui-empty-state-card-editor.ts:99 editor-option"
-       ]
-      },
-      {
        "value": [],
        "from": [
         "src/panels/lovelace/cards/hui-empty-state-card.ts:73 length",

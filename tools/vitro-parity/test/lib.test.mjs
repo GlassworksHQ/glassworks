@@ -484,6 +484,13 @@ test('keepCall keeps the user list only from the fake HA and only for a logbook 
   assert.equal(keepCall(entry, true, { type: 'tile' }, 'cover.shade'), true);
   assert.equal(keepCall(entry, true, { type: 'tile' }), false);
   assert.equal(keepCall(entry, false, { type: 'tile' }, 'cover.shade'), false);
+  // A home's repairs and discovered devices name its integrations and devices: the fake HA's fixtures only.
+  for (const request of [{ type: 'repairs/list_issues' }, { type: 'config_entries/flow/subscribe' },
+    { type: 'subscribe_events', event_type: 'repairs_issue_registry_updated' }]) {
+    assert.equal(keepCall({ request }, true, { type: 'repairs' }), true, request.type);
+    assert.equal(keepCall({ request }, false, { type: 'repairs' }), false, request.type);
+  }
+  assert.equal(keepCall({ request: { type: 'subscribe_events', event_type: 'state_changed' } }, false, { type: 'tile' }), true);
 });
 
 // An island page draws as a panel resolves its families: HA's Roboto under its own name and under each family Android
