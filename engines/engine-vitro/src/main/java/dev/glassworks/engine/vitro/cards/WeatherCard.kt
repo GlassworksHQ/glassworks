@@ -308,10 +308,10 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 WeatherForecastHelpers.ResolvedForecast(it, WeatherForecastHelpers.ForecastType.DAILY)
             }
         }
-        // Matches HA's hui-weather-forecast-card.ts:315-318 & 464-470: HA slices forecastData.forecast to
-        // forecast_slots before passing it to both getSecondaryWeatherAttribute (today's extrema) and the forecast row.
-        val sliced = resolved?.items?.take(forecastSlots)
-        val hasForecast = sliced != null && sliced.isNotEmpty()
+        // Matches HA's hui-weather-forecast-card.ts:315-319: `forecast` is defined (truthy even if empty `[]`) whenever
+        // `show_forecast !== false && forecastData?.forecast?.length`, sliced via JS `slice(0, forecast_slots ?? 5)`.
+        val sliced = resolved?.items?.let { WeatherForecastHelpers.sliceForecast(it, forecastSlots) }
+        val hasForecast = resolved != null && resolved.items.isNotEmpty()
         forecast = sliced.orEmpty()
         forecastType = resolved?.type ?: WeatherForecastHelpers.ForecastType.DAILY
 
@@ -320,7 +320,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         forecastBox.visibility = if (hasForecast) VISIBLE else GONE
         updateForecastTopMargin()
         updateMetric()
-        if (hasForecast) renderForecast() else forecastRow.removeAllViews()
+        if (hasForecast && forecast.isNotEmpty()) renderForecast() else forecastRow.removeAllViews()
     }
 
     private fun renderForecast() {

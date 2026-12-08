@@ -104,17 +104,31 @@ internal object WeatherForecastHelpers {
         "wind_speed" to "ui.card.weather.attributes.wind_speed",
     )
 
-    /** `this._config?.forecast_slots ?? 5` (`hui-weather-forecast-card.ts:313`). */
+    /** `this._config?.forecast_slots ?? 5` (`hui-weather-forecast-card.ts:313`), as JS `slice(0, end)`'s `ToIntegerOrInfinity`. */
     fun parseForecastSlots(raw: JSONObject): Int {
         if (!raw.has("forecast_slots") || raw.isNull("forecast_slots")) return 5
-        val v = raw.opt("forecast_slots")
-        val n = when (v) {
+        val n = when (val v = raw.opt("forecast_slots")) {
             is Number -> v.toDouble()
-            is String -> v.trim().toDoubleOrNull()
-            null -> null
-            else -> null
-        }?.takeIf { it.isFinite() } ?: return 5
-        return n.toInt().coerceAtLeast(0)
+            is String -> HaFormat.jsNumber(v) ?: Double.NaN
+            is Boolean -> if (v) 1.0 else 0.0
+            null -> Double.NaN
+            else -> Double.NaN
+        }
+        return when {
+            n.isNaN() -> 0
+            n == Double.POSITIVE_INFINITY -> Int.MAX_VALUE
+            n == Double.NEGATIVE_INFINITY -> Int.MIN_VALUE
+            else -> n.toInt()
+        }
+    }
+
+    /** JavaScript `items.slice(0, slots)`: negative [slots] drops the last `|slots|` entries. */
+    fun sliceForecast(items: List<ForecastDay>, slots: Int): List<ForecastDay> {
+        val end = when {
+            slots < 0 -> if (slots <= -items.size) 0 else items.size + slots
+            else -> slots.coerceAtMost(items.size)
+        }
+        return items.subList(0, end)
     }
 
     /** JavaScript `round(value, precision)` (`common/number/round.ts`). */
@@ -123,12 +137,12 @@ internal object WeatherForecastHelpers {
         return floor(value * factor + 0.5) / factor
     }
 
-    /** Formats a temperature number with HA's `formatNumber(..., { maximumFractionDigits })`. */
+    /** Formats a temperature number with HA's `formatNumber(..., { maximumFractionDigits })` (Intl default: 3). */
     fun formatTemperatureNumber(value: Double, roundTemperature: Boolean): String =
         HaFormat.formatNumber(
             value,
             HaLocale.current,
-            HaFormat.NumberOptions(maximumFractionDigits = if (roundTemperature) 0 else null),
+            HaFormat.NumberOptions(maximumFractionDigits = if (roundTemperature) 0 else 3),
         )
 
     /** Parses an ISO-8601 timestamp to epoch millis, falling back to `SimpleDateFormat` for offset variants. */
@@ -145,14 +159,14 @@ internal object WeatherForecastHelpers {
         }.getOrNull()
     }
 
-    /** `_dayKeyFromDate` (`hui-weather-forecast-card.ts:723-725`): local calendar day key. */
-    fun dayKey(ms: Long, tz: TimeZone = HaLocale.timeZone()): String {
+    /** `_dayKeyFromDate` (`hui-weather-forecast-card.ts:723-725`): browser-local calendar day key. */
+    fun dayKey(ms: Long, tz: TimeZone = HaLocale.deviceTimeZone()): String {
         val cal = Calendar.getInstance(tz).apply { timeInMillis = ms }
         return "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH)}-${cal.get(Calendar.DAY_OF_MONTH)}"
     }
 
     /** `_groupForecastByDay` (`hui-weather-forecast-card.ts:581-596`): preserves insertion order. */
-    fun groupForecastByDay(items: List<ForecastDay>, tz: TimeZone = HaLocale.timeZone()): List<List<ForecastDay>> {
+    fun groupForecastByDay(items: List<ForecastDay>, tz: TimeZone = HaLocale.deviceTimeZone()): List<List<ForecastDay>> {
         val grouped = LinkedHashMap<String, MutableList<ForecastDay>>()
         for (item in items) {
             val key = parseIsoMs(item.datetime)?.let { dayKey(it, tz) } ?: item.datetime.take(10)
@@ -329,7 +343,7 @@ internal object WeatherForecastHelpers {
         since202612: Boolean = true,
         roundTemperature: Boolean = false,
     ): Pair<Double?, Double?> {
-        val cal = Calendar.getInstance(HaLocale.timeZone())
+        val cal = Calendar.getInstance(HaLocale.deviceTimeZone())
         cal.timeInMillis = nowMs
         val today = cal.get(Calendar.DAY_OF_MONTH)
         var high: Double? = null
@@ -534,7 +548,9 @@ internal object WeatherForecastHelpers {
                 WeatherIconView(ctx.context).apply {
                     themeVars = ctx.theme.vars
                     fallbackColor = ctx.theme.primaryTextColor
-                    setCondition(day.condition, nightTime = day.isDaytime == false)
+                    // hui-weather-forecast-card.ts:681 `!(item.is_daytime || item.is_daytime === undefined)`:
+                    // explicit JSON null is night (moon), absent (undefined) is day (sun).
+                    setCondition(day.condition, nightTime = day.isDaytime == false || day.isDaytimeNull)
                 },
                 LinearLayout.LayoutParams(ctx.px(iconDp), ctx.px(iconDp)).apply {
                     topMargin = gap + ctx.px(iconPad)
