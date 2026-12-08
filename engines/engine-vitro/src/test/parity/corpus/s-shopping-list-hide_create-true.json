@@ -13,6 +13,7 @@
  "card": {
   "type": "shopping-list",
   "entity": "todo.chores",
+  "item_tap_action": "toggle",
   "hide_create": true
  },
  "fixture": {

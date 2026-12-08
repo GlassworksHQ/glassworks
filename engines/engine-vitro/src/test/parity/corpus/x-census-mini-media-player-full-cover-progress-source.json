@@ -8,7 +8,6 @@
  "expect": {
   "media_player.media_player_playing": "playing"
  },
- "route": "island",
  "card": {
   "type": "custom:mini-media-player",
   "entity": "media_player.media_player_playing",

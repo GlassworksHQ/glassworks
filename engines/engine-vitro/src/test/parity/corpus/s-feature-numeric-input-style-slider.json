@@ -13,7 +13,6 @@
  "expect": {
   "number.number_value": "40"
  },
- "route": "frontend",
  "card": {
   "type": "tile",
   "entity": "number.number_value",

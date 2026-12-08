@@ -713,7 +713,7 @@ class CoreParityTest {
         store.putLocal(EntityState("input_number.volume", "9", mapOf("min" to 0, "max" to 10, "step" to 1, "unit_of_measurement" to "dB")))
         store.putLocal(EntityState("counter.cups", "3", mapOf("step" to 1)))
         val calls = ArrayList<Call>()
-        val t = tile(store, calls, "input_number.volume", """{"type": "numeric-input"}""")
+        val t = tile(store, calls, "input_number.volume", """{"type": "numeric-input", "style": "buttons"}""")
         assertTrue(t.all().filterIsInstance<TextView>().any { it.text.toString() == "9 dB" })
         t.byDescription("Increase").performClick()
         assertEquals("input_number.set_value input_number.volume", calls.last().toString())
@@ -725,11 +725,10 @@ class CoreParityTest {
         t.byDescription("Decrease").performClick()
         assertEquals(9.0, calls.last().data!!.getDouble("value"), 0.0)
 
-        val counter = tile(store, calls, "counter.cups", """{"type": "numeric-input"}""")
-        counter.byDescription("Increase").performClick()
-        assertEquals("counter.increment counter.cups", calls.last().toString())
-        counter.byDescription("Decrease").performClick()
-        assertEquals("counter.decrement counter.cups", calls.last().toString())
+        // hui-numeric-input-card-feature only supports input_number and number (counters use counter-actions).
+        val counter = tile(store, calls, "counter.cups", """{"type": "numeric-input", "style": "buttons"}""")
+        val counterFeature = counter.all().single { it.tag?.toString()?.endsWith("numeric-input") == true }
+        assertEquals(View.GONE, counterFeature.visibility)
     }
 
     @Test

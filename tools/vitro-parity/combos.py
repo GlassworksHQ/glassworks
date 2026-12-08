@@ -170,7 +170,7 @@ def dashboard_cases():
                     {"type": "picture-glance", "title": "Driveway", "camera_image": "camera.clarity_hls_1", "aspect_ratio": "16:9",
                      "entities": [E("light", "on-color")], "grid_options": {"columns": 12}},
                     _t(E("cover", "open-position"), features=[{"type": "cover-open-close"}], features_position="bottom", grid_options={"columns": 12}),
-                    {"type": "todo-list", "entity": "todo.chores", "grid_options": {"columns": 12}}]},
+                    {"type": "todo-list", "entity": "todo.chores", "item_tap_action": "toggle", "grid_options": {"columns": 12}}]},
             ]}, {"states": dict(cam_state, **todo_state), "todo": todo})
 
     add("r-wall-panel", "Real-shaped: a wall panel in masonry (a greeting, chips, room stacks, climate and a lights grid)",
@@ -202,7 +202,7 @@ def dashboard_cases():
                 {"type": "grid", "cards": [
                     {"type": "heading", "heading": "Media"},
                     {"type": "tile", "entity": E("media_player", "playing"), "grid_options": {"columns": 12}},
-                    {"type": "todo-list", "entity": "todo.chores", "grid_options": {"columns": 12}}]},
+                    {"type": "todo-list", "entity": "todo.chores", "item_tap_action": "toggle", "grid_options": {"columns": 12}}]},
             ]}, {"states": dict(todo_state), "todo": todo})
     return out
 
@@ -615,12 +615,14 @@ def _mushroom_light(e, name):
 
 
 # Island shapes Vitro has learned to draw natively since they were picked (mini-graph-card's line graph,
-# docs/research/vitro-mini-graph.md; bar-card 3.2.0, which ignores this shape's bar-card 1.x keys). They keep their
-# place and `"islands": true`, so every card's script is still a Lovelace resource and an option Vitro doesn't draw
-# would still send them to the island, but their route is native.
+# docs/research/vitro-mini-graph.md; bar-card 3.2.0, which ignores this shape's bar-card 1.x keys; mini-media-player,
+# docs/research/vitro-mini-media-player.md). They keep their place and `"islands": true`, so every card's script is
+# still a Lovelace resource and an option Vitro doesn't draw would still send them to the island, but their route is
+# native.
 NATIVE_SINCE = {
     "mini-graph-card-week-line-no-icon", "mini-graph-card-thresholds-24h", "mini-graph-card-two-axes-labels",
-    "mini-graph-card-bounds-small", "bar-card-split-inside-severity",
+    "mini-graph-card-bounds-small", "bar-card-split-inside-severity", "mini-media-player-bare", "mini-media-player-cover",
+    "mini-media-player-full-cover-progress-source",
 }
 
 

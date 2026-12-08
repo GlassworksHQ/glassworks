@@ -68,6 +68,10 @@ class TransitionConsistencyTest {
         // 47549894283: HA shows four buttons after removed-to-added, two in every other playback case).
         put("t-feature-media-player-playback-removed-to-added forward", "HA's playback feature measures its width on its first render")
         put("t-feature-media-player-playback-added-to-removed backward", "HA's playback feature measures its width on its first render")
+        // mini-media-player takes a new player only from an entity HA has (main.ts:43-53): one that goes away leaves the
+        // card drawing its last state, and a card built without it draws nothing until it comes (main.ts:115-126). The
+        // harness's reference for t-mini-media-player-added-to-removed shows HA keeping the card.
+        put("t-mini-media-player-added-to-removed forward", "mini-media-player keeps drawing its last state when its entity goes away")
         // A history graph built while its entity is missing asks for history the reference recorded no answer to (HA's
         // page drew it with the entity there), so it waits on "Loading state history…": a gap in this test's inputs.
         for (d in listOf("forward", "backward")) {

@@ -32,10 +32,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "House Alarm",
+   "text": "Desk Lamp",
    "x": 56,
    "y": 17.61,
-   "w": 82.59,
+   "w": 70.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -45,26 +45,40 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Disarmed",
+   "text": "On",
    "x": 56,
    "y": 37,
-   "w": 54.41,
+   "w": 15.81,
    "h": 14,
    "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Effect",
+   "x": 52,
+   "y": 79.5,
+   "w": 36.5,
+   "h": 15,
+   "size": 13.33,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }
  ],
  "states": {
-  "alarm_control_panel.house_alarm": {
-   "s": "disarmed",
+  "light.desk_lamp": {
+   "s": "on",
    "a": {
-    "code_format": "number",
-    "changed_by": null,
-    "code_arm_required": false,
-    "friendly_name": "House Alarm",
-    "supported_features": 6
+    "effect_list": [
+     "colorloop",
+     "rainbow"
+    ],
+    "friendly_name": "Desk Lamp",
+    "supported_features": 4
    },
    "lc": 1794485880,
    "lu": 1794485880
@@ -74,32 +88,33 @@
  "display": {
   "entities": [
    {
-    "ei": "alarm_control_panel.house_alarm",
+    "ei": "light.desk_lamp",
     "pl": "template",
-    "en": "House Alarm"
+    "en": "Desk Lamp"
    }
   ],
   "devices": [],
   "requested": {
    "domains": [
-    "alarm_control_panel"
+    "light"
    ],
    "platforms": []
   },
   "icons": {
    "entity_component": {
-    "alarm_control_panel": {
+    "light": {
      "_": {
-      "default": "mdi:shield",
+      "default": "mdi:lightbulb",
       "state": {
-       "armed_away": "mdi:shield-lock",
-       "armed_custom_bypass": "mdi:security",
-       "armed_home": "mdi:shield-home",
-       "armed_night": "mdi:shield-moon",
-       "armed_vacation": "mdi:shield-airplane",
-       "disarmed": "mdi:shield-off",
-       "pending": "mdi:shield-outline",
-       "triggered": "mdi:bell-ring"
+       "off": "mdi:lightbulb-off"
+      },
+      "state_attributes": {
+       "effect": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:star-off"
+        }
+       }
       }
      }
     }
@@ -108,24 +123,37 @@
   },
   "translations": {
    "entity_component": {
-    "component.alarm_control_panel.entity_component._.state.armed": "Armed",
-    "component.alarm_control_panel.entity_component._.state.armed_away": "Armed away",
-    "component.alarm_control_panel.entity_component._.state.armed_custom_bypass": "Armed custom bypass",
-    "component.alarm_control_panel.entity_component._.state.armed_home": "Armed home",
-    "component.alarm_control_panel.entity_component._.state.armed_night": "Armed night",
-    "component.alarm_control_panel.entity_component._.state.armed_vacation": "Armed vacation",
-    "component.alarm_control_panel.entity_component._.state.arming": "Arming",
-    "component.alarm_control_panel.entity_component._.state.disarmed": "Disarmed",
-    "component.alarm_control_panel.entity_component._.state.disarming": "Disarming",
-    "component.alarm_control_panel.entity_component._.state.pending": "Pending",
-    "component.alarm_control_panel.entity_component._.state.triggered": "Triggered",
-    "component.alarm_control_panel.entity_component._.state_attributes.changed_by.name": "Changed by",
-    "component.alarm_control_panel.entity_component._.state_attributes.code_arm_required.name": "Code for arming",
-    "component.alarm_control_panel.entity_component._.state_attributes.code_arm_required.state.false": "Not required",
-    "component.alarm_control_panel.entity_component._.state_attributes.code_arm_required.state.true": "Required",
-    "component.alarm_control_panel.entity_component._.state_attributes.code_format.name": "Code format",
-    "component.alarm_control_panel.entity_component._.state_attributes.code_format.state.number": "Number",
-    "component.alarm_control_panel.entity_component._.state_attributes.code_format.state.text": "Text"
+    "component.light.entity_component._.state.off": "Off",
+    "component.light.entity_component._.state.on": "On",
+    "component.light.entity_component._.state_attributes.brightness.name": "Brightness",
+    "component.light.entity_component._.state_attributes.color_mode.name": "Color mode",
+    "component.light.entity_component._.state_attributes.color_mode.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.color_mode.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.color_mode.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.color_mode.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.color_mode.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.color_mode.state.white": "White",
+    "component.light.entity_component._.state_attributes.color_mode.state.xy": "XY",
+    "component.light.entity_component._.state_attributes.color_temp_kelvin.name": "Color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.effect.name": "Effect",
+    "component.light.entity_component._.state_attributes.effect.state.off": "Off",
+    "component.light.entity_component._.state_attributes.effect_list.name": "Available effects",
+    "component.light.entity_component._.state_attributes.max_color_temp_kelvin.name": "Maximum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.min_color_temp_kelvin.name": "Minimum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.supported_color_modes.name": "Available color modes",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY"
    },
    "entity": {}
   }

@@ -1,6 +1,5 @@
 {
- "title": "Entity filter with HA's `conditions` (the UI's format): HA's frontend draws the view",
- "route": "frontend",
+ "title": "Entity filter with HA's `conditions` (the UI's format), aimed at each row's entity: drawn natively",
  "card": {
   "type": "entity-filter",
   "entities": [
