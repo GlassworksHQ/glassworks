@@ -1,0 +1,53 @@
+{
+ "title": "Whole dashboard: HA's original-states view for a home of two people, one with a picture and one without, who gets HA's generated initials picture (#1603)",
+ "expect": {
+  "person.sam": "home",
+  "person.alex_rivera": "not_home"
+ },
+ "view_config": {
+  "strategy": {
+   "type": "original-states"
+  }
+ },
+ "fixture": {
+  "states": {
+   "person.sam": {
+    "state": "home",
+    "last_changed": "-3h12m",
+    "attributes": {
+     "editable": true,
+     "id": "sam",
+     "device_trackers": [
+      "device_tracker.sam_phone"
+     ],
+     "source": "device_tracker.sam_phone",
+     "user_id": "parity-user",
+     "entity_picture": "/local/vitro-harness-fixtures/images/person.png",
+     "friendly_name": "Sam"
+    }
+   },
+   "person.alex_rivera": {
+    "state": "not_home",
+    "last_changed": "-1h05m",
+    "attributes": {
+     "editable": true,
+     "id": "alex_rivera",
+     "device_trackers": [],
+     "friendly_name": "Alex Rivera"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "person.sam",
+    "pl": "person",
+    "en": "Sam"
+   },
+   {
+    "ei": "person.alex_rivera",
+    "pl": "person",
+    "en": "Alex Rivera"
+   }
+  ]
+ }
+}

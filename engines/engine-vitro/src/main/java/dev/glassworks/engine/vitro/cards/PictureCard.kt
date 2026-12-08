@@ -107,7 +107,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     /**
      * hui-image's filter: the card's `state_filter` for the state, else `grayscale(100%)` while the entity is missing
-     * or closed / locked / not_home / off.
+     * or closed / locked / off.
      */
     private fun applyStateFilter(s: EntityState?) {
         val state = s?.state ?: "unavailable"
@@ -442,8 +442,11 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             entry.tapAction ?: ActionConfig(if (dialog) "more-info" else "toggle")
 
         const val DEFAULT_ASPECT = 16f / 9f
-        /** hui-image's STATES_OFF: the states its default grey filter applies to. */
-        private val STATES_OFF = setOf("closed", "locked", "not_home", "off")
+        /**
+         * hui-image's STATES_OFF (`src/common/const.ts`, HA 2026.11 and 2026.12): the states its default grey filter
+         * applies to. A person who is away (`not_home`) isn't one: their picture keeps its colors.
+         */
+        internal val STATES_OFF = setOf("closed", "locked", "off")
 
         fun parseAspectRatio(raw: String?): Float {
             val s = raw?.trim()?.lowercase(Locale.ROOT).orEmpty()
