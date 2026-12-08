@@ -319,7 +319,7 @@ class WebIslandCardView(
         }
 
     /**
-     * What the page paints under its card ([backdropHere]): what lies under the island on the panel. Written on the main
+     * What the page paints under its card ([WebIslandPage.backdropUnder]): what lies under the island on the panel. Written on the main
      * thread, read by the bridge's.
      */
     @Volatile private var backdrop: Backdrop = Backdrop(viewBackdrop(ctx), emptyList())
@@ -897,25 +897,6 @@ class WebIslandCardView(
     override val contentInsideBorder: Boolean get() = false
 
     /**
-     * What lies under the island where it sits now (main thread): the view's background, under the fills of the cards
-     * round the island. stack-in-card takes its cards' own backgrounds off, so HA shows the stack's `ha-card` under
-     * them, not the view. A fill that isn't one color (a gradient) ends the walk: what's under it stays the view's.
-     */
-    private fun backdropHere(): Backdrop {
-        val fills = ArrayList<Int>() // nearest first
-        var p = parent
-        while (p is android.view.View) {
-            if (p is CardSurface) {
-                val fill = p.surfaceFill() ?: break
-                fills += fill
-                if (android.graphics.Color.alpha(fill) == 0xFF) break
-            }
-            p = p.parent
-        }
-        return backdropOf(ctx, fills)
-    }
-
-    /**
      * Whether the island's page is to be given what earlier cards spill onto it ([IslandSpill]): an inline island whose
      * page is connected. A view-sized island is the view, and nothing lies under it. Main thread.
      */
@@ -1075,7 +1056,7 @@ class WebIslandCardView(
     /** Takes the island's backdrop where it sits now, and restyles a connected page when it changed. Main thread. */
     private fun updateBackdrop() {
         if (fillViewport) return
-        val now = backdropHere()
+        val now = WebIslandPage.backdropUnder(this, ctx)
         if (now == backdrop) return
         backdrop = now
         if (senders.isNotEmpty()) {
