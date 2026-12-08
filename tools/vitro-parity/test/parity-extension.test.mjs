@@ -31,7 +31,7 @@ function heldXhr(held, asked) {
  * own `@font-face` rules put in `document.fonts` (HA's, once its code has run: [haFaces]), and [elements] what the
  * page's tree holds (`querySelectorAll('*')`). The page's timers don't run by themselves: `timers` holds them.
  */
-function boot({ control = 'http://127.0.0.1:18444', held = undefined, pathname = '/', pageFaces = [], elements = [] } = {}) {
+function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefined, pathname = '/', pageFaces = [], elements = [], ha = null } = {}) {
   const faces = [];
   const loads = [];
   const asked = [];
@@ -52,9 +52,10 @@ function boot({ control = 'http://127.0.0.1:18444', held = undefined, pathname =
       set: (v) => { Object.assign(stored, v); return Promise.resolve(); },
       get: () => Promise.resolve({ ...stored }),
     } } }, URLSearchParams, JSON, Date, Promise, String, Object, Array, Map, Set, Math, Number, Reflect, console,
+    CustomEvent: class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; this.bubbles = !!init?.bubbles; this.composed = !!init?.composed; } },
     XMLHttpRequest: heldXhr(held, asked),
     location: { hostname: '127.0.0.1', origin, pathname, href: origin + pathname,
-      search: pathname.includes('/__vitro/island/') ? '' : `?gw_dark=1&gw_control=${encodeURIComponent(control)}` },
+      search: pathname.includes('/__vitro/island/') ? '' : `?gw_dark=${dark ? 1 : 0}&gw_control=${encodeURIComponent(control)}` },
     sessionStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)) },
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
     // The page's timers and requests never run here: the boot only sets them up (a test runs one from `timers`).
@@ -67,7 +68,7 @@ function boot({ control = 'http://127.0.0.1:18444', held = undefined, pathname =
         add: (f) => faces.includes(f) || faces.push(f),
         forEach: (fn) => [...pageFaces, ...faces].forEach(fn),
       },
-      querySelector: () => null, querySelectorAll: () => elements, createElement: () => ({ remove() {} }),
+      querySelector: (sel) => (sel === 'home-assistant' ? ha : null), querySelectorAll: () => elements, createElement: () => ({ remove() {} }),
       head: { appendChild(el) { injected.push(el.textContent); runInContext(el.textContent, context); } },
     },
   });
@@ -443,4 +444,28 @@ test("the hold leaves every other element's shadow root as it was", () => {
   runInContext('warned = []; console = { warn: (m) => warned.push(m) }; b = new Element(); b.localName = "ha-marquee-text"; b.attachShadow({ mode: "open" });', page);
   assert.equal(runInContext('b.__gwHeld === true', page), false);
   assert.equal(runInContext('warned.length', page), 1);
+});
+
+test('a light screen whose themes arrived ahead of config (darkMode undefined) still gets settheme once config lands', () => {
+  // When frontend/get_themes lands before get_config, HA leaves hass.themes.darkMode undefined because _applyTheme
+  // returns early; Mushroom's toggleAttribute('dark-mode', undefined) then toggles dark-mode ON on a light screen.
+  const events = [];
+  const ha = {
+    hass: { themes: { default_theme: 'default', themes: {} }, config: null },
+    dispatchEvent(ev) { events.push(ev); },
+  };
+  const { timers } = boot({ dark: false, ha });
+  // Before config is in, _applyTheme would return early anyway.
+  tick(timers, 100);
+  assert.equal(events.length, 0);
+  // Once config lands with darkMode still undefined, settheme fires to set dark: false explicitly.
+  ha.hass.config = { state: 'RUNNING' };
+  tick(timers, 100);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, 'settheme');
+  assert.deepEqual({ ...events[0].detail }, { theme: 'default', dark: false });
+  // Once HA has applied darkMode: false, no further settheme fires.
+  ha.hass.themes.darkMode = false;
+  tick(timers, 100);
+  assert.equal(events.length, 1);
 });

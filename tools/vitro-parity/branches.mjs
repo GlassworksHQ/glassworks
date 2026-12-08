@@ -5,11 +5,12 @@
 //
 // What it touches: `fetch` clones the upstream sources at their pins into ~/.cache/glassworks-perf/src (network,
 // read-only upstream). Without it, reads only those clones and tools/vitro-parity/cards.json, and writes
-// engines/engine-vitro/src/test/parity/branches.json and compat/ha-reads.json. No HA, no device.
+// engines/engine-vitro/src/test/parity/branches.json, engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json,
+// and the `haReads` section of site/public/vitro-compat.json. No HA, no device.
 //
 //     node tools/vitro-parity/branches.mjs fetch     clone each source at its pin (once per pin)
-//     node tools/vitro-parity/branches.mjs           write branches.json
-//     node tools/vitro-parity/branches.mjs --check   exit 1 when the committed branches.json differs from the sources
+//     node tools/vitro-parity/branches.mjs           write branches.json, ha-reads.json, and site/public/vitro-compat.json's haReads
+//     node tools/vitro-parity/branches.mjs --check   exit 1 when the committed outputs differ from the sources
 //
 // The pins are the harness's own: HA's frontend is the build tools/vitro-parity/frontend_pin.py pins (its git tag in
 // home-assistant/frontend), and each community card is the release tools/vitro-parity/cards.json pins. When a pin moves,
@@ -41,6 +42,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..", "..");
 const OUT = path.join(REPO, "engines/engine-vitro/src/test/parity/branches.json");
 export const HA_READS = path.join(REPO, "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json");
+export const SITE_COMPAT = path.join(REPO, "site/public/vitro-compat.json");
 const CACHE = path.join(process.env.GW_PERF_CACHE || path.join(os.homedir(), ".cache", "glassworks-perf"), "src");
 export const MARK = "tools/vitro-parity/branches.mjs";
 
@@ -577,8 +579,8 @@ function reads(sf, fields) {
         if (f) aliases.set(n.name, f);
       } else if (ts.isObjectBindingPattern(n.name) && isConfigExpr(n.initializer)) {
         for (const el of n.name.elements) {
-          const key = (el.propertyName || el.name).getText();
-          if (fields.has(key) && ts.isIdentifier(el.name)) aliases.set(el.name, key);
+          const key = bindingKey(sf, el);
+          if (key !== undefined && fields.has(key) && ts.isIdentifier(el.name)) aliases.set(el.name, key);
         }
       }
     }
@@ -688,12 +690,16 @@ function memberFunction(m) {
 
 /** The method [name] of [cls] or a class it extends (through imports): [function node, sourceFile] or null. */
 function methodOf(cls, sf, name, depth = 0) {
+  let shadowed = false;
   for (const m of cls.members) {
     if (m.name?.getText() !== name) continue;
+    if (m.modifiers?.some((mod) => mod.kind === ts.SyntaxKind.StaticKeyword)) continue;
     const fn = memberFunction(m);
     if (fn) return [fn, sf];
+    // A non-function property/accessor (e.g. `renderOption = extFn`) or abstract declaration shadows any base method.
+    if (!ts.isMethodDeclaration(m) || m.modifiers?.some((mod) => mod.kind === ts.SyntaxKind.AbstractKeyword)) shadowed = true;
   }
-  if (depth > 4) return null;
+  if (shadowed || depth > 4) return null;
   const base = baseClass(cls, sf);
   return base ? methodOf(base[0], base[1], name, depth + 1) : null;
 }
@@ -704,17 +710,152 @@ function baseClass(cls, sf) {
   return null;
 }
 
+function isSubclassOf(sub, anc, depth = 0) {
+  if (!sub || !anc) return false;
+  if (sub[0] === anc[0] && sub[1].fileName === anc[1].fileName) return true;
+  if (depth > 6) return false;
+  const base = baseClass(sub[0], sub[1]);
+  return base ? isSubclassOf(base, anc, depth + 1) : false;
+}
+
+/** The class whose lexical `this` applies at [n], or null when a non-arrow function rebinds `this` (or outside any class). */
+function thisClass(n) {
+  for (let p = n.parent; p; p = p.parent) {
+    if (ts.isFunctionDeclaration(p) || ts.isFunctionExpression(p)) return null;
+    if (ts.isClassLike(p)) return p;
+  }
+  return null;
+}
+
 const enclosingClass = (n) => { while (n && !ts.isClassLike(n)) n = n.parent; return n; };
 const enclosingFunction = (n) => { for (let p = n.parent; p; p = p.parent) if (ts.isFunctionLike(p)) return p; return null; };
 
-/** A string constant [name] names in [sf] (its own, or imported), or undefined. */
+/** Whether a binding name (identifier or destructuring pattern) declares [name]. */
+function bindingHasName(node, name) {
+  if (!node) return false;
+  if (ts.isIdentifier(node)) return node.text === name;
+  if (ts.isObjectBindingPattern(node) || ts.isArrayBindingPattern(node)) {
+    return node.elements.some((el) => ts.isBindingElement(el) && bindingHasName(el.name, name));
+  }
+  return false;
+}
+
+/** Whether [body] contains a hoisted `var` declaration binding [name] (without crossing into nested functions). */
+function hasHoistedVar(body, name) {
+  let found = false;
+  const visit = (n) => {
+    if (found) return;
+    if (n !== body && ts.isFunctionLike(n)) return;
+    if (ts.isVariableDeclarationList(n) && (n.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0) {
+      if (n.declarations.some((d) => bindingHasName(d.name, name))) { found = true; return; }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(body);
+  return found;
+}
+
+/** A string constant [name] names at [sf]'s top level (its own, or imported), or undefined. */
 function constString(sf, name) {
   for (const st of sf.statements) {
-    if (!ts.isVariableStatement(st)) continue;
-    for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name) && d.name.text === name) return literalValue(d.initializer);
+    if (ts.isVariableStatement(st)) {
+      const isConst = (st.declarationList.flags & ts.NodeFlags.Const) !== 0;
+      for (const d of st.declarationList.declarations) {
+        if (ts.isIdentifier(d.name) && d.name.text === name) {
+          if (!isConst) return undefined;
+          const v = literalValue(d.initializer);
+          return typeof v === "string" ? v : undefined;
+        }
+        if (bindingHasName(d.name, name)) return undefined;
+      }
+    } else if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name?.text === name) {
+      return undefined;
+    }
   }
   const imp = importOf(sf, name);
   return imp ? constString(parse(imp.file), imp.name) : undefined;
+}
+
+/**
+ * Resolves identifier [expr] to its innermost lexical binding:
+ * - `{ kind: "const", decl }` for a prior `const` identifier declaration (or top-level `const` referenced from a function/class),
+ * - `{ kind: "param", param }` for a non-destructured function parameter with no hoisted `var` shadowing it,
+ * - `{ kind: "opaque" }` for any other shadowing binding (let/var, later/TDZ const, destructured, loop, catch, function/class),
+ * - `{ kind: "unbound" }` when no enclosing scope binds the identifier.
+ */
+function lexicalBindingAt(expr) {
+  const name = expr.text;
+  const deferredAtTopLevel = !!(enclosingFunction(expr) || enclosingClass(expr));
+  for (let p = expr.parent; p; p = p.parent) {
+    if (ts.isBlock(p) || ts.isCaseBlock(p) || ts.isModuleBlock(p) || ts.isSourceFile(p)) {
+      const stmts = ts.isCaseBlock(p) ? p.clauses.flatMap((c) => c.statements) : p.statements;
+      for (const st of stmts) {
+        if (ts.isVariableStatement(st)) {
+          const isConst = (st.declarationList.flags & ts.NodeFlags.Const) !== 0;
+          for (const d of st.declarationList.declarations) {
+            if (ts.isIdentifier(d.name) && d.name.text === name) {
+              if (!isConst || (!(ts.isSourceFile(p) && deferredAtTopLevel) && d.end > expr.pos)) return { kind: "opaque" };
+              return { kind: "const", decl: d };
+            }
+            if (bindingHasName(d.name, name)) return { kind: "opaque" };
+          }
+        } else if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name?.text === name) {
+          return { kind: "opaque" };
+        }
+      }
+      if (ts.isSourceFile(p) && hasHoistedVar(p, name)) return { kind: "opaque" };
+    } else if (ts.isForStatement(p) || ts.isForInStatement(p) || ts.isForOfStatement(p)) {
+      if (p.initializer && ts.isVariableDeclarationList(p.initializer)) {
+        if (p.initializer.declarations.some((d) => bindingHasName(d.name, name))) return { kind: "opaque" };
+      }
+    } else if (ts.isCatchClause(p)) {
+      if (p.variableDeclaration && bindingHasName(p.variableDeclaration.name, name)) return { kind: "opaque" };
+    } else if (ts.isFunctionLike(p)) {
+      if (p.body && hasHoistedVar(p.body, name)) return { kind: "opaque" };
+      for (const param of p.parameters || []) {
+        if (ts.isIdentifier(param.name) && param.name.text === name) return { kind: "param", param };
+        if (bindingHasName(param.name, name)) return { kind: "opaque" };
+      }
+      if (p.name && ts.isIdentifier(p.name) && p.name.text === name) return { kind: "opaque" };
+    } else if (ts.isClassLike(p)) {
+      if (p.name && ts.isIdentifier(p.name) && p.name.text === name) return { kind: "opaque" };
+    }
+  }
+  return { kind: "unbound" };
+}
+
+/**
+ * Resolves identifier [expr] in [sf] to a string constant using lexical scope: returns undefined (recording an escape
+ * at the caller) whenever any enclosing parameter, local, loop, catch, or hoisted `var` binding shadows the name
+ * without being a prior lexical string-literal `const`.
+ */
+function constStringAt(sf, expr) {
+  const b = lexicalBindingAt(expr);
+  if (b.kind === "const") {
+    const v = literalValue(b.decl.initializer);
+    return typeof v === "string" ? v : undefined;
+  }
+  if (b.kind === "unbound") {
+    const imp = importOf(sf, expr.text);
+    return imp ? constString(parse(imp.file), imp.name) : undefined;
+  }
+  return undefined;
+}
+
+/** The string key a destructured binding element reads, or undefined when a computed key can't be resolved. */
+function bindingKey(sf, el) {
+  const prop = el.propertyName || el.name;
+  if (ts.isIdentifier(prop)) return prop.text;
+  if (ts.isStringLiteral(prop) || ts.isNoSubstitutionTemplateLiteral(prop)) return prop.text;
+  if (ts.isNumericLiteral(prop)) return String(Number(prop.text));
+  if (ts.isComputedPropertyName(prop)) {
+    const expr = strip(prop.expression);
+    if (!expr) return undefined;
+    const lit = literalValue(expr);
+    if (typeof lit === "string" || typeof lit === "number") return String(lit);
+    if (ts.isIdentifier(expr)) return constStringAt(sf, expr);
+  }
+  return undefined;
 }
 
 /** Array methods whose callback's parameter is an item, never the card's config (`badges.map((config) => …)`). */
@@ -742,12 +883,108 @@ function bindingTag(span) {
   return m ? m[1] : null;
 }
 
+const MAP_LOOKUP_METHODS = new Set(["get", "has", "delete"]);
+
+/** Returns `"weak"` for a WeakMap, `"map"` for a Map, or null when neither is proven. */
+function mapKindSpec(init, typeNode) {
+  init = strip(init);
+  if (init && ts.isNewExpression(init)) {
+    const ctor = strip(init.expression);
+    if (ts.isIdentifier(ctor)) {
+      if (ctor.text === "WeakMap") return "weak";
+      if (ctor.text === "Map") return "map";
+    }
+  }
+  if (typeNode && ts.isTypeReferenceNode(typeNode)) {
+    const t = typeNode.typeName.getText();
+    if (/^(Readonly)?WeakMap$/.test(t)) return "weak";
+    if (/^(Readonly)?Map$/.test(t)) return "map";
+  }
+  return null;
+}
+
+const isStaticMod = (n) => !!n.modifiers?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword);
+
+function inStaticClassMember(expr, cls) {
+  for (let p = expr.parent; p && p !== cls; p = p.parent) {
+    if (p.parent === cls) return ts.isClassStaticBlockDeclaration(p) || isStaticMod(p);
+  }
+  return false;
+}
+
+function classMemberName(m) {
+  if (!m.name) return null;
+  if (ts.isIdentifier(m.name) || ts.isStringLiteral(m.name) || ts.isNoSubstitutionTemplateLiteral(m.name) || ts.isPrivateIdentifier(m.name)) {
+    return m.name.text;
+  }
+  return null;
+}
+
+function mapKindMember(cls, sf, name, isStatic = false, depth = 0) {
+  for (const m of cls.members) {
+    if (ts.isConstructorDeclaration(m) && !isStatic) {
+      for (const p of m.parameters || []) {
+        const isProp = !!p.modifiers?.some((mod) => [
+          ts.SyntaxKind.PublicKeyword, ts.SyntaxKind.PrivateKeyword,
+          ts.SyntaxKind.ProtectedKeyword, ts.SyntaxKind.ReadonlyKeyword,
+        ].includes(mod.kind));
+        if (isProp && ts.isIdentifier(p.name) && p.name.text === name) return mapKindSpec(p.initializer, p.type);
+      }
+      continue;
+    }
+    if (isStaticMod(m) !== isStatic) continue;
+    if (classMemberName(m) !== name) continue;
+    return ts.isPropertyDeclaration(m) ? mapKindSpec(m.initializer, m.type) : null;
+  }
+  if (depth > 4) return null;
+  const base = baseClass(cls, sf);
+  return base ? mapKindMember(base[0], base[1], name, isStatic, depth + 1) : null;
+}
+
+/** Whether [expr] is proven to hold a WeakMap (`"weak"`) or Map (`"map"`), or null unless every concrete receiver agrees. */
+function mapKindReceiver(sf, expr, receiver = null, receiversFor = (c, s) => [[c, s]]) {
+  expr = strip(expr);
+  if (!expr) return null;
+  if (ts.isPropertyAccessExpression(expr) && expr.expression.kind === ts.SyntaxKind.ThisKeyword) {
+    const cls = thisClass(expr);
+    if (!cls) return null;
+    const isStatic = inStaticClassMember(expr, cls);
+    const decl = [cls, sf];
+    const concrete = receiver && isSubclassOf(receiver, decl) ? [receiver] : receiversFor(cls, sf);
+    if (!concrete.length) return null;
+    let kind = null;
+    for (const recv of concrete) {
+      const k = mapKindMember(recv[0], recv[1], expr.name.text, isStatic);
+      if (!k) return null;
+      if (kind === null) kind = k;
+      else if (kind !== k) return null;
+    }
+    return kind;
+  }
+  if (ts.isIdentifier(expr)) {
+    const b = lexicalBindingAt(expr);
+    if (b.kind === "const") return mapKindSpec(b.decl.initializer, b.decl.type);
+    if (b.kind === "param") return mapKindSpec(null, b.param.type);
+  }
+  return null;
+}
+
 /**
- * Callees that take the whole config without drawing anything by its keys: a cache key (`hash`), and a Map's or a
- * WeakMap's own methods (`this._cardConfigKeys.get(config)`).
+ * Whether argument [i] of a call to [callee] is proven to be a key-only use that cannot later expose the config:
+ * `hash(config)`, argument 0 of a proven Map/WeakMap lookup/removal (`get`/`has`/`delete`), or argument 0 of a
+ * proven WeakMap's `set` (WeakMap keys are not iterable; `Map.set(config, ...)` is an escape because iterating the
+ * Map's keys or entries can later read fields of the config).
  */
-const KEY_ONLY = (callee) => (ts.isIdentifier(callee) && callee.text === "hash")
-  || (ts.isPropertyAccessExpression(callee) && ["get", "set", "has", "delete"].includes(callee.name.text) && callee.expression.kind !== ts.SyntaxKind.ThisKeyword);
+function isKeyOnlyArg(sf, callee, i, receiver = null, receiversFor = (c, s) => [[c, s]]) {
+  if (i !== 0) return false;
+  if (ts.isIdentifier(callee) && callee.text === "hash") return true;
+  if (ts.isPropertyAccessExpression(callee)) {
+    const method = callee.name.text;
+    if (MAP_LOOKUP_METHODS.has(method)) return mapKindReceiver(sf, callee.expression, receiver, receiversFor) !== null;
+    if (method === "set") return mapKindReceiver(sf, callee.expression, receiver, receiversFor) === "weak";
+  }
+  return false;
+}
 
 /**
  * Every key of the config the render path in [files] reads, typed or not: LovelaceCardConfig's `[key: string]: any` lets
@@ -772,26 +1009,53 @@ export function configReads(root, files) {
   const escape = (sf, n, what) => escapes.add(`${rel(sf)}:${lineOf(sf, n)} ${what}`);
   // the elements the target's own files define: a binding of the config to one of them is read there
   const own = new Set();
+  const fileClasses = [];
   for (const f of files) {
-    for (const m of fs.readFileSync(path.join(root, f), "utf8").matchAll(/customElement\(\s*["']([\w-]+)["']\s*\)/g)) own.add(m[1]);
+    const full = path.join(root, f);
+    for (const m of fs.readFileSync(full, "utf8").matchAll(/customElement\(\s*["']([\w-]+)["']\s*\)/g)) own.add(m[1]);
+    const sf = parse(full);
+    walk(sf, (n) => { if (ts.isClassDeclaration(n) && n.name) fileClasses.push([n, sf]); });
   }
-  const resolveCall = (sf, n) => {
+  const isAbstract = (cls) => !!cls.modifiers?.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword);
+  const classKey = (c) => (c ? `${c[1].fileName}:${c[0].pos}` : "");
+  const fileReceiversFor = (declCls, sf) => {
+    const decl = [declCls, sf];
+    const subs = fileClasses.filter((c) => c[0] !== declCls && !isAbstract(c[0]) && isSubclassOf(c, decl));
+    return isAbstract(declCls) ? subs : [decl, ...subs];
+  };
+  const resolveCall = (sf, n, receiver) => {
     const callee = strip(n.expression);
     if (ts.isIdentifier(callee)) {
       const fn = topFunction(sf, callee.text);
-      if (fn) return [fn, sf];
+      if (fn) return [[fn, sf, null]];
       const imp = importOf(sf, callee.text);
       if (imp) {
         const fsf = parse(imp.file);
         const ifn = topFunction(fsf, imp.name);
-        if (ifn) return [ifn, fsf];
+        if (ifn) return [[ifn, fsf, null]];
       }
       return null;
     }
     if (ts.isPropertyAccessExpression(callee) && [ts.SyntaxKind.ThisKeyword, ts.SyntaxKind.SuperKeyword].includes(callee.expression.kind)) {
-      const cls = enclosingClass(n);
-      const from = cls && (callee.expression.kind === ts.SyntaxKind.ThisKeyword ? [cls, sf] : baseClass(cls, sf));
-      return (from && methodOf(from[0], from[1], callee.name.text)) || null;
+      const declCls = thisClass(n);
+      if (!declCls) return null;
+      const decl = [declCls, sf];
+      const concrete = receiver && isSubclassOf(receiver, decl) ? [receiver] : fileReceiversFor(declCls, sf);
+      if (callee.expression.kind === ts.SyntaxKind.ThisKeyword) {
+        if (!concrete.length) return null;
+        const targets = [];
+        for (const recv of concrete) {
+          const found = methodOf(recv[0], recv[1], callee.name.text);
+          if (!found) return null;
+          targets.push([found[0], found[1], recv]);
+        }
+        return targets;
+      }
+      // `super` always looks up relative to the declaring class, while keeping the concrete `this` receiver.
+      const base = baseClass(declCls, sf);
+      const found = base && methodOf(base[0], base[1], callee.name.text);
+      if (!found) return null;
+      return (concrete.length ? concrete : [decl]).map((recv) => [found[0], found[1], recv]);
     }
     return null;
   };
@@ -801,20 +1065,21 @@ export function configReads(root, files) {
       for (const el of name.elements) if (ts.isBindingElement(el)) addBoundNames(el.name, set);
     }
   };
-  const scanFile = (sf) => {
-    if (seenFiles.has(sf.fileName)) return;
-    seenFiles.add(sf.fileName);
-    scan(sf, sf, (x) => { x = strip(x); return !!x && isConfigExpr(x) && !(ts.isIdentifier(x) && boundToItem(x)); }, 0, null);
+  const scanFile = (sf, receiver = null) => {
+    const fk = `${sf.fileName}#${classKey(receiver)}`;
+    if (seenFiles.has(fk)) return;
+    seenFiles.add(fk);
+    scan(sf, sf, (x) => { x = strip(x); return !!x && isConfigExpr(x) && !(ts.isIdentifier(x) && boundToItem(x)); }, 0, null, receiver);
   };
   /** Follows the config into argument [i] of [fn] (in [fsf]), called at [n] of [sf]. Returns whether [fn] returns the config or a copy of it. */
-  const follow = (sf, n, what, fn, fsf, i, depth) => {
+  const follow = (sf, n, what, fn, fsf, i, depth, receiver = null) => {
     const param = fn.parameters[i];
     if (!param) {
       if (fn.parameters.some((p) => p.dotDotDotToken)) escape(sf, n, `${what}(config)`);
       return false;
     }
     if (param.dotDotDotToken) { escape(sf, n, `${what}(config)`); return false; }
-    const k = `${fsf.fileName}:${fn.pos}:${i}`;
+    const k = `${fsf.fileName}:${fn.pos}:${i}#${classKey(receiver)}`;
     if (followed.has(k)) {
       const prev = followed.get(k);
       if (!prev.done) escape(sf, n, `${what}(config): recursive`);
@@ -824,27 +1089,46 @@ export function configReads(root, files) {
     followed.set(k, entry);
     followedFns.add(fn);
     if (ts.isObjectBindingPattern(param.name)) {
-      for (const el of param.name.elements) if (!el.dotDotDotToken) add((el.propertyName || el.name).getText(), fsf, el);
+      for (const el of param.name.elements) {
+        if (el.dotDotDotToken) continue;
+        const dk = bindingKey(fsf, el);
+        if (dk !== undefined) add(dk, fsf, el);
+        else escape(fsf, el, "{ […]: … }");
+      }
       if (param.name.elements.some((el) => el.dotDotDotToken)) escape(fsf, param, "...rest parameter");
     } else if (ts.isIdentifier(param.name) && fn.body) {
       if (depth >= 5) { escape(sf, n, `${what}(config): too deep`); entry.done = true; return false; }
       const p = param.name.text;
-      entry.returnsConfig = scan(fsf, fn.body, (x) => { x = strip(x); return !!x && ts.isIdentifier(x) && x.text === p; }, depth + 1, fn);
+      entry.returnsConfig = scan(fsf, fn.body, (x) => { x = strip(x); return !!x && ts.isIdentifier(x) && x.text === p; }, depth + 1, fn, receiver);
     }
     entry.done = true;
     // a setConfig keeps the config: every read of it in that class's file counts
-    if (ts.isMethodDeclaration(fn) && fn.name.getText() === "setConfig") scanFile(fsf);
+    if (ts.isMethodDeclaration(fn) && fn.name.getText() === "setConfig") scanFile(fsf, receiver);
     return entry.returnsConfig;
   };
   /** Scans [body] of [sf], where [isCfg] tells the config apart, [depth] calls from the card. Returns whether [fnNode] returns the config or a copy of it. */
-  const scan = (sf, body, isCfg, depth, fnNode) => {
+  const scan = (sf, body, isCfg, depth, fnNode, receiver = null) => {
     const rootScope = fnNode || body;
+    const isLexicalScope = (n) =>
+      ts.isFunctionLike(n) || ts.isBlock(n) || ts.isForStatement(n) || ts.isForInStatement(n)
+      || ts.isForOfStatement(n) || ts.isCatchClause(n) || ts.isCaseBlock(n);
     const scopeOf = (n) => {
+      for (let p = n.parent; p && p !== body; p = p.parent) if (isLexicalScope(p)) return p;
+      return rootScope;
+    };
+    const fnScopeOf = (n) => {
       for (let p = n.parent; p && p !== body; p = p.parent) if (ts.isFunctionLike(p)) return p;
       return rootScope;
     };
+    const varScopeOf = (d) => {
+      if (ts.isCatchClause(d.parent)) return d.parent;
+      const blockScoped = ts.isVariableDeclarationList(d.parent) && (d.parent.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) !== 0;
+      return blockScoped ? scopeOf(d) : fnScopeOf(d);
+    };
     const declared = new Map();
+    const localVars = new Map();
     const aliases = new Map();
+    const fnParams = new Set();
     const addTo = (map, scope, name) => {
       let s = map.get(scope);
       if (!s) { s = new Set(); map.set(scope, s); }
@@ -856,20 +1140,26 @@ export function configReads(root, files) {
       for (const p of fnNode.parameters || []) {
         const names = new Set();
         addBoundNames(p.name, names);
-        for (const name of names) addTo(declared, fnNode, name);
+        for (const name of names) { addTo(declared, fnNode, name); fnParams.add(name); }
       }
     }
     walk(body, (n) => {
       if (ts.isVariableDeclaration(n)) {
-        const sc = scopeOf(n);
+        const sc = varScopeOf(n);
         const names = new Set();
         addBoundNames(n.name, names);
-        for (const name of names) addTo(declared, sc, name);
+        for (const name of names) {
+          addTo(declared, sc, name);
+          if (!(fnNode && sc === fnNode && fnParams.has(name))) addTo(localVars, sc, name);
+        }
       } else if (ts.isFunctionLike(n)) {
         for (const p of n.parameters || []) {
           const names = new Set();
           addBoundNames(p.name, names);
-          for (const name of names) addTo(declared, n, name);
+          for (const name of names) {
+            addTo(declared, n, name);
+            if (fnNode) addTo(localVars, n, name);
+          }
         }
       }
     });
@@ -877,6 +1167,14 @@ export function configReads(root, files) {
       if (!ts.isIdentifier(id)) return false;
       for (let s = scopeOf(id); s; s = s === rootScope ? null : scopeOf(s)) {
         if (aliases.get(s)?.has(id.text)) return true;
+        if (declared.get(s)?.has(id.text)) return false;
+      }
+      return false;
+    };
+    const isLocalVar = (id) => {
+      if (!ts.isIdentifier(id)) return false;
+      for (let s = scopeOf(id); s; s = s === rootScope ? null : scopeOf(s)) {
+        if (localVars.get(s)?.has(id.text)) return true;
         if (declared.get(s)?.has(id.text)) return false;
       }
       return false;
@@ -889,7 +1187,7 @@ export function configReads(root, files) {
     };
     const returnedCalls = new Set();
     const checkedCalls = new Set();
-    const cfg = (n) => { n = strip(n); return !!n && (isCfg(n) || isAlias(n) || returnedCalls.has(n)); };
+    const cfg = (n) => { n = strip(n); return !!n && (isAlias(n) || returnedCalls.has(n) || (isCfg(n) && !isLocalVar(n))); };
     /** An object literal that copies the config (`{...config, x: 1}`). */
     const copies = (n) => { n = strip(n); return !!n && ts.isObjectLiteralExpression(n) && n.properties.some((p) => ts.isSpreadAssignment(p) && holdsConfig(p.expression)); };
     /** An expression that evaluates to the config or a copy of it (including ternaries, fallbacks, and returned copies). */
@@ -910,13 +1208,16 @@ export function configReads(root, files) {
       grew = false;
       walk(body, (n) => {
         if (ts.isVariableDeclaration(n) && n.initializer && holdsConfig(n.initializer)) {
-          const sc = scopeOf(n);
+          const sc = varScopeOf(n);
           if (ts.isIdentifier(n.name)) {
             if (addTo(aliases, sc, n.name.text)) grew = true;
           } else if (ts.isObjectBindingPattern(n.name)) {
             for (const el of n.name.elements) {
-              if (!el.dotDotDotToken) add((el.propertyName || el.name).getText(), sf, el);
-              else if (ts.isIdentifier(el.name) && addTo(aliases, sc, el.name.text)) grew = true;
+              if (!el.dotDotDotToken) {
+                const dk = bindingKey(sf, el);
+                if (dk !== undefined) add(dk, sf, el);
+                else escape(sf, el, "{ […]: … }");
+              } else if (ts.isIdentifier(el.name) && addTo(aliases, sc, el.name.text)) grew = true;
             }
           }
         } else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && holdsConfig(n.right)) {
@@ -927,17 +1228,18 @@ export function configReads(root, files) {
           }
         } else if (ts.isCallExpression(n)) {
           const callee = strip(n.expression);
-          if (KEY_ONLY(callee)) return;
           n.arguments.forEach((arg, i) => {
-            if (!holdsConfig(arg)) return;
+            if (!holdsConfig(arg) || isKeyOnlyArg(sf, callee, i, receiver, fileReceiversFor)) return;
             const ck = `${n.pos}:${i}`;
             if (checkedCalls.has(ck)) return;
             checkedCalls.add(ck);
             const what = callee.getText();
-            const found = resolveCall(sf, n);
+            const found = resolveCall(sf, n, receiver);
             if (!found) { escape(sf, n, `${what}(config)`); return; }
-            if (follow(sf, n, what, found[0], found[1], i, depth)) {
-              if (!returnedCalls.has(n)) { returnedCalls.add(n); grew = true; }
+            for (const [fn, fsf, nextRecv] of found) {
+              if (follow(sf, n, what, fn, fsf, i, depth, nextRecv)) {
+                if (!returnedCalls.has(n)) { returnedCalls.add(n); grew = true; }
+              }
             }
           });
         }
@@ -989,7 +1291,7 @@ export function configReads(root, files) {
       if (ts.isPropertyAccessExpression(n) && holdsConfig(n.expression)) add(n.name.text, sf, n);
       else if (ts.isElementAccessExpression(n) && holdsConfig(n.expression)) {
         const arg = strip(n.argumentExpression);
-        const key = ts.isStringLiteral(arg) ? arg.text : ts.isIdentifier(arg) ? constString(sf, arg.text) : undefined;
+        const key = ts.isStringLiteral(arg) ? arg.text : ts.isIdentifier(arg) ? constStringAt(sf, arg) : undefined;
         if (typeof key === "string") add(key, sf, n);
         else escape(sf, n, "config[…]");
       } else if ((ts.isSpreadAssignment(n) || ts.isSpreadElement(n)) && holdsConfig(n.expression)) {
@@ -997,9 +1299,10 @@ export function configReads(root, files) {
         const [cur, up] = climbUse(n.parent);
         if (!(ts.isSpreadAssignment(n) && isTrackedUse(cur, up))) escape(sf, n, "...config");
       } else if (ts.isTemplateSpan(n) && holdsConfig(n.expression)) {
-        // `.config=${…}` on a plain element is read back by the file's own handlers; on another element, where it's defined
+        // Only a custom element defined in the target's own files is scanned here; plain tags (e.g. `<div .config=${…}>`
+        // read back via `ev.currentTarget.config`) and external custom elements escape.
         const tag = bindingTag(n);
-        if (!tag || (tag.includes("-") && !own.has(tag))) escape(sf, n, `<${tag ?? "?"}> \${config}`);
+        if (!tag || !own.has(tag)) escape(sf, n, `<${tag ?? "?"}> \${config}`);
       } else if (ts.isCallExpression(n) && returnedCalls.has(n)) {
         // a helper returned the config or a copy: its use at the caller must be followed, or recorded as an escape
         const [cur, up] = climbUse(n);
@@ -1024,7 +1327,14 @@ export function configReads(root, files) {
       } else if (ts.isArrayLiteralExpression(n)) {
         for (const el of n.elements) {
           const r = strip(el);
-          if (isAlias(r)) escape(sf, el, "[config]");
+          if (holdsConfig(r) && !returnedCalls.has(r) && !copies(r)) escape(sf, el, "[config]");
+        }
+      } else if (ts.isObjectLiteralExpression(n)) {
+        for (const prop of n.properties) {
+          const val = ts.isPropertyAssignment(prop) ? prop.initializer : ts.isShorthandPropertyAssignment(prop) ? prop.name : null;
+          if (!val) continue;
+          const r = strip(val);
+          if (holdsConfig(r) && !returnedCalls.has(r) && !copies(r)) escape(sf, prop, "{config}");
         }
       }
     });
@@ -1284,7 +1594,7 @@ const VIEW_LAYOUT_FILES = ["src/layouts/base-layout.ts", "src/layouts/base-colum
 export function haReads(branches) {
   const cards = {};
   for (const [id, t] of Object.entries(branches.targets)) {
-    if (!id.startsWith("card:") || t.source !== "frontend" || !t.type || t.escapes?.length) continue;
+    if (!id.startsWith("card:") || t.source !== "frontend" || !t.type || t.escapes?.length || t.missing?.length) continue;
     const type = id.slice("card:".length);
     if (type === "section") continue;
     cards[type] = [...new Set([...Object.keys(t.fields), ...Object.keys(t.untyped || {}), ...BASE_FIELDS, ...Object.keys(ALSO_READ)])].sort();
@@ -1308,20 +1618,43 @@ export function dumpReads(r) {
     + (r.view ? `,\n  "view": ${line(r.view)}` : "") + "\n}\n";
 }
 
+/** Replaces `haReads` in site/public/vitro-compat.json from the engine's ha-reads.json without churning the rest of the file. */
+export function withSiteHaReads(text, readsObj) {
+  const parsed = JSON.parse(text);
+  const formatted = `"haReads": ${JSON.stringify(readsObj, null, 2).replace(/\n/g, "\n  ")}`;
+  const tailRe = /"haReads":\s*\{[\s\S]*\}\r?\n\}\r?\n?$/;
+  if (tailRe.test(text) && Object.keys(parsed).at(-1) === "haReads") {
+    const out = text.replace(tailRe, `${formatted}\n}\n`);
+    try {
+      if (JSON.stringify({ ...parsed, haReads: readsObj }) === JSON.stringify(JSON.parse(out))) return out;
+    } catch {
+      // Regex replacement produced malformed JSON; fall back to full serialization below.
+    }
+  }
+  return JSON.stringify({ ...parsed, haReads: readsObj }, null, 2) + "\n";
+}
+
 function main(argv) {
   if (argv[0] === "fetch") { fetchSources(); return 0; }
   const extracted = extract();
   const out = dump(extracted);
   const reads = dumpReads(haReads(extracted));
+  const readsObj = JSON.parse(reads);
+  const haveSite = fs.existsSync(SITE_COMPAT) ? fs.readFileSync(SITE_COMPAT, "utf8") : "";
+  const wantSite = haveSite ? withSiteHaReads(haveSite, readsObj) : "";
   if (argv.includes("--check")) {
     const have = fs.existsSync(OUT) ? fs.readFileSync(OUT, "utf8") : "";
     const haveReads = fs.existsSync(HA_READS) ? fs.readFileSync(HA_READS, "utf8") : "";
-    if (have !== out || haveReads !== reads) { console.error("branches.mjs: branches.json or ha-reads.json differs from the sources at their pins: run node tools/vitro-parity/branches.mjs, then python3 tools/vitro-parity/sweep.py"); return 1; }
-    console.log("branches.mjs: branches.json and ha-reads.json match the sources");
+    if (have !== out || haveReads !== reads || !haveSite || haveSite !== wantSite) {
+      console.error("branches.mjs: branches.json, ha-reads.json or site/public/vitro-compat.json differs from the sources at their pins: run node tools/vitro-parity/branches.mjs, then python3 tools/vitro-parity/sweep.py");
+      return 1;
+    }
+    console.log("branches.mjs: branches.json, ha-reads.json and site/public/vitro-compat.json match the sources");
     return 0;
   }
   fs.writeFileSync(OUT, out);
   fs.writeFileSync(HA_READS, reads);
+  if (haveSite) fs.writeFileSync(SITE_COMPAT, wantSite);
   const t = JSON.parse(out).targets;
   const arms = Object.values(t).reduce((n, x) => n + Object.values(x.fields).reduce((m, f) => m + f.arms.length, 0), 0);
   console.log(`branches.mjs: ${Object.keys(t).length} targets, ${arms} arms -> ${path.relative(REPO, OUT)}`);
