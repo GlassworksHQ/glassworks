@@ -262,6 +262,14 @@ class WeatherCardTest {
         attributes: Map<String, Any?> = emptyMap(),
         now: () -> Long = { FIXED_NOW },
         fontScale: Float = 1f,
+    ): Pair<WeatherCardView, Pair<MutableList<String>, ((List<ForecastDay>) -> Unit)?>> =
+        cardWithSub(JSONObject(config), attributes, now, fontScale)
+
+    private fun cardWithSub(
+        configJson: JSONObject,
+        attributes: Map<String, Any?> = emptyMap(),
+        now: () -> Long = { FIXED_NOW },
+        fontScale: Float = 1f,
     ): Pair<WeatherCardView, Pair<MutableList<String>, ((List<ForecastDay>) -> Unit)?>> {
         val store = EntityStore()
         store.putLocal(
@@ -294,7 +302,7 @@ class WeatherCardTest {
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = now,
             subscribeForecast = { _, type, onForecast -> subscribedTypes += type; push = onForecast; {} },
         )
-        val card = WeatherCardView(ctx, LovelaceParser.parseCard(JSONObject(config)))
+        val card = WeatherCardView(ctx, LovelaceParser.parseCard(configJson))
         return card to (subscribedTypes to push)
     }
 
@@ -655,32 +663,48 @@ class WeatherCardTest {
         store.putLocal(EntityState("weather.home", "sunny", mapOf("temperature" to 14.6, "temperature_unit" to "°C", "humidity" to 82)))
         val pushes = ArrayList<(List<ForecastDay>) -> Unit>()
         var unsubs = 0
+        var boom = false
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { FIXED_NOW },
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            now = { if (boom) throw IllegalStateException("boom") else FIXED_NOW },
             subscribeForecast = { _, _, onForecast -> pushes += onForecast; { unsubs++ } },
         )
-        val card = WeatherCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "daily"}""")))
         val initial = (0 until 3).map { i -> parseFc(isoAt(i, 12), "sunny", 14.0 + i, 8.0 + i) }
         val stale = (0 until 3).map { i -> parseFc(isoAt(i, 12), "rainy", 29.0 + i, 20.0 + i) }
+
+        // 1. Late push after endSubscriptions (detach) does not mutate the card.
+        val detached = WeatherCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "daily"}""")))
         pushes[0](initial)
         ShadowLooper.idleMainLooper()
-        assertTrue("initial forecast rendered: ${texts(card)}", "14°" in texts(card))
+        assertTrue("initial forecast rendered: ${texts(detached)}", "14°" in texts(detached))
 
-        // End subscriptions (detach) and push a stale update from the ended subscription.
-        card.endSubscriptions()
-        assertEquals("unsubscribe invoked", 1, unsubs)
+        detached.endSubscriptions()
+        assertEquals("unsubscribe invoked on endSubscriptions", 1, unsubs)
         pushes[0](stale)
         ShadowLooper.idleMainLooper()
-        assertFalse("stale push after endSubscriptions must not mutate card: ${texts(card)}", "29°" in texts(card))
-        assertTrue("initial forecast stays intact: ${texts(card)}", "14°" in texts(card))
+        assertFalse("stale push after endSubscriptions must not mutate card: ${texts(detached)}", "29°" in texts(detached))
+        assertTrue("initial forecast stays intact: ${texts(detached)}", "14°" in texts(detached))
+
+        // 2. An exception inside the forecast callback is caught by guarded("forecast"), switches to the error tile
+        // (ending subscriptions), and ignores later pushes.
+        val guardedCard = WeatherCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "daily"}""")))
+        val unsubsBeforeBoom = unsubs
+        boom = true
+        pushes[1](initial)
+        ShadowLooper.idleMainLooper()
+        assertEquals("throwing forecast callback flips card to error tile and unsubscribes", unsubsBeforeBoom + 1, unsubs)
+        boom = false
+        pushes[1](stale)
+        ShadowLooper.idleMainLooper()
+        assertFalse("later push after error tile is ignored: ${texts(guardedCard)}", "29°" in texts(guardedCard))
     }
 
     @Test
     fun forecastDayParseTreatsJsonNullConditionAndDatetimeAsAbsent() {
-        val raw = JSONObject("""{"datetime": null, "condition": null, "temperature": 15.0}""")
+        val raw = AndroidJson("""{"datetime": null, "condition": null, "temperature": 15.0}""")
         val parsed = ForecastDay.parse(raw)
         assertEquals("JSON null datetime becomes empty string, not \"null\"", "", parsed.datetime)
         assertNull("JSON null condition becomes null, not \"null\"", parsed.condition)
@@ -724,19 +748,27 @@ class WeatherCardTest {
     @Test
     fun jsonNullForForecastTypeAndSecondaryInfoAttributeMatchesHaStrictChecks() {
         // HA card.ts:414 (`secondary_info_attribute !== undefined`): JSON null takes the attribute branch -> "Unknown".
-        val (nullAttr, _) = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "show_forecast": false, "secondary_info_attribute": null}""")
+        // Use AndroidJson + a "null" entity attribute so reverting the isNull guard reads "null" -> "wrong".
+        val (nullAttr, _) = cardWithSub(
+            AndroidJson("""{"type": "weather-forecast", "entity": "weather.home", "show_forecast": false, "secondary_info_attribute": null}"""),
+            attributes = mapOf("null" to "wrong"),
+        )
         ShadowLooper.idleMainLooper()
         val attrTexts = texts(nullAttr)
         assertTrue("secondary_info_attribute: null renders Unknown (HA !== undefined): $attrTexts", "Unknown" in attrTexts)
+        assertFalse("secondary_info_attribute: null must not read entity attribute named \"null\": $attrTexts", "wrong" in attrTexts)
         assertFalse("secondary_info_attribute: null does not fall back to humidity: $attrTexts", "82%" in attrTexts)
 
-        // HA weather.ts:693 (`forecast_type === undefined`): JSON null is not undefined, so no legacy forecast is shown.
+        // HA weather.ts:693 (`forecast_type === undefined`): JSON null is not undefined, so no subscription and no legacy forecast.
         val legacy3 = (0 until 3).map { i ->
             mapOf("datetime" to isoAt(i, 12), "condition" to "sunny", "temperature" to (14.0 + i), "templow" to (8.0 + i))
         }
-        val (nullType, subNullType) = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": null}""", mapOf("forecast" to legacy3))
+        val (nullType, subNullType) = cardWithSub(
+            AndroidJson("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": null}"""),
+            attributes = mapOf("forecast" to legacy3),
+        )
         ShadowLooper.idleMainLooper()
-        assertTrue("forecast_type: null does not subscribe", subNullType.first.isEmpty())
+        assertTrue("forecast_type: null does not subscribe (not even to \"null\"): ${subNullType.first}", subNullType.first.isEmpty())
         val box = allViews(nullType).filterIsInstance<HorizontalScrollView>().single().parent as View
         assertEquals("forecast_type: null hides legacy forecast (HA === undefined is false for null)", View.GONE, box.visibility)
     }

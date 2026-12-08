@@ -708,3 +708,18 @@ fun awaitImageLoads(before: Int, timeoutMs: Long = 10_000) {
         dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get(),
     )
 }
+
+/**
+ * A [JSONObject] whose [optString] returns `"null"` for JSON `null` values, matching Android's platform `org.json`
+ * (whereas `org.json:json` on the host JVM returns the fallback). Use this in unit tests that guard against JSON
+ * `null` leaking as the literal string `"null"`.
+ */
+class AndroidJson : JSONObject {
+    constructor() : super()
+    constructor(json: String) : super(json)
+
+    override fun optString(key: String): String = optString(key, "")
+
+    override fun optString(key: String, defaultValue: String): String =
+        if (has(key) && isNull(key)) "null" else super.optString(key, defaultValue)
+}
