@@ -705,7 +705,9 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
-        background = GradientDrawable().apply {
+        // `.issue-type::after`: the 12 % tint is a positioned layer, painted over the alert's text and icon, not under
+        // them (what overlaps the alert, a narrow card's value, is tinted with it too).
+        foreground = GradientDrawable().apply {
             cornerRadius = 4f * ctx.dp
             setColor(CardSurface.withAlpha(error, 0.12f))
         }
