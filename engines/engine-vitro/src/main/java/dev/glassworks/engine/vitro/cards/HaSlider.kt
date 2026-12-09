@@ -175,6 +175,12 @@ internal class HaHorizontalSliderView(
      */
     private val mirrored: Boolean get() = !mushroom && layoutDirection == LAYOUT_DIRECTION_RTL
 
+    /** A direction resolved after the first draw (a host turned right to left): drawn again, mirrored or not. */
+    override fun onRtlPropertiesChanged(layoutDirection: Int) {
+        super.onRtlPropertiesChanged(layoutDirection)
+        invalidate()
+    }
+
     private fun dragTo(x: Float, w: Float) {
         fractionAnimator?.cancel()
         fractionAnimator = null
@@ -499,6 +505,7 @@ internal class HaColorTempBarView(
      */
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
         min = { minK }, max = { maxK }, step = { maxOf(1, (maxK - minK) / 100) },
+        mirrored = { mirrored },
         value = { kelvinAt(fraction) },
         preview = { k ->
             hasValue = true
@@ -542,6 +549,21 @@ internal class HaColorTempBarView(
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
+    /**
+     * Right to left, as ha-control-slider draws it: hui-light-color-temp-card-feature's `ha-control-slider:dir(rtl)`
+     * gradient runs `to left`, the cursor sits at `(1 - v)·(W - cursor)`, and a drag and the arrow keys map mirrored.
+     */
+    private val mirrored: Boolean get() = layoutDirection == LAYOUT_DIRECTION_RTL
+
+    /** A direction resolved after the first draw: drawn again. */
+    override fun onRtlPropertiesChanged(layoutDirection: Int) {
+        super.onRtlPropertiesChanged(layoutDirection)
+        invalidate()
+    }
+
+    /** Where [x] falls across the width, as ha-control-slider reads it: from the right in RTL. */
+    private fun fractionAt(x: Float, w: Float): Float = ((if (mirrored) w - x else x) / w).coerceIn(0f, 1f)
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // Disabled (an unavailable light): no drag and nothing sent, as HA's disabled slider.
         if (!isEnabled) return false
@@ -556,14 +578,14 @@ internal class HaColorTempBarView(
                 }
                 hasValue = true
                 // ha-control-slider's `_getPercentageFromEvent`: where the finger is across the whole width.
-                fraction = (event.x / w).coerceIn(0f, 1f)
+                fraction = fractionAt(event.x, w)
                 invalidate()
                 return true
             }
             MotionEvent.ACTION_UP -> {
                 // A drag cancelled meanwhile (disabled mid-drag) sends nothing.
                 if (!dragging) return false
-                fraction = (event.x / w).coerceIn(0f, 1f)
+                fraction = fractionAt(event.x, w)
                 dragging = false
                 parent?.requestDisallowInterceptTouchEvent(false)
                 invalidate()
@@ -600,6 +622,12 @@ internal class HaColorTempBarView(
         gradientPaint.alpha = if (inactive) (0.4f * 255).roundToInt() else 255
         val r = 12f * ctx.dp
         bounds.set(0f, 0f, w, h)
+        // Right to left ([mirrored]): the whole bar drawn mirrored, its gradient `to left` and its cursor at `(1 - v)`.
+        val flip = mirrored
+        if (flip) {
+            canvas.save()
+            canvas.scale(-1f, 1f, w / 2f, 0f)
+        }
         // Antialiased rounded gradient outside the 1-bit stencil clipPath so the outer corners match GeckoView.
         canvas.drawRoundRect(bounds, r, r, gradientPaint)
         clipPath.reset()
@@ -642,6 +670,7 @@ internal class HaColorTempBarView(
             canvas.drawRoundRect(cx - hs / 2f, h / 4f, cx + hs / 2f, h * 3f / 4f, hs, hs, barPaint)
         }
         canvas.restore()
+        if (flip) canvas.restore()
     }
 
     companion object {
