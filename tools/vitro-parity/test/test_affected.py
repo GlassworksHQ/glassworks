@@ -419,6 +419,13 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual((p["mode"], p["shards"]), ("skip", []))
         self.assertIn("**Skipped:**", "\n".join(p["summary"]))
 
+    def test_the_oracles_running_has_own_code_are_host_only(self):
+        # They run HA's frontend on the host for the unit tests' fixtures (HomeOverviewOracleTest, EnergyOracleTest): no
+        # device screen reads them, so a change to one draws the smoke set, not the whole corpus.
+        for oracle in ("tools/vitro-parity/home-overview-oracle.mjs", "tools/vitro-parity/energy-oracle.mjs"):
+            p = A.plan(self.choose(oracle), self.cases)
+            self.assertEqual((p["mode"], p["cases"]), ("selected", list(A.SMOKE)), oracle)
+
     def test_a_host_only_harness_change_runs_the_smoke_set(self):
         p = A.plan(self.choose("tools/vitro-parity/report_issues.py"), self.cases)
         self.assertEqual((p["mode"], p["cases"], p["count"], p["affected"]), ("selected", list(A.SMOKE), 1, 0))
