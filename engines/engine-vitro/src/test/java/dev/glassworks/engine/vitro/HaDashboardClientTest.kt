@@ -496,6 +496,23 @@ class HaDashboardClientTest {
         }
     }
 
+    /** #1793: a user whose language is the device's: the first event changes nothing, and the request goes out then. */
+    @Test
+    fun aColdStartInTheDevicesLanguageAsksForEveryComponentsWordsOnTheFirstEvent() {
+        try {
+            connected(connect = userDataConnect(JSONObject(), null))
+            awaitCondition("language subscribed") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "language" } }
+            awaitCondition("the display data asked for") { server.commands("config/entity_registry/list_for_display").isNotEmpty() }
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            val language = dev.glassworks.engine.vitro.data.HaLocale.current.language
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", language)))
+            awaitCondition("every component's words, once the language is known") { componentWordsAsks().any { !it.has("integration") } }
+            assertEquals(listOf(language), componentWordsAsks().filter { !it.has("integration") }.map { it.optString("language") })
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
     /** #1749: a language change asks for every component's words again, in the new language. */
     @Test
     fun aLanguageChangeAsksForEveryComponentsWordsAgain() {
