@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -440,6 +441,74 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual(sorted(sel.affected), ["island-a", "pic-a", "stack-a", "tile-a"])
         # A fixture no case names is shared: everything.
         self.assertIsNotNone(self.choose(root + "fixtures/fonts/shared.ttf").full)
+
+    def test_ref_json_provenance_only_diff_does_not_affect_case(self):
+        root = "engines/engine-vitro/src/test/parity/"
+        base = {"case": "tile-a", "frame": "s1", "stable": True, "viewport": {"width": 498, "height": 120}}
+        prov_only = {**base, "source": "fakeha", "haVersion": "2026.12.0b2", "now": 1794499680000, "pngSha256": "a" * 64}
+        self.assertTrue(A.ref_json_diff_is_provenance_only(base, prov_only))
+        self.assertTrue(A.ref_json_diff_is_provenance_only(prov_only, {**prov_only, "pngSha256": "b" * 64}))
+        # Any non-provenance change (added, modified, removed, nested) still affects the case.
+        self.assertFalse(A.ref_json_diff_is_provenance_only(base, {**prov_only, "stable": False}))
+        self.assertFalse(A.ref_json_diff_is_provenance_only(base, {**prov_only, "viewport": {"width": 498, "height": 121}}))
+        self.assertFalse(A.ref_json_diff_is_provenance_only(base, {**prov_only, "extra": 1}))
+        self.assertFalse(A.ref_json_diff_is_provenance_only(None, prov_only))
+        self.assertFalse(A.ref_json_diff_is_provenance_only([base], [prov_only]))
+
+        # Provenance-only ref JSON does not select its case; host-only + provenance-only runs only smoke.
+        ref_json = root + "refs/s1/tile-a.json"
+        ref_png = root + "refs/s1/tile-a.png"
+        sel = self.choose(ref_json, ref_provenance_only=lambda p: p == ref_json)
+        self.assertEqual(sel.affected, {})
+        self.assertEqual(A.plan(sel, self.cases)["mode"], "skip")
+        sel_with_host = self.choose(ref_json, "tools/vitro-parity/capture.mjs", ref_provenance_only=lambda p: p == ref_json)
+        p_host = A.plan(sel_with_host, self.cases)
+        self.assertEqual((p_host["mode"], p_host["affected"], p_host["affected_cases"]), ("selected", 0, []))
+        # Non-provenance ref JSON change, missing predicate, or any PNG change still affects the case.
+        self.assertEqual(sorted(self.choose(ref_json, ref_provenance_only=lambda p: False).affected), ["tile-a"])
+        self.assertEqual(sorted(self.choose(ref_json).affected), ["tile-a"])
+        self.assertEqual(sorted(self.choose(ref_png, ref_provenance_only=lambda p: True).affected), ["tile-a"])
+
+    def test_ref_provenance_only_paths_reads_real_git_diffs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def run_git(*args):
+                subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True, text=True)
+
+            run_git("init", "-q")
+            run_git("config", "user.email", "test@example.invalid")
+            run_git("config", "user.name", "Test")
+            refs = os.path.join(tmp, A.PARITY, "refs", "s1")
+            os.makedirs(refs, exist_ok=True)
+            base_obj = {"case": "c", "frame": "s1", "stable": True, "height": 100}
+            for name in ("prov-only.json", "real-change.json", "broken.json"):
+                with open(os.path.join(refs, name), "w", encoding="utf-8") as fh:
+                    json.dump(base_obj, fh)
+            with open(os.path.join(refs, "prov-only.png"), "wb") as fh:
+                fh.write(b"\x89PNG\r\n\x1a\nbase")
+            run_git("add", ".")
+            run_git("commit", "-q", "-m", "base")
+
+            # Modify prov-only.json with provenance keys only.
+            with open(os.path.join(refs, "prov-only.json"), "w", encoding="utf-8") as fh:
+                json.dump({**base_obj, "source": "fakeha", "haVersion": "2026.12.0b2", "now": 1794499680000, "pngSha256": "0" * 64}, fh)
+            # Modify real-change.json with provenance + a real field change.
+            with open(os.path.join(refs, "real-change.json"), "w", encoding="utf-8") as fh:
+                json.dump({**base_obj, "source": "fakeha", "height": 101}, fh)
+            # Modify broken.json to invalid JSON.
+            with open(os.path.join(refs, "broken.json"), "w", encoding="utf-8") as fh:
+                fh.write("{broken")
+            # Add a new ref JSON (must always count as affected).
+            with open(os.path.join(refs, "added.json"), "w", encoding="utf-8") as fh:
+                json.dump({**base_obj, "source": "fakeha"}, fh)
+            # Modify a PNG (must always count as affected).
+            with open(os.path.join(refs, "prov-only.png"), "wb") as fh:
+                fh.write(b"\x89PNG\r\n\x1a\nhead")
+            run_git("add", ".")
+            run_git("commit", "-q", "-m", "head")
+
+            changes = A.changed_files("HEAD~1", "HEAD", root=tmp)
+            got = A.ref_provenance_only_paths("HEAD~1", "HEAD", changes, root=tmp)
+            self.assertEqual(got, {f"{A.PARITY}/refs/s1/prov-only.json"})
 
     def test_native_options_pick_the_card_types_whose_entry_changed(self):
         sel = self.choose(A.NATIVE_OPTIONS, native_options=lambda: {"gauge"})
