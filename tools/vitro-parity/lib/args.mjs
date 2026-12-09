@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 // capture.mjs's command line: the command, then only known options, each with its operand.
@@ -219,4 +219,85 @@ export function writeCorpusFiles(entries, opts) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, data);
   }
+}
+
+/** Provenance recorded in every reference JSON (`refs/shared.json`, `refs/<frame>/<case>.json`). */
+export const REF_SOURCE_FAKEHA = 'fakeha';
+export const REF_SOURCE_REAL_HA = 'real-ha';
+
+/** The `source` value capture.mjs stamps into a reference JSON: `"fakeha"` for fake HA, `"real-ha"` for a real HA. */
+export function refSource(fake) {
+  return fake ? REF_SOURCE_FAKEHA : REF_SOURCE_REAL_HA;
+}
+
+/**
+ * Checks every reference JSON (`refs/shared.json` and `refs/<frame>/<case>.json`) in a committed corpus
+ * (`isCommittedCorpus`): every file must parse as a JSON object whose `source` is `"fakeha"`, unless its path
+ * relative to `refs/` is in `allowUnstamped` and `source` is omitted (a non-`"fakeha"` value like `"real-ha"` is
+ * never allowed). Non-committed local corpora return `[]` unless `force` is true.
+ */
+export function checkRefProvenance(corpusDir, { allowUnstamped = [], own, force = false } = {}) {
+  if (!force && !isCommittedCorpus(corpusDir, { own })) return [];
+  const refsDir = join(corpusDir, 'refs');
+  if (!existsSync(refsDir)) return [];
+  const allowed = new Set(allowUnstamped);
+  const seenDirs = new Set();
+  const problems = [];
+
+  const checkFile = (full, rel) => {
+    let data;
+    try {
+      data = JSON.parse(readFileSync(full, 'utf8'));
+    } catch (e) {
+      problems.push(`${rel}: unreadable JSON (${e.message})`);
+      return;
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      problems.push(`${rel}: expected a JSON object with "source": "${REF_SOURCE_FAKEHA}"`);
+      return;
+    }
+    if (data.source === REF_SOURCE_FAKEHA) {
+      if (allowed.has(rel)) {
+        problems.push(`${rel}: stale allowUnstamped entry (already has source "${REF_SOURCE_FAKEHA}")`);
+      }
+      return;
+    }
+    if (data.source === undefined) {
+      if (!allowed.has(rel)) {
+        problems.push(`${rel}: missing "source" (expected "${REF_SOURCE_FAKEHA}")`);
+      }
+      return;
+    }
+    problems.push(`${rel}: source is ${JSON.stringify(data.source)}, expected "${REF_SOURCE_FAKEHA}"`);
+  };
+
+  const walk = (dir) => {
+    const id = identity(dir);
+    if (id) {
+      if (seenDirs.has(id)) return;
+      seenDirs.add(id);
+    }
+    let entries = [];
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const full = join(dir, e.name);
+      const rel = relative(refsDir, full).split(/[\\/]+/).join('/');
+      if (e.isDirectory()) {
+        walk(full);
+      } else if (e.isFile() && e.name.endsWith('.json')) {
+        checkFile(full, rel);
+      } else if (e.isSymbolicLink()) {
+        let st;
+        try { st = statSync(full); } catch (err) {
+          if (e.name.endsWith('.json')) problems.push(`${rel}: unreadable symlink (${err.message})`);
+          continue;
+        }
+        if (st.isDirectory()) walk(full);
+        else if (st.isFile() && e.name.endsWith('.json')) checkFile(full, rel);
+      }
+    }
+  };
+
+  walk(refsDir);
+  return problems.sort();
 }
