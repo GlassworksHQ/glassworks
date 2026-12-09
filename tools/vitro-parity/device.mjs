@@ -34,7 +34,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { aliasTransitions, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { aliasTransitions, buttonCardTemplates, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeSource } from './lib/devicepage.mjs';
 import { redrawNote, vitroStep } from './lib/redraw.mjs';
@@ -249,8 +249,14 @@ async function main() {
   const views = new Map(mine.map((b) => [b.id, b]));
   // HA's themes with the grid theme over each (lib/batches.mjs): every card screen's view picks one.
   const themes = { ...(home.themes || {}), themes: withGridThemes(home.themes?.themes || {}) };
+  // The cases' button-card templates, at the top of the dashboard where button-card reads them, as on the one HA's
+  // references were captured from (capture.mjs): without them each templated button-card was its error card, in HA and
+  // in Vitro alike (#1599). Every case's, so a screen split in halves later still has its own.
+  let templates;
+  try { templates = buttonCardTemplates(cases); } catch (e) { fail(e.message); }
+  const dashboardTemplates = Object.keys(templates).length ? { button_card_templates: templates } : {};
   const postHome = () => fake.post('/vitro-parity/home', {
-    ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'), dashboard: { title: 'Vitro device parity', views: [...views.values()].map((b) => b.view) },
+    ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'), dashboard: { title: 'Vitro device parity', ...dashboardTemplates, views: [...views.values()].map((b) => b.view) },
   });
   const res = await postHome();
   const nowEpoch = Math.round(res.now);

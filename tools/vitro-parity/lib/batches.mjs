@@ -98,6 +98,24 @@ export function gridTheme(theme, themes = {}) {
   return { name: `${theme} · ${GRID_THEME}`, vars: { ...(themes[theme] || {}), ...GRID_VARS } };
 }
 
+/**
+ * The cases' custom:button-card templates, as one dashboard's `button_card_templates`: button-card reads them at the top
+ * of the dashboard, both where HA's references are captured (capture.mjs) and on the device (device.mjs). A dashboard
+ * holds one template of a name, so a name two cases define differently throws.
+ */
+export function buttonCardTemplates(cases) {
+  const templates = {};
+  for (const c of cases.filter((x) => (x.card || x.view_config) && x.button_card_templates)) {
+    for (const [name, t] of Object.entries(c.button_card_templates)) {
+      if (name in templates && JSON.stringify(templates[name]) !== JSON.stringify(t)) {
+        throw new Error(`${c.id}: button-card template ${name} is defined differently by another case; give it a name of its own`);
+      }
+      templates[name] = t;
+    }
+  }
+  return templates;
+}
+
 /** HA's themes (`frontend/get_themes`' `themes`) with the grid theme over each of them added. */
 export function withGridThemes(themes = {}) {
   const out = { ...themes, [GRID_THEME]: gridTheme(null).vars };
