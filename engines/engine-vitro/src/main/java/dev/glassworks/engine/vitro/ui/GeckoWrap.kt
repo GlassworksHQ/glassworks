@@ -61,14 +61,14 @@ internal object GeckoWrap {
      * [nowrap] keeps each paragraph on one line (`white-space: nowrap`). Runs of spaces count as one (the collapsing of
      * white space).
      */
-    fun breakLines(text: CharSequence, adv: IntArray, box: Long, preLine: Boolean, nowrap: Boolean): List<Line> {
+    fun breakLines(text: CharSequence, adv: IntArray, box: Long, preLine: Boolean, nowrap: Boolean, breakWord: Boolean = false): List<Line> {
         val lines = ArrayList<Line>()
         val n = text.length
         var pos = 0
         while (true) {
             var paragraphEnd = pos
             while (paragraphEnd < n && !(preLine && text[paragraphEnd] == '\n')) paragraphEnd++
-            wrapParagraph(text, adv, box, pos, paragraphEnd, nowrap, lines)
+            wrapParagraph(text, adv, box, pos, paragraphEnd, nowrap, breakWord, lines)
             if (paragraphEnd >= n) break
             pos = paragraphEnd + 1
             if (pos >= n) break
@@ -78,7 +78,7 @@ internal object GeckoWrap {
 
     private fun isSpace(c: Char) = c == ' ' || c == '\t' || c == '\n' || c == '\r'
 
-    private fun wrapParagraph(text: CharSequence, adv: IntArray, box: Long, from: Int, to: Int, nowrap: Boolean, out: MutableList<Line>) {
+    private fun wrapParagraph(text: CharSequence, adv: IntArray, box: Long, from: Int, to: Int, nowrap: Boolean, breakWord: Boolean, out: MutableList<Line>) {
         var i = from
         while (i < to && isSpace(text[i])) i++
         if (i >= to) {
