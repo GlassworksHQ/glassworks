@@ -51,13 +51,6 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
- * How long a sheet waits for its entity's state words before it draws the state as Vitro has it (#1744): HA's
- * dialog never shows the raw state, and the words come in a round trip; one that never answers mustn't leave the
- * sheet without its text.
- */
-internal const val MORE_INFO_WORDS_WAIT_MS = 1_000L
-
-/**
  * Native More-Info dialog matching Home Assistant's `ha-more-info-dialog` (frontend 20261028): `ha-adaptive-dialog`'s
  * centred dialog when the window is wider than 870 and taller than 500 CSS px (580 px wide, 40 px from the top), else
  * its bottom sheet (the window's width, as tall as the window less 48 px), over a 25 % black scrim, on the dialog
@@ -252,39 +245,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
     }
 
-    /**
-     * Whether the entity's state words and icons are still on their way. HA's frontend holds every domain's from the
-     * start; Vitro asks for the domain of an entity outside the dashboard's once its sheet follows it ([show],
-     * `watchEntity`), and until they come an update's row reads "On", not "Update available". The device parity run
-     * waits for them, as for a spinner (VitroDump's `dialogPending`, #1723).
-     */
-    internal val wordsPending: Boolean
-        get() = entityId?.let { id -> HaDisplay.missingFor(listOf(id)).let { (domains, platforms) -> domains.isNotEmpty() || platforms.isNotEmpty() } } == true
-
-    /**
-     * True while the sheet holds its body back for its entity's words ([wordsPending]) it asked for as it opened
-     * ([VitroCardContext.loadDisplay]), up to [MORE_INFO_WORDS_WAIT_MS] ([wordsWait]).
-     */
-    private var awaitingWords = false
-    private val wordsWait = Runnable {
-        awaitingWords = false
-        holdForWords()
-    }
-
-    /**
-     * HA's dialog never shows the raw state: it holds every domain's words from the start. A sheet whose words are on
-     * their way draws its body and footer once they're in (their re-render: [onState]), or once the wait is over, so a
-     * request that never answers can't leave it without its text (#1744). Its header shows meanwhile.
-     */
-    private fun holdForWords() {
-        if (awaitingWords && !wordsPending) {
-            awaitingWords = false
-            ctx.main.removeCallbacks(wordsWait)
-        }
-        val shown = if (awaitingWords) INVISIBLE else VISIBLE
-        body.visibility = shown
-        if (footerSlot.childCount > 0) footerSlot.visibility = shown
-    }
+    /** Its entity's state words, which its body and footer wait for (#1744), and the device parity run (#1723). */
+    private val words = MoreInfoWords(ctx) { shown -> body.visibility = shown; if (footerSlot.childCount > 0) footerSlot.visibility = shown }
+    internal val wordsPending: Boolean get() = words.pending
 
     /** Tests: runs once [show] has read the entity's state and built the body from it. */
     internal var afterBuildForTests: (() -> Unit)? = null
@@ -300,11 +263,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // an entity its cards showed (#1701).
         unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) guarded("update") { onState(entityId, s) } } }
         routed = ctx.store[entityId] != null
-        // The entity's words and icons, asked for now, in the tap's own frame, if Vitro hasn't them (one outside the
-        // dashboard's), not once the entity is followed: the body waits for them ([holdForWords], #1744).
-        ctx.main.removeCallbacks(wordsWait)
-        awaitingWords = ctx.loadDisplay(listOf(entityId)) && wordsPending
-        if (awaitingWords) ctx.main.postDelayed(wordsWait, MORE_INFO_WORDS_WAIT_MS)
+        words.open(entityId) // asked for now, in the tap's frame, not once the entity is followed
         showHistoryButton(entityId)
         buildBody()
         afterBuildForTests?.invoke()
@@ -603,7 +562,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun release() {
         clockTick.cancel()
-        ctx.main.removeCallbacks(wordsWait)
+        words.release()
         unsub?.invoke()
         unsub = null
         unwatchUser?.invoke()
@@ -654,7 +613,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         updater = { st ->
             setTitle(id, st)
             bound.bind(st)
-            holdForWords()
+            words.afterBind()
         }
         updater?.invoke(s)
     }

@@ -390,6 +390,22 @@ class HaDashboardClientTest {
         }
     }
 
+    /**
+     * More Info of an entity outside the dashboard asks for its words at once (#1744) and says while they're on their
+     * way. A domain HA refuses (the fake refuses `entity_component` translations) is done with, not waited for: a
+     * sheet holding its body for it would otherwise wait for nothing (#1743's review).
+     */
+    @Test
+    fun wordsHaRefusesAreNotWaitedFor() {
+        val c = connected()
+        assertTrue("on their way", c.loadDisplayFor(listOf("update.hallway_display_firmware")))
+        awaitCondition("asked for the update domain's words") {
+            server.commands("frontend/get_translations").any { m -> m.optString("category") == "entity_component" && (0 until m.getJSONArray("integration").length()).any { m.getJSONArray("integration").getString(it) == "update" } }
+        }
+        awaitCondition("refused, and so no longer on their way") { !c.loadDisplayFor(listOf("update.hallway_display_firmware")) }
+        assertFalse("nothing to ask for an id with no domain", c.loadDisplayFor(listOf("nodomain")))
+    }
+
     @Test
     fun theUserRequestsComeAfterTheFirstTenStartupRequests() {
         connected(connect = userDataConnect(JSONObject(), null))
