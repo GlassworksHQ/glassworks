@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { MATCHED_ROWS_NOTE, SAMPLE_DASHBOARD, VITRO_COMPAT, auditDashboard, parseYaml, stripCssComments, topLevelAtRules } from "./vitroCompat";
+import { MATCHED_ROWS_NOTE, ORIGINAL_STATES_NOTE, SAMPLE_DASHBOARD, VITRO_COMPAT, auditDashboard, parseYaml, stripCssComments, topLevelAtRules } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
 
 const repo = join(import.meta.dirname, "../../..");
@@ -278,6 +278,10 @@ describe("auditDashboard with JSON", () => {
     expect(auditDashboard("[1, 2]").error).toMatch(/views/);
     expect(auditDashboard('{"title": "x"}').error).toMatch(/views/);
     expect(auditDashboard("strategy:\n  type: original-states").error).toMatch(/auto-generated/);
+    // A dashboard-level strategy takes precedence even when `views` is also present, as HA and the engine ignore `views`.
+    const withViews = auditDashboard(JSON.stringify({ strategy: { type: "original-states" }, views: [{ cards: [{ type: "tile", entity: "light.a" }] }] }));
+    expect(withViews.ok).toBe(false);
+    expect(withViews.error).toMatch(/auto-generated/);
   });
 });
 
@@ -567,6 +571,42 @@ describe("auditDashboard and the cards built from a configuration", () => {
     const engine = readFileSync(join(repo, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/WebFallback.kt"), "utf8");
     expect(literals(engine, "const val MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
     expect(literals(python, "MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
+  });
+
+  it("treats a view with strategy original-states as native with a note, while still rejecting other strategies and view options", () => {
+    const ok = auditDashboard(
+      JSON.stringify({
+        views: [{ title: "Overview", path: "overview", strategy: { type: "original-states", hide_energy: true } }],
+      }),
+    );
+    expect(ok.ok, ok.error).toBe(true);
+    expect(ok.isFullyNative).toBe(true);
+    expect(ok.views[0].native).toBe(true);
+    expect(ok.triggers).toEqual([]);
+    expect(ok.warnings).toContain(`overview: ${ORIGINAL_STATES_NOTE}`);
+
+    // Other unsupported options on an original-states view still send it to HA's frontend.
+    const withFooter = auditDashboard(
+      JSON.stringify({
+        views: [{ path: "overview", strategy: { type: "original-states" }, footer: { card: { type: "markdown", content: "hi" } } }],
+      }),
+    );
+    expect(withFooter.isFullyNative).toBe(false);
+    expect(withFooter.triggers.some((t) => t.reasons.some((r) => /footer/.test(r)))).toBe(true);
+
+    // Other view strategies (map, custom, non-object) still open in HA's frontend.
+    for (const strategy of [{ type: "map" }, { type: "custom:my-strategy" }, "original-states"]) {
+      const other = auditDashboard(JSON.stringify({ views: [{ path: "other", strategy }] }));
+      expect(other.isFullyNative).toBe(false);
+      expect(other.triggers.some((t) => t.reasons.some((r) => /strategy/.test(r)))).toBe(true);
+    }
+
+    // One wording in both checkers.
+    const literals = (src: string, name: string) => {
+      const body = src.match(new RegExp(`${name}\\s*=\\s*\\(?([\\s\\S]*?)(?:\\)\\n|\\n\\n|\\n\\s*/\\*\\*)`))?.[1] ?? "";
+      return [...body.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]).join("");
+    };
+    expect(literals(python, "ORIGINAL_STATES_NOTE")).toBe(ORIGINAL_STATES_NOTE);
   });
 });
 
