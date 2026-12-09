@@ -1,0 +1,160 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.energy.EnergyConsumptionData
+import dev.glassworks.engine.vitro.energy.EnergyInfo
+import dev.glassworks.engine.vitro.energy.EnergyPeriod
+import dev.glassworks.engine.vitro.energy.EnergyPrefs
+import dev.glassworks.engine.vitro.energy.EnergyStatIds
+import dev.glassworks.engine.vitro.energy.EnergySumData
+import dev.glassworks.engine.vitro.energy.EnergySums
+import dev.glassworks.engine.vitro.energy.EnergyZones
+import dev.glassworks.engine.vitro.energy.StatisticValue
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * Vitro's energy model (`dev.glassworks.engine.vitro.energy`) against HA's own: each fixture under `energy/` holds
+ * inputs and, as `expected`, what HA's src/data/energy.ts and calc_date.ts (frontend 20261125.1) give for them, as
+ * `tools/vitro-parity/energy-oracle.mjs` ran them in the fixture's browser time zone:
+ *  - `sums-*`: the preferences' referenced statistics, their batteries, `getSummedData`, `computeConsumptionData` and
+ *    the Home overview energy summary's `formatConsumptionShort(locale, used_total, "kWh")`;
+ *  - `format-*`: `formatConsumptionShort`;
+ *  - `period-*`: the energy collection's day period, `getSuggestedPeriod` and `shiftToServerTimeZone`.
+ */
+class EnergyOracleTest {
+    private val dir = File("src/test/resources/dev/glassworks/engine/vitro/energy")
+
+    /** [o] compared by content: objects as sorted maps, numbers as doubles (`-0` is `0`, as JSON writes it). */
+    private fun canon(o: Any?): Any? = when (o) {
+        is JSONObject -> o.keys().asSequence().toList().associateWith { canon(o.get(it)) }.toSortedMap()
+        is JSONArray -> (0 until o.length()).map { canon(o.get(it)) }
+        is Map<*, *> -> o.entries.associate { (k, v) -> k.toString() to canon(v) }.toSortedMap()
+        is List<*> -> o.map(::canon)
+        is Number -> o.toDouble().let { if (it == 0.0) 0.0 else it }
+        // HA writes a no-break space before a unit, and Vitro's HaFormat a plain one (#1705); remove this once it's fixed.
+        is String -> o.replace(0xA0.toChar(), ' ')
+        JSONObject.NULL -> null
+        else -> o
+    }
+
+    private fun locale(o: JSONObject) = FrontendLocale(
+        language = o.optString("language", "en"),
+        numberFormat = o.optString("number_format", "language"),
+        timeFormat = o.optString("time_format", "language"),
+        dateFormat = o.optString("date_format", "language"),
+        firstWeekday = o.optString("first_weekday", "language"),
+        timeZone = o.optString("time_zone", "local"),
+    )
+
+    private fun stats(o: JSONObject?) = o?.let(StatisticValue::parseAll)
+
+    private fun sum(d: EnergySumData): Map<String, Any?> {
+        val out = LinkedHashMap<String, Any?>()
+        out["total"] = d.total
+        out["timestamps"] = d.timestamps
+        for ((k, v) in d.series) out[k] = v
+        return out
+    }
+
+    private fun consumption(c: EnergyConsumptionData): Map<String, Any?> = LinkedHashMap<String, Any?>(c.series).apply { put("total", c.total) }
+
+    private fun sums(fx: JSONObject): Any {
+        val prefs = EnergyPrefs.parse(fx.getJSONObject("prefs"))
+        val info = EnergyInfo(fx.getJSONObject("info"))
+        val (summed, compare) = EnergySums.summedData(prefs, stats(fx.getJSONObject("stats"))!!, stats(fx.optJSONObject("stats_compare")))
+        val (used, usedCompare) = EnergySums.consumptionData(summed, compare)
+        return mapOf(
+            "referenced" to EnergyStatIds.referencedStatisticIds(prefs, info),
+            "referenced_energy" to EnergyStatIds.referencedStatisticIds(prefs, info, listOf("grid", "solar", "home", "battery", "gas", "device")),
+            "referenced_water" to EnergyStatIds.referencedStatisticIds(prefs, info, listOf("water")),
+            "referenced_power" to EnergyStatIds.referencedStatisticIdsPower(prefs),
+            "by_type" to EnergyStatIds.sourcesByType(prefs).entries.associate { (type, list) -> type.toString() to list.map { prefs.sources.indexOf(it) } },
+            "batteries" to prefs.sources.filter { it.type == "battery" }.map { b ->
+                val energy = EnergyStatIds.batteryEnergyStatIds(b)
+                mapOf(
+                    "directions" to EnergyStatIds.isBatteryDirections(b),
+                    "flow" to EnergyStatIds.batteryFlowStatIds(b),
+                    "energy" to mapOf("charge" to energy.charge, "discharge" to energy.discharge),
+                )
+            },
+            "summed" to sum(summed),
+            "compare_summed" to compare?.let(::sum),
+            "consumption" to consumption(used),
+            "compare_consumption" to usedCompare?.let(::consumption),
+            "formatted" to EnergySums.formatConsumptionShort(locale(fx.getJSONObject("locale")), used.usedTotal, "kWh"),
+        )
+    }
+
+    private fun format(fx: JSONObject): Any {
+        val cases = fx.getJSONArray("cases")
+        return (0 until cases.length()).map { i ->
+            val c = cases.getJSONObject(i)
+            EnergySums.formatConsumptionShort(
+                locale(c.optJSONObject("locale") ?: fx.getJSONObject("locale")),
+                (c.opt("value") as? Number)?.toDouble(),
+                c.getString("unit"),
+                c.opt("target_unit") as? String,
+                (c.opt("precision") as? Number)?.toInt(),
+            )
+        }
+    }
+
+    private fun ms(iso: String) = Instant.parse(iso).toEpochMilli()
+
+    private fun period(fx: JSONObject): Any {
+        val local = ZoneId.of(fx.getString("local_time_zone"))
+        val server = ZoneId.of(fx.getString("server_time_zone"))
+        val cases = fx.getJSONArray("cases")
+        return (0 until cases.length()).map { i ->
+            val c = cases.getJSONObject(i)
+            val zones = EnergyZones(c.optString("time_zone", fx.getJSONObject("locale").getString("time_zone")), server, local)
+            val now = ms(c.getString("now"))
+            val rollover = c.optBoolean("midnight_rollover", false)
+            val out = LinkedHashMap<String, Any?>()
+            out["first_statistic_at"] = EnergyPeriod.firstStatisticAt(now, zones)
+            out["fallback_to_yesterday"] = EnergyPeriod.shouldFallbackToYesterday(rollover, now, zones)
+            out["next_start"] = EnergyPeriod.nextPeriodStart(rollover, now, zones)
+            if (c.has("current_start")) {
+                val current = ms(c.getString("current_start"))
+                val (start, end) = EnergyPeriod.liveDayPeriod(rollover, now, zones, current)
+                out["live_day"] = mapOf("start" to start, "end" to end)
+                out["next_start_from_period"] = EnergyPeriod.nextPeriodStart(rollover, now, zones, current)
+            }
+            c.optJSONObject("range")?.let { r ->
+                out["suggested"] = EnergyPeriod.suggestedPeriod(ms(r.getString("start")), ms(r.getString("end")), local)
+                out["suggested_fine"] = EnergyPeriod.suggestedPeriod(ms(r.getString("start")), ms(r.getString("end")), local, fine = true)
+            }
+            if (c.has("shift")) out["shifted"] = EnergyPeriod.shiftToServerTimeZone(ms(c.getString("shift")), zones)
+            out
+        }
+    }
+
+    @Test fun eachFixtureGivesWhatHAsEnergyCodeDoes() {
+        val files = dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().sortedBy { it.name }
+        assertTrue("the fixtures are there: ${dir.absolutePath}", files.size >= 17)
+        // The frontend the parity harness pins (ha-reads.json names it): a fixture written at another one is stale.
+        val pin = JSONObject(File("src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json").readText()).getString("frontend")
+        for (f in files) {
+            val fx = JSONObject(f.readText())
+            assertEquals("${f.name}: HA's answer is the pinned frontend's (rerun energy-oracle.mjs)", pin, fx.optString("frontend"))
+            val actual = when (f.name.substringBefore('-')) {
+                "sums" -> sums(fx)
+                "format" -> format(fx)
+                "period" -> period(fx)
+                else -> error("${f.name}: a fixture's name starts with sums-, format- or period-")
+            }
+            assertEquals(f.name, canon(fx.get("expected")), canon(actual))
+        }
+    }
+}

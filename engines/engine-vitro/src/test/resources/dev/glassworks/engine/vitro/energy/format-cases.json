@@ -1,0 +1,154 @@
+{
+ "local_time_zone": "UTC",
+ "locale": {
+  "language": "en",
+  "number_format": "language",
+  "time_format": "language",
+  "date_format": "language",
+  "time_zone": "server",
+  "first_weekday": "language"
+ },
+ "cases": [
+  {
+   "value": 0,
+   "unit": "kWh"
+  },
+  {
+   "value": null,
+   "unit": "kWh"
+  },
+  {
+   "value": 0.5,
+   "unit": "kWh"
+  },
+  {
+   "value": 0.0004,
+   "unit": "kWh"
+  },
+  {
+   "value": 9.999,
+   "unit": "kWh"
+  },
+  {
+   "value": 12.345,
+   "unit": "kWh"
+  },
+  {
+   "value": 123.456,
+   "unit": "kWh"
+  },
+  {
+   "value": 999.95,
+   "unit": "kWh"
+  },
+  {
+   "value": 1234.5,
+   "unit": "kWh"
+  },
+  {
+   "value": 2500000,
+   "unit": "kWh"
+  },
+  {
+   "value": -0.75,
+   "unit": "kWh"
+  },
+  {
+   "value": -1500,
+   "unit": "kWh"
+  },
+  {
+   "value": 1234.5,
+   "unit": "Wh"
+  },
+  {
+   "value": 5,
+   "unit": "m³"
+  },
+  {
+   "value": 0.5,
+   "unit": "m³"
+  },
+  {
+   "value": 1234.5,
+   "unit": "kWh",
+   "target_unit": "kWh"
+  },
+  {
+   "value": 1.5,
+   "unit": "kWh",
+   "target_unit": "Wh"
+  },
+  {
+   "value": 3.14159,
+   "unit": "kWh",
+   "precision": 1
+  },
+  {
+   "value": 0.5,
+   "unit": "kWh",
+   "precision": 3
+  },
+  {
+   "value": 1234.5,
+   "unit": "kWh",
+   "locale": {
+    "language": "de",
+    "number_format": "decimal_comma",
+    "time_format": "language",
+    "date_format": "language",
+    "time_zone": "server",
+    "first_weekday": "language"
+   }
+  },
+  {
+   "value": 0.25,
+   "unit": "kWh",
+   "locale": {
+    "language": "fr",
+    "number_format": "space_comma",
+    "time_format": "language",
+    "date_format": "language",
+    "time_zone": "server",
+    "first_weekday": "language"
+   }
+  },
+  {
+   "value": 98765.4,
+   "unit": "kWh",
+   "locale": {
+    "language": "de",
+    "number_format": "decimal_comma",
+    "time_format": "language",
+    "date_format": "language",
+    "time_zone": "server",
+    "first_weekday": "language"
+   }
+  }
+ ],
+ "expected": [
+  "0 Wh",
+  "0 Wh",
+  "500 Wh",
+  "0.4 Wh",
+  "10 kWh",
+  "12.3 kWh",
+  "123 kWh",
+  "1,000 kWh",
+  "1.23 MWh",
+  "2.5 GWh",
+  "-750 Wh",
+  "-1.5 MWh",
+  "1.23 kWh",
+  "5 m³",
+  "0.5 m³",
+  "1,235 kWh",
+  "1,500 Wh",
+  "3.1 kWh",
+  "500 Wh",
+  "1,23 MWh",
+  "250 Wh",
+  "98,8 MWh"
+ ],
+ "frontend": "20261125.1"
+}
