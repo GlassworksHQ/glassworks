@@ -390,6 +390,55 @@ class HaDashboardClientTest {
         }
     }
 
+    /**
+     * More Info of an entity outside the dashboard asks for its words at once (#1744) and says while they're on their
+     * way. A domain HA refuses (the fake refuses `entity_component` translations) is done with, not waited for: a
+     * sheet holding its body for it would otherwise wait for nothing (#1743's review).
+     */
+    @Test
+    fun wordsHaRefusesAreNotWaitedFor() {
+        val c = connected()
+        assertTrue("on their way", c.loadDisplayFor(listOf("update.hallway_display_firmware")))
+        awaitCondition("asked for the update domain's words") {
+            server.commands("frontend/get_translations").any { m -> m.optString("category") == "entity_component" && (0 until m.getJSONArray("integration").length()).any { m.getJSONArray("integration").getString(it) == "update" } }
+        }
+        awaitCondition("refused, and so no longer on their way") { !c.loadDisplayFor(listOf("update.hallway_display_firmware")) }
+        assertFalse("nothing to ask for an id with no domain", c.loadDisplayFor(listOf("nodomain")))
+    }
+
+    /**
+     * #1748 review: HA refusing a domain's icons doesn't end the wait for its words, still on their way; and words
+     * asked for already (reserved, the request out) count as on their way.
+     */
+    @Test
+    fun anIconRefusalDoesntEndTheWaitForWords() {
+        server.holdTypes += "frontend/get_translations"
+        val c = connected()
+        assertTrue(c.loadDisplayFor(listOf("update.hallway_display_firmware")))
+        awaitCondition("the update domain's icons refused") {
+            server.commands("frontend/get_icons").any { m -> m.optString("category") == "entity_component" && m.getJSONArray("integration").toString().contains("\"update\"") } &&
+                server.answered.count { it == "frontend/get_icons" } >= server.commands("frontend/get_icons").size
+        }
+        // One more round trip: its answer is read after the icons' refusal, so that refusal has been applied by then.
+        val after = java.util.concurrent.CompletableFuture<Boolean>()
+        c.callWs(JSONObject().put("type", "get_config")) { ok, _, _ -> after.complete(ok) }
+        after.get(10, TimeUnit.SECONDS)
+        assertTrue("its words are still on their way, asked for already", c.loadDisplayFor(listOf("update.hallway_display_firmware")))
+        server.release("frontend/get_translations")
+        awaitCondition("and refused too: nothing on its way") { !c.loadDisplayFor(listOf("update.hallway_display_firmware")) }
+    }
+
+    /** #1748 review: what HA refused is asked for again on the next connection, as what it answered is. */
+    @Test
+    fun refusalsAreForgottenOnANewConnection() {
+        HaDisplay.connectionTo("http://192.0.2.10:8123")
+        HaDisplay.refused(component = true, icons = false, names = listOf("update"))
+        HaDisplay.refused(component = true, icons = true, names = listOf("update"))
+        assertTrue(HaDisplay.missingFor(listOf("update.x")).first.isEmpty())
+        HaDisplay.connectionTo("http://192.0.2.10:8123")
+        assertEquals(setOf("update"), HaDisplay.missingFor(listOf("update.x")).first)
+    }
+
     @Test
     fun theUserRequestsComeAfterTheFirstTenStartupRequests() {
         connected(connect = userDataConnect(JSONObject(), null))
@@ -3017,7 +3066,7 @@ class HaDashboardClientTest {
         awaitCondition("alertsKnown set") { alertsKnownField.getBoolean(gen) }
         server.refuseConnections = true
         server.dropConnection()
-        awaitCondition("connectionEnded cleared followed alerts after failOutstanding") {
+        awaitCondition("onConnectionEnded cleared followed alerts") {
             !transportOf(c).isAuthenticated && !alertsKnownField.getBoolean(gen) && (alertIdsField.get(gen) as List<*>).isEmpty()
         }
     }
@@ -3083,7 +3132,7 @@ class HaDashboardClientTest {
         gen.javaClass.getDeclaredField("lastAreas").apply { isAccessible = true }.set(gen, null)
         server.refuseConnections = true
         server.dropConnection()
-        awaitCondition("transport unauthenticated after failOutstanding") { !transportOf(c).isAuthenticated }
+        awaitCondition("transport marked unauthenticated in failOutstanding") { !transportOf(c).isAuthenticated }
         listener.failedConfigs.clear()
         liveRun.invoke()
         awaitCondition("settled with error") { listener.failedConfigs.isNotEmpty() }
@@ -3144,7 +3193,7 @@ class HaDashboardClientTest {
         // Disconnect and attempt claimDashboard("home") while listener takes entitySubLock on delivery.
         server.refuseConnections = true
         server.dropConnection()
-        awaitCondition("transport unauthenticated after failOutstanding") { !transportOf(c).isAuthenticated }
+        awaitCondition("transport marked unauthenticated in failOutstanding") { !transportOf(c).isAuthenticated }
         val beforeConfigs = listener.configs.size
         listener.onConfigCallback = { _, _ -> c.subscribeViewEntities(setOf("light.lounge_lamp")) }
         c.claimDashboard("home")

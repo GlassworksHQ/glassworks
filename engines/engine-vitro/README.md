@@ -365,7 +365,8 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 
 | Row (`HaChange`) | From | What changes | Where Vitro handles it |
 |---|---|---|---|
-| `TILE_FIXED_INFO_HEIGHT` | 2026.8 | A vertical tile, compact area card, or Mushroom card drawn as one, sitting straight in a sections grid keeps a fixed-height info block, so sibling tiles line up | `cards/TileCard.kt`, `cards/AreaCard.kt`, `cards/MushroomTileLayout.kt` |
+| `TILE_VERTICAL_ZERO_SIDE_PADDING` | 2026.6 | A vertical compact area card drops its 10 px side padding to 0 (`10px 0`) until 2026.8 restores 8 px | `cards/AreaCard.kt` |
+| `TILE_FIXED_INFO_HEIGHT` | 2026.8 | A vertical tile, compact area card, or Mushroom card drawn as one, sitting straight in a sections grid keeps a fixed-height info block so sibling tiles line up, and vertical compact area cards use 8 px side padding (`10px var(--ha-space-2)`) | `cards/TileCard.kt`, `cards/AreaCard.kt`, `cards/MushroomTileLayout.kt` |
 | `GRAPH_DOWN_SAMPLING` | 2026.12 | A line chart keeps a frame's last value when the next point is more than a frame away, and the sensor card's graph holds a quiet stretch flat | `cards/HistoryGraphCard.kt`, `cards/StatisticsGraphCard.kt`, `cards/MoreInfoHistory.kt`, `cards/GraphFooterView.kt` (through `HaGraph`) |
 | `TIMELINE_DOWN_SAMPLING` | 2026.12 | A run of short states on a timeline never disappears into the state next to it | `cards/HistoryCharts.kt` |
 | `TIMELINE_THEME_COLORS` | 2026.12 | A timeline state without a state color takes the theme's `--state-<domain>[-<device class>]-<state>-color` (before, only a zone did) | `cards/HistoryCharts.kt` |
