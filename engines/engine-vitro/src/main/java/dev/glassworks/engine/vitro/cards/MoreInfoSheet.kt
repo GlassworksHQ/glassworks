@@ -295,6 +295,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      */
     private var routed = false
     private var controlShape: MoreInfoControlShape? = null
+    private var builtStateless = false // built with no state: its first, unknown too, builds it again (for its Activity)
 
     /**
      * A state for the entity showing: the first available state of a sheet opened without one (or unavailable) decides
@@ -318,6 +319,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             buildBody()
             return
         }
+        if (builtStateless && s != null && !showingHistory) return run { showHistoryButton(id); buildBody() }
         if (!routed && s != null) showHistoryButton(id)
         updater?.invoke(s)
     }
@@ -591,7 +593,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         releaseBody()
         body.removeAllViews()
         fillHeight(false)
-        val s = ctx.store[id]
+        val s = ctx.store[id].also { builtStateless = it == null }
         setTitle(id, s)
         historyIcon.setIcon("mdi:chart-box-outline", if (showingHistory) theme.primaryColor else theme.primaryTextColor)
         val presenter = MoreInfoPresenters.forDomain(id.substringBefore('.'))

@@ -5,6 +5,10 @@
   "icu": "77.1",
   "cldr": "47.0"
  },
+ "durationNode": {
+  "icu": "78.3",
+  "cldr": "48.0"
+ },
  "languages": [
   "af",
   "ar",

@@ -454,7 +454,11 @@
    "lu": 1794497280
   }
  },
- "templates": {},
+ "templates": {
+  "{{ states.update | selectattr('state', 'eq', 'on') | map(attribute='attributes.supported_features', default=0) | map('int', 0) | map('bitwise_and', 1) | select | list | count }}": {
+   "result": "0"
+  }
+ },
  "display": {
   "entities": [
    {

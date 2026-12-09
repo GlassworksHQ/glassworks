@@ -153,8 +153,13 @@ object VitroFonts {
     }
 
     private const val MAX_LISTS = 256
+    private const val MAX_BUILT_IN = 128
 
-    private val builtInCache = HashMap<String, Typeface>()
+    private val builtInCache = android.util.LruCache<String, Typeface>(MAX_BUILT_IN)
+
+    private inline fun cachedBuiltIn(key: String, create: () -> Typeface): Typeface = synchronized(builtInCache) {
+        builtInCache.get(key) ?: create().also { builtInCache.put(key, it) }
+    }
 
     /**
      * The faces whose only optional ligatures are "fi" and "fl" (OptionalLigaturesTest scans them): Roboto at every
@@ -182,7 +187,7 @@ object VitroFonts {
         return when (face) {
             // Inter has no italic: slanted, at the weight it's drawn at.
             Face.INTER -> if (inter) {
-                builtInCache.getOrPut("inter-i|$w|${Inter.opticalSize(sizeSp)}") { Typeface.create(Inter.typeface(context, w, sizeSp), Typeface.ITALIC) }
+                cachedBuiltIn("inter-i|$w|${Inter.opticalSize(sizeSp)}") { Typeface.create(Inter.typeface(context, w, sizeSp), Typeface.ITALIC) }
             } else {
                 systemItalic(w)
             }
@@ -191,12 +196,15 @@ object VitroFonts {
         }
     }
 
-    private fun systemItalic(w: Int): Typeface =
-        builtInCache.getOrPut("sys-i|$w") { Typeface.create(system(w), if (w >= 600) Typeface.BOLD_ITALIC else Typeface.ITALIC) }
+    private fun systemItalic(w: Int): Typeface {
+        val bucket = systemFaceWeight(w)
+        val bold = w >= 600
+        return cachedBuiltIn("sys-i|$bucket|$bold") { Typeface.create(system(bucket), if (bold) Typeface.BOLD_ITALIC else Typeface.ITALIC) }
+    }
 
     private fun generic(face: Face, w: Int, italic: Boolean): Typeface {
         val bold = w >= 600
-        return builtInCache.getOrPut("$face|$bold|$italic") {
+        return cachedBuiltIn("$face|$bold|$italic") {
             val style = when {
                 bold && italic -> Typeface.BOLD_ITALIC
                 bold -> Typeface.BOLD
@@ -212,7 +220,7 @@ object VitroFonts {
         }
     }
 
-    private val systemCache = HashMap<Int, Typeface>()
+    private val systemCache = java.util.concurrent.ConcurrentHashMap<Int, Typeface>()
 
     /**
      * The Roboto face HA's page draws a CSS [weight] in ([systemFaceWeight]): thin, light, regular, medium, bold or
