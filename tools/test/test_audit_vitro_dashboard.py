@@ -1,0 +1,99 @@
+"""Tests for .agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py."""
+import contextlib
+import importlib.util
+import io
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+SCRIPT = REPO / ".agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"
+spec = importlib.util.spec_from_file_location("audit_vitro_dashboard", SCRIPT)
+auditor = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(auditor)
+
+
+def run_audit(data: dict) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        rc = auditor.audit(data)
+    return rc, out.getvalue(), err.getvalue()
+
+
+class AuditVitroDashboardTest(unittest.TestCase):
+    def test_plain_native_view_passes(self):
+        rc, out, err = run_audit({"views": [{"path": "home", "cards": [{"type": "tile", "entity": "light.lamp"}]}]})
+        self.assertEqual(rc, 0)
+        self.assertEqual(err, "")
+        self.assertIn("-> NATIVE", out)
+        self.assertIn("PASS: 100% Vitro-native", out)
+
+    def test_original_states_view_reports_check_on_panel_not_pass_or_tier3(self):
+        rc, out, err = run_audit({"views": [{"title": "Overview", "path": "overview", "strategy": {"type": "original-states"}}]})
+        self.assertEqual(rc, 2)
+        self.assertEqual(err, "")
+        self.assertIn("-> CHECK ON PANEL", out)
+        self.assertIn("CHECK ON PANEL:", out)
+        self.assertNotIn("PASS:", out)
+        self.assertNotIn("FAIL:", out)
+        self.assertNotIn("TIER 3", out)
+        self.assertIn(auditor.ORIGINAL_STATES_NOTE, out)
+
+    def test_original_states_view_ignores_saved_cards_replaced_by_engine(self):
+        rc, out, _ = run_audit({
+            "views": [{
+                "path": "overview",
+                "strategy": {"type": "original-states"},
+                "cards": [{"type": "custom:apexcharts-card"}],
+            }]
+        })
+        self.assertEqual(rc, 2)
+        self.assertIn("Tier1=0 Tier2=0 Tier3=0 -> CHECK ON PANEL", out)
+        self.assertNotIn("TIER 3", out)
+
+    def test_original_states_view_with_unsupported_view_option_still_fails(self):
+        rc, out, _ = run_audit({
+            "views": [{
+                "path": "overview",
+                "strategy": {"type": "original-states"},
+                "footer": {"card": {"type": "markdown", "content": "hi"}},
+            }]
+        })
+        self.assertEqual(rc, 1)
+        self.assertIn("-> BOOTS GECKOVIEW", out)
+        self.assertIn("footer", out)
+        self.assertIn("FAIL:", out)
+
+    def test_mixed_original_states_and_tier3_view_fails_overall(self):
+        rc, out, _ = run_audit({
+            "views": [
+                {"path": "overview", "strategy": {"type": "original-states"}},
+                {"path": "charts", "cards": [{"type": "custom:apexcharts-card"}]},
+            ]
+        })
+        self.assertEqual(rc, 1)
+        self.assertIn("View 'overview' (masonry): Tier1=0 Tier2=0 Tier3=0 -> CHECK ON PANEL", out)
+        self.assertIn("View 'charts' (masonry): Tier1=0 Tier2=0 Tier3=1 -> BOOTS GECKOVIEW", out)
+        self.assertIn("FAIL:", out)
+
+    def test_other_view_strategies_still_boot_geckoview(self):
+        for strategy in ({"type": "map"}, {"type": "custom:my-strategy"}, "original-states"):
+            with self.subTest(strategy=strategy):
+                rc, out, _ = run_audit({"views": [{"path": "other", "strategy": strategy}]})
+                self.assertEqual(rc, 1)
+                self.assertIn("-> BOOTS GECKOVIEW", out)
+                self.assertIn("strategy", out)
+
+    def test_dashboard_level_strategy_takes_precedence_over_views(self):
+        for data in (
+            {"strategy": {"type": "original-states"}},
+            {"strategy": {"type": "original-states"}, "views": [{"cards": [{"type": "tile", "entity": "light.a"}]}]},
+        ):
+            with self.subTest(has_views="views" in data):
+                rc, out, err = run_audit(data)
+                self.assertEqual(rc, 2)
+                self.assertEqual(out, "")
+                self.assertIn(auditor.AUTO_GENERATED_DASHBOARD_ERROR, err)
+
+
+if __name__ == "__main__":
+    unittest.main()
