@@ -122,6 +122,7 @@
 }
 
 .pass,
+.check,
 .fail,
 .error {
   font-size: 16px;
@@ -130,6 +131,10 @@
 
 .pass {
   color: var(--ok-ink);
+}
+
+.check {
+  color: var(--ink-sky);
 }
 
 .fail,
@@ -176,6 +181,10 @@
 
 .okInk {
   color: var(--ok-ink);
+}
+
+.checkInk {
+  color: var(--ink-sky);
 }
 
 .workInk {
