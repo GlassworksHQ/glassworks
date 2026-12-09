@@ -679,12 +679,15 @@ class DeviceParityRun {
             }
             if (drawn == total && allDrawnAt < 0) allDrawnAt = now - t0
             if (done == total && allDoneAt < 0) allDoneAt = now - t0
-            val pagesIn = done == total || (!reported && now - t0 > ISLAND_UNREPORTED_MS)
+            // The pages in by their reports (or slots with no page, which have none to send), or, with no report from
+            // any page, by the pixels alone once ISLAND_UNREPORTED_MS have passed: the fallback.
+            val fallback = done != total && !reported && now - t0 > ISLAND_UNREPORTED_MS
+            val pagesIn = done == total || fallback
             if (shown == total && pagesIn) {
                 if (inSince == 0L) inSince = now
-                // Named for what decided it: with no page's report and no time left for the pixels, the wait ran out.
-                if (crops == prevCrops) { outcome = IslandMiss.waitOutcome("in and still", reported, deadline - t0, ISLAND_UNREPORTED_MS, ISLAND_PASS_MS); break }
-                if (now - inSince > ISLAND_HOLD_MS) { outcome = IslandMiss.waitOutcome("in, still changing after ${ISLAND_HOLD_MS} ms", reported, deadline - t0, ISLAND_UNREPORTED_MS, ISLAND_PASS_MS); break }
+                // Named for what decided it: the fallback with no time left for the pixels is a wait that ran out.
+                if (crops == prevCrops) { outcome = IslandMiss.waitOutcome("in and still", reported, fallback, deadline - now, ISLAND_PASS_MS); break }
+                if (now - inSince > ISLAND_HOLD_MS) { outcome = IslandMiss.waitOutcome("in, still changing after ${ISLAND_HOLD_MS} ms", reported, fallback, deadline - now, ISLAND_PASS_MS); break }
             } else {
                 inSince = 0L
             }

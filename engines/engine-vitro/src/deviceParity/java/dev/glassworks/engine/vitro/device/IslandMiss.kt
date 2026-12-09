@@ -65,15 +65,17 @@ internal object IslandMiss {
     }
 
     /**
-     * The island wait's outcome as the report says it, from what it saw ([base]: "in and still", or still changing). With no
-     * island page's report ([reported] false) the pixels alone decide once [unreportedMs] have passed; when that was no
-     * earlier than the wait's own end ([waitMs] from its start to its deadline, less than [passMs], one pass, between
-     * them), the pixels never had the time to say anything: the wait ran out, and says so rather than "in and still"
-     * (#1599, b226b: four island pages that had all errored, "4 of 4 drawn ... in and still").
+     * The island wait's outcome as the report says it, from what it saw ([base]: "in and still", or still changing) and
+     * how it ended. Only an end the unreported fallback decided changes it ([fallback]: no island page had reported, and
+     * after DeviceParityRun.ISLAND_UNREPORTED_MS the pixels alone let the wait end with pages not done). If that end
+     * came less than [passMs], one pass, before the deadline ([leftMs] then), the pixels never had the time to say
+     * anything: the wait ran out, and says so rather than "in and still" (#1599, b226b: four island pages that had all
+     * errored, "4 of 4 drawn ... in and still"). Earlier, the pixels alone decided, and it says that beside [base]. Any
+     * other end (pages that reported, or slots with no island page, which have nothing to report) is [base], as before.
      */
-    fun waitOutcome(base: String, reported: Boolean, waitMs: Long, unreportedMs: Long, passMs: Long): String = when {
-        reported -> base
-        waitMs - unreportedMs < passMs -> "deadline reached, no island report"
+    fun waitOutcome(base: String, reported: Boolean, fallback: Boolean, leftMs: Long, passMs: Long): String = when {
+        reported || !fallback -> base
+        leftMs < passMs -> "deadline reached, no island report"
         else -> "$base, no island report"
     }
 
