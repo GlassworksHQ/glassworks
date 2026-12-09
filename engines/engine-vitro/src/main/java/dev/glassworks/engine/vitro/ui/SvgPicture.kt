@@ -31,8 +31,11 @@ internal object SvgPicture {
 
     private val SVG_ROOT = Regex("""<(?:[\w.-]+:)?svg[\s>/]""", RegexOption.IGNORE_CASE)
 
-    /** The root element's start tag, its attributes. */
-    private val ROOT_TAG = Regex("""<(?:[\w.-]+:)?svg\b[^>]*>""", RegexOption.IGNORE_CASE)
+    /** How many elements an SVG's `<use>`s may draw ([SvgScan.useReach]): a floor plan's furniture is a few thousand. */
+    const val MAX_USE_REACH = 20_000L
+
+    /** How many SVG pictures may wait to be drawn on the SVG thread; past it, one goes to HA's frontend (#1811 review). */
+    const val MAX_SVG_QUEUE = 16
 
     /** Whether [bytes] (its first [length]) starts as an SVG document, after an XML prolog, comments or a doctype. */
     fun looksLikeSvg(bytes: ByteArray, length: Int = bytes.size): Boolean =
@@ -48,11 +51,7 @@ internal object SvgPicture {
         return path.endsWith(".svg") || path.endsWith(".svgz")
     }
 
-    private val STYLE_SHEET = Regex("""<style\b[^>]*>(.*?)</style>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-    private val CSS_COMMENT = Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL)
     private val TYPE_QUALIFIED = Regex("""(?:^|[\s,>+~])[a-zA-Z][\w-]*[.#:\[]""")
-    /** An element's `style` attribute's value (the root's aside: the img ignores the size it gives itself). */
-    private val STYLE_ATTR = Regex("""\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')""")
     private val CSS_GEOMETRY = Regex("""(?:^|[;{\s])(?:x|y|width|height|r|rx|ry|cx|cy|d)\s*:""")
 
     private val MARKUP = listOf(
@@ -85,13 +84,14 @@ internal object SvgPicture {
     /** What in [svg] AndroidSVG doesn't draw as a browser does, worded for the fallback's reason, or null: draw it. */
     fun unsupported(svg: String): String? {
         MARKUP.firstOrNull { (_, re) -> re.containsMatchIn(svg) }?.let { return it.first }
+        // `<use>`s that draw past the cap (a fan-out, a loop) would hold the SVG thread for good (#1811 review).
+        if (SvgScan.useReach(svg, MAX_USE_REACH) >= MAX_USE_REACH) return "more than $MAX_USE_REACH elements drawn by <use>"
         // Inline styles: geometry there is CSS geometry as in a sheet (CodeRabbit on #1811). One pass over the attributes.
-        val root = ROOT_TAG.find(svg)?.range
-        if (STYLE_ATTR.findAll(svg).any { m -> (root == null || m.range.first !in root) && CSS_GEOMETRY.containsMatchIn(m.groupValues[1] + m.groupValues[2]) }) {
+        val root = SvgScan.rootTag(svg)
+        if (SvgScan.styleAttributes(svg).any { (at, value) -> (root == null || at !in root) && CSS_GEOMETRY.containsMatchIn(value) }) {
             return "geometry set in CSS"
         }
-        val sheets = STYLE_SHEET.findAll(svg).joinToString("\n") { it.groupValues[1] }
-            .replace("<![CDATA[", " ").replace("]]>", " ").replace(CSS_COMMENT, " ")
+        val sheets = SvgScan.withoutComments(SvgScan.sheets(svg).replace("<![CDATA[", " ").replace("]]>", " "))
         if (sheets.isBlank()) return null
         if (selectors(sheets).any { TYPE_QUALIFIED.containsMatchIn(it) }) {
             return "a style rule on an element type with a class or state (`g.bars rect`)"
@@ -133,6 +133,30 @@ internal object SvgPicture {
         }
     }
 
+    /**
+     * SVG pictures are drawn here, one at a time (#1811), so a big plan never takes one of the loader's threads; at most
+     * [MAX_SVG_QUEUE] wait (#1811 review: one drawing for good mustn't hold every later one, each with its markup).
+     */
+    private val SVG_THREAD = java.util.concurrent.ThreadPoolExecutor(
+        1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS, java.util.concurrent.ArrayBlockingQueue(MAX_SVG_QUEUE),
+    ) { r -> Thread(r, "vitro-svg").apply { isDaemon = true } }
+
+    /**
+     * [draw] (the job [prepare] gave for the picture at [url]) on the SVG thread, its bitmap to [finish]. With the queue
+     * full, the picture goes to HA's frontend, recorded and [needsFrontend] told, and [finish] gets null.
+     */
+    fun draw(url: String, draw: () -> Bitmap?, finish: (Bitmap?) -> Unit, needsFrontend: (String, String) -> Unit) {
+        try {
+            SVG_THREAD.execute {
+                var drawn: Bitmap? = null
+                try { drawn = draw() } finally { finish(drawn) }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            fallBack(url, "too many SVG pictures waiting to be drawn", needsFrontend)
+            finish(null)
+        }
+    }
+
     private fun fallBack(url: String, reason: String, needsFrontend: (String, String) -> Unit) {
         if (SvgFallback.record(url, reason)) needsFrontend(url, reason)
     }
@@ -148,7 +172,7 @@ internal object SvgPicture {
         val text = String(bytes, 0, length, Charsets.UTF_8)
         val svg = SVG.getFromString(text)
         // What the root gives itself: AndroidSVG fills in a width or height it doesn't give, which the img doesn't.
-        val root = ROOT_TAG.find(text)?.value.orEmpty()
+        val root = SvgScan.rootTag(text)?.let { text.substring(it.first, it.last + 1) }.orEmpty()
         val w = if (Regex("""\swidth\s*=""").containsMatchIn(root)) svg.documentWidth else -1f
         val h = if (Regex("""\sheight\s*=""").containsMatchIn(root)) svg.documentHeight else -1f
         val vb = svg.documentViewBox

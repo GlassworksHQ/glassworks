@@ -497,7 +497,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             } finally {
                 // An SVG is drawn on its own thread (#1811): this pool's threads go on fetching bitmaps meanwhile.
                 val draw = svg
-                if (bmp == null && draw != null) SVG_POOL.execute { var drawn: Bitmap? = null; try { drawn = draw() } finally { finish(drawn) } } else finish(bmp)
+                if (bmp == null && draw != null) SvgPicture.draw(fullUrl, draw, finish) { url, why -> main.post { session.svgNeedsFrontend(url, why) } } else finish(bmp)
             }
         }
     }
@@ -679,9 +679,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         private const val MAX_JSON_BYTES = 4 shl 20
 
         private val IMAGE_POOL = Executors.newFixedThreadPool(3) { r -> Thread(r, "vitro-img").apply { isDaemon = true } }
-
-        /** SVG pictures are drawn here, one at a time (#1811), so a big plan never takes one of [IMAGE_POOL]'s threads. */
-        private val SVG_POOL = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-svg").apply { isDaemon = true } }
 
         /** Long-edge cap in px: plenty for a 1440x720 panel, 4x-8x less memory than full-size ARGB_8888. */
         internal const val MAX_IMAGE_DIM = 720
