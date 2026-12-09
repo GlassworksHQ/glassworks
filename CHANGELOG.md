@@ -39,6 +39,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Layout fixes in Vitro:** a sections view follows the window's width, picture-entity cards keep their size in grids
   and masonry, and shortcut, alert, toggle-group and compact area cards match Home Assistant's sizes.
 - **Island card fixes in Vitro:** a card's fill and icons show even when they arrive after the card is drawn.
+- **Pictures in Vitro:** one over 12 MB, and an image URL with a line break or tab in it, draw as in Home Assistant;
+  an SVG picture by URL opens in Home Assistant's frontend instead of drawing empty.
 - **Sliders follow right-to-left languages in Vitro.**
 - **mini-media-player's source menu no longer shows "null"** in Vitro.
 - **A graph whose history Home Assistant can't load shows its error alert in Vitro,** and alerts show their own icon.
