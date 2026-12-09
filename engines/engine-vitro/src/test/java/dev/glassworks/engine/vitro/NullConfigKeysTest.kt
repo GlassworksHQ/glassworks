@@ -4,35 +4,31 @@
 
 package dev.glassworks.engine.vitro
 
-import android.app.Activity
 import android.app.Application
 import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.AreaCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.GaugeCardView
 import dev.glassworks.engine.vitro.cards.HeadingCardView
+import dev.glassworks.engine.vitro.cards.MiniGraphCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.LovelaceParser
-import dev.glassworks.engine.vitro.theme.ThemeCatalog
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
-import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
-import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
@@ -45,40 +41,7 @@ import org.robolectric.shadows.ShadowLooper
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h600dp-land-mdpi")
-class NullConfigKeysTest {
-    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
-    private val store = EntityStore()
-
-    @After fun forget() = HaDisplay.reset()
-
-    private fun ctx() = VitroCardContext(
-        context = activity, haBase = FakeHaServer.BASE, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-        accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-    )
-
-    /** [json] with every object, at every depth, reading a JSON null as Android's org.json does. */
-    private fun android(json: String): JSONObject = deep(JSONObject(json)) as JSONObject
-
-    private fun deep(v: Any?): Any? = when (v) {
-        is JSONObject -> AndroidJson().also { o -> v.keys().forEach { k -> o.put(k, deep(v.get(k))) } }
-        is JSONArray -> JSONArray().also { a -> for (i in 0 until v.length()) a.put(deep(v.get(i))) }
-        else -> v
-    }
-
-    private fun card(json: String) = CardConfig(JSONObject(json).getString("type"), android(json))
-
-    private fun lay(v: View, w: Int = 400): View {
-        activity.setContentView(v)
-        ShadowLooper.idleMainLooper()
-        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        v.layout(0, 0, w, v.measuredHeight)
-        return v
-    }
-
-    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
-
+class NullConfigKeysTest : NullConfigFixture() {
     /** What a card shows: its texts, and its icons with their colors. */
     private fun drawn(v: View): List<String> = all(v).mapNotNull {
         when {
@@ -175,5 +138,44 @@ class NullConfigKeysTest {
         val plain = lay(EntityCardView(ctx(), card("""{"type": "entity", "entity": "switch.fan"}""")))
         val emptyColor = lay(EntityCardView(ctx(), card("""{"type": "entity", "entity": "switch.fan", "color": null}""")))
         assertEquals(drawn(plain), drawn(emptyColor))
+    }
+
+    @Test fun anActionsPathUrlAndPerformActionLeftEmptyAreNone() {
+        // HA's handleAction: `if (actionConfig.navigation_path)`, `if (actionConfig.url_path)` and
+        // `actionConfig.perform_action || actionConfig.service` (handle-action.ts, frontend 20261125.1): a null is none,
+        // so HA tells "no navigation path" in a toast where Vitro navigated to "null" (#1659).
+        fun parse(json: String) = ActionConfig.parse(android(json))
+        assertNull("navigation_path", parse("""{"action": "navigate", "navigation_path": null}""").navigationPath)
+        assertNull("url_path", parse("""{"action": "url", "url_path": null}""").urlPath)
+        assertEquals("perform_action falls back to service", "light.toggle",
+            parse("""{"action": "perform-action", "perform_action": null, "service": "light.toggle"}""").service)
+        assertNull("neither", parse("""{"action": "perform-action", "perform_action": null, "service": null}""").service)
+    }
+
+    @Test fun aTapThatNavigatesNowhereNavigatesNowhere() {
+        store.putLocal(EntityState("sensor.t", "21.4", mapOf("friendly_name" to "Temp", "unit_of_measurement" to "°C")))
+        val tile = lay(TileCardView(ctx(), card("""{"type": "tile", "entity": "sensor.t", "tap_action": {"action": "navigate", "navigation_path": null}}""")))
+        all(tile).filter { it.hasOnClickListeners() }.forEach { it.performClick() }
+        ShadowLooper.idleMainLooper()
+        assertEquals(emptyList<String>(), navigated)
+    }
+
+    @Test fun anAreaCardsNavigationPathLeftEmptyIsNoTapAction() {
+        // hui-area-card: `navigation_path` makes the tap navigate only when it's set (truthy); HA's tap_action is none.
+        HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", "kitchen").put("name", "Kitchen").put("icon", "mdi:stove").put("picture", JSONObject.NULL)))
+        val area = AreaCardView(ctx(), card("""{"type": "area", "area": "kitchen", "navigation_path": null}"""))
+        assertFalse("not clickable, as with no navigation_path", area.isClickable)
+    }
+
+    @Test fun aMiniGraphsTapLeftWithoutItsPathOrUrlDoesNothing() {
+        // mini-graph-card 0.13.0's handleClick: `navigation_path` and `url` are used only when set.
+        store.putLocal(EntityState("sensor.t", "21.4", mapOf("friendly_name" to "Temp", "unit_of_measurement" to "°C")))
+        for (tap in listOf("""{"action": "navigate", "navigation_path": null}""", """{"action": "url", "url": null}""")) {
+            navigated.clear()
+            val graph = MiniGraphCardView(ctx(), card("""{"type": "custom:mini-graph-card", "entities": ["sensor.t"], "tap_action": $tap}"""))
+            lay(graph).performClick()
+            ShadowLooper.idleMainLooper()
+            assertEquals(tap, emptyList<String>(), navigated)
+        }
     }
 }

@@ -313,15 +313,17 @@ data class ActionConfig(
         fun parse(raw: JSONObject?, defaultAction: String = "more-info"): ActionConfig {
             if (raw == null) return ActionConfig(defaultAction)
             val action = raw.optString("action", defaultAction).ifEmpty { defaultAction }
-            val service = raw.optString("perform_action", "").ifEmpty { raw.optString("service", "") }.ifEmpty { null }
+            // `perform_action || service`, `if (navigation_path)`, `if (url_path)`: a key left empty (JSON null) is none,
+            // never the text "null" (#1659).
+            val service = raw.text("perform_action") ?: raw.text("service")
             val data = raw.optJSONObject("data") ?: raw.optJSONObject("service_data")
             return ActionConfig(
                 action = action,
-                navigationPath = raw.optString("navigation_path", "").ifEmpty { null },
+                navigationPath = raw.text("navigation_path"),
                 service = service,
                 serviceData = data,
                 target = raw.optJSONObject("target"),
-                urlPath = raw.optString("url_path", "").ifEmpty { null },
+                urlPath = raw.text("url_path"),
                 confirmation = parseConfirmation(raw),
                 entity = (raw.opt("entity") as? String)?.trim()?.ifEmpty { null },
                 replace = raw.optBoolean("navigation_replace", false),

@@ -35,6 +35,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.model.text
 
 /**
  * Native HA `area` card, as HA 2026's `hui-area-card` draws it. The default (`display_type: picture`) is a header
@@ -109,7 +110,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
         // HA: `tap_action` defaults to none (`navigation_path` makes it navigate); the header has its own
         // `image_tap_action` (more-info on the camera for display_type camera), else the card's.
-        val nav = raw.optString("navigation_path", "").ifEmpty { null }
+        val nav = raw.text("navigation_path")
         val tap = when {
             raw.has("tap_action") -> ActionConfig.parse(raw.optJSONObject("tap_action"), "none")
             nav != null -> ActionConfig("navigate", navigationPath = nav)
