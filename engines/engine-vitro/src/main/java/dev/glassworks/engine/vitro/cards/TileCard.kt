@@ -160,13 +160,13 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** The zones this tile follows for its badge ([followZones]); declared before the first draw, in the constructor. */
     private val followedZones = HashSet<String>()
 
+    /** The tile's `time_format`: how its `state-display` shows a timestamp (hui-tile-card.ts:279), or null. */
+    private val timeFormat: String? = config.raw.text("time_format")
+
     /**
      * The tile's state line when it changes on its own (a relative time, a timer counting down), for [TimestampText] to
      * draw again each second while on screen; null when it doesn't (or the state is hidden).
      */
-    /** The tile's `time_format`: how its `state-display` shows a timestamp (hui-tile-card.ts:279), or null. */
-    private val timeFormat: String? = config.raw.text("time_format")
-
     private val tileStateTicking: (EntityState, Long) -> String? = { s, now ->
         if (config.raw.optBoolean("hide_state", false)) null
         else HaStateDisplay.of(s, HaStateDisplay.contentOf(config.raw.opt("state_content")), now, ctx.haConfig(), timeFormat = timeFormat).takeIf { it.tickMs != null }?.text
