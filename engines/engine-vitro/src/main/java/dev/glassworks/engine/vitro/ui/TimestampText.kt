@@ -39,8 +39,7 @@ internal object TimestampText {
         current: (String) -> EntityState?,
         main: Handler,
         anyDomain: Boolean = false,
-        format: String? = null,
-    ) = show(view, s, otherwise, now, current, main, if (anyDomain) ANY_DOMAIN else rows(format))
+    ) = show(view, s, otherwise, now, current, main, if (anyDomain) ANY_DOMAIN else ROWS)
 
     /**
      * [show] with the card's own [relative] form: the text it draws for a state at a time, or null when it draws
@@ -85,25 +84,8 @@ internal object TimestampText {
         tickers[view] = WeakReference(Ticker(view, get, set, s.entityId, relative, now, current, main).also { it.start() })
     }
 
-    /** A row's own state text ([show] with a getter and setter): as `hui-timestamp-display` draws a timestamp, else [otherwise]. */
-    fun showRowState(
-        view: View,
-        get: () -> CharSequence?,
-        set: (CharSequence) -> Unit,
-        s: EntityState?,
-        otherwise: String,
-        now: () -> Long,
-        current: (String) -> EntityState?,
-        main: Handler,
-        format: String? = null,
-    ) = show(view, get, set, s, otherwise, now, current, main, rows(format))
-
     private val ROWS: (EntityState, Long) -> String? = { s, now -> s.timestampDisplay(now) }
 
-    /** A row's timestamp in its `time_format` ([format]; null: HA's default), one instance per format, main thread. */
-    private val rowFormats = HashMap<String, (EntityState, Long) -> String?>()
-    private fun rows(format: String?): (EntityState, Long) -> String? =
-        if (format == null) ROWS else rowFormats.getOrPut(format) { { s, now -> s.timestampDisplay(now, format) } }
     private val ANY_DOMAIN: (EntityState, Long) -> String? = { s, now -> s.timestampDisplay(now, anyDomain = true) }
 
     /**
@@ -233,8 +215,8 @@ internal object TimestampText {
 }
 
 /** [TimestampText.show] for a card: the card's clock, store and main thread. */
-internal fun VitroCardContext.showTimestampOr(view: TextView, s: EntityState?, otherwise: String, anyDomain: Boolean = false, format: String? = null) =
-    TimestampText.show(view, s, otherwise, now, { store[it] }, main, anyDomain, format)
+internal fun VitroCardContext.showTimestampOr(view: TextView, s: EntityState?, otherwise: String, anyDomain: Boolean = false) =
+    TimestampText.show(view, s, otherwise, now, { store[it] }, main, anyDomain)
 
 /** [TimestampText.show] with a card's own relative form ([TimestampText.MUSHROOM]). */
 internal fun VitroCardContext.showRelativeOr(view: TextView, s: EntityState?, otherwise: String, relative: (EntityState, Long) -> String?) =
