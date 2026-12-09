@@ -276,7 +276,9 @@ class HomeAdminCardsTest {
         // HA's `card-visibility-changed`: a section of only an updates tile (hidden while there's nothing to install)
         // shows once an update can install.
         val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, store, 0xFF000000.toInt())
-        vv.useTestSession(fetchHistory = { _, _, done -> done(emptyMap()) }, haUser = { JSONObject().put("id", "u1").put("is_admin", true) })
+        // HA's side answers the view's subscriptions as the card's own (the updates count, [subscribeWs]).
+        vv.useTestSession(testSession(store = vv.store, fetchHistory = { _, _, done -> done(emptyMap()) },
+            haUser = { JSONObject().put("id", "u1").put("is_admin", true) }, subscribeWs = { m, e, err -> subscribeWs(m, e, err) }))
         val tiles = JSONObject().put("type", "grid").put("cards", JSONArray().put(raw("updates").put("hide_empty", true)))
         val other = JSONObject().put("type", "grid").put("cards", JSONArray().put(JSONObject().put("type", "heading").put("heading", "Other")))
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(JSONObject().put("type", "sections")
