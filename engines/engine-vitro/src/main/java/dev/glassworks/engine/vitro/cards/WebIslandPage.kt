@@ -570,6 +570,25 @@ ${bridgeJs}</script>
         return Backdrop(above.asReversed().fold(base) { under, f -> over(f, under) }, emptyList())
     }
 
+    /**
+     * What lies under [island] where it sits now (main thread): the view's background, under the fills of the cards
+     * round it. stack-in-card takes its cards' own backgrounds off, so HA shows the stack's `ha-card` under them, not
+     * the view. A fill that isn't one color (a gradient) ends the walk: what's under it stays the view's.
+     */
+    internal fun backdropUnder(island: android.view.View, ctx: VitroCardContext): Backdrop {
+        val fills = ArrayList<Int>() // nearest first
+        var p = island.parent
+        while (p is android.view.View) {
+            if (p is dev.glassworks.engine.vitro.ui.CardSurface) {
+                val fill = p.surfaceFill() ?: break
+                fills += fill
+                if (android.graphics.Color.alpha(fill) == 0xFF) break
+            }
+            p = p.parent
+        }
+        return backdropOf(ctx, fills)
+    }
+
     /** The view's background when it is one opaque color, which an inline island paints under its card; else null. */
     internal fun viewBackdrop(ctx: VitroCardContext): Int? =
         (ctx.theme.background as? dev.glassworks.engine.vitro.theme.ThemeBackground.Solid)?.color?.takeIf { (it ushr 24) == 0xFF }

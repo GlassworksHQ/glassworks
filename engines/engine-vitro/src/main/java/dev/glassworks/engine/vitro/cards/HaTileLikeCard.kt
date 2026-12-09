@@ -151,17 +151,41 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         secondary.layoutParams = (secondary.layoutParams as LinearLayout.LayoutParams).apply { topMargin = ctx.px(2f) }
     }
 
+    /** Whether the secondary line is HA's loading skeleton ([HaSkeletonTextDrawable]), `secondaryLoading`. */
+    internal var secondaryLoading: Boolean = false
+        private set
+
+    private val skeleton by lazy {
+        val vars = ctx.theme.vars
+        HaSkeletonTextDrawable(
+            fill = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(vars["ha-color-fill-neutral-normal-resting"]) ?: 0x1A000000,
+            sheen = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(vars["ha-color-fill-neutral-normal-hover"]) ?: 0x33000000,
+            // `--ha-skeleton-border-radius`, `var(--ha-border-radius-sm)`.
+            radius = (vars["ha-border-radius-sm"]?.trim()?.removeSuffix("px")?.toFloatOrNull() ?: 4f) * ctx.dp,
+            maxWidth = 140f * ctx.dp,
+            // `.indicator { height: 0.75em }` of the 12 px line.
+            barHeight = 0.75f * 12f * ctx.theme.fontScale * ctx.dp,
+            waveWidth = 400f * ctx.dp,
+            rtl = { secondary.layoutDirection == LAYOUT_DIRECTION_RTL },
+            animating = { AnimatorScale.animating(context) },
+        )
+    }
+
     /**
-     * The info's two lines. An empty [first] takes no room, as ha-tile-info's empty `<span slot="primary">` (a flex
-     * item with no text) has no height: a shortcut with only a `description`, an alert with `name: ""`, shows its
-     * second line alone, centered. A vertical card with a fixed info height keeps the line.
+     * The info's two lines: [first] over [second] (none when null), or, while [loading], over HA's skeleton of a line
+     * (`secondaryLoading`), which takes the line's height so the text replacing it moves nothing. An empty [first]
+     * takes no room, as ha-tile-info's empty `<span slot="primary">` (a flex item with no text) has no height: a
+     * shortcut with only a `description`, an alert with `name: ""`, shows its second line alone, centered. A vertical
+     * card with a fixed info height keeps the line.
      */
-    protected fun setLines(first: String, second: String?) {
+    protected fun setLines(first: String, second: String?, loading: Boolean = false) {
         if (vertical && fixedInfoHeight && !fixedInfoApplied) applyFixedInfoHeight()
         primary.text = first
         primary.visibility = if (first.isNotEmpty()) VISIBLE else if (vertical && fixedInfoHeight) INVISIBLE else GONE
-        secondary.text = second.orEmpty()
-        secondary.visibility = if (second == null) GONE else VISIBLE
+        secondaryLoading = loading
+        secondary.foreground = if (loading) skeleton else null
+        secondary.text = if (loading) "" else second.orEmpty()
+        secondary.visibility = if (second == null && !loading) GONE else VISIBLE
         if (vertical) snapSecondaryLine()
     }
 

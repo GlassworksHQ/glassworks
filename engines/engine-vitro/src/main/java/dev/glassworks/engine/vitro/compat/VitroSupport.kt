@@ -51,7 +51,7 @@ object VitroSupport {
         // always-loaded type with no element) HA's error card.
         "shopping-list", "section",
         "statistic", "date", "plant-status", "toggle-group", "shortcut", "alert",
-        // HA's Home dashboard's summaries (the `energy` one goes to HA's frontend).
+        // HA's Home dashboard's summaries (the `energy` one reads HA's energy collection, [dev.glassworks.engine.vitro.energy]).
         "home-summary",
         // HA's Home dashboard's administrator tiles and placeholders (`recovery-mode`, with HA's error log, isn't).
         "updates", "repairs", "discovered-devices", "empty-state", "starting",

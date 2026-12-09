@@ -72,7 +72,11 @@ class HaDashboardClientTest {
         override fun onDashboards(dashboards: List<DashboardSummary>) { this.dashboards += dashboards }
         override fun onResources(resources: List<LovelaceResource>) { this.resources += resources }
         override fun onThemes(catalog: ThemeCatalog) { themes += catalog }
-        override fun onDashboardConfig(urlPath: String?, config: DashboardConfig) { configs += urlPath to config }
+        @Volatile var onConfigCallback: ((String?, DashboardConfig) -> Unit)? = null
+        override fun onDashboardConfig(urlPath: String?, config: DashboardConfig) {
+            configs += urlPath to config
+            onConfigCallback?.invoke(urlPath, config)
+        }
         override fun onDashboardConfigFailed(urlPath: String?, code: String) { failedConfigs += urlPath to code }
         /** Runs inside onDisconnected, on the reader thread, before the lost connection's state ends (failOutstanding). */
         @Volatile var duringDisconnect: (() -> Unit)? = null
@@ -745,7 +749,7 @@ class HaDashboardClientTest {
         assertFalse(server.commands("subscribe_entities").single().has("entity_ids"))
         awaitCondition("entities") { store.size() == 4 }
         assertEquals("on", store["light.lounge_lamp"]!!.state)
-        assertEquals("21.5 °C", store["sensor.kitchen_temp"]!!.formattedState())
+        assertEquals("21.5\u00A0°C", store["sensor.kitchen_temp"]!!.formattedState())
         assertEquals("Closed", store["binary_sensor.front_door"]!!.formattedState())
     }
 
@@ -2964,5 +2968,210 @@ class HaDashboardClientTest {
         awaitCondition("asked again on the live connection", tick = { clock.advance(100) }) { given.contains("refreshed-token") }
         assertTrue("never forced: the provider decides when to refresh", tokenCalls.none { it })
         assertEquals("the connection stays", 1, server.connectUrls.size)
+    }
+
+    @Test
+    fun aBadAlertEntityIdDoesNotSilenceValidAlertEntities() {
+        // #1696 item 2: HA's subscribe_entities validates entity_ids with cv.entity_ids, so one malformed id rejects
+        // the whole subscription. Valid ids must be filtered before subscribing.
+        server.systemData["security"] = JSONObject().put("alert_entities", JSONArray()
+            .put(JSONObject().put("entity", "binary_sensor.smoke"))
+            .put(JSONObject().put("entity", "Bad Id")))
+        val c = connected(dashboardPath = "home")
+        fun overview() = listener.configs.last().second.views.first().raw.toString()
+        awaitCondition("overview generated") { listener.configs.last().second.views.firstOrNull()?.strategy == false }
+        fun alertSubs() = server.commands("subscribe_entities").filter { m ->
+            m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).any { a.getString(it) == "binary_sensor.smoke" } } == true
+        }
+        awaitCondition("alert entities subscribed") { alertSubs().isNotEmpty() }
+        val ids = alertSubs().last().getJSONArray("entity_ids").let { a -> (0 until a.length()).map { a.getString(it) } }
+        assertEquals("only valid entity ids are subscribed", listOf("binary_sensor.smoke"), ids)
+        val subId = alertSubs().last().getInt("id")
+        server.initialEntities.put("binary_sensor.smoke", JSONObject().put("s", "off").put("a", JSONObject().put("device_class", "smoke")))
+        server.pushEvent(subId, JSONObject().put("a", JSONObject().put("binary_sensor.smoke",
+            JSONObject().put("s", "off").put("a", JSONObject().put("device_class", "smoke")))))
+        awaitCondition("alerts summary appears after valid entity event") { "\"summary\":\"alerts\"" in overview() }
+        c.releaseDashboard()
+    }
+
+    @Test
+    fun disconnectClearsFollowedAlertStatesToAvoidReconnectBurst() {
+        // #1696 item 4: when the connection drops, the transport drops subscriptions, so GeneratedDashboards must clear
+        // alertsKnown / alertStates immediately rather than leaving stale state until start() runs after reconnect.
+        server.systemData["security"] = JSONObject().put("alert_entities", JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke")))
+        val c = connected(dashboardPath = "home")
+        awaitCondition("overview generated") { listener.configs.last().second.views.firstOrNull()?.strategy == false }
+        awaitCondition("alert entities subscribed") {
+            server.commands("subscribe_entities").any { m ->
+                m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).map { a.getString(it) } } == listOf("binary_sensor.smoke")
+            }
+        }
+        val sub = server.commands("subscribe_entities").last { m ->
+            m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).map { a.getString(it) } } == listOf("binary_sensor.smoke")
+        }
+        server.pushEvent(sub.getInt("id"), JSONObject().put("a", JSONObject().put("binary_sensor.smoke",
+            JSONObject().put("s", "off").put("a", JSONObject().put("device_class", "door")))))
+        val gen = generatedOf(c)
+        val alertsKnownField = gen.javaClass.getDeclaredField("alertsKnown").apply { isAccessible = true }
+        val alertIdsField = gen.javaClass.getDeclaredField("alertIds").apply { isAccessible = true }
+        awaitCondition("alertsKnown set") { alertsKnownField.getBoolean(gen) }
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitCondition("connectionEnded cleared followed alerts after failOutstanding") {
+            !transportOf(c).isAuthenticated && !alertsKnownField.getBoolean(gen) && (alertIdsField.get(gen) as List<*>).isEmpty()
+        }
+    }
+
+    private fun transportOf(c: HaDashboardClient): dev.glassworks.engine.vitro.data.HaWsTransport =
+        HaDashboardClient::class.java.getDeclaredField("transport").apply { isAccessible = true }.get(c) as dev.glassworks.engine.vitro.data.HaWsTransport
+
+    @Test
+    fun aFailedSecurityReadStillGetsAlertsFromSubscriptionEvent() {
+        // #1696 item 5 (case 1): when the initial security read fails (non-transport protocol error) before any event
+        // arrives, securitySeen records {} so the subscription's first event with alerts triggers regeneration, and even
+        // if subsequent security reads keep failing, the overview generates from the recorded event's value.
+        val alerts = JSONObject().put("alert_entities", JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke").put("severity", "alert")))
+        server.systemData["security"] = alerts
+        server.failSystemDataKeys = setOf("security")
+        server.holdTypes += "frontend/subscribe_system_data"
+        val c = connected(dashboardPath = "home")
+        fun overview() = listener.configs.last { it.first == "home" }.second.views.first().raw.toString()
+        awaitCondition("overview generated without alerts after failed read") {
+            listener.configs.lastOrNull { it.first == "home" }?.second?.views?.firstOrNull()?.strategy == false
+        }
+        assertFalse("no alerts after failed read", "\"summary\":\"alerts\"" in overview())
+        server.release("frontend/subscribe_system_data")
+        awaitCondition("subscription event triggers regeneration with alerts even while security reads keep failing") {
+            "\"summary\":\"alerts\"" in overview()
+        }
+        c.releaseDashboard()
+    }
+
+    @Test
+    fun aFailedSecurityReadAfterAnEventAlreadyRecordedUsesRecordedValue() {
+        // #1696 item 5 (case 2): when the subscription event arrives before a failing security read settles (even when
+        // every security read fails), the overview generates from the recorded event's value without losing alerts.
+        val alerts = JSONObject().put("alert_entities", JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke").put("severity", "alert")))
+        server.systemData["security"] = alerts
+        server.failSystemDataKeys = setOf("security")
+        server.holdTypes += "frontend/get_system_data"
+        val c = newClient()
+        c.subscribeViewEntities(emptySet())
+        c.start("home")
+        awaitCondition("subscribe_system_data answered and event pushed") {
+            server.commands("frontend/subscribe_system_data").isNotEmpty() && server.commands("frontend/get_system_data").size >= 2
+        }
+        Thread.sleep(150)
+        server.release("frontend/get_system_data")
+        fun overview() = listener.configs.last { it.first == "home" }.second.views.first().raw.toString()
+        awaitCondition("failed read after event uses recorded alerts value") {
+            listener.configs.any { it.first == "home" && it.second.views.firstOrNull()?.strategy == false } && "\"summary\":\"alerts\"" in overview()
+        }
+        c.releaseDashboard()
+    }
+
+    @Test
+    fun anUnqueuedHomePanelAreaReadSettlesWithSendFailed() {
+        // #1680 item 2: when transport.request returns -1 in readHome with no cached areas, fail() must get SEND_FAILED,
+        // not "unknown_error".
+        val c = connected(dashboardPath = "home")
+        awaitCondition("home generated") { listener.configs.any { it.first == "home" } }
+        val gen = generatedOf(c)
+        val liveRunField = gen.javaClass.getDeclaredField("liveRun").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST") val liveRun = liveRunField.get(gen) as () -> Unit
+        // Clear lastAreas and disconnect so transport.request returns -1 synchronously inside readHome.
+        gen.javaClass.getDeclaredField("lastAreas").apply { isAccessible = true }.set(gen, null)
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitCondition("transport unauthenticated after failOutstanding") { !transportOf(c).isAuthenticated }
+        listener.failedConfigs.clear()
+        liveRun.invoke()
+        awaitCondition("settled with error") { listener.failedConfigs.isNotEmpty() }
+        assertEquals("home" to HaDashboardClient.SEND_FAILED, listener.failedConfigs.last())
+    }
+
+    @Test
+    fun generatesOnlyAcceptsHomeStrategyAtHomePathAndDeliveredTracksActualDelivery() {
+        // #1680 item 3: generates(raw, urlPath) rejects home strategy at other paths, and delivered is set only when
+        // stillShown() allows actual delivery.
+        val c = connected(dashboardPath = "wall-test")
+        val gen = generatedOf(c)
+        val homeRaw = JSONObject().put("strategy", JSONObject().put("type", "home"))
+        assertTrue("home strategy at /home is generated", gen.generates(homeRaw, "home"))
+        assertFalse("home strategy at /mydash is not generated", gen.generates(homeRaw, "mydash"))
+        assertFalse("home strategy at default null path is not generated", gen.generates(homeRaw, null))
+
+        // Verify delivered is NOT set when stillShown() returns false, so a subsequent run delivers the same config.
+        val delivered = CopyOnWriteArrayList<DashboardConfig>()
+        var shown = false
+        gen.own(50)
+        gen.start(50, "home", homeRaw, { shown }, { delivered += it }, {})
+        val droppedField = gen.javaClass.getDeclaredField("dropped").apply { isAccessible = true }
+        val deliveredField = gen.javaClass.getDeclaredField("delivered").apply { isAccessible = true }
+        awaitCondition("first run dropped because not shown") { droppedField.getBoolean(gen) }
+        assertTrue("nothing delivered while hidden", delivered.isEmpty())
+        assertNull("delivered stays null until an actual delivery", deliveredField.get(gen))
+        shown = true
+        c.claimDashboard("home")
+        // Trigger a fresh run of the same config: it must deliver because delivered was not set while hidden.
+        val liveRunField = gen.javaClass.getDeclaredField("liveRun").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST") (liveRunField.get(gen) as? () -> Unit)?.invoke()
+        awaitCondition("delivered once shown") { delivered.isNotEmpty() }
+        assertNotNull("delivered recorded after actual delivery", deliveredField.get(gen))
+    }
+
+    @Test
+    fun reclaimWhileDisconnectedDoesNotRunCallbacksUnderPathLock() {
+        // #1680 item 4: claimDashboard must not invoke generated.reclaim's rerun while holding pathLock (when the socket
+        // is down, synchronous settlement into onDashboardConfig would take entitySubLock under pathLock and throw
+        // under LockOrderChecks, and would build a Home dashboard without system data).
+        val c = connected(dashboardPath = "home")
+        awaitCondition("home overview delivered") { listener.configs.any { it.first == "home" } }
+        server.holdTypes += "lovelace/config"
+        val asked = server.commands("lovelace/config").size
+        c.fetchDashboard("wall-test")
+        awaitCondition("other dashboard asked") { server.commands("lovelace/config").size > asked }
+        // Transition to NOT_RUNNING while away so the generated starting dashboard has no home-overview strategy and
+        // settles synchronously when transport.request returns -1.
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
+        val genCalls = server.commands("frontend/get_system_data").size
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("generated while away (dropped = true)") { server.commands("frontend/get_system_data").size > genCalls }
+        val gen = generatedOf(c)
+        val droppedField = gen.javaClass.getDeclaredField("dropped").apply { isAccessible = true }
+        awaitCondition("dropped set") { droppedField.getBoolean(gen) }
+
+        // Disconnect and attempt claimDashboard("home") while listener takes entitySubLock on delivery.
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitCondition("transport unauthenticated after failOutstanding") { !transportOf(c).isAuthenticated }
+        val beforeConfigs = listener.configs.size
+        listener.onConfigCallback = { _, _ -> c.subscribeViewEntities(setOf("light.lounge_lamp")) }
+        c.claimDashboard("home")
+        assertEquals("no synthetic Home delivery while disconnected", beforeConfigs, listener.configs.size)
+    }
+
+    @Test
+    fun stopIgnoresStaleFetchAndReclaimRefetchesAfterStop() {
+        // #1680 item 5: stop(staleFetch) with fetch != owner leaves the newer generation running, and claimDashboard
+        // after a generation stopped for another dashboard triggers a fresh fetch.
+        val c = connected(dashboardPath = "home")
+        awaitCondition("home overview delivered") { listener.configs.any { it.first == "home" } }
+        val gen = generatedOf(c)
+        val ownerField = gen.javaClass.getDeclaredField("owner").apply { isAccessible = true }
+        val livePathField = gen.javaClass.getDeclaredField("livePath").apply { isAccessible = true }
+        val currentOwner = ownerField.getInt(gen)
+        assertFalse("stop with stale fetch returns false", gen.stop(currentOwner - 1))
+        assertEquals("newer generation stays live", "home", livePathField.get(gen))
+
+        // Switch to another non-generated dashboard (stops home's generation), then reclaim "home" -> refetches.
+        c.fetchDashboard("wall-test")
+        awaitCondition("wall-test shown") { listener.configs.any { it.first == "wall-test" } }
+        assertNull("home generation stopped", livePathField.get(gen))
+        val beforeHomeConfigs = listener.configs.count { it.first == "home" }
+        c.claimDashboard("home")
+        awaitCondition("reclaiming stopped generated dashboard refetches and delivers home") {
+            listener.configs.count { it.first == "home" } > beforeHomeConfigs
+        }
     }
 }

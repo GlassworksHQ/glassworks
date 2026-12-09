@@ -544,6 +544,15 @@ test('a fixture picture is served to the capture with its image type', async () 
   assert.equal(fixtureFile(dir, '/local/vitro-harness-fixtures/images/album.png')?.type, 'image/png');
 });
 
+test('keepCall keeps the energy preferences and info only from the fake HA', async () => {
+  // They name a home's meters: a real Home Assistant's never go into a reference.
+  const { keepCall } = await import('../lib/wsdata.mjs');
+  for (const type of ['energy/get_prefs', 'energy/info']) {
+    assert.equal(keepCall({ request: { type } }, true, { type: 'home-summary' }), true, type);
+    assert.equal(keepCall({ request: { type } }, false, { type: 'home-summary' }), false, type);
+  }
+});
+
 test('keepCall keeps the user list only from the fake HA and only for a logbook case', async () => {
   const { keepCall } = await import('../lib/wsdata.mjs');
   const users = { request: { type: 'config/auth/list' } };

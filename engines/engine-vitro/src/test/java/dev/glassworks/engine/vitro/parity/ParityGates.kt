@@ -225,7 +225,7 @@ object ParityGates {
      */
     data class TextPair(val web: Run, val vitro: Run?, val problems: List<String>, val extra: List<IntRange> = emptyList())
 
-    private fun norm(s: String) = s.replace(Regex("\\s+"), " ").trim()
+    private fun norm(s: String) = s.replace(Regex("[\\s\\u00A0]+"), " ").trim()
 
     /**
      * Pairs every web run with the Vitro run that shows it. Exact first (the same visible string), for every web run
@@ -342,7 +342,7 @@ object ParityGates {
         val pairs = out.filterNotNull().toMutableList()
         // Text Vitro shows that no web run accounts for (a word or a number; separators and lone symbols aside).
         for ((k, rest) in left.withIndex()) {
-            val extra = rest.replace(Regex("\\s+"), " ").trim()
+            val extra = rest.replace(Regex("[\\s\\u00A0]+"), " ").trim()
             if (extra.count { it.isLetterOrDigit() } < 2) continue
             val ranges = Regex("\\S+").findAll(rest).map { it.range }.toList()
             pairs += TextPair(vitro[k], vitro[k], listOf(EXTRA + "“${extra.take(60)}”"), ranges)

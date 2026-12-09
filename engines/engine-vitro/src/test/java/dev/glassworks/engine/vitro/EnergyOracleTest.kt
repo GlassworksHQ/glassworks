@@ -35,6 +35,9 @@ import java.time.ZoneId
 class EnergyOracleTest {
     private val dir = File("src/test/resources/dev/glassworks/engine/vitro/energy")
 
+    /** The no-break space between a number and the unit (or "%") that ends the text (#1705). */
+    private val UNIT_BLANK = Regex("\\u00A0(?=(?:%|[^\\s\\d.,\\u00A0\\u202F]\\S*)$)")
+
     /** [o] compared by content: objects as sorted maps, numbers as doubles (`-0` is `0`, as JSON writes it). */
     private fun canon(o: Any?): Any? = when (o) {
         is JSONObject -> o.keys().asSequence().toList().associateWith { canon(o.get(it)) }.toSortedMap()
@@ -42,8 +45,9 @@ class EnergyOracleTest {
         is Map<*, *> -> o.entries.associate { (k, v) -> k.toString() to canon(v) }.toSortedMap()
         is List<*> -> o.map(::canon)
         is Number -> o.toDouble().let { if (it == 0.0) 0.0 else it }
-        // HA writes a no-break space before a unit, and Vitro's HaFormat a plain one (#1705); remove this once it's fixed.
-        is String -> o.replace(0xA0.toChar(), ' ')
+        // HA writes a no-break space before a unit or "%", Vitro's HaFormat a plain one (#1705): that one space only, so a
+        // separator inside the number still compares. Remove this once #1705 is fixed.
+        is String -> o.replace(UNIT_BLANK, " ")
         JSONObject.NULL -> null
         else -> o
     }
@@ -132,8 +136,10 @@ class EnergyOracleTest {
                 out["next_start_from_period"] = EnergyPeriod.nextPeriodStart(rollover, now, zones, current)
             }
             c.optJSONObject("range")?.let { r ->
-                out["suggested"] = EnergyPeriod.suggestedPeriod(ms(r.getString("start")), ms(r.getString("end")), local)
-                out["suggested_fine"] = EnergyPeriod.suggestedPeriod(ms(r.getString("start")), ms(r.getString("end")), local, fine = true)
+                // An open range ends at HA's `new Date()`: the fixture's are far enough from any date this runs on.
+                val end = (r.opt("end") as? String)?.let(::ms)
+                out["suggested"] = EnergyPeriod.suggestedPeriod(ms(r.getString("start")), end, local, System.currentTimeMillis())
+                out["suggested_fine"] = EnergyPeriod.suggestedPeriod(ms(r.getString("start")), end, local, System.currentTimeMillis(), fine = true)
             }
             if (c.has("shift")) out["shifted"] = EnergyPeriod.shiftToServerTimeZone(ms(c.getString("shift")), zones)
             out
