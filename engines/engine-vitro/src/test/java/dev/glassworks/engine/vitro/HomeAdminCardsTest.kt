@@ -352,6 +352,55 @@ class HomeAdminCardsTest {
         assertEquals("none: accent, the loud fill", loud, fill("Default"))
     }
 
+    @Test fun anEmptyStateButtonsIconLeadsItsLabel() {
+        // hui-empty-state-card.ts: `button.icon ? <ha-icon slot="start">`. ha-button.ts: the start slot 4 px before the
+        // label (`margin-inline-end: var(--ha-space-1)`), the pill 8 px inside its border on that side
+        // (`.button.has-start { padding-inline-start: var(--ha-space-2) }`), ha-icon's 24 px in the label's color.
+        val buttons = JSONArray()
+            .put(JSONObject().put("text", "Add device").put("icon", "mdi:plus").put("appearance", "filled").put("variant", "brand"))
+            .put(JSONObject().put("text", "Edit areas").put("icon", "mdi:home-edit").put("appearance", "plain"))
+            .put(JSONObject().put("text", "Bare").put("icon", ""))
+        val c = ctx()
+        val card = EmptyStateCardView(c, LovelaceParser.parseCard(raw("empty-state").put("buttons", buttons))).also { lay(it, 600) }
+        fun button(label: String) = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>().single { it.contentDescription == label }
+        for ((label, icon) in listOf("Add device" to "mdi:plus", "Edit areas" to "mdi:home-edit")) {
+            val b = button(label)
+            val glyph = all(b).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single()
+            val text = all(b).filterIsInstance<TextView>().single()
+            assertEquals("$label: its icon", icon, glyph.icon)
+            assertEquals("$label: 24 px", c.px(24f), glyph.width)
+            assertEquals("$label: 24 px tall", c.px(24f), glyph.height)
+            assertEquals("$label: centered on the 40 px pill", (b.height - glyph.height) / 2, glyph.top)
+            assertEquals("$label: 8 px inside the 1 px border", c.px(9f), glyph.left)
+            assertEquals("$label: the label 4 px after it", glyph.right + c.px(4f), text.left)
+            assertEquals("$label: the label 16 px from the end, inside the border", b.width - c.px(17f), text.right)
+            assertEquals("$label: the label's color", text.currentTextColor, glyph.tintColor)
+        }
+        // `button.icon ?`: an empty icon is none, and the pill keeps its 16 px on both sides.
+        val bare = button("Bare")
+        assertTrue("no icon for \"\"", all(bare).none { it is dev.glassworks.engine.vitro.ui.MdiIconView && it.visibility == View.VISIBLE })
+        val bareText = all(bare).filterIsInstance<TextView>().single()
+        assertEquals("16 px inside the border", c.px(17f), bareText.left)
+    }
+
+    @Test fun anEmptyStateButtonsIconColorFollowsItsState() {
+        val c = ctx()
+        val b = dev.glassworks.engine.vitro.cards.HaButton(c, accent = false, filled = true, wraps = true).apply {
+            setLabel("Add device")
+            setStartIcon("mdi:plus")
+        }
+        lay(b, 300)
+        val glyph = all(b).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single()
+        val text = all(b).filterIsInstance<TextView>().single()
+        b.setState(enabled = false, loading = false)
+        assertEquals("disabled: the label's color", text.currentTextColor, glyph.tintColor)
+        // `:host([loading])`: the start slot hides with the label behind the spinner.
+        b.setState(enabled = true, loading = true)
+        assertEquals("loading: hidden", View.INVISIBLE, glyph.visibility)
+        // The narrowest a wrapped button gets: its widest word, the icon and its gap, and its padding.
+        assertEquals(kotlin.math.ceil(text.paint.measureText("device").toDouble()).toInt() + c.px(28f) + c.px(9f) + c.px(17f), b.minContentWidth())
+    }
+
     @Test fun aJsonNullStringIsNone() {
         // A JSON null reads as "null" on a panel's org.json: HA's `config.title ?`, `config.text ?` find nothing there.
         val empty = AndroidJson().put("type", "empty-state").put("title", JSONObject.NULL).put("icon", JSONObject.NULL).put("content", "Add a device")
