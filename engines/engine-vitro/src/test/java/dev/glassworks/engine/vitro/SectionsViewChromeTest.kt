@@ -155,7 +155,7 @@ class SectionsViewChromeTest {
     @Test fun aWidenedSectionsViewTakesHaColumnsSidebarAndViewColumnsAgain() {
         // #1646: HA's `_maxColumns` follows the view's own width (a rotation, a split screen, a dock), and its grid, its
         // sidebar's place and its `view_columns` conditions with it. Vitro builds the view again when the count at the
-        // width it lays out at changes; the screen's metrics stay put here, so it's the view's own width that counts.
+        // window's new width (a rotation, a split screen) differs from the one it was built for.
         val metrics = activity.resources.displayMetrics
         val before = metrics.widthPixels
         try {
@@ -168,6 +168,7 @@ class SectionsViewChromeTest {
                 .put("sidebar", JSONObject().put("sections", JSONArray().put(section(heading("Summaries"))))), w = 400, h = 800)
             fun shown(e: String) = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().single { it.config.entity == e }.isShown
             fun settle(w: Int, h: Int) {
+                metrics.widthPixels = w
                 draw(vv, w, h)
                 ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
                 draw(vv, w, h)
@@ -196,15 +197,22 @@ class SectionsViewChromeTest {
     }
 
     @Test fun aWidthWithTheSameColumnCountBuildsNothingAgain() {
-        // A layout pass at another width with the same count (`max_columns: 2` at 1440 and 1000 px) keeps the tree.
-        val vv = render(JSONObject().put("max_columns", 2)
-            .put("sections", JSONArray().put(section(tile("light.a"))).put(section(tile("light.b")))))
-        val tile = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().first()
-        draw(vv, 1000, 720)
-        ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
-        draw(vv, 1000, 720)
-        assertTrue("the same tree", tile === all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().first())
-        assertEquals(2, vv.grid().columns)
+        // A window resized to another width with the same count (`max_columns: 2` at 1440 and 1000 px) keeps the tree.
+        val metrics = activity.resources.displayMetrics
+        val before = metrics.widthPixels
+        try {
+            val vv = render(JSONObject().put("max_columns", 2)
+                .put("sections", JSONArray().put(section(tile("light.a"))).put(section(tile("light.b")))))
+            val tile = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().first()
+            metrics.widthPixels = 1000
+            draw(vv, 1000, 720)
+            ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            draw(vv, 1000, 720)
+            assertTrue("the same tree", tile === all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().first())
+            assertEquals(2, vv.grid().columns)
+        } finally {
+            metrics.widthPixels = before
+        }
     }
 
     @Test fun aPinnedCardOfAHiddenSidebarIsHiddenWithIt() {

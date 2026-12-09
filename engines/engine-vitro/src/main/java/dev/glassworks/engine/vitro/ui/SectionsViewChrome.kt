@@ -86,16 +86,18 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     content.onChildVisibilityChanged?.invoke(true)
     // The sidebar shown or hidden: the sections take its column or give it back.
     sidebar?.onShownChanged = { content.onChildVisibilityChanged?.invoke(true) }
-    // HA's `_maxColumns` follows the view's own width (a rotation, a split screen, a dock), and its grid, its sidebar's
-    // place and its `view_columns` conditions with it. When the count at the width this tree lays out at isn't the one
-    // it was built for, the view is built again at that width (#1646): rare, and it keeps all of them, and every other
-    // reader of the count, agreeing. Asked once per tree, posted; a layout pass at the same count does nothing.
+    // HA's `_maxColumns` follows the view's width (a rotation, a split screen, a dock), and its grid, its sidebar's place
+    // and its `view_columns` conditions with it. The view fills the window, whose width (the window's own in a split
+    // screen) the build reads; when a layout finds the count there isn't the one this tree was built for, the view is
+    // built again (#1646): rare, and it keeps all of them, and every other reader of the count, agreeing. The build and
+    // this check read the same width, so a rebuild settles at once. Asked once per tree, posted; a layout pass at the
+    // same count does nothing.
     var asked = false
-    built.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
-        val w = ((r - l) / dp).toInt()
-        if (asked || w <= 0 || sectionsMaxColumns(view, ctx, w) == maxColumns) return@addOnLayoutChangeListener
+    built.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        if (asked) return@addOnLayoutChangeListener
+        val w = (resources.displayMetrics.widthPixels / dp).toInt()
+        if (w <= 0 || sectionsMaxColumns(view, ctx, w) == maxColumns) return@addOnLayoutChangeListener
         asked = true
-        sectionsWidthDp = w
         post { rebuildForColumns(view.index) }
     }
     return built
