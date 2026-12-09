@@ -2,6 +2,7 @@
  "case": "mushroom-template-weather-icon",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "41ebd232a896dea054049f42b8cea5e13603c32b5be423771df6db16cb876bfb",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

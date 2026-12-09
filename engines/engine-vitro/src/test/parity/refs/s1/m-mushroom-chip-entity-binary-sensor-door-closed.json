@@ -2,6 +2,7 @@
  "case": "m-mushroom-chip-entity-binary-sensor-door-closed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "a80d2465e195ef0cf4b2bd5ffc6e0f0374a666d809618347dfbafae4e0058db0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

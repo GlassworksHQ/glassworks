@@ -2,6 +2,7 @@
  "case": "s-row-call-service-entity-switch-switch-on",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "51ac7bcf24cc6a64078dcfd0e978dc037344872a70c8ad522beb68277dfc2b53",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

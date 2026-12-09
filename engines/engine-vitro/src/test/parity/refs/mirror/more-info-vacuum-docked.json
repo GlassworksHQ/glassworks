@@ -2,6 +2,7 @@
  "case": "more-info-vacuum-docked",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "1579ff08b074db8019e6dc7a0756934c534a920bb2d412c6fc17c6b43d144370",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

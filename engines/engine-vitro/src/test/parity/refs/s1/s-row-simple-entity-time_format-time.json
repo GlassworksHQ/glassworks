@@ -2,6 +2,7 @@
  "case": "s-row-simple-entity-time_format-time",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "7e3239d15e9677fe4d63fde15d5a43ff131945835fb48ce11303256205626a05",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

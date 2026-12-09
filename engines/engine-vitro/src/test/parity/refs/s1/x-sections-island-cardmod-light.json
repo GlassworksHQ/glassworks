@@ -2,6 +2,7 @@
  "case": "x-sections-island-cardmod-light",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "fc02fd2f2119467dd9ef4db9f340a7b20d032740477f24dfc8d8653465282f5c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

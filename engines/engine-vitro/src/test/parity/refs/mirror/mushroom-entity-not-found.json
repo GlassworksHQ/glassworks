@@ -2,6 +2,7 @@
  "case": "mushroom-entity-not-found",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "f468b300d4e7f408a2a3703681d8ac969ddd32081af18b93f00d64ccfff9be41",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-gauge-attribute-brightness",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "a8ee129d1f9e8bc78d28ff3586ad9ab00cd3fe71f2f308a93021544425d64788",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

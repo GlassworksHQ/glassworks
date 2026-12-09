@@ -2,6 +2,7 @@
  "case": "s-humidifier-name-empty",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "9d522fda9804235a0ae1964eeaf7d3eb20b0a6482e6a4a4172991c0154ce794a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

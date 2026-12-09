@@ -2,6 +2,7 @@
  "case": "x-census-apexcharts-card-day-power-annotated",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "6ca9f8d0411f304b63252c3e5861b2beef59f2fe237af33387a170f58eb3480a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "section-card",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "625499f3d9274b94c53479bafad6dfd2fd9deed3b2379406cf615f04db0edcf9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

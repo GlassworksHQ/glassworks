@@ -2,6 +2,7 @@
  "case": "route-tile-feature",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "6af6d483adade17a8de335c32b51bff148338ab9f1e5c2d5d4bf0e4156bc30c5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

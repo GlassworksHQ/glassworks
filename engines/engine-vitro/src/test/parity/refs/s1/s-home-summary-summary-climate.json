@@ -2,6 +2,7 @@
  "case": "s-home-summary-summary-climate",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "5d1dc159266bb3ea9e911348cb9d65aa430b9df60ee81cedb49a1ba917e5ba1a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

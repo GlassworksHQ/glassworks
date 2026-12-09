@@ -2,6 +2,7 @@
  "case": "tile-vertical-hide-state",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "260f38e95b1860ed52aad71c5ca966e2465d64e3ca4f6ed82c3ba86b23eb3af9",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

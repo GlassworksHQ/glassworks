@@ -2,6 +2,7 @@
  "case": "s-entity-attribute-brightness",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "47b03750221927bc1bf4d1c21473bb37ede8e8c277cea8b60c9ffba6b487662c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

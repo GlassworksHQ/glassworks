@@ -2,6 +2,7 @@
  "case": "s-date-time_zone-europe-berlin",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "2ea6de02baad4692d0f5e2ca36200dcb0cbc8196ef1570b8eeae90b8eb5a632f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

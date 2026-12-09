@@ -2,6 +2,7 @@
  "case": "modern-circular-gauge-below-zero",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "510eadce4ff75069283ddb940ce7d620b23a77bd166f64e849c18b0926aca0df",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

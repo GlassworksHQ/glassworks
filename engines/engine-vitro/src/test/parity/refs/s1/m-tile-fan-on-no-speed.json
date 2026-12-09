@@ -2,6 +2,7 @@
  "case": "m-tile-fan-on-no-speed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "0a39d7ea4fa83bc04af2ab9b9c80e19c52ff4236239549302879d893b5919aee",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

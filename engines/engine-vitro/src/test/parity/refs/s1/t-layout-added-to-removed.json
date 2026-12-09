@@ -2,6 +2,7 @@
  "case": "t-layout-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "cf6c538fd21295ab814736c644e397dd5418d8ff73e86e38e431e7f101b99e0b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

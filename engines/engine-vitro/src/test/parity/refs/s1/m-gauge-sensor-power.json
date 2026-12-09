@@ -2,6 +2,7 @@
  "case": "m-gauge-sensor-power",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "6929bab79619eb9a579638ac343bfdab1d92d09fd7934f696696cc1d5c150c82",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "m-tile-vertical-light-on-dimmed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "255ac3cc22da3fad1b1283bd13a1b9b5c94aef598bcef4084f3308dcd22e6e49",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

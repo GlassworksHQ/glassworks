@@ -2,6 +2,7 @@
  "case": "more-info-input-number-box",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "b7d2a66d4fc5cc538ba7a55a31fc66f016a207b317d4a729c2f144a403c80cf9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

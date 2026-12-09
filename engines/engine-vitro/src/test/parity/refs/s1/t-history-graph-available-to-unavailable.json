@@ -2,6 +2,7 @@
  "case": "t-history-graph-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "19fa17bb7cf6eee8e038c58d1e522594e3b0a8e41b1b0fd666630d8bac3f4c4b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

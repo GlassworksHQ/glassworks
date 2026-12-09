@@ -2,6 +2,7 @@
  "case": "m-bubble-state-cover-closed-position",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "c86ecc97d2c671fb95c3ed09e2f5a598a5c8ab1c1bacfea716fda7fdc88a5ae6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

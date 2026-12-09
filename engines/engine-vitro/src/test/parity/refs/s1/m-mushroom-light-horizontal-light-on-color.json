@@ -2,6 +2,7 @@
  "case": "m-mushroom-light-horizontal-light-on-color",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "16d1d64c1063cbea9b31d8c6e2aa65afb263a76906e100856ef0043ddbd2c3ce",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

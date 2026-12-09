@@ -2,6 +2,7 @@
  "case": "s-feature-alarm-modes-base",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "7a7abdf76bf16c3fda8e6ffc0c8f45b589bd8c25330d3d19c539215e4a8fb86f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

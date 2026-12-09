@@ -2,6 +2,7 @@
  "case": "x-horizontal-stack-tile-cardmod-light",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "2994a2484b3fbfae3b0085f29c0f611d0837f7063509fc526dc185946edbde65",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

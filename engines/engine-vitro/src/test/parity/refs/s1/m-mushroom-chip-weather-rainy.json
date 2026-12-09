@@ -2,6 +2,7 @@
  "case": "m-mushroom-chip-weather-rainy",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "50de41c60879310148cce80e0fb6355160f6e295d64677cc1d1769e92b81d98d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

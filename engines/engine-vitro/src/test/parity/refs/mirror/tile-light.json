@@ -2,6 +2,7 @@
  "case": "tile-light",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "9f9b2d4afadc8cd214b4d7723b95d34f9d379ea8f3e14a80ffa8276bc39978bb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "m-tile-vertical-light-long-name",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "e9c66387ff4dfa154fe70c69646b402b130905e0ed77496c2aa0986b88f87315",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

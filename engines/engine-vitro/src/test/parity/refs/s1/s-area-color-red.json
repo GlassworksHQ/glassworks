@@ -2,6 +2,7 @@
  "case": "s-area-color-red",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "bf7e06a7dd791ea3ff777dcdac5db968435de990e71ceddac4c03f3b30a3dec8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "t-mushroom-climate-state-heat-to-heat-cool",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "5d97947d874d17bab0ee4f053a02f157b350a1bde7b0809296a51d32f126930c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

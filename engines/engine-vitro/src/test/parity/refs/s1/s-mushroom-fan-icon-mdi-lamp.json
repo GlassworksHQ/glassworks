@@ -2,6 +2,7 @@
  "case": "s-mushroom-fan-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "10ded32d0aa5d7e626fd75023caef343bc9db5648c861a5932993e2ba8d8d5e3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

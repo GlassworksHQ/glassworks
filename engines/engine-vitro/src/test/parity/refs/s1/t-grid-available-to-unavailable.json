@@ -2,6 +2,7 @@
  "case": "t-grid-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "c3040a32de8b6bcd7dec2393caf83e67e71501583e55de1e32c2966b8175aae3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

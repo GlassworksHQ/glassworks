@@ -2,6 +2,7 @@
  "case": "conditional",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "c14d14d0149ab6163b6de00a579f807862b3140752ab822b118cce2428a5308f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

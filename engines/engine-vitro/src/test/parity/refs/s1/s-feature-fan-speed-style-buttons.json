@@ -2,6 +2,7 @@
  "case": "s-feature-fan-speed-style-buttons",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "7cf289f8f14c66f040e645f511423d7efb69b417db7c44d95eb2c927138957ba",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-todo-list-hide_create-false",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "7da63a916cbf7a0f5697bd0f7bd3ca4372ae7de0d484d6bc3de51431f9b3757c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-bubble-force_icon-unset",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "83ff16459a8fdc6a40277fb6da29117f6246bb109ad39dedddd3863520d7dc6e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

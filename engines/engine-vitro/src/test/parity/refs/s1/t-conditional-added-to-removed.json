@@ -2,6 +2,7 @@
  "case": "t-conditional-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "eb0c8e27d9722051a082f3f3ce65a5fc8e70be5a8e95cd7240a5c2d966df6b7d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

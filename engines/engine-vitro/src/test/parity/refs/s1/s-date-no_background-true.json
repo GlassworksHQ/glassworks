@@ -2,6 +2,7 @@
  "case": "s-date-no_background-true",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "0651075b63167f9c26dca7dafd4c68d1c43937264d4be619b78c0a8f788de6eb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-mushroom-lock-layout-vertical",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "89474195b9b29ddf35ab0c2762badd824339be85ec47a0033d3919e9f309194f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

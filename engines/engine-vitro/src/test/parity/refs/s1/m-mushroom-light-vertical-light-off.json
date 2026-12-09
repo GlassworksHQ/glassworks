@@ -2,6 +2,7 @@
  "case": "m-mushroom-light-vertical-light-off",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "1f053ca61d020b9ab8b733891ed549a9b04197348fc69fd4982760301c30c197",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

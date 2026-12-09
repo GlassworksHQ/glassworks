@@ -2,6 +2,7 @@
  "case": "route-view-header",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "9dd27b12b77a906cb72a66c1b198133b07d1d54ed34fd10d4fefedb18050ee96",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-home-summary-summary-security",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "00fff23d5229461ee82d49343d459c428a48ad098e2b14348ef80bcb91f48b7e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

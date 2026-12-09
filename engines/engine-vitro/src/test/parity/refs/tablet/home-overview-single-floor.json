@@ -2,6 +2,7 @@
  "case": "home-overview-single-floor",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "d6d22503229514856ed080f1543e21673c48cd89113c6b3656d3ce910ddb6711",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

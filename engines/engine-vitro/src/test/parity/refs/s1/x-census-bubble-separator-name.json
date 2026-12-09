@@ -2,6 +2,7 @@
  "case": "x-census-bubble-separator-name",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "e519bedc8c09e1b03a96dec31bcb9f9b2e346330da581377ff826bb0a5680572",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

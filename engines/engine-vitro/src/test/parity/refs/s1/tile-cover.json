@@ -2,6 +2,7 @@
  "case": "tile-cover",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "691d0ec333ff65e6d478d9941fcc674920064900fe3a50a5039aa8e7f7d664ec",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

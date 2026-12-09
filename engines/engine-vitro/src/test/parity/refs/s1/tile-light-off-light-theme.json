@@ -2,6 +2,7 @@
  "case": "tile-light-off-light-theme",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "93f20ad5b82825388773e22fb2b704e0ec97b5232c24f5d0193e5ed71dfe7819",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

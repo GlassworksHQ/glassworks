@@ -2,6 +2,7 @@
  "case": "modern-circular-gauge-segments",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "035c8829e30cbe46d5ae76289bca8aed9d67cd848f3dfaf458253306967e6649",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

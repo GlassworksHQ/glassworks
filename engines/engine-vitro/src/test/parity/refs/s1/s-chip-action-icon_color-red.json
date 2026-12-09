@@ -2,6 +2,7 @@
  "case": "s-chip-action-icon_color-red",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "df9baa02a3f35003687b941cff22cf030efce44f1628ad43b168d54e4fa05b1c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

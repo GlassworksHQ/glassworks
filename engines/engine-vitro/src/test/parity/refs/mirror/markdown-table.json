@@ -2,6 +2,7 @@
  "case": "markdown-table",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "588e6b66d73acb0649098a7ae6802fe9b32811c90829c594ccdd777d60110a28",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

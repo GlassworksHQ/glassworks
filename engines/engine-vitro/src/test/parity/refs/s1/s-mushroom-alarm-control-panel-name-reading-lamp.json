@@ -2,6 +2,7 @@
  "case": "s-mushroom-alarm-control-panel-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "420f24073369a11df54b2bb88820df2f3152086fb1656221c3d446414255435c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

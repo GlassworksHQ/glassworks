@@ -2,6 +2,7 @@
  "case": "more-info-cover-tilt-only",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "8a9d6ee823d4859b65b18a07d0259d424d082f662eaf1e5bb24ee9f0b3c65290",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "t-feature-media-player-volume-slider-state-playing-to-paused",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "56fadff0001b0810081909c4994a0b3645c4197a9dac1b08ea083e9a170e07dc",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

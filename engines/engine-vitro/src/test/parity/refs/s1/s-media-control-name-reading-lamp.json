@@ -2,6 +2,7 @@
  "case": "s-media-control-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "494540a0cf8ba51bad96fe2f679d443427666c91c5bb97bca15b19e67c9a36af",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

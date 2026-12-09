@@ -2,6 +2,7 @@
  "case": "tile-vertical-in-stack",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "d4bc3a673f4363259b17ad758d8b6ae5909cd8a5dd139a419aaa5c819c4828f7",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

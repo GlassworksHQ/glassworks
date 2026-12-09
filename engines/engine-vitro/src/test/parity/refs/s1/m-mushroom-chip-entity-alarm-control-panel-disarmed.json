@@ -2,6 +2,7 @@
  "case": "m-mushroom-chip-entity-alarm-control-panel-disarmed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "9d83b02e78ef43a864f906b30c01d5032ca4f270f7e2d900519ceac0d4b6de07",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

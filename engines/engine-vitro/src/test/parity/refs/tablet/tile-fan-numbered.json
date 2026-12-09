@@ -2,6 +2,7 @@
  "case": "tile-fan-numbered",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "1d2862cec79e902b1ed1fc1029360739e757f2b2e7a205afa78e4c720f096041",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

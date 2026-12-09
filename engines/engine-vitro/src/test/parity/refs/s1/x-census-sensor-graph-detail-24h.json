@@ -2,6 +2,7 @@
  "case": "x-census-sensor-graph-detail-24h",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "07a3709a1204c78566e43b650f80c1aa3d7562a895472624bb690438f72151d6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

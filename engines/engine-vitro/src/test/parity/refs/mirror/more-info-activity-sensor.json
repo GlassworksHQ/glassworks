@@ -2,6 +2,7 @@
  "case": "more-info-activity-sensor",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "9cb7aef42bc6692a94d6b94ceddca621fd53fedd3b2b8782fed838413dc39ace",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "more-info-sensor-history",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "4242a77965df3eba828d14fc4cd00bfa072792dea2b5662e144bde4c8c8ac73d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

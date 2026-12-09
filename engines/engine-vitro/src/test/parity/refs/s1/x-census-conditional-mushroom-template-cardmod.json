@@ -2,6 +2,7 @@
  "case": "x-census-conditional-mushroom-template-cardmod",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "70230122132dbf1c38fbfbd66415466b92e94d33aaeb7d26d421ae6e27cc520f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

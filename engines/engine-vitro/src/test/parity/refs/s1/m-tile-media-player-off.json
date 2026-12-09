@@ -2,6 +2,7 @@
  "case": "m-tile-media-player-off",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "1479187f83a4446b049db2430a266450308efde68acd6e5f64c0a97f9ca290de",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

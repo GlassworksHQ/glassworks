@@ -2,6 +2,7 @@
  "case": "mushroom-humidifier",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "19c79e621aa495f07cd2ea5153818c53f054506d9de3a7dd3f838d3712be915b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-feature-climate-hvac-modes-base",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "912bb4bf82aa3451755cce699cd27416a16a73edb7b623f9baccd93552bbb3f8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

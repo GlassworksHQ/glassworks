@@ -2,6 +2,7 @@
  "case": "s-shortcut-label-kitchen",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "a5a9fab5406b625cc04c1a9b029e468f98a4ed5d0460c807e4a59153e4a8dac1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

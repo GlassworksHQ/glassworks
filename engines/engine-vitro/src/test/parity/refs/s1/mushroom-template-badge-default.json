@@ -2,6 +2,7 @@
  "case": "mushroom-template-badge-default",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "5941bf550cec54c26c6e41d3e07517abea94b171162cf9f8247cb095b51870b0",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

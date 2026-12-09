@@ -2,6 +2,7 @@
  "case": "t-feature-lock-commands-state-unlocked-to-locked",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "cc4db4f0ff20d38966cd80e179edadebddfb991564451ab214e99e5a1761e30e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "m-tile-binary-sensor-door-closed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "e6695a75211ea3dc41b5e91fe4dab1067d71b6f7efd79f06bb24bd9f8651cdb3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "tile-color-inactive",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "f6bcf589223b6fc491017f7d6bc77cf4a12089eb872d6c27b38af8768552986f",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

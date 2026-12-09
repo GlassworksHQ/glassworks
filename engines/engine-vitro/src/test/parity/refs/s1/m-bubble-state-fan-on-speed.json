@@ -2,6 +2,7 @@
  "case": "m-bubble-state-fan-on-speed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "eb6ae254025bb731bc96907036ad4fbdd81bb29616c447db177bcd4a4466b4b1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

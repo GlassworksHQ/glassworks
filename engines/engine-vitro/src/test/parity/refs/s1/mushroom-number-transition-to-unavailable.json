@@ -2,6 +2,7 @@
  "case": "mushroom-number-transition-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "0dc1d3bd8ee867483b995b137f42c646c69ce74faac4f78df90a7562e6e577be",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

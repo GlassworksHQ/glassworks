@@ -2,6 +2,7 @@
  "case": "s-mushroom-entity-icon_color-red",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "a02b8ccb4de4f93a41bba12b6ea629398f44d3832c7447b83533830bab4d7bb2",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

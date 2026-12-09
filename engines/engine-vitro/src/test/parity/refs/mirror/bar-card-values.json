@@ -2,6 +2,7 @@
  "case": "bar-card-values",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "d7315bb578344197362c2cff7ef567ee5f7d297f51ed00f4a72918b8780f5cdb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

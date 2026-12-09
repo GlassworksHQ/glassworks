@@ -2,6 +2,7 @@
  "case": "more-info-alarm-disarmed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "47f76cfe9408b569f15db017a74ce2927bfa0929116d7d7f0e97f7eaefce78e6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

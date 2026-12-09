@@ -2,6 +2,7 @@
  "case": "entities-state-unit-wrap",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "0f2ed40a60b2e350c742bc9a49a5619ddf027d80b20985a99d5045f5e9dafa50",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

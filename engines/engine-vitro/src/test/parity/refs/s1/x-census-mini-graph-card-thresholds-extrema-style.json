@@ -2,6 +2,7 @@
  "case": "x-census-mini-graph-card-thresholds-extrema-style",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "bd4ac32458b0e1d2571981a64bcb8a25f2ebbe8bec4a8b2a27993a6e27139777",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

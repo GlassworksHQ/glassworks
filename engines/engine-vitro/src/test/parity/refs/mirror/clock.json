@@ -2,6 +2,7 @@
  "case": "clock",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "bb4c8cfb92157bebb2a2131f11430524522c8d2894ca0bd61fbe0ffbb217301c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

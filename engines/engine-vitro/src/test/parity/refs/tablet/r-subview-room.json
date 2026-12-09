@@ -2,6 +2,7 @@
  "case": "r-subview-room",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "c82a9594e5063276987a6b35bf73a48fd413ad5277c7378f0e81f32255e4d319",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

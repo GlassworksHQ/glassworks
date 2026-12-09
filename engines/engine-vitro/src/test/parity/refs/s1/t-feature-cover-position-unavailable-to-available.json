@@ -2,6 +2,7 @@
  "case": "t-feature-cover-position-unavailable-to-available",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "09bf61be3074e14d78afaa4f29624545354db703c7a47e32e8cb9c74f7351ceb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

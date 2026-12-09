@@ -2,6 +2,7 @@
  "case": "more-info-weather-tabs",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "edc71da1788753765cae320255a82b11e6d8d1a7dab14a46fb19cc335cbeb013",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

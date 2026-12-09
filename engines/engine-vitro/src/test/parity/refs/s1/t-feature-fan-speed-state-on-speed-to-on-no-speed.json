@@ -2,6 +2,7 @@
  "case": "t-feature-fan-speed-state-on-speed-to-on-no-speed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "f8012ad8688f53f40776481e69061f89e376a25b57bd0c93db945e78b3c5d002",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

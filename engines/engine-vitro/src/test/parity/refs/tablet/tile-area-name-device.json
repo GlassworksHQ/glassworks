@@ -2,6 +2,7 @@
  "case": "tile-area-name-device",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "f7f1e96155c62dfd7107b800bc933457eacd8c69eaac1a3a72ef6e2bb0ea4ee2",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

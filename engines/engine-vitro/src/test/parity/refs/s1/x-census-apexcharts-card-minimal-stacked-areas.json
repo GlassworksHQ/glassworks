@@ -2,6 +2,7 @@
  "case": "x-census-apexcharts-card-minimal-stacked-areas",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "319fdf9e43ffad5cf0a32cd7757d6b924468518e4286449a14f34a60c754536b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

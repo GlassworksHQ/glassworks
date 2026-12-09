@@ -2,6 +2,7 @@
  "case": "x-census-apexcharts-card-power-kw-chrome",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "62dcb45ab79b604db1b6536b715b3694386da9a989f400410622b7729753f42e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

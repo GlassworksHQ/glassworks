@@ -2,6 +2,7 @@
  "case": "t-mushroom-fan-state-on-speed-to-off",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "97fecd95246188d3abd4ddb70a53de75996f026c6a59b1e99bde0db0e06519ff",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

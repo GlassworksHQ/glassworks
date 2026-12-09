@@ -2,6 +2,7 @@
  "case": "view-sidebar",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "2dfac7664c4374eaa37055c78d48b466569dcb6c864e93148a210ea1166d8935",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

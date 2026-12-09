@@ -2,6 +2,7 @@
  "case": "route-picture-elements-image",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "109248cc52a85fcfb6648ec290f0b42326d4ad25cccbae46186110d182f851a1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

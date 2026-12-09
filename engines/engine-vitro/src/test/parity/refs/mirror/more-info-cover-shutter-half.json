@@ -2,6 +2,7 @@
  "case": "more-info-cover-shutter-half",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "502d714ee3bc0b409467b135d1216b96099354d281eedbdc9d3d90a3b6b25216",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-mushroom-humidifier-secondary_info-last-changed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "cb4c4ff455c0c17b9678aaf7ece2abe3b1b7fbba887ea597c90fb9dd2a56eef0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

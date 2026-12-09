@@ -2,6 +2,7 @@
  "case": "sensor-graph-quiet",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "b8cece30dcf8dab54230a3d75069f87bf0dc6066737c712e970964991e25016b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

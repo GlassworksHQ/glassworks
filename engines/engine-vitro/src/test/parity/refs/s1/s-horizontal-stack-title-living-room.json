@@ -2,6 +2,7 @@
  "case": "s-horizontal-stack-title-living-room",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "07d205c7924e2cce16c6aac75790cc73191460e70d31b05af455a4bc2517f2a4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

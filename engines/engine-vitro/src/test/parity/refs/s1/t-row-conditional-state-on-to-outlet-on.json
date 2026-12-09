@@ -2,6 +2,7 @@
  "case": "t-row-conditional-state-on-to-outlet-on",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "8b517e2df9727e0cdc0e11027d170b532a4c97780cd7faff215435feb1024e25",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

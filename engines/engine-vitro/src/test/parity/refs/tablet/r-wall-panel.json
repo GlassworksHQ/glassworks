@@ -2,6 +2,7 @@
  "case": "r-wall-panel",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "e95a2c58737e91ddbb503eac0345cf0f8da4771250f119a71afa448e06d899cf",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
