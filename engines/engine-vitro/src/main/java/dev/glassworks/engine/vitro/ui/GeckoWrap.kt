@@ -219,6 +219,7 @@ open class GeckoWrapText(context: Context) : TextView(context) {
 
     /** `white-space: nowrap`: the text stays on one line, and is cut there. */
     var nowrap: Boolean = false
+        set(v) { if (field != v) { field = v; relayout() } }
 
     /**
      * `overflow-wrap: anywhere` / `word-break: break-word`: a word wider than the box breaks inside, on lines of its own,
