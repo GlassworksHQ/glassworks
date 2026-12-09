@@ -325,11 +325,50 @@ class NativeCardsAndRowsTest {
         assertEquals("16 + 16 px from the graph to the first row", 32f * density, (topIn(row) - (topIn(graph) + graph.height)).toFloat(), density)
     }
 
+    @Test fun aTitledEntitiesCardsGraphHeaderSitsAboveTheTitleAndALeadingSectionKeepsItsDivider() {
+        // The graph at the card's top, 16 px over the title's `.card-header`; a leading section row under a drawn header
+        // keeps its divider (`#states` isn't ha-card's first child).
+        put("sensor.humidity", "48", "friendly_name" to "Living Humidity", "unit_of_measurement" to "%")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "title": "Climate",
+            "header": {"type": "graph", "entity": "sensor.humidity"},
+            "entities": [{"type": "section", "label": "Air"}, "sensor.humidity"]}"""))
+        layout(c, 400)
+        fun topIn(v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== c) { y += x.top; x = x.parent as? View }; return y }
+        val graph = all(c).filterIsInstance<GraphFooterView>().single()
+        val title = all(c).first { v -> drawnWords(v).any { it.contains("Climate") } }
+        val density = activity.resources.displayMetrics.density
+        assertEquals("the graph at the card's top, inside its border", c.paddingTop, topIn(graph))
+        assertTrue("16 px under it, then the title's header", topIn(title) >= topIn(graph) + graph.height + (16 * density).toInt())
+        val section = all(c).filterIsInstance<TextView>().first { it.text == "Air" }.parent as ViewGroup
+        assertEquals(View.VISIBLE, section.getChildAt(0).visibility)
+    }
+
+    @Test fun anUntitledGraphHeaderKeepsALeadingSectionsDivider() {
+        put("sensor.humidity", "48", "friendly_name" to "Living Humidity", "unit_of_measurement" to "%")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "header": {"type": "graph", "entity": "sensor.humidity"},
+            "entities": [{"type": "section", "label": "Air"}, "sensor.humidity"]}"""))
+        layout(c, 400)
+        val section = all(c).filterIsInstance<TextView>().first { it.text == "Air" }.parent as ViewGroup
+        assertEquals(View.VISIBLE, section.getChildAt(0).visibility)
+    }
+
     @Test fun aGraphFootersEntityIsSubscribed() {
         val json = """{"type": "entities", "entities": ["light.lamp"], "footer": {"type": "graph", "entity": "sensor.temp"},
             "header": {"type": "graph", "entity": "number.level"}}"""
         val refs = CardRouter.referencedEntities(LovelaceParser.parseView(0, JSONObject().put("cards", org.json.JSONArray().put(JSONObject(json)))))
         assertTrue(refs.toString(), refs.containsAll(listOf("light.lamp", "sensor.temp", "number.level")))
+    }
+
+    @Test fun aLeadingSectionRowUnderAButtonsHeaderKeepsItsDivider() {
+        // HA hides the first section row's divider and its label's top margin only while `#states` is ha-card's first
+        // child (`#states:first-child > div:first-child > hui-section-row::part(...)`): a header's `.header-footer` before
+        // it keeps both, as a title's `.card-header` does.
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "header": {"type": "buttons", "entities": ["light.lamp"]},
+            "entities": [{"type": "section", "label": "Lights"}, "light.lamp"]}"""))
+        layout(c, 400)
+        val section = all(c).filterIsInstance<TextView>().first { it.text == "Lights" }.parent as ViewGroup
+        assertEquals("the section's divider shows under a header", View.VISIBLE, section.getChildAt(0).visibility)
     }
 
     @Test fun aConditionalRowShowsWhileItsConditionsHoldAndLeavesNoGap() {

@@ -16,27 +16,38 @@ import org.json.JSONObject
 
 /** An entities card's `header` and `footer` (#861): HA's buttons and graph header and footer, drawn natively. */
 internal object EntitiesHeaderFooter {
-    /** What [around] gives the card: the view it holds, its height, and the graphs whose redraw waits with the card. */
-    class Around(val view: View, val height: Int, private val graphs: List<GraphFooterView>) {
-        fun setPaused(paused: Boolean) = graphs.forEach { it.setPaused(paused) }
-    }
-
     /**
-     * [col], the card's title and `#states`, with [raw]'s `header` above it and `footer` below, and the height the card
-     * gives it: `ha-card` is a column whose `#states` takes the height left (`flex: 1`), so a card stretched taller keeps
-     * its footer at the bottom. Without either, [col] itself, as tall as its content.
+     * [raw]'s `header` and `footer` as drawn, made before the rows: a drawn header puts its `.header-footer` before
+     * `#states`, so a leading section row keeps its divider and label margin (`#states:first-child` no more).
      */
-    fun around(ctx: VitroCardContext, raw: JSONObject, col: View, observe: (String, (EntityState?) -> Unit) -> Unit): Around {
-        val header = raw.optJSONObject("header")?.let { headerFooter(ctx, it, footer = false, observe) }
-        val footer = raw.optJSONObject("footer")?.let { headerFooter(ctx, it, footer = true, observe) }
-        if (header == null && footer == null) return Around(col, WRAP_CONTENT, emptyList())
-        val card = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-        // `.header:not(:has(> hui-buttons-header-footer)) { margin-bottom: 16px }`: a graph's; the buttons' divider has it.
-        header?.let { h -> card.addView(h, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (h is GraphFooterView) bottomMargin = ctx.px(16f) }) }
-        card.addView(col, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        // `.footer { margin-top: -16px }`: over `#states`' bottom padding (the buttons' divider margin stands in for it).
-        footer?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -ctx.px(16f) }) }
-        return Around(card, MATCH_PARENT, listOfNotNull(header, footer).filterIsInstance<GraphFooterView>())
+    fun parts(ctx: VitroCardContext, raw: JSONObject, observe: (String, (EntityState?) -> Unit) -> Unit): Parts = Parts(
+        ctx,
+        raw.optJSONObject("header")?.let { headerFooter(ctx, it, footer = false, observe) },
+        raw.optJSONObject("footer")?.let { headerFooter(ctx, it, footer = true, observe) },
+    )
+
+    /** An entities card's drawn [header] and [footer] (either may be null). */
+    class Parts(private val ctx: VitroCardContext, val header: View?, private val footer: View?) {
+        /** The graphs, whose redraw waits with the card. */
+        private val graphs = listOfNotNull(header, footer).filterIsInstance<GraphFooterView>()
+
+        fun setPaused(paused: Boolean) = graphs.forEach { it.setPaused(paused) }
+
+        /**
+         * [col], the card's title and `#states`, with the header above it and the footer below, and the height the
+         * card gives it: `ha-card` is a column whose `#states` takes the height left (`flex: 1`), so a card stretched
+         * taller keeps its footer at the bottom. Without either, [col] itself, as tall as its content.
+         */
+        fun around(col: View): Pair<View, Int> {
+            if (header == null && footer == null) return col to WRAP_CONTENT
+            val card = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+            // `.header:not(:has(> hui-buttons-header-footer)) { margin-bottom: 16px }`: a graph's; the buttons' divider has it.
+            header?.let { h -> card.addView(h, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (h is GraphFooterView) bottomMargin = ctx.px(16f) }) }
+            card.addView(col, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            // `.footer { margin-top: -16px }`: over `#states`' bottom padding (the buttons' divider margin stands in for it).
+            footer?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -ctx.px(16f) }) }
+            return card to MATCH_PARENT
+        }
     }
 
     /**
