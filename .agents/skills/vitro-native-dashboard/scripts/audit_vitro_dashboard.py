@@ -389,8 +389,12 @@ class _Walk:
             for k in spec.get("required", []):
                 if value.get(k) is None:
                     self.fail(f"{path}.{k}" if path else k, "missing", why)
+            # "notNull": keys whose null HA reads as a value of its own (NativeOptions.kt), so it isn't drawn.
+            not_null = spec.get("notNull", [])
             for k, v in value.items():
                 if v is None:
+                    if k in not_null:
+                        self.fail(f"{path}.{k}" if path else str(k), "null", why)
                     continue
                 sub = spec["keys"].get(k)
                 if sub is None and extra is not None:
