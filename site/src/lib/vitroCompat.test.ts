@@ -992,5 +992,11 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(run({ entities: [{ entity: "sensor.a", color: null }] })).toContain(
       "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
     );
+    // Trailing-decimal channels ("1.") are accepted by Kotlin's toDoubleOrNull() in ThemeResolver.parseColor; "." and "1.2.3" are not.
+    const trailing = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", entities: ["sensor.a"], line_color: ["rgb(1., 2, 3)", "hsl(180., 50.%, 50.%)"] }] }] }));
+    expect(trailing.ok).toBe(true);
+    expect(trailing.triggers).toHaveLength(0);
+    expect(run({ line_color: "rgb(., 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
   });
 });

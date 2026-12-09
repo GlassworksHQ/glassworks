@@ -171,6 +171,17 @@ class AuditVitroDashboardTest(unittest.TestCase):
             auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": [{"entity": "sensor.a", "color": None}]}),
             ["mini-graph-card color that isn't a CSS color or the theme's accent or primary color"],
         )
+        # Trailing-decimal channels ("1.") are accepted by Kotlin's toDoubleOrNull() in ThemeResolver.parseColor; "." and "1.2.3" are not.
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "line_color": ["rgb(1., 2, 3)", "hsl(180., 50.%, 50.%)"]}),
+            [],
+        )
+        for bad_rgb in ("rgb(., 2, 3)", "rgb(1.2.3, 2, 3)"):
+            with self.subTest(color=bad_rgb):
+                self.assertEqual(
+                    auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "line_color": bad_rgb}),
+                    ["mini-graph-card color that isn't a CSS color or the theme's accent or primary color"],
+                )
 
 
 if __name__ == "__main__":

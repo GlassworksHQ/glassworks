@@ -851,8 +851,8 @@ _CSS_NAMED_COLORS = frozenset((
 ).split())
 _KOTLIN_DOUBLE = re.compile(r"^[+-]?(?:NaN|Infinity|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$", re.ASCII)
 _CSS_HEX_COLOR = re.compile(r"^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$", re.ASCII)
-_CSS_RGB_COLOR = re.compile(r"^rgba?\(\s*(\d+(?:\.\d+)?|\.\d+)\s*,\s*(\d+(?:\.\d+)?|\.\d+)\s*,\s*(\d+(?:\.\d+)?|\.\d+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
-_CSS_HSL_COLOR = re.compile(r"^hsla?\(\s*(\d+(?:\.\d+)?|\.\d+)(?:deg)?\s*,\s*(\d+(?:\.\d+)?|\.\d+)%\s*,\s*(\d+(?:\.\d+)?|\.\d+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
+_CSS_RGB_COLOR = re.compile(r"^rgba?\(\s*(\d+\.?\d*|\.\d+)\s*,\s*(\d+\.?\d*|\.\d+)\s*,\s*(\d+\.?\d*|\.\d+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
+_CSS_HSL_COLOR = re.compile(r"^hsla?\(\s*(\d+\.?\d*|\.\d+)(?:deg)?\s*,\s*(\d+\.?\d*|\.\d+)%\s*,\s*(\d+\.?\d*|\.\d+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
 
 
 def _resolve_var_fallback(raw: str) -> str:

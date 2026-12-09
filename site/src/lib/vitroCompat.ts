@@ -929,8 +929,8 @@ const CSS_NAMED_COLORS = new Set(
 );
 const KOTLIN_DOUBLE = /^[+-]?(?:NaN|Infinity|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
 const CSS_HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
-const CSS_RGB_COLOR = /^rgba?\(\s*(\d+(?:\.\d+)?|\.\d+)\s*,\s*(\d+(?:\.\d+)?|\.\d+)\s*,\s*(\d+(?:\.\d+)?|\.\d+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$/;
-const CSS_HSL_COLOR = /^hsla?\(\s*(\d+(?:\.\d+)?|\.\d+)(?:deg)?\s*,\s*(\d+(?:\.\d+)?|\.\d+)%\s*,\s*(\d+(?:\.\d+)?|\.\d+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$/;
+const CSS_RGB_COLOR = /^rgba?\(\s*(\d+\.?\d*|\.\d+)\s*,\s*(\d+\.?\d*|\.\d+)\s*,\s*(\d+\.?\d*|\.\d+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$/;
+const CSS_HSL_COLOR = /^hsla?\(\s*(\d+\.?\d*|\.\d+)(?:deg)?\s*,\s*(\d+\.?\d*|\.\d+)%\s*,\s*(\d+\.?\d*|\.\d+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$/;
 
 function resolveVarFallback(raw: string): string {
   let s = raw;
