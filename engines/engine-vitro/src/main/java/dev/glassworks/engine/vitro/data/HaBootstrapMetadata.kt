@@ -40,7 +40,9 @@ import java.util.concurrent.atomic.AtomicInteger
  *   takes nothing) and [connectionEnded] (the display counters reset).
  * - [storeWriteLock] is the client's close fence: held while [HaDisplay] and [HaLocale] are written, so no write lands
  *   after close() returns. Nothing is sent under it here. (Under it, an entity snapshot of [HaEntitySync] calls
- *   [loadDisplayFor], which sends and touches only atomics.)
+ *   [loadDisplayFor], which sends through [DisplayRequests]: atomics, and its own `lock`, a leaf.)
+ * - [DisplayRequests]' `lock` (a plain monitor) guards the connect request's state and the domains left waiting for
+ *   it: a leaf. Only lock-free reads of [HaDisplay] happen inside it, and nothing is sent under it.
  *
  * None of these four is ever taken inside another, so with the client's and the transport's the order is:
  *
@@ -50,7 +52,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * entitySubLock  → queueLock, EntityStore              (HaEntitySync)
  * storeWriteLock → queueLock, EntityStore, HaDisplay, HaLocale
  * a held subscription's monitor → queueLock            (HaDashboardClient)
- * accessLock, sendLock, backoffLock, timerLock, burstLock ([RegistryBursts]): leaves
+ * accessLock, sendLock, backoffLock, timerLock, burstLock ([RegistryBursts]), DisplayRequests' lock: leaves
  * end of a connection (reader thread): queueLock, released → registryLock (entity subscriptions dropped)
  *                                      → [requests fail, no lock] → registryLock (display counters reset)
  * ```
@@ -636,34 +638,10 @@ internal class HaBootstrapMetadata(
      * ones with a translation key), the way HA's frontend loads them, and re-renders once they've all arrived. Also
      * for an entity subscription's first snapshot ([HaEntitySync]), under the client's [storeWriteLock].
      */
-    fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen ->
-        val (domains, platforms) = HaDisplay.missingFor(entityIds)
-        // Marked asked only while the batch's connection is current: a stale batch leaves the next connection's set alone.
-        val newDomains = displayCount.reserve(gen, domains.map { "d:$it" }).map { it.substring(2) }
-        val newPlatforms = displayCount.reserve(gen, platforms.map { "p:$it" }).map { it.substring(2) }
-        fun ask(type: String, category: String, names: List<String>, apply: (JSONObject) -> Unit) {
-            if (names.isEmpty()) return
-            val msg = JSONObject().put("type", type).put("category", category).put("integration", JSONArray(names))
-            val language = HaLocale.current.language
-            if (type == "frontend/get_translations") msg.put("language", language)
-            // The batch's connection: one that ended since sends nothing, never on the next one's count.
-            if (!displayCount.count(gen)) return
-            val sent = transport.request(msg, expectedGen = gen) { res ->
-                if (gen != transport.generation) return@request
-                // Words in a language the user has left since: the request in the new one is on its way.
-                if (type == "frontend/get_translations" && language != HaLocale.current.language) { settleDisplay(gen); return@request }
-                // Refused: nothing more comes this connection, and a More Info sheet doesn't wait for it (#1744).
-                if (res.optBoolean("success", false)) res.optJSONObject("result")?.let { r -> applyDisplay { apply(r) } }
-                else applyDisplay { HaDisplay.refused(category == "entity_component", type == "frontend/get_icons", names) }
-                settleDisplay(gen)
-            }
-            if (sent < 0) settleDisplay(gen) // not sent (the connection is going): nothing else will settle it
-        }
-        ask("frontend/get_icons", "entity_component", newDomains) { HaDisplay.applyIcons(it, true, newDomains) }
-        ask("frontend/get_translations", "entity_component", newDomains) { HaDisplay.applyTranslations(it, true, newDomains) }
-        ask("frontend/get_icons", "entity", newPlatforms) { HaDisplay.applyIcons(it, false, newPlatforms) }
-        ask("frontend/get_translations", "entity", newPlatforms) { HaDisplay.applyTranslations(it, false, newPlatforms) }
-    }
+    fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen -> requests.load(gen, entityIds) }
+
+    /** The display requests ([DisplayRequests]): every component's words at connect, the rest per domain. */
+    private val requests = DisplayRequests(transport, displayCount, { write -> applyDisplay(write) }, ::settleDisplay)
 
     /**
      * Applies a locale update and, when the language changed, asks again for every translation in the new one (the
@@ -692,6 +670,7 @@ internal class HaBootstrapMetadata(
             HaDisplay.forgetTranslations()
             displayCount.requested.removeAll { it.startsWith("d:") || it.startsWith("p:") }
         }
+        requests.loadComponentWords()
         loadDisplayFor(displayIds())
         ensureStrings()
     }
@@ -840,8 +819,9 @@ internal class HaBootstrapMetadata(
             fetchPanels()
             fetchDashboardList()
         }
-        // 7. Display data, after everything the first paint needs: the entity registry, then the icons and state
-        // translations for the view's entities.
+        // 7. Display data, after everything the first paint needs: every loaded component's state words in one request
+        // (HA's hassConnected), so More Info of any entity has its words, then the entity registry, and the view's icons.
+        requests.loadComponentWords()
         // The registry counts as one display request: when it is the only one that succeeds, cards still re-render.
         // Sent as one batch: the first answer can't re-render before the other requests are counted.
         displayBatch { gen ->

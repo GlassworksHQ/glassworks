@@ -285,7 +285,7 @@ class VitroEngineTest {
         vitroView(page).openMoreInfo("update.hallway_display_firmware")
         // No main-thread idling: the runtime follow (150 ms later, on the main thread) hasn't run.
         awaitCondition("the update domain's words asked for") {
-            server.commands("frontend/get_translations").any { it.optString("category") == "entity_component" && it.getJSONArray("integration").toString().contains("\"update\"") }
+            server.commands("frontend/get_translations").any { it.optString("category") == "entity_component" && it.optJSONArray("integration")?.toString()?.contains("\"update\"") == true }
         }
         assertEquals("before the entity is followed", follows, server.commands("subscribe_entities").size)
     }
