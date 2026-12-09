@@ -9,10 +9,6 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
-- **Vitro draws an entities card's buttons header and footer natively.** A `header` or `footer` of `type: buttons`
-  shows its chips above the title or below the rows, behind Home Assistant's divider, and each chip toggles its entity
-  (a scene turns on), so the card no longer opens in Home Assistant's frontend. A picture or graph header or footer
-  still does.
 - **Vitro draws clock-weather-card natively.** Its header (the weather icon, temperature, condition, clock and date),
   the hourly or daily forecast strip and the forecast list with its temperature bars, in the card's own words for 42
   languages and all four icon styles. Vitro draws still icons, so a config is drawn natively with
@@ -33,6 +29,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   views (each area, media players and other devices) still open in Home Assistant's frontend until Vitro draws them.
 
 ### Fixed
+- **Vitro's More Info sheet now shows an entity's full controls when it comes back from unavailable.** Before, a color light or fan opened while unavailable kept its plain toggle until the sheet was closed and opened again.
 - **A sections view follows the window in Vitro.** Rotating a panel, or a split screen or dock changing its width, now gives the view Home Assistant's column count for the new width: its columns, where its sidebar sits, and the cards and sections shown only at some column counts (its Home dashboard's phone-only summaries, for one), instead of keeping the layout the dashboard first opened with.
 - **A very wide picture in a Vitro picture-entity card keeps its own height in a masonry view,** with the card showing below it, as in Home Assistant. Before, it stretched to fill the card's 75 px least height.
 - **In Vitro, a shortcut, alert or toggle-group card asked to be narrower is drawn at least 6 columns wide (3 when vertical), as in Home Assistant.** And a tile-like card (summary, shortcut, alert, toggle-group, updates, repairs, discovered-devices or empty-state) pinned with card-mod's `position: fixed` is as tall as the view, as Home Assistant's is.
