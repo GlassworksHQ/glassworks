@@ -169,6 +169,31 @@ function capture(tag) {
     }
     out.unit = byUnit;
   }
+  // Durations as HA's formatDuration writes a duration sensor's state (common/datetime/format_duration.ts):
+  // Intl.DurationFormat, style "narrow", is each field as Intl.NumberFormat style "unit", unitDisplay "narrow", joined
+  // by Intl.ListFormat type "unit", style "narrow" (ECMA-402). Its fields are at most two (days and hours, hours and
+  // minutes, minutes and seconds), so the list pattern is the one for two. Checked against DurationFormat itself.
+  out.unitNarrow = {};
+  const narrowUnits = ['second', 'minute', 'hour', 'day'];
+  for (const unit of narrowUnits) {
+    const f = new Intl.NumberFormat(tag, { style: 'unit', unit, unitDisplay: 'narrow' });
+    const byCat = {};
+    for (const c of cats) byCat[letter[c]] = pattern(f.formatToParts(sample(c)));
+    out.unitNarrow[unit] = byCat;
+  }
+  out.listUnitNarrow = new Intl.ListFormat(tag, { type: 'unit', style: 'narrow' }).format(['{0}', '{1}']);
+  if ('DurationFormat' in Intl) {
+    const rules = new Intl.PluralRules(tag);
+    const amount = (n, unit) => out.unitNarrow[unit][letter[rules.select(n)]].replace('{0}', new Intl.NumberFormat(tag).format(n));
+    const samples = [[{ days: 1, hours: 5 }, 'days'], [{ days: 12, hours: 0 }, 'days'], [{ hours: 2, minutes: 30 }, 'hours'],
+      [{ hours: 0, minutes: 45 }, 'hours'], [{ minutes: 1, seconds: 1 }, 'minutes'], [{ minutes: 0, seconds: 0 }, 'minutes']];
+    for (const [d, always] of samples) {
+      const want = new Intl.DurationFormat(tag, { style: 'narrow', [`${always}Display`]: 'always' }).format(d);
+      const fields = Object.entries(d).filter(([k, v]) => k === always || v !== 0).map(([k, v]) => amount(v, k.replace(/s$/, '')));
+      const got = fields.length === 1 ? fields[0] : out.listUnitNarrow.replace('{0}', fields[0]).replace('{1}', fields[1]);
+      if (got !== want) throw new Error(`${tag}: DurationFormat ${JSON.stringify(d)} is "${want}", the parts make "${got}"`);
+    }
+  }
   // useAmPm's test (time_format "language") and the first weekday (first_weekday "language").
   out.amPm = new Date('January 1, 2023 22:00:00').toLocaleString(tag).includes('10');
   try {
