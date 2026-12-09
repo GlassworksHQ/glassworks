@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-chip-entity-sensor-temperature",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3b8eb0d069a6d5b5e87acac3f5db1435361dea6d46209fecf959dc2e3b69d815",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

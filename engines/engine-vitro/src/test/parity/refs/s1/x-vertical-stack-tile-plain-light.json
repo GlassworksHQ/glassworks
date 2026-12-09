@@ -1,6 +1,8 @@
 {
  "case": "x-vertical-stack-tile-plain-light",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "55f6500a5c7bdf8fcee9b1264256f8c48e02f5d9f20cb86c4faa63c719c70dd8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

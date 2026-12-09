@@ -1,6 +1,8 @@
 {
  "case": "s-alarm-panel-name-reading-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "edcaa6a65161d054ceb23da98e037a93b83794faae39fa229ba494e9351a5dc4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "t-mod-state-on-dimmed-to-on-low",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b1362da184daa94340a49f41ed52881ea935afea176d9aa3948d765f576c03fb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

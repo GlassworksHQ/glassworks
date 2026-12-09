@@ -1,6 +1,8 @@
 {
  "case": "more-info-weather-minimal-light",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "a01cf02813e2deed3ba02b07c8cd6805d2b8891996bcaa882f1a4d295c6f6476",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

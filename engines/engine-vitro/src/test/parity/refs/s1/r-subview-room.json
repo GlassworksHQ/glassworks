@@ -1,6 +1,8 @@
 {
  "case": "r-subview-room",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "f7f2016a2125195c56d2f82bcfe64fae378d4fbac1bb6e308eed2174d1383322",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

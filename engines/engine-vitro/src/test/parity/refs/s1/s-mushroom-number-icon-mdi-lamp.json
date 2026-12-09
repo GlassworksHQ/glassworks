@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-number-icon-mdi-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d05ed1bf9a69a6abca010cc2586fdcc8595a4809a5583d5fe8cb191932813095",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

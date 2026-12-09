@@ -1,6 +1,8 @@
 {
  "case": "m-tile-alarm-control-panel-disarmed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "60bdd97af231ba67224a3304e9794f1e2dee4e2d7636dd94f19aadd07738fb99",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

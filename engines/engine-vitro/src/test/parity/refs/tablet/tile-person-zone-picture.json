@@ -1,6 +1,8 @@
 {
  "case": "tile-person-zone-picture",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "ba0b7bee8bdbf1c3507ec18811cc136249ba2b253319db81f34065df37125490",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

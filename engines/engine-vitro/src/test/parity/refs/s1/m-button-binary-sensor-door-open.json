@@ -1,6 +1,8 @@
 {
  "case": "m-button-binary-sensor-door-open",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "bcb5a905097380a8abab99db96a6613d9df1eb1774cfc6ba4f3b7ecd2c528104",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

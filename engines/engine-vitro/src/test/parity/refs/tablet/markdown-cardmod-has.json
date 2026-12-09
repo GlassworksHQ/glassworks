@@ -1,6 +1,8 @@
 {
  "case": "markdown-cardmod-has",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "2b66f00a4f8c77f6979031fe5745f7e4f1d127fb414e78ae47dac2456140d028",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

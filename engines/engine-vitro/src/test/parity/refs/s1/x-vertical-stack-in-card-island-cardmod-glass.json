@@ -1,6 +1,8 @@
 {
  "case": "x-vertical-stack-in-card-island-cardmod-glass",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "43d5ee0bcf227a93666d0b23de04237443c92377a556d2c24ec076f349857031",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

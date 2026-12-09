@@ -1,6 +1,8 @@
 {
  "case": "s-bubble-icon-mdi-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c119f659c86cc595620970f2d4069dd625f598a657a4896b419dbe69726397b9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

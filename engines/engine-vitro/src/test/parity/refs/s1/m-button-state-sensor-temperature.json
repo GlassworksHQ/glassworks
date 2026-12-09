@@ -1,6 +1,8 @@
 {
  "case": "m-button-state-sensor-temperature",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b42fb54e905b6efa55200697ce9123cd610550b690b8f11a926cea77b7903a24",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

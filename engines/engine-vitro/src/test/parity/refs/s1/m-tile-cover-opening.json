@@ -1,6 +1,8 @@
 {
  "case": "m-tile-cover-opening",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6125c8a5cdbdb02b41f99e0dbf7c0e39015c4feb0ea1e0edfa868e6ee19cb2d3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

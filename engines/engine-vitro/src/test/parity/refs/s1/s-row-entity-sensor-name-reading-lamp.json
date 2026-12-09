@@ -1,6 +1,8 @@
 {
  "case": "s-row-entity-sensor-name-reading-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "63fa512069812de86a0b0805aeeed7ff491fca19ba8324c24a50128ca59ed647",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

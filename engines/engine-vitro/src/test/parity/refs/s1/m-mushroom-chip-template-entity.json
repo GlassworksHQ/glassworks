@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-chip-template-entity",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "7011565c8f72b0ebecdf5b08d40159163df6015688e15f9e3ad2809639176a9d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "picture-glance-camera-live",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "0efba987aed81a131af697342c4c8e59f4f83aa1630843ea302a1732dfa2c278",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

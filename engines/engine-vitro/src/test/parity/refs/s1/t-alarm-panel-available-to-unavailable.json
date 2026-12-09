@@ -1,6 +1,8 @@
 {
  "case": "t-alarm-panel-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a5dd9149b89da10bd0d6218c45c2e5c1d57aea3735cdd10a64bc21f9dcdede27",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

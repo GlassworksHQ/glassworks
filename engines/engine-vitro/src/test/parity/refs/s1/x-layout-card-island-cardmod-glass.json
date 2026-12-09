@@ -1,6 +1,8 @@
 {
  "case": "x-layout-card-island-cardmod-glass",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "19d9670ff2c14b777aa95ff8141224afb21c14c546b01b3d1dd6fd138fd8ffca",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

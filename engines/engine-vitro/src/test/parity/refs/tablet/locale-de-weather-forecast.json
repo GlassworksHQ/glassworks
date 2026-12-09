@@ -1,6 +1,8 @@
 {
  "case": "locale-de-weather-forecast",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "7166ab7e9c31bff81eb1fa935ee6e3ca5d2a48be9e46a4f2f06b65748ae0c031",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

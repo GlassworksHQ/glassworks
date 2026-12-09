@@ -1,6 +1,8 @@
 {
  "case": "m-tile-light-on-low",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b6d8dc9033c624800e389ef069a628c312465be2e01cd885542f945c46d645a1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

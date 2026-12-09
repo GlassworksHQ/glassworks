@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-vacuum-vacuum-docked",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "27e103d774f18860213c62e62c528c19bee8eccca9eac8f3b94efa9b1abcf4b9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

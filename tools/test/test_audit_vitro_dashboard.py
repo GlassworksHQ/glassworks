@@ -43,6 +43,18 @@ class AuditVitroDashboardTest(unittest.TestCase):
             self.assertEqual(rc, 1, f"{hf}: {out}")
             self.assertIn("TIER 3", out)
 
+    def test_a_picture_url_the_browser_resolves_goes_to_the_frontend(self):
+        # A leading space (the browser trims it) and a protocol-relative URL (`//host`, the page's scheme) are resolved
+        # by HA's page, not by Vitro's image loader (#1783); a path on HA stays native.
+        def card(image):
+            return {"views": [{"path": "home", "cards": [{"type": "picture", "image": image}]}]}
+        for image in (" /local/a.png", "//example.com/a.png"):
+            rc, out, _ = run_audit(card(image))
+            self.assertEqual(rc, 1, f"{image!r}: {out}")
+            self.assertIn("TIER 3", out)
+        rc, out, _ = run_audit(card("/local/a.png"))
+        self.assertEqual(rc, 0, out)
+
     def test_original_states_view_reports_check_on_panel_not_pass_or_tier3(self):
         rc, out, err = run_audit({"views": [{"title": "Overview", "path": "overview", "strategy": {"type": "original-states"}}]})
         self.assertEqual(rc, 2)

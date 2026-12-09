@@ -1,6 +1,8 @@
 {
  "case": "s-statistics-graph-stat_types-max",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "9741522f756bd6ffefae24a9b084c5a73af2f125cd710c39bc9b98f389e09d29",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

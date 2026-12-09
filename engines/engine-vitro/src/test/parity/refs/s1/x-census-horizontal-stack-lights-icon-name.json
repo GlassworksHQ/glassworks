@@ -1,6 +1,8 @@
 {
  "case": "x-census-horizontal-stack-lights-icon-name",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c6cad1a8ff0a4ca8fd2500969e8340afce8679c67ac94c22ac91135b60f38bec",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

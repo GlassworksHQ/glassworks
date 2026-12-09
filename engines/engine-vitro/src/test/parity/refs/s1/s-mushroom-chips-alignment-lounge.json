@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-chips-alignment-lounge",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "2089a68466b9d049e418963c5ca00199a11f1503fa24c458b08a3e7f39ae70d0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

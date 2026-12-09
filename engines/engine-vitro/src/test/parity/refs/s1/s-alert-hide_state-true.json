@@ -1,6 +1,8 @@
 {
  "case": "s-alert-hide_state-true",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6c15c970a62181e5c6ae2e577acfc5e602d16362960a7c39a49b743355a4fc1c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

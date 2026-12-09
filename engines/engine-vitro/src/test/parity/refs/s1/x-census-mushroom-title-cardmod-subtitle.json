@@ -1,6 +1,8 @@
 {
  "case": "x-census-mushroom-title-cardmod-subtitle",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d6664a7f43d35a1ca052a5250f5feafaefa832f8788e27f77e02deab49c944f9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

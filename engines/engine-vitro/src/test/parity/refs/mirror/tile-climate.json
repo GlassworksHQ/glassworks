@@ -1,6 +1,8 @@
 {
  "case": "tile-climate",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "53537706e14280d129cddf45c4a25fbcf42a5c663dc4be31754bd0a9263ebb43",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

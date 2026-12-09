@@ -1,6 +1,8 @@
 {
  "case": "s-mini-media-player-volume_stateless-true",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3e79724219def5c27fca3f3748faeb392c1a252f9256de9fffc89f11f5bcd1ea",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

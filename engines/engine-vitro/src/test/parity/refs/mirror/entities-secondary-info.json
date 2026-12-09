@@ -1,6 +1,8 @@
 {
  "case": "entities-secondary-info",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "a782c1ebd120894032e14fb56ee011e12f1726f7b933173d586802e0b1b87ab3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

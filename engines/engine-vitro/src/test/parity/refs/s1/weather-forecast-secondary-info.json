@@ -1,6 +1,8 @@
 {
  "case": "weather-forecast-secondary-info",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "63585423b1586929889d272b341e3c265daca2e6f5ac05bf437f4d1e97bdae78",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

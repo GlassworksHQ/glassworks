@@ -1,6 +1,8 @@
 {
  "case": "light-off",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "32a4d485805601151cdbc5050ac266743bafd260272c7bef05ffd6ec5ab89e68",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

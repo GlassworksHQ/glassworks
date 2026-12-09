@@ -1,6 +1,8 @@
 {
  "case": "s-weather-forecast-name-reading-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "ddff9868904c1d8f7dd5ead2eac214534f96b802e72f3156625acda7b395c2c2",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

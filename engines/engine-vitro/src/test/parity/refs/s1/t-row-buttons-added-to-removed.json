@@ -1,6 +1,8 @@
 {
  "case": "t-row-buttons-added-to-removed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "7552ba8cec4ea2a42842213162ef39aaccc7e63628bac70de534f91302f28b9a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

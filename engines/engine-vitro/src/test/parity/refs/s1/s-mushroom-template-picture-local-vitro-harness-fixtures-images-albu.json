@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-template-picture-local-vitro-harness-fixtures-images-albu",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "882e2a7a7fd1645f2310f73d340b258c5c5264d02941ecc806f3af0470285d9a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

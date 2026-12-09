@@ -1,6 +1,8 @@
 {
  "case": "more-info-weather-daily",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "b932c9089e605c747cbbf24b647cb453f4dd2a7560ea800455721f97b67772b1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

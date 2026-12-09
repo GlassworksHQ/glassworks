@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-light-plain-light-on-color",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3e98e4acd9f29f1c3866c6400875074e5736a633e75df95b535e3544540e7f66",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

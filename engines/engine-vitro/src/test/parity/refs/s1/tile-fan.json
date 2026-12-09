@@ -1,6 +1,8 @@
 {
  "case": "tile-fan",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "e2ee180da5b09159673ea4abf72602b10329f6278ce73cf376fe2675aba6de50",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

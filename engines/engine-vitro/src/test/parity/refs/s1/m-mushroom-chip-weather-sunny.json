@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-chip-weather-sunny",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0a310cfb0ba4c3d76f4253d958bc569425f5e5d81abe812e40ed9e8ec18f883c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

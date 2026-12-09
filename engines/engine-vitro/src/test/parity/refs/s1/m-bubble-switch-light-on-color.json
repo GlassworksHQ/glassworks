@@ -1,6 +1,8 @@
 {
  "case": "m-bubble-switch-light-on-color",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "536c6eea748bc9684130dc86bde0cfb265736f567f2089de90191f0d88c0f316",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "t-glance-state-on-dimmed-to-on-low",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b5f0858c14c9f7359eae1ce2bd5fc66b4c3a320a7f2b256514b1a5b7e880e21b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

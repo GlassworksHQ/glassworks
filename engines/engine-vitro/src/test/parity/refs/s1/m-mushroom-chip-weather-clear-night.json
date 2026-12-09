@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-chip-weather-clear-night",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d418985aa644e8964ae769e4fbf0b7244e5ac20d8e3d68fe4ff72faf70f9c77b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

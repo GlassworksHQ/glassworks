@@ -1,6 +1,8 @@
 {
  "case": "s-chip-action-icon_color-empty",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6722650b09c540fd9e4dc5924da29fc943431367db5634a6b0cc6da8d9f30aef",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

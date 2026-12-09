@@ -1,6 +1,8 @@
 {
  "case": "m-light-light-on-ct",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3dbb1025ca46b6a8e4a22bdb005a2f79cc3a050d72cb489c9ed039a77f052256",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

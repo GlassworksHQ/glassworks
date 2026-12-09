@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-lock-primary_info-none",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "43e7f8e4d9d11b75ae2181fb7328a09afd3415eeaa462439b5a4e8b3b4a1aa86",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

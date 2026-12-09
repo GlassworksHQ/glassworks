@@ -1,6 +1,8 @@
 {
  "case": "weather-forecast-no-current",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "973925a40c04930abd5c2f650b84d75c682716f0f3da9e6a3a876d12b1930d28",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

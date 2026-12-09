@@ -1,6 +1,8 @@
 {
  "case": "tile-fan-speeds",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "7010bf07bc36bb349920942bd04a4b7a0e42b6b0cf57735018ef4d6e9a4ad030",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

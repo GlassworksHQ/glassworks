@@ -1,6 +1,8 @@
 {
  "case": "s-area-alert_classes-motion",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "783e273e22c5d3b608c41adb801ea45a06b1c0be5c8676e69cbdab56521a0479",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

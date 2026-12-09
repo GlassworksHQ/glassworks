@@ -1,6 +1,8 @@
 {
  "case": "more-info-cover-shutter-half",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3b9df8b3b9b889e04ba31da69262d9871cfbe29bf543d5b736f49ee28a1df4be",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

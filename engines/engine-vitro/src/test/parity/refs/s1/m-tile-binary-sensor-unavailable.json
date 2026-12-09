@@ -1,6 +1,8 @@
 {
  "case": "m-tile-binary-sensor-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a39b5dbcb812760806a768f1cc663a2e18553e0358843496fa98f5020d58b8c7",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

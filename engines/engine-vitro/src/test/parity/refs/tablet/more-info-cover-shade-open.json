@@ -1,6 +1,8 @@
 {
  "case": "more-info-cover-shade-open",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "fc1ac0361c5c1f1396c124e1f6ef8b3924d5da54a0f1a9f26f794d911b4a885d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

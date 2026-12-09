@@ -1,6 +1,8 @@
 {
  "case": "x-sections-tile-plain-light",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "aa0538fa5e6d87433b9de5395d6699399303da189d8d993c8f1a6f7be2a8b3aa",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

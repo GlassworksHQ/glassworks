@@ -1,6 +1,8 @@
 {
  "case": "view-sections-sidebar-header",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "f4d12d8bc83112f65fe3fb5a8492227504af49a741dd10707f90dc78238a3eb2",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "t-feature-toggle-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "99b75197a2624225d5a0d5e16a26fcc59aa5a49a266a41ba36e54234b5a32071",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

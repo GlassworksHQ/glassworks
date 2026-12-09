@@ -1,6 +1,8 @@
 {
  "case": "t-feature-toggle-state-on-to-outlet-on",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "ead5322ead911570728a88162ad489419ebfc4d05c740197f7ac2ddab2817711",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

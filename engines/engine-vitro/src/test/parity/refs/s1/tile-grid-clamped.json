@@ -1,6 +1,8 @@
 {
  "case": "tile-grid-clamped",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "538d13211351f693241baa4ca9823687e19dee8804f6dbce174e2570b3c5a984",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

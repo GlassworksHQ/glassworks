@@ -1,6 +1,8 @@
 {
  "case": "m-tile-fan-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8ac1be8ee2a0b844583054dbfec25da3ba7d75dc979f43fed6866433b42d9dea",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

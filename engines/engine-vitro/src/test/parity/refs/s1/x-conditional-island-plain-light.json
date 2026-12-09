@@ -1,6 +1,8 @@
 {
  "case": "x-conditional-island-plain-light",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d0adc0fba26d29e65abc09990b3b2da0b39e8228c87c87069084c71dfa3df23a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

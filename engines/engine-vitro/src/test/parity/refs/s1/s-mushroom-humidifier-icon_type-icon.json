@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-humidifier-icon_type-icon",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "5d665bfab20966ed5ba9933e07bee23fbba72c8983fe916ee93f972b9c5dc614",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

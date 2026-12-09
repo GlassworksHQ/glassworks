@@ -1,6 +1,8 @@
 {
  "case": "more-info-weather-unavailable",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "ed2b9726e092d69e17302226961f3df8ac6bbc21abdb9105c1db895120d150e0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

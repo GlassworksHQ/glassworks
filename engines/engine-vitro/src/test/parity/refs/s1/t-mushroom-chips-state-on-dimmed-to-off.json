@@ -1,6 +1,8 @@
 {
  "case": "t-mushroom-chips-state-on-dimmed-to-off",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c386149fe976ecbb58a7f35d8f9966c90c873416643293b3f58e756c0b479027",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

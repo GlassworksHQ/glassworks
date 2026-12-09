@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-entity-lock-locked",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c57caad48cad4166bfb66f0102a0a93e5565f1bdcef85e5dda89ce50402a0ff3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "statistic-mean",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "abe147277350af8c0c63dbe80c37bfbd1a25e893eeb31810632af59b32b19f27",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

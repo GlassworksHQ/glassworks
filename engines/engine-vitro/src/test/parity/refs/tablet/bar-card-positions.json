@@ -1,6 +1,8 @@
 {
  "case": "bar-card-positions",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "9700cb66fddba605b199712328a180a5cff060524052add7c13c90270d334657",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

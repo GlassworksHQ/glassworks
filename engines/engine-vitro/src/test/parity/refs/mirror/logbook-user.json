@@ -1,6 +1,8 @@
 {
  "case": "logbook-user",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "97fb14a482a57477a2dba7d4beaa393722ef7fc861d50c552ffceaf8f61103b4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

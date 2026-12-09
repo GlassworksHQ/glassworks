@@ -1,6 +1,8 @@
 {
  "case": "m-bubble-state-light-off",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b6a2f62ac86357b26611d289e8cfb0dd1a1c2b81bb6db5fb1a909881bfc130a3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

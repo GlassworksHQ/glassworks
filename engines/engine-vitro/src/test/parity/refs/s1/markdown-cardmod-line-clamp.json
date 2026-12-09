@@ -1,6 +1,8 @@
 {
  "case": "markdown-cardmod-line-clamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "4868a182b8db06dfa2a638a86d626c2186eb86c499eee57d90176fa1e7e2a305",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

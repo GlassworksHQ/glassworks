@@ -1,6 +1,8 @@
 {
  "case": "s-feature-target-temperature-style-slider",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "36302ec97c83ccd64690607ea48b009156dceed329b9f10fbea8de78eff6a550",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

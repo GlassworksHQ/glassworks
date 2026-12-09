@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-humidifier-name-empty-list",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "07774fffb444f8a24ae1de00bbef77ba8d8c0726f70159237d337b089fe6b5f7",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

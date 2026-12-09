@@ -1,6 +1,8 @@
 {
  "case": "mini-media-player-shuffle-repeat-jump",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0afc5c717d8ef5aab52cdb4e7612988f278c0f66549cbb4083872c01536fdcc3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

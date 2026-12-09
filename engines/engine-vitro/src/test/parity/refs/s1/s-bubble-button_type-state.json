@@ -1,6 +1,8 @@
 {
  "case": "s-bubble-button_type-state",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c73a792b890d3bfcf1377881cd15c79ed2db044af9bcb40259c061df9441f185",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

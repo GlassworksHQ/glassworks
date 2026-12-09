@@ -1,6 +1,8 @@
 {
  "case": "t-vertical-stack-state-on-dimmed-to-off",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "02d3a0393fa339e2a237ff81cffad550e1f718c5be5706a508b52bed78c1be3c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "s-layout-layout-min-height-2",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8b938534d578f4881f7dad074910dad951f98dcc2578f3b92083e3c5c5ccc4db",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

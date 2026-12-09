@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-cover-layout-vertical",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b80d950484b3ff9fb0deb08604d5879fb926a79392ba7e5975bf5e06e428fe39",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "t-mushroom-number-added-to-removed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "ef104059adf6dacd0deb1b0d4ac3053e0781905e91f933a5bc9669a836486db2",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

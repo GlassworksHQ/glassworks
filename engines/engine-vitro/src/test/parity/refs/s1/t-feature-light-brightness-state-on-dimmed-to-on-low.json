@@ -1,6 +1,8 @@
 {
  "case": "t-feature-light-brightness-state-on-dimmed-to-on-low",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b3789d272c4be43b6e64dc766d565d137edc5e5e4aa4f7c2dff7385b2b85ba69",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

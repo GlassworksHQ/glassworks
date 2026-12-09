@@ -1,6 +1,8 @@
 {
  "case": "x-sections-tile-plain-glass",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "68a87aae7e26cd9786888ad61f02e548f4b508257474ac36cc381d314d097dfe",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

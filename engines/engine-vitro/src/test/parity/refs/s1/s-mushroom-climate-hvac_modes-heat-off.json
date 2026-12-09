@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-climate-hvac_modes-heat-off",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "079e7806516255b57aa249e624652786baabf4314344a2d64a0c96df67b7c937",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

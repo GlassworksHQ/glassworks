@@ -1,6 +1,8 @@
 {
  "case": "s-gauge-unit-empty",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "4762ff3b2c36676e0075519a061a5a484bd2a9c71480d00007afed8e2c8a19b6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "alarm-panel",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "44da4a8f52d5f9ef84f89346ae1cb553026c7a6d14cc7bdf222305491d9f4066",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

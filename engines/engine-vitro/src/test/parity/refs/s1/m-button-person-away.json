@@ -1,6 +1,8 @@
 {
  "case": "m-button-person-away",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "12c37494afc3afb2c174c296dbe0fc8e7d171b6ed041ae4755120bbb6f224b8e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

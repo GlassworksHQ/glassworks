@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-template-features-type-toggle",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b0ddb61c4aeb2d28dd93f8cd30be3e7b1e4b54bcf4d1fd9281d64e7184fa8790",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
