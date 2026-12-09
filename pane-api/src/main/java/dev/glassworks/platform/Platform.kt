@@ -129,6 +129,9 @@ open class PlatformApi(
     /** `android.icu.text.BreakIterator` exists (Android 7): Unicode line breaking as the platform lays text out. Below it, `java.text.BreakIterator`. */
     val hasIcuBreakIterator: Boolean get() = apiLevel >= 24
 
+    /** `android.icu.text.RuleBasedCollator` with numeric collation (ICU's, as a browser's `Intl.Collator`). */
+    val hasIcuCollator: Boolean get() = apiLevel >= 24
+
     /**
      * A hardware-accelerated canvas draws `Paint.setShadowLayer` around shapes, not only text (Android 9). Below it,
      * a shape's soft shadow has to be drawn some other way.
