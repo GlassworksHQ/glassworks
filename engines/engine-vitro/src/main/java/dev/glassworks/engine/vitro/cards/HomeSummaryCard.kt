@@ -181,4 +181,6 @@ internal object HomeSummaryCardSpec : CardSpec(
     // `getGridOptions`: 6 columns, a row (two vertical), at least 6 columns (3 vertical) and its rows.
     gridDefaults = { HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1) },
     gridMinimums = { if (raw.optBoolean("vertical", false)) HaGridSize(3, 2) else HaGridSize(6, 1) },
+    // tileCardStyle: `ha-card { height: 100% }`, so the card fills a cell taller than itself.
+    fullHeight = true,
 )

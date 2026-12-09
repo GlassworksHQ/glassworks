@@ -110,6 +110,8 @@ internal object EmptyStateCardSpec : CardSpec(
     build = { EmptyStateCardView(ctx, card) },
     // `getCardSize`: 2.
     masonry = MasonrySize.Static { 2 },
+    // hui-empty-state-card: `ha-card { height: 100% }`, its column centered in a cell taller than itself.
+    fullHeight = true,
 )
 
 /**
