@@ -67,10 +67,11 @@ class HaSliderRtlTest {
     /** A 200 x 40 px slider at [value], laid out in a host of [direction]. */
     private fun slider(direction: Int, value: Float, haGeometry: Boolean = false, inverted: Boolean = false, mushroom: Boolean = false): HaHorizontalSliderView {
         val s = HaHorizontalSliderView(ctx, blue, haGeometry = haGeometry, inverted = inverted) { sent += it }.also { it.mushroom = mushroom }
+        // Set before it's attached: snapped, not animated.
+        s.setValue(value, active = true)
         val host = FrameLayout(activity).apply { layoutDirection = direction }
         host.addView(s, FrameLayout.LayoutParams(200, 40))
         activity.setContentView(host)
-        s.setValue(value, active = true)
         ShadowLooper.idleMainLooper()
         host.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(40, View.MeasureSpec.EXACTLY))
         host.layout(0, 0, 200, 40)
