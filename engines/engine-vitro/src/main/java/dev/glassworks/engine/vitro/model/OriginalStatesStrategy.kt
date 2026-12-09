@@ -243,6 +243,8 @@ object OriginalStatesStrategy {
         val groups = ArrayList<State>()
         val ungrouped = LinkedHashMap<String, State>()
         for ((id, state) in entities) if (domainOf(id) == "group") groups += state else ungrouped[id] = state
+        // A legacy group without `entity_id` is read as empty, on purpose: HA's generator throws on it (iterating
+        // undefined) and the view goes blank; Vitro draws the rest of the dashboard and an empty group (#1604).
         for (group in groups) group.attributes.optJSONArray("entity_id")?.let { ids ->
             for (i in 0 until ids.length()) ungrouped.remove(ids.optString(i))
         }
@@ -277,6 +279,7 @@ object OriginalStatesStrategy {
         }
         val groupCards = ArrayList<JSONObject>()
         for (group in groups) {
+            // No `entity_id`: no members, where HA's generator throws ([splitByGroups]; a difference kept on purpose).
             val members = group.attributes.optJSONArray("entity_id")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
             val options = JSONObject()
                 .put("title", formatEntityName(inputs, group))

@@ -849,6 +849,23 @@ class CoreCardParityTest {
         assertEquals(null, latest.get(picture))
     }
 
+    /**
+     * #1658: a picture card's `image` entity shows HA's image proxy (image.ts `computeImageUrl`:
+     * `/api/image_proxy/<id>?token=<access_token>&state=<state>`), the state making a new picture a new URL; with no
+     * token yet, nothing.
+     */
+    @Test
+    fun aPictureOfAnImageEntityGoesThroughHasImageProxy() {
+        val latest = dev.glassworks.engine.vitro.cards.PictureCardView::class.java.getDeclaredField("latestPicture").apply { isAccessible = true }
+        fun picture(): Any? = latest.get(show(dev.glassworks.engine.vitro.cards.PictureCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "picture", "image": "/local/fallback.png", "image_entity": "image.doorbell"}""")))))
+        put("image.doorbell", "2026-12-08T10:00:00+00:00", "friendly_name" to "Doorbell", "access_token" to "tok1")
+        assertEquals("/api/image_proxy/image.doorbell?token=tok1&state=2026-12-08T10:00:00+00:00", picture()?.toString()?.substringAfter(FakeHaServer.BASE))
+        put("image.doorbell", "2026-12-08T10:05:00+00:00", "friendly_name" to "Doorbell", "access_token" to "tok1")
+        assertEquals("a new picture, a new URL", "/api/image_proxy/image.doorbell?token=tok1&state=2026-12-08T10:05:00+00:00", picture()?.toString()?.substringAfter(FakeHaServer.BASE))
+        put("image.doorbell", "2026-12-08T10:05:00+00:00", "friendly_name" to "Doorbell")
+        assertEquals("no token yet: no picture, not the static one", null, picture())
+    }
+
     @Test
     fun aNumericSensorDeviceClassIsOnHasNumericPath() {
         // compute_state_display.ts: a sensor of a numeric device class is formatted as a number without a unit or a
