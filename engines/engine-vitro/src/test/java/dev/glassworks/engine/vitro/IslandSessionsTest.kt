@@ -444,6 +444,54 @@ class IslandSessionsTest {
         assertFalse(islandPages().last().closed)
     }
 
+    @Test fun lowMemoryKillsOfTheContentProcessDoNotGiveUpOnAnIsland() {
+        server.dashboardConfig = JSONObject("""{"views": [
+            {"path": "a", "cards": [{"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        fun hostOf(page: RecordingPage) = fallback.opens[fallback.pages.indexOf(page)].host
+        fun webPages() = fallback.opens.indices.filter { fallback.opens[it].background != Color.TRANSPARENT }.map { fallback.pages[it] }
+
+        // Repeated low-memory kills (killed = true) of Gecko's shared content process reopen the island instead of
+        // banishing the view to HA's heavier frontend (#1549).
+        repeat(3) { i ->
+            val live = islandPages().last()
+            hostOf(live).onContentGone(killed = true)
+            idle()
+            assertTrue("killed page closes (#$i)", live.closed)
+            assertEquals("reopens after kill #$i", i + 2, islandPages().size)
+            assertTrue("never handed to HA's frontend on OOM kill", webPages().isEmpty())
+            assertOnePagePerIsland(p)
+        }
+    }
+
+    @Test fun reloadClearsIslandGiveUpAndDrawsTheViewNativelyAgain() {
+        server.dashboardConfig = JSONObject("""{"views": [
+            {"path": "a", "cards": [{"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        fun hostOf(page: RecordingPage) = fallback.opens[fallback.pages.indexOf(page)].host
+        fun webPages() = fallback.opens.indices.filter { fallback.opens[it].background != Color.TRANSPARENT }.map { fallback.pages[it] }
+
+        // Two crashes give up on the island and hand the view to HA's frontend.
+        hostOf(islandPages().last()).onContentGone(killed = false)
+        idle()
+        hostOf(islandPages().last()).onContentGone(killed = false)
+        idle()
+        assertEquals("two crashes hand the view to HA's frontend", 1, webPages().size)
+        assertEquals(View.GONE, vitroView(p).visibility)
+        assertTrue(openIslandPages().isEmpty())
+
+        // Reload clears the give-up and brings the view back natively with a fresh island (#1549).
+        p.reload()
+        awaitMain("reloaded natively") { vitroView(p).visibility == View.VISIBLE && openIslandPages().size == 1 }
+        idle()
+        assertEquals("fresh island opened on reload", 3, islandPages().size)
+        assertOnePagePerIsland(p)
+    }
+
     @Test fun aHiddenViewsLiveIslandKeepsItsPageWhenASiblingDies() {
         server.dashboardConfig = JSONObject("""{"views": [
             {"path": "a", "cards": [{"type": "custom:acme-a-card", "entity": "light.lounge_lamp"},

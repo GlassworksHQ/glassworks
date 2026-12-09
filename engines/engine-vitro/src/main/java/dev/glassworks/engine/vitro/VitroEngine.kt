@@ -57,10 +57,12 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.cardFailedInIsland
+import dev.glassworks.engine.vitro.ui.clearIslandGiveUps
 import dev.glassworks.engine.vitro.ui.fallbackReason
 import dev.glassworks.engine.vitro.ui.leaveForFrontend
 import dev.glassworks.engine.vitro.ui.gaveUpReason
@@ -104,12 +106,6 @@ class VitroEngine(
     @Volatile private var activeInProcess: Boolean? = null
     @Volatile private var activePage: VitroPage? = null
 
-    /**
-     * The loopback server for Tier 3 islands, one per process and started on first use ([ensureStarted] picks the
-     * port once). It reads the active page's Home Assistant origin, token and Lovelace resources on every request.
-     * The legacy engine (a locked-down [fallback]) is held to the dashboard's origin, so [islandOrigin] gives it this
-     * one up front as well.
-     */
     /** How Clarity's harness reaches its fake Home Assistant ([VitroClarity]); tests give one that touches no network. */
     internal var clarityHttp: ClarityHttp = ClarityHttp.Loopback
 
@@ -240,6 +236,7 @@ class VitroEngine(
         private val networkWake = dev.glassworks.engine.vitro.data.NetworkWake(activity) {
             main.post { if (!disposed) client?.networkAvailable() }
         }
+        private val stopMemoryTrim = VitroImageCache.registerTrim(activity.application)
         /**
          * What one island's page reports: its own host, so a crashed or killed content process names the island it
          * took. Only permissions go on to the activity's host.
@@ -274,15 +271,16 @@ class VitroEngine(
             // new one. Islands whose content lives on keep theirs.
             override fun onContentGone(killed: Boolean) {
                 val dead = page ?: return
-                deadIslandPages += dead
+                deadIslandPages[dead] = (deadIslandPages[dead] == true) || !killed
                 if (deadIslandsPosted) return
                 deadIslandsPosted = true
                 main.post {
                     deadIslandsPosted = false
-                    val pages = deadIslandPages.toSet()
+                    val pages = LinkedHashMap(deadIslandPages)
                     deadIslandPages.clear()
                     if (disposed) return@post
-                    Log.w(logTag, "${pages.size} island page(s) lost their content process (${if (killed) "killed" else "crashed"}); reopening them unless they keep dying")
+                    val crashed = pages.values.any { it }
+                    Log.w(logTag, "${pages.size} island page(s) lost their content process (${if (crashed) "crashed" else "killed"}); reopening them${if (crashed) " unless they keep dying" else ""}")
                     vitroView.islandPagesGone(pages)
                 }
             }
@@ -341,8 +339,8 @@ class VitroEngine(
             return next
         }
 
-        /** Island pages whose content went away this turn ([IslandHost]), handled together. Main thread. */
-        private val deadIslandPages = LinkedHashSet<Page>()
+        /** Island pages whose content went away this turn ([IslandHost]), value true when crashed (false = killed). Main thread. */
+        private val deadIslandPages = LinkedHashMap<Page, Boolean>()
         private var deadIslandsPosted = false
 
         /**
@@ -728,6 +726,7 @@ class VitroEngine(
             fallbackPage?.close()
             fallbackPage = null
             activity.application.unregisterActivityLifecycleCallbacks(lifecycle)
+            stopMemoryTrim()
             networkWake.stop()
             // An action's confirmation still open (or still looking its words up) goes with the page: its OK would
             // run against a page that's gone, and its window would leak.
@@ -1157,8 +1156,9 @@ class VitroEngine(
          * page reload itself.
          */
         override fun reload() {
-            // Asked for: a dashboard whose config failed to read is tried again.
+            // Asked for: dashboards that failed to read and islands given up after crashes are tried again (#1549).
             failedDashboards.clear()
+            vitroView.clearIslandGiveUps()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
                 // The page itself too: Reload tries a dashboard whose config failed natively again.
