@@ -402,6 +402,21 @@ class DeviceParityRun {
             // clock or a relative time had turned a minute on one side only (CI: "08" against "09", "36 minutes ago"
             // against "35"). Both pages redraw their times within a second. Kept only if the layout is the one the
             // capture above was paired with.
+            // Islands the island wait never counted (cards that became islands after it started, or a wait that found
+            // none and ended at once): waited for now, before the capture below, which then keeps whatever layout they
+            // leave (#1721, IslandRecheck).
+            var rewaited = false
+            if (ready && engine == "vitro" && pairDump != null) {
+                val captured = pairDump!!.optJSONArray("slots")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+                    .map { IslandRecheck.Slot(it.optBoolean("island"), it.optInt("islandsShown", 1)) }
+                val waited = islandWait?.total ?: 0
+                if (IslandRecheck.waitAgain(waited, captured)) {
+                    Log.w(TAG, "$id: ${IslandRecheck.shown(captured)} island(s) on the capture, $waited when the island wait ended: waiting for them again")
+                    val now = SystemClock.elapsedRealtime()
+                    islandWait = waitForIslands(control, page, density, maxOf(now + ISLAND_MIN_WAIT_MS, minOf(now + ISLAND_WAIT_MS, t0 + timeoutMs + 30_000L)))
+                    rewaited = true
+                }
+            }
             var repinned: Bitmap? = null
             if (ready && pairDump != null) {
                 pinClock()
@@ -416,7 +431,7 @@ class DeviceParityRun {
                 val after = dump(freeze = true)
                 val rects = after?.let { rectKey(it) }
                 val consistent = drawn && before != null && rects != null && rectKey(before) == rects
-                if (consistent && (unframed || rects == rectKey(pairDump!!))) {
+                if (consistent && (unframed || rewaited || rects == rectKey(pairDump!!))) {
                     repinned = s; pairDump = after; framed = true
                 } else s.recycle()
                 if (unframed) Log.w(TAG, "$id: no frame came after Vitro's layout; ${if (framed) "a forced layout pass drew one" else "not even after a forced layout pass"}")
