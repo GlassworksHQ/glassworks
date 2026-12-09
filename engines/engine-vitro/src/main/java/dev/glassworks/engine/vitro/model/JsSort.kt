@@ -100,7 +100,14 @@ class HaStringCompare(locale: Locale = Locale.getDefault()) : Comparator<String>
             if (order != 0) return order
         }
         if (ca.size != cb.size) return ca.size.compareTo(cb.size)
-        return full.compare(a, b)
+        // A tie: accent and case break it, run by run, but a digit run equal by value stays equal ("Lamp 02" and
+        // "Lamp 2"), as ICU's numeric collation has it.
+        for (i in ca.indices) {
+            if (ca[i][0].isAsciiDigit()) continue
+            val order = full.compare(ca[i], cb[i])
+            if (order != 0) return order
+        }
+        return 0
     }
 
     private fun Char.isAsciiDigit() = this in '0'..'9'
