@@ -1,6 +1,8 @@
 {
  "case": "s-row-weblink-base",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8cbac05ef27c0c783252085ceb2f0af6ec0f9d3ec4b872b62f162e69e98696cd",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

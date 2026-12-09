@@ -1,0 +1,11 @@
+{
+ "title": "Picture: an image URL with a newline in it and whitespace after it (#1783), as a YAML block scalar can leave it. The browser drops both from src, and so does Vitro's loader",
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/alb\num.png \t"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

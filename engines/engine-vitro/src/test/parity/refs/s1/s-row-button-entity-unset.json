@@ -1,6 +1,8 @@
 {
  "case": "s-row-button-entity-unset",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d382a8763256aa4117327a05141713b9d6e3cc4b4a7b3ce571ba963c824c1ab1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

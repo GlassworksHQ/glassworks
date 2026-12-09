@@ -1,6 +1,8 @@
 {
  "case": "s-logbook-name_detail-auto",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "965cfd52a9cd6fd01de17781fe6f02b53ce89fec6b04ef9e630759b4ae4785f1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

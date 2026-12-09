@@ -171,6 +171,9 @@ class IslandOverflowTest {
         assertEquals(17.0, WebIslandCardView.overflowMessage(51, 3f).getDouble("end"), 0.0)
         assertEquals(0.0, WebIslandCardView.overflowMessage(0, 1.5f).getDouble("end"), 0.0)
         assertEquals("overflow", WebIslandCardView.overflowMessage(0, 1.5f).getString("type"))
+        // The view's width it's for, when known (#1721); none otherwise.
+        assertEquals(110.0, WebIslandCardView.overflowMessage(15, 1.5f, 165).getDouble("view"), 0.0)
+        assertFalse(WebIslandCardView.overflowMessage(15, 1.5f).has("view"))
     }
 
     @Test fun aCardThatRunsPastItsEndShowsThereAsOnHasPage() {
@@ -193,6 +196,8 @@ class IslandOverflowTest {
         assertTrue("nor does a layer: it spills, as a native card's content", island.contentSpills)
         assertEquals(View.LAYER_TYPE_NONE, island.layerType)
         assertEquals("the page hears how far", 17.0, overflows(sent).single().getDouble("end"), 0.0)
+        // And for which view: it keeps its card's width until its viewport is that wide (#1721).
+        assertEquals("the 167 px view it's resized to", 167.0, overflows(sent).single().getDouble("view"), 0.0)
 
         // A new height keeps the reach, and with the same overflow the page hears nothing more.
         sent.clear()
@@ -208,6 +213,7 @@ class IslandOverflowTest {
         assertTrue(island.clipChildren)
         assertFalse(island.contentSpills)
         assertEquals(0.0, overflows(sent).last().getDouble("end"), 0.0)
+        assertEquals("back to the island's 150", 150.0, overflows(sent).last().getDouble("view"), 0.0)
         island.release()
     }
 

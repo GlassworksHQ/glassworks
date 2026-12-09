@@ -1,6 +1,8 @@
 {
  "case": "more-info-input-number-box",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "138912813fce469f2cc2ad405681d5aa434c146f7b05fd8f9df33e3303be7881",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

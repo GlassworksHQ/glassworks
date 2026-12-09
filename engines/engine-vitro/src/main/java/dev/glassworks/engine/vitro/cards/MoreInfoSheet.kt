@@ -245,14 +245,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
     }
 
-    /**
-     * Whether the entity's state words and icons are still on their way. HA's frontend holds every domain's from the
-     * start; Vitro asks for the domain of an entity outside the dashboard's once its sheet follows it ([show],
-     * `watchEntity`), and until they come an update's row reads "On", not "Update available". The device parity run
-     * waits for them, as for a spinner (VitroDump's `dialogPending`, #1723).
-     */
-    internal val wordsPending: Boolean
-        get() = entityId?.let { id -> HaDisplay.missingFor(listOf(id)).let { (domains, platforms) -> domains.isNotEmpty() || platforms.isNotEmpty() } } == true
+    /** Its entity's state words, which its body and footer wait for (#1744), and the device parity run (#1723). */
+    private val words = MoreInfoWords(ctx) { shown -> body.visibility = shown; if (footerSlot.childCount > 0) footerSlot.visibility = shown }
+    internal val wordsPending: Boolean get() = words.pending
 
     /** Tests: runs once [show] has read the entity's state and built the body from it. */
     internal var afterBuildForTests: (() -> Unit)? = null
@@ -267,7 +262,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // the sheet. Read first, it was never seen, and the sheet stayed on what it read, "Unknown" and no controls for
         // an entity its cards showed (#1701).
         unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) guarded("update") { onState(entityId, s) } } }
-        routed = ctx.store[entityId] != null
+        routed = ctx.store[entityId]?.let { !it.isUnavailable } == true
+        words.open(entityId) // asked for now, in the tap's frame, not once the entity is followed
         showHistoryButton(entityId)
         buildBody()
         afterBuildForTests?.invoke()
@@ -298,16 +294,19 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * ([MoreInfoRoute.handOff]) when More Info opens; an entity outside the dashboard's has no state yet then.
      */
     private var routed = false
+    private var controlShape: MoreInfoControlShape? = null
+    private var builtStateless = false // built with no state: its first, unknown too, builds it again (for its Activity)
 
     /**
-     * A state for the entity showing: the first one of a sheet opened without one decides the route again, and goes
-     * to HA's dialog for what only HA draws (a custom more-info element, a group's members), as HA's dialog renders
-     * what the state asks for; else the dialog and its History button are built again from it (a light's brightness
-     * and colour, a fan's speed, an alarm's modes are known only from a state). A sheet opened with a state keeps its
-     * dialog. Clarity's harness ([trace]) times the sheet whatever the route.
+     * A state for the entity showing: the first available state of a sheet opened without one (or unavailable) decides
+     * the route again, and any available update whose [MoreInfoControlShape] changed (unavailable -> available, or
+     * changed features or colour modes) rebuilds the dialog and History button so newly available controls appear
+     * without reopening the sheet (#1711). Clarity's harness ([trace]) times the sheet whatever the route.
      */
     private fun onState(id: String, s: EntityState?) {
-        if (!routed && s != null) {
+        val available = s != null && !s.isUnavailable
+        // Going available -> unavailable deliberately keeps mounted controls and only re-binds (HA keeps supported_* on unavailable entities).
+        if (available && !showingHistory && (!routed || MoreInfoControlShape.of(id.substringBefore('.'), s) != controlShape)) {
             routed = true
             val handOff = inFrontend
             if (trace == null && handOff != null) {
@@ -320,6 +319,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             buildBody()
             return
         }
+        if (builtStateless && s != null && !showingHistory) return run { showHistoryButton(id); buildBody() }
+        if (!routed && s != null) showHistoryButton(id)
         updater?.invoke(s)
     }
 
@@ -566,6 +567,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun release() {
         clockTick.cancel()
+        words.release()
         unsub?.invoke()
         unsub = null
         unwatchUser?.invoke()
@@ -591,7 +593,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         releaseBody()
         body.removeAllViews()
         fillHeight(false)
-        val s = ctx.store[id]
+        val s = ctx.store[id].also { builtStateless = it == null }
         setTitle(id, s)
         historyIcon.setIcon("mdi:chart-box-outline", if (showingHistory) theme.primaryColor else theme.primaryTextColor)
         val presenter = MoreInfoPresenters.forDomain(id.substringBefore('.'))
@@ -606,6 +608,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val bound: MoreInfoBinding = if (showingHistory) {
             MoreInfoBinding(buildSensor(id, stateRow = false))
         } else {
+            controlShape = MoreInfoControlShape.of(id.substringBefore('.'), s)
             presenter.mount(host, id, s)
         }
         binding = bound
@@ -614,8 +617,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             if (binding === bound) binding = null
         }
         updater = { st ->
+            words.beforeBind()
             setTitle(id, st)
             bound.bind(st)
+            words.afterBind()
         }
         updater?.invoke(s)
     }
@@ -1064,7 +1069,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun buildFan(id: String, initial: EntityState?): (EntityState?) -> Unit {
-        if (initial?.attributes?.get("percentage") == null) return buildToggle(id, "fan")
+        if (!MoreInfoControlShape.fanSupportsSpeed(initial)) return buildToggle(id, "fan")
         val stateLabel = bigState()
         val timeLabel = timeLabel()
         addCentered(stateLabel)
@@ -1082,7 +1087,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val power = circleButton("mdi:power", HaText.ui("ui.card.common.toggle"), 52f, 24f) { optimisticToggle(id, "fan", ctx.store[id]?.state != "on") }
         addCentered(power, topDp = dockGap, widthDp = 52f, heightDp = 52f)
         controlsGap()
-        var lastPct: Int? = initial.takeIf { it.state == "on" }?.let { (it.attributes["percentage"] as? Number)?.toInt() }?.takeIf { it > 0 }
+        var lastPct: Int? = initial?.takeIf { it.state == "on" }?.let { (it.attributes["percentage"] as? Number)?.toInt() }?.takeIf { it > 0 }
         return { s ->
             val on = s?.state == "on"
             val pct = (s?.attributes?.get("percentage") as? Number)?.toInt()?.takeIf { it > 0 }
@@ -1424,7 +1429,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             )
             styleSteppers()
             current.text = (attrs["current_temperature"] as? Number)?.toDouble()
-                ?.let { HaDisplay.formatFixed(it, 1) + " " + unit } ?: "–"
+                ?.let { HaFormat.formatNumberWithUnit(it, unit) } ?: "–"
             modeBtn.icon.setIcon(ThermostatCardView.modeIcon(mode), theme.primaryTextColor)
             modeBtn.value.text = if (s == null) "Unknown" else humanize(mode).replace("Heat cool", "Heat/Cool")
             val presets = listAttr(s, "preset_modes")

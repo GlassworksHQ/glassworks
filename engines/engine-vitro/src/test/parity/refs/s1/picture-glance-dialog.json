@@ -1,6 +1,8 @@
 {
  "case": "picture-glance-dialog",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "dec3c503080d75639ecbfd7dc7d7cb6ab282fe09c0c8f3a9dc63d17c17e5fa8d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

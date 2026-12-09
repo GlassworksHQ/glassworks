@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-cover-cover-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "27d55bdce086e291a2cd7d4f8bc32679e12b2792ec0a0643859f4c6771026b9e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

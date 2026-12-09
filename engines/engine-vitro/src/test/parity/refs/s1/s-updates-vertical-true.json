@@ -1,6 +1,8 @@
 {
  "case": "s-updates-vertical-true",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "2953ab10f2e32a176ae53e85f74f07404e331fdec8c0aa81e2ec736afa00d213",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -131,7 +133,11 @@
    "lu": 1794497880
   }
  },
- "templates": {},
+ "templates": {
+  "{{ states.update | selectattr('state', 'eq', 'on') | map(attribute='attributes.supported_features', default=0) | map('int', 0) | map('bitwise_and', 1) | select | list | count }}": {
+   "result": "2"
+  }
+ },
  "display": {
   "entities": [],
   "devices": [],

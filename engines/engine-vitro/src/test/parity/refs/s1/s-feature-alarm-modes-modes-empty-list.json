@@ -1,6 +1,8 @@
 {
  "case": "s-feature-alarm-modes-modes-empty-list",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d37a2ed9c24a44d94a9c2036a6b2ba86eb863e164266922d9d17b05f4f39926a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "t-alarm-panel-state-disarmed-to-armed-away",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0a0effd766fd1934270fc765edc0bd26f9ae9686216d40c310b0a283a7468dc0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

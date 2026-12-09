@@ -1,6 +1,8 @@
 {
  "case": "humidifier",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "74dd9d7536c643b7482b3c2519021f9f114fdaa77d382627d8cc5fa67221b099",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

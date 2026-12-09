@@ -1,6 +1,8 @@
 {
  "case": "auto-entities",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "5bf9a51cca4b8d6dad1b4144ffcf474d60ddb4b214a0fbce4e013805210a93eb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

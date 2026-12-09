@@ -1,6 +1,8 @@
 {
  "case": "x-census-entities-last-changed-state-color",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "50c24fd3ccca2c7a3f09eaba7cdf27a35138991638edea72c05dc4696d4e4edb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

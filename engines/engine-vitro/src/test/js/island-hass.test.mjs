@@ -510,11 +510,11 @@ test('formatEntityState writes a duration as HA does, at the entity\'s display p
   assert.equal(formatEntityState(duration('sensor.dishwasher_left', '1.5', 'h')), '1h 30m');
   assert.equal(formatEntityState(duration('sensor.dishwasher_left', '90', 'min')), '90m');
   assert.equal(formatEntityState(duration('sensor.uptime', '2.25', 'd')), '2d 6h');
-  // Seconds aren't one of the units HA formats: the number with its unit.
-  assert.equal(formatEntityState(duration('sensor.timer', '42', 's')), '42 s');
+  // Seconds aren't one of the units HA formats: the number with its unit via blankBeforeUnit (U+00A0).
+  assert.equal(formatEntityState(duration('sensor.timer', '42', 's')), '42\u00A0s');
   // Nor is a state that isn't a number.
   assert.equal(formatEntityState(duration('sensor.timer', 'unavailable', 'h')), 'Unavailable');
-  assert.equal(formatEntityState({ entity_id: 'sensor.boiler', state: '1.5', attributes: { unit_of_measurement: 'h' } }), '1.5 h');
+  assert.equal(formatEntityState({ entity_id: 'sensor.boiler', state: '1.5', attributes: { unit_of_measurement: 'h' } }), '1.5\u00A0h');
   // The registry's display precision rounds first, as HA's formatDuration does.
   page.ws().push({ type: 'registries', registries: { entities: { 'sensor.dishwasher_left': { entity_id: 'sensor.dishwasher_left', display_precision: 1 } } } });
   await settle();
@@ -704,9 +704,9 @@ test('attribute values and names are HA\'s: units by domain, its formatters, the
   assert.equal(h.formatEntityAttributeValueToParts(fan, 'percentage').map((p) => p.type).join(','), 'value,unit');
   const light = { entity_id: 'light.lamp', state: 'on', attributes: { brightness: 166, color_temp_kelvin: 2700 } };
   assert.equal(h.formatEntityAttributeValue(light, 'brightness'), '65%');
-  assert.equal(h.formatEntityAttributeValue(light, 'color_temp_kelvin'), '2,700 K');
+  assert.equal(h.formatEntityAttributeValue(light, 'color_temp_kelvin'), '2,700\u00A0K');
   const climate = { entity_id: 'climate.study', state: 'heat', attributes: { current_temperature: 19.5 } };
-  assert.equal(h.formatEntityAttributeValue(climate, 'current_temperature'), '19.5 °C', 'the config\'s unit');
+  assert.equal(h.formatEntityAttributeValue(climate, 'current_temperature'), '19.5\u00A0°C', 'the config\'s unit');
   assert.equal(h.formatEntityAttributeValue(fan, 'preset_mode'), 'eco', 'no translation: the value, as HA');
   assert.equal(h.formatEntityAttributeValue(fan, 'missing'), 'Unknown');
   assert.equal(h.formatEntityAttributeName(fan, 'device_id'), 'Device ID');
@@ -1040,7 +1040,7 @@ test('formatEntityState is HA\'s computeStateDisplay: precision, numbers, money,
   } });
   await settle();
   const f = page.card().hass.formatEntityState;
-  assert.equal(f({ entity_id: 'sensor.power', state: '1234.567', attributes: { unit_of_measurement: 'W' } }), '1,234.6 W', 'the registry\'s display precision');
+  assert.equal(f({ entity_id: 'sensor.power', state: '1234.567', attributes: { unit_of_measurement: 'W' } }), '1,234.6\u00A0W', 'the registry\'s display precision');
   assert.equal(f({ entity_id: 'sensor.count', state: '1234', attributes: { state_class: 'measurement' } }), '1,234', 'numeric by its state class, no unit');
   assert.equal(f({ entity_id: 'input_number.level', state: '40.0', attributes: { step: 1 } }), '40', 'a whole step: no decimals');
   assert.equal(f({ entity_id: 'sensor.bill', state: '12.5', attributes: { device_class: 'monetary', unit_of_measurement: 'EUR' } }), '€12.50');
@@ -1457,4 +1457,74 @@ test('a card that builds an HA-native card via loadCardHelpers reports needsFron
   assert.deepEqual(page.sockets.at(-1).sent.filter((m) => m.type === 'needsFrontend'), [
     { type: 'needsFrontend', tags: ['hui-grid-card', 'hui-vertical-stack-card'], cards: [TAG] },
   ]);
+});
+
+test('icons-only patch updates __vitroStateIcons, refreshes only changed state refs, and announces caps on connect/reconnect', async () => {
+  const card = (el) => {
+    el.setConfig = () => {};
+    el.got = [];
+    Object.defineProperty(el, 'hass', { set(h) { el.got.push(h); el.drawn = true; el.textContent = 'Icons'; } });
+  };
+  const snapshot = {
+    'light.lounge': LAMP['light.lounge'],
+    'sensor.other': sensor('sensor.other', '21'),
+  };
+  const page = await openPage({ card, snapshot });
+  assert.deepEqual(page.sent('caps'), [{ type: 'caps', icons: true }], 'announces icons capability on first bridge');
+  const before = page.card().got.at(-1);
+  const lampBefore = before.states['light.lounge'];
+  const otherBefore = before.states['sensor.other'];
+  const countBefore = page.card().got.length;
+
+  // An icons-only patch updates __vitroStateIcons and replaces only the changed entity's state object reference.
+  page.ws().push({ type: 'icons', icons: { 'light.lounge': 'mdi:lamp' } });
+  assert.equal(page.card().got.length, countBefore + 1);
+  assert.deepEqual(Object.assign({}, page.sandbox.__vitroStateIcons['light.lounge']), { icon: 'mdi:lamp', state: 'on' });
+  const after = page.card().got.at(-1);
+  assert.notEqual(after.states['light.lounge'], lampBefore, 'changed entity gets a fresh object so Lit re-renders ha-state-icon');
+  assert.equal(after.states['sensor.other'], otherBefore, 'untouched entity keeps its object reference');
+
+  // Repeating the same icon or naming an unknown entity is a no-op (no extra feedCard).
+  page.ws().push({ type: 'icons', icons: { 'light.lounge': 'mdi:lamp', 'sensor.unknown': 'mdi:eye' } });
+  assert.equal(page.card().got.length, countBefore + 1);
+  assert.equal(page.sandbox.__vitroStateIcons['sensor.unknown'], undefined);
+
+  // Null removes the resolved icon entry and refreshes the entity.
+  page.ws().push({ type: 'icons', icons: { 'light.lounge': null } });
+  assert.equal(page.card().got.length, countBefore + 2);
+  assert.equal(page.sandbox.__vitroStateIcons['light.lounge'], undefined);
+
+  // A snapshot whose state is unchanged but whose icon changed refreshes only that entity's state object reference.
+  const beforeSnap = page.card().got.at(-1);
+  const lampBeforeSnap = beforeSnap.states['light.lounge'];
+  const otherBeforeSnap = beforeSnap.states['sensor.other'];
+  page.ws().push({ type: 'snapshot', complete: true, states: snapshot, icons: { 'light.lounge': 'mdi:ceiling-light' } });
+  const afterSnap = page.card().got.at(-1);
+  assert.notEqual(afterSnap.states['light.lounge'], lampBeforeSnap, 'snapshot refreshes entity whose icon changed');
+  assert.equal(afterSnap.states['sensor.other'], otherBeforeSnap, 'snapshot keeps unchanged entity ref');
+  assert.deepEqual(Object.assign({}, page.sandbox.__vitroStateIcons['light.lounge']), { icon: 'mdi:ceiling-light', state: 'on' });
+
+  // prevIcon.state !== next.state (same icon name, stale cached state) refreshes the entity ref in both snapshot and icons (#1771).
+  page.sandbox.__vitroStateIcons['light.lounge'] = { icon: 'mdi:ceiling-light', state: 'off' };
+  const lampBeforeStateMismatch = afterSnap.states['light.lounge'];
+  page.ws().push({ type: 'snapshot', complete: true, states: snapshot, icons: { 'light.lounge': 'mdi:ceiling-light' } });
+  const afterStateMismatch = page.card().got.at(-1);
+  assert.notEqual(afterStateMismatch.states['light.lounge'], lampBeforeStateMismatch, 'snapshot refreshes when prevIcon.state !== next.state');
+  assert.deepEqual(Object.assign({}, page.sandbox.__vitroStateIcons['light.lounge']), { icon: 'mdi:ceiling-light', state: 'on' });
+
+  page.sandbox.__vitroStateIcons['light.lounge'] = { icon: 'mdi:ceiling-light', state: 'off' };
+  const lampBeforeIconsMismatch = afterStateMismatch.states['light.lounge'];
+  page.ws().push({ type: 'icons', icons: { 'light.lounge': 'mdi:ceiling-light' } });
+  const afterIconsMismatch = page.card().got.at(-1);
+  assert.notEqual(afterIconsMismatch.states['light.lounge'], lampBeforeIconsMismatch, 'icons refreshes when prev.state !== st.state');
+  assert.deepEqual(Object.assign({}, page.sandbox.__vitroStateIcons['light.lounge']), { icon: 'mdi:ceiling-light', state: 'on' });
+
+  // A patch removing an entity or clearing its icon deletes both rawStates and __vitroStateIcons cleanly.
+  page.ws().push({ type: 'patch', states: { 'light.lounge': null }, icons: { 'light.lounge': null } });
+  assert.equal(page.card().got.at(-1).states['light.lounge'], undefined);
+  assert.equal(page.sandbox.__vitroStateIcons['light.lounge'], undefined);
+
+  // Capability is re-announced on reconnect.
+  await reconnect(page);
+  assert.deepEqual(page.sockets.at(-1).sent.filter((m) => m.type === 'caps'), [{ type: 'caps', icons: true }]);
 });

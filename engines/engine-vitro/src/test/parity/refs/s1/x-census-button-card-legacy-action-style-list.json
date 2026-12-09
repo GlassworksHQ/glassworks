@@ -1,6 +1,8 @@
 {
  "case": "x-census-button-card-legacy-action-style-list",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "dc2c44ef3ba2e2a76a08f48e76090c57bab05dfc945f00fe6fbb855cf037231a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

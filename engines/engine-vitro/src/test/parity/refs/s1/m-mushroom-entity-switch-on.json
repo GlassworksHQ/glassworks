@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-entity-switch-on",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "afa449e4350519aeffa1c378d54c0e4867947f22798e44950e6b875148fa4d24",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

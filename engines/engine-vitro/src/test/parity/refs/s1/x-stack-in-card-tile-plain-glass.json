@@ -1,6 +1,8 @@
 {
  "case": "x-stack-in-card-tile-plain-glass",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "318da811b5949f406eec155a3a94c9b99404122907c0bf7efdd1c25611362ba3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

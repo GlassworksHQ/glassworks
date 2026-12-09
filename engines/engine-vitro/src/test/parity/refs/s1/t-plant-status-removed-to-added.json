@@ -1,6 +1,8 @@
 {
  "case": "t-plant-status-removed-to-added",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d0b3cc382a3ca4c86390f7a14a697924e5f1eae24dd04bef8931b0595c35298b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "m-light-light-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "9580f31e6203a1dc4e795f8261859f31a95e2f06e8fef28a8aab705cd0e0c0ae",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "t-entity-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "749bad1769518a3286801fbe615ead02974222983a6cd6d31b4bb8056566aee6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

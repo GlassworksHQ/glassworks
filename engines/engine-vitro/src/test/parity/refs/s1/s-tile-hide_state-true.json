@@ -1,6 +1,8 @@
 {
  "case": "s-tile-hide_state-true",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "dcfd13b45c1e1ea1670447c94a59b9e644e9e4dd6f6cfbf93b31180616c82e7a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

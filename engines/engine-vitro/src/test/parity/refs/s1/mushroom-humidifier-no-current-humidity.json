@@ -1,6 +1,8 @@
 {
  "case": "mushroom-humidifier-no-current-humidity",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "af8a6ad35638a29ed2e69e8183bb293e142c26f56e9a4730faba1e614567de34",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

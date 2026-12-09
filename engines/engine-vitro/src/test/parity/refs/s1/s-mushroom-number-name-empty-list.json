@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-number-name-empty-list",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "e70d8e41e396d3a2b4b925c760fb20fc173fee36569a70ca14a77f58ee921251",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-person-person-zone",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "ad1d4fef6f424a9dab61311872c40bf649ec574a157af6a10352ecd6fec8757e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

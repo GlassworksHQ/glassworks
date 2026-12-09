@@ -1,6 +1,8 @@
 {
  "case": "x-grid-tile-plain-light",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a744a213fd09164ab7715f8c14228e33d2b6b5788364cc865b76abf7b6a0d9b7",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

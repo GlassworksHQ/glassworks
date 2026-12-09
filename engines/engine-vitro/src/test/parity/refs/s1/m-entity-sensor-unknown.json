@@ -1,6 +1,8 @@
 {
  "case": "m-entity-sensor-unknown",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d5af872d6a921a635c06504c4b14207fd0c37b92959638e6bf2791fd567149cb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -358,6 +358,16 @@ class HaDashboardClient(
         entities.followEntities(entityIds, first, additive)
 
     /**
+     * Asks now for [entityIds]' missing display data (state words, icons), as their snapshot would, for More Info of an
+     * entity outside the dashboard's (#1744). True while their words are on their way (connected, still missing). Any thread.
+     */
+    fun loadDisplayFor(entityIds: Collection<String>): Boolean {
+        if (closed.get() || !transport.isAuthenticated) return false
+        metadata.loadDisplayFor(entityIds)
+        return HaDisplay.wordsMissing(entityIds)
+    }
+
+    /**
      * Follows [entityIds] as [followEntities] does (additive, [first] first), only while nothing has picked what this
      * client follows yet: the first dashboard config of a cold start, on the socket's thread, as soon as it lands. The
      * view's states then arrive while the main thread is still busy with the start, and its first build doesn't wait

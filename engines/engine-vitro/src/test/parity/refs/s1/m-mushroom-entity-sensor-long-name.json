@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-entity-sensor-long-name",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "ae7506582f60e57658ec7878c29e2f3ffbe4306b030cfc86f685ea2a60a04aff",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

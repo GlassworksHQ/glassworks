@@ -1,6 +1,8 @@
 {
  "case": "gauge",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "25b4b55195cdac37ca3388d33d493690c1ddc854433cced41f9c780dff4a6c06",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

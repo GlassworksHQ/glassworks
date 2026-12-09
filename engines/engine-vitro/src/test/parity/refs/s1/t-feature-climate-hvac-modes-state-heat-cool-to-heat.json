@@ -1,6 +1,8 @@
 {
  "case": "t-feature-climate-hvac-modes-state-heat-cool-to-heat",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "5ee5e08ac7a558ccfbdeb54c16e212b9dc98ecd40f1e6a1244b735b9f8ef3107",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

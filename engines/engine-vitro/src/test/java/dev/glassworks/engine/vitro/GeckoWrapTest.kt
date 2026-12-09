@@ -42,6 +42,46 @@ class GeckoWrapTest {
     }
 
     @Test
+    fun breakWordSplitsAWordWiderThanTheLineAtTheLastLetterThatFits() {
+        // `overflow-wrap: anywhere; word-break: break-word` (ha-alert's `.main-content`): a word wider than the box goes
+        // on its own line and breaks inside where the next letter wouldn't fit, never cut with an "…"; words that fit
+        // still break at spaces.
+        fun broken(text: String, box: Long) =
+            GeckoWrap.breakLines(text, advances(text), box, false, false, breakWord = true).map { text.substring(it.start, it.end) }
+        assertEquals(listOf("abc", "def", "ghi", "j"), broken("abcdefghij", 3000))
+        // The broken word's last piece goes on with the words that follow, where they fit: "g" + " " + "to" is 3400.
+        assertEquals(listOf("go", "abc", "def", "g to"), broken("go abcdefg to", 3500))
+        assertEquals(listOf("Unable to", "load"), broken("Unable to load", 9400))
+        // Without it, the long word stays whole on its line, for the "…" to cut.
+        assertEquals(listOf("go", "abcdefg", "to"), lines("go abcdefg to", 3500))
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun changingNowrapOrBreakWordAfterALayoutLaysTheTextOutAgain() {
+        // Each of GeckoWrapText's options asks for a new layout when it changes, so a caller that flips one on a view
+        // already laid out sees its lines change without measuring it itself.
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val view = dev.glassworks.engine.vitro.ui.GeckoWrapText(activity).apply { text = "one two three four" }
+        val root = android.widget.FrameLayout(activity).apply { addView(view, android.widget.FrameLayout.LayoutParams(60, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        activity.setContentView(root)
+        fun lay() {
+            root.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        }
+        lay()
+        assertTrue("wrapped: ${view.lineCount}", view.lineCount > 1)
+        assertFalse(view.isLayoutRequested)
+        view.nowrap = true
+        assertTrue("nowrap asks for a layout", view.isLayoutRequested)
+        lay()
+        assertEquals(1, view.lineCount)
+        view.breakWord = true
+        assertTrue("breakWord asks for a layout", view.isLayoutRequested)
+    }
+
+    @Test
     fun spacesCollapseAndAHardBreakNeedsPreLine() {
         // Runs of white space are one space; a newline is a space, unless the block is `pre-line`.
         assertEquals("a b", GeckoWrap.collapse("  a \t  b  ", false))

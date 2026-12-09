@@ -1,6 +1,8 @@
 {
  "case": "t-bubble-added-to-removed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "5488b851576868b8f97003913aa48c4dc1cfa125631a1301b2b648ee20c767b1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "t-row-attribute-state-on-dimmed-to-on-low",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d4454f50531d59bbdd5a5f0f539524b3a585ec4bf36c5824ef4b8608bd66a6ba",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "mushroom-template-cut-in-stack",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "4b2c425a6dca9b51b08efd756102074d2f51b7b8bf673f4df1a9b8248da0611c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

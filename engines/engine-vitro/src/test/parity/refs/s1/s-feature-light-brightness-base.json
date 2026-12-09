@@ -1,6 +1,8 @@
 {
  "case": "s-feature-light-brightness-base",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "4eaa2bf2b59704bb393f42791a316ce7936bf9e2a93b932abd27ba6151ba86f2",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

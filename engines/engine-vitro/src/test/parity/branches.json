@@ -6992,6 +6992,8 @@
    "escapes": [
     "src/components/powerstrip.js:72 <mmp-media-controls> ${config}",
     "src/config/config.ts:57 return config",
+    "src/main.ts:49 new MediaPlayerObject(config)",
+    "src/main.ts:58 new MediaPlayerObject(config)",
     "src/main.ts:180 <mmp-powerstrip> ${config}",
     "src/main.ts:190 <mmp-media-controls> ${config}",
     "src/main.ts:280 handleClick(config)"

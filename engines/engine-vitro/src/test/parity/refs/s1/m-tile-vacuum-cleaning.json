@@ -1,6 +1,8 @@
 {
  "case": "m-tile-vacuum-cleaning",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "359ff6d1e13ac412c041fbe0606cee125c5265ed8625da30285bc7159491d694",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

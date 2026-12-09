@@ -1,6 +1,8 @@
 {
  "case": "calendar-list",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3230d6893f12918d660a65761a5563a87dcbe755c5492e364a11bf194bd2c407",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

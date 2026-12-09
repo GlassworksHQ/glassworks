@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-alarm-control-panel-secondary_info-none",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "9f41e8282f132525bc8ea735913cffd946ff39499dbf6711db34bf3f9f755914",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

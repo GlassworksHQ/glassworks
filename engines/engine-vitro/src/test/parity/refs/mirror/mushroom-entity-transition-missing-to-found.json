@@ -1,6 +1,8 @@
 {
  "case": "mushroom-entity-transition-missing-to-found",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "22c7a97f12d2c7b7f6911bc41470274fb9074479870786580a9d7c899a9d36f6",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

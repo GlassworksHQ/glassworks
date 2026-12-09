@@ -1,6 +1,8 @@
 {
  "case": "m-weather-current-weather-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "87f8a0e4b303728f334510c3f642eb50771d976d7c96aff60659f97644d1c739",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

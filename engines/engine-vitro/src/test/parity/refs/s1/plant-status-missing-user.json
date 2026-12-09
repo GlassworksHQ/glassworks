@@ -1,6 +1,8 @@
 {
  "case": "plant-status-missing-user",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "edfa123fbf2b3ed793341cccec8a2d489aea38347faf6e6bd39264b0a944fe1d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

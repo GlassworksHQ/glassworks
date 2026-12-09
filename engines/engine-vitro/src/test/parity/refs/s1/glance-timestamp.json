@@ -1,6 +1,8 @@
 {
  "case": "glance-timestamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0b0e710f50322b47bd99188018bc01973af6f2986ea936ed4886cc7018fe7f49",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

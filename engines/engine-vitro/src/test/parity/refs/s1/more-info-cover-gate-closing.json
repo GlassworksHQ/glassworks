@@ -1,6 +1,8 @@
 {
  "case": "more-info-cover-gate-closing",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "f44dda1658c57e12a2983d86f26e402930b14f9c3bc96a48a8b93d7da2a392bb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

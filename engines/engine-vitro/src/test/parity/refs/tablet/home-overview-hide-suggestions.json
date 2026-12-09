@@ -1,6 +1,8 @@
 {
  "case": "home-overview-hide-suggestions",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "c108a515080263df7f276b7d2d65b476e739e5aeaec8fbd5fd38a1e4d7c7885f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -584,7 +586,11 @@
    "lu": 1794497280
   }
  },
- "templates": {},
+ "templates": {
+  "{{ states.update | selectattr('state', 'eq', 'on') | map(attribute='attributes.supported_features', default=0) | map('int', 0) | map('bitwise_and', 1) | select | list | count }}": {
+   "result": "0"
+  }
+ },
  "display": {
   "entities": [
    {

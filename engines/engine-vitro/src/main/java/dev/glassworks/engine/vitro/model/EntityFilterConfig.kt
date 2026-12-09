@@ -49,7 +49,7 @@ object EntityFilterConfig {
             }
             // A row with its own `type` (a divider, a section) isn't an entity: processConfigEntities keeps it, and
             // `hass.states[undefined]` filters it out.
-            val id = conf.optString("entity").takeIf { conf.has("entity") && !conf.has("type") } ?: continue
+            val id = conf.text("entity").takeIf { !conf.has("type") } ?: continue
             val obj = lookup(id) ?: continue
             val conditions = conf.optJSONArray("conditions") ?: raw.optJSONArray("conditions")
             val filters = conf.optJSONArray("state_filter") ?: raw.optJSONArray("state_filter")

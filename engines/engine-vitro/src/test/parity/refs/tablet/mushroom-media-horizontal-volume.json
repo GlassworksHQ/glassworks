@@ -1,6 +1,8 @@
 {
  "case": "mushroom-media-horizontal-volume",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "6f56690bbaa53b2ba21b4c4b751d5bfe41baa0a708df52f73cd972a1bb4488e6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

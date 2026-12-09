@@ -1,6 +1,8 @@
 {
  "case": "entity-filter-header-toggle",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "830e84c3a607ce012488488a047d5bd2d452e5d03be4c6af71f7f73812e7190c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

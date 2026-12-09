@@ -2,7 +2,8 @@
 """Audit a Home Assistant Lovelace dashboard (YAML or JSON) for Vitro-native compatibility.
 
 Exits 0 if the entire dashboard renders 100% natively in Vitro (zero Tier 3 GeckoView triggers),
-or exits 1 if any card would boot GeckoView.
+1 if any card or view would boot GeckoView, or 2 if the dashboard can't be verified statically
+(bad input, an auto-generated dashboard, or an `original-states` view that must be checked on the panel).
 
 Routes cards the way the engine does (compat/CardCompat.kt, WebFallback.kt): a custom card with something Vitro can't
 draw goes to an island. A built-in card (or a custom card holding built-in ones) with an option or value Vitro doesn't
@@ -388,8 +389,12 @@ class _Walk:
             for k in spec.get("required", []):
                 if value.get(k) is None:
                     self.fail(f"{path}.{k}" if path else k, "missing", why)
+            # "notNull": keys whose null HA reads as a value of its own (NativeOptions.kt), so it isn't drawn.
+            not_null = spec.get("notNull", [])
             for k, v in value.items():
                 if v is None:
+                    if k in not_null:
+                        self.fail(f"{path}.{k}" if path else str(k), "null", why)
                     continue
                 sub = spec["keys"].get(k)
                 if sub is None and extra is not None:
@@ -409,6 +414,9 @@ class _Walk:
                 for i, item in enumerate(value):
                     if item is not None:
                         self.check(item, spec["list"], f"{path}[{i}]", None)
+            elif spec.get("array") is True:
+                # The card itself expects a list, so a single value isn't drawn (NativeOptions.kt).
+                self.fail(_join(path, "not a list"), why=spec.get("why"))
             else:
                 self.check(value, spec["list"], path, None)
         elif "anyOf" in spec:
@@ -705,6 +713,303 @@ def swipe_card_reason(card: dict) -> str | None:
     return None
 
 
+# clock-weather-card's `tap_action.action` values (ClockWeatherCardModel.TAP_ACTIONS).
+CLOCK_WEATHER_TAP_ACTIONS = {"more-info", "toggle", "navigate", "url", "perform-action", "call-service", "assist",
+                             "fire-dom-event", "none"}
+# A gradient key as JavaScript's Number() reads it (decimal, exponent or 0x/0o/0b; not NaN or Infinity).
+_JS_NUMBER = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$|^0[xX][0-9a-fA-F]+$|^0[oO][0-7]+$|^0[bB][01]+$")
+# A gradient color as the card's own check reads it (ClockWeatherCardModel.rgb): a whole `#hex`, or `rgb(`/`rgba(` and
+# three numbers. Only that start is read, in the card and in the engine, so text after the third number doesn't make it
+# fail: a full match here would call a card Tier 3 that the panel draws natively.
+_GRADIENT_COLOR = re.compile(
+    r"^\s*(#([0-9a-f]{3}|[0-9a-f]{6})\s*$|rgba?\s*\(\s*(?:\d+\.?\d*|\.\d+)\s*,\s*(?:\d+\.?\d*|\.\d+)\s*,\s*(?:\d+\.?\d*|\.\d+)(?![\d.]))",
+    re.I)
+
+
+def _gradient_key(key) -> bool:
+    """Whether a gradient key is a number as the card reads it (ClockWeatherCardModel.gradientKey): JavaScript's
+    Number() of the trimmed key, not empty and finite. YAML can give an int or float key (`-10:`), so it's read as text
+    first, as Home Assistant stores it."""
+    k = str(key).strip()
+    if not k or not _JS_NUMBER.match(k):
+        return False
+    value = int(k, 0) if k[:2].lower() in ("0x", "0o", "0b") else float(k)
+    return math.isfinite(value)
+
+
+def _known_time_zone(zone: str) -> bool:
+    """Whether `zone` names an IANA time zone, in any case (ClockWeatherCardModel.zoneId)."""
+    try:
+        from zoneinfo import available_timezones
+    except ImportError:
+        return True
+    zones = available_timezones()
+    # No time zone database here (no system zoneinfo and no `tzdata` package, as on Windows): this machine can't tell,
+    # so the zone passes, as it does without zoneinfo. Only the panel's report can say.
+    if not zones:
+        return True
+    zones = zones | {"UTC", "GMT"}
+    return zone in zones or zone.lower() in {z.lower() for z in zones}
+
+
+def clock_weather_card_reasons(card: dict) -> list[str]:
+    """What clock-weather-card's option lists can't say (ClockWeatherCardModel.optionReasons, the site's checkOptions)."""
+    out = []
+    sections = card.get("sections") if isinstance(card.get("sections"), dict) else {}
+    header = sections.get("header") if isinstance(sections.get("header"), dict) else {}
+    flags = ("hide", "animated_icons", "round_temperatures", "hide_sunrise_sunset", "hide_attribute",
+             "hide_current_temp_indicator")
+    null_flag = ("round_temperatures" in card and card["round_temperatures"] is None) or any(
+        isinstance(sections.get(n), dict) and any(f in sections[n] and sections[n][f] is None for f in flags)
+        for n in ("header", "forecast_strip", "forecast_list"))
+    if null_flag:
+        out.append("clock-weather-card's on/off option is null (the card shows an error)")
+    if header.get("hide") is not True and header.get("animated_icons") is not False:
+        out.append("clock-weather-card's header icon animates unless `animated_icons: false`, and Vitro draws still icons")
+    for name in ("forecast_strip", "forecast_list"):
+        s = sections.get(name)
+        if not isinstance(s, dict) or "count" not in s:
+            continue
+        c = s["count"]
+        if isinstance(c, bool) or not isinstance(c, (int, float)) or not float(c).is_integer() or c <= 0:
+            out.append("clock-weather-card's `count` isn't a positive whole number (the card shows an error)")
+    strip = sections.get("forecast_strip") if isinstance(sections.get("forecast_strip"), dict) else None
+    if strip is not None and strip.get("hide_sunrise_sunset") is True:
+        ftype = strip.get("forecast_type") if isinstance(strip.get("forecast_type"), str) and strip.get("forecast_type") else "hourly"
+        if ftype != "hourly":
+            out.append("clock-weather-card's `hide_sunrise_sunset` needs an hourly strip (the card shows an error)")
+    flist = sections.get("forecast_list") if isinstance(sections.get("forecast_list"), dict) else None
+    if flist is not None and "gradient" in flist:
+        g = flist["gradient"]
+        ok = isinstance(g, dict) and all(
+            _gradient_key(k) and isinstance(v, str) and _GRADIENT_COLOR.match(v) is not None for k, v in g.items())
+        if not ok:
+            out.append("clock-weather-card's `gradient` isn't numbers to hex or rgb() colors (the card shows an error)")
+    if "tap_action" in card:
+        tap = card["tap_action"]
+        action = tap.get("action") if isinstance(tap, dict) else None
+        if not isinstance(action, str) or action not in CLOCK_WEATHER_TAP_ACTIONS:
+            out.append("clock-weather-card's `tap_action` isn't an object with one of its actions (the card shows an error)")
+    zone = card.get("time_zone")
+    if isinstance(zone, str) and zone and not _known_time_zone(zone):
+        out.append("clock-weather-card's `time_zone` isn't a time zone Vitro knows")
+    return out
+
+
+def bar_card_reason(card: dict) -> str | None:
+    """bar-card adds `px` to a numeric height only: text without a unit isn't a CSS height (BarCardSpec.optionCheck)."""
+    items = [card] + [e for e in as_list(card.get("entities")) if isinstance(e, dict)]
+    if any(isinstance(c.get("height"), str) and not c["height"].strip().endswith("px") for c in items):
+        return "bar-card's `height` as text without `px` isn't a CSS height"
+    return None
+
+
+def _mmp_number(v):
+    """A mini-media-player number as its JavaScript reads one: None when it isn't one."""
+    if isinstance(v, bool):
+        return 1 if v else 0
+    if isinstance(v, (int, float)):
+        return None if v != v else v
+    if isinstance(v, str):
+        if v.strip() == "":
+            return 0
+        try:
+            return float(v) if NUMBER.match(v) else None
+        except ValueError:
+            return None
+    return None
+
+
+def mini_media_player_reasons(card: dict) -> list[str]:
+    """MiniMediaPlayerCardSpec.optionCheck: a backwards volume range, or a quoted `jump_amount`."""
+    out = []
+    max_vol = _mmp_number(card.get("max_volume")) or 100
+    min_vol = _mmp_number(card.get("min_volume"))
+    if (min_vol if min_vol is not None else 0) > max_vol:
+        out.append("mini-media-player `min_volume` above `max_volume`")
+    if isinstance(card.get("jump_amount"), str):
+        out.append("mini-media-player `jump_amount` given as text")
+    return out
+
+
+# CSS Color Module 4 named colors plus `transparent`, matching ButtonCardCss.CSS_NAMED_COLORS (not HA palette `amber`).
+_CSS_NAMED_COLORS = frozenset((
+    "aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood "
+    "cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray "
+    "darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen "
+    "darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue "
+    "firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew "
+    "hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan "
+    "lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray "
+    "lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue "
+    "mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred "
+    "midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid "
+    "palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple "
+    "rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue "
+    "slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent turquoise violet wheat "
+    "white whitesmoke yellow yellowgreen"
+).split())
+# Kotlin's Char.isWhitespace() (Character.isWhitespace || Character.isSpaceChar): includes NBSP, excludes BOM and NEL.
+_KOTLIN_WS_CHARS = "\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f \xa0\u1680" + "".join(chr(c) for c in range(0x2000, 0x200B)) + "\u2028\u2029\u202f\u205f\u3000"
+_ASCII_CTRL_CHARS = "".join(chr(c) for c in range(0x21))
+_KOTLIN_DOUBLE = re.compile(r"^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$", re.ASCII)
+_KOTLIN_HEX_DOUBLE = re.compile(r"^[+-]?0[xX](?:[0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP][+-]?[0-9]+[fFdD]?$", re.ASCII)
+_CSS_HEX_COLOR = re.compile(r"^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$", re.ASCII)
+# Capture one unambiguous [\d.]+ token per channel (matching ThemeResolver.RGBA_PATTERN / HSLA_PATTERN) and validate each with _CSS_CHANNEL so invalid inputs never backtrack quadratically.
+_CSS_CHANNEL = re.compile(r"^(?:\d+(?:\.\d*)?|\.\d+)$", re.ASCII)
+_CSS_RGB_COLOR = re.compile(r"^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
+_CSS_HSL_COLOR = re.compile(r"^hsla?\(\s*([\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
+
+
+def _resolve_var_fallback(raw: str) -> str:
+    """Resolves `var(--name, fallback)` with an empty theme map (matching ThemeResolver.resolveValue / substituteVars)."""
+    s = raw
+    for _ in range(8):
+        if "var(" not in s:
+            break
+        parts = []
+        i = 0
+        while i < len(s):
+            at = s.find("var(", i)
+            if at < 0:
+                parts.append(s[i:])
+                break
+            parts.append(s[i:at])
+            depth = 1
+            j = at + 4
+            comma = -1
+            while j < len(s) and depth > 0:
+                ch = s[j]
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                elif ch == "," and depth == 1 and comma < 0:
+                    comma = j
+                if depth > 0:
+                    j += 1
+            if depth != 0:
+                parts.append(s[at:])
+                break
+            name = s[at + 4:(comma if comma >= 0 else j)].strip(_KOTLIN_WS_CHARS)
+            if not name.startswith("--"):
+                parts.append(s[at:j + 1])
+            else:
+                parts.append(s[comma + 1:j].strip(_KOTLIN_WS_CHARS) if comma >= 0 else "")
+            i = j + 1
+        replaced = "".join(parts)
+        if replaced == s:
+            break
+        s = replaced
+    return s.strip(_KOTLIN_WS_CHARS)
+
+
+def _is_plain_css_color(raw: str) -> bool:
+    s = _resolve_var_fallback(raw).lower()
+    if not s:
+        return False
+    if s in _CSS_NAMED_COLORS or _CSS_HEX_COLOR.match(s):
+        return True
+    m = _CSS_RGB_COLOR.match(s) or _CSS_HSL_COLOR.match(s)
+    return m is not None and all(_CSS_CHANNEL.match(m.group(i)) for i in (1, 2, 3))
+
+
+def _mg_num(v):
+    """MiniGraphConfig.num: a Number or Kotlin Double string, else None (booleans are not numbers)."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        try:
+            return float(v)
+        except OverflowError:
+            return math.inf if v > 0 else -math.inf
+    if isinstance(v, str):
+        t = v.strip(_KOTLIN_WS_CHARS).strip(_ASCII_CTRL_CHARS)
+        if _KOTLIN_HEX_DOUBLE.match(t):
+            if t[-1] in "fFdD":
+                t = t[:-1]
+            try:
+                return float.fromhex(t)
+            except OverflowError:
+                return -math.inf if t.startswith("-") else math.inf
+        if not _KOTLIN_DOUBLE.match(t):
+            return None
+        if t in ("NaN", "+NaN", "-NaN"):
+            return math.nan
+        if t in ("Infinity", "+Infinity"):
+            return math.inf
+        if t == "-Infinity":
+            return -math.inf
+        if t[-1] in "fFdD":
+            t = t[:-1]
+        return float(t)
+    return None
+
+
+def _opt_bool(d: dict, key: str) -> bool:
+    v = d.get(key)
+    return v is True or (isinstance(v, str) and v.lower() == "true")
+
+
+def mini_graph_card_reasons(card: dict) -> list[str]:
+    """MiniGraphCompat.check: combinations and colors native-options.json can't write as one option's spec."""
+    out = []
+    seen = set()
+
+    def add(msg: str):
+        if msg not in seen:
+            seen.add(msg)
+            out.append(msg)
+
+    entities = card.get("entities") if isinstance(card.get("entities"), list) else None
+    if not entities:
+        add("mini-graph-card without `entities` (the card shows an error)")
+    hours = _mg_num(card.get("hours_to_show"))
+    if hours is None:
+        hours = 24.0
+    if math.isnan(hours) or (math.isfinite(hours) and not hours.is_integer()) or hours < 1:
+        add("mini-graph-card `hours_to_show` that isn't a whole number of hours")
+    show = card.get("show") if isinstance(card.get("show"), dict) else {}
+    if (_opt_bool(show, "extrema") or _opt_bool(show, "average")) and hours > 24:
+        add("mini-graph-card `show.extrema` over more than 24 hours")
+    if entities is not None:
+        secondaries = sum(1 for e in entities[1:] if isinstance(e, dict) and _opt_bool(e, "show_state"))
+        if secondaries > 1:
+            add("mini-graph-card with `show_state` on more than one secondary entity")
+    th = card.get("color_thresholds")
+    if isinstance(th, list) and len(th) > 0:
+        def valued(idx: int) -> bool:
+            return isinstance(th[idx], dict) and _mg_num(th[idx].get("value")) is not None
+        if not valued(0) or not valued(len(th) - 1):
+            add("mini-graph-card `color_thresholds` without a first and last `value`")
+        for entry in th:
+            c = entry.get("color") if isinstance(entry, dict) and isinstance(entry.get("color"), str) else ""
+            if not _is_plain_css_color(c):
+                add("mini-graph-card `color_thresholds` color that isn't a plain CSS color")
+    colors = []
+    lc = card.get("line_color")
+    if isinstance(lc, str):
+        colors.append(lc)
+    elif isinstance(lc, list):
+        for c in lc:
+            colors.append(c if isinstance(c, str) else ("" if c is None else str(c)))
+    if entities is not None:
+        for e in entities:
+            if isinstance(e, dict) and "color" in e:
+                v = e["color"]
+                c = "null" if v is None else (v if isinstance(v, str) else ("true" if v is True else "false" if v is False else str(v)))
+                if c:
+                    colors.append(c)
+
+    def drawable(raw: str) -> bool:
+        v = raw.strip(_KOTLIN_WS_CHARS).replace(" ", "")
+        return v in ("var(--accent-color)", "var(--primary-color)") or _is_plain_css_color(raw)
+
+    if any(not drawable(c) for c in colors):
+        add("mini-graph-card color that isn't a CSS color or the theme's accent or primary color")
+    return out
+
+
 def load_dashboard(path: str):
     raw = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
     try:
@@ -920,6 +1225,16 @@ def option_reasons(card: dict, ctype: str) -> list[str]:
             out.append(f"swipe-card with {reason}")
     if ctype == "custom:weather-card" and not (isinstance(card.get("entity"), str) and card["entity"]):
         out.append("weather-card without an entity")
+    if ctype == "custom:clock-weather-card":
+        out += clock_weather_card_reasons(card)
+    if ctype == "custom:bar-card":
+        reason = bar_card_reason(card)
+        if reason:
+            out.append(reason)
+    if ctype == "custom:mini-media-player":
+        out += mini_media_player_reasons(card)
+    if ctype == "custom:mini-graph-card":
+        out += mini_graph_card_reasons(card)
     return out
 
 
@@ -1185,6 +1500,24 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
 MATCHED_ROWS_NOTE = ("auto-entities picks its rows at run time: the view is native if the rows it matches are, and a row "
                      "Vitro doesn't draw natively opens the view in Home Assistant's frontend")
 
+# Error shown when the dashboard itself uses a top-level strategy (matches site/src/lib/vitroCompat.ts).
+AUTO_GENERATED_DASHBOARD_ERROR = (
+    "This dashboard is auto-generated, so it has no views to check. Check it on the panel (Settings → Labs), "
+    "or take control of it in Home Assistant first and check the raw configuration."
+)
+
+# What a view generated by `strategy: original-states` is native on (OriginalStatesStrategy / GeneratedDashboards).
+ORIGINAL_STATES_NOTE = (
+    "original-states generates its cards at run time from your Home Assistant entities: Vitro builds the view, "
+    "but generated cards like energy-distribution or map open it in Home Assistant's frontend — check this view "
+    "on the panel under Settings → Labs"
+)
+
+
+def is_original_states(v: dict) -> bool:
+    s = v.get("strategy")
+    return isinstance(s, dict) and s.get("type") == "original-states"
+
 
 def view_type(view: dict) -> str:
     """The view's type as the engine infers it."""
@@ -1196,10 +1529,11 @@ def view_type(view: dict) -> str:
 
 def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
     """The cards the engine builds for a view: a panel view's first card, a sections view's sections (its sidebar's
-    after them, then its header's card; a sections view with only badges has none), or its cards."""
+    after them, then its header's card; a sections view with only badges has none), or its cards. For `original-states`,
+    the engine replaces any saved `cards` with the generated ones, so saved `cards` are skipped."""
     sections = [s for s in view.get("sections") or [] if isinstance(s, dict)]
     vtype = view_type(view)
-    cards = view.get("cards") or []
+    cards = [] if is_original_states(view) else (view.get("cards") or [])
     objs = [(i, c) for i, c in enumerate(cards) if isinstance(c, dict)]
     if vtype == "panel" and objs:
         return [(f"{vname}/card[{objs[0][0]}]", objs[0][1])]
@@ -1219,12 +1553,19 @@ def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
 def audit(data: dict) -> int:
     global TEMPLATES
     TEMPLATES = data.get("button_card_templates") if isinstance(data, dict) and isinstance(data.get("button_card_templates"), dict) else {}
+    # A dashboard-level strategy comes first, views or not: HA's frontend generates the dashboard from it and never
+    # reads its `views`, and so does Vitro (WebFallback.dashboardReason, GeneratedDashboards). The message is the site
+    # checker's. Vitro generates HA's original-states Overview itself, so only the panel's report says if it's native.
+    if isinstance(data, dict) and isinstance(data.get("strategy"), dict):
+        sys.stderr.write(f"error: {AUTO_GENERATED_DASHBOARD_ERROR}\n")
+        return 2
     views = data.get("views") if isinstance(data, dict) else None
     if not isinstance(views, list):
         sys.stderr.write("error: expected a Lovelace dashboard with a top-level 'views' list\n")
         return 2
 
     total = {"tier1": 0, "tier2": 0, "tier3": 0}
+    needs_panel_check = False
 
     for vi, view in enumerate(views):
         if not isinstance(view, dict):
@@ -1234,7 +1575,12 @@ def audit(data: dict) -> int:
         vtriggers: list[str] = []
         vwarnings: list[str] = []
 
-        own = view_option_reasons(view)
+        original_states = is_original_states(view)
+        view_for_check = view
+        if original_states:
+            view_for_check = {k: val for k, val in view.items() if k != "strategy"}
+            vwarnings.append(f"  WARN  {vname}: {ORIGINAL_STATES_NOTE}")
+        own = view_option_reasons(view_for_check)
         if own:
             vcounts["tier3"] += 1
             vtriggers.append(f"  TIER 3 [HA FRONTEND]  {vname}: {'; '.join(own)}")
@@ -1244,7 +1590,13 @@ def audit(data: dict) -> int:
         for k in total:
             total[k] += vcounts[k]
 
-        status = "NATIVE" if vcounts["tier3"] == 0 else "BOOTS GECKOVIEW"
+        if vcounts["tier3"] > 0:
+            status = "BOOTS GECKOVIEW"
+        elif original_states:
+            status = "CHECK ON PANEL"
+            needs_panel_check = True
+        else:
+            status = "NATIVE"
         print(
             f"View '{vname}' ({view_type(view)}): "
             f"Tier1={vcounts['tier1']} Tier2={vcounts['tier2']} Tier3={vcounts['tier3']} -> {status}"
@@ -1256,11 +1608,14 @@ def audit(data: dict) -> int:
 
     print("---")
     print(f"Total: Tier 1 (Core)={total['tier1']}, Tier 2 (Native HACS)={total['tier2']}, Tier 3 (GeckoView)={total['tier3']}")
-    if total["tier3"] == 0:
-        print("PASS: 100% Vitro-native (zero GeckoView triggers).")
-        return 0
-    print(f"FAIL: {total['tier3']} Tier 3 card(s) will boot GeckoView.")
-    return 1
+    if total["tier3"] > 0:
+        print(f"FAIL: {total['tier3']} Tier 3 card(s) will boot GeckoView.")
+        return 1
+    if needs_panel_check:
+        print("CHECK ON PANEL: zero static GeckoView triggers, but generated views depend on your Home Assistant entities (check Settings → Labs on the panel).")
+        return 2
+    print("PASS: 100% Vitro-native (zero GeckoView triggers).")
+    return 0
 
 
 def main():

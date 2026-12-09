@@ -390,6 +390,14 @@ class FixtureHttp(
             val dir = if (fixture) fixtures!! else assets
             val rel = if (fixture) path.removePrefix(ParityCase.FIXTURE_PREFIX) else path.removePrefix("/")
             val f = File(dir, rel).canonicalFile
+            // A `<name>.oversized.png` fixture, made from `<name>.png` as the fake HA makes it (fakehome.py).
+            val big = if (fixture && path !in haMissing && !f.isFile) ParityFixtures.oversized(dir, rel) else null
+            if (big != null) {
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, big.size.toLong())
+                ex.responseBody.use { it.write(big) }
+                return@createContext
+            }
             // Contained by path component, not by string prefix: `assets-other/x` isn't inside `assets`.
             if (path !in haMissing && f.isFile && f.toPath().startsWith(dir.canonicalFile.toPath())) {
                 val bytes = f.readBytes()
@@ -598,11 +606,11 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     },
                     // An island page's own `hass.services` listeners (service_registered, service_removed) go to the
                     // recording like any subscription, which accepts them as HA's page's own (page-subscriptions.json).
-                    // An island card's own `render_template` (a Mushroom title's subtitle): what HA rendered for the
-                    // same template, as Vitro's own cards get it ([subscribeTemplate] below), and asked for in a
-                    // collect run alike. One that reads the card's variables isn't answered from there.
+                    // A card's own `render_template` (a Mushroom title's subtitle in an island, the updates tile's count):
+                    // what HA rendered for the same template, as Vitro's own cards get it ([subscribeTemplate] below),
+                    // and asked for in a collect run alike. One that reads the card's variables isn't answered from there.
                     subscribeWs = { msg, onEvent, onError ->
-                        val tpl = if (islands) ParityWs.islandTemplate(msg) else null
+                        val tpl = ParityWs.islandTemplate(msg)
                         when {
                             tpl != null -> {
                                 if (tpl !in asked) asked += tpl

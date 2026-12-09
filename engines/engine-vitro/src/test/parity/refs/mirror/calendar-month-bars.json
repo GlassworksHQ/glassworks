@@ -1,6 +1,8 @@
 {
  "case": "calendar-month-bars",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "572c5f78044c9ce5ebf889e488f36b85bff1616f82ffa6c6eebb4fddbc62f1ce",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

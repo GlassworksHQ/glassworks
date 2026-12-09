@@ -32,8 +32,8 @@ const has = (o: Obj, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 /** Values that can be named in a reason: a key, a type, an enum value. Never a path, a URL or an entity id. */
 const SAFE = /^[A-Za-z0-9_:+-]{1,48}$/;
 
-/** A number written as text, as all three checkers read one (no hex, `NaN`, `Infinity` or `_`). */
-const NUMBER = /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/;
+/** A number written as text, as all three checkers read one (ASCII whitespace only, matching Java \s; no hex, `NaN`, `Infinity` or `_`). */
+const NUMBER = /^[ \t\n\v\f\r]*[-+]?(\d+(?:\.\d*)?|\.\d+)([eE][-+]?\d+)?[ \t\n\v\f\r]*$/;
 
 function shown(value: unknown): string | null {
   if (typeof value === "boolean") return String(value);
@@ -117,8 +117,11 @@ class Walk {
       for (const k of (spec.required as string[] | undefined) ?? []) {
         if (value[k] === null || value[k] === undefined) this.fail(path === "" ? k : `${path}.${k}`, "missing", why);
       }
+      // `"notNull"`: keys whose null HA reads as a value of its own (NativeOptions.kt), so it isn't drawn.
+      const notNull = (spec.notNull as string[] | undefined) ?? [];
       for (const k of Object.keys(value)) {
         const v = value[k];
+        if (v === null && notNull.includes(k)) this.fail(path === "" ? k : `${path}.${k}`, "null", why);
         if (v === null || v === undefined) continue;
         const sub = has(keys, k) ? keys[k] : extra && has(extra, k) ? extra[k] : has(spec, "others") ? (spec.others as Spec) : undefined;
         const at = path === "" ? k : `${path}.${k}`;

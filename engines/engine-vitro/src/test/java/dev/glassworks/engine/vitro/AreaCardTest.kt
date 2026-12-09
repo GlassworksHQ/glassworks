@@ -7,10 +7,13 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.os.Looper
+import android.text.Layout
+import android.text.Spanned
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AreaCardView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -32,6 +35,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * HA 2026's area card: the area's icon from the area registry over a tile row, the `sensor_classes` line and the
@@ -61,10 +65,11 @@ class AreaCardTest {
         return true
     }
 
-    private fun card(config: String, cardLayout: String? = null): AreaCardView {
+    private fun card(config: String, cardLayout: String? = null, haVersion: String? = null, fontScale: Float = 1f): AreaCardView {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale), resources = emptyList(),
+            haConfig = { haVersion?.let { JSONObject().put("version", it) } ?: JSONObject() },
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         ).apply { this.cardLayout = cardLayout }
@@ -234,5 +239,109 @@ class AreaCardTest {
         val loungeLabel = all(withoutSensors).filterIsInstance<TextView>().first { it.text.toString() == "Lounge" }
         assertEquals(32, Math.round(loungeLabel.height / dp))
         assertEquals(2, loungeLabel.maxLines)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactVerticalTwoLineNameUses16PxLineHeightAndBreaksLongWords() {
+        // HA hui-area-card.ts (.twoline): --_tile-info-fixed-primary-line-height: var(--ha-space-4) (16 px)
+        // and overflow-wrap: anywhere, so two wrapped lines fit inside the 32 px box without clipping line 2.
+        // Run at hdpi (1.5x, S1 density) where Inter's natural 14 px line height is ~26 px (~17.3 CSS px) vs 24 px.
+        HaDisplay.applyAreas(JSONArray()
+            .put(JSONObject().put("area_id", "utility").put("name", "Downstairs Utility Room").put("icon", JSONObject.NULL).put("picture", JSONObject.NULL))
+            .put(JSONObject().put("area_id", "longword").put("name", "Superlongunbreakableareaname").put("icon", JSONObject.NULL).put("picture", JSONObject.NULL)))
+        val dp = activity.resources.displayMetrics.density
+        assertEquals(1.5f, dp, 0.001f)
+        val wrapped = card("""{"type": "area", "area": "utility", "display_type": "compact", "vertical": true, "grid_options": {"rows": 2, "columns": 4}}""", cardLayout = "grid", haVersion = "2026.12.0")
+        val longWord = card("""{"type": "area", "area": "longword", "display_type": "compact", "vertical": true, "grid_options": {"rows": 2, "columns": 4}}""", cardLayout = "grid", haVersion = "2026.12.0")
+        layout(wrapped, (110 * dp).toInt(), (120 * dp).toInt())
+        layout(longWord, (110 * dp).toInt(), (120 * dp).toInt())
+
+        val wrappedLabel = all(wrapped).filterIsInstance<TextView>().first { it.text.toString() == "Downstairs Utility Room" }
+        assertEquals("expected wrapped area name to use 2 lines", 2, wrappedLabel.lineCount)
+        assertEquals("expected CSS greedy wrap without hyphenation", Layout.BREAK_STRATEGY_SIMPLE, wrappedLabel.breakStrategy)
+        assertEquals("expected no hyphenation", Layout.HYPHENATION_FREQUENCY_NONE, wrappedLabel.hyphenationFrequency)
+        val spans = (wrappedLabel.text as? Spanned)?.getSpans(0, wrappedLabel.text.length, CssLineBoxSpan::class.java).orEmpty()
+        assertTrue("expected CssLineBoxSpan pinning 16 px CSS line height", spans.isNotEmpty())
+        val linePx = Math.round(16f * dp)
+        assertEquals("line 0 must be 16 CSS px (24 px at 1.5x)", linePx, wrappedLabel.layout.getLineBottom(0) - wrappedLabel.layout.getLineTop(0))
+        assertEquals("line 1 must be 16 CSS px (24 px at 1.5x)", linePx, wrappedLabel.layout.getLineBottom(1) - wrappedLabel.layout.getLineTop(1))
+        assertTrue("two 16 px lines (${wrappedLabel.layout.height} px) must fit inside the ${wrappedLabel.height} px box without clipping",
+            wrappedLabel.layout.height <= wrappedLabel.height)
+
+        val longWordLabel = all(longWord).filterIsInstance<TextView>().first { it.text.toString() == "Superlongunbreakableareaname" }
+        assertEquals("single overlong word must wrap onto 2 lines (overflow-wrap: anywhere)", 2, longWordLabel.lineCount)
+        assertTrue("wrapped long word (${longWordLabel.layout.height} px) must fit inside ${longWordLabel.height} px box",
+            longWordLabel.layout.height <= longWordLabel.height)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactVerticalTwoLineNameLineHeightIgnoresFontScale() {
+        // HA's --_tile-info-fixed-primary-line-height is var(--ha-space-4) (fixed 16 px), not scaled by theme.fontScale.
+        HaDisplay.applyAreas(JSONArray()
+            .put(JSONObject().put("area_id", "utility").put("name", "Downstairs Utility Room").put("icon", JSONObject.NULL).put("picture", JSONObject.NULL)))
+        val dp = activity.resources.displayMetrics.density
+        val scaled = card(
+            """{"type": "area", "area": "utility", "display_type": "compact", "vertical": true, "grid_options": {"rows": 2, "columns": 4}}""",
+            cardLayout = "grid", haVersion = "2026.12.0", fontScale = 1.25f,
+        )
+        layout(scaled, (110 * dp).toInt(), (120 * dp).toInt())
+        val label = all(scaled).filterIsInstance<TextView>().first { it.text.toString() == "Downstairs Utility Room" }
+        assertEquals(2, label.lineCount)
+        val linePx = Math.round(16f * dp)
+        assertEquals("line 0 must stay 16 CSS px even at fontScale 1.25", linePx, label.layout.getLineBottom(0) - label.layout.getLineTop(0))
+        assertEquals("line 1 must stay 16 CSS px even at fontScale 1.25", linePx, label.layout.getLineBottom(1) - label.layout.getLineTop(1))
+        assertTrue("two lines (${label.layout.height} px) must still fit inside ${label.height} px box at fontScale 1.25",
+            label.layout.height <= label.height)
+    }
+
+    @Test
+    fun twoLineWrapAnd16PxLineBoxStayOutOfMasonryAutoRowsAndPre20268() {
+        kitchen()
+        val cases = listOf(
+            "masonry" to card("""{"type": "area", "area": "kitchen", "display_type": "compact", "vertical": true}""", cardLayout = null, haVersion = "2026.12.0"),
+            "rows: auto" to card("""{"type": "area", "area": "kitchen", "display_type": "compact", "vertical": true, "grid_options": {"rows": "auto"}}""", cardLayout = "grid", haVersion = "2026.12.0"),
+            "HA 2026.7" to card("""{"type": "area", "area": "kitchen", "display_type": "compact", "vertical": true, "grid_options": {"rows": 2}}""", cardLayout = "grid", haVersion = "2026.7.3"),
+        )
+        for ((name, c) in cases) {
+            val label = all(c).filterIsInstance<TextView>().first { it.text.toString() == "Kitchen" }
+            assertEquals("$name must keep single-line primary", 1, label.maxLines)
+            val spans = (label.text as? Spanned)?.getSpans(0, label.text.length, CssLineBoxSpan::class.java).orEmpty()
+            assertTrue("$name must not attach 16 px CssLineBoxSpan", spans.isEmpty())
+            assertTrue("$name must not turn on cssWrap()", label.breakStrategy != Layout.BREAK_STRATEGY_SIMPLE)
+        }
+    }
+
+    @Test
+    fun compactVerticalSidePaddingFollowsHaReleaseHistoryAndHorizontalStays10() {
+        // HA ha-tile-container.ts .vertical side padding:
+        //   <= 2026.5: 10 px
+        //   2026.6–2026.7 (a147fc4fe): 0 px (`10px 0`)
+        //   2026.8+ (799109031): 8 px (`10px var(--ha-space-2)`)
+        kitchen()
+        val dp = activity.resources.displayMetrics.density
+        val tileRowField = AreaCardView::class.java.getDeclaredField("tileRowView").also { it.isAccessible = true }
+        val p10 = Math.round(10f * dp)
+        val p8 = Math.round(8f * dp)
+
+        val expectedVerticalSide = listOf("2026.5.4" to p10, "2026.6.0" to 0, "2026.7.3" to 0, "2026.8.0" to p8)
+        for ((version, side) in expectedVerticalSide) {
+            val row = tileRowField.get(card("""{"type": "area", "area": "kitchen", "display_type": "compact", "vertical": true}""", haVersion = version)) as View
+            assertEquals("$version vertical compact left padding", side, row.paddingLeft)
+            assertEquals("$version vertical compact right padding", side, row.paddingRight)
+            assertEquals("$version vertical compact top padding", p10, row.paddingTop)
+            assertEquals("$version vertical compact bottom padding", p10, row.paddingBottom)
+        }
+
+        for (version in listOf("2026.5.4", "2026.7.3", "2026.8.0")) {
+            val row = tileRowField.get(card("""{"type": "area", "area": "kitchen", "display_type": "compact", "vertical": false}""", haVersion = version)) as View
+            assertEquals("$version horizontal compact left padding", p10, row.paddingLeft)
+            assertEquals("$version horizontal compact right padding", p10, row.paddingRight)
+            assertEquals("$version horizontal compact top padding", 0, row.paddingTop)
+            assertEquals("$version horizontal compact bottom padding", 0, row.paddingBottom)
+        }
     }
 }

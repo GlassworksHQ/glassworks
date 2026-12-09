@@ -1,6 +1,8 @@
 {
  "case": "tile-scene-relative",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "7694bdaec844f25c3daec0513e88c5df365db641ea8ed58604e7228190e859e1",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

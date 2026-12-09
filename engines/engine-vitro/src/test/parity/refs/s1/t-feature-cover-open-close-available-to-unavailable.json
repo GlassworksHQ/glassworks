@@ -1,6 +1,8 @@
 {
  "case": "t-feature-cover-open-close-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "7ba67c396ce8e722a9513e80148d86c6fd5c54d2da7fe2ab3dfc6234627d0cf9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

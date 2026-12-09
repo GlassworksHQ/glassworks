@@ -1,6 +1,8 @@
 {
  "case": "tile-input-button-relative",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "9ffe566898806e227936289ac06b469afc12380c2717ad1b1479d974f0f548b1",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

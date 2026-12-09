@@ -3,7 +3,8 @@
 // to Home Assistant: the Lovelace resources stay as they are.
 //
 // Touches: nothing but the fixtures folder, read-only (fixtureFile resolves symbolic links there).
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
+import { crc32 } from 'node:zlib';
 import { resolve, sep, extname } from 'node:path';
 
 /** The path on HA's origin a case's fixture resources use. HA serves nothing there; the capture answers it. */
@@ -79,4 +80,38 @@ export function fixtureFile(fixturesDir, pathname) {
     return null; // no such file (yet): nothing to serve
   }
   return real.startsWith(realRoot + sep) ? { file: real, type } : null;
+}
+
+// A fixture picture past Vitro's in-memory image cap (ImageBody.MAX_IMAGE_BYTES, 12 MiB), which HA's img shows as
+// any other (#1783): `<name>.oversized.png` is `<name>.png` made 13 MiB by a chunk of zeros decoders skip (`vtPd`, private
+// and ancillary), before its IEND. Made on request, so the corpus doesn't carry it; fakehome.py (the fake HA, which the
+// device's Vitro reads) and ParityFixtures.kt (the host's) make the same bytes, held to one hash by their tests.
+export const OVERSIZED_SUFFIX = '.oversized.png';
+export const OVERSIZED_BYTES = 13 << 20;
+
+/** [png] (a PNG ending in its IEND chunk) at [size] bytes: a `vtPd` chunk of zeros before the IEND. */
+export function padPng(png, size) {
+  const iend = png.length - 12;
+  if (png.toString('latin1', iend + 4, iend + 8) !== 'IEND') throw new Error('not a PNG ending in IEND');
+  const pad = Buffer.alloc(size - png.length - 12);
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(pad.length, 0);
+  head.write('vtPd', 4, 'latin1');
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(pad, crc32(Buffer.from('vtPd', 'latin1'))) >>> 0, 0);
+  return Buffer.concat([png.subarray(0, iend), head, pad, crc, png.subarray(iend)]);
+}
+
+/**
+ * What the capture's browser gets for a request to [pathname] under FIXTURE_PREFIX: a fixture file ([fixtureFile]), or
+ * a `<name>.oversized.png` made from `<name>.png`. `{ body, type }`, or null.
+ */
+export function fixtureBody(fixturesDir, pathname) {
+  const hit = fixtureFile(fixturesDir, pathname);
+  if (hit) return { body: readFileSync(hit.file), type: hit.type };
+  if (typeof pathname === 'string' && pathname.endsWith(OVERSIZED_SUFFIX)) {
+    const base = fixtureFile(fixturesDir, pathname.slice(0, -OVERSIZED_SUFFIX.length) + '.png');
+    if (base) return { body: padPng(readFileSync(base.file), OVERSIZED_BYTES), type: 'image/png' };
+  }
+  return null;
 }

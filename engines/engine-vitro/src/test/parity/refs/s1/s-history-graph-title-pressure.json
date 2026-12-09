@@ -1,6 +1,8 @@
 {
  "case": "s-history-graph-title-pressure",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "f26e21e76cc405deda55f972c76df8250fa4e3cfdc626be7b6b0fbad8147847b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "s-row-toggle-entity-time_format-unset",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a5d61225a659f6133712cb849fd943da5405403655a0681fe8e71e9cea5a501c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

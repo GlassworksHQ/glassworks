@@ -10214,6 +10214,52 @@ grep 'islands: ' /tmp/run/s8/build/vitro-parity-device/logcat-*.txt
 gh run view <run> --repo GlassworksHQ/glassworks --log | grep 'vitro load over'
 ```
 
+## w150 mini-media-player islands that never went still (2026-12-09)
+
+### Question
+
+After #1730 (the island re-wait) and #1726 (the island report), `w150/s-mini-media-player-*` cards still failed on
+several PRs: `background-empty` and `collapse-true` (shard 6, run 48225899747), `sound_mode-full` and
+`speaker_group-expanded-false` (shard 8, run 48226792651), `collapse-false` (shard 6, run 48227557534). Was it the card's
+own layout (#1721's first guess: its narrow `break` layout, the strip, fonts), the screen's load, or the island?
+
+### How we got here
+
+**The island report showed a page laid out at 150 px** (**verified**, `islands.json` of the three runs). Every
+failing 150 px island reported what the passing ones beside it did: `w` 150, info 12.7 px, the strip's one 48 px
+button, power at x 85, `break` true, card height 233, Roboto in, nothing pending, the same held clock. The one
+exception, `sound_mode-full` on run 2, reported `w` 165.3: the card at the page view's whole width.
+
+**The captures showed the card at another width** (**verified**, the report's crops). Run 1: the island's card about
+133 CSS px wide in its 150 px slot, no title, the power button further left. Run 3: about 165 px, the wide layout
+("Eve ning Tide -" wrapping). Three widths, 150 minus, at and plus about 15 px: the volume slider's run past the card.
+
+**Two runs starved, one didn't** (**verified**, `vitro.json` and the logcat). On runs 1 and 2 the shard's
+mini-media-player island screen (`b138`, ten islands; `b140`, twelve) ended its island wait "out of time" (0 of 10
+pages done after 53.9 s; 2 of 12 after 59.8 s), with 13 and 9 HWUI dequeue timeouts and as many lost window surfaces.
+On run 3 the same `b138` had none: every island drawn and done in 18.5 s, then "in, still changing after 5000 ms". The
+islands never went still.
+
+**Why they don't** (**read**, `island-bridge.js` `wireResize`, `island-overflow.js`, `WebIslandCardView.applyOverflow`).
+A card that runs past its island's end (#1296) is pinned at its width while the page reports the overflow; the panel
+widens the page's view by that much and answers at once, and the page sets the card to `calc(100% - end)`. The answer
+goes over the bridge, the view's new width through Android's layout and GeckoView's resize: when the answer landed
+first, the card took the old viewport less the new reach (135 px), or, as the overflow went, the old wider viewport
+whole (165). mini-media-player switches its layout with its width (its ResizeObserver), its
+overflow changes with the layout, the page reports it, and the loop goes round. HA's page has no second channel.
+
+### Answer
+
+Proposed, not yet shown on a device: the overflow answer names the view's width it's for (`view`, CSS px), and the
+page keeps its card's pinned width until its viewport has it (a `resize` event, within a CSS px), or a second has
+passed. Tests: `island-overflow-answer.test.mjs` (the page's functions, and the bridge's `overflow` message) and
+`IslandOverflowTest` (the answer's `view`). The first CI run of it (48236101809) had the `view` dropped by the bridge,
+so it showed nothing about the fix; #1760's reruns decide.
+
+Provisional, alongside: `MAX_ISLAND_AREA` 600,000 to 450,000, which splits both screens (six more over the corpus).
+The flipping islands repaint continuously, which may be most of what starved runs 1 and 2; raise the cap again if the
+screens settle at 600,000 with the fix.
+
 ## A card's score and its place on the screen: Gecko picture tiles, and a painted color (2026-12-05)
 
 ### Question
@@ -10832,4 +10878,100 @@ gh run download 47631562302 --repo GlassworksHQ/glassworks -n vitro-parity-11 -D
 # A card's slot and the slot each text belongs to: who spills where
 b=$(grep -l s-mushroom-title-alignment-empty /tmp/c/build/vitro-parity-device/b*/batch.json | head -1 | xargs dirname)
 python3 -c "import json,sys;d=json.load(open(sys.argv[1]))['dump'];print(d['slots'][:3]);print(d['texts'][:3])" "$b/vitro.json"
+```
+
+## The lists' checkboxes after an availability change: a stale `:has()`, matched again (#1796, 2026-12-09)
+
+### Question
+
+`t-todo-list-available-to-unavailable` and `-unavailable-to-available` passed on some runs and failed on others, at
+every width, with no change to the to-do list (#1796): run 48296171466's shard 4 named their 8 `device-known.json`
+entries as passing by a clear margin, and run 48303838747's shard 4, with the entries pruned, failed all 8 (ink
+58.5–64.2%, region Δ0.19–0.23). Which side is nondeterministic, and can the capture wait for the settled state?
+
+### How we got here
+
+- **Which side moves** (**verified**, the strips). In the failing CI capture GeckoView's checkboxes are at the opacity
+  they had before the change (bright after going unavailable, dimmed after coming back), and Vitro's at the end state's.
+  In a passing capture both sides are at the end state's, which is also what the host harness's headless Chromium
+  reference has. So Vitro draws the same every time, and the reference doesn't: this is the Gecko quirk of "The
+  checkboxes: GeckoView's bug" above, which only *sometimes* shows.
+- **It reproduces on METIS** (**verified**, slot A, emulator API 29, the cases of CI's screen `b208` alone, which
+  `device.mjs` plans as one screen exactly as the whole corpus's shard 4 does: the two cases, `t-todo-list-removed-to-added`
+  and seven toggle-group and vertical-stack transitions). Main (45d213cef), 10 runs: 7 pass, 3 fail (runs 4, 5 and 7),
+  each time all 8 card-widths together, the failures with CI's numbers (`w324 …-unavailable-to-available`: ink 58.5%).
+- **Nothing the harness waits on tells the two apart.** The web dumps of a passing and a failing capture have the same
+  flags (every `*Pending` 0, `loaded`, `stable`) and similar timings (26.4 s and 28.0 s to settle).
+- **What the page holds** (**verified**, a temporary probe, not committed, that read each `ha-checkbox`'s input
+  `disabled` and its `[part~=base]` opacity before every settle probe, and tagged each element to see whether HA made a
+  new one). Before the change the screen has 48 checkboxes (two lists at four widths), 24 disabled. After it there are
+  72 (the removed-to-added list appears), the 48 old ones the same elements as before: HA's keyed `repeat` flips
+  `disabled` in place, as read on 2026-12-02. On main, 5 more runs: on 3 the first probe after the change finds all 48
+  stale (the 24 that went unavailable still at 1, the 24 that came back still at 0.5), and they stay stale through
+  every later probe and the capture, which fails; on the other 2 none is ever stale, and the capture passes. So it
+  isn't a matter of waiting: on each run Gecko either matches the rule again when `disabled` flips or never does, and
+  no later probe, frame or redraw brings it back. Over the 15 runs on main, 6 failed.
+- **Gecko is still wrong on its own** (**verified**, desktop Firefox 161 headless, a page with no HA): a shadow root with
+  `:host [part~=base]:has(input:disabled){opacity:.5}` keeps the label's first opacity when the input's `disabled`
+  flips, whether the rule comes from a `<style>` or an adopted sheet.
+
+### What makes Gecko match it again
+
+Each variant flipped `disabled` after the label's first style, then read its opacity (desktop Firefox 161, **verified**):
+
+| After the flip | Opacity | Notes |
+|---|---|---|
+| nothing | stale | also two animation frames later |
+| the shadow root's `adoptedStyleSheets` assigned the same sheets again | right for adopted sheets, stale for a `<style>` | |
+| an empty `<style>` added to the shadow root and removed | right | changes the DOM |
+| the host `display: none` and back | right | lays the card out again |
+| the label's `part` set to the same value | stale | |
+| **one more, empty, sheet adopted, then the root's own again** | **right**, both kinds | no layout, no DOM change |
+
+A change to a shadow root's sheets makes Gecko match every element in it again.
+
+### Fix
+
+`lib/devicepage.mjs` (`hasSettle`, in the device probe, before the page is read, on the settle loop's probes and the
+capture's): each shadow root whose sheets (adopted, `<style>` or `<link rel=stylesheet>`, a rule inside `@media` too) have a selector with both
+`:host` and `:has(` adopts one more, empty, sheet and then a copy of its own again (`adoptedStyleSheets` is a live array,
+which the first write would otherwise grow). Each sheet is read once a probe, so one changed since (`insertRule`, `replaceSync`) is read again. The web dump's `hasRestyled` counts the roots.
+On `b208` that's 77 every probe: 72 `ha-checkbox`, 4 `ha-button` and `hui-root`. It changes nothing an engine already
+matches again (Chromium), and nothing HA sees: no DOM, layout or state change.
+
+### Tests
+
+- `GW_VITRO_DEVICEPAGE_E2E=1 node --test tools/vitro-parity/test/hassettle.e2e.test.mjs` (Chromium, stand-in
+  checkboxes styled as Web Awesome's, one through an adopted sheet with the rule in `@media`, one through a `<style>`,
+  next to a root without the rule; **verified**): every probe restyles the two roots with the rule (two writes each) and
+  not the third; the page keeps its own sheets, and the checkboxes read the state they're in. A sheet changed after a probe
+  (`insertRule`, then `replaceSync` keeping the rule count) is read again on the next, and a `<link rel=stylesheet>`
+  in a shadow root counts; both failed with the first version's page-long memo and `<style>`-only lookup. Both failed before
+  `hasSettle` (`hasRestyled` undefined). Mutants, each killed: no call in the probe; no copy of the live array; adopted
+  sheets only; no `@media`; every root; the root's own sheets not put back.
+- The same `hasSettle` in desktop Firefox 161 (**verified**): two stale checkboxes of each kind read the end state after
+  it, a root without the rule isn't touched, and five probes leave every root's sheets as they were.
+- **On the device** (**verified**, METIS slot A, `b208`, the 8 entries gone from `device-known.json`): 10 runs, 10 pass
+  at every width. With the temporary probe on as well, 5 more: the probe after the change found 48 stale checkboxes on
+  two of them, and the next one, after `hasSettle`, none; every capture passed. 15 of 15 with the fix, against 9 of 15
+  on main. The shopping list's two cases, same
+  cause (screens `b205` and `b206`), 3 runs each with the fix: 6 of 6 pass by a clear margin at every width, so their 8
+  entries go too.
+
+### What changed
+
+- `device-known.json`: the 16 `t-todo-list-*` and `t-shopping-list-*` availability entries under #1425 are gone. The
+  six thermostat and humidifier dial entries stay with it: they're HA's bug, waiting for the frontend pin to move.
+- No Vitro change: Vitro already drew the end state.
+
+### How to reproduce
+
+```sh
+# The screen CI draws the to-do cases on (shard 4 of the whole corpus), on one emulator; run it a few times
+c=t-todo-list-available-to-unavailable,t-todo-list-removed-to-added,t-todo-list-unavailable-to-available
+c=$c,t-toggle-group-removed-to-added,t-toggle-group-state-on-dimmed-to-off,t-toggle-group-state-on-dimmed-to-on-low
+c=$c,t-toggle-group-unavailable-to-available,t-vertical-stack-added-to-removed
+c=$c,t-vertical-stack-available-to-unavailable,t-vertical-stack-removed-to-added
+tools/vitro-parity/device.sh --serial emulator-5584 --cases "$c" --out /tmp/b208
+python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['dump']['hasRestyled'])" /tmp/b208/b000/web.json
 ```

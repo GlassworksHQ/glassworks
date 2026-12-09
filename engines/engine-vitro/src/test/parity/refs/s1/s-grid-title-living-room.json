@@ -1,6 +1,8 @@
 {
  "case": "s-grid-title-living-room",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "4c4515d8aaa18897c043abe312fd7264105b9072c21c55fc32c78a8fd9343951",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

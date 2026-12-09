@@ -1,6 +1,8 @@
 {
  "case": "m-tile-select-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "930f77a9556cb296c03292dd496954583f749d32b1e3364e6f51ede0a2b8c449",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

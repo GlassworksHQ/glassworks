@@ -1,6 +1,8 @@
 {
  "case": "weather-current",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "20413e25bebfd68a0971d396a8805206b6cb97e1dc4adeeaad0d180d0837faf8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

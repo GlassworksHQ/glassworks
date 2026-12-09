@@ -10,7 +10,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.view.View
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -21,12 +20,13 @@ import org.json.JSONObject
  * HA's graph footer (`hui-graph-header-footer` drawing `hui-graph-base`), as the sensor card and an entity card's
  * `footer: {type: graph}` show it: the entity's history over `hours_to_show` (24) from `history/stream`, one mean
  * point per hour (`detail: 1`; `detail: 2` keeps min and max per 5 px), a smooth line in `--accent-color` at 80 %
- * opacity, 2 px wide, over a 10 % fill down to the bottom. As wide as the card, a fifth of that high.
+ * opacity, 2 px wide, over a 10 % fill down to the bottom. As wide as the card, a fifth of that high; or, once HA has
+ * refused the history, HA's error alert ([HaAlert]) at the alert's own height, for the rest of the view's life.
  *
  * The stream's messages are merged and the path built on [GraphWork]'s thread, when the history or the width changes
  * (and each minute, as the window moves), never while drawing: the view draws the last path built for its width.
  */
-class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : View(ctx.context) {
+class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : android.widget.FrameLayout(ctx.context) {
     private val entityId: String? = config.optString("entity").takeIf { it.isNotBlank() }
     private val hoursToShow: Double = config.optDouble("hours_to_show", 24.0).takeIf { !it.isNaN() && it != 0.0 } ?: 24.0
     private val detail: Int = config.optInt("detail", 1).takeIf { it == 1 || it == 2 } ?: 1
@@ -54,11 +54,6 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
         strokeJoin = Paint.Join.ROUND
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val errorPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ctx.theme.secondaryTextColor
-        textSize = 14f * dp
-        textAlign = Paint.Align.CENTER
-    }
 
     /** HA's `.info` line (secondary text) for a completed history with nothing to plot. */
     private val infoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -70,8 +65,22 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
     /** True when the history arrived and holds nothing plottable (only `unavailable`, say). */
     private var noHistory = false
 
+    /**
+     * True when the history came back empty for an entity HA has no state for (a deleted sensor an entities card's
+     * graph still names): `_computeCoordinates` returns before it has coordinates, so `_loading` stays and
+     * hui-graph-base draws its loading line, not the info line.
+     */
+    private var missing = false
+
     /** HA's footer error (`ui.components.history_charts.error`) while the stream is rejected; null otherwise. */
     private var error: String? = null
+
+    /**
+     * HA's `<ha-alert alert-type="error">` with [error], in place of hui-graph-base while the stream is rejected: the
+     * footer is as tall as the alert, not a fifth of its width (#1781). A child, so its icon redraws when the icon
+     * catalog arrives after it.
+     */
+    private var alert: HaAlert? = null
 
     /** The stream; read and merged on [GraphWork]'s thread only, in the order its messages came. */
     private var stream: HaGraph.Stream? = null
@@ -86,6 +95,8 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
     private var buildToken = 0
 
     init {
+        // The graph is drawn in onDraw, under the alert (a child) while there's one.
+        setWillNotDraw(false)
         color = ctx.theme.accentColor
         setGuardedClickListener { entityId?.let(ctx.openMoreInfo) }
     }
@@ -104,10 +115,16 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
         }
     }
 
-    /** CSS px: the footer's height is a fifth of its width (`hui-graph-base`'s `width / 5`). */
+    /** CSS px: the footer's height is a fifth of its width (`hui-graph-base`'s `width / 5`), or its error alert's. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        setMeasuredDimension(w, Math.round(w / 5f))
+        val a = alert
+        if (a == null) {
+            setMeasuredDimension(w, Math.round(w / 5f))
+            return
+        }
+        a.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        setMeasuredDimension(w, a.measuredHeight)
     }
 
     override fun onAttachedToWindow() {
@@ -146,6 +163,9 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
     private fun subscribe() {
         val id = entityId ?: return
         if (unsubscribe != null) return
+        // hui-graph-header-footer never clears `_error`, and subscribes again only without one (`updated`): once HA has
+        // refused the history, the alert stays, and the view doesn't ask again (not after a detach and reattach either).
+        if (error != null) return
         scheduleRedraw()
         val s = HaGraph.Stream(hoursToShow)
         stream = s
@@ -155,11 +175,6 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
         }, { ev, first ->
             ctx.main.post {
                 if (stream !== s) return@post
-                if (error != null) {
-                    // Recovered: the error and its description go with it.
-                    error = null
-                    contentDescription = null
-                }
                 val now = ctx.now()
                 // No history: the current state alone (limitedHistoryFromStateObj).
                 val current = ctx.store[id]?.let { st -> HistoryState(st.state, st.lastUpdated) }
@@ -170,6 +185,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
                     if (states.isEmpty() && current != null) listOf(current) else states
                 }) { states ->
                     if (stream !== s) return@run
+                    missing = states.isEmpty() && ctx.store[id] == null
                     history = states
                     requestBuild()
                 }
@@ -188,6 +204,14 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
                 val why = err?.optString("message")?.takeIf { it.isNotEmpty() } ?: err?.optString("code").orEmpty()
                 error = HaText.ui("ui.components.history_charts.error").let { if (why.isEmpty()) it else "$it: $why" }
                 contentDescription = error
+                alert?.let { removeView(it) }
+                // The footer, a button that opens More Info, is described by the error (above): the alert's subtree is
+                // hidden from accessibility, so TalkBack reads the error once.
+                alert = HaAlert(ctx).apply {
+                    bind(error.orEmpty())
+                    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                }.also { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
+                requestLayout()
                 invalidate()
             }
         })
@@ -222,7 +246,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
             line = built.line
             fill = built.fill
             noHistory = built.noHistory
-            if (noHistory) contentDescription = NO_HISTORY else if (contentDescription == NO_HISTORY) contentDescription = null
+            if (noHistory && !missing) contentDescription = NO_HISTORY else if (contentDescription == NO_HISTORY) contentDescription = null
             invalidate()
         }
     }
@@ -250,14 +274,20 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
     }
 
     override fun onDraw(canvas: Canvas) {
-        error?.let {
-            // Cut to the footer's width (its start first, so "Unable to load history" stays); the description keeps it all.
-            val fit = android.text.TextUtils.ellipsize(it, errorPaint, (width - 16f * dp).coerceAtLeast(0f), android.text.TextUtils.TruncateAt.END)
-            canvas.drawText(fit, 0, fit.length, width / 2f, height / 2f - (errorPaint.ascent() + errorPaint.descent()) / 2f, errorPaint)
+        if (error != null) {
+            // The alert child draws itself (dispatchDraw), over nothing.
             return
         }
         // The path for another width is being built: nothing until it's there (a footer's width rarely changes).
         if (builtFor != width) return
+        if (noHistory && missing) {
+            // hui-graph-base's loading path, `M 0,h/2 L w,h/2`, over its fill down to the bottom (the shimmer that
+            // sweeps them isn't drawn: a still frame of it is the accent color).
+            val y = height / 2f
+            canvas.drawRect(0f, y, width.toFloat(), height.toFloat(), fillPaint)
+            canvas.drawLine(0f, y, width.toFloat(), y, linePaint)
+            return
+        }
         if (noHistory) {
             // `.info { position: absolute; top: calc(50% - 16px) }`, centered.
             canvas.drawText(NO_HISTORY, width / 2f, height / 2f - 16f * dp - infoPaint.ascent(), infoPaint)

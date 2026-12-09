@@ -1,6 +1,8 @@
 {
  "case": "m-button-state-cover-open-position",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a4adeb933211977c6223502f164f1764e06fe399f2df2baeabc2c8022b08dccd",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

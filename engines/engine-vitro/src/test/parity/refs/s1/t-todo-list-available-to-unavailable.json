@@ -1,6 +1,8 @@
 {
  "case": "t-todo-list-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "45ff4d4f402a83330fe85d28faf4203ae5938052907e882e854ab2f1605ce958",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

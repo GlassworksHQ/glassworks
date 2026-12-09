@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-chip-entity-alarm-control-panel-armed-away",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "1b7c506d0206bb2c9fa15d7b19d564826556f32f948315481dbe5561e9d437ca",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "s-thermostat-features-empty-list",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "67de7df64500c9a6baa4decd19eb6aafb0a9a6d867b13d60b4688b6d390fcf85",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

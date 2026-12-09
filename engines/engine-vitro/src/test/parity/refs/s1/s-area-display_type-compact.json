@@ -1,6 +1,8 @@
 {
  "case": "s-area-display_type-compact",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "aaec45eef92c3eddb993334de7c80593089543e4f85aa63adbdc703bf2cfb717",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

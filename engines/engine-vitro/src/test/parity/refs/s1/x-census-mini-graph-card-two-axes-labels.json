@@ -1,6 +1,8 @@
 {
  "case": "x-census-mini-graph-card-two-axes-labels",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8f2d819423e6c4f5e7f977db1be927fd4eb7d4140334843ee7534faef8d40152",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

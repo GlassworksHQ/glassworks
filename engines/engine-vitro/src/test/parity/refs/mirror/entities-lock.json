@@ -1,6 +1,8 @@
 {
  "case": "entities-lock",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "3a90a957be64c81797749e3f2d10f6325240d2baa44ffec328911978ab5fce4e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

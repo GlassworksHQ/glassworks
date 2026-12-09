@@ -1,6 +1,8 @@
 {
  "case": "more-info-weather-twice-daily",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "2818627b3c79338cfe2da7e16a5182fb936d858fe629373af0d9f6727c272f32",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

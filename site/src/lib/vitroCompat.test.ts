@@ -1,7 +1,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { MATCHED_ROWS_NOTE, SAMPLE_DASHBOARD, VITRO_COMPAT, auditDashboard, parseYaml, stripCssComments, topLevelAtRules } from "./vitroCompat";
+import {
+  AUTO_GENERATED_DASHBOARD_ERROR,
+  MATCHED_ROWS_NOTE,
+  ORIGINAL_STATES_NOTE,
+  SAMPLE_DASHBOARD,
+  VITRO_COMPAT,
+  auditDashboard,
+  parseYaml,
+  stripCssComments,
+  topLevelAtRules,
+} from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
 
 const repo = join(import.meta.dirname, "../../..");
@@ -278,6 +288,10 @@ describe("auditDashboard with JSON", () => {
     expect(auditDashboard("[1, 2]").error).toMatch(/views/);
     expect(auditDashboard('{"title": "x"}').error).toMatch(/views/);
     expect(auditDashboard("strategy:\n  type: original-states").error).toMatch(/auto-generated/);
+    // A dashboard-level strategy takes precedence even when `views` is also present, as HA and the engine ignore `views`.
+    const withViews = auditDashboard(JSON.stringify({ strategy: { type: "original-states" }, views: [{ cards: [{ type: "tile", entity: "light.a" }] }] }));
+    expect(withViews.ok).toBe(false);
+    expect(withViews.error).toMatch(/auto-generated/);
   });
 });
 
@@ -568,6 +582,79 @@ describe("auditDashboard and the cards built from a configuration", () => {
     expect(literals(engine, "const val MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
     expect(literals(python, "MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
   });
+
+  it("reports a view with strategy original-states as check-on-panel, ignores its saved cards, and still rejects other strategies and view options", () => {
+    const check = auditDashboard(
+      JSON.stringify({
+        views: [{ title: "Overview", path: "overview", strategy: { type: "original-states" } }],
+      }),
+    );
+    expect(check.ok, check.error).toBe(true);
+    expect(check.isFullyNative).toBe(false);
+    expect(check.checkOnPanel).toBe(true);
+    expect(check.totals.tier3).toBe(0);
+    expect(check.views[0].native).toBe(false);
+    expect(check.views[0].checkOnPanel).toBe(true);
+    expect(check.triggers).toEqual([]);
+    expect(check.warnings).toContain(`overview: ${ORIGINAL_STATES_NOTE}`);
+
+    // The engine replaces a saved view's `cards` with the generated ones, so saved cards aren't audited.
+    const withSavedCards = auditDashboard(
+      JSON.stringify({
+        views: [{ path: "overview", strategy: { type: "original-states" }, cards: [{ type: "custom:apexcharts-card" }] }],
+      }),
+    );
+    expect(withSavedCards.ok, withSavedCards.error).toBe(true);
+    expect(withSavedCards.isFullyNative).toBe(false);
+    expect(withSavedCards.checkOnPanel).toBe(true);
+    expect(withSavedCards.totals).toEqual({ tier1: 0, tier2: 0, tier3: 0 });
+    expect(withSavedCards.triggers).toEqual([]);
+
+    // Another view with a Tier 3 trigger makes the dashboard fail while keeping the original-states view as check-on-panel.
+    const mixed = auditDashboard(
+      JSON.stringify({
+        views: [
+          { path: "overview", strategy: { type: "original-states" } },
+          { path: "charts", cards: [{ type: "custom:apexcharts-card" }] },
+        ],
+      }),
+    );
+    expect(mixed.isFullyNative).toBe(false);
+    expect(mixed.checkOnPanel).toBe(false);
+    expect(mixed.totals.tier3).toBe(1);
+    expect(mixed.views[0].checkOnPanel).toBe(true);
+    expect(mixed.views[0].native).toBe(false);
+    expect(mixed.views[1].checkOnPanel).toBe(false);
+    expect(mixed.views[1].native).toBe(false);
+
+    // Other unsupported options on an original-states view still send it to HA's frontend.
+    const withFooter = auditDashboard(
+      JSON.stringify({
+        views: [{ path: "overview", strategy: { type: "original-states" }, footer: { card: { type: "markdown", content: "hi" } } }],
+      }),
+    );
+    expect(withFooter.isFullyNative).toBe(false);
+    expect(withFooter.checkOnPanel).toBe(false);
+    expect(withFooter.views[0].checkOnPanel).toBe(false);
+    expect(withFooter.triggers.some((t) => t.reasons.some((r) => /footer/.test(r)))).toBe(true);
+
+    // Other view strategies (map, custom, non-object) still open in HA's frontend.
+    for (const strategy of [{ type: "map" }, { type: "custom:my-strategy" }, "original-states"]) {
+      const other = auditDashboard(JSON.stringify({ views: [{ path: "other", strategy }] }));
+      expect(other.isFullyNative).toBe(false);
+      expect(other.checkOnPanel).toBe(false);
+      expect(other.views[0].checkOnPanel).toBe(false);
+      expect(other.triggers.some((t) => t.reasons.some((r) => /strategy/.test(r)))).toBe(true);
+    }
+
+    // One wording in both checkers.
+    const literals = (src: string, name: string) => {
+      const body = src.match(new RegExp(`${name}\\s*=\\s*\\(?([\\s\\S]*?)(?:\\)\\n|\\n\\n|\\n\\s*/\\*\\*)`))?.[1] ?? "";
+      return [...body.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]).join("");
+    };
+    expect(literals(python, "ORIGINAL_STATES_NOTE")).toBe(ORIGINAL_STATES_NOTE);
+    expect(literals(python, "AUTO_GENERATED_DASHBOARD_ERROR")).toBe(AUTO_GENERATED_DASHBOARD_ERROR);
+  });
 });
 
 // The cases of the engine's CompatCheckerTest.kt, card by card: the site's checker must route each one as the engine
@@ -771,7 +858,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     frontend({ type: "tile", entity: "light.a", features: [{ type: "climate-preset-modes" }] }, "`features[0].type: climate-preset-modes`");
     frontend({ type: "entities", entities: [{ type: "custom:slider-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:slider-entity-row`");
     frontend({ type: "entities", entities: [{ type: "cast", dashboard: "lovelace" }] }, "`entities[0].type: cast`");
-    frontend({ type: "entities", entities: ["light.a"], footer: { type: "graph", entity: "sensor.a" } }, "`footer`");
+    frontend({ type: "entities", entities: ["light.a"], footer: { type: "custom:banner" } }, "`footer.type: custom:banner`");
     frontend({ type: "picture-elements", image: "/local/p.png", elements: [{ type: "conditional", conditions: [], elements: [] }] }, "conditional elements aren't drawn");
     frontend({ type: "markdown", content: '<ha-alert alert-type="warning">Door open</ha-alert>' }, "`<ha-alert>`");
     frontend({ type: "markdown", content: "<details><summary>More</summary>x</details>" }, "`<details>`");
@@ -885,5 +972,50 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     const javaFloat = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-media-player", entity: "media_player.den", min_volume: "50f", max_volume: 40 }] }] }));
     expect(javaFloat.ok).toBe(true);
     expect(javaFloat.triggers[0].reasons).not.toContain(backwards);
+  });
+
+  it("matches Kotlin toDoubleOrNull() semantics for mini-graph-card numbers", () => {
+    const extrema = "mini-graph-card `show.extrema` over more than 24 hours";
+    const wholeHours = "mini-graph-card `hours_to_show` that isn't a whole number of hours";
+    const missingEndpoints = "mini-graph-card `color_thresholds` without a first and last `value`";
+    const run = (card: Record<string, unknown>) => {
+      const r = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", entities: ["sensor.a"], ...card }] }] }));
+      expect(r.ok).toBe(true);
+      return r.triggers[0].reasons;
+    };
+    expect(run({ hours_to_show: "48d", show: { extrema: true } })).toContain(extrema);
+    expect(run({ hours_to_show: "NaN" })).toContain(wholeHours);
+    expect(run({ hours_to_show: "Infinity", show: { extrema: true } })).toContain(extrema);
+    expect(run({ hours_to_show: "Infinity", show: { extrema: true } })).not.toContain(wholeHours);
+    expect(run({ hours_to_show: "0x30p0", show: { extrema: true } })).toContain(extrema);
+    expect(run({ hours_to_show: "0x30p0", show: { extrema: true } })).not.toContain(wholeHours);
+    expect(run({ hours_to_show: "48\u0001", show: { extrema: true } })).toContain(extrema);
+    expect(run({ hours_to_show: "48\ufeff", show: { extrema: true } })).not.toContain(extrema);
+    expect(run({ hours_to_show: "48\u0085", show: { extrema: true } })).not.toContain(extrema);
+    expect(run({ color_thresholds: [{ value: "1_0", color: "#00ff00" }, { value: 30, color: "#ff0000" }] })).toContain(missingEndpoints);
+    // Android's platform org.json returns "null" from optString("color") on JSON null (whereas JVM org.json returns "").
+    expect(run({ entities: [{ entity: "sensor.a", color: null }] })).toContain(
+      "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
+    );
+    // Trailing-decimal channels ("1.") are accepted by Kotlin's toDoubleOrNull() in ThemeResolver.parseColor; "." and "1.2.3" are not.
+    const trailing = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", entities: ["sensor.a"], line_color: ["rgb(1., 2, 3)", "hsl(180., 50.%, 50.%)"] }] }] }));
+    expect(trailing.ok).toBe(true);
+    expect(trailing.triggers).toHaveLength(0);
+    expect(run({ line_color: "rgb(., 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    // Object colors with non-callable toString must not throw.
+    expect(run({ entities: [{ entity: "sensor.a", color: { toString: null } }] })).toContain(
+      "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
+    );
+    expect(run({ line_color: [{ toString: null }] })).toContain(
+      "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
+    );
+    // Long invalid inputs must not backtrack quadratically.
+    const longDigits = "1".repeat(32000);
+    const t0 = performance.now();
+    expect(run({ line_color: `rgb(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ line_color: `hsl(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ hours_to_show: `${longDigits}x` })).not.toContain(extrema);
+    expect(performance.now() - t0).toBeLessThan(500);
   });
 });

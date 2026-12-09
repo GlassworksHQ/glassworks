@@ -1,6 +1,8 @@
 {
  "case": "font-markdown",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "34ebea070837926c4150628ef6e064a6061735a9b5ecd4136d31c8db38ac11fd",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

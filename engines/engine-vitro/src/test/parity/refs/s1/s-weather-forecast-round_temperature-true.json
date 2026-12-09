@@ -1,6 +1,8 @@
 {
  "case": "s-weather-forecast-round_temperature-true",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "088bac8e92b11f728ad6d129eb35006b55a5940f99dc60e97b321e91bdf85d06",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

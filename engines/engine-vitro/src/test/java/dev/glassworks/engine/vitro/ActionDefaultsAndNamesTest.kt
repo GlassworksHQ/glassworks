@@ -124,7 +124,8 @@ class ActionDefaultsAndNamesTest {
     fun aButtonCardOnAGroupOrALightToggles() {
         ButtonCardView(ctx(), card("""{"type": "button", "entity": "group.downstairs"}""")).performClick()
         ButtonCardView(ctx(), card("""{"type": "button", "entity": "light.porch"}""")).performClick()
-        assertEquals(listOf("homeassistant.toggle group.downstairs", "light.toggle light.porch"), calls)
+        // HA's toggleEntity on a group: turnOnOffEntity's `homeassistant` domain, `turn_off` from a state not in STATES_OFF.
+        assertEquals(listOf("homeassistant.turn_off group.downstairs", "light.toggle light.porch"), calls)
         assertTrue(moreInfo.isEmpty())
         // A configured tap still wins.
         clear()

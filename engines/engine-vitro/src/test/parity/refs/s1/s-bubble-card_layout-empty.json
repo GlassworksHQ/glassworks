@@ -1,6 +1,8 @@
 {
  "case": "s-bubble-card_layout-empty",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "9bb891f0b8f91177876b62c8743f750c9308ab982ef29e651c8203fff9ed6720",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

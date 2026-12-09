@@ -1,6 +1,8 @@
 {
  "case": "m-bubble-switch-switch-on",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "340997fcd49da927a346416c82fed29afc099c788c8d31d44503b262e0a526e5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -502,6 +502,8 @@ export interface ViewAudit {
   tier2: number;
   tier3: number;
   native: boolean;
+  /** True when no static Tier 3 triggers were found, but the view's cards are generated at run time (`original-states`) and must be checked on the panel. */
+  checkOnPanel: boolean;
   triggers: TriggerItem[];
   warnings: string[];
 }
@@ -510,6 +512,8 @@ export interface VitroAuditResult {
   ok: boolean;
   error?: string;
   isFullyNative: boolean;
+  /** True when no static Tier 3 triggers were found, but one or more views are generated at run time and must be checked on the panel. */
+  checkOnPanel: boolean;
   totals: { tier1: number; tier2: number; tier3: number };
   views: ViewAudit[];
   triggers: TriggerItem[];
@@ -521,7 +525,7 @@ const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !
 const has = <T>(o: Record<string, T>, k: string): k is string => Object.prototype.hasOwnProperty.call(o, k);
 
 function fail(error: string): VitroAuditResult {
-  return { ok: false, error, isFullyNative: false, totals: { tier1: 0, tier2: 0, tier3: 0 }, views: [], triggers: [], warnings: [] };
+  return { ok: false, error, isFullyNative: false, checkOnPanel: false, totals: { tier1: 0, tier2: 0, tier3: 0 }, views: [], triggers: [], warnings: [] };
 }
 
 /** org.json's `optString`: the value as text, or `fallback` when it's missing or null. */
@@ -838,7 +842,190 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       if (typeof card.jump_amount === "string") reasons.add("mini-media-player `jump_amount` given as text");
       break;
     }
+    // MiniGraphCompat.check: combinations and colors native-options.json can't write as one option's spec.
+    case "custom:mini-graph-card": {
+      const mgNum = (v: unknown): number | null => {
+        if (typeof v === "number") return v;
+        if (typeof v === "string") {
+          const t = trimAsciiControl(kotlinTrim(v));
+          const hex = KOTLIN_HEX_DOUBLE.exec(t);
+          if (hex) return parseHexDouble(hex);
+          if (!KOTLIN_DOUBLE.test(t)) return null;
+          if (t === "NaN" || t === "+NaN" || t === "-NaN") return Number.NaN;
+          if (t === "Infinity" || t === "+Infinity") return Number.POSITIVE_INFINITY;
+          if (t === "-Infinity") return Number.NEGATIVE_INFINITY;
+          return Number(t.replace(/[fFdD]$/, ""));
+        }
+        return null;
+      };
+      const optBool = (o: Obj, k: string) => o[k] === true || (typeof o[k] === "string" && o[k].toLowerCase() === "true");
+      const entities = Array.isArray(card.entities) ? card.entities : null;
+      if (!entities || entities.length === 0) reasons.add("mini-graph-card without `entities` (the card shows an error)");
+      const hours = mgNum(card.hours_to_show) ?? 24;
+      if (Number.isNaN(hours) || (Number.isFinite(hours) && !Number.isInteger(hours)) || hours < 1) {
+        reasons.add("mini-graph-card `hours_to_show` that isn't a whole number of hours");
+      }
+      const show = isObj(card.show) ? card.show : {};
+      const extrema = optBool(show, "extrema") || optBool(show, "average");
+      if (extrema && hours > 24) reasons.add("mini-graph-card `show.extrema` over more than 24 hours");
+      if (entities) {
+        let secondaries = 0;
+        for (let i = 1; i < entities.length; i++) {
+          const e = entities[i];
+          if (isObj(e) && optBool(e, "show_state")) secondaries++;
+        }
+        if (secondaries > 1) reasons.add("mini-graph-card with `show_state` on more than one secondary entity");
+      }
+      if (Array.isArray(card.color_thresholds) && card.color_thresholds.length > 0) {
+        const th = card.color_thresholds;
+        const valued = (i: number) => isObj(th[i]) && mgNum(th[i].value) !== null;
+        if (!valued(0) || !valued(th.length - 1)) {
+          reasons.add("mini-graph-card `color_thresholds` without a first and last `value`");
+        }
+        for (const entry of th) {
+          const c = isObj(entry) && typeof entry.color === "string" ? entry.color : "";
+          if (!isPlainCssColor(c)) reasons.add("mini-graph-card `color_thresholds` color that isn't a plain CSS color");
+        }
+      }
+      // JSON objects with a non-callable toString throw from String(); serialize objects directly as org.json does.
+      const coerce = (v: unknown): string => (typeof v === "string" ? v : v === null ? "null" : typeof v === "object" ? JSON.stringify(v) : String(v));
+      const colors: string[] = [];
+      if (typeof card.line_color === "string") colors.push(card.line_color);
+      else if (Array.isArray(card.line_color)) {
+        for (const c of card.line_color) colors.push(c == null ? "" : coerce(c));
+      }
+      if (entities) {
+        for (const e of entities) {
+          if (isObj(e) && "color" in e && e.color !== undefined) {
+            const c = coerce(e.color);
+            if (c.length > 0) colors.push(c);
+          }
+        }
+      }
+      const drawable = (raw: string) => {
+        const v = kotlinTrim(raw).replace(/ /g, "");
+        return v === "var(--accent-color)" || v === "var(--primary-color)" || isPlainCssColor(raw);
+      };
+      if (colors.some((c) => !drawable(c))) {
+        reasons.add("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+      }
+      break;
+    }
   }
+}
+
+/** CSS Color Module 4 named colors plus `transparent`, matching ButtonCardCss.CSS_NAMED_COLORS (not HA palette `amber`). */
+const CSS_NAMED_COLORS = new Set(
+  ("aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood " +
+    "cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray " +
+    "darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen " +
+    "darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue " +
+    "firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew " +
+    "hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan " +
+    "lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray " +
+    "lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue " +
+    "mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred " +
+    "midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid " +
+    "palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple " +
+    "rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue " +
+    "slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent turquoise violet wheat " +
+    "white whitesmoke yellow yellowgreen").split(" "),
+);
+const KOTLIN_DOUBLE = /^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
+const KOTLIN_HEX_DOUBLE = /^([+-]?)0[xX]([0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP]([+-]?[0-9]+)[fFdD]?$/;
+const CSS_HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
+// Java Pattern's \s is ASCII-only ([ \t\n\v\f\r]), so NBSP and other Unicode spaces do not match ThemeResolver.parseColor.
+// Capture one unambiguous [\d.]+ token per channel (matching ThemeResolver.RGBA_PATTERN / HSLA_PATTERN) and validate each with CSS_CHANNEL so invalid inputs never backtrack quadratically.
+const CSS_CHANNEL = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
+const CSS_RGB_COLOR = /^rgba?\([ \t\n\v\f\r]*([\d.]+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
+const CSS_HSL_COLOR = /^hsla?\([ \t\n\v\f\r]*([\d.]+)(?:deg)?[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)%[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)%(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
+
+/** Kotlin's Char.isWhitespace() (Character.isWhitespace || Character.isSpaceChar): includes NBSP, excludes BOM and NEL. */
+function isKotlinWhitespace(c: number): boolean {
+  return (
+    c === 0x20 ||
+    (c >= 0x09 && c <= 0x0d) ||
+    (c >= 0x1c && c <= 0x1f) ||
+    c === 0xa0 ||
+    c === 0x1680 ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000
+  );
+}
+
+function kotlinTrim(s: string): string {
+  let a = 0;
+  let b = s.length;
+  while (a < b && isKotlinWhitespace(s.charCodeAt(a))) a++;
+  while (b > a && isKotlinWhitespace(s.charCodeAt(b - 1))) b--;
+  return s.slice(a, b);
+}
+
+/** Leading/trailing [\x00-\x20]* stripped by Java Double.parseDouble / Kotlin's ScreenFloatValueRegEx. */
+function trimAsciiControl(s: string): string {
+  let a = 0;
+  let b = s.length;
+  while (a < b && s.charCodeAt(a) <= 0x20) a++;
+  while (b > a && s.charCodeAt(b - 1) <= 0x20) b--;
+  return s.slice(a, b);
+}
+
+function parseHexDouble(m: RegExpExecArray): number {
+  const sign = m[1] === "-" ? -1 : 1;
+  const [intPart, fracPart = ""] = m[2].split(".");
+  const digits = (intPart + fracPart).replace(/^0+/, "");
+  if (!digits) return sign * 0;
+  const exp = Number(m[3]) - fracPart.length * 4;
+  let val = Number.parseInt(digits, 16);
+  if (exp > 1023) val = val * 2 ** 512 * 2 ** (exp - 512);
+  else if (exp < -1022) val = val * 2 ** -512 * 2 ** (exp + 512);
+  else val *= 2 ** exp;
+  return sign * val;
+}
+
+function resolveVarFallback(raw: string): string {
+  let s = raw;
+  for (let depth = 0; depth < 8 && s.includes("var("); depth++) {
+    let out = "";
+    let i = 0;
+    while (i < s.length) {
+      const at = s.indexOf("var(", i);
+      if (at < 0) { out += s.slice(i); break; }
+      out += s.slice(i, at);
+      let d = 1;
+      let j = at + 4;
+      let comma = -1;
+      while (j < s.length && d > 0) {
+        if (s[j] === "(") d++;
+        else if (s[j] === ")") d--;
+        else if (s[j] === "," && d === 1 && comma < 0) comma = j;
+        if (d > 0) j++;
+      }
+      if (d !== 0) { out += s.slice(at); break; }
+      const name = kotlinTrim(s.slice(at + 4, comma >= 0 ? comma : j));
+      if (!name.startsWith("--")) {
+        out += s.slice(at, j + 1);
+      } else {
+        out += comma >= 0 ? kotlinTrim(s.slice(comma + 1, j)) : "";
+      }
+      i = j + 1;
+    }
+    if (out === s) break;
+    s = out;
+  }
+  return kotlinTrim(s);
+}
+
+function isPlainCssColor(raw: string): boolean {
+  const s = resolveVarFallback(raw).toLowerCase();
+  if (!s) return false;
+  if (CSS_NAMED_COLORS.has(s) || CSS_HEX_COLOR.test(s)) return true;
+  const m = CSS_RGB_COLOR.exec(s) ?? CSS_HSL_COLOR.exec(s);
+  return m !== null && CSS_CHANNEL.test(m[1]) && CSS_CHANNEL.test(m[2]) && CSS_CHANNEL.test(m[3]);
 }
 
 const OPEN_TAG = /<([a-zA-Z][a-zA-Z0-9-]*)/g;
@@ -1521,6 +1708,18 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
 export const MATCHED_ROWS_NOTE =
   "auto-entities picks its rows at run time: the view is native if the rows it matches are, and a row Vitro doesn't draw natively opens the view in Home Assistant's frontend";
 
+/** Error shown when the dashboard itself uses a top-level strategy (`WebFallback.dashboardReason`, `GeneratedDashboards`). */
+export const AUTO_GENERATED_DASHBOARD_ERROR =
+  "This dashboard is auto-generated, so it has no views to check. Check it on the panel (Settings → Labs), or take control of it in Home Assistant first and check the raw configuration.";
+
+/** What a view generated by `strategy: original-states` is native on (OriginalStatesStrategy / GeneratedDashboards). */
+export const ORIGINAL_STATES_NOTE =
+  "original-states generates its cards at run time from your Home Assistant entities: Vitro builds the view, but generated cards like energy-distribution or map open it in Home Assistant's frontend — check this view on the panel under Settings → Labs";
+
+function isOriginalStates(v: Obj): boolean {
+  return isObj(v.strategy) && v.strategy.type === "original-states";
+}
+
 /** How a reason that sends the whole view to Home Assistant's frontend (WebFallback) starts. */
 const FRONTEND = "Home Assistant's frontend draws this view:";
 
@@ -1552,12 +1751,13 @@ export function auditDashboard(input: string): VitroAuditResult {
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Couldn't read that as JSON or YAML.");
   }
+  // A dashboard-level strategy comes first, views or not: HA's frontend and Vitro (WebFallback.dashboardReason,
+  // GeneratedDashboards) generate the dashboard from it and ignore any `views` list.
+  if (isObj(data) && isObj(data.strategy)) {
+    return fail(AUTO_GENERATED_DASHBOARD_ERROR);
+  }
   if (!isObj(data) || !Array.isArray(data.views)) {
-    return fail(
-      isObj(data) && isObj(data.strategy)
-        ? "This dashboard is auto-generated, so it has no views to check. Take control of it in Home Assistant first, then paste the raw configuration."
-        : "Expected a Lovelace dashboard with a top-level `views` list.",
-    );
+    return fail("Expected a Lovelace dashboard with a top-level `views` list.");
   }
 
   buttonCardTemplates = isObj(data.button_card_templates) ? data.button_card_templates : {};
@@ -1567,9 +1767,20 @@ export function auditDashboard(input: string): VitroAuditResult {
     const name = String(v.path ?? v.title ?? `view_${vi}`);
     const sections = objects(v.sections);
     const type = viewType(v, sections);
-    const view: ViewAudit = { name, type, tier1: 0, tier2: 0, tier3: 0, native: true, triggers: [], warnings: [] };
+    const view: ViewAudit = { name, type, tier1: 0, tier2: 0, tier3: 0, native: true, checkOnPanel: false, triggers: [], warnings: [] };
     // The view's own config (its header, sections, badges): what Vitro doesn't draw as HA does sends it to HA.
-    const own = viewOptionReasons(NATIVE_OPTIONS, v, HA_READS);
+    // A view with `strategy: original-states` is expanded natively by the engine (OriginalStatesStrategy) before
+    // view option checks run, replacing any saved `cards`. Generated cards can still send the view to HA's frontend
+    // (`energy-distribution` when energy is configured and `hide_energy` is off, `map` when a `geo_location` exists),
+    // so report it as "check on the panel" instead of PASS.
+    const originalStates = isOriginalStates(v);
+    let viewForCheck = v;
+    if (originalStates) {
+      viewForCheck = { ...v };
+      delete viewForCheck.strategy;
+      view.warnings.push(`${name}: ${ORIGINAL_STATES_NOTE}`);
+    }
+    const own = viewOptionReasons(NATIVE_OPTIONS, viewForCheck, HA_READS);
     if (own.length > 0) {
       view.tier3++;
       view.triggers.push({ view: name, path: name, type: "view", reasons: own.map((r) => `${FRONTEND} ${r}`) });
@@ -1581,8 +1792,9 @@ export function auditDashboard(input: string): VitroAuditResult {
       });
     };
     // The cards the engine builds for a view: a panel view's first card, a sections view's section cards (its
-    // sidebar's after them, then its header's card), or else the view's own cards.
-    const cards = Array.isArray(v.cards) ? v.cards : [];
+    // sidebar's after them, then its header's card), or else the view's own cards. For `original-states`, the engine
+    // replaces saved `cards` with the generated ones, so saved `cards` are skipped.
+    const cards = !originalStates && Array.isArray(v.cards) ? v.cards : [];
     const cardObjects = cards.filter(isObj);
     if (type === "panel" && cardObjects.length > 0) {
       // The engine parses only the objects in `cards:`, so a panel view's card is the first of those.
@@ -1599,7 +1811,8 @@ export function auditDashboard(input: string): VitroAuditResult {
     } else {
       each(cards, (ci) => `${name}/card[${ci}]`);
     }
-    view.native = view.tier3 === 0;
+    view.checkOnPanel = view.tier3 === 0 && originalStates;
+    view.native = view.tier3 === 0 && !originalStates;
     views.push(view);
   });
 
@@ -1609,9 +1822,11 @@ export function auditDashboard(input: string): VitroAuditResult {
     totals.tier2 += v.tier2;
     totals.tier3 += v.tier3;
   }
+  const checkOnPanel = totals.tier3 === 0 && views.some((v) => v.checkOnPanel);
   return {
     ok: true,
-    isFullyNative: totals.tier3 === 0,
+    isFullyNative: totals.tier3 === 0 && !checkOnPanel,
+    checkOnPanel,
     totals,
     views,
     triggers: views.flatMap((v) => v.triggers),

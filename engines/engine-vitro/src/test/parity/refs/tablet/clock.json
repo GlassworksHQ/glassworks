@@ -1,6 +1,8 @@
 {
  "case": "clock",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "8e165bdaaa7595d5ea2e37dc71fdafa2311ad4e69732c5682cd659b02245c8c0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

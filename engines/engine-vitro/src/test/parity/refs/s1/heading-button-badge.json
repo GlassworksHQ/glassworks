@@ -1,6 +1,8 @@
 {
  "case": "heading-button-badge",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "2c068d2b13c93991cda024b125671ae4add0fbd41f0b83fa73608d3103a4646b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

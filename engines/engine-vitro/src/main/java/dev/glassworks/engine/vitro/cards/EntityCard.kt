@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaDuration
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -174,8 +175,8 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     private fun colored(s: EntityState?): Boolean {
         if (s == null) return false
         val raw = config.raw
-        if (raw.optString("color").isNotEmpty()) return true
-        if (raw.has("state_color")) return raw.optBoolean("state_color")
+        if (raw.text("color") != null) return true
+        if (!raw.isNull("state_color")) return raw.optBoolean("state_color")
         return config.type != "sensor" && s.domain == "light"
     }
 
@@ -186,7 +187,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
      */
     private fun stateColor(s: EntityState?): Int? {
         if (s == null) return null
-        val cfg = config.raw.optString("color").trim()
+        val cfg = config.raw.text("color").orEmpty().trim()
         if (cfg.isNotEmpty() && cfg != "state") {
             if (!s.isActive) return null
             return ThemeResolver.parseColor(ctx.theme.vars["$cfg-color"]) ?: MushroomColors.parse(cfg, ctx.theme)
@@ -221,7 +222,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         if (unitView.visibility != unitVisibility) unitView.visibility = unitVisibility
         // The footer takes the card's color only when the card sets `color` and has one (HA's `--accent-color`
         // override); otherwise, on every render, the theme's accent.
-        footer?.color = color?.takeIf { config.raw.optString("color").isNotEmpty() } ?: ctx.theme.accentColor
+        footer?.color = color?.takeIf { config.raw.text("color") != null } ?: ctx.theme.accentColor
     }
 
     companion object {
@@ -272,13 +273,19 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
                 }
                 return value to unit
             }
-            // computeEntityUnitDisplay: no unit for a duration (HA formats it whole), else the config's, else the state's.
-            val unit = if (s.deviceClass == "duration") "" else unitCfg.ifEmpty { s.unit.orEmpty() }
+            // computeEntityUnitDisplay: no unit for a duration, else the config's, else the state's.
+            // On a duration sensor, HA's hui-entity-card renders valueFromParts(formatEntityStateToParts): the
+            // formatted duration ("2h 30m") when HaDuration formats it, else stateValue(s) with no unit ("42", "12",
+            // "-1.5"; #1761).
+            if (s.deviceClass == "duration" && !s.isUnavailable) {
+                val formatted = s.unit?.let { HaDuration.format(s.state, it, HaDisplay.displayPrecision(s.entityId)) }
+                return (formatted ?: stateValue(s)) to ""
+            }
+            val unit = unitCfg.ifEmpty { s.unit.orEmpty() }
             if (unit.isNotEmpty() && !s.isUnavailable) {
                 return stateValue(s) to unit
             }
-            // formatEntityStateToParts: HA's formatEntityState, without the tile's extras ("On", not "65%"); a duration
-            // whole, its unit in it (HA writes it with formatDuration, which Vitro doesn't yet).
+            // formatEntityStateToParts: HA's formatEntityState, without the tile's extras ("On", not "65%").
             return s.plainState() to ""
         }
     }

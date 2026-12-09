@@ -1,6 +1,8 @@
 {
  "case": "m-entity-light-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "afd992affbe9e050bbe582a501342fb9bac98e33b93fb3a809411a1b88f0e22b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

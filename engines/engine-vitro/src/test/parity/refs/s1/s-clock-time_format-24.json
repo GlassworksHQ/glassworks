@@ -1,6 +1,8 @@
 {
  "case": "s-clock-time_format-24",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "1e6bcbe2340ececd07fb6521b8ec21d3ab87e9bbf3b890a7bdf0dd80e5178fe1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

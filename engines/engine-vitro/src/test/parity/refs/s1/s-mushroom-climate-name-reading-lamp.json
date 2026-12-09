@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-climate-name-reading-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "4d4ecd8b12d8d32278ba34819ab28b93f6eec90ae8e831576bc530bbd5456258",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

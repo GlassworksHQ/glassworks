@@ -1,6 +1,8 @@
 {
  "case": "tile-update",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "412871c4a449b4ca47faeb7a6552a14aee035968e4a4dc28b5d76d58fc93b2ea",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

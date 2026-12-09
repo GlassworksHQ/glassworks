@@ -1,6 +1,8 @@
 {
  "case": "tile-update-installing",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "f7d18f4f5a5e6a0b4d58433165a216d84844750bfd6d57825676f52abe43cd9e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

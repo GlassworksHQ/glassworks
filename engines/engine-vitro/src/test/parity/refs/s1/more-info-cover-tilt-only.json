@@ -1,6 +1,8 @@
 {
  "case": "more-info-cover-tilt-only",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "2e27aae99b7583789b35b4ecc8509753d239afd240d34d78edaf44015d943b9e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

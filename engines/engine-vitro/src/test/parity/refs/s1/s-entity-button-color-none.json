@@ -1,6 +1,8 @@
 {
  "case": "s-entity-button-color-none",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "38ac5c57c763e93bf15add3b2b375343445a1c2be6ecc8ba670e7252a446e78c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "s-gauge-name-unset",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0b2edcdf0222159202a797716dc7c41e6f97ec7f4c1bfbd32c0a3bd4f4016cf5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

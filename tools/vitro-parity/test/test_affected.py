@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -138,6 +139,24 @@ def decl(m, path, name):
     return (path, name)
 
 
+_REAL = None
+
+
+def real_module():
+    """Vitro's own sources, read once."""
+    global _REAL
+    if _REAL is None:
+        files = {}
+        for d, _, names in os.walk(os.path.join(A.ROOT, A.VITRO_SRC)):
+            for n in names:
+                if n.endswith(".kt"):
+                    p = os.path.join(d, n)
+                    with open(p, encoding="utf-8") as fh:
+                        files[os.path.relpath(p, A.ROOT).replace(os.sep, "/")] = fh.read()
+        _REAL = A.Module(files)
+    return _REAL
+
+
 class KotlinTest(unittest.TestCase):
     def test_top_level_declarations_own_their_comments_and_know_private(self):
         ds = A.decls(TILE)
@@ -179,6 +198,50 @@ class KotlinTest(unittest.TestCase):
     def climb(self, *changed, m=None):
         m = m or module()
         return A.card_types((m, m), set(changed))
+
+    def test_a_tap_only_dialog_is_never_on_a_device_screen(self):
+        # #1565, on the real sources: HaButton → ConfirmView → HaConfirmDialog → VitroEngine, which nothing names, made
+        # every button change an "entry point" and drew the whole corpus. The confirmation opens only on a tap, which the
+        # device run never makes: a button change reaches the cards that draw buttons, and a change to the dialog
+        # reaches nothing.
+        m = real_module()
+        types, why = self.climb((CARDS + "HaButton.kt", "HaButton"), m=m)
+        self.assertIsNone(why)
+        self.assertTrue(types)
+        self.assertEqual(self.climb((CARDS + "HaConfirmDialog.kt", "HaConfirmDialog"), m=m), (set(), None))
+        # The other dialogs and the toast too: nothing the device run draws. Clarity's hooks aren't TAP_ONLY: code that
+        # draws names them, and a change to one climbs on as before.
+        self.assertFalse(A.tap_only(A.VITRO_SRC + "dev/glassworks/engine/vitro/clarity/VitroClarity.kt"))
+        for path, name in ((CARDS + "HaCodeDialog.kt", "HaCodeDialog"), (A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt", "HaToast")):
+            self.assertEqual(self.climb((path, name), m=m), (set(), None), name)
+
+    # Who names each declaration of the TAP_ONLY files, outside the More Info sheet and those files themselves: each a tap
+    # handler, an error's toast, or the engine closing a dialog. affected.py stops the climb at these declarations
+    # whoever names them, so a new user (a card drawing with HaCodeDialog's KeypadGrid) must be a decision: it fails here.
+    TAP_ONLY_USERS = {
+        ("HaCodeDialog.kt", "HaCodeDialog"): {"EntityRowControls.kt:EntityRowControls",
+                                               "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
+                                               "TileCardModeFeatures.kt:buildAlarmModesFeature",
+                                               "TileCardModeFeatures.kt:buildLockCommandsFeature", "VitroEngine.kt:VitroEngine"},
+        ("HaConfirmDialog.kt", "HaConfirmDialog"): {"VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
+        ("HaToast.kt", "HaToast"): {"VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine",
+                                     "VitroSession.kt:VitroSession", "VitroView.kt:VitroView"},
+        ("HaToast.kt", "HaToastHost"): {"VitroView.kt:VitroView"},
+    }
+
+    def test_who_names_a_tap_only_declaration_is_pinned(self):
+        m = real_module()
+        found = {}
+        for path, ds in m.decls.items():
+            if not A.tap_only(path):
+                continue
+            for name, _, _, _ in ds:
+                users = {f"{k[0].split('/')[-1]}:{k[1]}" for k, names in m.uses.items()
+                         if name in names and not A.never_drawn(k[0])}
+                if users:
+                    found[(path.split("/")[-1], name)] = users
+        self.assertEqual(found, self.TAP_ONLY_USERS,
+                         "a TAP_ONLY declaration has another user: if it draws with it, take its file out of TAP_ONLY")
 
     def test_a_card_reaches_its_types(self):
         self.assertEqual(self.climb((CARDS + "TileCard.kt", "TileCardView")),
@@ -440,6 +503,74 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual(sorted(sel.affected), ["island-a", "pic-a", "stack-a", "tile-a"])
         # A fixture no case names is shared: everything.
         self.assertIsNotNone(self.choose(root + "fixtures/fonts/shared.ttf").full)
+
+    def test_ref_json_provenance_only_diff_does_not_affect_case(self):
+        root = "engines/engine-vitro/src/test/parity/"
+        base = {"case": "tile-a", "frame": "s1", "stable": True, "viewport": {"width": 498, "height": 120}}
+        prov_only = {**base, "source": "fakeha", "haVersion": "2026.12.0b2", "now": 1794499680000, "pngSha256": "a" * 64}
+        self.assertTrue(A.ref_json_diff_is_provenance_only(base, prov_only))
+        self.assertTrue(A.ref_json_diff_is_provenance_only(prov_only, {**prov_only, "pngSha256": "b" * 64}))
+        # Any non-provenance change (added, modified, removed, nested) still affects the case.
+        self.assertFalse(A.ref_json_diff_is_provenance_only(base, {**prov_only, "stable": False}))
+        self.assertFalse(A.ref_json_diff_is_provenance_only(base, {**prov_only, "viewport": {"width": 498, "height": 121}}))
+        self.assertFalse(A.ref_json_diff_is_provenance_only(base, {**prov_only, "extra": 1}))
+        self.assertFalse(A.ref_json_diff_is_provenance_only(None, prov_only))
+        self.assertFalse(A.ref_json_diff_is_provenance_only([base], [prov_only]))
+
+        # Provenance-only ref JSON does not select its case; host-only + provenance-only runs only smoke.
+        ref_json = root + "refs/s1/tile-a.json"
+        ref_png = root + "refs/s1/tile-a.png"
+        sel = self.choose(ref_json, ref_provenance_only=lambda p: p == ref_json)
+        self.assertEqual(sel.affected, {})
+        self.assertEqual(A.plan(sel, self.cases)["mode"], "skip")
+        sel_with_host = self.choose(ref_json, "tools/vitro-parity/capture.mjs", ref_provenance_only=lambda p: p == ref_json)
+        p_host = A.plan(sel_with_host, self.cases)
+        self.assertEqual((p_host["mode"], p_host["affected"], p_host["affected_cases"]), ("selected", 0, []))
+        # Non-provenance ref JSON change, missing predicate, or any PNG change still affects the case.
+        self.assertEqual(sorted(self.choose(ref_json, ref_provenance_only=lambda p: False).affected), ["tile-a"])
+        self.assertEqual(sorted(self.choose(ref_json).affected), ["tile-a"])
+        self.assertEqual(sorted(self.choose(ref_png, ref_provenance_only=lambda p: True).affected), ["tile-a"])
+
+    def test_ref_provenance_only_paths_reads_real_git_diffs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def run_git(*args):
+                subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True, text=True)
+
+            run_git("init", "-q")
+            run_git("config", "user.email", "test@example.invalid")
+            run_git("config", "user.name", "Test")
+            refs = os.path.join(tmp, A.PARITY, "refs", "s1")
+            os.makedirs(refs, exist_ok=True)
+            base_obj = {"case": "c", "frame": "s1", "stable": True, "height": 100}
+            for name in ("prov-only.json", "real-change.json", "broken.json"):
+                with open(os.path.join(refs, name), "w", encoding="utf-8") as fh:
+                    json.dump(base_obj, fh)
+            with open(os.path.join(refs, "prov-only.png"), "wb") as fh:
+                fh.write(b"\x89PNG\r\n\x1a\nbase")
+            run_git("add", ".")
+            run_git("commit", "-q", "-m", "base")
+
+            # Modify prov-only.json with provenance keys only.
+            with open(os.path.join(refs, "prov-only.json"), "w", encoding="utf-8") as fh:
+                json.dump({**base_obj, "source": "fakeha", "haVersion": "2026.12.0b2", "now": 1794499680000, "pngSha256": "0" * 64}, fh)
+            # Modify real-change.json with provenance + a real field change.
+            with open(os.path.join(refs, "real-change.json"), "w", encoding="utf-8") as fh:
+                json.dump({**base_obj, "source": "fakeha", "height": 101}, fh)
+            # Modify broken.json to invalid JSON.
+            with open(os.path.join(refs, "broken.json"), "w", encoding="utf-8") as fh:
+                fh.write("{broken")
+            # Add a new ref JSON (must always count as affected).
+            with open(os.path.join(refs, "added.json"), "w", encoding="utf-8") as fh:
+                json.dump({**base_obj, "source": "fakeha"}, fh)
+            # Modify a PNG (must always count as affected).
+            with open(os.path.join(refs, "prov-only.png"), "wb") as fh:
+                fh.write(b"\x89PNG\r\n\x1a\nhead")
+            run_git("add", ".")
+            run_git("commit", "-q", "-m", "head")
+
+            changes = A.changed_files("HEAD~1", "HEAD", root=tmp)
+            got = A.ref_provenance_only_paths("HEAD~1", "HEAD", changes, root=tmp)
+            self.assertEqual(got, {f"{A.PARITY}/refs/s1/prov-only.json"})
 
     def test_native_options_pick_the_card_types_whose_entry_changed(self):
         sel = self.choose(A.NATIVE_OPTIONS, native_options=lambda: {"gauge"})

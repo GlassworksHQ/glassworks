@@ -1,6 +1,8 @@
 {
  "case": "more-info-cover-window-unknown",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "92ffed27dd5cc784005e0b4e475b40429adcf9c89706cc56ba074f34f6ff3418",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

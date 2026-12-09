@@ -1,6 +1,8 @@
 {
  "case": "t-feature-climate-hvac-modes-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d7947645852fee6e8a241eebff801d09f573da18da3f9f788861d0deb9c582b5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

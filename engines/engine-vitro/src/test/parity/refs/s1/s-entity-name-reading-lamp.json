@@ -1,6 +1,8 @@
 {
  "case": "s-entity-name-reading-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "cd22385d277fadc04de4f7348328b579acb6b283a4f21ad52a701d8c0ecb4aaa",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

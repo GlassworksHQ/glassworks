@@ -1,6 +1,8 @@
 {
  "case": "d-bubble-sections",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "56fe644918b89e3744b056096d3472c2e9e5bec456a7c507ac18d8024a5394ac",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

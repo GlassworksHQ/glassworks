@@ -1,6 +1,8 @@
 {
  "case": "t-feature-select-options-added-to-removed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6e210269990cb685946680212788ac4b3b46c2ddd7a43e9ccdba3cc25b915577",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
