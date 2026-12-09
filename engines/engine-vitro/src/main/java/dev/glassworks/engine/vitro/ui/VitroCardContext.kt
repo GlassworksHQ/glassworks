@@ -371,7 +371,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             "button", "input_button" -> domain to "press"
             "scene" -> "scene" to "turn_on"
             in TOGGLE_DOMAINS -> domain to "toggle"
-            else -> "homeassistant" to "toggle"
+            // Any other domain: HA's turnOnOffEntity, the entity's own domain (a group's `homeassistant`) and `turn_on`
+            // from a state in STATES_OFF, else `turn_off` (frontend 20261125.1, turn-on-off-entity.ts).
+            else -> (if (domain == "group") "homeassistant" else domain) to
+                if (cur?.state in setOf("closed", "locked", "off")) "turn_on" else "turn_off"
         }
         // Optimistic local state flip for instant native responsiveness (undone if HA turns the call down).
         val flipped = if (cur != null && domain != "script" && cur.state in setOf("on", "off")) {

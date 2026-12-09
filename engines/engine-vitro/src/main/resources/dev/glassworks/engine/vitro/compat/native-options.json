@@ -299,9 +299,13 @@
       "by": "type",
       "why": "Vitro draws only HA's buttons header and footer on an entities card (#861)",
       "cases": {
-        "buttons": {"keys": {"type": "any", "entities": {"list": "@buttonsRowEntry"}}}
+        "buttons": {
+          "keys": {"type": "any", "entities": {"list": "@buttonsHeaderEntry", "array": true, "why": "HA's processConfigEntities throws on entities that aren't a list"}},
+          "required": ["entities"]
+        }
       }
     },
+    "buttonsHeaderEntry": {"anyOf": [{"entity": ["*"]}, {"keys": {"entity": {"entity": ["*"]}, "name": "@name", "icon": "@icon", "show_name": {"values": [true, false]}, "show_icon": {"values": [true, false]}, "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}, "required": ["entity"]}], "note": "A buttons header or footer's entry: HA's processConfigEntities throws on an object without `entity`"},
     "buttonsRowEntry": {
       "anyOf": [
         {"entity": ["*"]},

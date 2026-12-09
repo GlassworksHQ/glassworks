@@ -437,6 +437,8 @@ internal object SpecialRows {
                 .put("tap_action", JSONObject().put("action", "toggle"))
                 .put("hold_action", JSONObject().put("action", "more-info"))
             given.keys().forEach { k -> conf.put(k, given.get(k)) }
+            // An action given as null replaces the default, and handleAction opens More Info for no action.
+            for (k in listOf("tap_action", "hold_action")) if (given.has(k) && given.isNull(k)) conf.put(k, JSONObject().put("action", "more-info"))
             if (entity.substringBefore('.', "") == "scene") {
                 conf.put("tap_action", JSONObject().put("action", "call-service").put("service", "scene.turn_on")
                     .put("target", JSONObject().put("entity_id", entity)))
