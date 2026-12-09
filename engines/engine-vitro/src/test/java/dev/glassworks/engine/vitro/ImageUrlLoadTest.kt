@@ -80,10 +80,10 @@ class ImageUrlLoadTest {
     }
     private val svgFallbacks = CopyOnWriteArrayList<Pair<String, String>>()
 
-    @org.junit.Before fun newSession() = dev.glassworks.engine.vitro.compat.SvgFallback.clear()
+    @org.junit.Before fun newSession() = dev.glassworks.engine.vitro.ui.SvgFallback.clear()
 
     @After fun stop() {
-        dev.glassworks.engine.vitro.compat.SvgFallback.clear()
+        dev.glassworks.engine.vitro.ui.SvgFallback.clear()
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
         server.stop(0)
     }
@@ -217,7 +217,7 @@ class ImageUrlLoadTest {
     @Test fun anSvgItDoesntDrawAsHaDoesSendsItsViewToHaOnceAndIsntFetchedAgain() {
         assertNull(load("/local/shadow.svg"))
         assertEquals(listOf("/local/shadow.svg" to "a filter"), svgFallbacks.toList())
-        assertEquals("a filter", dev.glassworks.engine.vitro.compat.SvgFallback.reason("/local/shadow.svg"))
+        assertEquals("a filter", dev.glassworks.engine.vitro.ui.SvgFallback.reason("/local/shadow.svg"))
         assertNull("again: what the session learned", load("/local/shadow.svg"))
         assertEquals("not fetched again", 1, requests.count { it == "/local/shadow.svg" })
         assertEquals("nor said again", 1, svgFallbacks.size)

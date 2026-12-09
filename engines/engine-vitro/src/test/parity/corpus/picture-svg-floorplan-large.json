@@ -1,0 +1,14 @@
+{
+ "title": "Picture: an SVG by URL that Vitro draws with AndroidSVG (#1804): A large floor plan as ha-floorplan uses one: a <style> sheet of classes, 40 rooms, furniture as <symbol>s placed with <use>, a hatch <pattern>, labels",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/svg/floorplan-large.svg"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

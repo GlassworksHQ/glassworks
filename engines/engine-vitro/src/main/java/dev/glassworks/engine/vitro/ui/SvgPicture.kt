@@ -12,7 +12,7 @@ import com.caverock.androidsvg.SVG
 /**
  * An SVG picture by URL (a picture card's `image`, an entities card's picture header), drawn with AndroidSVG
  * (Apache-2.0) as HA's `img` shows it, when it uses only what AndroidSVG draws as a browser does (#1804). [unsupported]
- * names what it doesn't: such a picture's view goes to HA's frontend ([dev.glassworks.engine.vitro.compat.SvgFallback]).
+ * names what it doesn't: such a picture's view goes to HA's frontend ([dev.glassworks.engine.vitro.ui.SvgFallback]).
  *
  * The scan's list is the #1804 spike's: AndroidSVG draws no filter, no foreignObject, no animation (its first frame
  * only) and no script, fetches nothing, drops a `<style>` rule whose selector qualifies an element type (`g.bars rect`;
@@ -60,7 +60,7 @@ internal object SvgPicture {
     /**
      * The picture at [url] whose body (its first [length] bytes of [total]) the bitmap decoder couldn't read: drawn when
      * it's an SVG AndroidSVG draws as a browser does; when it's one it doesn't (or one past [MAX_SVG_BYTES], or one it
-     * can't read), recorded ([dev.glassworks.engine.vitro.compat.SvgFallback]) and [needsFrontend] told once, so its
+     * can't read), recorded ([dev.glassworks.engine.vitro.ui.SvgFallback]) and [needsFrontend] told once, so its
      * view goes to HA's frontend, and null. Null too when it isn't an SVG. The loader's pool thread.
      */
     fun picture(url: String, bytes: ByteArray, length: Int, total: Long, maxDim: Int, needsFrontend: (String, String) -> Unit): Bitmap? {
@@ -72,7 +72,7 @@ internal object SvgPicture {
         val drawn = if (why == null) render(bytes, length, maxDim) else null
         if (drawn != null) return drawn
         val reason = why ?: "markup AndroidSVG can't read"
-        if (dev.glassworks.engine.vitro.compat.SvgFallback.record(url, reason)) needsFrontend(url, reason)
+        if (dev.glassworks.engine.vitro.ui.SvgFallback.record(url, reason)) needsFrontend(url, reason)
         return null
     }
 

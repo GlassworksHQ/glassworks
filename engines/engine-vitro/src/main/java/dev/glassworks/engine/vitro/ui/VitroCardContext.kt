@@ -438,7 +438,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     private fun fetchImage(rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit) {
         if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(rawUrl)) return fetchDataImage(rawUrl, fullColor, done)
         // An SVG this session found Vitro doesn't draw (#1804): its view is going to HA's frontend, nothing to fetch.
-        if (dev.glassworks.engine.vitro.compat.SvgFallback.reason(rawUrl) != null) {
+        if (dev.glassworks.engine.vitro.ui.SvgFallback.reason(rawUrl) != null) {
             main.post { done(null) }
             return
         }

@@ -1,0 +1,847 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1600 1000" width="1600" height="1000">
+<style>
+  .wall { fill: none; stroke: #2b2f33; stroke-width: 6; stroke-linejoin: round; }
+  .room { stroke: #5f6368; stroke-width: 1.5; }
+  .room.on { fill: #ffe9a8; }
+  .room.off { fill: #e8eaed; }
+  .label { font-family: sans-serif; font-size: 18px; fill: #202124; text-anchor: middle; }
+  .furn { fill: #ffffff; stroke: #80868b; stroke-width: 1.2; }
+  #terrace { fill: url(#hatch); }
+</style>
+<defs>
+  <pattern id="hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="12" height="12" fill="#f5f0e6"/><line x1="0" y1="0" x2="0" y2="12" stroke="#c9b99a" stroke-width="3"/>
+  </pattern>
+  <symbol id="chair" viewBox="0 0 20 20"><rect class="furn" x="2" y="2" width="16" height="16" rx="3"/><rect class="furn" x="2" y="2" width="16" height="5"/></symbol>
+  <symbol id="table" viewBox="0 0 60 40"><rect class="furn" x="1" y="1" width="58" height="38" rx="4"/></symbol>
+  <symbol id="bed" viewBox="0 0 80 100"><rect class="furn" x="1" y="1" width="78" height="98" rx="5"/><rect class="furn" x="8" y="6" width="28" height="18" rx="4"/><rect class="furn" x="44" y="6" width="28" height="18" rx="4"/></symbol>
+  <symbol id="plant" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#8fbf7a" stroke="#4d7a3b"/><circle cx="10" cy="10" r="4" fill="#6a9a55"/></symbol>
+</defs>
+<rect width="1600" height="1000" fill="#fbfaf7"/>
+<rect id="terrace" x="1240" y="40" width="320" height="300" stroke="#a89877" stroke-width="2"/>
+<rect id="room_0_0" class="room off" x="40.0" y="40.0" width="147.5" height="180.0"/>
+<text class="label" x="113.8" y="66.0">Study 1</text>
+<use xlink:href="#chair" x="73.2" y="130.9" width="22" height="22" transform="rotate(0 84.2 141.9)"/>
+<use xlink:href="#chair" x="76.5" y="119.6" width="22" height="22" transform="rotate(0 87.5 130.6)"/>
+<use xlink:href="#chair" x="50.7" y="123.5" width="22" height="22" transform="rotate(180 61.7 134.5)"/>
+<use xlink:href="#chair" x="72.7" y="110.1" width="22" height="22" transform="rotate(180 83.7 121.1)"/>
+<use xlink:href="#table" x="60.5" y="103.7" width="54" height="36" transform="rotate(90 87.5 121.7)"/>
+<use xlink:href="#bed" x="58.6" y="88.8" width="60" height="75" transform="rotate(270 88.6 126.3)"/>
+<path d="M50.0 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M60.6 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M71.2 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M81.9 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M92.5 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M103.1 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M113.8 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M124.4 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M135.0 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M145.6 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M156.2 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M166.9 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_0_1" class="room on" x="187.5" y="40.0" width="147.5" height="180.0"/>
+<text class="label" x="261.2" y="66.0">Den 2</text>
+<use xlink:href="#bed" x="196.2" y="129.4" width="60" height="75" transform="rotate(90 226.2 166.9)"/>
+<use xlink:href="#table" x="257.5" y="139.2" width="54" height="36" transform="rotate(90 284.5 157.2)"/>
+<use xlink:href="#plant" x="240.5" y="103.4" width="18" height="18" transform="rotate(90 249.5 112.4)"/>
+<use xlink:href="#table" x="251.9" y="148.4" width="54" height="36" transform="rotate(270 278.9 166.4)"/>
+<use xlink:href="#bed" x="263.7" y="100.9" width="60" height="75" transform="rotate(180 293.7 138.4)"/>
+<use xlink:href="#chair" x="257.5" y="178.5" width="22" height="22" transform="rotate(90 268.5 189.5)"/>
+<use xlink:href="#chair" x="299.4" y="146.5" width="22" height="22" transform="rotate(0 310.4 157.5)"/>
+<use xlink:href="#plant" x="275.0" y="147.6" width="18" height="18" transform="rotate(0 284.0 156.6)"/>
+<path d="M197.5 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M208.1 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M218.8 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M229.4 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M240.0 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M250.6 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M261.2 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M271.9 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M282.5 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M293.1 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M303.8 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M314.4 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_0_2" class="room on" x="335.0" y="40.0" width="147.5" height="180.0"/>
+<text class="label" x="408.8" y="66.0">Living 3</text>
+<use xlink:href="#table" x="406.5" y="119.7" width="54" height="36" transform="rotate(0 433.5 137.7)"/>
+<use xlink:href="#table" x="348.6" y="174.8" width="54" height="36" transform="rotate(0 375.6 192.8)"/>
+<use xlink:href="#bed" x="365.8" y="125.5" width="60" height="75" transform="rotate(180 395.8 163.0)"/>
+<use xlink:href="#bed" x="414.5" y="126.9" width="60" height="75" transform="rotate(180 444.5 164.4)"/>
+<use xlink:href="#table" x="419.0" y="133.8" width="54" height="36" transform="rotate(0 446.0 151.8)"/>
+<use xlink:href="#plant" x="420.8" y="176.7" width="18" height="18" transform="rotate(180 429.8 185.7)"/>
+<use xlink:href="#plant" x="361.0" y="142.8" width="18" height="18" transform="rotate(270 370.0 151.8)"/>
+<use xlink:href="#chair" x="415.4" y="128.5" width="22" height="22" transform="rotate(180 426.4 139.5)"/>
+<path d="M345.0 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M355.6 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M366.2 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M376.9 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M387.5 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M398.1 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M408.8 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M419.4 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M430.0 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M440.6 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M451.2 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M461.9 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_0_3" class="room off" x="482.5" y="40.0" width="147.5" height="180.0"/>
+<text class="label" x="556.2" y="66.0">Hall 4</text>
+<use xlink:href="#plant" x="590.4" y="116.7" width="18" height="18" transform="rotate(0 599.4 125.7)"/>
+<use xlink:href="#chair" x="588.8" y="164.6" width="22" height="22" transform="rotate(90 599.8 175.6)"/>
+<use xlink:href="#plant" x="586.0" y="135.6" width="18" height="18" transform="rotate(180 595.0 144.6)"/>
+<use xlink:href="#plant" x="573.2" y="98.0" width="18" height="18" transform="rotate(270 582.2 107.0)"/>
+<use xlink:href="#bed" x="522.7" y="85.5" width="60" height="75" transform="rotate(90 552.7 123.0)"/>
+<path d="M492.5 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M503.1 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M513.8 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M524.4 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M535.0 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M545.6 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M556.2 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M566.9 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M577.5 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M588.1 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M598.8 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M609.4 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_0_4" class="room on" x="630.0" y="40.0" width="147.5" height="180.0"/>
+<text class="label" x="703.8" y="66.0">Living 5</text>
+<use xlink:href="#plant" x="718.7" y="107.9" width="18" height="18" transform="rotate(270 727.7 116.9)"/>
+<use xlink:href="#table" x="713.4" y="98.5" width="54" height="36" transform="rotate(90 740.4 116.5)"/>
+<use xlink:href="#table" x="689.3" y="78.5" width="54" height="36" transform="rotate(180 716.3 96.5)"/>
+<use xlink:href="#chair" x="681.6" y="78.8" width="22" height="22" transform="rotate(0 692.6 89.8)"/>
+<use xlink:href="#chair" x="645.0" y="156.9" width="22" height="22" transform="rotate(0 656.0 167.9)"/>
+<use xlink:href="#table" x="678.8" y="103.7" width="54" height="36" transform="rotate(90 705.8 121.7)"/>
+<use xlink:href="#chair" x="675.0" y="80.0" width="22" height="22" transform="rotate(270 686.0 91.0)"/>
+<use xlink:href="#table" x="712.6" y="106.8" width="54" height="36" transform="rotate(90 739.6 124.8)"/>
+<use xlink:href="#chair" x="697.8" y="81.0" width="22" height="22" transform="rotate(180 708.8 92.0)"/>
+<path d="M640.0 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M650.6 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M661.2 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M671.9 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M682.5 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M693.1 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M703.8 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M714.4 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M725.0 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M735.6 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M746.2 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M756.9 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_0_5" class="room on" x="777.5" y="40.0" width="147.5" height="180.0"/>
+<text class="label" x="851.2" y="66.0">Dining 6</text>
+<use xlink:href="#chair" x="785.6" y="122.1" width="22" height="22" transform="rotate(180 796.6 133.1)"/>
+<use xlink:href="#plant" x="797.0" y="182.3" width="18" height="18" transform="rotate(270 806.0 191.3)"/>
+<use xlink:href="#bed" x="848.8" y="123.7" width="60" height="75" transform="rotate(90 878.8 161.2)"/>
+<use xlink:href="#bed" x="789.1" y="121.1" width="60" height="75" transform="rotate(0 819.1 158.6)"/>
+<use xlink:href="#chair" x="851.4" y="105.4" width="22" height="22" transform="rotate(180 862.4 116.4)"/>
+<use xlink:href="#plant" x="850.3" y="186.8" width="18" height="18" transform="rotate(0 859.3 195.8)"/>
+<use xlink:href="#chair" x="856.2" y="106.8" width="22" height="22" transform="rotate(90 867.2 117.8)"/>
+<path d="M787.5 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M798.1 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M808.8 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M819.4 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M830.0 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M840.6 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M851.2 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M861.9 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M872.5 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M883.1 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M893.8 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M904.4 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_0_6" class="room off" x="925.0" y="40.0" width="147.5" height="180.0"/>
+<text class="label" x="998.8" y="66.0">Laundry 7</text>
+<use xlink:href="#chair" x="1037.3" y="145.7" width="22" height="22" transform="rotate(270 1048.3 156.7)"/>
+<use xlink:href="#table" x="939.0" y="156.3" width="54" height="36" transform="rotate(0 966.0 174.3)"/>
+<use xlink:href="#chair" x="1022.4" y="113.4" width="22" height="22" transform="rotate(0 1033.4 124.4)"/>
+<use xlink:href="#plant" x="959.6" y="86.7" width="18" height="18" transform="rotate(90 968.6 95.7)"/>
+<use xlink:href="#bed" x="964.0" y="120.4" width="60" height="75" transform="rotate(0 994.0 157.9)"/>
+<use xlink:href="#chair" x="939.8" y="154.0" width="22" height="22" transform="rotate(270 950.8 165.0)"/>
+<use xlink:href="#chair" x="1040.4" y="103.8" width="22" height="22" transform="rotate(270 1051.4 114.8)"/>
+<use xlink:href="#plant" x="954.0" y="180.5" width="18" height="18" transform="rotate(270 963.0 189.5)"/>
+<use xlink:href="#table" x="990.3" y="141.6" width="54" height="36" transform="rotate(270 1017.3 159.6)"/>
+<path d="M935.0 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M945.6 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M956.2 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M966.9 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M977.5 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M988.1 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M998.8 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1009.4 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1020.0 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1030.6 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1041.2 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1051.9 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_0_7" class="room on" x="1072.5" y="40.0" width="147.5" height="180.0"/>
+<text class="label" x="1146.2" y="66.0">Bath 8</text>
+<use xlink:href="#bed" x="1093.1" y="125.2" width="60" height="75" transform="rotate(90 1123.1 162.7)"/>
+<use xlink:href="#table" x="1130.2" y="76.3" width="54" height="36" transform="rotate(270 1157.2 94.3)"/>
+<use xlink:href="#chair" x="1174.0" y="138.5" width="22" height="22" transform="rotate(180 1185.0 149.5)"/>
+<use xlink:href="#table" x="1120.3" y="121.1" width="54" height="36" transform="rotate(0 1147.3 139.1)"/>
+<use xlink:href="#table" x="1131.1" y="111.7" width="54" height="36" transform="rotate(90 1158.1 129.7)"/>
+<use xlink:href="#table" x="1080.6" y="103.6" width="54" height="36" transform="rotate(180 1107.6 121.6)"/>
+<use xlink:href="#plant" x="1157.0" y="162.2" width="18" height="18" transform="rotate(180 1166.0 171.2)"/>
+<use xlink:href="#bed" x="1130.4" y="134.7" width="60" height="75" transform="rotate(0 1160.4 172.2)"/>
+<path d="M1082.5 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1093.1 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1103.8 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1114.4 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1125.0 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1135.6 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1146.2 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1156.9 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1167.5 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1178.1 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1188.8 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1199.4 208.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_1_0" class="room off" x="40.0" y="220.0" width="147.5" height="180.0"/>
+<text class="label" x="113.8" y="246.0">Living 9</text>
+<use xlink:href="#table" x="84.0" y="314.2" width="54" height="36" transform="rotate(0 111.0 332.2)"/>
+<use xlink:href="#chair" x="59.7" y="367.6" width="22" height="22" transform="rotate(90 70.7 378.6)"/>
+<use xlink:href="#plant" x="122.1" y="368.4" width="18" height="18" transform="rotate(180 131.1 377.4)"/>
+<use xlink:href="#plant" x="143.2" y="313.5" width="18" height="18" transform="rotate(0 152.2 322.5)"/>
+<use xlink:href="#plant" x="54.4" y="287.0" width="18" height="18" transform="rotate(270 63.4 296.0)"/>
+<use xlink:href="#chair" x="142.9" y="356.4" width="22" height="22" transform="rotate(0 153.9 367.4)"/>
+<path d="M50.0 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M60.6 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M71.2 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M81.9 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M92.5 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M103.1 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M113.8 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M124.4 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M135.0 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M145.6 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M156.2 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M166.9 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_1_1" class="room on" x="187.5" y="220.0" width="147.5" height="180.0"/>
+<text class="label" x="261.2" y="246.0">Kitchen 10</text>
+<use xlink:href="#chair" x="197.6" y="368.9" width="22" height="22" transform="rotate(180 208.6 379.9)"/>
+<use xlink:href="#table" x="226.6" y="313.5" width="54" height="36" transform="rotate(90 253.6 331.5)"/>
+<use xlink:href="#plant" x="254.0" y="277.6" width="18" height="18" transform="rotate(180 263.0 286.6)"/>
+<use xlink:href="#table" x="225.3" y="309.1" width="54" height="36" transform="rotate(0 252.3 327.1)"/>
+<use xlink:href="#chair" x="257.0" y="267.5" width="22" height="22" transform="rotate(270 268.0 278.5)"/>
+<use xlink:href="#table" x="215.6" y="298.9" width="54" height="36" transform="rotate(0 242.6 316.9)"/>
+<use xlink:href="#table" x="223.4" y="267.4" width="54" height="36" transform="rotate(0 250.4 285.4)"/>
+<use xlink:href="#bed" x="237.4" y="274.9" width="60" height="75" transform="rotate(0 267.4 312.4)"/>
+<path d="M197.5 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M208.1 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M218.8 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M229.4 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M240.0 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M250.6 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M261.2 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M271.9 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M282.5 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M293.1 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M303.8 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M314.4 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_1_2" class="room off" x="335.0" y="220.0" width="147.5" height="180.0"/>
+<text class="label" x="408.8" y="246.0">Hall 11</text>
+<use xlink:href="#chair" x="422.8" y="317.7" width="22" height="22" transform="rotate(270 433.8 328.7)"/>
+<use xlink:href="#chair" x="444.6" y="271.8" width="22" height="22" transform="rotate(180 455.6 282.8)"/>
+<use xlink:href="#plant" x="439.6" y="292.4" width="18" height="18" transform="rotate(0 448.6 301.4)"/>
+<use xlink:href="#table" x="347.6" y="355.5" width="54" height="36" transform="rotate(0 374.6 373.5)"/>
+<use xlink:href="#bed" x="383.5" y="313.0" width="60" height="75" transform="rotate(0 413.5 350.5)"/>
+<path d="M345.0 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M355.6 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M366.2 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M376.9 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M387.5 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M398.1 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M408.8 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M419.4 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M430.0 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M440.6 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M451.2 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M461.9 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_1_3" class="room on" x="482.5" y="220.0" width="147.5" height="180.0"/>
+<text class="label" x="556.2" y="246.0">Dining 12</text>
+<use xlink:href="#chair" x="504.7" y="365.8" width="22" height="22" transform="rotate(90 515.7 376.8)"/>
+<use xlink:href="#chair" x="499.8" y="295.1" width="22" height="22" transform="rotate(180 510.8 306.1)"/>
+<use xlink:href="#chair" x="593.9" y="365.1" width="22" height="22" transform="rotate(90 604.9 376.1)"/>
+<use xlink:href="#table" x="533.6" y="307.8" width="54" height="36" transform="rotate(180 560.6 325.8)"/>
+<use xlink:href="#table" x="504.9" y="272.0" width="54" height="36" transform="rotate(0 531.9 290.0)"/>
+<use xlink:href="#plant" x="528.3" y="275.0" width="18" height="18" transform="rotate(90 537.3 284.0)"/>
+<path d="M492.5 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M503.1 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M513.8 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M524.4 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M535.0 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M545.6 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M556.2 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M566.9 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M577.5 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M588.1 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M598.8 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M609.4 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_1_4" class="room off" x="630.0" y="220.0" width="147.5" height="180.0"/>
+<text class="label" x="703.8" y="246.0">Study 13</text>
+<use xlink:href="#chair" x="703.4" y="278.5" width="22" height="22" transform="rotate(0 714.4 289.5)"/>
+<use xlink:href="#table" x="675.4" y="304.3" width="54" height="36" transform="rotate(0 702.4 322.3)"/>
+<use xlink:href="#table" x="653.6" y="307.9" width="54" height="36" transform="rotate(0 680.6 325.9)"/>
+<use xlink:href="#chair" x="645.7" y="271.9" width="22" height="22" transform="rotate(180 656.7 282.9)"/>
+<use xlink:href="#chair" x="641.8" y="326.1" width="22" height="22" transform="rotate(270 652.8 337.1)"/>
+<use xlink:href="#plant" x="700.6" y="264.2" width="18" height="18" transform="rotate(0 709.6 273.2)"/>
+<path d="M640.0 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M650.6 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M661.2 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M671.9 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M682.5 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M693.1 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M703.8 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M714.4 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M725.0 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M735.6 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M746.2 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M756.9 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_1_5" class="room off" x="777.5" y="220.0" width="147.5" height="180.0"/>
+<text class="label" x="851.2" y="246.0">Pantry 14</text>
+<use xlink:href="#chair" x="809.4" y="350.3" width="22" height="22" transform="rotate(180 820.4 361.3)"/>
+<use xlink:href="#plant" x="892.6" y="274.1" width="18" height="18" transform="rotate(0 901.6 283.1)"/>
+<use xlink:href="#chair" x="846.3" y="330.5" width="22" height="22" transform="rotate(90 857.3 341.5)"/>
+<use xlink:href="#bed" x="810.7" y="277.5" width="60" height="75" transform="rotate(180 840.7 315.0)"/>
+<path d="M787.5 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M798.1 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M808.8 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M819.4 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M830.0 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M840.6 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M851.2 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M861.9 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M872.5 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M883.1 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M893.8 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M904.4 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_1_6" class="room off" x="925.0" y="220.0" width="147.5" height="180.0"/>
+<text class="label" x="998.8" y="246.0">Dining 15</text>
+<use xlink:href="#table" x="1010.2" y="302.3" width="54" height="36" transform="rotate(0 1037.2 320.3)"/>
+<use xlink:href="#table" x="1004.3" y="263.7" width="54" height="36" transform="rotate(270 1031.3 281.7)"/>
+<use xlink:href="#table" x="987.1" y="298.4" width="54" height="36" transform="rotate(0 1014.1 316.4)"/>
+<use xlink:href="#plant" x="1024.0" y="335.0" width="18" height="18" transform="rotate(180 1033.0 344.0)"/>
+<use xlink:href="#chair" x="949.4" y="272.0" width="22" height="22" transform="rotate(0 960.4 283.0)"/>
+<use xlink:href="#plant" x="955.0" y="301.7" width="18" height="18" transform="rotate(0 964.0 310.7)"/>
+<use xlink:href="#chair" x="937.8" y="350.1" width="22" height="22" transform="rotate(270 948.8 361.1)"/>
+<use xlink:href="#plant" x="996.9" y="373.7" width="18" height="18" transform="rotate(0 1005.9 382.7)"/>
+<use xlink:href="#chair" x="1025.6" y="320.6" width="22" height="22" transform="rotate(270 1036.6 331.6)"/>
+<path d="M935.0 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M945.6 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M956.2 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M966.9 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M977.5 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M988.1 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M998.8 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1009.4 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1020.0 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1030.6 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1041.2 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1051.9 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_1_7" class="room off" x="1072.5" y="220.0" width="147.5" height="180.0"/>
+<text class="label" x="1146.2" y="246.0">Kitchen 16</text>
+<use xlink:href="#chair" x="1129.2" y="367.0" width="22" height="22" transform="rotate(0 1140.2 378.0)"/>
+<use xlink:href="#plant" x="1193.4" y="361.9" width="18" height="18" transform="rotate(270 1202.4 370.9)"/>
+<use xlink:href="#chair" x="1153.4" y="315.2" width="22" height="22" transform="rotate(180 1164.4 326.2)"/>
+<use xlink:href="#chair" x="1188.3" y="326.6" width="22" height="22" transform="rotate(180 1199.3 337.6)"/>
+<use xlink:href="#plant" x="1161.5" y="273.7" width="18" height="18" transform="rotate(270 1170.5 282.7)"/>
+<use xlink:href="#chair" x="1173.8" y="344.7" width="22" height="22" transform="rotate(180 1184.8 355.7)"/>
+<use xlink:href="#table" x="1151.3" y="257.1" width="54" height="36" transform="rotate(180 1178.3 275.1)"/>
+<use xlink:href="#chair" x="1099.6" y="294.7" width="22" height="22" transform="rotate(0 1110.6 305.7)"/>
+<use xlink:href="#chair" x="1154.8" y="274.1" width="22" height="22" transform="rotate(0 1165.8 285.1)"/>
+<path d="M1082.5 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1093.1 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1103.8 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1114.4 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1125.0 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1135.6 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1146.2 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1156.9 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1167.5 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1178.1 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1188.8 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1199.4 388.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_2_0" class="room on" x="40.0" y="400.0" width="147.5" height="180.0"/>
+<text class="label" x="113.8" y="426.0">Bath 17</text>
+<use xlink:href="#plant" x="109.4" y="438.7" width="18" height="18" transform="rotate(90 118.4 447.7)"/>
+<use xlink:href="#chair" x="118.5" y="452.5" width="22" height="22" transform="rotate(180 129.5 463.5)"/>
+<use xlink:href="#plant" x="155.3" y="507.4" width="18" height="18" transform="rotate(270 164.3 516.4)"/>
+<use xlink:href="#table" x="89.8" y="437.7" width="54" height="36" transform="rotate(0 116.8 455.7)"/>
+<use xlink:href="#plant" x="79.1" y="442.4" width="18" height="18" transform="rotate(0 88.1 451.4)"/>
+<path d="M50.0 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M60.6 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M71.2 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M81.9 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M92.5 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M103.1 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M113.8 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M124.4 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M135.0 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M145.6 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M156.2 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M166.9 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_2_1" class="room off" x="187.5" y="400.0" width="147.5" height="180.0"/>
+<text class="label" x="261.2" y="426.0">Office 18</text>
+<use xlink:href="#chair" x="208.2" y="513.9" width="22" height="22" transform="rotate(90 219.2 524.9)"/>
+<use xlink:href="#chair" x="236.2" y="449.4" width="22" height="22" transform="rotate(180 247.2 460.4)"/>
+<use xlink:href="#bed" x="198.5" y="451.5" width="60" height="75" transform="rotate(180 228.5 489.0)"/>
+<use xlink:href="#chair" x="239.4" y="548.7" width="22" height="22" transform="rotate(0 250.4 559.7)"/>
+<use xlink:href="#plant" x="213.8" y="459.3" width="18" height="18" transform="rotate(270 222.8 468.3)"/>
+<use xlink:href="#plant" x="271.4" y="487.4" width="18" height="18" transform="rotate(0 280.4 496.4)"/>
+<path d="M197.5 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M208.1 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M218.8 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M229.4 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M240.0 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M250.6 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M261.2 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M271.9 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M282.5 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M293.1 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M303.8 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M314.4 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_2_2" class="room off" x="335.0" y="400.0" width="147.5" height="180.0"/>
+<text class="label" x="408.8" y="426.0">Pantry 19</text>
+<use xlink:href="#bed" x="354.2" y="442.6" width="60" height="75" transform="rotate(90 384.2 480.1)"/>
+<use xlink:href="#table" x="384.6" y="535.0" width="54" height="36" transform="rotate(90 411.6 553.0)"/>
+<use xlink:href="#chair" x="371.7" y="477.2" width="22" height="22" transform="rotate(270 382.7 488.2)"/>
+<use xlink:href="#plant" x="364.2" y="519.7" width="18" height="18" transform="rotate(180 373.2 528.7)"/>
+<use xlink:href="#plant" x="422.2" y="472.9" width="18" height="18" transform="rotate(0 431.2 481.9)"/>
+<path d="M345.0 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M355.6 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M366.2 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M376.9 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M387.5 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M398.1 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M408.8 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M419.4 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M430.0 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M440.6 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M451.2 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M461.9 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_2_3" class="room on" x="482.5" y="400.0" width="147.5" height="180.0"/>
+<text class="label" x="556.2" y="426.0">Kitchen 20</text>
+<use xlink:href="#bed" x="545.0" y="486.0" width="60" height="75" transform="rotate(90 575.0 523.5)"/>
+<use xlink:href="#table" x="517.0" y="532.7" width="54" height="36" transform="rotate(0 544.0 550.7)"/>
+<use xlink:href="#plant" x="585.1" y="445.1" width="18" height="18" transform="rotate(0 594.1 454.1)"/>
+<use xlink:href="#bed" x="514.5" y="495.7" width="60" height="75" transform="rotate(180 544.5 533.2)"/>
+<use xlink:href="#table" x="526.6" y="458.8" width="54" height="36" transform="rotate(0 553.6 476.8)"/>
+<path d="M492.5 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M503.1 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M513.8 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M524.4 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M535.0 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M545.6 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M556.2 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M566.9 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M577.5 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M588.1 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M598.8 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M609.4 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_2_4" class="room off" x="630.0" y="400.0" width="147.5" height="180.0"/>
+<text class="label" x="703.8" y="426.0">Office 21</text>
+<use xlink:href="#chair" x="680.8" y="482.7" width="22" height="22" transform="rotate(90 691.8 493.7)"/>
+<use xlink:href="#bed" x="648.9" y="437.3" width="60" height="75" transform="rotate(0 678.9 474.8)"/>
+<use xlink:href="#bed" x="703.4" y="437.0" width="60" height="75" transform="rotate(180 733.4 474.5)"/>
+<use xlink:href="#plant" x="731.6" y="494.8" width="18" height="18" transform="rotate(180 740.6 503.8)"/>
+<use xlink:href="#chair" x="664.3" y="472.2" width="22" height="22" transform="rotate(270 675.3 483.2)"/>
+<use xlink:href="#table" x="642.8" y="441.8" width="54" height="36" transform="rotate(0 669.8 459.8)"/>
+<use xlink:href="#chair" x="729.0" y="525.0" width="22" height="22" transform="rotate(90 740.0 536.0)"/>
+<use xlink:href="#chair" x="694.7" y="494.6" width="22" height="22" transform="rotate(90 705.7 505.6)"/>
+<path d="M640.0 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M650.6 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M661.2 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M671.9 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M682.5 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M693.1 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M703.8 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M714.4 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M725.0 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M735.6 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M746.2 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M756.9 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_2_5" class="room on" x="777.5" y="400.0" width="147.5" height="180.0"/>
+<text class="label" x="851.2" y="426.0">Den 22</text>
+<use xlink:href="#plant" x="887.1" y="508.2" width="18" height="18" transform="rotate(270 896.1 517.2)"/>
+<use xlink:href="#plant" x="880.4" y="502.8" width="18" height="18" transform="rotate(90 889.4 511.8)"/>
+<use xlink:href="#chair" x="894.2" y="541.0" width="22" height="22" transform="rotate(270 905.2 552.0)"/>
+<use xlink:href="#table" x="830.7" y="457.1" width="54" height="36" transform="rotate(180 857.7 475.1)"/>
+<path d="M787.5 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M798.1 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M808.8 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M819.4 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M830.0 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M840.6 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M851.2 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M861.9 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M872.5 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M883.1 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M893.8 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M904.4 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_2_6" class="room off" x="925.0" y="400.0" width="147.5" height="180.0"/>
+<text class="label" x="998.8" y="426.0">Bath 23</text>
+<use xlink:href="#plant" x="1038.5" y="545.2" width="18" height="18" transform="rotate(90 1047.5 554.2)"/>
+<use xlink:href="#chair" x="940.3" y="550.0" width="22" height="22" transform="rotate(0 951.3 561.0)"/>
+<use xlink:href="#chair" x="997.3" y="537.2" width="22" height="22" transform="rotate(0 1008.3 548.2)"/>
+<use xlink:href="#table" x="938.8" y="519.2" width="54" height="36" transform="rotate(180 965.8 537.2)"/>
+<use xlink:href="#table" x="992.4" y="487.6" width="54" height="36" transform="rotate(270 1019.4 505.6)"/>
+<use xlink:href="#table" x="963.7" y="508.3" width="54" height="36" transform="rotate(90 990.7 526.3)"/>
+<use xlink:href="#bed" x="942.2" y="447.5" width="60" height="75" transform="rotate(270 972.2 485.0)"/>
+<path d="M935.0 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M945.6 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M956.2 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M966.9 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M977.5 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M988.1 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M998.8 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1009.4 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1020.0 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1030.6 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1041.2 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1051.9 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_2_7" class="room off" x="1072.5" y="400.0" width="147.5" height="180.0"/>
+<text class="label" x="1146.2" y="426.0">Kitchen 24</text>
+<use xlink:href="#chair" x="1178.8" y="512.0" width="22" height="22" transform="rotate(270 1189.8 523.0)"/>
+<use xlink:href="#bed" x="1088.4" y="485.8" width="60" height="75" transform="rotate(90 1118.4 523.3)"/>
+<use xlink:href="#plant" x="1108.0" y="506.7" width="18" height="18" transform="rotate(180 1117.0 515.7)"/>
+<use xlink:href="#table" x="1096.3" y="534.6" width="54" height="36" transform="rotate(270 1123.3 552.6)"/>
+<use xlink:href="#table" x="1123.9" y="462.5" width="54" height="36" transform="rotate(270 1150.9 480.5)"/>
+<use xlink:href="#table" x="1124.4" y="464.2" width="54" height="36" transform="rotate(0 1151.4 482.2)"/>
+<use xlink:href="#bed" x="1133.4" y="451.8" width="60" height="75" transform="rotate(0 1163.4 489.3)"/>
+<use xlink:href="#table" x="1156.6" y="526.2" width="54" height="36" transform="rotate(90 1183.6 544.2)"/>
+<path d="M1082.5 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1093.1 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1103.8 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1114.4 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1125.0 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1135.6 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1146.2 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1156.9 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1167.5 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1178.1 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1188.8 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1199.4 568.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_3_0" class="room on" x="40.0" y="580.0" width="147.5" height="180.0"/>
+<text class="label" x="113.8" y="606.0">Living 25</text>
+<use xlink:href="#chair" x="81.5" y="713.4" width="22" height="22" transform="rotate(180 92.5 724.4)"/>
+<use xlink:href="#plant" x="125.0" y="703.8" width="18" height="18" transform="rotate(90 134.0 712.8)"/>
+<use xlink:href="#bed" x="51.6" y="654.5" width="60" height="75" transform="rotate(0 81.6 692.0)"/>
+<use xlink:href="#bed" x="64.8" y="638.7" width="60" height="75" transform="rotate(0 94.8 676.2)"/>
+<path d="M50.0 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M60.6 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M71.2 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M81.9 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M92.5 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M103.1 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M113.8 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M124.4 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M135.0 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M145.6 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M156.2 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M166.9 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_3_1" class="room off" x="187.5" y="580.0" width="147.5" height="180.0"/>
+<text class="label" x="261.2" y="606.0">Bath 26</text>
+<use xlink:href="#table" x="249.7" y="635.9" width="54" height="36" transform="rotate(0 276.7 653.9)"/>
+<use xlink:href="#chair" x="274.0" y="626.5" width="22" height="22" transform="rotate(90 285.0 637.5)"/>
+<use xlink:href="#chair" x="282.0" y="671.8" width="22" height="22" transform="rotate(270 293.0 682.8)"/>
+<use xlink:href="#chair" x="267.4" y="679.0" width="22" height="22" transform="rotate(180 278.4 690.0)"/>
+<use xlink:href="#chair" x="231.6" y="646.2" width="22" height="22" transform="rotate(0 242.6 657.2)"/>
+<use xlink:href="#chair" x="238.1" y="675.7" width="22" height="22" transform="rotate(180 249.1 686.7)"/>
+<use xlink:href="#chair" x="259.8" y="638.4" width="22" height="22" transform="rotate(0 270.8 649.4)"/>
+<use xlink:href="#table" x="270.6" y="672.7" width="54" height="36" transform="rotate(270 297.6 690.7)"/>
+<path d="M197.5 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M208.1 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M218.8 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M229.4 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M240.0 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M250.6 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M261.2 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M271.9 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M282.5 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M293.1 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M303.8 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M314.4 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_3_2" class="room off" x="335.0" y="580.0" width="147.5" height="180.0"/>
+<text class="label" x="408.8" y="606.0">Guest 27</text>
+<use xlink:href="#chair" x="346.4" y="702.3" width="22" height="22" transform="rotate(90 357.4 713.3)"/>
+<use xlink:href="#bed" x="386.0" y="646.1" width="60" height="75" transform="rotate(0 416.0 683.6)"/>
+<use xlink:href="#bed" x="392.9" y="654.6" width="60" height="75" transform="rotate(180 422.9 692.1)"/>
+<use xlink:href="#chair" x="360.2" y="651.3" width="22" height="22" transform="rotate(0 371.2 662.3)"/>
+<path d="M345.0 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M355.6 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M366.2 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M376.9 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M387.5 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M398.1 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M408.8 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M419.4 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M430.0 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M440.6 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M451.2 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M461.9 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_3_3" class="room on" x="482.5" y="580.0" width="147.5" height="180.0"/>
+<text class="label" x="556.2" y="606.0">Dining 28</text>
+<use xlink:href="#chair" x="518.1" y="694.3" width="22" height="22" transform="rotate(90 529.1 705.3)"/>
+<use xlink:href="#chair" x="559.4" y="646.3" width="22" height="22" transform="rotate(180 570.4 657.3)"/>
+<use xlink:href="#chair" x="528.7" y="694.1" width="22" height="22" transform="rotate(0 539.7 705.1)"/>
+<use xlink:href="#chair" x="506.1" y="724.3" width="22" height="22" transform="rotate(270 517.1 735.3)"/>
+<path d="M492.5 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M503.1 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M513.8 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M524.4 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M535.0 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M545.6 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M556.2 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M566.9 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M577.5 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M588.1 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M598.8 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M609.4 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_3_4" class="room off" x="630.0" y="580.0" width="147.5" height="180.0"/>
+<text class="label" x="703.8" y="606.0">Laundry 29</text>
+<use xlink:href="#chair" x="717.0" y="704.6" width="22" height="22" transform="rotate(0 728.0 715.6)"/>
+<use xlink:href="#chair" x="664.3" y="675.4" width="22" height="22" transform="rotate(180 675.3 686.4)"/>
+<use xlink:href="#bed" x="662.4" y="672.2" width="60" height="75" transform="rotate(0 692.4 709.7)"/>
+<use xlink:href="#bed" x="665.4" y="676.8" width="60" height="75" transform="rotate(0 695.4 714.3)"/>
+<use xlink:href="#chair" x="746.4" y="683.4" width="22" height="22" transform="rotate(270 757.4 694.4)"/>
+<use xlink:href="#table" x="648.9" y="713.7" width="54" height="36" transform="rotate(0 675.9 731.7)"/>
+<use xlink:href="#bed" x="703.3" y="628.5" width="60" height="75" transform="rotate(0 733.3 666.0)"/>
+<use xlink:href="#chair" x="650.9" y="721.2" width="22" height="22" transform="rotate(0 661.9 732.2)"/>
+<use xlink:href="#table" x="662.4" y="637.0" width="54" height="36" transform="rotate(180 689.4 655.0)"/>
+<path d="M640.0 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M650.6 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M661.2 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M671.9 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M682.5 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M693.1 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M703.8 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M714.4 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M725.0 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M735.6 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M746.2 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M756.9 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_3_5" class="room on" x="777.5" y="580.0" width="147.5" height="180.0"/>
+<text class="label" x="851.2" y="606.0">Laundry 30</text>
+<use xlink:href="#table" x="839.7" y="628.1" width="54" height="36" transform="rotate(0 866.7 646.1)"/>
+<use xlink:href="#table" x="808.7" y="675.8" width="54" height="36" transform="rotate(0 835.7 693.8)"/>
+<use xlink:href="#chair" x="829.5" y="635.8" width="22" height="22" transform="rotate(0 840.5 646.8)"/>
+<use xlink:href="#bed" x="840.8" y="659.1" width="60" height="75" transform="rotate(0 870.8 696.6)"/>
+<use xlink:href="#plant" x="826.6" y="660.0" width="18" height="18" transform="rotate(90 835.6 669.0)"/>
+<path d="M787.5 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M798.1 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M808.8 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M819.4 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M830.0 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M840.6 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M851.2 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M861.9 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M872.5 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M883.1 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M893.8 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M904.4 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_3_6" class="room off" x="925.0" y="580.0" width="147.5" height="180.0"/>
+<text class="label" x="998.8" y="606.0">Bath 31</text>
+<use xlink:href="#table" x="984.9" y="642.8" width="54" height="36" transform="rotate(0 1011.9 660.8)"/>
+<use xlink:href="#table" x="950.5" y="652.6" width="54" height="36" transform="rotate(180 977.5 670.6)"/>
+<use xlink:href="#table" x="944.8" y="707.9" width="54" height="36" transform="rotate(270 971.8 725.9)"/>
+<use xlink:href="#chair" x="1021.9" y="671.2" width="22" height="22" transform="rotate(180 1032.9 682.2)"/>
+<use xlink:href="#table" x="996.1" y="671.5" width="54" height="36" transform="rotate(0 1023.1 689.5)"/>
+<use xlink:href="#chair" x="962.5" y="620.5" width="22" height="22" transform="rotate(180 973.5 631.5)"/>
+<use xlink:href="#chair" x="946.1" y="657.2" width="22" height="22" transform="rotate(180 957.1 668.2)"/>
+<path d="M935.0 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M945.6 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M956.2 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M966.9 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M977.5 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M988.1 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M998.8 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1009.4 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1020.0 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1030.6 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1041.2 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1051.9 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_3_7" class="room off" x="1072.5" y="580.0" width="147.5" height="180.0"/>
+<text class="label" x="1146.2" y="606.0">Den 32</text>
+<use xlink:href="#bed" x="1151.4" y="650.2" width="60" height="75" transform="rotate(0 1181.4 687.7)"/>
+<use xlink:href="#chair" x="1166.0" y="647.9" width="22" height="22" transform="rotate(0 1177.0 658.9)"/>
+<use xlink:href="#plant" x="1121.0" y="678.5" width="18" height="18" transform="rotate(0 1130.0 687.5)"/>
+<use xlink:href="#chair" x="1121.8" y="648.0" width="22" height="22" transform="rotate(0 1132.8 659.0)"/>
+<use xlink:href="#chair" x="1172.1" y="713.9" width="22" height="22" transform="rotate(90 1183.1 724.9)"/>
+<use xlink:href="#bed" x="1101.3" y="646.2" width="60" height="75" transform="rotate(90 1131.3 683.7)"/>
+<use xlink:href="#chair" x="1146.4" y="644.8" width="22" height="22" transform="rotate(0 1157.4 655.8)"/>
+<use xlink:href="#plant" x="1163.1" y="634.0" width="18" height="18" transform="rotate(180 1172.1 643.0)"/>
+<use xlink:href="#chair" x="1110.0" y="653.0" width="22" height="22" transform="rotate(0 1121.0 664.0)"/>
+<path d="M1082.5 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1093.1 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1103.8 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1114.4 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1125.0 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1135.6 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1146.2 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1156.9 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1167.5 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1178.1 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1188.8 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1199.4 748.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_4_0" class="room on" x="40.0" y="760.0" width="147.5" height="180.0"/>
+<text class="label" x="113.8" y="786.0">Guest 33</text>
+<use xlink:href="#table" x="87.1" y="871.0" width="54" height="36" transform="rotate(270 114.1 889.0)"/>
+<use xlink:href="#plant" x="97.2" y="903.1" width="18" height="18" transform="rotate(270 106.2 912.1)"/>
+<use xlink:href="#bed" x="55.4" y="811.1" width="60" height="75" transform="rotate(0 85.4 848.6)"/>
+<use xlink:href="#table" x="121.8" y="798.5" width="54" height="36" transform="rotate(0 148.8 816.5)"/>
+<use xlink:href="#plant" x="108.5" y="901.8" width="18" height="18" transform="rotate(0 117.5 910.8)"/>
+<use xlink:href="#bed" x="79.0" y="855.2" width="60" height="75" transform="rotate(180 109.0 892.7)"/>
+<use xlink:href="#plant" x="58.3" y="821.7" width="18" height="18" transform="rotate(90 67.3 830.7)"/>
+<use xlink:href="#chair" x="154.2" y="905.6" width="22" height="22" transform="rotate(180 165.2 916.6)"/>
+<path d="M50.0 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M60.6 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M71.2 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M81.9 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M92.5 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M103.1 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M113.8 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M124.4 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M135.0 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M145.6 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M156.2 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M166.9 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_4_1" class="room off" x="187.5" y="760.0" width="147.5" height="180.0"/>
+<text class="label" x="261.2" y="786.0">Guest 34</text>
+<use xlink:href="#chair" x="267.4" y="821.5" width="22" height="22" transform="rotate(90 278.4 832.5)"/>
+<use xlink:href="#plant" x="265.8" y="893.9" width="18" height="18" transform="rotate(0 274.8 902.9)"/>
+<use xlink:href="#bed" x="251.5" y="802.6" width="60" height="75" transform="rotate(270 281.5 840.1)"/>
+<use xlink:href="#plant" x="253.0" y="802.7" width="18" height="18" transform="rotate(90 262.0 811.7)"/>
+<use xlink:href="#plant" x="269.2" y="822.2" width="18" height="18" transform="rotate(270 278.2 831.2)"/>
+<use xlink:href="#bed" x="202.9" y="802.9" width="60" height="75" transform="rotate(180 232.9 840.4)"/>
+<use xlink:href="#bed" x="195.7" y="822.0" width="60" height="75" transform="rotate(90 225.7 859.5)"/>
+<use xlink:href="#chair" x="208.6" y="823.4" width="22" height="22" transform="rotate(270 219.6 834.4)"/>
+<use xlink:href="#chair" x="196.0" y="854.2" width="22" height="22" transform="rotate(270 207.0 865.2)"/>
+<path d="M197.5 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M208.1 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M218.8 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M229.4 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M240.0 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M250.6 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M261.2 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M271.9 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M282.5 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M293.1 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M303.8 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M314.4 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_4_2" class="room off" x="335.0" y="760.0" width="147.5" height="180.0"/>
+<text class="label" x="408.8" y="786.0">Living 35</text>
+<use xlink:href="#chair" x="396.8" y="900.3" width="22" height="22" transform="rotate(180 407.8 911.3)"/>
+<use xlink:href="#plant" x="410.3" y="883.6" width="18" height="18" transform="rotate(0 419.3 892.6)"/>
+<use xlink:href="#chair" x="413.8" y="892.9" width="22" height="22" transform="rotate(0 424.8 903.9)"/>
+<use xlink:href="#plant" x="448.7" y="879.6" width="18" height="18" transform="rotate(270 457.7 888.6)"/>
+<use xlink:href="#plant" x="369.4" y="861.5" width="18" height="18" transform="rotate(0 378.4 870.5)"/>
+<path d="M345.0 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M355.6 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M366.2 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M376.9 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M387.5 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M398.1 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M408.8 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M419.4 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M430.0 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M440.6 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M451.2 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M461.9 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_4_3" class="room off" x="482.5" y="760.0" width="147.5" height="180.0"/>
+<text class="label" x="556.2" y="786.0">Den 36</text>
+<use xlink:href="#bed" x="541.4" y="814.5" width="60" height="75" transform="rotate(0 571.4 852.0)"/>
+<use xlink:href="#plant" x="511.1" y="866.7" width="18" height="18" transform="rotate(270 520.1 875.7)"/>
+<use xlink:href="#chair" x="536.0" y="856.6" width="22" height="22" transform="rotate(270 547.0 867.6)"/>
+<use xlink:href="#table" x="514.7" y="811.9" width="54" height="36" transform="rotate(90 541.7 829.9)"/>
+<use xlink:href="#chair" x="537.3" y="815.4" width="22" height="22" transform="rotate(270 548.3 826.4)"/>
+<path d="M492.5 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M503.1 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M513.8 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M524.4 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M535.0 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M545.6 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M556.2 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M566.9 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M577.5 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M588.1 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M598.8 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M609.4 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_4_4" class="room on" x="630.0" y="760.0" width="147.5" height="180.0"/>
+<text class="label" x="703.8" y="786.0">Study 37</text>
+<use xlink:href="#bed" x="706.9" y="797.4" width="60" height="75" transform="rotate(270 736.9 834.9)"/>
+<use xlink:href="#chair" x="723.6" y="841.3" width="22" height="22" transform="rotate(0 734.6 852.3)"/>
+<use xlink:href="#chair" x="739.1" y="803.4" width="22" height="22" transform="rotate(0 750.1 814.4)"/>
+<use xlink:href="#chair" x="659.9" y="884.7" width="22" height="22" transform="rotate(0 670.9 895.7)"/>
+<use xlink:href="#bed" x="679.8" y="853.8" width="60" height="75" transform="rotate(0 709.8 891.3)"/>
+<use xlink:href="#chair" x="644.1" y="831.0" width="22" height="22" transform="rotate(90 655.1 842.0)"/>
+<use xlink:href="#chair" x="727.9" y="834.0" width="22" height="22" transform="rotate(0 738.9 845.0)"/>
+<use xlink:href="#chair" x="701.4" y="853.3" width="22" height="22" transform="rotate(0 712.4 864.3)"/>
+<path d="M640.0 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M650.6 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M661.2 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M671.9 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M682.5 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M693.1 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M703.8 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M714.4 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M725.0 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M735.6 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M746.2 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M756.9 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_4_5" class="room on" x="777.5" y="760.0" width="147.5" height="180.0"/>
+<text class="label" x="851.2" y="786.0">Bedroom 38</text>
+<use xlink:href="#table" x="861.0" y="806.8" width="54" height="36" transform="rotate(90 888.0 824.8)"/>
+<use xlink:href="#chair" x="836.9" y="811.3" width="22" height="22" transform="rotate(0 847.9 822.3)"/>
+<use xlink:href="#plant" x="896.0" y="803.2" width="18" height="18" transform="rotate(0 905.0 812.2)"/>
+<use xlink:href="#table" x="802.7" y="797.6" width="54" height="36" transform="rotate(0 829.7 815.6)"/>
+<use xlink:href="#chair" x="888.5" y="816.2" width="22" height="22" transform="rotate(180 899.5 827.2)"/>
+<path d="M787.5 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M798.1 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M808.8 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M819.4 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M830.0 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M840.6 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M851.2 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M861.9 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M872.5 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M883.1 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M893.8 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M904.4 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_4_6" class="room off" x="925.0" y="760.0" width="147.5" height="180.0"/>
+<text class="label" x="998.8" y="786.0">Den 39</text>
+<use xlink:href="#table" x="993.0" y="889.7" width="54" height="36" transform="rotate(0 1020.0 907.7)"/>
+<use xlink:href="#chair" x="951.2" y="906.3" width="22" height="22" transform="rotate(0 962.2 917.3)"/>
+<use xlink:href="#plant" x="973.3" y="808.2" width="18" height="18" transform="rotate(0 982.3 817.2)"/>
+<use xlink:href="#table" x="979.6" y="811.3" width="54" height="36" transform="rotate(0 1006.6 829.3)"/>
+<use xlink:href="#table" x="965.2" y="824.7" width="54" height="36" transform="rotate(270 992.2 842.7)"/>
+<path d="M935.0 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M945.6 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M956.2 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M966.9 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M977.5 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M988.1 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M998.8 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1009.4 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1020.0 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1030.6 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1041.2 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1051.9 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<rect id="room_4_7" class="room on" x="1072.5" y="760.0" width="147.5" height="180.0"/>
+<text class="label" x="1146.2" y="786.0">Dining 40</text>
+<use xlink:href="#bed" x="1147.5" y="813.4" width="60" height="75" transform="rotate(0 1177.5 850.9)"/>
+<use xlink:href="#chair" x="1139.3" y="864.3" width="22" height="22" transform="rotate(0 1150.3 875.3)"/>
+<use xlink:href="#plant" x="1111.5" y="877.6" width="18" height="18" transform="rotate(0 1120.5 886.6)"/>
+<use xlink:href="#table" x="1106.8" y="824.5" width="54" height="36" transform="rotate(270 1133.8 842.5)"/>
+<use xlink:href="#table" x="1105.1" y="847.6" width="54" height="36" transform="rotate(0 1132.1 865.6)"/>
+<use xlink:href="#chair" x="1160.6" y="888.9" width="22" height="22" transform="rotate(0 1171.6 899.9)"/>
+<use xlink:href="#chair" x="1130.9" y="869.0" width="22" height="22" transform="rotate(0 1141.9 880.0)"/>
+<path d="M1082.5 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1093.1 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1103.8 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1114.4 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1125.0 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1135.6 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1146.2 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1156.9 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1167.5 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1178.1 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1188.8 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path d="M1199.4 928.0 l4 -6 l4 6 z" fill="#9aa0a6"/>
+<path class="wall" d="M40.0 40 V940 M187.5 40 V940 M335.0 40 V940 M482.5 40 V940 M630.0 40 V940 M777.5 40 V940 M925.0 40 V940 M1072.5 40 V940 M1220.0 40 V940 M40 40.0 H1220 M40 220.0 H1220 M40 400.0 H1220 M40 580.0 H1220 M40 760.0 H1220 M40 940.0 H1220"/>
+<text class="label" x="1400" y="200">Terrace</text>
+</svg>

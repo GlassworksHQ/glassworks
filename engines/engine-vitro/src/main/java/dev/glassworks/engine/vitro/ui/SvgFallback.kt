@@ -2,15 +2,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-package dev.glassworks.engine.vitro.compat
+package dev.glassworks.engine.vitro.ui
 
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.ui.ImageBody
 
 /**
  * The SVG pictures by URL this session found Vitro can't draw as HA does (#1804: what AndroidSVG doesn't draw, one past
- * [dev.glassworks.engine.vitro.ui.SvgPicture.MAX_SVG_BYTES], one it can't parse), each with why. A view holding a card
- * whose picture is one goes to HA's frontend ([cardReason], read with [IslandFrontend]'s learned reasons), as a view
+ * [SvgPicture.MAX_SVG_BYTES], one it can't parse), each with why. A view holding a card
+ * whose picture is one goes to HA's frontend ([cardReason], read with [dev.glassworks.engine.vitro.compat.IslandFrontend]'s learned reasons), as a view
  * with a card Vitro doesn't draw does.
  *
  * Kept per picture, by its URL as the browser reads it ([ImageBody.browserUrl]): one card's SVG with a filter doesn't
@@ -31,7 +30,7 @@ object SvgFallback {
 
     /**
      * Why [card] needs HA's frontend for an SVG picture of its own: its `image`, or its picture header's or footer's
-     * (an entities card's). Null when none was found. The cards inside it are asked on their own ([WebFallback]).
+     * (an entities card's). Null when none was found. The cards inside it are asked on their own ([dev.glassworks.engine.vitro.compat.WebFallback]).
      */
     fun cardReason(card: CardConfig): String? {
         if (learned.isEmpty()) return null

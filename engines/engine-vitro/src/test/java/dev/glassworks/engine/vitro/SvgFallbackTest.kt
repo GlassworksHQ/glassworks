@@ -4,7 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
-import dev.glassworks.engine.vitro.compat.SvgFallback
+import dev.glassworks.engine.vitro.ui.SvgFallback
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
 import org.junit.After
