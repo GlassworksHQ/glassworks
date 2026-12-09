@@ -849,7 +849,11 @@ _CSS_NAMED_COLORS = frozenset((
     "slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent turquoise violet wheat "
     "white whitesmoke yellow yellowgreen"
 ).split())
+# Kotlin's Char.isWhitespace() (Character.isWhitespace || Character.isSpaceChar): includes NBSP, excludes BOM and NEL.
+_KOTLIN_WS_CHARS = "\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f \xa0\u1680" + "".join(chr(c) for c in range(0x2000, 0x200B)) + "\u2028\u2029\u202f\u205f\u3000"
+_ASCII_CTRL_CHARS = "".join(chr(c) for c in range(0x21))
 _KOTLIN_DOUBLE = re.compile(r"^[+-]?(?:NaN|Infinity|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$", re.ASCII)
+_KOTLIN_HEX_DOUBLE = re.compile(r"^[+-]?0[xX](?:[0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP][+-]?[0-9]+[fFdD]?$", re.ASCII)
 _CSS_HEX_COLOR = re.compile(r"^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$", re.ASCII)
 _CSS_RGB_COLOR = re.compile(r"^rgba?\(\s*(\d+\.?\d*|\.\d+)\s*,\s*(\d+\.?\d*|\.\d+)\s*,\s*(\d+\.?\d*|\.\d+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
 _CSS_HSL_COLOR = re.compile(r"^hsla?\(\s*(\d+\.?\d*|\.\d+)(?:deg)?\s*,\s*(\d+\.?\d*|\.\d+)%\s*,\s*(\d+\.?\d*|\.\d+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
@@ -885,17 +889,17 @@ def _resolve_var_fallback(raw: str) -> str:
             if depth != 0:
                 parts.append(s[at:])
                 break
-            name = s[at + 4:(comma if comma >= 0 else j)].strip()
+            name = s[at + 4:(comma if comma >= 0 else j)].strip(_KOTLIN_WS_CHARS)
             if not name.startswith("--"):
                 parts.append(s[at:j + 1])
             else:
-                parts.append(s[comma + 1:j].strip() if comma >= 0 else "")
+                parts.append(s[comma + 1:j].strip(_KOTLIN_WS_CHARS) if comma >= 0 else "")
             i = j + 1
         replaced = "".join(parts)
         if replaced == s:
             break
         s = replaced
-    return s.strip()
+    return s.strip(_KOTLIN_WS_CHARS)
 
 
 def _is_plain_css_color(raw: str) -> bool:
@@ -918,7 +922,14 @@ def _mg_num(v):
         except OverflowError:
             return math.inf if v > 0 else -math.inf
     if isinstance(v, str):
-        t = v.strip()
+        t = v.strip(_KOTLIN_WS_CHARS).strip(_ASCII_CTRL_CHARS)
+        if _KOTLIN_HEX_DOUBLE.match(t):
+            if t[-1] in "fFdD":
+                t = t[:-1]
+            try:
+                return float.fromhex(t)
+            except OverflowError:
+                return -math.inf if t.startswith("-") else math.inf
         if not _KOTLIN_DOUBLE.match(t):
             return None
         if t in ("NaN", "+NaN", "-NaN"):
@@ -989,7 +1000,7 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
                     colors.append(c)
 
     def drawable(raw: str) -> bool:
-        v = raw.strip().replace(" ", "")
+        v = raw.strip(_KOTLIN_WS_CHARS).replace(" ", "")
         return v in ("var(--accent-color)", "var(--primary-color)") or _is_plain_css_color(raw)
 
     if any(not drawable(c) for c in colors):

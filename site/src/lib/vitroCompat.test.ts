@@ -987,6 +987,11 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(run({ hours_to_show: "NaN" })).toContain(wholeHours);
     expect(run({ hours_to_show: "Infinity", show: { extrema: true } })).toContain(extrema);
     expect(run({ hours_to_show: "Infinity", show: { extrema: true } })).not.toContain(wholeHours);
+    expect(run({ hours_to_show: "0x30p0", show: { extrema: true } })).toContain(extrema);
+    expect(run({ hours_to_show: "0x30p0", show: { extrema: true } })).not.toContain(wholeHours);
+    expect(run({ hours_to_show: "48\u0001", show: { extrema: true } })).toContain(extrema);
+    expect(run({ hours_to_show: "48\ufeff", show: { extrema: true } })).not.toContain(extrema);
+    expect(run({ hours_to_show: "48\u0085", show: { extrema: true } })).not.toContain(extrema);
     expect(run({ color_thresholds: [{ value: "1_0", color: "#00ff00" }, { value: 30, color: "#ff0000" }] })).toContain(missingEndpoints);
     // Android's platform org.json returns "null" from optString("color") on JSON null (whereas JVM org.json returns "").
     expect(run({ entities: [{ entity: "sensor.a", color: null }] })).toContain(

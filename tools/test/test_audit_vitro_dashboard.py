@@ -168,6 +168,21 @@ class AuditVitroDashboardTest(unittest.TestCase):
             auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "Infinity", "show": {"extrema": True}}),
             ["mini-graph-card `show.extrema` over more than 24 hours"],
         )
+        # Hex floats and ASCII control characters <= 0x20 match Kotlin's ScreenFloatValueRegEx; BOM and NEL do not.
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "0x30p0", "show": {"extrema": True}}),
+            ["mini-graph-card `show.extrema` over more than 24 hours"],
+        )
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "48\x01", "show": {"extrema": True}}),
+            ["mini-graph-card `show.extrema` over more than 24 hours"],
+        )
+        for bad_hours in ("48\ufeff", "48\x85"):
+            with self.subTest(hours=bad_hours):
+                self.assertEqual(
+                    auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": bad_hours, "show": {"extrema": True}}),
+                    [],
+                )
         for bad_val in ("1_0", "١٠"):
             with self.subTest(value=bad_val):
                 self.assertEqual(

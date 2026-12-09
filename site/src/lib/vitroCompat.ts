@@ -847,7 +847,9 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       const mgNum = (v: unknown): number | null => {
         if (typeof v === "number") return v;
         if (typeof v === "string") {
-          const t = v.trim();
+          const t = trimAsciiControl(kotlinTrim(v));
+          const hex = KOTLIN_HEX_DOUBLE.exec(t);
+          if (hex) return parseHexDouble(hex);
           if (!KOTLIN_DOUBLE.test(t)) return null;
           if (t === "NaN" || t === "+NaN" || t === "-NaN") return Number.NaN;
           if (t === "Infinity" || t === "+Infinity") return Number.POSITIVE_INFINITY;
@@ -899,7 +901,7 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
         }
       }
       const drawable = (raw: string) => {
-        const v = raw.trim().replace(/ /g, "");
+        const v = kotlinTrim(raw).replace(/ /g, "");
         return v === "var(--accent-color)" || v === "var(--primary-color)" || isPlainCssColor(raw);
       };
       if (colors.some((c) => !drawable(c))) {
@@ -928,9 +930,58 @@ const CSS_NAMED_COLORS = new Set(
     "white whitesmoke yellow yellowgreen").split(" "),
 );
 const KOTLIN_DOUBLE = /^[+-]?(?:NaN|Infinity|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
+const KOTLIN_HEX_DOUBLE = /^([+-]?)0[xX]([0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP]([+-]?[0-9]+)[fFdD]?$/;
 const CSS_HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
-const CSS_RGB_COLOR = /^rgba?\(\s*(\d+\.?\d*|\.\d+)\s*,\s*(\d+\.?\d*|\.\d+)\s*,\s*(\d+\.?\d*|\.\d+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$/;
-const CSS_HSL_COLOR = /^hsla?\(\s*(\d+\.?\d*|\.\d+)(?:deg)?\s*,\s*(\d+\.?\d*|\.\d+)%\s*,\s*(\d+\.?\d*|\.\d+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$/;
+// Java Pattern's \s is ASCII-only ([ \t\n\v\f\r]), so NBSP and other Unicode spaces do not match ThemeResolver.parseColor.
+const CSS_RGB_COLOR = /^rgba?\([ \t\n\v\f\r]*(\d+\.?\d*|\.\d+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*(\d+\.?\d*|\.\d+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*(\d+\.?\d*|\.\d+)(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
+const CSS_HSL_COLOR = /^hsla?\([ \t\n\v\f\r]*(\d+\.?\d*|\.\d+)(?:deg)?[ \t\n\v\f\r]*,[ \t\n\v\f\r]*(\d+\.?\d*|\.\d+)%[ \t\n\v\f\r]*,[ \t\n\v\f\r]*(\d+\.?\d*|\.\d+)%(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
+
+/** Kotlin's Char.isWhitespace() (Character.isWhitespace || Character.isSpaceChar): includes NBSP, excludes BOM and NEL. */
+function isKotlinWhitespace(c: number): boolean {
+  return (
+    c === 0x20 ||
+    (c >= 0x09 && c <= 0x0d) ||
+    (c >= 0x1c && c <= 0x1f) ||
+    c === 0xa0 ||
+    c === 0x1680 ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000
+  );
+}
+
+function kotlinTrim(s: string): string {
+  let a = 0;
+  let b = s.length;
+  while (a < b && isKotlinWhitespace(s.charCodeAt(a))) a++;
+  while (b > a && isKotlinWhitespace(s.charCodeAt(b - 1))) b--;
+  return s.slice(a, b);
+}
+
+/** Leading/trailing [\x00-\x20]* stripped by Java Double.parseDouble / Kotlin's ScreenFloatValueRegEx. */
+function trimAsciiControl(s: string): string {
+  let a = 0;
+  let b = s.length;
+  while (a < b && s.charCodeAt(a) <= 0x20) a++;
+  while (b > a && s.charCodeAt(b - 1) <= 0x20) b--;
+  return s.slice(a, b);
+}
+
+function parseHexDouble(m: RegExpExecArray): number {
+  const sign = m[1] === "-" ? -1 : 1;
+  const [intPart, fracPart = ""] = m[2].split(".");
+  const digits = (intPart + fracPart).replace(/^0+/, "");
+  if (!digits) return sign * 0;
+  const exp = Number(m[3]) - fracPart.length * 4;
+  let val = Number.parseInt(digits, 16);
+  if (exp > 1023) val = val * 2 ** 512 * 2 ** (exp - 512);
+  else if (exp < -1022) val = val * 2 ** -512 * 2 ** (exp + 512);
+  else val *= 2 ** exp;
+  return sign * val;
+}
 
 function resolveVarFallback(raw: string): string {
   let s = raw;
@@ -951,18 +1002,18 @@ function resolveVarFallback(raw: string): string {
         if (d > 0) j++;
       }
       if (d !== 0) { out += s.slice(at); break; }
-      const name = s.slice(at + 4, comma >= 0 ? comma : j).trim();
+      const name = kotlinTrim(s.slice(at + 4, comma >= 0 ? comma : j));
       if (!name.startsWith("--")) {
         out += s.slice(at, j + 1);
       } else {
-        out += comma >= 0 ? s.slice(comma + 1, j).trim() : "";
+        out += comma >= 0 ? kotlinTrim(s.slice(comma + 1, j)) : "";
       }
       i = j + 1;
     }
     if (out === s) break;
     s = out;
   }
-  return s.trim();
+  return kotlinTrim(s);
 }
 
 function isPlainCssColor(raw: string): boolean {
