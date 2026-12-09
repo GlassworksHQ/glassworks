@@ -865,7 +865,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (s == null) return ctx.theme.stateInactiveColor
         val active = HaStateActive.of(s)
         val fallback = if (active) ctx.theme.stateIconColor else ctx.theme.stateInactiveColor
-        config.raw.optString("color", "").takeIf { it.isNotEmpty() }?.let { c ->
+        config.raw.text("color")?.let { c ->
             return if (active) HaStateColor.cssColor(ctx, c) ?: fallback else fallback
         }
         if (s.domain == "person" || s.domain == "device_tracker") return fallback
