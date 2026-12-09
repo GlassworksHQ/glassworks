@@ -79,6 +79,8 @@ object HaDisplay {
     private val translatedPlatforms = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val iconDomains = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val iconPlatforms = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    /** Domains (`d:`) and integrations (`p:`) whose words or icons HA refused this connection: not waited for. */
+    private val refused = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     /** Held by [connectionTo] and [reset] (which it calls): a leaf ([OrderedLock.LEAF]). */
     private val connectionLock = OrderedLock(OrderedLock.LEAF, "HaDisplay", leaf = true)
@@ -98,7 +100,7 @@ object HaDisplay {
             this.origin = origin
             return@locked
         }
-        translatedDomains.clear(); translatedPlatforms.clear(); iconDomains.clear(); iconPlatforms.clear()
+        translatedDomains.clear(); translatedPlatforms.clear(); iconDomains.clear(); iconPlatforms.clear(); refused.clear()
     }
 
     /** Forgets everything (a new Home Assistant, or tests). */
@@ -112,7 +114,7 @@ object HaDisplay {
         floors = emptyMap()
         componentIcons.clear(); platformIcons.clear(); stateLabels.clear()
         labelRevision++
-        translatedDomains.clear(); translatedPlatforms.clear(); iconDomains.clear(); iconPlatforms.clear()
+        translatedDomains.clear(); translatedPlatforms.clear(); iconDomains.clear(); iconPlatforms.clear(); refused.clear()
     }
 
     /**
@@ -121,7 +123,16 @@ object HaDisplay {
      * so every label is replaced).
      */
     fun forgetTranslations() {
-        translatedDomains.clear(); translatedPlatforms.clear()
+        translatedDomains.clear(); translatedPlatforms.clear(); refused.clear()
+    }
+
+    /**
+     * HA refused [names]' display data (`frontend/get_icons` or `get_translations` for `entity_component` or `entity`):
+     * nothing more comes for them on this connection, so [missingFor] no longer counts them (a More Info sheet waits
+     * for what's missing, MoreInfoWords). Their states keep Vitro's own words, as before HA's answer ([stateLabel]).
+     */
+    fun refused(component: Boolean, names: Collection<String>) {
+        names.forEach { refused += (if (component) "d:" else "p:") + it }
     }
 
     /** Reads `list_for_display`'s result (`entities: [{ei, pl, tk, dp, ic}, ...]`). */
@@ -256,9 +267,9 @@ object HaDisplay {
         val platforms = HashSet<String>()
         for (id in entityIds) {
             val d = id.substringBefore('.', "")
-            if (d.isNotEmpty() && (d !in translatedDomains || d !in iconDomains)) domains += d
+            if (d.isNotEmpty() && "d:$d" !in refused && (d !in translatedDomains || d !in iconDomains)) domains += d
             registry[id]?.takeIf { it.translationKey != null }?.platform?.let { p ->
-                if (p !in translatedPlatforms || p !in iconPlatforms) platforms += p
+                if ("p:$p" !in refused && (p !in translatedPlatforms || p !in iconPlatforms)) platforms += p
             }
         }
         return domains to platforms

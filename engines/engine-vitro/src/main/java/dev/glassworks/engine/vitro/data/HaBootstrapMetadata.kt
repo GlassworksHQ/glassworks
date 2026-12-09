@@ -652,11 +652,9 @@ internal class HaBootstrapMetadata(
                 if (gen != transport.generation) return@request
                 // Words in a language the user has left since: the request in the new one is on its way.
                 if (type == "frontend/get_translations" && language != HaLocale.current.language) { settleDisplay(gen); return@request }
-                // Refused: done with, as an answer with nothing in it, so the domain isn't waited for (a More Info sheet
-                // holds its body for its words, MoreInfoSheet.wordsPending) and the cards draw again as they would.
-                // Asked for again only on the next connection, as an answered one is.
-                val r = if (res.optBoolean("success", false)) res.optJSONObject("result") else JSONObject()
-                r?.let { applyDisplay { apply(it) } }
+                // Refused: nothing more comes this connection, and a More Info sheet doesn't wait for it (#1744).
+                if (res.optBoolean("success", false)) res.optJSONObject("result")?.let { r -> applyDisplay { apply(r) } }
+                else applyDisplay { HaDisplay.refused(category == "entity_component", names) }
                 settleDisplay(gen)
             }
             if (sent < 0) settleDisplay(gen) // not sent (the connection is going): nothing else will settle it
