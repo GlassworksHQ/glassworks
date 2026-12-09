@@ -496,7 +496,7 @@ class CompatCheckerTest {
         assertFrontend("""{"type": "tile", "entity": "light.a", "features": [{"type": "climate-preset-modes"}]}""", "`features[0].type: climate-preset-modes`")
         assertFrontend("""{"type": "entities", "entities": [{"type": "custom:slider-entity-row", "entity": "light.a"}]}""", "`entities[0].type: custom:slider-entity-row`")
         assertFrontend("""{"type": "entities", "entities": [{"type": "cast", "dashboard": "lovelace"}]}""", "`entities[0].type: cast`")
-        assertFrontend("""{"type": "entities", "entities": ["light.a"], "footer": {"type": "graph", "entity": "sensor.a"}}""", "`footer`")
+        assertFrontend("""{"type": "entities", "entities": ["light.a"], "footer": {"type": "picture", "image": "/local/a.png"}}""", "`footer.type: picture`")
         assertFrontend("""{"type": "picture-elements", "image": "/local/p.png", "elements": [{"type": "conditional", "conditions": [], "elements": []}]}""", "conditional elements aren't drawn")
         assertIsland("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "alarm-control-panel", "entity": "alarm_control_panel.a"}]}""", "`chips[0].type: alarm-control-panel`")
         assertIsland("""{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#k"}""", "`card_type: pop-up`")

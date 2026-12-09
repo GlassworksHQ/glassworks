@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -70,15 +69,7 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
             VitroAccess.role(this, A11yRole.BUTTON)
         }
         contentDescription = HaText.ui(kind.titleKey)
-        when (kind) {
-            Kind.UPDATES -> {
-                countUpdates()
-                renewing { ctx.store.subscribeAny { changed -> if (changed.any { it.startsWith("update.") }) ctx.main.post { countUpdates() } } }
-            }
-            // Repairs and discovered devices ask HA while attached, once the user is known to be an administrator
-            // ([askHa]).
-            Kind.REPAIRS, Kind.DISCOVERED -> Unit
-        }
+        // Each tile asks HA while attached, once the user is known to be an administrator ([askHa]).
         render()
         // HA's registries arrive after the dashboard: the card shows or hides again, and asks HA then. The user itself
         // ([VitroCardContext.watchToken], while attached) may arrive later still.
@@ -91,10 +82,22 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
     /** Follows the signed-in user while attached ([VitroCardContext.watchToken]: `auth/current_user` answered). */
     private var userWatch: (() -> Unit)? = null
 
-    /** Ends what [askHa] started: the card detached or failed, or its user is no longer an administrator. */
+    /** The updates count's current subscription, which alone may change the count; null while there's none. */
+    private var updatesSub: Any? = null
+
+    /**
+     * Ends what [askHa] started: the card detached or failed, or its user is no longer an administrator. The updates
+     * count goes with its subscription: shown again (a re-attach, an administrator back), the tile has none until the
+     * new subscription's first render, never the old number.
+     */
     private fun stopAsking() {
         asking?.forEach { runCatching { it() } }
         asking = null
+        if (kind == Kind.UPDATES && updatesSub != null) {
+            updatesSub = null
+            count = null
+            render()
+        }
     }
 
     /**
@@ -120,23 +123,26 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
                 ctx.subscribeWs(JSONObject().put("type", "config_entries/flow/subscribe"),
                     { ev -> val items = ev.optJSONArray("items"); ctx.main.post { if (asking != null) handleFlows(items) } }, {}),
             )
+            // HA's card counts every `update` entity in `hass.states`: Vitro has HA count them ([UPDATE_COUNT_TEMPLATE]),
+            // one template over the domain, so no entity is followed on its own and no install is too large for it.
+            // Core's `render_template` needs no administrator; the tile asks only for one because HA's card is an
+            // administrator's (anyone else's is hidden). Held across connections (subscribeWs): a reconnect asks again
+            // and its first render replaces the count. HA renders the first count at once and then at most about once
+            // a second, its last render the settled one; each render shows as it lands. With `report_errors` a render
+            // error is an `{"error", "level"}` event (without it core only logs one): that, or HA turning the
+            // subscription down, is no count, shown as HA's card shows one it doesn't have (`_updateCount ?? 0`), never
+            // the last number. Only this subscription's answers count ([updatesSub]): one queued before it was let go
+            // is dropped.
             Kind.UPDATES -> {
-                followUpdates()
-                return
+                val mine = Any()
+                updatesSub = mine
+                listOf(
+                    ctx.subscribeWs(JSONObject().put("type", "render_template").put("template", UPDATE_COUNT_TEMPLATE).put("report_errors", true),
+                        { ev -> val n = countOf(ev.opt("result")); ctx.main.post { if (updatesSub === mine) { count = n; render() } } },
+                        { ctx.main.post { if (updatesSub === mine) { count = null; render() } } }),
+                )
             }
         }
-    }
-
-    /** The update entities the card has asked HA for ([followUpdates]). */
-    private val followedUpdates = HashSet<String>()
-
-    /**
-     * HA's card counts every `update.*` entity in `hass.states`. Vitro asks HA for those of HA's entity registry, each
-     * on its own ([VitroCardContext.watchEntity]), never for every entity, as the Mushroom person card does for zones:
-     * an administrator's card only (anyone else's is hidden and asks for nothing), again as the registry arrives.
-     */
-    private fun followUpdates() {
-        for (id in HaDisplay.registry.keys) if (id.startsWith("update.") && followedUpdates.add(id)) ctx.watchEntity(id)
     }
 
     override fun onAttachedToWindow() {
@@ -145,8 +151,8 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
         if (failure != null) return
         // `auth/current_user` may answer after the card is built: it shows (or hides) and asks HA (or stops) then.
         userWatch = ctx.watchToken { ctx.main.post { if (isAttachedToWindow) { render(); askHa() } } }
-        // Changes while detached weren't counted, and the user may have changed: count again, or show or hide again.
-        if (kind == Kind.UPDATES) countUpdates() else render()
+        // The user may have changed while detached: show or hide again, and ask HA again (a fresh count).
+        render()
         askHa()
     }
 
@@ -166,13 +172,6 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
         userWatch = null
     }
 
-    /** `filterUpdateEntities(...).filter(updateCanInstall)`: updates on (`updateAvailable`) that can install (feature 1). */
-    private fun countUpdates() {
-        count = ctx.store.ordered().count { s ->
-            s.entityId.startsWith("update.") && s.state == "on" && ((s.attributes["supported_features"] as? Number)?.toInt() ?: 0) and 1 != 0
-        }
-        render()
-    }
 
     /** `repairs/list_issues`, the ones not ignored (`subscribeRepairsIssueRegistry`'s list). */
     private fun fetchRepairs() {
@@ -234,7 +233,28 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
         setLines(HaText.ui(kind.titleKey), second)
     }
 
+    /** A render's count: HA parses a plain number into one (a result read as text is one too); anything else is none. */
+    private fun countOf(result: Any?): Int? = when (result) {
+        is Number -> result.toInt()
+        is String -> result.trim().toIntOrNull()
+        else -> null
+    }
+
     companion object {
+        /**
+         * The updates count, rendered by HA, as hui-updates-card counts it (frontend 20261125.1, hui-updates-card.ts:56-66:
+         * `filterUpdateEntities(states).filter((entity) => updateCanInstall(entity, false)).length`):
+         * - `filterUpdateEntities` (data/update.ts:120-128) keeps the `update` domain and only sorts it;
+         * - `updateCanInstall(entity, false)` (data/update.ts:56-61) is `updateAvailable(entity, false)`, which is
+         *   `state === "on"` alone (:49-54: a skipped version counts only with showSkipped, false here; core turns a
+         *   skipped update's state off, and `in_progress` isn't read: an installing update stays on and counts);
+         * - and `supportsFeature(entity, UpdateEntityFeature.INSTALL)`, `(supported_features & 1) !== 0`
+         *   (common/entity/supports-feature.ts:8-13; INSTALL = 1, data/update.ts:21): a missing value is 0.
+         * Over `states.update`, a domain listener HA rate-limits to about one render a second: no entity list to follow.
+         */
+        const val UPDATE_COUNT_TEMPLATE = "{{ states.update | selectattr('state', 'eq', 'on') | map(attribute='attributes.supported_features', default=0) " +
+            "| map('int', 0) | map('bitwise_and', 1) | select | list | count }}"
+
         /** `DISCOVERY_SOURCES` (data/config_flow.ts). */
         val DISCOVERY_SOURCES = setOf(
             "bluetooth", "dhcp", "discovery", "esphome", "hardware", "hassio", "homekit", "integration_discovery", "mqtt",

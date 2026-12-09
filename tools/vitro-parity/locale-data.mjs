@@ -31,6 +31,12 @@
 // languages.json) and the three test string files. No Home Assistant, no device.
 //
 //   node tools/vitro-parity/locale-data.mjs
+//
+// `--duration-only` adds only the narrow unit amounts and list (`unitNarrow`, `listUnitNarrow`, HA's formatDuration)
+// to the tables already committed, and changes nothing else in them: it refuses a browser other than the one
+// languages.json records, so the keys Chromium gives are that capture's. The tables marked "source": "node" take theirs
+// from the Node that runs it, which languages.json records as `durationNode` (their other data stays `node`'s). A full
+// run takes every key from one capture again and drops `durationNode`.
 import { chromium } from 'playwright-core';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
@@ -168,6 +174,31 @@ function capture(tag) {
       byUnit[unit] = byCat;
     }
     out.unit = byUnit;
+  }
+  // Durations as HA's formatDuration writes a duration sensor's state (common/datetime/format_duration.ts):
+  // Intl.DurationFormat, style "narrow", is each field as Intl.NumberFormat style "unit", unitDisplay "narrow", joined
+  // by Intl.ListFormat type "unit", style "narrow" (ECMA-402). Its fields are at most two (days and hours, hours and
+  // minutes, minutes and seconds), so the list pattern is the one for two. Checked against DurationFormat itself.
+  out.unitNarrow = {};
+  const narrowUnits = ['second', 'minute', 'hour', 'day'];
+  for (const unit of narrowUnits) {
+    const f = new Intl.NumberFormat(tag, { style: 'unit', unit, unitDisplay: 'narrow' });
+    const byCat = {};
+    for (const c of cats) byCat[letter[c]] = pattern(f.formatToParts(sample(c)));
+    out.unitNarrow[unit] = byCat;
+  }
+  out.listUnitNarrow = new Intl.ListFormat(tag, { type: 'unit', style: 'narrow' }).format(['{0}', '{1}']);
+  if ('DurationFormat' in Intl) {
+    const rules = new Intl.PluralRules(tag);
+    const amount = (n, unit) => out.unitNarrow[unit][letter[rules.select(n)]].replace('{0}', new Intl.NumberFormat(tag).format(n));
+    const samples = [[{ days: 1, hours: 5 }, 'days'], [{ days: 12, hours: 0 }, 'days'], [{ hours: 2, minutes: 30 }, 'hours'],
+      [{ hours: 0, minutes: 45 }, 'hours'], [{ minutes: 1, seconds: 1 }, 'minutes'], [{ minutes: 0, seconds: 0 }, 'minutes']];
+    for (const [d, always] of samples) {
+      const want = new Intl.DurationFormat(tag, { style: 'narrow', [`${always}Display`]: 'always' }).format(d);
+      const fields = Object.entries(d).filter(([k, v]) => k === always || v !== 0).map(([k, v]) => amount(v, k.replace(/s$/, '')));
+      const got = fields.length === 1 ? fields[0] : out.listUnitNarrow.replace('{0}', fields[0]).replace('{1}', fields[1]);
+      if (got !== want) throw new Error(`${tag}: DurationFormat ${JSON.stringify(d)} is "${want}", the parts make "${got}"`);
+    }
   }
   // useAmPm's test (time_format "language") and the first weekday (first_weekday "language").
   out.amPm = new Date('January 1, 2023 22:00:00').toLocaleString(tag).includes('10');
@@ -307,6 +338,39 @@ for (const tag of tags) {
 // A tag neither runtime has gets no table and isn't in languages.json's tags: Vitro falls back to English for it
 // openly (TableIntlSource.resolve), never through a table holding another locale's data.
 if (rejected.length) console.error(`no Intl data in Chromium or Node, so no table (English serves them):\n  ${rejected.join('\n  ')}`);
+// A locale table's file in OUT: [tag] is a BCP 47 tag from the capture's own list (no path of anyone's choosing), and
+// anything else is refused.
+const tableFile = (tag) => {
+  // Part by part (a language, then subtags), not one pattern with a repeated group.
+  const parts = String(tag).split('-');
+  const ok = /^[A-Za-z]{2,3}$/.test(parts[0]) && parts.slice(1).every((p) => /^[A-Za-z0-9]{2,8}$/.test(p));
+  if (!ok) throw new Error(`not a locale tag: ${JSON.stringify(tag)}`);
+  return join(OUT, `${tag}.json`);
+};
+if (process.argv.includes('--duration-only')) {
+  const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
+  if (recorded.browser !== browserVersion) throw new Error(`--duration-only: Chromium ${browserVersion}, but the tables are ${recorded.browser}'s`);
+  if (JSON.stringify(recorded.tags) !== JSON.stringify(Object.keys(tables).sort())) throw new Error('--duration-only: the locales differ from the committed tables');
+  for (const [tag, fresh] of Object.entries(tables)) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
+    const old = JSON.parse(readFileSync(tableFile(tag), 'utf8'));
+    const out = {};
+    for (const [k, v] of Object.entries(old)) {
+      if (k === 'unitNarrow' || k === 'listUnitNarrow') continue;
+      out[k] = v;
+      if (k === 'unit') { out.unitNarrow = fresh.unitNarrow; out.listUnitNarrow = fresh.listUnitNarrow; }
+    }
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
+    writeFileSync(tableFile(tag), JSON.stringify(out) + '\n');
+  }
+  const { durationNode, ...rest } = recorded;
+  const entries = Object.entries(rest);
+  entries.splice(entries.findIndex(([k]) => k === 'node') + 1, 0, ['durationNode', { icu: process.versions.icu, cldr: process.versions.cldr }]);
+  writeFileSync(join(OUT, 'languages.json'), JSON.stringify(Object.fromEntries(entries), null, 1) + '\n');
+  console.log(`unitNarrow and listUnitNarrow into ${Object.keys(tables).length} tables, from Chromium ${browserVersion} and Node's ICU ${process.versions.icu} (${fromNode.join(', ')})`);
+  await browser.close();
+  process.exit(0);
+}
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 if (fromNode.length) console.log(`from Node's ICU ${process.versions.icu} (Chromium lacks them): ${fromNode.join(', ')}`);
@@ -346,7 +410,8 @@ if (missing.size) {
 writeFileSync(join(OUT, 'languages.json'), JSON.stringify({
   frontend: FRONTEND_VERSION,
   browser: browserVersion,
-  // Where the tables marked "source": "node" came from (Chromium's own ICU version isn't visible to a page).
+  // Where the tables marked "source": "node" came from (Chromium's own ICU version isn't visible to a page). A full
+  // run takes all of theirs from this one; `--duration-only` records its own Node as `durationNode`.
   node: { icu: process.versions.icu, cldr: process.versions.cldr },
   // findAvailableLanguage's list: the languages the frontend has translations for.
   languages,

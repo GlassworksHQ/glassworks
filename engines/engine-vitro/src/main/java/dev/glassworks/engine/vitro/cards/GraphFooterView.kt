@@ -70,6 +70,13 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
     /** True when the history arrived and holds nothing plottable (only `unavailable`, say). */
     private var noHistory = false
 
+    /**
+     * True when the history came back empty for an entity HA has no state for (a deleted sensor an entities card's
+     * graph still names): `_computeCoordinates` returns before it has coordinates, so `_loading` stays and
+     * hui-graph-base draws its loading line, not the info line.
+     */
+    private var missing = false
+
     /** HA's footer error (`ui.components.history_charts.error`) while the stream is rejected; null otherwise. */
     private var error: String? = null
 
@@ -170,6 +177,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
                     if (states.isEmpty() && current != null) listOf(current) else states
                 }) { states ->
                     if (stream !== s) return@run
+                    missing = states.isEmpty() && ctx.store[id] == null
                     history = states
                     requestBuild()
                 }
@@ -222,7 +230,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
             line = built.line
             fill = built.fill
             noHistory = built.noHistory
-            if (noHistory) contentDescription = NO_HISTORY else if (contentDescription == NO_HISTORY) contentDescription = null
+            if (noHistory && !missing) contentDescription = NO_HISTORY else if (contentDescription == NO_HISTORY) contentDescription = null
             invalidate()
         }
     }
@@ -258,6 +266,14 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
         }
         // The path for another width is being built: nothing until it's there (a footer's width rarely changes).
         if (builtFor != width) return
+        if (noHistory && missing) {
+            // hui-graph-base's loading path, `M 0,h/2 L w,h/2`, over its fill down to the bottom (the shimmer that
+            // sweeps them isn't drawn: a still frame of it is the accent color).
+            val y = height / 2f
+            canvas.drawRect(0f, y, width.toFloat(), height.toFloat(), fillPaint)
+            canvas.drawLine(0f, y, width.toFloat(), y, linePaint)
+            return
+        }
         if (noHistory) {
             // `.info { position: absolute; top: calc(50% - 16px) }`, centered.
             canvas.drawText(NO_HISTORY, width / 2f, height / 2f - 16f * dp - infoPaint.ascent(), infoPaint)

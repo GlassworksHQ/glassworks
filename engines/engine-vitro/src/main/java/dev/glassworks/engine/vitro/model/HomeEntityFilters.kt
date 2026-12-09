@@ -81,7 +81,6 @@ object HomeEntityFilters {
              * reads as "null"), and an empty string where HA tests the value for truth, is none.
              */
             fun of(entities: JSONObject?, devices: JSONObject?, areas: List<JSONObject>, floors: List<JSONObject>): Registries {
-                fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key, "").ifEmpty { null }
                 fun JSONObject.each(): List<Pair<String, JSONObject>> = keys().asSequence().toList().mapNotNull { k -> optJSONObject(k)?.let { k to it } }
                 return Registries(
                     entities = entities?.each().orEmpty().associate { (id, e) ->

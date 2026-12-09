@@ -669,8 +669,6 @@ class EntityRows3aTest {
         assertNotNull("header stays out of scope", WebFallback.viewReason(headerView))
         val customView = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": [{"type": "custom:slider-entity-row", "entity": "light.a"}]}]}"""))
         assertNotNull("custom row stays out of scope", WebFallback.viewReason(customView))
-        val deviceClassView = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": [{"entity": "sensor.t", "secondary_info": "device_class"}]}]}"""))
-        assertNotNull("device_class secondary_info falls back", WebFallback.viewReason(deviceClassView))
     }
 
     @Test fun nestedGroupAddedWhileDetachedReattachesWithoutCmeAndUpdates() {
@@ -794,11 +792,30 @@ class EntityRows3aTest {
         )
     }
 
-    @Test fun attributeRowDeviceClassFallsBackToFrontend() {
-        val raw = JSONObject("""{"type": "entities", "entities": [{"type": "attribute", "entity": "sensor.t", "attribute": "device_class"}]}""")
-        assertTrue("attribute: device_class rejected by NativeOptions", NativeOptions.cardReasons("entities", raw).isNotEmpty())
+    @Test fun aDeviceClassAttributeShowsTheIntegrationsNameForTheClass() {
+        // HA's computeAttributeValueDisplay (frontend 20261125.1): a string `device_class` is the integration's
+        // translated name for the class (`component.<domain>.entity_component.<class>.name`), when HA has one; else the
+        // value as any other string. An attribute row and a row's `secondary_info` both write it.
+        HaDisplay.applyTranslations(
+            JSONObject("""{"resources": {"component.sensor.entity_component.temperature.name": "Temperature"}}"""),
+            component = true, requested = listOf("sensor"),
+        )
+        put("sensor.t", "21", "friendly_name" to "Living", "unit_of_measurement" to "°C", "device_class" to "temperature")
+        put("sensor.p", "40", "friendly_name" to "Power", "unit_of_measurement" to "W", "device_class" to "power")
+        val raw = JSONObject("""{"type": "entities", "entities": [
+            {"type": "attribute", "entity": "sensor.t", "attribute": "device_class", "name": "Kind"},
+            {"type": "attribute", "entity": "sensor.p", "attribute": "device_class", "name": "Other"},
+            {"entity": "sensor.t", "secondary_info": "device_class"}
+        ]}""")
+        assertTrue("native-options claims device_class: ${NativeOptions.cardReasons("entities", raw)}", NativeOptions.cardReasons("entities", raw).isEmpty())
         val view = LovelaceParser.parseView(0, JSONObject().put("cards", JSONArray().put(raw)))
-        assertNotNull("attribute: device_class falls back to HA frontend", WebFallback.viewReason(view))
+        assertNull("its view stays native", WebFallback.viewReason(view))
+        val c = card(raw.toString())
+        activity.setContentView(c)
+        layout(c)
+        val t = texts(c)
+        assertEquals("the class's name, in the attribute row and as secondary info: $t", 2, t.count { it == "Temperature" })
+        assertTrue("a class without a name is its value: $t", t.contains("power"))
     }
 
     @Test fun sectionRowAndAttributeAffixBoxHonorRtlAndLtrValueDirection() {
