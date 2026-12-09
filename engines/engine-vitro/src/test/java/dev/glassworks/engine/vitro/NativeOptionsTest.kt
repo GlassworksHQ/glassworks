@@ -52,6 +52,30 @@ class NativeOptionsTest {
         if (case.has("reason")) assertEquals(what, case.getString("reason"), reason)
     }
 
+    /**
+     * HA's Home overview for a home with nothing set up yet, as HA's own strategy generates it (the oracle fixtures
+     * `home-overview-oracle.mjs` wrote from frontend 20261125.1): its welcome, the `empty-state` card with its icon
+     * buttons, draws natively but for "Add new device"'s `fire-dom-event`, which ha-panel-home.ts answers with HA's
+     * add-integration dialog (no URL opens it, so Vitro can't hand the tap to HA's frontend yet).
+     */
+    @Test
+    fun theEmptyHomesWelcomeWaitsOnlyOnItsAddDeviceEvent() {
+        val dir = java.io.File("src/test/resources/dev/glassworks/engine/vitro/home-overview")
+        for (name in listOf("empty-home")) {
+            val view = JSONObject(java.io.File(dir, "$name.json").readText()).getJSONObject("expected")
+            assertTrue("$name: HA's welcome has icon buttons", view.toString().contains("\"icon\":\"mdi:plus\""))
+            val (route, reason) = route(view)
+            assertEquals("$name: $reason", "frontend", route)
+            assertTrue("$name: $reason", reason!!.startsWith("`empty-state` `buttons[0].tap_action` isn't drawn natively: a `fire-dom-event`") &&
+                "add-integration dialog" in reason)
+            // Without that event, the rest of the welcome (its icons among it) is native.
+            val card = view.getJSONArray("cards").getJSONObject(view.getJSONArray("cards").length() - 1)
+            card.getJSONArray("buttons").getJSONObject(0).put("tap_action", JSONObject().put("action", "navigate").put("navigation_path", "/config/integrations/dashboard"))
+            val (without, why) = route(view)
+            assertEquals("$name without the event: $why", "native", without)
+        }
+    }
+
     @Test
     fun eachFindingFallsBackAndEachPlainConfigStaysNative() {
         for (c in objects(cases.getJSONArray("cards"))) {
