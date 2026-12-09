@@ -28,14 +28,20 @@ class PictureHeaderFooterView(private val ctx: VitroCardContext, config: JSONObj
     private val dst = Rect()
 
     init {
-        // The img's `alt`: `alt_text`; an empty one is decorative and names nothing.
-        config.optString("alt_text", "").takeIf { it.isNotEmpty() }?.let { contentDescription = it }
         bindHaActions(ctx, config, null, defaultTap = "more-info", defaultHold = "none")
         // HA's `hasAnyAction` (no `tap_action`, or any `tap_action`, `hold_action` or `double_tap_action` but `none`,
         // `{}` included) gives the img its `tabindex`; without one it takes no press and no focus. An image either way.
         fun has(k: String) = config.optJSONObject(k)?.let { it.optString("action") != "none" } ?: false
         val clickable = config.optJSONObject("tap_action") == null || has("tap_action") || has("hold_action") || has("double_tap_action")
         VitroAccess.role(this, A11yRole.IMAGE)
+        // The img's `alt`: `alt_text`, and an empty one is decorative and names nothing. With no `alt_text` the img has
+        // no name of its own and a screen reader reads its file's name: one that takes a press is named that way.
+        val alt = if (config.has("alt_text") && !config.isNull("alt_text")) config.optString("alt_text") else null
+        contentDescription = when {
+            alt != null -> alt.ifEmpty { null }
+            clickable -> fileName(config.optString("image"))
+            else -> null
+        }
         if (!clickable) {
             isClickable = false
             isLongClickable = false
@@ -48,6 +54,13 @@ class PictureHeaderFooterView(private val ctx: VitroCardContext, config: JSONObj
                 invalidate()
             }
         }
+    }
+
+    /** The last part of [url]'s path ("album.png"), decoded; null for a `data:` image, which has no file. */
+    private fun fileName(url: String): String? {
+        if (url.trimStart().startsWith("data:")) return null
+        val name = url.substringBefore('#').substringBefore('?').trimEnd('/').substringAfterLast('/')
+        return runCatching { java.net.URLDecoder.decode(name, "UTF-8") }.getOrDefault(name).ifBlank { null }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
