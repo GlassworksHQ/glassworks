@@ -217,9 +217,9 @@ class NativeCardsAndRowsTest {
             "footer": {"type": "buttons", "entities": ["light.lamp", "switch.heater", {"entity": "sensor.temp", "name": "Temperature"}]}}"""))
         layout(c, 400)
         fun topIn(v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== c) { y += x.top; x = x.parent as? View }; return y }
-        val title = all(c).filterIsInstance<TextView>().first { it.text.toString().contains("Living room") }
-        val lastRow = all(c).filterIsInstance<TextView>().first { it.text == "Patio Heater" }
-        val temperature = all(c).filterIsInstance<TextView>().first { it.text == "Temperature" }
+        val title = all(c).first { v -> drawnWords(v).any { it.contains("Living room") } }
+        val lastRow = all(c).first { "Patio Heater" in drawnWords(it) }
+        val temperature = all(c).first { "Temperature" in drawnWords(it) }
         val chips = all(c).filter { it.isClickable && it.isShownIn(c) && it !is EntitiesCardView && topIn(it) < topIn(title) }
         assertEquals("the header's two chips above the title", 2, chips.size)
         assertTrue("the footer's chips below the rows", topIn(temperature) > topIn(lastRow) + lastRow.height)

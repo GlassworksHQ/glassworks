@@ -295,6 +295,13 @@
       }
     },
     "entityRow": {"anyOf": ["@rowEntity", "@rowConfig"]},
+    "entitiesHeaderFooter": {
+      "by": "type",
+      "why": "Vitro draws only HA's buttons header and footer on an entities card (#861)",
+      "cases": {
+        "buttons": {"keys": {"type": "any", "entities": {"list": "@buttonsRowEntry"}}}
+      }
+    },
     "buttonsRowEntry": {
       "anyOf": [
         {"entity": ["*"]},
@@ -1623,6 +1630,8 @@
       "keys": {
         "title": "text",
         "entities": {"list": "@entityRow"},
+        "header": "@entitiesHeaderFooter",
+        "footer": "@entitiesHeaderFooter",
         "show_header_toggle": {"values": [false], "why": "Vitro shows the header toggle only under a title"},
         "state_color": {"values": [true], "why": "Vitro always colors an active row's icon"},
         "color": {"values": ["state"], "why": "Vitro always colors an active row's icon by its state"}
