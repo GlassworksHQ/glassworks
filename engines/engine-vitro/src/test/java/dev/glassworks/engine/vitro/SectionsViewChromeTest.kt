@@ -141,6 +141,16 @@ class SectionsViewChromeTest {
         assertEquals("the wrapper centered (470 to 970), the sidebar in its second track", 470 + 234 + 32, sidebar.left)
     }
 
+    @Test fun aPinnedTileLikeCardIsAsTallAsTheViewport() {
+        // tileCardStyle's `ha-card { height: 100% }` (#1661): pinned with card-mod's `position: fixed`, HA resolves the
+        // 100% against the viewport, so a shortcut is as tall as the view; it'd be its own height otherwise.
+        val pinned = JSONObject().put("type", "shortcut").put("label", "Kitchen")
+            .put("card_mod", JSONObject().put("style", "ha-card { position: fixed; bottom: 16px; right: 16px; width: 200px; }"))
+        val vv = render(JSONObject().put("sections", JSONArray().put(section(tile("light.a"), pinned))))
+        val card = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.ShortcutCardView>().single()
+        assertEquals("the viewport's height", vv.height, card.height)
+    }
+
     @Test fun aPinnedCardOfAHiddenSidebarIsHiddenWithIt() {
         // card-mod's `position: fixed` takes a card to the view's overlay: the sidebar's conditions go with it.
         val pinned = tile("light.c").put("card_mod", JSONObject().put("style", "ha-card { position: fixed; bottom: 16px; right: 16px; }"))
