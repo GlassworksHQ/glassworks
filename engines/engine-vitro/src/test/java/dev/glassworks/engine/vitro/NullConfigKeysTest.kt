@@ -4,10 +4,8 @@
 
 package dev.glassworks.engine.vitro
 
-import android.app.Activity
 import android.app.Application
 import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AreaCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
@@ -17,26 +15,20 @@ import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.MiniGraphCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.LovelaceParser
-import dev.glassworks.engine.vitro.theme.ThemeCatalog
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
-import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
@@ -49,42 +41,7 @@ import org.robolectric.shadows.ShadowLooper
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h600dp-land-mdpi")
-class NullConfigKeysTest {
-    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
-    private val store = EntityStore()
-    /** Where the cards navigated to (`navigate` and `url` actions alike). */
-    private val navigated = ArrayList<String>()
-
-    @After fun forget() = HaDisplay.reset()
-
-    private fun ctx() = VitroCardContext(
-        context = activity, haBase = FakeHaServer.BASE, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-        accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = { navigated += it }, openMoreInfo = {},
-        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-    )
-
-    /** [json] with every object, at every depth, reading a JSON null as Android's org.json does. */
-    private fun android(json: String): JSONObject = deep(JSONObject(json)) as JSONObject
-
-    private fun deep(v: Any?): Any? = when (v) {
-        is JSONObject -> AndroidJson().also { o -> v.keys().forEach { k -> o.put(k, deep(v.get(k))) } }
-        is JSONArray -> JSONArray().also { a -> for (i in 0 until v.length()) a.put(deep(v.get(i))) }
-        else -> v
-    }
-
-    private fun card(json: String) = CardConfig(JSONObject(json).getString("type"), android(json))
-
-    private fun lay(v: View, w: Int = 400): View {
-        activity.setContentView(v)
-        ShadowLooper.idleMainLooper()
-        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        v.layout(0, 0, w, v.measuredHeight)
-        return v
-    }
-
-    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
-
+class NullConfigKeysTest : NullConfigFixture() {
     /** What a card shows: its texts, and its icons with their colors. */
     private fun drawn(v: View): List<String> = all(v).mapNotNull {
         when {
