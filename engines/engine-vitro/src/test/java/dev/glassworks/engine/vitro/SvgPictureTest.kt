@@ -103,6 +103,9 @@ class SvgPictureTest {
             prepared(("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>" + body).toByteArray(Charsets.ISO_8859_1)))
         assertEquals("UTF-8 declared", true to emptyList<String>(), prepared(("<?xml version='1.0' encoding='utf-8'?>" + body).toByteArray()))
         assertEquals("none declared", true to emptyList<String>(), prepared(body.toByteArray()))
+        // Plain ASCII declared ISO-8859-1 (SVG Repo's icons, Illustrator 19's exports) reads the same in UTF-8 (#1811 review).
+        val ascii = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><text>Cafe</text></svg>"
+        assertEquals("ASCII declared ISO-8859-1", true to emptyList<String>(), prepared(("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>" + ascii).toByteArray(Charsets.ISO_8859_1)))
         assertEquals("a UTF-8 byte order mark", true to emptyList<String>(), prepared(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + body).toByteArray()))
     }
 
@@ -112,6 +115,9 @@ class SvgPictureTest {
         assertEquals(200, bmp.width)
         assertEquals("the root's 4:1, not the comment's 1:1", 50, bmp.height)
         assertFalse("an svg in a comment isn't an SVG", SvgPicture.looksLikeSvg("<!-- <svg> --><html><body/></html>".toByteArray()))
+        // A `>` in a quoted attribute value doesn't end the root's tag: its width and height after it are still its own.
+        val quoted = draw("""<svg xmlns="http://www.w3.org/2000/svg" data-note="a>b" width="400" height="100"><rect width="400" height="100" fill="red"/></svg>""")
+        assertEquals("the root's 4:1, past the quoted `>`", 50, quoted.height)
     }
 
     @Test fun theScanIsLinearWhateverIsLeftOpen() {
@@ -122,8 +128,10 @@ class SvgPictureTest {
         SvgPicture.unsupported("<svg><style>" + "<style>".repeat(30_000))
         SvgPicture.unsupported("""<svg xmlns="http://www.w3.org/2000/svg"><style>""" + "/* ".repeat(40_000) + "</style></svg>")
         SvgPicture.unsupported("<svg>" + " style=\"".repeat(30_000))
+        // A `<!` declaration over and over: the `[` of a DOCTYPE's subset was looked for to the end every time.
+        SvgPicture.unsupported("<!a>".repeat(400_000) + "<svg/>")
         val ms = (System.nanoTime() - started) / 1_000_000
-        assertTrue("four open-ended scans took $ms ms", ms < 5_000)
+        assertTrue("five open-ended scans took $ms ms", ms < 5_000)
     }
 
     @Test fun usesThatReachTooManyElementsGoToHa() {
@@ -134,6 +142,10 @@ class SvgPictureTest {
         assertEquals(reason, SvgPicture.unsupported("""$svg<g id="l0"><rect width="1" height="1"/></g>$levels</defs><use href="#l9"/></svg>"""))
         assertEquals("a loop is past any cap", reason,
             SvgPicture.unsupported("""$svg<g id="a"><use href="#b"/></g><g id="b"><use href="#a"/></g></defs><use href="#a"/></svg>"""))
+        // Reach is the elements drawn, not the <use>s: a symbol of five thousand rects drawn a thousand times is five
+        // million rects (#1811 review: one of fifty thousand, nineteen thousand times, fits in 2 MiB).
+        assertEquals(reason, SvgPicture.unsupported("""$svg<symbol id="s">""" + "<rect width=\"1\" height=\"1\"/>".repeat(5_000) +
+            "</symbol></defs>" + """<use href="#s"/>""".repeat(1_000) + "</svg>"))
         assertNull("a floor plan's furniture: a thousand <use>s of symbols", SvgPicture.unsupported(
             """$svg<symbol id="chair" viewBox="0 0 2 2"><rect width="2" height="2"/></symbol></defs>""" + """<use href="#chair" x="1"/>""".repeat(1000) + "</svg>"))
     }

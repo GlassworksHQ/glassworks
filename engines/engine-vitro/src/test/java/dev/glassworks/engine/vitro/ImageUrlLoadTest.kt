@@ -291,25 +291,32 @@ class ImageUrlLoadTest {
         assertTrue(spooled().isEmpty())
     }
 
-    @Test fun theSvgQueueHasAnEnd() {
-        // One SVG drawing for good (a <use> bomb the scan missed, a huge plan) mustn't queue every later one without end,
-        // each holding its markup: past the queue's room, a picture goes to HA's frontend, recorded (#1811 review).
+    @Test fun theSvgQueueHasAnEndAndABusyMomentIsntRemembered() {
+        // One SVG drawing for good mustn't queue every later one without end, each holding its markup: past the queue's
+        // room a picture gets nothing for now. Nothing is recorded: a busy moment isn't the picture's fault, so it isn't
+        // sent to HA's frontend for the session, and it's drawn the next time its card is built (#1811 review).
         val gate = java.util.concurrent.CountDownLatch(1)
         dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = { gate.await(20, java.util.concurrent.TimeUnit.SECONDS) }
+        val empty = CopyOnWriteArrayList<String>()
         try {
             val c = ctx()
-            for (n in 0..dev.glassworks.engine.vitro.ui.SvgPicture.MAX_SVG_QUEUE + 1) c.loadImage("/local/many/$n.svg") {}
+            for (n in 0..dev.glassworks.engine.vitro.ui.SvgPicture.MAX_SVG_QUEUE + 1) {
+                val url = "/local/many/$n.svg"
+                c.loadImage(url) { if (it == null) empty += url }
+            }
             val deadline = System.nanoTime() + 10_000_000_000L
-            while (svgFallbacks.isEmpty() && System.nanoTime() < deadline) {
+            while (empty.isEmpty() && System.nanoTime() < deadline) {
                 shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
                 Thread.sleep(5)
             }
-            assertEquals("one drawing, the queue full, one past it", 1, svgFallbacks.size)
-            assertEquals("too many SVG pictures waiting to be drawn", svgFallbacks.single().second)
+            assertEquals("one drawing, the queue full, one past it, given nothing for now", 1, empty.size)
+            assertTrue("nothing recorded", svgFallbacks.isEmpty() && dev.glassworks.engine.vitro.ui.SvgFallback.isEmpty)
         } finally {
             gate.countDown()
             dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = null
         }
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        assertNotNull("drawn the next time it's asked for", load(empty.single()))
     }
 
     @Test fun anSvgPastItsCapOrOneItCantReadGoesToHaToo() {
