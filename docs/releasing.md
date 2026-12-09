@@ -540,6 +540,55 @@ and `/android`, behind `?apk=release`, install the newest release of their line 
 on a line, is a change to the frame's `installer.json` `releases`: write Refract's `releases.json` again
 (`REFRACT_RELEASES=write npm test -w @glassworks/kiln-app -- refract-releases`) and deploy Refract after the merge.
 
+## Google Play
+
+Glassworks for generic Android is also built for Google Play (#1499): the `play` build type of
+`frames/generic-android/android`, as `dev.glassworks.play` (claimed on the Play Console). Not published yet.
+
+```sh
+./gradlew :generic-android:bundlePlay     # build/outputs/bundle/play/generic-android-play.aab
+```
+
+**What's different from the GitHub build.**
+
+- **One app bundle with both ABIs.** Play gives each device its own split. A per-ABI GeckoView AAR can't share a
+  classpath with another ([ABIs](#abis)), so this build takes GeckoView's multi-ABI AAR (`geckoview`, same version,
+  classes and dependencies) and keeps the frame's ABIs. Each device's download is about the size of its release APK,
+  well under Play's 200 MB limit.
+- **No self-updates.** Play's Device and Network Abuse policy bans an app installing its own updates.
+  `src/play/AndroidManifest.xml` removes `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION` and the
+  receiver that hears PackageInstaller. The app's release line is `ReleaseLine.GENERIC_ANDROID_PLAY`: the same
+  `generic-android-v*` releases, offered only once the release carries `google-play-<version>.txt`. Install then opens
+  the app's page in the Play Store app. There's no Silent updates step, sensor or row, and no Update channel.
+- **No privileged permissions.** `INSTALL_PACKAGES`, `REBOOT`, `WRITE_SECURE_SETTINGS`, `MANAGE_USB`, `READ_LOGS` and
+  `OVERRIDE_WIFI_CONFIG` are only granted to an app in `/system/priv-app` (the Mirror's legacy build), and Play's
+  review flags them.
+- **targetSdk 36**, which Play asks of new apps since 2026-08-31. The GitHub builds stay at 35 until they're raised
+  ([Raising targetSdk](#raising-targetsdk)). At 36, Android 16 stops calling `onBackPressed`, which `MainActivity`'s
+  back uses, so the Play manifest sets `android:enableOnBackInvokedCallback="false"`. On large screens Android 16
+  also ignores a requested orientation; the generic app follows the device's rotation, so nothing changes there.
+
+PR CI (`size-generic`) builds the bundle and checks its id, target, ABIs and that none of those permissions are in it.
+
+**Signing.** Play App Signing: Play signs what it serves with its own key. The bundle is signed with Glassworks'
+release key (`GENERIC_*`) as the upload key. The two ids keep a Play install and a GitHub one apart either way.
+
+**The marker.** `google-play-<version>.txt` on the `generic-android-v<version>` release means Play's production track
+serves that version. Without it a Play build offers nothing newer, so Home Assistant never sends someone to Play
+before Play has the update. A missing marker only costs the card; Play still updates the app on its own.
+
+**Still to do** (the rest of #1499):
+
+1. The release side: a `release.yml` job that builds and uploads the signed bundle through the Play Developer API
+   (a service account's key in the `release-signing` environment), and a scheduled `play-sync.yml` that reads the
+   production track and uploads the marker to each release Play serves.
+2. `glassworks.dev/privacy`, the store listing (screenshots, feature graphic) and the Play Console declarations: the
+   foreground service types (microphone for the wake word, connectedDevice for the Bluetooth proxy and Improv, camera
+   for presence, location, which the Bluetooth proxy's scan needs on Android 12+), device admin and
+   `SYSTEM_ALERT_WINDOW`.
+3. A personal developer account's closed test: 12 or more testers opted in for 14 days before production.
+4. A real-device run of the Play build on Android 16 or newer (back, orientation, the update card's Install).
+
 ## Frame releases
 
 A frame version is the version of the parts of a device that Glassworks owns (#139): the S1's boot-side services,
@@ -689,6 +738,7 @@ version raises that bar by one level (Android 17 needs 35;
 | Date | targetSdk | Why | PR |
 |---|---|---|---|
 | 2026-11-15 | 34 → 35 | Android 17 (the Pixel Tablet) installs updates without a tap | #277 |
+| 2026-12-09 | 36 (Play build only) | Google Play's target for new apps ([Google Play](#google-play)) | #1499 |
 
 ## The secret store and downgrades
 

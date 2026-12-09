@@ -22,14 +22,17 @@ data class GithubRelease(
     val assets: List<ReleaseAsset>,
 )
 
-/** A published release this app can install: version, notes and the two assets. */
+/**
+ * A published release this app can install: version, notes and the two assets. A Google Play build's offer
+ * ([ReleaseLine.playId]) has neither: Play installs it, so [apk] and [sha256] are null.
+ */
 data class UpdateOffer(
     val version: AppVersion,
     val tag: String,
     val notes: String,
     val releaseUrl: String,
-    val apk: ReleaseAsset,
-    val sha256: ReleaseAsset,
+    val apk: ReleaseAsset?,
+    val sha256: ReleaseAsset?,
     /** A beta: a GitHub pre-release, which only [UpdateChannel.BETA] takes (#605). */
     val prerelease: Boolean = false,
 )
@@ -82,6 +85,12 @@ class ReleaseLine(
     val tagPrefix: String,
     /** Whether a tag without the prefix (`v1.2.3`) is also this app's: the S1 app's releases before the prefix. */
     val plainTags: Boolean,
+    /**
+     * Set on a build Google Play installs and updates (#1499): its id on Play. Play's policy bans an app installing
+     * updates itself, so such a build never downloads an APK. A release is offered only once it carries
+     * [playMarkerName], which the Play sync workflow adds when Play serves that version, and Install opens Play.
+     */
+    val playId: String? = null,
     private val stem: (ApkAbi) -> String,
 ) {
     /** The version in one of this app's tags; null for any other tag. */
@@ -93,6 +102,13 @@ class ReleaseLine(
 
     fun apkName(abi: ApkAbi, v: AppVersion) = "${stem(abi)}-$v.apk"
     fun shaName(abi: ApkAbi, v: AppVersion) = "${apkName(abi, v)}.sha256"
+
+    /**
+     * The asset that says Google Play serves [v] to everyone on its production track (#1499): `google-play-1.2.3.txt`,
+     * added to the release by .github/workflows/play-sync.yml. Until then, a Play build offers nothing newer: Play would
+     * have no update to show yet.
+     */
+    fun playMarkerName(v: AppVersion) = "google-play-$v.txt"
 
     companion object {
         /** The S1 app: `v1.2.3` or `aqara-s1-plus-v1.2.3`, with [ApkAbi]'s names. */
@@ -109,6 +125,14 @@ class ReleaseLine(
         val GENERIC_ANDROID_LEGACY = ReleaseLine("glassworks-generic-android-legacy", "generic-android-legacy-", plainTags = false) { abi ->
             "glassworks-generic-android-legacy-${abi.id}"
         }
+
+        /**
+         * Its Google Play build (#1499), `dev.glassworks.play`: the generic app's releases (`generic-android-v1.2.3`),
+         * but Play installs them. A release is offered once Play serves it ([playMarkerName]); its APKs are never read.
+         */
+        val GENERIC_ANDROID_PLAY = ReleaseLine(
+            "glassworks-generic-android-play", "generic-android-", plainTags = false, playId = "dev.glassworks.play",
+        ) { abi -> "glassworks-generic-android-${abi.id}" }
     }
 }
 
@@ -230,6 +254,13 @@ object Releases {
             val a = r.assets.singleOrNull { it.name == name } ?: throw ReleaseFormatException("release ${r.tag} has no $name")
             if (!isReleaseDownload(a.url, r.tag, name)) throw ReleaseFormatException("unexpected download URL for $name")
             return a
+        }
+        // A Google Play build (#1499): Play installs it, so no APK, only the word that Play serves this version.
+        if (line.playId != null) {
+            val marker = line.playMarkerName(v)
+            if (r.assets.none { it.name == marker }) throw ReleaseFormatException("release ${r.tag} is not on Google Play yet")
+            asset(marker)
+            return UpdateOffer(v, r.tag, r.body, r.htmlUrl.takeIf(::isHttps).orEmpty(), apk = null, sha256 = null, prerelease = r.prerelease)
         }
         val abis = ApkAbi.among(deviceAbis)
         if (abis.isEmpty()) throw ReleaseFormatException("no APK is built for this device's ABIs (${deviceAbis.joinToString()})")

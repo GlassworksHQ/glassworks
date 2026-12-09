@@ -784,11 +784,12 @@ class PanelDevice(
             "update_status", "Update status", "mdi:update", EntityCategory.DIAGNOSTIC,
             disabledByDefault = true, get = { updates.statusText() },
         ),
-        // On: it's what people check to know whether an update needs someone at the panel (#422).
-        TextSensorEntity(
+        // On: it's what people check to know whether an update needs someone at the panel (#422). Not on a Google Play
+        // build (#1499): Play installs its updates, so the app has none of its own to make silent.
+        *listOfNotNull(TextSensorEntity(
             "silent_updates", "Silent updates", "mdi:auto-download", EntityCategory.DIAGNOSTIC,
             get = { updates.silentUpdates?.state.orEmpty() },
-        ),
+        ).takeIf { runtime.releases.playId == null }).toTypedArray(),
         // --- Home Assistant sign-in (docs/onboarding.md)
         TextSensorEntity(
             "home_assistant_url", "Home Assistant URL", "mdi:home-assistant", EntityCategory.DIAGNOSTIC,

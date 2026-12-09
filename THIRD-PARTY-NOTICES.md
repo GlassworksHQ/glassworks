@@ -46,7 +46,8 @@ of `:kiosk`, including transitive dependencies. The versions are the ones Gradle
 ### GeckoView (browser engine)
 
 - Module: `org.mozilla.geckoview:geckoview-armeabi-v7a:159.0.20261102144711` (the armeabi-v7a APK),
-  `org.mozilla.geckoview:geckoview-arm64-v8a:159.0.20261102144711` (the arm64-v8a APK)
+  `org.mozilla.geckoview:geckoview-arm64-v8a:159.0.20261102144711` (the arm64-v8a APK),
+  `org.mozilla.geckoview:geckoview:159.0.20261102144711` (the Google Play app bundle, with every ABI)
 - Licence: MPL-2.0. Some engine libraries are LGPL-2.1-or-later: `liblgpllibs.so`, and
   `libmozavcodec.so`/`libmozavutil.so` (parts of FFmpeg). Other parts are under other free licences.
 - Copyright: Mozilla Foundation and contributors
@@ -99,6 +100,15 @@ build if one is missing here.
   - `org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.8.1`
   - `org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1`
   - `org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1`
+
+### The Google Play build of Glassworks for generic Android (#1499)
+
+`dev.glassworks.play`: the `play` build type of [`frames/generic-android/android`](frames/generic-android/android),
+one app bundle for every ABI the frame runs, which Google Play splits per device. Its libraries are the generic app's
+(all listed in this section), with one difference: GeckoView 159's multi-ABI AAR
+(`org.mozilla.geckoview:geckoview:159.0.20261102144711`, listed under GeckoView above) in place of the per-ABI ones.
+`checkPlayThirdPartyNotices` in that build file fails a Play build if one is missing here. Like every build, it has no
+Google Play services client libraries.
 
 ### libwebrtc (Vitro's WebRTC camera streams)
 

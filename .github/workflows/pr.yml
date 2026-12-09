@@ -50,7 +50,8 @@
 #            adds it to the PR's size comment. Then its legacy build (#198, arm64-v8a) builds, with its
 #            id, minSdk, the system permissions and its icons on API 23 (tools/legacy/apk-icons.py)
 #            checked; no budget yet. Every APK also goes through tools/release/check-update-compat.sh --app (it still updates
-#            installed copies in place)
+#            installed copies in place). Last, its Google Play bundle (#1499): its id, target, ABIs and the
+#            permissions Play refuses checked with bundletool
 #   branding rebuilds the S1's and the Mirror's boot animation and splash (branding/boot/generate.py) in a
 #            pinned Python image, one frame per runner, and fails if the committed files differ
 #   site     glassworks.dev (site/): lint, typecheck, the static build, and the SEO check on the built
@@ -1703,7 +1704,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.size_generic != 'false') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60   # the Play bundle (#1499) after the APKs
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -1814,6 +1815,33 @@ jobs:
           # Its icons load on Android 6: the Mirror's first start crashed on one that didn't (#198).
           python3 tools/legacy/apk-icons.py --aapt2 "$aapt2" "$apk" drawable/ic_notification
           echo "Legacy APK (arm64-v8a): $(stat -c %s "$apk") bytes" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The Google Play build (#1499)
+        # One app bundle with every ABI the frame runs, as dev.glassworks.play, with none of the permissions Play's
+        # policies refuse (src/play/AndroidManifest.xml). bundletool reads the bundle's manifest; pinned by its digest.
+        env:
+          BUNDLETOOL_URL: https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          BUNDLETOOL_SHA256: a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
+        run: |
+          ./gradlew :generic-android:bundlePlay
+          aab=frames/generic-android/android/build/outputs/bundle/play/generic-android-play.aab
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bundletool.jar" "$BUNDLETOOL_URL"
+          echo "$BUNDLETOOL_SHA256  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
+          manifest="$(java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle "$aab")"
+          grep -q 'package="dev.glassworks.play"' <<< "$manifest" || { echo "::error::the Play bundle isn't dev.glassworks.play"; exit 1; }
+          grep -q 'android:targetSdkVersion="36"' <<< "$manifest" || { echo "::error::the Play bundle doesn't target API 36"; exit 1; }
+          # At API 36 Android stops calling onBackPressed unless the app opts out; MainActivity's back needs it.
+          grep -q 'android:enableOnBackInvokedCallback="false"' <<< "$manifest" || { echo "::error::the Play bundle lost its onBackPressed opt-out"; exit 1; }
+          for perm in REQUEST_INSTALL_PACKAGES UPDATE_PACKAGES_WITHOUT_USER_ACTION INSTALL_PACKAGES REBOOT WRITE_SECURE_SETTINGS MANAGE_USB READ_LOGS OVERRIDE_WIFI_CONFIG WRITE_SETTINGS; do
+            if grep -q "android:name=\"android.permission.$perm\"" <<< "$(grep 'uses-permission' <<< "$manifest")"; then echo "::error::the Play bundle asks for $perm"; exit 1; fi
+          done
+          if grep -q 'dev.glassworks.update.UpdateInstallReceiver' <<< "$manifest"; then echo "::error::the Play bundle still has the update receiver"; exit 1; fi
+          for a in $(jq -r '.abis[]' frames/generic-android/design/frame.json); do
+            unzip -l "$aab" | grep -q "base/lib/$a/libxul.so" || { echo "::error::the Play bundle has no $a GeckoView"; exit 1; }
+          done
+          others="$(unzip -l "$aab" | sed -n 's|.*base/lib/\([^/]*\)/.*|\1|p' | sort -u | grep -vxF -f <(jq -r '.abis[]' frames/generic-android/design/frame.json) || true)"
+          [ -z "$others" ] || { echo "::error::the Play bundle carries other ABIs: $others"; exit 1; }
+          echo "Play bundle (every ABI): $(stat -c %s "$aab") bytes" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Size, change and budget
         run: |

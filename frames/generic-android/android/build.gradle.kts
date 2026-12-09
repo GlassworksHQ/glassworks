@@ -8,6 +8,12 @@
 //   ./gradlew :generic-android:assembleLegacy -Ps1Abi=arm64-v8a -PlegacyAbi=arm64-v8a
 // A build type, not a product flavor: a flavor would rename debug's and release's tasks and add BuildConfig.FLAVOR
 // to them. Their tasks stay as they were. Their APKs change only through desugaring, which is the module's (below).
+//
+// Its Google Play build (#1499) is the `play` build type: the release build as dev.glassworks.play, an app bundle with
+// both of the frame's ABIs (Play gives each device its own), targeting API 36 as Play asks of new apps, with the
+// permissions Play's policies refuse taken out (src/play/AndroidManifest.xml). Play installs its updates; the app only
+// says one is out and opens Play (ReleaseLine.GENERIC_ANDROID_PLAY). docs/releasing.md, "Google Play".
+//   ./gradlew :generic-android:bundlePlay
 plugins {
     id("com.android.application")
     id("glassworks.android")
@@ -31,6 +37,15 @@ val testBuild: String = ((findProperty("s1TestBuild") as String?) ?: System.gete
 // The ABI this APK is built for (-Ps1Abi or S1_ABI; the root build.gradle.kts picks it for every module). This
 // frame runs arm64-v8a and armeabi-v7a (frames/generic-android/design/frame.json): build each with -Ps1Abi.
 val s1Abi: String by rootProject.extra
+
+// The Play build's ABIs: every one the frame runs (design/frame.json), in one app bundle. A per-ABI GeckoView AAR
+// can't share a classpath with another (root build.gradle.kts), so this build takes GeckoView's multi-ABI AAR instead
+// (below), and Play splits the bundle per device.
+@Suppress("UNCHECKED_CAST")
+val playAbis: List<String> = (groovy.json.JsonSlurper().parse(file("../design/frame.json")) as Map<String, Any?>)["abis"] as List<String>
+
+/** The Google Play build's id (#1499), claimed on Play: its own app beside the GitHub one (GenericApp.PLAY_APPLICATION_ID). */
+val playApplicationId = "dev.glassworks.play"
 
 // Release signing, from the environment only, with this app's own key (frames/generic-android/README.md,
 // "Signing"). Never the S1 app's key. Nothing set: an unsigned release APK. Partly set, or
@@ -78,6 +93,14 @@ android {
             applicationIdSuffix = ".legacy"
             matchingFallbacks += "release"
         }
+        // The Google Play build (#1499): the release build's settings, its id and target set below. The release key
+        // signs it as Play's upload key; Play signs what it serves with its own (Play App Signing), so a Play install
+        // and a GitHub one never update each other, as the two ids already make sure.
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            ndk { abiFilters += playAbis }
+        }
     }
 
     // java.time, Base64 and friends below API 26, for the legacy build. AGP has no per-variant switch, so the release
@@ -104,6 +127,26 @@ androidComponents {
         v.minSdk = 23
         (v as com.android.build.api.variant.HasHostTestsBuilder).hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
     }
+    // The Play build (#1499): API 36, the target Play asks of new apps since 2026-08-31, where the GitHub builds stay at
+    // 35 until they move too. Its unit tests are the release build's, as the legacy build's are.
+    beforeVariants(selector().withBuildType("play")) { v ->
+        v.targetSdk = 36
+        (v as com.android.build.api.variant.HasHostTestsBuilder).hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
+    }
+    // Not an applicationIdSuffix: Play's id is its own, not the GitHub app's with a suffix. BuildConfig.APPLICATION_ID
+    // follows it, and GenericApp picks the Play release line from it.
+    onVariants(selector().withBuildType("play")) { v -> v.applicationId.set(playApplicationId) }
+}
+
+// GeckoView's multi-ABI AAR for the Play build, in place of the one-ABI AAR engine-gecko asks for: the same version,
+// classes and dependencies (its POM), with every ABI's libraries, of which the ABI filters keep the frame's.
+configurations.matching { it.name.startsWith("play") && it.name.endsWith("Classpath") }.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.mozilla.geckoview" && requested.name == "geckoview-$s1Abi") {
+            useTarget("org.mozilla.geckoview:geckoview:${requested.version}")
+            because("the Play build is one app bundle with every ABI (#1499)")
+        }
+    }
 }
 
 dependencies {
@@ -115,6 +158,7 @@ dependencies {
     implementation(project(":glassworks-core"))
     debugImplementation(project(":engine-gecko"))
     releaseImplementation(project(":engine-gecko"))
+    "playImplementation"(project(":engine-gecko"))
     "legacyImplementation"(project(":engine-gecko-legacy"))
     implementation(project(":engine-vitro"))
     // Vitro's cameras over WebRTC (libs/ha-webrtc on libwebrtc), registered when Vitro is on.
@@ -191,8 +235,10 @@ fun checkNotices(name: String, variant: String) = tasks.register(name) {
 }
 val checkThirdPartyNotices = checkNotices("checkThirdPartyNotices", "release")
 val checkLegacyNotices = checkNotices("checkLegacyThirdPartyNotices", "legacy")
+val checkPlayNotices = checkNotices("checkPlayThirdPartyNotices", "play")
 tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkThirdPartyNotices) }
 tasks.matching { it.name == "preLegacyBuild" }.configureEach { dependsOn(checkLegacyNotices) }
+tasks.matching { it.name == "prePlayBuild" }.configureEach { dependsOn(checkPlayNotices) }
 
 // The legacy engine's GeckoView is built for -PlegacyAbi (root build.gradle.kts), the APK for -Ps1Abi: an APK must
 // have them match, or it would carry no engine for its ABI.
@@ -219,4 +265,4 @@ val checkReleaseSigning by tasks.registering {
         if (keyFile == null) logger.warn("release APK is UNSIGNED: set GENERIC_KEYSTORE_FILE, GENERIC_KEYSTORE_PASSWORD, GENERIC_KEY_ALIAS, GENERIC_KEY_PASSWORD to sign it")
     }
 }
-tasks.matching { it.name == "preReleaseBuild" || it.name == "preLegacyBuild" }.configureEach { dependsOn(checkReleaseSigning) }
+tasks.matching { it.name == "preReleaseBuild" || it.name == "preLegacyBuild" || it.name == "prePlayBuild" }.configureEach { dependsOn(checkReleaseSigning) }

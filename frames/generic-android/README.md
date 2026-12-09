@@ -148,6 +148,7 @@ Updates arrive in Home Assistant under **Settings → Updates** just like on the
 | Generic Android (Android 8+) | `generic-android-v1.2.3` | `glassworks-generic-android-arm64-v8a-1.2.3.apk`, `glassworks-generic-android-armeabi-v7a-1.2.3.apk` |
 | Legacy build (Android 6–7) | `generic-android-legacy-v1.2.3` | `glassworks-generic-android-legacy-arm64-v8a-1.2.3.apk`, `…-armeabi-v7a-…` |
 | Aqara S1 Plus | `aqara-s1-plus-v1.2.3` or `v1.2.3` | `s1-kiosk-1.2.3.apk`, `s1-kiosk-arm64-v8a-1.2.3.apk` |
+| Google Play build (Android 8+, coming) | `generic-android-v1.2.3`, once Play serves it | none: Play installs it. The release's `google-play-1.2.3.txt` says Play has it |
 
 You can opt into pre-releases by changing **Update channel** from **Stable** to **Beta** on the panel's Device settings page or the [Manage page](../../docs/manage.md). Switching back to Stable waits for a newer stable release rather than downgrading.
 
@@ -183,6 +184,20 @@ adb shell am start -n dev.glassworks.generic_android/dev.glassworks.provisioning
 ```
 
 While active, Android Settings notes the device is managed and prevents uninstalling Glassworks until you release device owner using the command above. See [docs/onboarding.md](../../docs/onboarding.md#device-owner-optional) for additional notes.
+
+### The Google Play build
+
+`dev.glassworks.play` is this app as Google Play installs it (the `play` build type, #1499). It isn't on Play yet.
+Play's policy bans an app installing its own updates, so this build has none of that. It has no Install unknown apps,
+no Silent updates and no Update channel (Play has its own testing tracks), and Android's privileged-app permissions
+are taken out. Home Assistant's update card still shows a new version, with its notes, once Play serves it:
+the release carries `google-play-<version>.txt`, which the release side adds when Play's production track has that
+version. Install there wakes the screen and opens Glassworks in Google Play on the panel, where someone taps Update.
+Play also updates it on its own, but usually not while it's on screen, which a panel almost always is.
+
+It's its own app beside `dev.glassworks.generic_android`, with Play's signing key, so neither installs over the
+other. To move from one to the other, uninstall the first and set the new one up again. It targets API 36, as Play
+asks of new apps; the GitHub builds stay at 35 for now ([releasing.md](../../docs/releasing.md#google-play)).
 
 ### The legacy build's id
 

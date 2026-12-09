@@ -97,11 +97,13 @@ class GenericAndroid(
     /**
      * The Device page, named after the device: silent updates, the update channel (#605), the home screen and turning the
      * screen off (setup's This device step, #403), device owner, model, the frame version on a device frame, and Android.
+     * A Google Play build (#1499) has neither update row: Play installs its updates, on Play's own tracks.
      */
-    override fun deviceSection(context: Context, running: (String) -> Pane?): SettingsSection =
-        SettingsSection(DEVICE, friendlyName().ifBlank { "Device" }, listOfNotNull(
-            silentUpdatesItem(context) { SilentUpdates.read(context, SilentUpdates.Root.NONE) },
-            UpdateChannelRow.item(context),
+    override fun deviceSection(context: Context, running: (String) -> Pane?): SettingsSection {
+        val selfUpdates = (context.applicationContext as? GlassworksApp)?.glassworks?.releases?.playId == null
+        return SettingsSection(DEVICE, friendlyName().ifBlank { "Device" }, listOfNotNull(
+            silentUpdatesItem(context) { SilentUpdates.read(context, SilentUpdates.Root.NONE) }.takeIf { selfUpdates },
+            UpdateChannelRow.item(context).takeIf { selfUpdates },
             SettingsItem.Info({ HOME_TITLE }, { if (Platform.isHomeApp(context)) HOME_YES else HOME_NO }, fixable = { !Platform.isHomeApp(context) }),
             SettingsItem.Info({ SCREEN_OFF_TITLE }, {
                 when {
@@ -116,6 +118,7 @@ class GenericAndroid(
             *frameRelease?.let { frameVersionItems(context, it, FrameUpdateModel.installs(it, agent)) }.orEmpty().toTypedArray(),
             SettingsItem.Info({ ANDROID_TITLE }, { Build.VERSION.RELEASE.orEmpty() }),
         ))
+    }
 
     companion object {
         /**
