@@ -258,7 +258,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // the sheet. Read first, it was never seen, and the sheet stayed on what it read, "Unknown" and no controls for
         // an entity its cards showed (#1701).
         unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) guarded("update") { onState(entityId, s) } } }
-        routed = ctx.store[entityId] != null
+        routed = ctx.store[entityId]?.let { !it.isUnavailable } == true
         showHistoryButton(entityId)
         buildBody()
         afterBuildForTests?.invoke()
@@ -289,16 +289,18 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * ([MoreInfoRoute.handOff]) when More Info opens; an entity outside the dashboard's has no state yet then.
      */
     private var routed = false
+    private var controlShape: MoreInfoControlShape? = null
 
     /**
-     * A state for the entity showing: the first one of a sheet opened without one decides the route again, and goes
-     * to HA's dialog for what only HA draws (a custom more-info element, a group's members), as HA's dialog renders
-     * what the state asks for; else the dialog and its History button are built again from it (a light's brightness
-     * and colour, a fan's speed, an alarm's modes are known only from a state). A sheet opened with a state keeps its
-     * dialog. Clarity's harness ([trace]) times the sheet whatever the route.
+     * A state for the entity showing: the first available state of a sheet opened without one (or unavailable) decides
+     * the route again, and any available update whose [MoreInfoControlShape] changed (unavailable -> available, or
+     * changed features or colour modes) rebuilds the dialog and History button so newly available controls appear
+     * without reopening the sheet (#1711). Clarity's harness ([trace]) times the sheet whatever the route.
      */
     private fun onState(id: String, s: EntityState?) {
-        if (!routed && s != null) {
+        val available = s != null && !s.isUnavailable
+        val rebuild = available && (!routed || (!showingHistory && MoreInfoControlShape.of(id.substringBefore('.'), s) != controlShape))
+        if (rebuild) {
             routed = true
             val handOff = inFrontend
             if (trace == null && handOff != null) {
@@ -311,6 +313,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             buildBody()
             return
         }
+        if (!routed && s != null) showHistoryButton(id)
         updater?.invoke(s)
     }
 
@@ -597,6 +600,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val bound: MoreInfoBinding = if (showingHistory) {
             MoreInfoBinding(buildSensor(id, stateRow = false))
         } else {
+            controlShape = MoreInfoControlShape.of(id.substringBefore('.'), s)
             presenter.mount(host, id, s)
         }
         binding = bound

@@ -136,3 +136,36 @@ internal interface MoreInfoHost {
      */
     fun pad(padding: MoreInfoPadding)
 }
+
+/**
+ * The build-time fields that choose a domain's More Info controls: availability, `supported_features`, and
+ * domain-specific capability attributes (a light's [LightCaps] and Kelvin range, a fan's `percentage` presence,
+ * a pre-2026.12 cover's `current_position` presence). When an update changes this shape, [MoreInfoSheet] rebuilds
+ * its body so newly available controls appear without reopening the sheet (#1711).
+ */
+internal data class MoreInfoControlShape(
+    val unavailable: Boolean,
+    val features: Int?,
+    val lightCaps: LightCaps?,
+    val minKelvin: Int?,
+    val maxKelvin: Int?,
+    val fanHasPercentage: Boolean,
+    val coverHasPositionAttr: Boolean,
+) {
+    companion object {
+        fun of(domain: String, s: EntityState?): MoreInfoControlShape {
+            val attrs = s?.attributes
+            val features = (attrs?.get("supported_features") as? Number)?.toInt()
+            val light = domain == "light"
+            return MoreInfoControlShape(
+                unavailable = s == null || s.isUnavailable,
+                features = features,
+                lightCaps = if (light) LightCaps.of(s) else null,
+                minKelvin = if (light) (attrs?.get("min_color_temp_kelvin") as? Number)?.toInt() else null,
+                maxKelvin = if (light) (attrs?.get("max_color_temp_kelvin") as? Number)?.toInt() else null,
+                fanHasPercentage = domain == "fan" && attrs?.get("percentage") != null,
+                coverHasPositionAttr = domain == "cover" && features == null && attrs?.get("current_position") != null,
+            )
+        }
+    }
+}

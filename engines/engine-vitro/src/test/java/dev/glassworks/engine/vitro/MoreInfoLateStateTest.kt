@@ -83,6 +83,48 @@ class MoreInfoLateStateTest {
     }
 
     @Test
+    fun aColourLightOpenedUnavailableGetsItsBrightnessAndColourWhenItComesBack() {
+        store.putLocal(EntityState(LIGHT, "unavailable", mapOf("friendly_name" to "Desk")))
+        val sheet = MoreInfoSheet(ctx()) {}
+        sheet.show(LIGHT)
+        idle()
+        assertTrue("opened unavailable: starts with the plain toggle", all(sheet).any { it is VerticalTogglePillView })
+        assertTrue("opened unavailable: no colour wheel yet", all(sheet).none { it is RgbColorWheelView })
+        store.putLocal(colourLight())
+        idle()
+        assertTrue("the brightness slider", all(sheet).any { it is VerticalSliderPillView })
+        assertTrue("the colour wheel", all(sheet).any { it is RgbColorWheelView })
+        assertTrue("no toggle left from before", all(sheet).none { it is VerticalTogglePillView })
+    }
+
+    @Test
+    fun aFanOpenedUnavailableGetsItsSpeedSliderWhenItComesBack() {
+        store.putLocal(EntityState(FAN, "unavailable", mapOf("friendly_name" to "Ceiling")))
+        val sheet = MoreInfoSheet(ctx()) {}
+        sheet.show(FAN)
+        idle()
+        assertTrue("opened unavailable: no speed slider yet", all(sheet).none { it is VerticalSliderPillView })
+        store.putLocal(EntityState(FAN, "on", mapOf("friendly_name" to "Ceiling", "percentage" to 50, "supported_features" to 1)))
+        idle()
+        assertTrue("the speed slider", all(sheet).any { it is VerticalSliderPillView })
+    }
+
+    @Test
+    fun aLightWhoseColorModesExpandRebuildsItsControls() {
+        store.putLocal(EntityState(LIGHT, "on", mapOf(
+            "friendly_name" to "Desk", "brightness" to 128, "supported_color_modes" to listOf("brightness"),
+        )))
+        val sheet = MoreInfoSheet(ctx()) {}
+        sheet.show(LIGHT)
+        idle()
+        assertTrue("starts with brightness slider", all(sheet).any { it is VerticalSliderPillView })
+        assertTrue("no colour wheel for brightness-only light", all(sheet).none { it is RgbColorWheelView })
+        store.putLocal(colourLight())
+        idle()
+        assertTrue("colour wheel appears once color modes expand", all(sheet).any { it is RgbColorWheelView })
+    }
+
+    @Test
     fun laterStatesUpdateTheDialogWithoutBuildingItAgain() {
         store.putLocal(colourLight())
         val sheet = MoreInfoSheet(ctx()) {}
