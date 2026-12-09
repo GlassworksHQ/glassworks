@@ -711,22 +711,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         if (masterSwitch != null) toggleRows.map { it.first }.distinct().forEach { id -> observe(id) { refreshMaster() } }
         building = false
         refreshFilter()
-        // A `header` and `footer` of HA's own buttons ([SpecialRows.buttonsHeaderFooter]): above the title and below
-        // `#states`, in an `ha-card` that's a column whose `#states` takes the height left (`flex: 1`), so a card
-        // stretched taller keeps its footer at the bottom.
-        val observeRow: (String, (EntityState?) -> Unit) -> Unit = { id, cb -> observe(id, cb) }
-        val header = config.raw.optJSONObject("header")?.let { SpecialRows.buttonsHeaderFooter(ctx, it, footer = false, observeRow) }
-        val footer = config.raw.optJSONObject("footer")?.let { SpecialRows.buttonsHeaderFooter(ctx, it, footer = true, observeRow) }
-        if (header == null && footer == null) {
-            addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            return
-        }
-        val card = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-        header?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
-        card.addView(col, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        // `.footer { margin-top: -16px }`: its divider's 16 px margin stands in for `#states`' bottom padding.
-        footer?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -ctx.px(16f) }) }
-        addView(card, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // HA's buttons `header` and `footer` around the column ([EntitiesHeaderFooter]).
+        val (card, height) = EntitiesHeaderFooter.around(ctx, config.raw, col) { id, cb -> observe(id, cb) }
+        addView(card, LayoutParams(MATCH_PARENT, height))
     }
 
     private companion object {

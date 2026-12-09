@@ -20,7 +20,6 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
-import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.A11yRole
@@ -35,7 +34,6 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
-import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -409,57 +407,8 @@ internal object SpecialRows {
         // 16 px of the card's content padding, then the chip set's 12 px; 8 px above and below.
         buttonsBase(ctx, row.buttons, observe, side = 16f + 12f, top = 8f, bottom = 8f)
 
-    /**
-     * `hui-buttons-header-footer` (frontend 20261125.1), an entities card's `header` or `footer` of `type: buttons`:
-     * `hui-buttons-base` across the whole card (12 px in), 16 px from the card's edge and 8 px from the divider that
-     * parts it from the rows: a 1 px `--divider-color` line, 16 px from the rows (`margin: 16px 0`, the header's
-     * `margin-top: 0`). Its setConfig gives each entity a tap that toggles (a scene's calls `scene.turn_on`, over a
-     * configured one too) and a hold that opens more-info. Null for anything else: those cards stay in HA's.
-     */
-    fun buttonsHeaderFooter(
-        ctx: VitroCardContext,
-        config: JSONObject,
-        footer: Boolean,
-        observe: (String, (EntityState?) -> Unit) -> Unit,
-    ): View? {
-        if (config.optString("type") != "buttons") return null
-        val arr = config.opt("entities") as? JSONArray ?: return null
-        if (HaConfigErrors.processConfigEntities(arr) != null) return null
-        val buttons = ArrayList<JSONObject>(arr.length())
-        for (i in 0 until arr.length()) {
-            val given = when (val e = arr.opt(i)) {
-                is String -> JSONObject().put("entity", e)
-                is JSONObject -> e
-                else -> return null
-            }
-            val entity = given.optString("entity", "")
-            val conf = JSONObject()
-                .put("tap_action", JSONObject().put("action", "toggle"))
-                .put("hold_action", JSONObject().put("action", "more-info"))
-            given.keys().forEach { k -> conf.put(k, given.get(k)) }
-            // An action given as null replaces the default, and handleAction opens More Info for no action.
-            for (k in listOf("tap_action", "hold_action")) if (given.has(k) && given.isNull(k)) conf.put(k, JSONObject().put("action", "more-info"))
-            if (entity.substringBefore('.', "") == "scene") {
-                conf.put("tap_action", JSONObject().put("action", "call-service").put("service", "scene.turn_on")
-                    .put("target", JSONObject().put("entity_id", entity)))
-            }
-            buttons += conf
-        }
-        val chips = buttonsBase(ctx, buttons, observe, side = 12f, top = if (footer) 8f else 16f, bottom = if (footer) 16f else 8f)
-        val divider = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
-        return FractionalColumn(ctx.context).apply {
-            if (footer) {
-                addView(divider, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f)).apply { topMargin = ctx.px(16f); bottomMargin = ctx.px(16f) })
-                addView(chips, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            } else {
-                addView(chips, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                addView(divider, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f)).apply { bottomMargin = ctx.px(16f) })
-            }
-        }
-    }
-
     /** `hui-buttons-base`: [buttons]' chips, [side] px in from the edges, [top] and [bottom] px from the ends. */
-    private fun buttonsBase(
+    internal fun buttonsBase(
         ctx: VitroCardContext,
         buttons: List<JSONObject>,
         observe: (String, (EntityState?) -> Unit) -> Unit,
