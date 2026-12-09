@@ -40,7 +40,9 @@ import java.util.concurrent.atomic.AtomicInteger
  *   takes nothing) and [connectionEnded] (the display counters reset).
  * - [storeWriteLock] is the client's close fence: held while [HaDisplay] and [HaLocale] are written, so no write lands
  *   after close() returns. Nothing is sent under it here. (Under it, an entity snapshot of [HaEntitySync] calls
- *   [loadDisplayFor], which sends and touches only atomics.)
+ *   [loadDisplayFor], which sends through [DisplayRequests]: atomics, and its own `lock`, a leaf.)
+ * - [DisplayRequests]' `lock` (a plain monitor) guards the connect request's state and the domains left waiting for
+ *   it: a leaf. Only lock-free reads of [HaDisplay] happen inside it, and nothing is sent under it.
  *
  * None of these four is ever taken inside another, so with the client's and the transport's the order is:
  *
@@ -50,7 +52,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * entitySubLock  → queueLock, EntityStore              (HaEntitySync)
  * storeWriteLock → queueLock, EntityStore, HaDisplay, HaLocale
  * a held subscription's monitor → queueLock            (HaDashboardClient)
- * accessLock, sendLock, backoffLock, timerLock, burstLock ([RegistryBursts]): leaves
+ * accessLock, sendLock, backoffLock, timerLock, burstLock ([RegistryBursts]), DisplayRequests' lock: leaves
  * end of a connection (reader thread): queueLock, released → registryLock (entity subscriptions dropped)
  *                                      → [requests fail, no lock] → registryLock (display counters reset)
  * ```
