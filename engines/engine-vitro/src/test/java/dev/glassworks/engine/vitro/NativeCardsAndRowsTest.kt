@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.HaCardSize
+import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -232,9 +233,58 @@ class NativeCardsAndRowsTest {
         chips[0].performClick()
         chips[1].performClick()
         chip.performClick()
-        // A scene's tap is `scene.turn_on` over the one it was given; a sensor's toggles too (the buttons row opens it).
-        assertEquals("a light toggles, a scene turns on, a sensor toggles",
-            listOf("light" to "toggle", "scene" to "turn_on", "homeassistant" to "toggle"), calls.map { it.first to it.second })
+        // A scene's tap is `scene.turn_on` over the one it was given; a sensor's toggles too (the buttons row opens it),
+        // as HA's toggleEntity does it: `turnOnOffEntity`, its own domain's `turn_off` for a state not in STATES_OFF.
+        assertEquals("a light toggles, a scene turns on, a sensor turns off",
+            listOf("light" to "toggle", "scene" to "turn_on", "sensor" to "turn_off"), calls.map { it.first to it.second })
+    }
+
+    @Test fun aButtonsHeaderAndFootersEntitiesAreSubscribed() {
+        // Entities named only by the header or footer (and their actions' entities) are in the dashboard's
+        // `subscribe_entities`: on a real HA a chip has no state, and no updates, without it.
+        val json = """{"type": "entities", "entities": ["light.lamp"],
+            "header": {"type": "buttons", "entities": ["scene.movie", {"entity": "light.porch", "hold_action": {"action": "more-info", "entity": "sensor.humidity"}}]},
+            "footer": {"type": "buttons", "entities": [{"entity": "sensor.temp", "name": "Temperature"}]}}"""
+        val refs = CardRouter.referencedEntities(LovelaceParser.parseView(0, JSONObject().put("cards", org.json.JSONArray().put(JSONObject(json)))))
+        assertTrue(refs.toString(), refs.containsAll(listOf("light.lamp", "scene.movie", "light.porch", "sensor.humidity", "sensor.temp")))
+    }
+
+    @Test fun aButtonsFootersChipsHoldReRenderAndTakeANullTapAsMoreInfo() {
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        put("switch.heater", "off", "friendly_name" to "Patio Heater")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": ["light.lamp"],
+            "footer": {"type": "buttons", "entities": ["light.lamp", {"entity": "switch.heater", "tap_action": null}]}}"""))
+        layout(c, 400)
+        // The footer's chips, after the row (which reads as "Reading Lamp" too).
+        val chips = all(c).filter { it.isClickable && it.isShownIn(c) && (it.contentDescription == "Reading Lamp" || it.contentDescription == "Patio Heater") }.takeLast(2)
+        assertEquals(listOf("Reading Lamp", "Patio Heater"), chips.map { it.contentDescription })
+        // `tap_action: null` replaces the toggle HA's setConfig gives, and handleAction opens More Info for no action.
+        chips[1].performClick()
+        assertTrue(calls.isEmpty())
+        assertEquals(listOf("switch.heater"), moreInfo)
+        // A hold opens More Info.
+        chips[0].performLongClick()
+        idle()
+        assertEquals(listOf("switch.heater", "light.lamp"), moreInfo)
+        // A state change draws the chip again.
+        put("light.lamp", "on", "friendly_name" to "Desk Lamp")
+        idle()
+        assertEquals("Desk Lamp", chips[0].contentDescription)
+    }
+
+    @Test fun anUntitledEntitiesCardsButtonsHeaderKeepsItsRowsTopPadding() {
+        // With no `.card-header`, `#states` is the card's first `.card-content` and keeps its 16 px top padding (ha-card's
+        // `:nth-child(1 of .card-content, .card-header)`): buttons-base's 8 px, the 1 px divider, its 16 px margin, then 16.
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": ["light.lamp"],
+            "header": {"type": "buttons", "entities": ["light.lamp"]}}"""))
+        layout(c, 400)
+        fun topIn(v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== c) { y += x.top; x = x.parent as? View }; return y }
+        val chip = all(c).first { it.isClickable && it.contentDescription == "Reading Lamp" }
+        val row = all(c).first { "Reading Lamp" in drawnWords(it) && it !== chip && it.parent !== chip }
+        val density = activity.resources.displayMetrics.density
+        assertEquals("the chip 16 px from the card's top", 16f * density, topIn(chip).toFloat(), density)
+        assertEquals("8 + 1 + 16 + 16 px from the chip to the first row", 41f * density, (topIn(row) - (topIn(chip) + chip.height)).toFloat(), density)
     }
 
     @Test fun aConditionalRowShowsWhileItsConditionsHoldAndLeavesNoGap() {
