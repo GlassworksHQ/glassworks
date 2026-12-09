@@ -46,12 +46,12 @@ class ReleasesTest {
         val o = Releases.offer(Releases.parse(latest), S1, ReleaseLine.AQARA_S1_PLUS)
         assertEquals(AppVersion(1, 3, 0), o.version)
         assertEquals("s1-kiosk-1.3.0.apk", o.apk!!.name)
-        assertEquals("https://github.com/GlassworksHQ/glassworks/releases/download/v1.3.0/s1-kiosk-1.3.0.apk", o.apk!!.url)
+        assertEquals("https://github.com/GlassworksHQ/glassworks/releases/download/v1.3.0/s1-kiosk-1.3.0.apk", o.apk.url)
         assertEquals("s1-kiosk-1.3.0.apk.sha256", o.sha256!!.name)
         assertEquals("https://github.com/GlassworksHQ/glassworks/releases/tag/v1.3.0", o.releaseUrl)
         assertTrue(o.notes.startsWith("## What's Changed"))
         // The fixture's .sha256 file and GitHub's own digest agree, as the manager requires.
-        assertArrayEquals(o.apk!!.digest, Releases.parseSha256(resource("s1-kiosk-1.3.0.apk.sha256"), o.apk!!.name))
+        assertArrayEquals(o.apk.digest, Releases.parseSha256(resource("s1-kiosk-1.3.0.apk.sha256"), o.apk.name))
     }
 
     @Test fun extraAssetsAreIgnored() {
@@ -435,7 +435,7 @@ class ReleasesTest {
         for (abis in listOf(listOf("arm64-v8a"), listOf("arm64-v8a", "armeabi-v7a", "armeabi"))) {
             val o = Releases.offer(Releases.parse(withArm64()), abis, ReleaseLine.AQARA_S1_PLUS)
             assertEquals("$abis", "s1-kiosk-arm64-v8a-1.3.0.apk", o.apk!!.name)
-            assertEquals("https://github.com/GlassworksHQ/glassworks/releases/download/v1.3.0/s1-kiosk-arm64-v8a-1.3.0.apk", o.apk!!.url)
+            assertEquals("https://github.com/GlassworksHQ/glassworks/releases/download/v1.3.0/s1-kiosk-arm64-v8a-1.3.0.apk", o.apk.url)
             assertEquals("s1-kiosk-arm64-v8a-1.3.0.apk.sha256", o.sha256!!.name)
             assertEquals(15L, o.apk.size)
         }
