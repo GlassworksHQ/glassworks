@@ -82,8 +82,9 @@ class HomeAdminCardsTest {
      */
     private fun renderCount(sub: Triple<JSONObject, (JSONObject) -> Unit, (JSONObject?) -> Unit>) {
         if (sub !in counts()) return
-        sub.second(JSONObject().put("result", store.ordered().count { it.entityId.startsWith("update.") && it.state == "on" &&
-            ((it.attributes["supported_features"] as? Number)?.toInt() ?: 0) and 1 != 0 }))
+        val n = store.ordered().count { it.entityId.startsWith("update.") && it.state == "on" &&
+            ((it.attributes["supported_features"] as? Number)?.toInt() ?: 0) and 1 != 0 }
+        android.os.Handler(android.os.Looper.getMainLooper()).post { if (sub in live) sub.second(JSONObject().put("result", n)) }
     }
     private val ended = java.util.concurrent.CopyOnWriteArrayList<String>()
     /** While true, HA's replies wait in [heldReplies] (in flight) until the test lets them land. */
@@ -142,6 +143,54 @@ class HomeAdminCardsTest {
         activity.setContentView(View(activity))
         ShadowLooper.idleMainLooper()
         assertTrue("detached: released: $live", counts().isEmpty())
+    }
+
+    @Test fun theUpdatesCountAsksWithReportErrorsSoARenderErrorIsAnEvent() {
+        // Core's render_template sends `{"error", "level"}` events only with `report_errors: true` (else it only logs):
+        // the tile asks with it, so a render error reaches it and shows no count.
+        admin(AdminCountCardView.Kind.UPDATES)
+        ShadowLooper.idleMainLooper()
+        assertTrue(counts().single().first.optBoolean("report_errors", false))
+    }
+
+    @Test fun aReattachedOrReturningAdminsTileShowsNoOldCountBeforeTheFirstRender() {
+        update("update.core", "on", 1)
+        val card = admin(AdminCountCardView.Kind.UPDATES)
+        assertEquals(listOf("Updates", "1 update available"), lines(card))
+        // Detached and attached again: the count was let go, and until HA's first render lands the tile shows none.
+        activity.setContentView(View(activity))
+        ShadowLooper.idleMainLooper()
+        activity.setContentView(card)
+        assertEquals("before the new render: no old number", listOf("Updates", "Up to date"), lines(card))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("Updates", "1 update available"), lines(card))
+        assertEquals("one subscription after detach and attach", 1, counts().size)
+        // An administrator no longer, then again: the same, no old number before the first render.
+        admin = false
+        userArrives()
+        admin = true
+        userWatchers.forEach { it() }
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).runOneTask()
+        assertEquals(View.VISIBLE, card.visibility)
+        assertEquals("before the new render: no old number", listOf("Updates", "Up to date"), lines(card))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("Updates", "1 update available"), lines(card))
+        assertEquals(1, counts().size)
+    }
+
+    @Test fun aLateRenderFromAnEarlierSubscriptionChangesNothing() {
+        update("update.core", "on", 1)
+        val card = admin(AdminCountCardView.Kind.UPDATES)
+        val first = counts().single()
+        activity.setContentView(View(activity))
+        ShadowLooper.idleMainLooper()
+        lay(card)
+        assertEquals(listOf("Updates", "1 update available"), lines(card))
+        // The released subscription's event or error, queued before it was let go, lands now: it's ignored.
+        first.second(JSONObject().put("result", 7))
+        first.third(JSONObject().put("code", "unknown_error"))
+        ShadowLooper.idleMainLooper()
+        assertEquals("the current subscription's count stays", listOf("Updates", "1 update available"), lines(card))
     }
 
     @Test fun theUpdatesCountShowsEachRenderAndNoStaleNumberWhenHaFails() {
