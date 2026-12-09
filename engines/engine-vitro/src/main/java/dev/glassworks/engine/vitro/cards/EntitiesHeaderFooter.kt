@@ -17,20 +17,31 @@ import org.json.JSONObject
 /** An entities card's `header` and `footer` (#861): HA's buttons header and footer, drawn natively. */
 internal object EntitiesHeaderFooter {
     /**
-     * [col], the card's title and `#states`, with [raw]'s buttons `header` above it and `footer` below, and the height
-     * the card gives it: `ha-card` is a column whose `#states` takes the height left (`flex: 1`), so a card stretched
-     * taller keeps its footer at the bottom. Without either, [col] itself, as tall as its content.
+     * [raw]'s `header` and `footer` as drawn, made before the rows: a drawn header puts its `.header-footer` before
+     * `#states`, so a leading section row keeps its divider and label margin (`#states:first-child` no more).
      */
-    fun around(ctx: VitroCardContext, raw: JSONObject, col: View, observe: (String, (EntityState?) -> Unit) -> Unit): Pair<View, Int> {
-        val header = raw.optJSONObject("header")?.let { buttonsHeaderFooter(ctx, it, footer = false, observe) }
-        val footer = raw.optJSONObject("footer")?.let { buttonsHeaderFooter(ctx, it, footer = true, observe) }
-        if (header == null && footer == null) return col to WRAP_CONTENT
-        val card = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-        header?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
-        card.addView(col, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        // `.footer { margin-top: -16px }`: its divider's 16 px margin stands in for `#states`' bottom padding.
-        footer?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -ctx.px(16f) }) }
-        return card to MATCH_PARENT
+    fun parts(ctx: VitroCardContext, raw: JSONObject, observe: (String, (EntityState?) -> Unit) -> Unit): Parts = Parts(
+        ctx,
+        raw.optJSONObject("header")?.let { buttonsHeaderFooter(ctx, it, footer = false, observe) },
+        raw.optJSONObject("footer")?.let { buttonsHeaderFooter(ctx, it, footer = true, observe) },
+    )
+
+    /** An entities card's drawn [header] and [footer] (either may be null). */
+    class Parts(private val ctx: VitroCardContext, val header: View?, private val footer: View?) {
+        /**
+         * [col], the card's title and `#states`, with the header above it and the footer below, and the height the
+         * card gives it: `ha-card` is a column whose `#states` takes the height left (`flex: 1`), so a card stretched
+         * taller keeps its footer at the bottom. Without either, [col] itself, as tall as its content.
+         */
+        fun around(col: View): Pair<View, Int> {
+            if (header == null && footer == null) return col to WRAP_CONTENT
+            val card = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+            header?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+            card.addView(col, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            // `.footer { margin-top: -16px }`: its divider's 16 px margin stands in for `#states`' bottom padding.
+            footer?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -ctx.px(16f) }) }
+            return card to MATCH_PARENT
+        }
     }
 
     /**
