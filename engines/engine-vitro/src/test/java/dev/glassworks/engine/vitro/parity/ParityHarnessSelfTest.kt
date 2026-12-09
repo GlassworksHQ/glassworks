@@ -363,6 +363,21 @@ class ParityHarnessSelfTest {
     }
 
     @Test
+    fun textOnlyVitroShowsFailsTheCaseUnlessAKnownEntryRecordsIt() {
+        // #1814: the device run's `text-extra`, on the host. "12 ms" where HA shows "12": no HA text is missing.
+        val pixels = PixelDiff(0.0, 0.0, 0.0, android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888))
+        val twelve = TextCheck("12", 28.0, 28.0, 0.0, 0.0)
+        val m = ParityMeasure(pixels, 0.0, emptyList(), emptyList(), listOf(twelve), extraTexts = listOf("ms"))
+        assertEquals(emptyList<String>(), m.missingTexts)
+        assertEquals(listOf("1 Vitro text(s) HA doesn't show: “ms”"), m.over(Threshold()))
+        assertEquals("a case's threshold can allow it", emptyList<String>(), m.over(Threshold(extraText = 1)))
+        assertEquals("a known entry without it doesn't hide it", listOf("1 extra Vitro texts > baseline 0"),
+            ParityBaseline.worseThan(JSONObject().put("bounds", 0).put("font", 0).put("missingText", 0), m))
+        assertEquals(emptyList<String>(), ParityBaseline.worseThan(JSONObject().put("bounds", 0).put("font", 0).put("missingText", 0).put("extraText", 1), m))
+        assertEquals("and none is none", emptyList<String>(), m.copy(extraTexts = emptyList()).over(Threshold()))
+    }
+
+    @Test
     fun aTextHaCutsItselfIsNotChargedToVitro() {
         val slot = CssRect(0.0, 0.0, 246.0, 120.0)
         fun t(w: Double, clipped: Boolean? = null) = RefText(0, "Entryway Ceiling Light", CssRect(56.0, 17.0, w, 16.0), 14.0, 500, "none", clipped)
