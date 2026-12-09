@@ -134,6 +134,73 @@ class HaSliderRtlTest {
         assertEquals(listOf(0.25f), sent)
     }
 
+    @Test fun talkBackStepsBackAndReportsTheValueInRtl() {
+        // TalkBack's step back lowers the value whatever the direction, and the range it reads is the value's own.
+        sent.clear()
+        val r = slider(rtl, 0.5f)
+        r.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null)
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf(0.4f), sent.map { Math.round(it * 100) / 100f })
+        val info = AccessibilityNodeInfo.obtain()
+        slider(rtl, 0.25f).onInitializeAccessibilityNodeInfo(info)
+        assertEquals("RTL: the range reads the value, not its mirror", 25f, info.rangeInfo.current)
+    }
+
+    @Test fun aRightToLeftSliderWithAHandleFillsFromTheRight() {
+        fun handled(direction: Int) = slider(direction, 0.25f, haGeometry = true).also { it.showHandle = true; it.invalidate() }
+        assertEquals("LTR with a handle: the bar at the left", true, filledAt(handled(ltr), 10))
+        val r = handled(rtl)
+        assertEquals("RTL with a handle: the bar at the right", true, filledAt(r, 190))
+        assertEquals(false, filledAt(r, 10))
+    }
+
+    @Test fun aSliderWhoseDirectionChangesAfterAttachRedrawsMirrored() {
+        val s = slider(ltr, 0.25f)
+        assertEquals(true, filledAt(s, 10))
+        val host = s.parent as FrameLayout
+        host.layoutDirection = rtl
+        host.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(40, View.MeasureSpec.EXACTLY))
+        host.layout(0, 0, 200, 40)
+        assertEquals("the new direction asks for a redraw", true, s.isDirty)
+        assertEquals("now right to left: the bar at the right", true, filledAt(s, 190))
+    }
+
+    @Test fun theColourTemperatureBarMirrorsItsGradientCursorAndDrag() {
+        // hui-light-color-temp-card-feature: `ha-control-slider:dir(rtl)` draws its gradient `to left`; the cursor sits
+        // at `(1 - v)·(W - cursor)`, and a press maps mirrored.
+        val kelvins = ArrayList<Int>()
+        fun bar(direction: Int): dev.glassworks.engine.vitro.cards.HaColorTempBarView {
+            val b = dev.glassworks.engine.vitro.cards.HaColorTempBarView(ctx) { kelvins += it }
+            b.bind(2700, 6500, 3650, active = true, disabled = false)
+            val host = FrameLayout(activity).apply { layoutDirection = direction }
+            host.addView(b, FrameLayout.LayoutParams(200, 40))
+            activity.setContentView(host)
+            ShadowLooper.idleMainLooper()
+            host.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(40, View.MeasureSpec.EXACTLY))
+            host.layout(0, 0, 200, 40)
+            return b
+        }
+        fun pixel(v: View, x: Int): Int {
+            val bmp = Bitmap.createBitmap(200, 40, Bitmap.Config.ARGB_8888)
+            v.draw(Canvas(bmp))
+            return bmp.getPixel(x, 6).also { bmp.recycle() }
+        }
+        val l = bar(ltr)
+        val r = bar(rtl)
+        assertEquals("RTL's left end is LTR's right end (the warm and cool ends swap)", pixel(l, 196), pixel(r, 3))
+        assertEquals("RTL's right end is LTR's left end", pixel(l, 3), pixel(r, 196))
+        // The cursor, a quarter along: near the left in LTR, near the right in RTL (its white body at the top row).
+        val white = 0xFFFFFFFF.toInt()
+        assertEquals("LTR: the cursor a quarter in from the left", white, pixel(l, 52))
+        assertEquals("RTL: the cursor a quarter in from the right", white, pixel(r, 147))
+        kelvins.clear()
+        for (b in listOf(l, r)) {
+            b.onTouchEvent(MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 50f, 20f, 0))
+            b.onTouchEvent(MotionEvent.obtain(0L, 10L, MotionEvent.ACTION_UP, 50f, 20f, 0))
+        }
+        assertEquals("a press a quarter in from the left: LTR 3650 K, RTL 5550 K", listOf(3650, 5550), kelvins)
+    }
+
     @Test fun arrowRightLowersARightToLeftSliderAndTalkBackStepsTheValue() {
         fun key(s: HaHorizontalSliderView, code: Int) {
             s.onKeyDown(code, KeyEvent(KeyEvent.ACTION_DOWN, code))
