@@ -28,6 +28,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   views (each area, media players and other devices) still open in Home Assistant's frontend until Vitro draws them.
 
 ### Fixed
+- **A card option left empty in YAML (`color:` with nothing after it) no longer shows up as the word "null" in Vitro.** Vitro now draws it as if the option weren't there, as Home Assistant does: a heading's title or a badge's icon, a gauge segment's label, and a tile's or entity card's color, among others.
 - **A Vitro island card that loads before it's placed on a card's fill (in a stack-in-card) now paints that fill under its card.** Before, it could keep the view's color until it moved.
 - **Vitro's island cards show the right icons when Home Assistant's icon or entity registry data arrives after the card has drawn.** Before, they kept the fallback icon until something else changed.
 - **Vitro's More Info no longer gets stuck on "Unknown" when the entity's state arrives while it opens.** It showed no controls until it was closed and opened again, even though the dashboard's cards showed the state.

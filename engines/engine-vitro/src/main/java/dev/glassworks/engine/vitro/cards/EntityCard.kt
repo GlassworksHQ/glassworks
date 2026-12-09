@@ -174,8 +174,8 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     private fun colored(s: EntityState?): Boolean {
         if (s == null) return false
         val raw = config.raw
-        if (raw.optString("color").isNotEmpty()) return true
-        if (raw.has("state_color")) return raw.optBoolean("state_color")
+        if (raw.text("color") != null) return true
+        if (!raw.isNull("state_color")) return raw.optBoolean("state_color")
         return config.type != "sensor" && s.domain == "light"
     }
 
@@ -186,7 +186,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
      */
     private fun stateColor(s: EntityState?): Int? {
         if (s == null) return null
-        val cfg = config.raw.optString("color").trim()
+        val cfg = config.raw.text("color").orEmpty().trim()
         if (cfg.isNotEmpty() && cfg != "state") {
             if (!s.isActive) return null
             return ThemeResolver.parseColor(ctx.theme.vars["$cfg-color"]) ?: MushroomColors.parse(cfg, ctx.theme)
@@ -221,7 +221,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         if (unitView.visibility != unitVisibility) unitView.visibility = unitVisibility
         // The footer takes the card's color only when the card sets `color` and has one (HA's `--accent-color`
         // override); otherwise, on every render, the theme's accent.
-        footer?.color = color?.takeIf { config.raw.optString("color").isNotEmpty() } ?: ctx.theme.accentColor
+        footer?.color = color?.takeIf { config.raw.text("color") != null } ?: ctx.theme.accentColor
     }
 
     companion object {
