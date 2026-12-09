@@ -72,11 +72,13 @@ export function VitroAudit() {
 
           {result?.ok && (
             <>
-              <p className={result.isFullyNative ? s.pass : s.fail}>
-                <strong>{result.isFullyNative ? "PASS" : "FAIL"}</strong>
+              <p className={result.isFullyNative ? s.pass : result.checkOnPanel ? s.check : s.fail}>
+                <strong>{result.isFullyNative ? "PASS" : result.checkOnPanel ? "CHECK ON PANEL" : "FAIL"}</strong>
                 {result.isFullyNative
                   ? " 100% Vitro-native — zero GeckoView triggers"
-                  : ` ${result.totals.tier3} card${result.totals.tier3 === 1 ? "" : "s"} will boot GeckoView`}
+                  : result.checkOnPanel
+                    ? " — zero static GeckoView triggers, but generated views depend on your Home Assistant entities (check Settings → Labs on the panel)"
+                    : ` ${result.totals.tier3} card${result.totals.tier3 === 1 ? "" : "s"} will boot GeckoView`}
               </p>
               <p className={s.totals}>
                 Tier 1 (core) {result.totals.tier1} · Tier 2 (native HACS) {result.totals.tier2} · Tier 3 (GeckoView) {result.totals.tier3}
@@ -103,7 +105,9 @@ export function VitroAudit() {
                           <td>{v.tier1}</td>
                           <td>{v.tier2}</td>
                           <td>{v.tier3}</td>
-                          <td className={v.native ? s.okInk : s.workInk}>{v.native ? "Native" : "Boots GeckoView"}</td>
+                          <td className={v.native ? s.okInk : v.checkOnPanel ? s.checkInk : s.workInk}>
+                            {v.native ? "Native" : v.checkOnPanel ? "Check on the panel" : "Boots GeckoView"}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
