@@ -49,7 +49,8 @@ class GeckoWrapTest {
         fun broken(text: String, box: Long) =
             GeckoWrap.breakLines(text, advances(text), box, false, false, breakWord = true).map { text.substring(it.start, it.end) }
         assertEquals(listOf("abc", "def", "ghi", "j"), broken("abcdefghij", 3000))
-        assertEquals(listOf("go", "abc", "def", "g", "to"), broken("go abcdefg to", 3500))
+        // The broken word's last piece goes on with the words that follow, where they fit: "g" + " " + "to" is 3400.
+        assertEquals(listOf("go", "abc", "def", "g to"), broken("go abcdefg to", 3500))
         assertEquals(listOf("Unable to", "load"), broken("Unable to load", 9400))
         // Without it, the long word stays whole on its line, for the "…" to cut.
         assertEquals(listOf("go", "abcdefg", "to"), lines("go abcdefg to", 3500))

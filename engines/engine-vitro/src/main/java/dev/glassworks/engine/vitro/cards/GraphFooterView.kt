@@ -10,7 +10,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.view.View
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -21,7 +20,8 @@ import org.json.JSONObject
  * HA's graph footer (`hui-graph-header-footer` drawing `hui-graph-base`), as the sensor card and an entity card's
  * `footer: {type: graph}` show it: the entity's history over `hours_to_show` (24) from `history/stream`, one mean
  * point per hour (`detail: 1`; `detail: 2` keeps min and max per 5 px), a smooth line in `--accent-color` at 80 %
- * opacity, 2 px wide, over a 10 % fill down to the bottom. As wide as the card, a fifth of that high.
+ * opacity, 2 px wide, over a 10 % fill down to the bottom. As wide as the card, a fifth of that high; or, once HA has
+ * refused the history, HA's error alert ([HaAlert]) at the alert's own height, for the rest of the view's life.
  *
  * The stream's messages are merged and the path built on [GraphWork]'s thread, when the history or the width changes
  * (and each minute, as the window moves), never while drawing: the view draws the last path built for its width.
@@ -163,6 +163,9 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
     private fun subscribe() {
         val id = entityId ?: return
         if (unsubscribe != null) return
+        // hui-graph-header-footer never clears `_error`, and subscribes again only without one (`updated`): once HA has
+        // refused the history, the alert stays, and the view doesn't ask again (not after a detach and reattach either).
+        if (error != null) return
         scheduleRedraw()
         val s = HaGraph.Stream(hoursToShow)
         stream = s
@@ -172,14 +175,6 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
         }, { ev, first ->
             ctx.main.post {
                 if (stream !== s) return@post
-                if (error != null) {
-                    // Recovered: the error, its alert and its description go with it.
-                    error = null
-                    alert?.let { removeView(it) }
-                    alert = null
-                    requestLayout()
-                    contentDescription = null
-                }
                 val now = ctx.now()
                 // No history: the current state alone (limitedHistoryFromStateObj).
                 val current = ctx.store[id]?.let { st -> HistoryState(st.state, st.lastUpdated) }

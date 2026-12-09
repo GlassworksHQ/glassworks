@@ -59,7 +59,9 @@ internal object GeckoWrap {
      * box, never inside a word. With [preLine] a "\n" starts a line too (`white-space: pre-line`), except one that ends
      * the text: a forced break at the end of a block starts no line after it ("12\n" is one line, "12\n\n" two);
      * [nowrap] keeps each paragraph on one line (`white-space: nowrap`). Runs of spaces count as one (the collapsing of
-     * white space).
+     * white space). With [breakWord] (`overflow-wrap: anywhere` / `word-break: break-word`) a word wider than the box goes
+     * on a line of its own and breaks inside, after the last character that fits (at least one a line), instead of
+     * overflowing for its `text-overflow` to cut.
      */
     fun breakLines(text: CharSequence, adv: IntArray, box: Long, preLine: Boolean, nowrap: Boolean, breakWord: Boolean = false): List<Line> {
         val lines = ArrayList<Line>()
@@ -93,7 +95,18 @@ internal object GeckoWrap {
             while (j < to && !isSpace(text[j])) j++
             var word = 0L
             for (k in i until j) word += adv[k]
-            if (lineEnd == lineStart && width == 0L) {
+            if (breakWord && !nowrap && word > box) {
+                // The line so far ends before it, and the word fills lines of its own, the last of them open.
+                if (!(lineEnd == lineStart && width == 0L)) out += Line(lineStart, lineEnd)
+                var k = i
+                while (k < j) {
+                    var w = 0L
+                    var e = k
+                    while (e < j && (e == k || w + adv[e] <= box)) w += adv[e++]
+                    if (e < j) out += Line(k, e) else { lineStart = k; lineEnd = e; width = w }
+                    k = e
+                }
+            } else if (lineEnd == lineStart && width == 0L) {
                 // The first word of a line always goes on it, wider than the box or not.
                 lineStart = i
                 lineEnd = j
@@ -130,7 +143,7 @@ internal object GeckoWrap {
      * CSS takes only a positive count, and drops any other as invalid. A line that fits is centered or not as the
      * block's `text-align` says (the caller's); a cut line, or one still wider than the box, starts at the box's start.
      */
-    fun show(source: CharSequence, paint: Paint, box: Float, density: Float, clamp: Int, preLine: Boolean, nowrap: Boolean): List<Shown> {
+    fun show(source: CharSequence, paint: Paint, box: Float, density: Float, clamp: Int, preLine: Boolean, nowrap: Boolean, breakWord: Boolean = false): List<Shown> {
         @Suppress("NAME_SHADOWING") val clamp = if (clamp <= 0) Int.MAX_VALUE else clamp
         val text = collapse(source, preLine)
         if (text.isEmpty()) return emptyList()
@@ -138,7 +151,7 @@ internal object GeckoWrap {
         val adv = GeckoTextCut.advances(text, paint, au)
         val boxAu = GeckoTextCut.toAppUnits(box, au)
         val marker = GeckoTextCut.markerWidth(paint, au)
-        val lines = breakLines(text, adv, boxAu, preLine, nowrap)
+        val lines = breakLines(text, adv, boxAu, preLine, nowrap, breakWord)
         val shown = ArrayList<Shown>()
         for ((index, line) in lines.withIndex()) {
             if (index >= clamp) break
@@ -206,6 +219,12 @@ open class GeckoWrapText(context: Context) : TextView(context) {
 
     /** `white-space: nowrap`: the text stays on one line, and is cut there. */
     var nowrap: Boolean = false
+
+    /**
+     * `overflow-wrap: anywhere` / `word-break: break-word`: a word wider than the box breaks inside, on lines of its own,
+     * instead of being cut with an "…" ([GeckoWrap.breakLines]). Set it when the view is built.
+     */
+    var breakWord: Boolean = false
         set(v) { if (field != v) { field = v; relayout() } }
 
     /** A line that fits is centered (`text-align: center`) instead of starting at the box's start. */
@@ -235,6 +254,7 @@ open class GeckoWrapText(context: Context) : TextView(context) {
     private var madeClamp = 0
     private var madePreLine = false
     private var madeNowrap = false
+    private var madeBreakWord = false
     private var madeCenter = false
     private var madeWhole: CharSequence? = null
 
@@ -302,7 +322,7 @@ open class GeckoWrapText(context: Context) : TextView(context) {
         val p = paint
         if (madeValid && box == madeBox && p.textSize == madeSize && p.typeface === madeTypeface &&
             p.letterSpacing == madeLetterSpacing && clampLines == madeClamp && preLine == madePreLine &&
-            nowrap == madeNowrap && centerLines == madeCenter && wholeText === madeWhole) return
+            nowrap == madeNowrap && breakWord == madeBreakWord && centerLines == madeCenter && wholeText === madeWhole) return
         madeValid = true
         madeBox = box
         madeSize = p.textSize
@@ -311,9 +331,10 @@ open class GeckoWrapText(context: Context) : TextView(context) {
         madeClamp = clampLines
         madePreLine = preLine
         madeNowrap = nowrap
+        madeBreakWord = breakWord
         madeCenter = centerLines
         madeWhole = wholeText
-        val lines = GeckoWrap.show(wholeText, p, box, resources.displayMetrics.density, clampLines, preLine, nowrap)
+        val lines = GeckoWrap.show(wholeText, p, box, resources.displayMetrics.density, clampLines, preLine, nowrap, breakWord)
         // The same lines as shown (a new width they still fit the same way): the text, and its layout pass, stay.
         if (lines == shownLines && centerLines == shownCenter) return
         val built = SpannableStringBuilder()

@@ -92,7 +92,7 @@ class Home(unittest.TestCase):
         rows = H.history(["sensor.next"], H.iso(H.NOW - 86400), None)["sensor.next"]
         self.assertTrue(all(not r["s"].startswith("@") for r in rows), rows)
 
-    def test_a_case_can_have_its_history_stream_rejected(self):
+    def test_an_entitys_history_stream_can_be_rejected(self):
         # An entity's history `{"error": ...}` (#1781): HA's answer when the recorder refuses a history subscription,
         # so HA's graph footer draws its ha-alert and Vitro's can be compared with it. Only a subscription naming that
         # entity is refused: a screen's merged fixtures keep the other cases' graphs.
