@@ -57,29 +57,33 @@ class HomeAdminCardsTest {
             if (holdReplies) heldReplies += answer else answer()
         },
         navigate = { navigated += it }, openMoreInfo = {},
-        fetchHistory = { _, _, _ -> }, subscribeTemplate = { tpl, onRendered -> subscribeTemplate(tpl, onRendered) },
-        subscribeWs = { msg, onEvent, _ -> subscribed += msg to onEvent; { ended += msg.optString("type") } },
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        subscribeWs = { msg, onEvent, onError -> subscribeWs(msg, onEvent, onError) },
         watchToken = { onChange -> userWatchers += onChange; { userWatchers -= onChange } },
         haUser = { JSONObject().put("id", "u1").put("name", "Wall").put("is_admin", admin) },
         watchConnection = { onChange -> connectionWatchers += onChange; { connectionWatchers -= onChange } },
         watchEntity = { watched += it },
     )
     private val watched = java.util.concurrent.CopyOnWriteArrayList<String>()
-    /** The templates the cards have subscribed and not released, and each one ever subscribed. */
-    private val templates = java.util.concurrent.CopyOnWriteArrayList<Pair<String, (String) -> Unit>>()
-    private val everTemplated = java.util.concurrent.CopyOnWriteArrayList<String>()
-    private fun subscribeTemplate(tpl: String, onRendered: (String) -> Unit): () -> Unit {
-        val sub = tpl to onRendered
-        templates += sub
-        everTemplated += tpl
-        render(sub)
-        return { templates -= sub }
+    /** The live subscriptions (released ones leave), with how each one fails ([fail]). */
+    private val live = java.util.concurrent.CopyOnWriteArrayList<Triple<JSONObject, (JSONObject) -> Unit, (JSONObject?) -> Unit>>()
+    private fun subscribeWs(msg: JSONObject, onEvent: (JSONObject) -> Unit, onError: (JSONObject?) -> Unit): () -> Unit {
+        subscribed += msg to onEvent
+        val sub = Triple(msg, onEvent, onError)
+        live += sub
+        renderCount(sub)
+        return { live -= sub; ended += msg.optString("type") }
     }
-    /** HA rendering the tile's count: `states.update` that are on and can install (supported_features & 1). */
-    private fun render(sub: Pair<String, (String) -> Unit>) {
-        if (sub.first != AdminCountCardView.UPDATE_COUNT_TEMPLATE) return
-        sub.second(store.ordered().count { it.entityId.startsWith("update.") && it.state == "on" &&
-            ((it.attributes["supported_features"] as? Number)?.toInt() ?: 0) and 1 != 0 }.toString())
+    /** The live `render_template` subscriptions of the updates count. */
+    private fun counts() = live.filter { it.first.optString("type") == "render_template" && it.first.optString("template") == AdminCountCardView.UPDATE_COUNT_TEMPLATE }
+    /**
+     * HA rendering the count for [sub] (its `{"result": n}` event): the store's `update` entities that are on and can
+     * install, as HA's frontend counts `hass.states` (the template's own text is checked against HA's jinja by fakehome).
+     */
+    private fun renderCount(sub: Triple<JSONObject, (JSONObject) -> Unit, (JSONObject?) -> Unit>) {
+        if (sub !in counts()) return
+        sub.second(JSONObject().put("result", store.ordered().count { it.entityId.startsWith("update.") && it.state == "on" &&
+            ((it.attributes["supported_features"] as? Number)?.toInt() ?: 0) and 1 != 0 }))
     }
     private val ended = java.util.concurrent.CopyOnWriteArrayList<String>()
     /** While true, HA's replies wait in [heldReplies] (in flight) until the test lets them land. */
@@ -109,11 +113,12 @@ class HomeAdminCardsTest {
         admin = false
         admin(AdminCountCardView.Kind.UPDATES)
         ShadowLooper.idleMainLooper()
-        assertTrue("hidden: $everTemplated", everTemplated.isEmpty())
+        assertTrue("hidden: $subscribed", subscribed.isEmpty())
         admin = true
         admin(AdminCountCardView.Kind.UPDATES)
         ShadowLooper.idleMainLooper()
-        assertEquals(listOf(AdminCountCardView.UPDATE_COUNT_TEMPLATE), everTemplated.toList())
+        assertEquals("one count, on HA's side: $subscribed", 1, counts().size)
+        assertEquals(1, subscribed.size)
         assertTrue("no entity followed on its own: $watched", watched.isEmpty())
     }
 
@@ -121,22 +126,44 @@ class HomeAdminCardsTest {
         update("update.core", "on", 1)
         val card = admin(AdminCountCardView.Kind.UPDATES)
         ShadowLooper.idleMainLooper()
-        assertEquals("an administrator's: one count followed", 1, templates.size)
+        assertEquals("an administrator's: one count followed", 1, counts().size)
         assertEquals(listOf("Updates", "1 update available"), lines(card))
         // No longer an administrator: hidden, and the count let go.
         admin = false
         userArrives()
         assertEquals(View.GONE, card.visibility)
-        assertTrue("released: $templates", templates.isEmpty())
+        assertTrue("released: $live", counts().isEmpty())
         // An administrator again: followed again, once.
         admin = true
         userArrives()
-        assertEquals("followed again: $templates", 1, templates.size)
+        assertEquals("followed again: $live", 1, counts().size)
         assertEquals(View.VISIBLE, card.visibility)
         // Detached for good: released.
         activity.setContentView(View(activity))
         ShadowLooper.idleMainLooper()
-        assertTrue("detached: released: $templates", templates.isEmpty())
+        assertTrue("detached: released: $live", counts().isEmpty())
+    }
+
+    @Test fun theUpdatesCountShowsEachRenderAndNoStaleNumberWhenHaFails() {
+        val card = admin(AdminCountCardView.Kind.UPDATES)
+        ShadowLooper.idleMainLooper()
+        fun send(ev: JSONObject) { counts().single().second(ev); ShadowLooper.idleMainLooper() }
+        // HA renders the first count at once, then at most about once a second (`states.update`'s rate limit), its last
+        // render the settled one: each render is shown as it lands.
+        send(JSONObject().put("result", 3))
+        assertEquals(listOf("Updates", "3 updates available"), lines(card))
+        send(JSONObject().put("result", 1))
+        assertEquals("the burst settles on the last render", listOf("Updates", "1 update available"), lines(card))
+        // A render error (`{"error", "level"}`, no result): no count, shown as HA's tile shows one it doesn't have
+        // (`_updateCount ?? 0`), never the last number.
+        send(JSONObject().put("error", "UndefinedError").put("level", "ERROR"))
+        assertEquals(listOf("Updates", "Up to date"), lines(card))
+        send(JSONObject().put("result", 2))
+        assertEquals(listOf("Updates", "2 updates available"), lines(card))
+        // HA turning the subscription down: no count either.
+        counts().single().third(JSONObject().put("code", "unknown_error"))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("Updates", "Up to date"), lines(card))
     }
     private val connectionWatchers = java.util.concurrent.CopyOnWriteArrayList<(Boolean) -> Unit>()
 
@@ -155,7 +182,7 @@ class HomeAdminCardsTest {
     private fun lines(v: View) = all(v).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE }.map { it.text.toString() }
     private fun update(id: String, state: String, features: Int, skipped: String? = null) {
         store.putLocal(EntityState(id, state, mapOf("supported_features" to features, "skipped_version" to skipped)))
-        templates.forEach(::render)
+        live.forEach(::renderCount)
     }
 
     // ---- updates ----
