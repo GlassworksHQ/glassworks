@@ -16,8 +16,9 @@ import org.json.JSONObject
  * The dashboard strategy lists the views: the overview, a subview per area, the media players' and the other
  * devices'. Each keeps its own view strategy (`home-overview`, `home-area`, ...). Vitro generates and draws the
  * `starting` view while Home Assistant is starting and the `home-overview` view once running ([NATIVE_VIEWS],
- * [HomeOverviewStrategy]); the area, media players' and other devices' views go to HA's frontend
- * ([dev.glassworks.engine.vitro.compat.WebFallback.viewReason]).
+ * [HomeOverviewStrategy]); the overview goes to HA's frontend whole if any part of it isn't drawn natively, and
+ * `recovery-mode` (while Home Assistant is in recovery mode), the area, media players' and other devices' views
+ * go to HA's frontend ([drawsView], [dev.glassworks.engine.vitro.compat.WebFallback.viewReason]).
  */
 object HomeDashboardStrategy {
     /** The Home panel's url path (`src/data/panel.ts` HOME_PANEL). */

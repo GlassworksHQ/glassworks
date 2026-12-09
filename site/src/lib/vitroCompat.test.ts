@@ -1,7 +1,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { MATCHED_ROWS_NOTE, ORIGINAL_STATES_NOTE, SAMPLE_DASHBOARD, VITRO_COMPAT, auditDashboard, parseYaml, stripCssComments, topLevelAtRules } from "./vitroCompat";
+import {
+  AUTO_GENERATED_DASHBOARD_ERROR,
+  MATCHED_ROWS_NOTE,
+  ORIGINAL_STATES_NOTE,
+  SAMPLE_DASHBOARD,
+  VITRO_COMPAT,
+  auditDashboard,
+  parseYaml,
+  stripCssComments,
+  topLevelAtRules,
+} from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
 
 const repo = join(import.meta.dirname, "../../..");
@@ -573,17 +583,49 @@ describe("auditDashboard and the cards built from a configuration", () => {
     expect(literals(python, "MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
   });
 
-  it("treats a view with strategy original-states as native with a note, while still rejecting other strategies and view options", () => {
-    const ok = auditDashboard(
+  it("reports a view with strategy original-states as check-on-panel, ignores its saved cards, and still rejects other strategies and view options", () => {
+    const check = auditDashboard(
       JSON.stringify({
-        views: [{ title: "Overview", path: "overview", strategy: { type: "original-states", hide_energy: true } }],
+        views: [{ title: "Overview", path: "overview", strategy: { type: "original-states" } }],
       }),
     );
-    expect(ok.ok, ok.error).toBe(true);
-    expect(ok.isFullyNative).toBe(true);
-    expect(ok.views[0].native).toBe(true);
-    expect(ok.triggers).toEqual([]);
-    expect(ok.warnings).toContain(`overview: ${ORIGINAL_STATES_NOTE}`);
+    expect(check.ok, check.error).toBe(true);
+    expect(check.isFullyNative).toBe(false);
+    expect(check.checkOnPanel).toBe(true);
+    expect(check.totals.tier3).toBe(0);
+    expect(check.views[0].native).toBe(false);
+    expect(check.views[0].checkOnPanel).toBe(true);
+    expect(check.triggers).toEqual([]);
+    expect(check.warnings).toContain(`overview: ${ORIGINAL_STATES_NOTE}`);
+
+    // The engine replaces a saved view's `cards` with the generated ones, so saved cards aren't audited.
+    const withSavedCards = auditDashboard(
+      JSON.stringify({
+        views: [{ path: "overview", strategy: { type: "original-states" }, cards: [{ type: "custom:apexcharts-card" }] }],
+      }),
+    );
+    expect(withSavedCards.ok, withSavedCards.error).toBe(true);
+    expect(withSavedCards.isFullyNative).toBe(false);
+    expect(withSavedCards.checkOnPanel).toBe(true);
+    expect(withSavedCards.totals).toEqual({ tier1: 0, tier2: 0, tier3: 0 });
+    expect(withSavedCards.triggers).toEqual([]);
+
+    // Another view with a Tier 3 trigger makes the dashboard fail while keeping the original-states view as check-on-panel.
+    const mixed = auditDashboard(
+      JSON.stringify({
+        views: [
+          { path: "overview", strategy: { type: "original-states" } },
+          { path: "charts", cards: [{ type: "custom:apexcharts-card" }] },
+        ],
+      }),
+    );
+    expect(mixed.isFullyNative).toBe(false);
+    expect(mixed.checkOnPanel).toBe(false);
+    expect(mixed.totals.tier3).toBe(1);
+    expect(mixed.views[0].checkOnPanel).toBe(true);
+    expect(mixed.views[0].native).toBe(false);
+    expect(mixed.views[1].checkOnPanel).toBe(false);
+    expect(mixed.views[1].native).toBe(false);
 
     // Other unsupported options on an original-states view still send it to HA's frontend.
     const withFooter = auditDashboard(
@@ -592,12 +634,16 @@ describe("auditDashboard and the cards built from a configuration", () => {
       }),
     );
     expect(withFooter.isFullyNative).toBe(false);
+    expect(withFooter.checkOnPanel).toBe(false);
+    expect(withFooter.views[0].checkOnPanel).toBe(false);
     expect(withFooter.triggers.some((t) => t.reasons.some((r) => /footer/.test(r)))).toBe(true);
 
     // Other view strategies (map, custom, non-object) still open in HA's frontend.
     for (const strategy of [{ type: "map" }, { type: "custom:my-strategy" }, "original-states"]) {
       const other = auditDashboard(JSON.stringify({ views: [{ path: "other", strategy }] }));
       expect(other.isFullyNative).toBe(false);
+      expect(other.checkOnPanel).toBe(false);
+      expect(other.views[0].checkOnPanel).toBe(false);
       expect(other.triggers.some((t) => t.reasons.some((r) => /strategy/.test(r)))).toBe(true);
     }
 
@@ -607,6 +653,7 @@ describe("auditDashboard and the cards built from a configuration", () => {
       return [...body.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]).join("");
     };
     expect(literals(python, "ORIGINAL_STATES_NOTE")).toBe(ORIGINAL_STATES_NOTE);
+    expect(literals(python, "AUTO_GENERATED_DASHBOARD_ERROR")).toBe(AUTO_GENERATED_DASHBOARD_ERROR);
   });
 });
 
