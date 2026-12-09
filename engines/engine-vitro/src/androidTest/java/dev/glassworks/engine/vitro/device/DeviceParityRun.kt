@@ -407,14 +407,19 @@ class DeviceParityRun {
             // leave (#1721, IslandRecheck).
             var rewaited = false
             if (ready && engine == "vitro" && pairDump != null) {
-                val captured = pairDump!!.optJSONArray("slots")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
-                    .map { IslandRecheck.Slot(it.optBoolean("island"), it.optInt("islandsShown", 1)) }
-                val waited = islandWait?.total ?: 0
+                val captured = islandSlots(pairDump!!)
+                val waited = islandWait?.ids.orEmpty()
                 if (IslandRecheck.waitAgain(waited, captured)) {
-                    Log.w(TAG, "$id: ${IslandRecheck.shown(captured)} island(s) on the capture, $waited when the island wait ended: waiting for them again")
                     val now = SystemClock.elapsedRealtime()
-                    islandWait = waitForIslands(control, page, density, maxOf(now + ISLAND_MIN_WAIT_MS, minOf(now + ISLAND_WAIT_MS, t0 + timeoutMs + 30_000L)))
-                    rewaited = true
+                    // Within the screen's budget less the capture's reserve, as the first wait: never into the driver's
+                    // watchdog. No time left: what's undrawn is reported as before.
+                    val until = IslandRecheck.deadline(now, t0, timeoutMs, ISLAND_WAIT_MS, ISLAND_CAPTURE_RESERVE_MS)
+                    Log.w(TAG, "$id: island(s) ${IslandRecheck.counted(captured)} on the capture, ${waited.ifEmpty { setOf("none") }} when the island wait ended: " +
+                        if (until != null) "waiting for them again" else "no time left to wait for them")
+                    if (until != null) {
+                        islandWait = waitForIslands(control, page, density, until)
+                        rewaited = true
+                    }
                 }
             }
             var repinned: Bitmap? = null
@@ -460,15 +465,21 @@ class DeviceParityRun {
             }
             // Cards still changing between the last two screenshots (an animation, an island still drawing), and islands
             // still one flat fill: the report doesn't judge them (DeviceParityReportTest), as their capture is a moment.
-            val moving = if (stable || older == null || prev == null) emptyList()
-                else slotRects.indices.filter { k -> val r = slotRects[k]; differs(older, prev, r[0], r[1], r[2], r[3]) }
+            // After a wait again the capture is of the layout the islands left, not the 16 rounds' (their screenshots are
+            // of the one before, and its slots aren't these): what moves is judged on the capture and one more of it.
+            val again = if (rewaited && !stable) screenshot() else null
+            val movingFrom = if (again != null) cap else older
+            val movingTo = again ?: prev
+            val moving = if (movingFrom == null || movingTo == null || (stable && again == null)) emptyList()
+                else slotRects.indices.filter { k -> val r = slotRects[k]; differs(movingFrom, movingTo, r[0], r[1], r[2], r[3]) }
             // Where in each moving card the last two screenshots differ, for whoever looks for what never held still.
             for (k in moving) {
                 val r = slotRects[k]
-                changedArea(older!!, prev!!, r[0], r[1], r[2], r[3])?.let { a ->
+                changedArea(movingFrom!!, movingTo!!, r[0], r[1], r[2], r[3])?.let { a ->
                     Log.i(TAG, "$id $engine: slot $k moved within (${a[0] - r[0]}, ${a[1] - r[1]})–(${a[2] - r[0]}, ${a[3] - r[1]}) px of its ${r[2]}×${r[3]}")
                 }
             }
+            again?.recycle()
             // Island slots on screen only, as the island wait counts them: a slot whose islands a condition all hides
             // has no page to draw (#1486).
             fun slot(k: Int) = finalDump.optJSONArray("slots")?.optJSONObject(k)
@@ -592,6 +603,8 @@ class DeviceParityRun {
         val inset = (8 * density).toInt()
         val t0 = SystemClock.elapsedRealtime()
         var total = 0
+        // The islands the last pass counted, by their pages' ids ([IslandRecheck.counted]): the capture compares its own.
+        var counted = emptySet<String>()
         var drawn = 0
         var done = 0
         var reported = false
@@ -621,7 +634,8 @@ class DeviceParityRun {
             // pixels would hold the wait to its deadline.
             val islands = (0 until (slots?.length() ?: 0)).map { slots!!.getJSONObject(it) }
                 .filter { it.optBoolean("island") && it.optInt("islandsShown", 1) > 0 }
-            if (islands.isEmpty()) { outcome = "no islands"; break }
+            counted = IslandRecheck.counted(islandSlots(dump))
+            if (islands.isEmpty()) { total = 0; outcome = "no islands"; break }
             total = islands.size
             val shotAt = SystemClock.elapsedRealtime()
             val shot = screenshot()
@@ -674,7 +688,7 @@ class DeviceParityRun {
             "${SystemClock.elapsedRealtime() - t0} ms: $outcome; all drawn at ${if (allDrawnAt < 0) "-" else "$allDrawnAt ms"}, all pages done at " +
             "${if (allDoneAt < 0) "-" else "$allDoneAt ms"}, an island drawn but its page not done for up to ${passes.drawnBeforeDone} ms; " +
             "$passCount passes, their screenshots $shotMs ms in all (the longest $shotMaxMs ms)${if (done < total && late.isNotEmpty()) " (waiting on $late)" else ""}")
-        return IslandWait(drawn, total, done, outcome, SystemClock.elapsedRealtime() - t0, passes.facts(reported), passCount, shotMs, shotMaxMs)
+        return IslandWait(drawn, total, done, outcome, SystemClock.elapsedRealtime() - t0, passes.facts(reported), passCount, shotMs, shotMaxMs, counted)
     }
 
     /**
@@ -683,9 +697,18 @@ class DeviceParityRun {
      * pages that draw nothing, done, ever drawn); [passes] how many passes it took, and [shotMs] and [shotMaxMs] what
      * their screenshots cost in all and at most (a diagnosis, judged by nothing).
      */
+    /** A dump's slots as [IslandRecheck] reads them: islands, shown, and the shown ones' page ids. */
+    private fun islandSlots(dump: JSONObject): List<IslandRecheck.Slot> =
+        dump.optJSONArray("slots")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty().map { s ->
+            val ids = s.optJSONArray("islandIds")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+            IslandRecheck.Slot(s.optBoolean("island"), s.optInt("islandsShown", 1), ids)
+        }
+
     private data class IslandWait(
         val drawn: Int, val total: Int, val done: Int, val outcome: String, val ms: Long, val facts: IslandMiss.WaitFacts,
         val passes: Int = 0, val shotMs: Long = 0, val shotMaxMs: Long = 0,
+        /** The islands its last pass counted ([IslandRecheck.counted]). */
+        val ids: Set<String> = emptySet(),
     ) {
         fun json(): JSONObject = JSONObject().put("drawn", drawn).put("total", total).put("done", done).put("outcome", outcome).put("ms", ms)
             .put("passes", passes).put("shotMs", shotMs).put("shotMaxMs", shotMaxMs)

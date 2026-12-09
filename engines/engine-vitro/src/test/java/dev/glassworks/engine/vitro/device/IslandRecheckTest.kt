@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.device
 import dev.glassworks.engine.vitro.device.IslandRecheck.Slot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -17,27 +18,55 @@ import org.junit.Test
  * A capture whose dump shows islands the wait never counted waits for them again before its last capture.
  */
 class IslandRecheckTest {
-    private val island = Slot(island = true, shown = 1)
+    private fun island(vararg ids: String) = Slot(island = true, shown = ids.size, ids = ids.toList())
 
     @Test
     fun islandsTheWaitNeverCountedAreWaitedForAgain() {
         // The wait ended with none; the capture's dump has two.
-        assertTrue(IslandRecheck.waitAgain(waited = 0, captured = listOf(island, island)))
-        // Or with fewer than the capture shows.
-        assertTrue(IslandRecheck.waitAgain(waited = 1, captured = listOf(island, island)))
+        assertTrue(IslandRecheck.waitAgain(waited = emptySet(), captured = listOf(island("a"), island("b"))))
+        // Or with only one of them.
+        assertTrue(IslandRecheck.waitAgain(waited = setOf("a"), captured = listOf(island("a"), island("b"))))
+    }
+
+    @Test
+    fun islandsSwappedForOthersAreWaitedForAgainThoughTheirCountIsTheSame() {
+        // A card that became another island (its page made anew) has another slot id: the wait never saw that page.
+        assertTrue(IslandRecheck.waitAgain(waited = setOf("a", "b"), captured = listOf(island("a"), island("c"))))
     }
 
     @Test
     fun islandsTheWaitCountedAreNot() {
-        assertFalse(IslandRecheck.waitAgain(waited = 2, captured = listOf(island, island)))
+        assertFalse(IslandRecheck.waitAgain(waited = setOf("a", "b"), captured = listOf(island("a"), island("b"))))
         // A screen of native cards has none to wait for.
-        assertFalse(IslandRecheck.waitAgain(waited = 0, captured = listOf(Slot(island = false, shown = 0), Slot(island = false, shown = 0))))
+        assertFalse(IslandRecheck.waitAgain(waited = emptySet(), captured = listOf(Slot(false, 0, emptyList()), Slot(false, 0, emptyList()))))
     }
 
     @Test
-    fun anIslandACondtionHidesIsntOneToWaitFor() {
+    fun anIslandAConditionHidesIsntOneToWaitFor() {
         // As the island wait counts them: a slot whose islands are all hidden has no page to wait for.
-        assertEquals(1, IslandRecheck.shown(listOf(island, Slot(island = true, shown = 0))))
-        assertFalse(IslandRecheck.waitAgain(waited = 1, captured = listOf(island, Slot(island = true, shown = 0))))
+        val hidden = Slot(island = true, shown = 0, ids = emptyList())
+        assertEquals(setOf("a"), IslandRecheck.counted(listOf(island("a"), hidden)))
+        assertFalse(IslandRecheck.waitAgain(waited = setOf("a"), captured = listOf(island("a"), hidden)))
+    }
+
+    @Test
+    fun anIslandWithNoPageIsCountedByItsSlot() {
+        // An island with no page (no island server: its placeholder) reports no id: its slot stands for it.
+        val placeholder = Slot(island = true, shown = 1, ids = emptyList())
+        assertEquals(setOf("a", "#1"), IslandRecheck.counted(listOf(island("a"), placeholder)))
+        assertTrue(IslandRecheck.waitAgain(waited = setOf("a"), captured = listOf(island("a"), placeholder)))
+    }
+
+    @Test
+    fun theWaitAgainEndsWithinTheScreensBudgetLessTheCapturesReserve() {
+        // Opened at 0 with a 90 s budget: the capture keeps its 20 s, so the wait ends by 70 s at the latest. (A wait
+        // to the budget and past it ran the screen into the driver's watchdog, which stops a screen at 2 x budget + 60 s
+        // for both sides together.)
+        assertEquals(70_000L, IslandRecheck.deadline(now = 40_000L, t0 = 0L, timeoutMs = 90_000L, maxWaitMs = 60_000L, reserveMs = 20_000L))
+        // Early on, the wait's own limit.
+        assertEquals(65_000L, IslandRecheck.deadline(now = 5_000L, t0 = 0L, timeoutMs = 90_000L, maxWaitMs = 60_000L, reserveMs = 20_000L))
+        // No time left: no wait again (what's undrawn then is reported as before).
+        assertNull(IslandRecheck.deadline(now = 70_000L, t0 = 0L, timeoutMs = 90_000L, maxWaitMs = 60_000L, reserveMs = 20_000L))
+        assertNull(IslandRecheck.deadline(now = 80_000L, t0 = 0L, timeoutMs = 90_000L, maxWaitMs = 60_000L, reserveMs = 20_000L))
     }
 }
