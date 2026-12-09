@@ -82,6 +82,8 @@ class ImageUrlLoadTest {
             "/local/plan.svg" to "$open<rect width=\"200\" height=\"100\" fill=\"#a3be8c\"/></svg>",
             "/local/shadow.svg" to "$open<defs><filter id=\"s\"><feGaussianBlur stdDeviation=\"2\"/></filter></defs><rect width=\"9\" height=\"9\" filter=\"url(#s)\"/></svg>",
             "/local/broken.svg" to "<svg><g></svg>",
+            "/local/plan2.svg" to "$open<rect width=\"200\" height=\"100\" fill=\"#a3be8c\"/></svg>",
+            "/local/plan3.svg" to "$open<rect width=\"200\" height=\"100\" fill=\"#a3be8c\"/></svg>",
             "/local/commented.svg" to "<!--${"x".repeat(5000)}-->$open<rect width=\"200\" height=\"100\"/></svg>",
             "/local/huge.svg" to "$open<!--${"x".repeat(dev.glassworks.engine.vitro.ui.SvgPicture.MAX_SVG_BYTES)}--><rect width=\"200\" height=\"100\"/></svg>",
         ).mapValues { it.value.toByteArray() }
@@ -250,6 +252,28 @@ class ImageUrlLoadTest {
         assertTrue(dev.glassworks.engine.vitro.ui.SvgFallback.cardReason(card("$base/local/shadow.svg"), base) != null)
         assertNull("nor fetched again by the other spelling", load("/local/shadow.svg"))
         assertEquals(1, requests.count { it == "/local/shadow.svg" })
+    }
+
+    @Test fun slowSvgsDontHoldUpABitmap() {
+        // Two big floor plans took the loader's three threads for a second or two, and every bitmap on the view waited
+        // behind them (#1811). SVGs are drawn on a thread of their own: three still drawing, a picture still comes.
+        val gate = java.util.concurrent.CountDownLatch(1)
+        dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = { gate.await(20, java.util.concurrent.TimeUnit.SECONDS) }
+        try {
+            val c = ctx()
+            for (svg in listOf("/local/plan.svg", "/local/plan2.svg", "/local/plan3.svg")) c.loadImage(svg) {}
+            var picture: Bitmap? = null
+            c.loadImage("/local/banner.png") { picture = it }
+            val deadline = System.nanoTime() + 10_000_000_000L
+            while (picture == null && System.nanoTime() < deadline) {
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
+                Thread.sleep(5)
+            }
+            assertNotNull("the picture came while three SVGs were still being drawn", picture)
+        } finally {
+            gate.countDown()
+            dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = null
+        }
     }
 
     @Test fun anSvgPastItsCapOrOneItCantReadGoesToHaToo() {
