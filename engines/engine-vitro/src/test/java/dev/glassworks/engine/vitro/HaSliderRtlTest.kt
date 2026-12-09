@@ -148,6 +148,7 @@ class HaSliderRtlTest {
         sent.clear()
         slider(rtl, 0.5f).performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null)
         ShadowLooper.idleMainLooper()
-        assertEquals("TalkBack's step forward raises the value in RTL too", listOf(0.51f), sent.map { Math.round(it * 100) / 100f })
+        // TalkBack steps a tenth (AdjustableAccess), up for forward whatever the direction.
+        assertEquals("TalkBack's step forward raises the value in RTL too", listOf(0.6f), sent.map { Math.round(it * 100) / 100f })
     }
 }
