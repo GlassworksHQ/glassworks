@@ -842,7 +842,190 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       if (typeof card.jump_amount === "string") reasons.add("mini-media-player `jump_amount` given as text");
       break;
     }
+    // MiniGraphCompat.check: combinations and colors native-options.json can't write as one option's spec.
+    case "custom:mini-graph-card": {
+      const mgNum = (v: unknown): number | null => {
+        if (typeof v === "number") return v;
+        if (typeof v === "string") {
+          const t = trimAsciiControl(kotlinTrim(v));
+          const hex = KOTLIN_HEX_DOUBLE.exec(t);
+          if (hex) return parseHexDouble(hex);
+          if (!KOTLIN_DOUBLE.test(t)) return null;
+          if (t === "NaN" || t === "+NaN" || t === "-NaN") return Number.NaN;
+          if (t === "Infinity" || t === "+Infinity") return Number.POSITIVE_INFINITY;
+          if (t === "-Infinity") return Number.NEGATIVE_INFINITY;
+          return Number(t.replace(/[fFdD]$/, ""));
+        }
+        return null;
+      };
+      const optBool = (o: Obj, k: string) => o[k] === true || (typeof o[k] === "string" && o[k].toLowerCase() === "true");
+      const entities = Array.isArray(card.entities) ? card.entities : null;
+      if (!entities || entities.length === 0) reasons.add("mini-graph-card without `entities` (the card shows an error)");
+      const hours = mgNum(card.hours_to_show) ?? 24;
+      if (Number.isNaN(hours) || (Number.isFinite(hours) && !Number.isInteger(hours)) || hours < 1) {
+        reasons.add("mini-graph-card `hours_to_show` that isn't a whole number of hours");
+      }
+      const show = isObj(card.show) ? card.show : {};
+      const extrema = optBool(show, "extrema") || optBool(show, "average");
+      if (extrema && hours > 24) reasons.add("mini-graph-card `show.extrema` over more than 24 hours");
+      if (entities) {
+        let secondaries = 0;
+        for (let i = 1; i < entities.length; i++) {
+          const e = entities[i];
+          if (isObj(e) && optBool(e, "show_state")) secondaries++;
+        }
+        if (secondaries > 1) reasons.add("mini-graph-card with `show_state` on more than one secondary entity");
+      }
+      if (Array.isArray(card.color_thresholds) && card.color_thresholds.length > 0) {
+        const th = card.color_thresholds;
+        const valued = (i: number) => isObj(th[i]) && mgNum(th[i].value) !== null;
+        if (!valued(0) || !valued(th.length - 1)) {
+          reasons.add("mini-graph-card `color_thresholds` without a first and last `value`");
+        }
+        for (const entry of th) {
+          const c = isObj(entry) && typeof entry.color === "string" ? entry.color : "";
+          if (!isPlainCssColor(c)) reasons.add("mini-graph-card `color_thresholds` color that isn't a plain CSS color");
+        }
+      }
+      // JSON objects with a non-callable toString throw from String(); serialize objects directly as org.json does.
+      const coerce = (v: unknown): string => (typeof v === "string" ? v : v === null ? "null" : typeof v === "object" ? JSON.stringify(v) : String(v));
+      const colors: string[] = [];
+      if (typeof card.line_color === "string") colors.push(card.line_color);
+      else if (Array.isArray(card.line_color)) {
+        for (const c of card.line_color) colors.push(c == null ? "" : coerce(c));
+      }
+      if (entities) {
+        for (const e of entities) {
+          if (isObj(e) && "color" in e && e.color !== undefined) {
+            const c = coerce(e.color);
+            if (c.length > 0) colors.push(c);
+          }
+        }
+      }
+      const drawable = (raw: string) => {
+        const v = kotlinTrim(raw).replace(/ /g, "");
+        return v === "var(--accent-color)" || v === "var(--primary-color)" || isPlainCssColor(raw);
+      };
+      if (colors.some((c) => !drawable(c))) {
+        reasons.add("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+      }
+      break;
+    }
   }
+}
+
+/** CSS Color Module 4 named colors plus `transparent`, matching ButtonCardCss.CSS_NAMED_COLORS (not HA palette `amber`). */
+const CSS_NAMED_COLORS = new Set(
+  ("aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood " +
+    "cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray " +
+    "darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen " +
+    "darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue " +
+    "firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew " +
+    "hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan " +
+    "lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray " +
+    "lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue " +
+    "mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred " +
+    "midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid " +
+    "palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple " +
+    "rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue " +
+    "slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent turquoise violet wheat " +
+    "white whitesmoke yellow yellowgreen").split(" "),
+);
+const KOTLIN_DOUBLE = /^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
+const KOTLIN_HEX_DOUBLE = /^([+-]?)0[xX]([0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP]([+-]?[0-9]+)[fFdD]?$/;
+const CSS_HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
+// Java Pattern's \s is ASCII-only ([ \t\n\v\f\r]), so NBSP and other Unicode spaces do not match ThemeResolver.parseColor.
+// Capture one unambiguous [\d.]+ token per channel (matching ThemeResolver.RGBA_PATTERN / HSLA_PATTERN) and validate each with CSS_CHANNEL so invalid inputs never backtrack quadratically.
+const CSS_CHANNEL = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
+const CSS_RGB_COLOR = /^rgba?\([ \t\n\v\f\r]*([\d.]+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
+const CSS_HSL_COLOR = /^hsla?\([ \t\n\v\f\r]*([\d.]+)(?:deg)?[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)%[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)%(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
+
+/** Kotlin's Char.isWhitespace() (Character.isWhitespace || Character.isSpaceChar): includes NBSP, excludes BOM and NEL. */
+function isKotlinWhitespace(c: number): boolean {
+  return (
+    c === 0x20 ||
+    (c >= 0x09 && c <= 0x0d) ||
+    (c >= 0x1c && c <= 0x1f) ||
+    c === 0xa0 ||
+    c === 0x1680 ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000
+  );
+}
+
+function kotlinTrim(s: string): string {
+  let a = 0;
+  let b = s.length;
+  while (a < b && isKotlinWhitespace(s.charCodeAt(a))) a++;
+  while (b > a && isKotlinWhitespace(s.charCodeAt(b - 1))) b--;
+  return s.slice(a, b);
+}
+
+/** Leading/trailing [\x00-\x20]* stripped by Java Double.parseDouble / Kotlin's ScreenFloatValueRegEx. */
+function trimAsciiControl(s: string): string {
+  let a = 0;
+  let b = s.length;
+  while (a < b && s.charCodeAt(a) <= 0x20) a++;
+  while (b > a && s.charCodeAt(b - 1) <= 0x20) b--;
+  return s.slice(a, b);
+}
+
+function parseHexDouble(m: RegExpExecArray): number {
+  const sign = m[1] === "-" ? -1 : 1;
+  const [intPart, fracPart = ""] = m[2].split(".");
+  const digits = (intPart + fracPart).replace(/^0+/, "");
+  if (!digits) return sign * 0;
+  const exp = Number(m[3]) - fracPart.length * 4;
+  let val = Number.parseInt(digits, 16);
+  if (exp > 1023) val = val * 2 ** 512 * 2 ** (exp - 512);
+  else if (exp < -1022) val = val * 2 ** -512 * 2 ** (exp + 512);
+  else val *= 2 ** exp;
+  return sign * val;
+}
+
+function resolveVarFallback(raw: string): string {
+  let s = raw;
+  for (let depth = 0; depth < 8 && s.includes("var("); depth++) {
+    let out = "";
+    let i = 0;
+    while (i < s.length) {
+      const at = s.indexOf("var(", i);
+      if (at < 0) { out += s.slice(i); break; }
+      out += s.slice(i, at);
+      let d = 1;
+      let j = at + 4;
+      let comma = -1;
+      while (j < s.length && d > 0) {
+        if (s[j] === "(") d++;
+        else if (s[j] === ")") d--;
+        else if (s[j] === "," && d === 1 && comma < 0) comma = j;
+        if (d > 0) j++;
+      }
+      if (d !== 0) { out += s.slice(at); break; }
+      const name = kotlinTrim(s.slice(at + 4, comma >= 0 ? comma : j));
+      if (!name.startsWith("--")) {
+        out += s.slice(at, j + 1);
+      } else {
+        out += comma >= 0 ? kotlinTrim(s.slice(comma + 1, j)) : "";
+      }
+      i = j + 1;
+    }
+    if (out === s) break;
+    s = out;
+  }
+  return kotlinTrim(s);
+}
+
+function isPlainCssColor(raw: string): boolean {
+  const s = resolveVarFallback(raw).toLowerCase();
+  if (!s) return false;
+  if (CSS_NAMED_COLORS.has(s) || CSS_HEX_COLOR.test(s)) return true;
+  const m = CSS_RGB_COLOR.exec(s) ?? CSS_HSL_COLOR.exec(s);
+  return m !== null && CSS_CHANNEL.test(m[1]) && CSS_CHANNEL.test(m[2]) && CSS_CHANNEL.test(m[3]);
 }
 
 const OPEN_TAG = /<([a-zA-Z][a-zA-Z0-9-]*)/g;
