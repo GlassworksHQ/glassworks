@@ -2069,9 +2069,13 @@ class VitroEngineTest {
             assertEquals("icons", m2!!.getString("type"))
             assertEquals("mdi:boiler", m2.getJSONObject("icons").getString("switch.late"))
 
-            // 3. Display update lands while the island is detached; re-attaching catches up once.
+            // 3. Entity state AND state-dependent icon change while detached: re-attach resyncs both together in a
+            // `snapshot` without sending a stale-state `icons`-only message ahead of the updated state (Codacy #1767).
             dev.glassworks.engine.vitro.data.HaDisplay.reset()
-            val store3 = storeWith("switch.heater").apply { markSnapshot(setOf("switch.heater")) }
+            val store3 = EntityStore().apply {
+                putLocal(EntityState("switch.heater", "off", emptyMap()))
+                markSnapshot(setOf("switch.heater"))
+            }
             val view3 = WebIslandCardView(makeCtx(store3), LovelaceParser.parseCard(JSONObject("""{"type": "custom:button-card", "entity": "switch.heater"}""")))
             val host = android.widget.FrameLayout(activity).apply { addView(view3) }
             activity.setContentView(host)
@@ -2080,20 +2084,39 @@ class VitroEngineTest {
             val s3: (JSONObject) -> Unit = { p3 += it }
             h3.onConnected(s3)
             h3.onMessage(JSONObject().put("type", "caps").put("icons", true), s3)
+            assertEquals("mdi:toggle-switch-variant-off", p3.first { it.getString("type") == "snapshot" }.getJSONObject("icons").getString("switch.heater"))
             p3.clear()
-            host.removeView(view3) // detaches and unsubscribes DISPLAY_KEY
+            host.removeView(view3) // detaches and unsubscribes both subscribeAny and DISPLAY_KEY
+            store3.putLocal(EntityState("switch.heater", "on", emptyMap()))
             dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray().put(JSONObject().put("ei", "switch.heater").put("ic", "mdi:fire"))))
             store3.renotifyAll()
             assertTrue("nothing sent while detached: $p3", p3.isEmpty())
-            host.addView(view3) // re-attaches: displayGeneration moved, so catch-up sends the missed icon
-            val m3 = p3.singleOrNull { it.getString("type") == "icons" }
-            assertNotNull("attach catch-up delivers missed icon: $p3", m3)
-            assertEquals("mdi:fire", m3!!.getJSONObject("icons").getString("switch.heater"))
-            // Re-attaching again with no display change skips the icon catch-up.
-            p3.clear()
-            host.removeView(view3)
-            host.addView(view3)
-            assertTrue("no duplicate catch-up when displayGeneration unchanged: $p3", p3.none { it.getString("type") == "icons" })
+            host.addView(view3) // re-attaches: snapshot delivers both updated state ("on") and new icon ("mdi:fire") atomically
+            assertTrue("no icon-only message sent ahead of snapshot on re-attach: $p3", p3.none { it.getString("type") == "icons" })
+            val snap3 = p3.singleOrNull { it.getString("type") == "snapshot" }
+            assertNotNull("re-attach sends resynchronized snapshot: $p3", snap3)
+            assertEquals("on", snap3!!.getJSONObject("states").getJSONObject("switch.heater").getString("state"))
+            assertEquals("mdi:fire", snap3.getJSONObject("icons").getString("switch.heater"))
+
+            // 4. First attach after build-time subscriptions were dropped (resyncingAttach == false) catches up via
+            // `subscribeDisplayIcons()` when `displayGeneration` moved, and skips when unchanged.
+            dev.glassworks.engine.vitro.data.HaDisplay.reset()
+            val store4 = storeWith("switch.heater").apply { markSnapshot(setOf("switch.heater")) }
+            val view4 = WebIslandCardView(makeCtx(store4), LovelaceParser.parseCard(JSONObject("""{"type": "custom:button-card", "entity": "switch.heater"}""")))
+            val h4 = latestHandler()
+            val p4 = CopyOnWriteArrayList<JSONObject>()
+            val s4: (JSONObject) -> Unit = { p4 += it }
+            h4.onConnected(s4)
+            h4.onMessage(JSONObject().put("type", "caps").put("icons", true), s4)
+            p4.clear()
+            view4.endSubscriptions()
+            dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray().put(JSONObject().put("ei", "switch.heater").put("ic", "mdi:radiator"))))
+            store4.renotifyAll()
+            assertTrue("nothing sent while subscriptions ended: $p4", p4.isEmpty())
+            host.addView(view4) // first attach (wasDetached == false): catch-up delivers missed icon
+            val m4 = p4.singleOrNull { it.getString("type") == "icons" }
+            assertNotNull("first-attach catch-up delivers missed icon: $p4", m4)
+            assertEquals("mdi:radiator", m4!!.getJSONObject("icons").getString("switch.heater"))
         } finally {
             server.stop()
             dev.glassworks.engine.vitro.data.HaDisplay.reset()

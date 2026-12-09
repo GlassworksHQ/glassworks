@@ -859,7 +859,10 @@ class WebIslandCardView(
     override fun onAttachedToWindow() {
         val wasDetached = attachedOnce
         attachedOnce = true
-        super.onAttachedToWindow()
+        // When returning from a detach, `seedInitialStates` below resynchronizes states and icons together in one
+        // `snapshot`; suppress icon-only catch-up here so a state-dependent icon never lands ahead of its state.
+        resyncingAttach = wasDetached && !islandGone
+        try { super.onAttachedToWindow() } finally { resyncingAttach = false }
         ctx.main.removeCallbacks(releaseIfDetached)
         // Where it sits decides what the page paints under its card (a stack-in-card's fill, or the view's).
         updateBackdrop()
@@ -874,6 +877,7 @@ class WebIslandCardView(
         if (wasDetached && !islandGone) synchronized(seedLock) {
             sendTokenIfChanged()
             senders.forEach { seedInitialStates(it) }
+            noteDisplaySynced()
         }
     }
 

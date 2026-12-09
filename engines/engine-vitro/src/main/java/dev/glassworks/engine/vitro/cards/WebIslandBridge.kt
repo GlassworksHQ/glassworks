@@ -72,7 +72,10 @@ abstract class WebIslandBridge internal constructor(
     private val fullSeeds = HashSet<(JSONObject) -> Unit>()
 
     /** Per-socket resolved-icon diff tracker (#1719). Under [seedLock]. */
-    private val icons = IslandIconTracker()
+    private val icons = IslandIconTracker(ctx.store.displayGeneration)
+
+    /** True while `onAttachedToWindow` is returning from a detach and will re-seed states + icons via `snapshot`. */
+    protected var resyncingAttach = false
 
     /** The connection watcher's handle: on for as long as the island is this card's, a move in the layout included. */
     @Volatile protected var connectionWatch: (() -> Unit)? = null
@@ -283,30 +286,18 @@ abstract class WebIslandBridge internal constructor(
         return JSONObject().put("type", "patch").put("states", patch).put("icons", patchIcons)
     }
 
-    /** Under [seedLock]: diffs each open socket's tracked icons and sends only changed ones (#1719). */
-    protected fun sendChangedIcons() = icons.sendChanged(senders, ctx.store, ::islandIcon)
-
-    /** Last [EntityStore.displayGeneration] checked by this bridge; skips attach catch-up when unchanged. Under [seedLock]. */
-    private var lastDisplayGen = ctx.store.displayGeneration
+    /** Under [seedLock]: records that every open socket was re-seeded at the current display generation. */
+    protected fun noteDisplaySynced() = icons.noteDisplayGen(ctx.store.displayGeneration)
 
     /**
-     * Subscribes to [EntityStore.DISPLAY_KEY] and catches up on re-attach only when `displayGeneration` moved while
-     * detached (#1719). Passed to `renewing(::subscribeDisplayIcons)`.
+     * Subscribes to [EntityStore.DISPLAY_KEY] and catches up when `displayGeneration` moved unless `onAttachedToWindow`
+     * is about to re-seed states and icons together in one `snapshot` (#1719, #1767 review).
      */
     protected fun subscribeDisplayIcons(): () -> Unit {
         val off = ctx.store.subscribe(dev.glassworks.engine.vitro.data.EntityStore.DISPLAY_KEY) {
-            synchronized(seedLock) {
-                lastDisplayGen = ctx.store.displayGeneration
-                if (senders.isNotEmpty()) sendChangedIcons()
-            }
+            synchronized(seedLock) { icons.onDisplay(senders, ctx.store, ::islandIcon) }
         }
-        synchronized(seedLock) {
-            val gen = ctx.store.displayGeneration
-            if (gen != lastDisplayGen) {
-                lastDisplayGen = gen
-                if (senders.isNotEmpty()) sendChangedIcons()
-            }
-        }
+        if (!resyncingAttach) synchronized(seedLock) { icons.catchUp(senders, ctx.store, ::islandIcon) }
         return off
     }
 

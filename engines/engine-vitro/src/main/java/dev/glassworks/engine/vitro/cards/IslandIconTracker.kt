@@ -15,12 +15,29 @@ import org.json.JSONObject
  * diffs icons and sends only the entities whose resolved icon changed: `{type: "icons", icons: {...}}` without
  * `toHassJson()` for pages that announced `caps.icons`, or a minimal `{type: "patch", states, icons}` for older pages.
  */
-internal class IslandIconTracker {
+internal class IslandIconTracker(initialDisplayGen: Int = 0) {
     private val sentIcons = HashMap<(JSONObject) -> Unit, HashMap<String, String?>>()
     private val iconsCapable = HashSet<(JSONObject) -> Unit>()
+    private var lastDisplayGen = initialDisplayGen
 
     fun seed(send: (JSONObject) -> Unit, icons: HashMap<String, String?>) {
         sentIcons[send] = icons
+    }
+
+    fun noteDisplayGen(gen: Int) {
+        lastDisplayGen = gen
+    }
+
+    fun onDisplay(senders: Collection<(JSONObject) -> Unit>, store: EntityStore, iconOf: (EntityState) -> String?) {
+        lastDisplayGen = store.displayGeneration
+        if (senders.isNotEmpty()) sendChanged(senders, store, iconOf)
+    }
+
+    fun catchUp(senders: Collection<(JSONObject) -> Unit>, store: EntityStore, iconOf: (EntityState) -> String?) {
+        val gen = store.displayGeneration
+        if (gen == lastDisplayGen) return
+        lastDisplayGen = gen
+        if (senders.isNotEmpty()) sendChanged(senders, store, iconOf)
     }
 
     fun markCapable(send: (JSONObject) -> Unit) {

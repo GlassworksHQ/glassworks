@@ -1494,6 +1494,16 @@ test('icons-only patch updates __vitroStateIcons, refreshes only changed state r
   assert.equal(page.card().got.length, countBefore + 2);
   assert.equal(page.sandbox.__vitroStateIcons['light.lounge'], undefined);
 
+  // A snapshot whose state is unchanged but whose icon changed refreshes only that entity's state object reference.
+  const beforeSnap = page.card().got.at(-1);
+  const lampBeforeSnap = beforeSnap.states['light.lounge'];
+  const otherBeforeSnap = beforeSnap.states['sensor.other'];
+  page.ws().push({ type: 'snapshot', complete: true, states: snapshot, icons: { 'light.lounge': 'mdi:ceiling-light' } });
+  const afterSnap = page.card().got.at(-1);
+  assert.notEqual(afterSnap.states['light.lounge'], lampBeforeSnap, 'snapshot refreshes entity whose icon changed');
+  assert.equal(afterSnap.states['sensor.other'], otherBeforeSnap, 'snapshot keeps unchanged entity ref');
+  assert.deepEqual(Object.assign({}, page.sandbox.__vitroStateIcons['light.lounge']), { icon: 'mdi:ceiling-light', state: 'on' });
+
   // Capability is re-announced on reconnect.
   await reconnect(page);
   assert.deepEqual(page.sockets.at(-1).sent.filter((m) => m.type === 'caps'), [{ type: 'caps', icons: true }]);
