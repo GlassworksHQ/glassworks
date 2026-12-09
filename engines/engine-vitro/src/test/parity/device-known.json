@@ -39,6 +39,7 @@
  "w498/t-thermostat-removed-to-added": {"ink": "#1425", "region": "#1425", "shape": "#1425"},
  "w498/t-todo-list-available-to-unavailable": {"ink": "#1425", "region": "#1425"},
  "w498/t-todo-list-unavailable-to-available": {"ink": "#1425", "region": "#1425"},
+ "w498/x-census-apexcharts-card-statistics-mean-column": {"shape": "#1431"},
  "w672/history-graph-climate": {"region": "#1306"},
  "w672/m-mushroom-chip-action": {"ink": "pending"},
  "w672/s-calendar-title-living-room": {"ink": "#1308"},

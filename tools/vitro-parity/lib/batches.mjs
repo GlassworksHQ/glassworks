@@ -409,24 +409,28 @@ function mergeIn(into, fx) {
 export const ROW_COLUMNS = GRID.columns;
 
 /**
- * Whether [c]'s section at [width] paints past its right edge, onto the section after it in its row: at 150 px, a
- * layout-card grid (`custom:grid-layout`) of two or more cards lays its later columns out at their min-content width,
- * wider than the section, on both sides (HA's page and Vitro). A neighbour there was scored with that spill in it, and
- * past half its crop not at all (DeviceParityReportTest, NeighbourSpill; #1481, #1597). On the whole corpus's run
- * 47639969699, every section a spill covered past half sat right of one of these.
+ * Whether [c]'s section at [width] paints past its right edge, onto the section after it in its row:
+ * - at 150 px, a layout-card grid (`custom:grid-layout`) of two or more cards lays its later columns out at their
+ *   min-content width, wider than the section, on both sides (HA's page and Vitro). A neighbour there was scored with
+ *   that spill in it, and past half its crop not at all (DeviceParityReportTest, NeighbourSpill; #1481, #1597).
+ * - at 150 px, a Bubble Card separator (`card_type: "separator"`) with two or more `sub_button` items lays its icon,
+ *   title and sub-buttons on one non-wrapping row that spills onto the next section; when that neighbour is a
+ *   transparent island (`x-census-button-card-js-custom-field-html`), HA shows the spill through it while Vitro's
+ *   later island surface cannot replay an earlier island (`IslandSpill.hasSurface`).
  */
 export function spillsRight(c, width) {
   if (width !== GRID.column) return false;
-  const grids = [];
+  let spills = false;
   const walk = (o) => {
     if (Array.isArray(o)) o.forEach(walk);
     else if (o && typeof o === 'object') {
-      if (o.type === 'custom:layout-card' && o.layout_type === 'custom:grid-layout' && Array.isArray(o.cards) && o.cards.length >= 2) grids.push(o);
+      if (o.type === 'custom:layout-card' && o.layout_type === 'custom:grid-layout' && Array.isArray(o.cards) && o.cards.length >= 2) spills = true;
+      if (o.type === 'custom:bubble-card' && o.card_type === 'separator' && Array.isArray(o.sub_button) && o.sub_button.length >= 2) spills = true;
       Object.values(o).forEach(walk);
     }
   };
   walk(c.card);
-  return grids.length > 0;
+  return spills;
 }
 
 /**
