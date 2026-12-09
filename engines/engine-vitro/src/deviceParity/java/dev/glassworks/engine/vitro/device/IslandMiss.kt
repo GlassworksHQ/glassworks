@@ -73,8 +73,8 @@ internal object IslandMiss {
      * errored, "4 of 4 drawn ... in and still"). Earlier, the pixels alone decided, and it says that beside [base]. Any
      * other end (pages that reported, or slots with no island page, which have nothing to report) is [base], as before.
      */
-    fun waitOutcome(base: String, reported: Boolean, fallback: Boolean, leftMs: Long, passMs: Long): String = when {
-        reported || !fallback -> base
+    fun waitOutcome(base: String, fallback: Boolean, leftMs: Long, passMs: Long): String = when {
+        !fallback -> base
         leftMs < passMs -> "deadline reached, no island report"
         else -> "$base, no island report"
     }

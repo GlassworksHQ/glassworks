@@ -686,8 +686,8 @@ class DeviceParityRun {
             if (shown == total && pagesIn) {
                 if (inSince == 0L) inSince = now
                 // Named for what decided it: the fallback with no time left for the pixels is a wait that ran out.
-                if (crops == prevCrops) { outcome = IslandMiss.waitOutcome("in and still", reported, fallback, deadline - now, ISLAND_PASS_MS); break }
-                if (now - inSince > ISLAND_HOLD_MS) { outcome = IslandMiss.waitOutcome("in, still changing after ${ISLAND_HOLD_MS} ms", reported, fallback, deadline - now, ISLAND_PASS_MS); break }
+                if (crops == prevCrops) { outcome = IslandMiss.waitOutcome("in and still", fallback, deadline - now, ISLAND_PASS_MS); break }
+                if (now - inSince > ISLAND_HOLD_MS) { outcome = IslandMiss.waitOutcome("in, still changing after ${ISLAND_HOLD_MS} ms", fallback, deadline - now, ISLAND_PASS_MS); break }
             } else {
                 inSince = 0L
             }
