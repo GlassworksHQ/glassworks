@@ -387,12 +387,12 @@ test("no corpus case keeps the running clock (one that does needs a reason in it
   assert.deepEqual(live, []);
 });
 
-// A case the device skips must say why, with the issue that brings it back, and be a view (#1687): a card case's
-// device run is the gate itself.
+// Any case the device skips must say why, with the issue that brings it back, and be a view: a card case's
+// device run is the gate itself. None are off the device now (#1687).
 test('a case off the device is a view with a reason naming its issue', () => {
   const corpus = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
   const off = loadCases(decodeURIComponent(corpus.pathname).replace(/^\/([A-Za-z]:)/, '$1')).filter((c) => c.device === false);
-  assert.ok(off.length >= 1, 'the Home overview cases are off the device');
+  assert.equal(off.length, 0, `expected no cases off the device, found ${off.map((c) => c.id).join(', ')}`);
   for (const c of off) {
     assert.ok(c.view_config, `${c.id}: only a view case may be judged on the host alone`);
     assert.match(c.device_reason || '', /#\d+/, `${c.id}: its device_reason names the issue that brings it back`);
