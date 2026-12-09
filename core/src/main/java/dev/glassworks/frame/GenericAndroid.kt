@@ -101,23 +101,26 @@ class GenericAndroid(
      */
     override fun deviceSection(context: Context, running: (String) -> Pane?): SettingsSection {
         val selfUpdates = (context.applicationContext as? GlassworksApp)?.glassworks?.releases?.playId == null
-        return SettingsSection(DEVICE, friendlyName().ifBlank { "Device" }, listOfNotNull(
-            silentUpdatesItem(context) { SilentUpdates.read(context, SilentUpdates.Root.NONE) }.takeIf { selfUpdates },
-            UpdateChannelRow.item(context).takeIf { selfUpdates },
-            SettingsItem.Info({ HOME_TITLE }, { if (Platform.isHomeApp(context)) HOME_YES else HOME_NO }, fixable = { !Platform.isHomeApp(context) }),
-            SettingsItem.Info({ SCREEN_OFF_TITLE }, {
+        val items = buildList<SettingsItem> {
+            if (selfUpdates) {
+                add(silentUpdatesItem(context) { SilentUpdates.read(context, SilentUpdates.Root.NONE) })
+                add(UpdateChannelRow.item(context))
+            }
+            add(SettingsItem.Info({ HOME_TITLE }, { if (Platform.isHomeApp(context)) HOME_YES else HOME_NO }, fixable = { !Platform.isHomeApp(context) }))
+            add(SettingsItem.Info({ SCREEN_OFF_TITLE }, {
                 when {
                     sleepMode == SleepMode.BACKLIGHT_OFF -> SCREEN_OFF_BACKLIGHT
                     !adminActive(context) -> SCREEN_OFF_NO
                     SilentUpdates.deviceOwner(context) -> SCREEN_OFF_YES_OWNER
                     else -> SCREEN_OFF_YES
                 }
-            }, fixable = { sleepMode == SleepMode.LOCK && !adminActive(context) }),
-            SettingsItem.Info({ OWNER_TITLE }, { if (SilentUpdates.deviceOwner(context)) "Yes: Glassworks can restart the device and turn the screen off when idle" else "No" }),
-            SettingsItem.Info({ MODEL_TITLE }, { "${hardware.manufacturer} ${hardware.model}".trim() }),
-            *frameRelease?.let { frameVersionItems(context, it, FrameUpdateModel.installs(it, agent)) }.orEmpty().toTypedArray(),
-            SettingsItem.Info({ ANDROID_TITLE }, { Build.VERSION.RELEASE.orEmpty() }),
-        ))
+            }, fixable = { sleepMode == SleepMode.LOCK && !adminActive(context) }))
+            add(SettingsItem.Info({ OWNER_TITLE }, { if (SilentUpdates.deviceOwner(context)) "Yes: Glassworks can restart the device and turn the screen off when idle" else "No" }))
+            add(SettingsItem.Info({ MODEL_TITLE }, { "${hardware.manufacturer} ${hardware.model}".trim() }))
+            frameRelease?.let { addAll(frameVersionItems(context, it, FrameUpdateModel.installs(it, agent))) }
+            add(SettingsItem.Info({ ANDROID_TITLE }, { Build.VERSION.RELEASE.orEmpty() }))
+        }
+        return SettingsSection(DEVICE, friendlyName().ifBlank { "Device" }, items)
     }
 
     companion object {
