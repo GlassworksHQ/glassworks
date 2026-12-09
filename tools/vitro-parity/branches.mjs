@@ -1252,6 +1252,15 @@ export function configReads(root, files) {
               }
             }
           });
+        } else if (ts.isNewExpression(n) && n.arguments?.length) {
+          const callee = strip(n.expression);
+          n.arguments.forEach((arg, i) => {
+            if (!holdsConfig(arg)) return;
+            const ck = `${n.pos}:${i}`;
+            if (checkedCalls.has(ck)) return;
+            checkedCalls.add(ck);
+            escape(sf, n, `new ${callee.getText()}(config)`);
+          });
         }
       });
     }
@@ -1279,6 +1288,7 @@ export function configReads(root, files) {
       || (ts.isBinaryExpression(up) && up.operatorToken.kind === ts.SyntaxKind.EqualsToken && up.right === cur && (cfg(up.left) || isConfigExpr(up.left)))
       || (ts.isSpreadAssignment(up) && up.expression === cur)
       || (ts.isCallExpression(up) && up.arguments.includes(cur))
+      || (ts.isNewExpression(up) && !!up.arguments?.includes(cur))
       || (ts.isTemplateSpan(up) && up.expression === cur)
       || (ts.isExpressionStatement(up) && up.expression === cur)
       || isTrackedReturn(cur, up)
