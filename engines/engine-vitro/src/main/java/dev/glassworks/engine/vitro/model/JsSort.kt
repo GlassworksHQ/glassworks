@@ -79,7 +79,10 @@ class HaStringCompare(locale: Locale = Locale.getDefault()) : Comparator<String>
      * ICU's own numeric collation (API 24 and later): `Intl.Collator(language, { numeric: true })` at its default
      * tertiary strength, the collator HA's `stringCompare` uses. Null before API 24, where [approximate] stands in.
      */
-    private val icu: Comparator<Any>? = if (dev.glassworks.platform.Platform.hasIcuCollator) icuCollator(locale) else null
+    private val icu: Comparator<Any>? = runCatching {
+        if (dev.glassworks.platform.Platform.hasIcuCollator) icuCollator(locale) else null
+        // A plain JVM (a host test) has no Android platform to ask: the approximation, as on Android 6.
+    }.getOrNull()
     private val primary = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
     private val full = Collator.getInstance(locale).apply { strength = Collator.TERTIARY }
 
