@@ -56,11 +56,14 @@ ISLAND_RES = "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitr
 # card's entry moves that card between native and island or HA's frontend, nothing else.
 NATIVE_OPTIONS = "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json"
 ISLAND = "(island)"  # the card type WebIslandCardView stands for: every case Vitro draws in islands
-# Code that runs only once a tap opens a sheet or a dialog (More Info, the alarm's code dialog, a toast), and Clarity's
-# hooks: the device run never taps. A change there reaches the device run only through a card that uses it to draw,
-# and, for the More Info sheet (MORE_INFO_FILES), through the More Info cases, whose screens open it (batches.mjs).
+# Code that runs only once a tap opens a sheet or a dialog (More Info, the alarm's code dialog, an action's confirmation,
+# a toast), and Clarity's hooks: the device run never taps. A change there reaches the device run only through a card
+# that uses it to draw, and, for the More Info sheet (MORE_INFO_FILES), through the More Info cases, whose screens open
+# it (batches.mjs).
 NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",
                VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaCodeDialog.kt",
+               # The confirmation HA's handleAction asks before an action (#1565): opened by a tap, closed by the engine.
+               VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaConfirmDialog.kt",
                VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt",
                # Clarity's hooks: they time and count what Vitro draws for the perf harness, and draw nothing.
                VITRO_SRC + "dev/glassworks/engine/vitro/clarity")
@@ -592,6 +595,11 @@ def card_types(module_pairs, changed):
             # (`is X`, `as? X`, a parameter) runs it on one someone else built, and the climb goes through them.
             nested = nested_types(code.get(key, ""))
             who = {u for u in who if kind.get(u) == "typealias" or not names_as_type_only(code.get(u, ""), name, nested)}
+        if never_drawn(path) and not more_info_code(path):
+            # A dialog's, a toast's or Clarity's own code: whoever names it (the tap that opens it, the engine that closes
+            # it), it draws only in that dialog, never on a device screen (#1565). The More Info sheet's goes on below:
+            # the More Info cases' screens open it.
+            continue
         if not who:
             if key in private:
                 continue  # private, and its file no longer names it: nothing runs it

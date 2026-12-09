@@ -138,6 +138,24 @@ def decl(m, path, name):
     return (path, name)
 
 
+_REAL = None
+
+
+def real_module():
+    """Vitro's own sources, read once."""
+    global _REAL
+    if _REAL is None:
+        files = {}
+        for d, _, names in os.walk(os.path.join(A.ROOT, A.VITRO_SRC)):
+            for n in names:
+                if n.endswith(".kt"):
+                    p = os.path.join(d, n)
+                    with open(p, encoding="utf-8") as fh:
+                        files[os.path.relpath(p, A.ROOT).replace(os.sep, "/")] = fh.read()
+        _REAL = A.Module(files)
+    return _REAL
+
+
 class KotlinTest(unittest.TestCase):
     def test_top_level_declarations_own_their_comments_and_know_private(self):
         ds = A.decls(TILE)
@@ -179,6 +197,20 @@ class KotlinTest(unittest.TestCase):
     def climb(self, *changed, m=None):
         m = m or module()
         return A.card_types((m, m), set(changed))
+
+    def test_a_tap_only_dialog_is_never_on_a_device_screen(self):
+        # #1565, on the real sources: HaButton → ConfirmView → HaConfirmDialog → VitroEngine, which nothing names, made
+        # every button change an "entry point" and drew the whole corpus. The confirmation opens only on a tap, which the
+        # device run never makes: a button change reaches the cards that draw buttons, and a change to the dialog
+        # reaches nothing.
+        m = real_module()
+        types, why = self.climb((CARDS + "HaButton.kt", "HaButton"), m=m)
+        self.assertIsNone(why)
+        self.assertTrue(types)
+        self.assertEqual(self.climb((CARDS + "HaConfirmDialog.kt", "HaConfirmDialog"), m=m), (set(), None))
+        # The other dialogs and the toast too: nothing the device run draws.
+        for path, name in ((CARDS + "HaCodeDialog.kt", "HaCodeDialog"), (A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt", "HaToast")):
+            self.assertEqual(self.climb((path, name), m=m), (set(), None), name)
 
     def test_a_card_reaches_its_types(self):
         self.assertEqual(self.climb((CARDS + "TileCard.kt", "TileCardView")),
