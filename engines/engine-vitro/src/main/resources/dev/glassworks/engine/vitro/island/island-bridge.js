@@ -1148,7 +1148,7 @@ function connectBridge() {
         if (cardEl) feedCard();
       } else if (m.type === 'patch' && m.states) {
         for (const id of Object.keys(m.states)) {
-          if (m.states[id] === null) delete rawStates[id];
+          if (m.states[id] === null) Reflect.deleteProperty(rawStates, id);
           else rawStates[id] = m.states[id];
           // The answer to a miss's `watch` (vitroAskEntity): the card draws with it now.
           missedAt.delete(id);
@@ -1156,7 +1156,7 @@ function connectBridge() {
         const stateIcons = globalThis.__vitroStateIcons || (globalThis.__vitroStateIcons = {});
         if (m.icons) for (const id of Object.keys(m.icons)) {
           if (m.icons[id] && m.states[id]) stateIcons[id] = { icon: m.icons[id], state: m.states[id].state };
-          else delete stateIcons[id];
+          else Reflect.deleteProperty(stateIcons, id);
         }
         statesView = null;
         if (cardEl) feedCard();
