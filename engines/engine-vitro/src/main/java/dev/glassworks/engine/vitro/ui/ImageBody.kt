@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import dev.glassworks.engine.vitro.island.VitroIslandServer
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.Semaphore
@@ -35,6 +34,12 @@ internal object ImageBody {
     /** One spool at a time: three loader threads at the cap at once would be three times its disk. */
     private val spooling = Semaphore(1)
 
+    /** How long a spool waits for [spooling] before its picture fails, so a stuck download can't hold the others. */
+    const val SPOOL_PERMIT_WAIT_MS = 30_000L
+
+    /** Tests: the spool's one permit. */
+    internal val spoolPermitForTests: Semaphore get() = spooling
+
     /** Whether this process has emptied [SPOOL_DIR] yet: a process killed mid-write (low memory) leaves its file. */
     private val swept = AtomicBoolean(false)
 
@@ -43,12 +48,19 @@ internal object ImageBody {
 
     /**
      * [raw] as the browser reads an `img`'s `src` (the WHATWG URL parser): C0 controls and spaces stripped from both
-     * ends, ASCII tab, LF and CR removed everywhere, and what's left percent-encoded as the parser encodes it (a space,
-     * `"`, `<`, `>`, a C0 control, DEL and any non-ASCII character, as UTF-8; in the path also `` ` ``, `{` and `}`; in a
-     * query also `'`). A `%` stays, as the parser leaves it. HA's `hassUrl` keeps all of it (#1783).
+     * ends, ASCII tab, LF and CR removed everywhere, `\` read as `/` before the query of an http(s) URL (a relative one
+     * included: HA's page is http(s)), and what's left percent-encoded as the parser encodes it (a space, `"`, `<`, `>`,
+     * a C0 control, DEL and any non-ASCII character, as UTF-8; in the path also `` ` ``, `^`, `{` and `}`; in a query
+     * also `'`). A `%` stays, as the parser leaves it. HA's `hassUrl` keeps all of it (#1783, #1805). Not done: a
+     * non-ASCII host's punycode and `..` segments, which the server resolves.
      */
     fun browserUrl(raw: String): String {
-        val url = raw.trim { it <= ' ' }.filterNot { it == '\t' || it == '\n' || it == '\r' }
+        var url = raw.trim { it <= ' ' }.filterNot { it == '\t' || it == '\n' || it == '\r' }
+        val scheme = Regex("^([A-Za-z][A-Za-z0-9+.-]*):").find(url)?.groupValues?.get(1)?.lowercase()
+        if (scheme == null || scheme == "http" || scheme == "https") {
+            val end = url.indexOfFirst { it == '?' || it == '#' }.let { if (it < 0) url.length else it }
+            url = url.substring(0, end).replace('\\', '/') + url.substring(end)
+        }
         val out = StringBuilder(url.length)
         var part = 0 // 0: before the query, 1: the query, 2: the fragment (never sent)
         var i = 0
@@ -60,7 +72,7 @@ internal object ImageBody {
             val ch = url[i]
             if (ch == '?' && part == 0) part = 1 else if (ch == '#' && part < 2) part = 2
             val encode = cp <= 0x20 || cp >= 0x7F || ch == '"' || ch == '<' || ch == '>' ||
-                (part == 0 && (ch == '`' || ch == '{' || ch == '}')) || (part == 1 && ch == '\'')
+                (part == 0 && (ch == '`' || ch == '^' || ch == '{' || ch == '}')) || (part == 1 && ch == '\'')
             if (!encode) {
                 out.append(ch)
             } else {
@@ -75,7 +87,8 @@ internal object ImageBody {
     fun absolute(raw: String, haBase: String): String {
         val url = browserUrl(raw)
         return when {
-            url.startsWith("http://") || url.startsWith("https://") -> url
+            // The scheme in any case, as the browser reads it (`HTTP://host` is that host's, #1805).
+            url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true) -> url
             url.startsWith("/") -> haBase.trimEnd('/') + url
             else -> haBase.trimEnd('/') + "/" + url
         }
@@ -93,12 +106,15 @@ internal object ImageBody {
         }
     }
 
-    /** An encoded image, downsampled to [VitroCardContext.MAX_IMAGE_DIM] on its long edge; null when it isn't one. */
-    fun decodeBytes(bytes: ByteArray, fullColor: Boolean = false): Bitmap? {
+    /**
+     * An encoded image (the first [length] bytes of [bytes]), downsampled to [VitroCardContext.MAX_IMAGE_DIM] on its long
+     * edge; null when it isn't one.
+     */
+    fun decodeBytes(bytes: ByteArray, fullColor: Boolean = false, length: Int = bytes.size): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        BitmapFactory.decodeByteArray(bytes, 0, length, bounds)
         val opts = options(bounds, fullColor) ?: return null
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+        return BitmapFactory.decodeByteArray(bytes, 0, length, opts)
     }
 
     /** [decodeBytes] of the image in [file], read from the file, never whole into memory. */
@@ -124,24 +140,37 @@ internal object ImageBody {
         fullColor: Boolean,
         reserve: Long = SPOOL_RESERVE_BYTES,
         svg: ((bytes: ByteArray, length: Int, total: Long) -> Bitmap?)? = null,
+        permitWaitMs: Long = SPOOL_PERMIT_WAIT_MS,
     ): Bitmap? {
         if (expected > spoolMax) return null
         if (expected in 1..max.toLong()) {
             val bytes = runCatching { VitroIslandServer.readCapped(input, max, expected = expected) }.getOrNull() ?: return null
             return decodeBytes(bytes, fullColor) ?: svg?.invoke(bytes, bytes.size, bytes.size.toLong())
         }
-        val head = ByteArrayOutputStream(if (expected > 0) 0 else 64 shl 10)
         val buf = ByteArray(64 shl 10)
+        // What came before the spool, grown to [max] at most (#1805): a body that ends within it is decoded from memory,
+        // and one that goes past it holds no more than that while it waits for the permit, and nothing after.
+        var head = ByteArray(0)
+        var len = 0
+        // The read that went past [max], still in [buf]: the file's, after [head].
+        var pending = 0
         if (expected <= max) {
+            head = ByteArray(64 shl 10)
             while (true) {
                 val n = input.read(buf)
-                if (n < 0) return head.toByteArray().let { decodeBytes(it, fullColor) ?: svg?.invoke(it, it.size, it.size.toLong()) }
-                head.write(buf, 0, n)
-                if (head.size() > max) break
+                if (n < 0) return decodeBytes(head, fullColor, len) ?: svg?.invoke(head, len, len.toLong())
+                if (len + n > max) {
+                    pending = n
+                    break
+                }
+                if (len + n > head.size) head = head.copyOf(minOf(maxOf(head.size * 2, len + n), max))
+                System.arraycopy(buf, 0, head, len, n)
+                len += n
             }
         }
         val dir = File(cacheDir, SPOOL_DIR)
-        spooling.acquire()
+        // The permit before the file, never for ever: a download stuck in another spool fails this picture, not the pool.
+        if (!spooling.tryAcquire(permitWaitMs, java.util.concurrent.TimeUnit.MILLISECONDS)) return null
         try {
             if (swept.compareAndSet(false, true)) dir.listFiles()?.forEach { it.delete() }
             dir.mkdirs()
@@ -150,10 +179,12 @@ internal object ImageBody {
             if (dir.usableSpace < room) return null
             val file = File.createTempFile("image", ".tmp", dir)
             try {
-                var written = head.size().toLong()
+                var written = (len + pending).toLong()
                 file.outputStream().buffered().use { out ->
-                    head.writeTo(out)
-                    head.reset()
+                    out.write(head, 0, len)
+                    out.write(buf, 0, pending)
+                    // Freed while the rest downloads: only the file holds it now.
+                    head = ByteArray(0)
                     while (true) {
                         val n = input.read(buf)
                         if (n < 0) break

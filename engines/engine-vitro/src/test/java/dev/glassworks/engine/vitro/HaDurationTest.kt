@@ -91,6 +91,26 @@ class HaDurationTest {
     }
 
     @Test
+    fun aStateIsReadAsJavaScriptsParseFloatReadsIt() {
+        // HA's formatDuration reads the state with parseFloat (#1761). Each input next to what Node 24's parseFloat
+        // reads from it: the same duration as that number, or none where it reads NaN (HA then shows the number).
+        val reads = listOf(
+            "2.5abc" to "2.5", "  2.5" to "2.5", " \t\n2.5" to "2.5", "\u00a02.5" to "2.5",
+            // JS's StrWhiteSpaceChar: Zs, the line terminators and the BOM, before the number.
+            "\ufeff2.5" to "2.5", "\u20282.5" to "2.5", "\u30002.5" to "2.5", "\u000b2.5" to "2.5",
+            "1e" to "1", "5." to "5", ".5" to "0.5", "+.5" to "0.5", "0x10" to "0", "1_0" to "1",
+        )
+        for ((input, number) in reads) {
+            assertEquals("parseFloat of ${input.map { it.code }} is $number", HaDuration.format(number, "h", null, en), HaDuration.format(input, "h", null, en))
+        }
+        // NaN: not whitespace to JS (Java's FS..US separators, NEL, U+180E), junk first, nothing, a sign or a dot alone,
+        // a lower-case infinity or a non-ASCII digit. Infinity is a number, but no duration (HA's DurationFormat throws).
+        for (input in listOf("\u001c2.5", "\u001f2.5", "\u00852.5", "\u180e2.5", "abc2.5", "", "   ", ".", "-", "infinity", "\u0662", "Infinity", "-Infinityx", "1e400")) {
+            assertNull("parseFloat of ${input.map { it.code }} gives no duration", HaDuration.format(input, "h", null, en))
+        }
+    }
+
+    @Test
     fun negativeAndGroupedDurationsMatchLocaleSigns() {
         val sv = FrontendLocale(language = "sv")
         val fa = FrontendLocale(language = "fa")

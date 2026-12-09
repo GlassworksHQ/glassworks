@@ -258,6 +258,42 @@ class ImageUrlLoadTest {
         assertEquals(listOf("$base/local/huge.svg" to "more than 2 MB of markup", "$base/local/broken.svg" to "markup AndroidSVG can't read"), svgFallbacks.toList())
     }
 
+    @Test fun anUpperCaseSchemeIsAnAbsoluteUrl() {
+        // The browser reads a scheme in any case: `HTTP://host/a.png` is that host's, not a path on HA (#1805).
+        assertNotNull(load("HTTP://127.0.0.1:${server.address.port}/local/banner.png"))
+        assertEquals(listOf("/local/banner.png"), requests.toList())
+    }
+
+    @Test fun backslashesAreSlashesInAnHttpUrlsPathAsTheBrowserReadsThem() {
+        // For http(s) the parser takes `\` as `/` before the query; in the query it stays. `^` is in the path set (#1805).
+        assertEquals("/local/a/b.png?x=\\y", ImageBody.browserUrl("\\local\\a\\b.png?x=\\y"))
+        assertEquals("http://192.0.2.10/local/a.png", ImageBody.browserUrl("http:\\\\192.0.2.10\\local\\a.png"))
+        assertEquals("/local/a%5Eb.png?q=^", ImageBody.browserUrl("/local/a^b.png?q=^"))
+    }
+
+    @Test fun theReadThatCrossesTheCapIsSpooledToo() {
+        // With a 1 KiB cap the first 64 KiB read already crosses it, so the whole picture (its header and pixels) is in
+        // that read, which goes to the file after what was held in memory (none here), never dropped (#1805).
+        val bmp = ImageBody.decode(java.io.ByteArrayInputStream(oversized), expected = -1L, cacheDir = activity.cacheDir, max = 1 shl 10, fullColor = false)
+        assertNotNull("decoded from the spool", bmp)
+        assertEquals(40, bmp!!.width)
+        assertTrue(spooled().isEmpty())
+    }
+
+    @Test fun aSpoolThatCantHaveThePermitInTimeGivesUp() {
+        // One spool at a time: a second picture past the cap waits for the first, but not for ever (#1805).
+        ImageBody.spoolPermitForTests.acquire()
+        try {
+            val t0 = System.nanoTime()
+            assertNull(ImageBody.decode(java.io.ByteArrayInputStream(oversized), expected = -1L, cacheDir = activity.cacheDir,
+                max = 1 shl 10, fullColor = false, permitWaitMs = 200))
+            assertTrue("it gave up at its wait", (System.nanoTime() - t0) / 1_000_000 in 150..5_000)
+        } finally {
+            ImageBody.spoolPermitForTests.release()
+        }
+        assertTrue(spooled().isEmpty())
+    }
+
     @Test fun aPictureHeaderWhoseUrlEndsInWhitespaceTakesItsImagesShape() {
         val pic = PictureHeaderFooterView(ctx(), JSONObject("""{"type": "picture", "image": "/local/banner.png  "}"""))
         activity.setContentView(pic)

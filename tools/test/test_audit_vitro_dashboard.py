@@ -51,7 +51,8 @@ class AuditVitroDashboardTest(unittest.TestCase):
         # by HA's page, not by Vitro's image loader (#1783); a path on HA stays native.
         def card(image):
             return {"views": [{"path": "home", "cards": [{"type": "picture", "image": image}]}]}
-        for image in (" /local/a.png", "//example.com/a.png"):
+        # With backslashes too: an http(s) page reads `\` as `/`, so `\\host` and `/\host` are `//host` (#1805).
+        for image in (" /local/a.png", "//example.com/a.png", "\\\\example.com/a.png", "/\\example.com/a.png"):
             rc, out, _ = run_audit(card(image))
             self.assertEqual(rc, 1, f"{image!r}: {out}")
             self.assertIn("TIER 3", out)
@@ -69,7 +70,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         rc, out, _ = run_audit(card("/\t/example.com/a.png"))
         self.assertEqual(rc, 1, out)
         self.assertIn("TIER 3", out)
-        for image in ("/local/svg/plan.png", "/local/plan.png?from=a.svg", "/local/a.png "):
+        for image in ("/local/svg/plan.png", "/local/plan.png?from=a.svg", "/local/a.png ", "/local/a.svg\u2028", "/local/a.svg\u0085"):
             rc, out, _ = run_audit(card(image))
             self.assertEqual(rc, 0, f"{image!r}: {out}")
 

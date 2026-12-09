@@ -1,0 +1,38 @@
+{
+ "title": "Entity: a ping sensor's round trip, a duration in ms (HA shows the number without its unit, #1761)",
+ "card": {
+  "type": "entity",
+  "entity": "sensor.router_round_trip",
+  "name": "Router ping"
+ },
+ "fixture": {
+  "states": {
+   "sensor.router_round_trip": {
+    "state": "12.4",
+    "last_changed": "-3m",
+    "attributes": {
+     "state_class": "measurement",
+     "device_class": "duration",
+     "unit_of_measurement": "ms",
+     "friendly_name": "Hallway Router Round Trip"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.router_round_trip",
+    "pl": "ping",
+    "di": "dev-hallway-router",
+    "en": "Round Trip",
+    "np": "device",
+    "dp": 0
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-hallway-router",
+    "name": "Hallway Router"
+   }
+  ]
+ }
+}
