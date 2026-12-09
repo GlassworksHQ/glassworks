@@ -359,12 +359,12 @@ class HaDashboardClient(
 
     /**
      * Asks now for [entityIds]' missing display data (state words, icons), as their snapshot would, for More Info of an
-     * entity outside the dashboard's (#1744). True while some is on its way (connected, and still missing). Any thread.
+     * entity outside the dashboard's (#1744). True while their words are on their way (connected, still missing). Any thread.
      */
     fun loadDisplayFor(entityIds: Collection<String>): Boolean {
         if (closed.get() || !transport.isAuthenticated) return false
         metadata.loadDisplayFor(entityIds)
-        return HaDisplay.missingFor(entityIds).let { (domains, platforms) -> domains.isNotEmpty() || platforms.isNotEmpty() }
+        return HaDisplay.wordsMissing(entityIds)
     }
 
     /**

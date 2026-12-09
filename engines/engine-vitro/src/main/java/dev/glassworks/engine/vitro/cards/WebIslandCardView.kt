@@ -859,10 +859,9 @@ class WebIslandCardView(
     override fun onAttachedToWindow() {
         val wasDetached = attachedOnce
         attachedOnce = true
-        // When returning from a detach, `seedInitialStates` below resynchronizes states and icons together in one
-        // `snapshot`; suppress icon-only catch-up here so a state-dependent icon never lands ahead of its state.
-        resyncingAttach = wasDetached && !islandGone
-        try { super.onAttachedToWindow() } finally { resyncingAttach = false }
+        // When returning from a detach, `markResyncPending()` (set on detach under `seedLock`) keeps both `catchUp`
+        // and any concurrent `onDisplay` quiet until the reseed + `noteDisplaySynced()` block below completes (#1771).
+        super.onAttachedToWindow()
         ctx.main.removeCallbacks(releaseIfDetached)
         // Where it sits decides what the page paints under its card (a stack-in-card's fill, or the view's).
         updateBackdrop()
@@ -889,6 +888,7 @@ class WebIslandCardView(
         viewTreeObserver.removeOnGlobalLayoutListener(layoutWatch)
         spill.onDetached()
         placeSent = null
+        if (!islandGone) markResyncPending()
         super.onDetachedFromWindow()
         // A card that left the tree is gone, unless it comes back before the next turn of the main loop (a layout
         // that moves its cards between columns detaches and attaches them at once): then it keeps its island.

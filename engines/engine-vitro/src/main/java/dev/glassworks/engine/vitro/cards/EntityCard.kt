@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaDuration
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -272,13 +273,19 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
                 }
                 return value to unit
             }
-            // computeEntityUnitDisplay: no unit for a duration (HA formats it whole), else the config's, else the state's.
-            val unit = if (s.deviceClass == "duration") "" else unitCfg.ifEmpty { s.unit.orEmpty() }
+            // computeEntityUnitDisplay: no unit for a duration, else the config's, else the state's.
+            // On a duration sensor, HA's hui-entity-card renders valueFromParts(formatEntityStateToParts): the
+            // formatted duration ("2h 30m") when HaDuration formats it, else stateValue(s) with no unit ("42", "12",
+            // "-1.5"; #1761).
+            if (s.deviceClass == "duration" && !s.isUnavailable) {
+                val formatted = s.unit?.let { HaDuration.format(s.state, it, HaDisplay.displayPrecision(s.entityId)) }
+                return (formatted ?: stateValue(s)) to ""
+            }
+            val unit = unitCfg.ifEmpty { s.unit.orEmpty() }
             if (unit.isNotEmpty() && !s.isUnavailable) {
                 return stateValue(s) to unit
             }
-            // formatEntityStateToParts: HA's formatEntityState, without the tile's extras ("On", not "65%"); a duration
-            // whole, as HA's formatDuration writes one in minutes, hours or days ("2h 30m", HaDuration).
+            // formatEntityStateToParts: HA's formatEntityState, without the tile's extras ("On", not "65%").
             return s.plainState() to ""
         }
     }

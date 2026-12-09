@@ -1504,6 +1504,26 @@ test('icons-only patch updates __vitroStateIcons, refreshes only changed state r
   assert.equal(afterSnap.states['sensor.other'], otherBeforeSnap, 'snapshot keeps unchanged entity ref');
   assert.deepEqual(Object.assign({}, page.sandbox.__vitroStateIcons['light.lounge']), { icon: 'mdi:ceiling-light', state: 'on' });
 
+  // prevIcon.state !== next.state (same icon name, stale cached state) refreshes the entity ref in both snapshot and icons (#1771).
+  page.sandbox.__vitroStateIcons['light.lounge'] = { icon: 'mdi:ceiling-light', state: 'off' };
+  const lampBeforeStateMismatch = afterSnap.states['light.lounge'];
+  page.ws().push({ type: 'snapshot', complete: true, states: snapshot, icons: { 'light.lounge': 'mdi:ceiling-light' } });
+  const afterStateMismatch = page.card().got.at(-1);
+  assert.notEqual(afterStateMismatch.states['light.lounge'], lampBeforeStateMismatch, 'snapshot refreshes when prevIcon.state !== next.state');
+  assert.deepEqual(Object.assign({}, page.sandbox.__vitroStateIcons['light.lounge']), { icon: 'mdi:ceiling-light', state: 'on' });
+
+  page.sandbox.__vitroStateIcons['light.lounge'] = { icon: 'mdi:ceiling-light', state: 'off' };
+  const lampBeforeIconsMismatch = afterStateMismatch.states['light.lounge'];
+  page.ws().push({ type: 'icons', icons: { 'light.lounge': 'mdi:ceiling-light' } });
+  const afterIconsMismatch = page.card().got.at(-1);
+  assert.notEqual(afterIconsMismatch.states['light.lounge'], lampBeforeIconsMismatch, 'icons refreshes when prev.state !== st.state');
+  assert.deepEqual(Object.assign({}, page.sandbox.__vitroStateIcons['light.lounge']), { icon: 'mdi:ceiling-light', state: 'on' });
+
+  // A patch removing an entity or clearing its icon deletes both rawStates and __vitroStateIcons cleanly.
+  page.ws().push({ type: 'patch', states: { 'light.lounge': null }, icons: { 'light.lounge': null } });
+  assert.equal(page.card().got.at(-1).states['light.lounge'], undefined);
+  assert.equal(page.sandbox.__vitroStateIcons['light.lounge'], undefined);
+
   // Capability is re-announced on reconnect.
   await reconnect(page);
   assert.deepEqual(page.sockets.at(-1).sent.filter((m) => m.type === 'caps'), [{ type: 'caps', icons: true }]);

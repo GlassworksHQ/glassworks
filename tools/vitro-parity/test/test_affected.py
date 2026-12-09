@@ -139,6 +139,24 @@ def decl(m, path, name):
     return (path, name)
 
 
+_REAL = None
+
+
+def real_module():
+    """Vitro's own sources, read once."""
+    global _REAL
+    if _REAL is None:
+        files = {}
+        for d, _, names in os.walk(os.path.join(A.ROOT, A.VITRO_SRC)):
+            for n in names:
+                if n.endswith(".kt"):
+                    p = os.path.join(d, n)
+                    with open(p, encoding="utf-8") as fh:
+                        files[os.path.relpath(p, A.ROOT).replace(os.sep, "/")] = fh.read()
+        _REAL = A.Module(files)
+    return _REAL
+
+
 class KotlinTest(unittest.TestCase):
     def test_top_level_declarations_own_their_comments_and_know_private(self):
         ds = A.decls(TILE)
@@ -180,6 +198,50 @@ class KotlinTest(unittest.TestCase):
     def climb(self, *changed, m=None):
         m = m or module()
         return A.card_types((m, m), set(changed))
+
+    def test_a_tap_only_dialog_is_never_on_a_device_screen(self):
+        # #1565, on the real sources: HaButton → ConfirmView → HaConfirmDialog → VitroEngine, which nothing names, made
+        # every button change an "entry point" and drew the whole corpus. The confirmation opens only on a tap, which the
+        # device run never makes: a button change reaches the cards that draw buttons, and a change to the dialog
+        # reaches nothing.
+        m = real_module()
+        types, why = self.climb((CARDS + "HaButton.kt", "HaButton"), m=m)
+        self.assertIsNone(why)
+        self.assertTrue(types)
+        self.assertEqual(self.climb((CARDS + "HaConfirmDialog.kt", "HaConfirmDialog"), m=m), (set(), None))
+        # The other dialogs and the toast too: nothing the device run draws. Clarity's hooks aren't TAP_ONLY: code that
+        # draws names them, and a change to one climbs on as before.
+        self.assertFalse(A.tap_only(A.VITRO_SRC + "dev/glassworks/engine/vitro/clarity/VitroClarity.kt"))
+        for path, name in ((CARDS + "HaCodeDialog.kt", "HaCodeDialog"), (A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt", "HaToast")):
+            self.assertEqual(self.climb((path, name), m=m), (set(), None), name)
+
+    # Who names each declaration of the TAP_ONLY files, outside the More Info sheet and those files themselves: each a tap
+    # handler, an error's toast, or the engine closing a dialog. affected.py stops the climb at these declarations
+    # whoever names them, so a new user (a card drawing with HaCodeDialog's KeypadGrid) must be a decision: it fails here.
+    TAP_ONLY_USERS = {
+        ("HaCodeDialog.kt", "HaCodeDialog"): {"EntityRowControls.kt:EntityRowControls",
+                                               "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
+                                               "TileCardModeFeatures.kt:buildAlarmModesFeature",
+                                               "TileCardModeFeatures.kt:buildLockCommandsFeature", "VitroEngine.kt:VitroEngine"},
+        ("HaConfirmDialog.kt", "HaConfirmDialog"): {"VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
+        ("HaToast.kt", "HaToast"): {"VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine",
+                                     "VitroSession.kt:VitroSession", "VitroView.kt:VitroView"},
+        ("HaToast.kt", "HaToastHost"): {"VitroView.kt:VitroView"},
+    }
+
+    def test_who_names_a_tap_only_declaration_is_pinned(self):
+        m = real_module()
+        found = {}
+        for path, ds in m.decls.items():
+            if not A.tap_only(path):
+                continue
+            for name, _, _, _ in ds:
+                users = {f"{k[0].split('/')[-1]}:{k[1]}" for k, names in m.uses.items()
+                         if name in names and not A.never_drawn(k[0])}
+                if users:
+                    found[(path.split("/")[-1], name)] = users
+        self.assertEqual(found, self.TAP_ONLY_USERS,
+                         "a TAP_ONLY declaration has another user: if it draws with it, take its file out of TAP_ONLY")
 
     def test_a_card_reaches_its_types(self):
         self.assertEqual(self.climb((CARDS + "TileCard.kt", "TileCardView")),
