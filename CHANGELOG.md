@@ -28,6 +28,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   views (each area, media players and other devices) still open in Home Assistant's frontend until Vitro draws them.
 
 ### Fixed
+- **Vitro shows a thermostat's current temperature the way Home Assistant does.** On the thermostat card's dial and in More Info, 19 degrees reads "19 °C" instead of "19.0 °C", and 18.25 reads "18.25 °C" instead of "18.3 °C".
 - **A Vitro island card that loads before it's placed on a card's fill (in a stack-in-card) now paints that fill under its card.** Before, it could keep the view's color until it moved.
 - **Vitro's island cards show the right icons when Home Assistant's icon or entity registry data arrives after the card has drawn.** Before, they kept the fallback icon until something else changed.
 - **Vitro's More Info no longer gets stuck on "Unknown" when the entity's state arrives while it opens.** It showed no controls until it was closed and opened again, even though the dashboard's cards showed the state.

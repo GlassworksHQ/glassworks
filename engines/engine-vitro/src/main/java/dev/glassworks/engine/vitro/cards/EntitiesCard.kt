@@ -564,8 +564,6 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                             switchView.isEnabled = s?.state != "unavailable"
                             valueView?.let { ctx.showRelativeOr(it, null, "", stateTicker) }
                         } else if (valueView != null) {
-                            valueView.tag = if (mode == EntityRowSupport.RowMode.PLAIN_STATE || mode == EntityRowSupport.RowMode.SIMPLE_ENTITY ||
-                                mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP) s?.unit else null
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
                             ctx.showRelativeOr(valueView, s, disp.text, stateTicker)
                         }

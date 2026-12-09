@@ -178,7 +178,7 @@ class ClimateRangeTest {
         dial.select(ClimateHandle.HIGH)
         dial.nudge(-1)
         assertEquals(20.5 to 23.5, commits.last())
-        assertEquals("Idle, 20.5 °C, 23.5 °C, 22.0\u00A0°C", dial.contentDescription.toString())
+        assertEquals("Idle, 20.5 °C, 23.5 °C, 22\u00A0°C", dial.contentDescription.toString())
         // HA's next state lands; a press never moves the high end under the low one.
         dial.bind(10.0, 30.0, 0.5, 22.0, null, "heat_cool", "idle", "Heat/Cool", low = 23.5, high = 23.5)
         val before = commits.size
