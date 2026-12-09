@@ -48,10 +48,16 @@ class CanvasTextDescriptionTest {
         assertEquals("Off, 17.5\u00A0°C", dial.contentDescription.toString())
         // Heating to 21.5: the action, the target, the current temperature.
         dial.bind(16.0, 31.0, 0.5, current = 19.0, target = 21.5, mode = "heat", action = "heating")
-        assertEquals("Heating, 21.5 °C, 19.0\u00A0°C", dial.contentDescription.toString())
+        assertEquals("Heating, 21.5 °C, 19\u00A0°C", dial.contentDescription.toString())
         // A step up changes it with the target.
         dial.nudge(1)
-        assertEquals("Heating, 22.0 °C, 19.0\u00A0°C", dial.contentDescription.toString())
+        assertEquals("Heating, 22.0 °C, 19\u00A0°C", dial.contentDescription.toString())
+        // HA's current temperature is the attribute as formatEntityAttributeValue formats it: plain formatNumber, up to
+        // two decimals with the trailing zeros dropped, not the target's fixed step digits (#1741).
+        dial.bind(16.0, 31.0, 0.5, current = 18.25, target = 21.5, mode = "heat", action = "heating")
+        assertEquals("Heating, 21.5 °C, 18.25\u00A0°C", dial.contentDescription.toString())
+        dial.bind(16.0, 31.0, 0.5, current = 19.0, target = null, mode = "off", action = "off", stateLabel = "Off")
+        assertEquals("Off, 19\u00A0°C", dial.contentDescription.toString())
     }
 
     @Test
@@ -175,9 +181,9 @@ class CanvasTextDescriptionTest {
         dial.javaClass.getDeclaredField("dragging").apply { isAccessible = true }.setBoolean(dial, true)
         dial.javaClass.getDeclaredMethod("setTarget", java.lang.Double::class.java).apply { isAccessible = true }.invoke(dial, 24.0)
         dial.javaClass.getDeclaredMethod("describe").apply { isAccessible = true }.invoke(dial)
-        assertEquals("Heating, 24.0 °C, 19.0\u00A0°C", dial.contentDescription.toString())
+        assertEquals("Heating, 24.0 °C, 19\u00A0°C", dial.contentDescription.toString())
         dial.onTouchEvent(android.view.MotionEvent.obtain(0L, 0L, android.view.MotionEvent.ACTION_CANCEL, 0f, 0f, 0))
-        assertEquals("Heating, 21.5 °C, 19.0\u00A0°C", dial.contentDescription.toString())
+        assertEquals("Heating, 21.5 °C, 19\u00A0°C", dial.contentDescription.toString())
     }
 
     @Test

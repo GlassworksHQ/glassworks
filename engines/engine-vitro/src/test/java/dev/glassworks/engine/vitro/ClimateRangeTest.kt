@@ -171,7 +171,7 @@ class ClimateRangeTest {
         val (dial, commits) = rangeDial()
         assertTrue(dial.isRange)
         // HA's label, the two targets, the current temperature.
-        assertEquals("Idle, 20.0 °C, 24.0 °C, 22.0\u00A0°C", dial.contentDescription.toString())
+        assertEquals("Idle, 20.0 °C, 24.0 °C, 22\u00A0°C", dial.contentDescription.toString())
         assertEquals(ClimateHandle.LOW, dial.selected) // HA selects the low end first
         dial.nudge(1)
         assertEquals(listOf(20.5 to 24.0), commits)
