@@ -93,15 +93,19 @@ class HaReleaseTableTest {
     @Test
     fun eachChangeKeepsItsRelease() {
         val table = HaChange.values().associate { it.name to "${it.year}.${it.month}" }
-        val expected = mapOf("TILE_FIXED_INFO_HEIGHT" to "2026.8") +
-            HaChange.values().filter { it != HaChange.TILE_FIXED_INFO_HEIGHT }.associate { it.name to "2026.12" }
+        val expected = mapOf(
+            "TILE_VERTICAL_ZERO_SIDE_PADDING" to "2026.6",
+            "TILE_FIXED_INFO_HEIGHT" to "2026.8",
+        ) + HaChange.values().filter { it != HaChange.TILE_VERTICAL_ZERO_SIDE_PADDING && it != HaChange.TILE_FIXED_INFO_HEIGHT }.associate { it.name to "2026.12" }
         assertEquals(expected, table)
-        assertEquals(17, table.size)
+        assertEquals(18, table.size)
     }
 
     @Test
     fun aRowFollowsTheConnectedRelease() {
         fun cfg(v: String) = JSONObject().put("version", v)
+        assertTrue(HaRelease.has(HaChange.TILE_VERTICAL_ZERO_SIDE_PADDING, cfg("2026.6.0")))
+        assertFalse(HaRelease.has(HaChange.TILE_VERTICAL_ZERO_SIDE_PADDING, cfg("2026.5.4")))
         assertTrue(HaRelease.has(HaChange.TILE_FIXED_INFO_HEIGHT, cfg("2026.8.0")))
         assertFalse(HaRelease.has(HaChange.TILE_FIXED_INFO_HEIGHT, cfg("2026.7.3")))
         assertTrue(HaRelease.has(HaChange.COVER_BUTTONS, cfg("2026.12.0b2")))

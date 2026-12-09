@@ -18,8 +18,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ### Changed
 - **Vitro draws Home Assistant's Home overview natively.** The Home panel's overview, with its areas by floor, favorites,
   summaries, shortcuts and administrator tiles, is generated the way Home Assistant generates it and drawn by Vitro. An
-  overview with something Vitro doesn't draw yet (the empty home's buttons) still opens in Home Assistant's frontend,
-  whole. A tile or heading badge showing its area's name is drawn natively too.
+  overview with something Vitro doesn't draw yet (the Add new device button on an empty home's welcome, which opens
+  Home Assistant's add-integration dialog) still opens in Home Assistant's frontend, whole. An empty-state card's button
+  icons are drawn natively. A tile or heading badge showing its area's name is drawn natively too.
 - **Vitro draws the Home overview's energy summary natively.** It shows today's energy use, read from Home Assistant's
   energy statistics the way Home Assistant's own summary reads them, and keeps it current through the day, so an
   overview with an energy summary no longer opens in Home Assistant's frontend.
@@ -29,6 +30,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Fixed
 - **Vitro shows a thermostat's current temperature the way Home Assistant does.** On the thermostat card's dial and in More Info, 19 degrees reads "19 °C" instead of "19.0 °C", and 18.25 reads "18.25 °C" instead of "18.3 °C".
+- **A very wide picture in a Vitro picture-entity card keeps its own height in a masonry view,** with the card showing below it, as in Home Assistant. Before, it stretched to fill the card's 75 px least height.
+- **In Vitro, a shortcut, alert or toggle-group card asked to be narrower is drawn at least 6 columns wide (3 when vertical), as in Home Assistant.** And a tile-like card (summary, shortcut, alert, toggle-group, updates, repairs, discovered-devices or empty-state) pinned with card-mod's `position: fixed` is as tall as the view, as Home Assistant's is.
+- **Compact area cards line up their icons and fit two-line names in Vitro.** On Home Assistant 2026.8 and later, a compact vertical area card's icon now sits at the same height whether or not the card shows a sensor line, and wrapped two-line area names use Home Assistant's fixed 16 px line height so the second line isn't clipped; vertical compact side padding matches each release (0 px on 2026.6–2026.7, 10 px on 2026.5 and earlier, 8 px from 2026.8).
 - **A Vitro island card that loads before it's placed on a card's fill (in a stack-in-card) now paints that fill under its card.** Before, it could keep the view's color until it moved.
 - **Vitro's island cards show the right icons when Home Assistant's icon or entity registry data arrives after the card has drawn.** Before, they kept the fallback icon until something else changed.
 - **Vitro's More Info no longer gets stuck on "Unknown" when the entity's state arrives while it opens.** It showed no controls until it was closed and opened again, even though the dashboard's cards showed the state.

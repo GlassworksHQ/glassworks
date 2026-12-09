@@ -68,9 +68,17 @@ def camera(u, v):
     return px
 
 
+def banner(u, v):
+    """A banner, 15:1: a dawn gradient with a row of hills, far wider than tall (#1740's natural-aspect picture)."""
+    px = mix((40, 70, 140), (250, 170, 90), u)
+    if v > 0.62 + 0.18 * math.sin(u * math.pi * 9):
+        px = mix((30, 60, 50), (60, 96, 70), v)
+    return px
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for name, (w, h, fn) in {"album.png": (300, 300, album), "person.png": (160, 160, person), "camera.png": (480, 270, camera)}.items():
+    for name, (w, h, fn) in {"album.png": (300, 300, album), "person.png": (160, 160, person), "camera.png": (480, 270, camera), "banner.png": (960, 64, banner)}.items():
         with open(os.path.join(OUT, name), "wb") as f:
             f.write(png(w, h, fn))
         print(os.path.relpath(os.path.join(OUT, name)))

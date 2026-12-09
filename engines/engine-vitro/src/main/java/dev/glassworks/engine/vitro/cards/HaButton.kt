@@ -11,6 +11,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 
@@ -54,7 +55,8 @@ internal class HaButton(
             start = end
             end = bi.next()
         }
-        return kotlin.math.ceil(widest.toDouble()).toInt() + paddingLeft + paddingRight
+        val lp = label.layoutParams as LayoutParams
+        return kotlin.math.ceil(widest.toDouble()).toInt() + paddingLeft + paddingRight + lp.marginStart + lp.marginEnd
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -87,6 +89,31 @@ internal class HaButton(
         contentDescription = text
     }
 
+    /**
+     * An icon in the `start` slot (`<ha-icon slot="start">`): ha-icon's 24 px in the label's color, 4 px before the
+     * label (`slot[name="start"]::slotted(*) { margin-inline-end: var(--ha-space-1) }`), the pill 8 px inside its
+     * border on that side (`.button.has-start { padding-inline-start: var(--ha-space-2) }`), the icon centered on the
+     * pill's height as its `inline-flex` centers its parts.
+     */
+    fun setStartIcon(icon: String) {
+        val glyph = startIcon ?: MdiIconView(ctx.context).also {
+            startIcon = it
+            addView(it, LayoutParams(ctx.px(ICON), ctx.px(ICON), Gravity.START or Gravity.CENTER_VERTICAL))
+        }
+        glyph.setIcon(icon, label.currentTextColor)
+        // After the icon and its gap: FrameLayout would center the label first and shift it by its margin after.
+        (label.layoutParams as LayoutParams).apply {
+            marginStart = ctx.px(ICON + START_GAP)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        }
+        setPaddingRelative(ctx.px(START_INSET), paddingTop, paddingEnd, paddingBottom)
+        // webawesome's `.loading wa-spinner { position: absolute; left: calc(50% - 0.5em) }`: the spinner on the whole
+        // pill's middle, not inside its now uneven padding (FrameLayout centers a child, then shifts it by its margin).
+        (spinner.layoutParams as LayoutParams).marginStart = (paddingEnd - paddingStart) / 2
+        startIcon?.visibility = label.visibility
+    }
+    private var startIcon: MdiIconView? = null
+
     fun setState(enabled: Boolean, loading: Boolean) {
         isEnabled = enabled && !loading
         this.loading = loading
@@ -113,9 +140,17 @@ internal class HaButton(
         // `:host([loading])`: the label keeps its room, hidden; the spinner turns in its place.
         label.visibility = if (loading) INVISIBLE else VISIBLE
         spinner.visibility = if (loading) VISIBLE else GONE
+        startIcon?.let { it.tintColor = fg; it.visibility = label.visibility }
     }
 
     internal companion object {
+        /** ha-icon's `--mdc-icon-size`, 24 px. */
+        private const val ICON = 24f
+        /** `--ha-space-1` after the start slot. */
+        private const val START_GAP = 4f
+        /** `.button.has-start`'s `--ha-space-2`, inside the 1 px border. */
+        private const val START_INSET = 9f
+
         /** A disabled button's opacity: webawesome's `:host([disabled])`. */
         const val DISABLED_OPACITY = 0.5f
     }

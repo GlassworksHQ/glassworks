@@ -245,6 +245,15 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
     }
 
+    /**
+     * Whether the entity's state words and icons are still on their way. HA's frontend holds every domain's from the
+     * start; Vitro asks for the domain of an entity outside the dashboard's once its sheet follows it ([show],
+     * `watchEntity`), and until they come an update's row reads "On", not "Update available". The device parity run
+     * waits for them, as for a spinner (VitroDump's `dialogPending`, #1723).
+     */
+    internal val wordsPending: Boolean
+        get() = entityId?.let { id -> HaDisplay.missingFor(listOf(id)).let { (domains, platforms) -> domains.isNotEmpty() || platforms.isNotEmpty() } } == true
+
     /** Tests: runs once [show] has read the entity's state and built the body from it. */
     internal var afterBuildForTests: (() -> Unit)? = null
 
