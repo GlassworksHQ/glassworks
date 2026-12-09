@@ -176,6 +176,17 @@ class MoreInfoUpdateTest {
         assertTrue("the state as Vitro has it", s.shown("On"))
     }
 
+    /** #1749: words in and icons still out: the sheet draws at once, as HA's dialog doesn't wait for an icon. */
+    @Test
+    fun theSheetDoesntWaitForIcons() {
+        HaDisplay.reset()
+        HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject().put("component.update.entity_component._.state.on", "Update available")), true, listOf("update"))
+        wordsOnTheirWay = true
+        val s = sheet("on", INSTALL)
+        assertTrue(s.shown("Update available"))
+        assertFalse(s.wordsPending)
+    }
+
     /** No words on their way (no connection, or nothing to ask): the sheet draws at once, as before. */
     @Test
     fun withNoWordsOnTheirWayTheSheetDrawsAtOnce() {

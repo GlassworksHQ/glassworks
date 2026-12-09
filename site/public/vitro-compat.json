@@ -2716,8 +2716,8 @@
             }
           },
           "otherwise": {
-            "pattern": "^\\s*(?!media-source://|data:)\\S",
-            "why": "a media-source image (or the object form the UI writes) needs HA's media resolver"
+            "pattern": "^(?!\\s|//|media-source://|data:)\\S",
+            "why": "a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host) is resolved by the browser, not by Vitro's loader"
           }
         },
         "why": "Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly",

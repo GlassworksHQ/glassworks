@@ -276,6 +276,19 @@ object HaDisplay {
         return domains to platforms
     }
 
+    /** Whether [domain]'s `entity_component` words are in, or HA refused them: nothing more of them to wait for. */
+    fun hasWords(domain: String): Boolean = domain in translatedDomains || "td:$domain" in refused
+
+    /**
+     * Whether some of [entityIds] still lack their state words: their domain's, or their integration's for one with a
+     * translation key. Words only, not icons: HA's dialog draws its text with them and doesn't wait for an icon.
+     */
+    fun wordsMissing(entityIds: Collection<String>): Boolean = entityIds.any { id ->
+        val d = id.substringBefore('.', "")
+        (d.isNotEmpty() && !hasWords(d)) ||
+            registry[id]?.takeIf { it.translationKey != null }?.platform?.let { p -> p !in translatedPlatforms && "tp:$p" !in refused } == true
+    }
+
     /** `frontend/get_icons` for `entity_component` ([domains]) or `entity` ([platforms]). */
     fun applyIcons(result: JSONObject, component: Boolean, requested: Collection<String>) {
         val res = result.optJSONObject("resources") ?: JSONObject()

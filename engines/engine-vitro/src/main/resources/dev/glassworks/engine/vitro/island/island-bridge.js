@@ -691,6 +691,7 @@ function vitroSay(obj) {
   sendIfOpen(obj);
 }
 function vitroReannounce() {
+  sendIfOpen({ type: 'caps', icons: true });
   for (const said of [vitroCardErrorSaid, vitroCardDefinedSaid ? { type: 'cardDefined' } : null, vitroBrokenSaid, vitroNeedsFrontendSaid, vitroCardSizeSaid]) {
     if (said) sendIfOpen(said);
   }
@@ -1127,24 +1128,27 @@ function connectBridge() {
         // the whole store again once HA's answer is in.
         // In the snapshot's order (HA's), an entity the page holds unchanged keeping its object (vitroSameState).
         const held = new Map();
-        for (const id of Object.keys(rawStates)) { held.set(id, rawStates[id]); delete rawStates[id]; }
+        for (const id of Object.keys(rawStates)) { held.set(id, rawStates[id]); Reflect.deleteProperty(rawStates, id); }
+        const stateIcons = globalThis.__vitroStateIcons || (globalThis.__vitroStateIcons = {});
+        const heldIcons = new Map();
+        for (const id of Object.keys(stateIcons)) { heldIcons.set(id, stateIcons[id]); Reflect.deleteProperty(stateIcons, id); }
+        const nextIcons = m.icons || {};
         for (const id of Object.keys(m.states)) {
           const next = m.states[id];
           const was = held.get(id);
-          rawStates[id] = vitroSameState(was, next) ? was : next;
+          const prevIcon = heldIcons.get(id);
+          const nextIcon = nextIcons[id] || null;
+          if (nextIcon) stateIcons[id] = { icon: nextIcon, state: next.state };
+          const sameIcon = nextIcon ? (!!prevIcon && prevIcon.icon === nextIcon && prevIcon.state === next.state) : !prevIcon;
+          rawStates[id] = sameIcon && vitroSameState(was, next) ? was : next;
           missedAt.delete(id);
-        }
-        const stateIcons = globalThis.__vitroStateIcons || (globalThis.__vitroStateIcons = {});
-        for (const id of Object.keys(stateIcons)) delete stateIcons[id];
-        for (const id of Object.keys(m.icons || {})) {
-          if (m.icons[id] && m.states[id]) stateIcons[id] = { icon: m.icons[id], state: m.states[id].state };
         }
         statesView = null;
         if (m.complete !== false) statesArrived();
         if (cardEl) feedCard();
       } else if (m.type === 'patch' && m.states) {
         for (const id of Object.keys(m.states)) {
-          if (m.states[id] === null) delete rawStates[id];
+          if (m.states[id] === null) Reflect.deleteProperty(rawStates, id);
           else rawStates[id] = m.states[id];
           // The answer to a miss's `watch` (vitroAskEntity): the card draws with it now.
           missedAt.delete(id);
@@ -1152,10 +1156,36 @@ function connectBridge() {
         const stateIcons = globalThis.__vitroStateIcons || (globalThis.__vitroStateIcons = {});
         if (m.icons) for (const id of Object.keys(m.icons)) {
           if (m.icons[id] && m.states[id]) stateIcons[id] = { icon: m.icons[id], state: m.states[id].state };
-          else delete stateIcons[id];
+          else Reflect.deleteProperty(stateIcons, id);
         }
         statesView = null;
         if (cardEl) feedCard();
+      } else if (m.type === 'icons' && m.icons && typeof m.icons === 'object') {
+        // Late display-only icon updates (#1719): update __vitroStateIcons and replace only the affected entity's
+        // state reference so Lit re-renders its <ha-state-icon> without re-sending or cloning unchanged entities.
+        const stateIcons = globalThis.__vitroStateIcons || (globalThis.__vitroStateIcons = {});
+        let changed = false;
+        for (const id of Object.keys(m.icons)) {
+          const st = rawStates[id];
+          if (!st) continue;
+          const next = m.icons[id];
+          const prev = stateIcons[id];
+          if (next) {
+            if (!prev || prev.icon !== next || prev.state !== st.state) {
+              stateIcons[id] = { icon: next, state: st.state };
+              rawStates[id] = Object.assign({}, st);
+              changed = true;
+            }
+          } else if (prev) {
+            Reflect.deleteProperty(stateIcons, id);
+            rawStates[id] = Object.assign({}, st);
+            changed = true;
+          }
+        }
+        if (changed) {
+          statesView = null;
+          if (cardEl) feedCard();
+        }
       } else if (m.type === 'registries' && m.registries) {
         // New objects every time: Lit cards compare them by reference.
         for (const key of Object.keys(registries)) registries[key] = m.registries[key] || {};
