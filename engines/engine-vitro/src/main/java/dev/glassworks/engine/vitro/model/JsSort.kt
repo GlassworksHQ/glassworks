@@ -69,15 +69,16 @@ object JsSort {
 }
 
 /**
- * HA's `stringCompare` (`src/common/string/compare.ts`): `Intl.Collator(undefined, {numeric: true})`, the browser's
- * own language (on a panel, the device's) and its collation, with runs of digits compared as numbers ("Room 2" before
- * "Room 10"). ICU's numeric collation is approximated: the texts are first compared at the primary strength, digit runs
- * by value, and only a tie at that level is broken by the language's full (accent and case) comparison.
+ * HA's `stringCompare` (`src/common/string/compare.ts`) as its generator calls it, with no language:
+ * `Intl.Collator(undefined, {numeric: true})`, the browser's own language (on a panel, the device's, [locale]) and ICU's
+ * numeric collation, runs of digits compared as numbers ("Room 2" before "Room 10"). From Android 7 it is ICU's own
+ * collator; on Android 6 (no `android.icu`) and on a host JVM, [approximate] stands in.
  */
 class HaStringCompare(locale: Locale = Locale.getDefault()) : Comparator<String> {
     /**
-     * ICU's own numeric collation (API 24 and later): `Intl.Collator(language, { numeric: true })` at its default
-     * tertiary strength, the collator HA's `stringCompare` uses. Null before API 24, where [approximate] stands in.
+     * ICU's own numeric collation (API 24 and later, behind [dev.glassworks.platform.Platform.hasIcuCollator]):
+     * `Intl.Collator(undefined, { numeric: true })` at its default tertiary strength, the collator HA's `stringCompare`
+     * uses. Null before API 24, where [approximate] stands in.
      */
     private val icu: Comparator<Any>? = runCatching {
         if (dev.glassworks.platform.Platform.hasIcuCollator) icuCollator(locale) else null
@@ -127,10 +128,7 @@ class HaStringCompare(locale: Locale = Locale.getDefault()) : Comparator<String>
     }
 
     companion object {
-        /** `stringCompare(a, b, hass.locale.language)`: in the signed-in user's HA language ([HaLocale]), not the panel's. */
-        fun forHa(): HaStringCompare = HaStringCompare(Locale.forLanguageTag(dev.glassworks.engine.vitro.data.HaLocale.current.language))
-
-        @android.annotation.TargetApi(24)
+        /** API 24: called only behind [dev.glassworks.platform.Platform.hasIcuCollator] (tools/legacy/api23-baseline.txt). */
         private fun icuCollator(locale: Locale): Comparator<Any> =
             (android.icu.text.Collator.getInstance(android.icu.util.ULocale.forLocale(locale)) as android.icu.text.RuleBasedCollator)
                 .apply { numericCollation = true }
