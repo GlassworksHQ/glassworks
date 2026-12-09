@@ -203,6 +203,31 @@ class NativeCardsAndRowsTest {
         assertEquals(listOf("light" to "toggle"), calls.map { it.first to it.second })
     }
 
+    @Test fun anEntitiesCardsButtonsHeaderAndFooterSitAroundItsRows() {
+        // hui-buttons-header-footer (frontend 20261125.1): a header's chips over a divider (`margin: 0 0 16px`), above
+        // the card's title; a footer's under a divider (`margin: 16px 0`) below the rows. Each chip toggles on a tap
+        // (always, not only HA's toggle domains as the buttons row does), a scene's turns it on, a hold opens more-info.
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        put("switch.heater", "off", "friendly_name" to "Patio Heater")
+        put("scene.movie", "2026-12-08T19:00:00+00:00", "friendly_name" to "Movie Night")
+        put("sensor.temp", "21.4", "friendly_name" to "Living Temperature", "unit_of_measurement" to "°C")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "title": "Living room",
+            "header": {"type": "buttons", "entities": ["light.lamp", "scene.movie"]},
+            "entities": ["light.lamp", "switch.heater"],
+            "footer": {"type": "buttons", "entities": ["light.lamp", "switch.heater", {"entity": "sensor.temp", "name": "Temperature"}]}}"""))
+        layout(c, 400)
+        fun topIn(v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== c) { y += x.top; x = x.parent as? View }; return y }
+        val title = all(c).filterIsInstance<TextView>().first { it.text.toString().contains("Living room") }
+        val lastRow = all(c).filterIsInstance<TextView>().first { it.text == "Patio Heater" }
+        val temperature = all(c).filterIsInstance<TextView>().first { it.text == "Temperature" }
+        val chips = all(c).filter { it.isClickable && it.isShownIn(c) && it !is EntitiesCardView && topIn(it) < topIn(title) }
+        assertEquals("the header's two chips above the title", 2, chips.size)
+        assertTrue("the footer's chips below the rows", topIn(temperature) > topIn(lastRow) + lastRow.height)
+        chips[0].performClick()
+        chips[1].performClick()
+        assertEquals("a light toggles, a scene turns on", listOf("light" to "toggle", "scene" to "turn_on"), calls.map { it.first to it.second })
+    }
+
     @Test fun aConditionalRowShowsWhileItsConditionsHoldAndLeavesNoGap() {
         put("light.a", "off", "friendly_name" to "Lamp")
         put("sensor.t", "21", "friendly_name" to "Temp", "unit_of_measurement" to "°C")

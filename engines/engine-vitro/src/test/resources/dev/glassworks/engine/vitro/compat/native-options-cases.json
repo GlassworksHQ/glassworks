@@ -70,6 +70,8 @@
       "card": { "type": "entities", "entities": [{ "type": "custom:slider-entity-row", "entity": "light.desk" }] } },
     { "what": "I2: a custom row without an entity (left out before)", "route": "frontend",
       "card": { "type": "entities", "entities": [{ "type": "custom:fold-entity-row", "head": { "type": "section", "label": "More" }, "entities": ["light.a"] }] } },
+    { "what": "#861: entities with a buttons header and footer", "route": "native",
+      "card": { "type": "entities", "entities": ["light.a"], "header": { "type": "buttons", "entities": ["light.a", { "entity": "scene.b", "name": "Movie" }] }, "footer": { "type": "buttons", "entities": ["light.a"] } } },
     { "what": "B10/I5: entities header", "route": "frontend",
       "card": { "type": "entities", "entities": ["light.a"], "header": { "type": "picture", "image": "/local/x.png" } } },
     { "what": "B10/I5: a tile feature Vitro doesn't draw", "route": "frontend",
