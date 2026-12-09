@@ -548,7 +548,6 @@ internal class HaColorTempBarView(
         }
     }
 
-    @android.annotation.SuppressLint("ClickableViewAccessibility")
     /**
      * Right to left, as ha-control-slider draws it: hui-light-color-temp-card-feature's `ha-control-slider:dir(rtl)`
      * gradient runs `to left`, the cursor sits at `(1 - v)·(W - cursor)`, and a drag and the arrow keys map mirrored.
@@ -564,6 +563,7 @@ internal class HaColorTempBarView(
     /** Where [x] falls across the width, as ha-control-slider reads it: from the right in RTL. */
     private fun fractionAt(x: Float, w: Float): Float = ((if (mirrored) w - x else x) / w).coerceIn(0f, 1f)
 
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // Disabled (an unavailable light): no drag and nothing sent, as HA's disabled slider.
         if (!isEnabled) return false
