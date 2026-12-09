@@ -5767,9 +5767,9 @@
               "security",
               "media_players",
               "maintenance",
+              "energy",
               "persons"
-            ],
-            "why": "the energy summary reads HA's energy statistics, which Vitro doesn't fetch yet"
+            ]
           },
           "alert_entities": {
             "list": {

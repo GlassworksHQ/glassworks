@@ -2033,10 +2033,7 @@
     "starting": {"keys": {}},
     "home-summary": {
       "keys": {
-        "summary": {
-          "values": ["alerts", "light", "climate", "security", "media_players", "maintenance", "persons"],
-          "why": "the energy summary reads HA's energy statistics, which Vitro doesn't fetch yet"
-        },
+        "summary": {"values": ["alerts", "light", "climate", "security", "media_players", "maintenance", "energy", "persons"]},
         "alert_entities": {"list": {"keys": {"entity": "any", "severity": {"values": ["alert", "warning"]}}}},
         "vertical": "@bool",
         "tap_action": "@action",
