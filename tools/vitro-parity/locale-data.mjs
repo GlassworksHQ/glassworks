@@ -31,6 +31,12 @@
 // languages.json) and the three test string files. No Home Assistant, no device.
 //
 //   node tools/vitro-parity/locale-data.mjs
+//
+// `--duration-only` adds only the narrow unit amounts and list (`unitNarrow`, `listUnitNarrow`, HA's formatDuration)
+// to the tables already committed, and changes nothing else in them: it refuses a browser other than the one
+// languages.json records, so the keys Chromium gives are that capture's. The tables marked "source": "node" take theirs
+// from the Node that runs it, which languages.json records as `durationNode` (their other data stays `node`'s). A full
+// run takes every key from one capture again and drops `durationNode`.
 import { chromium } from 'playwright-core';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
@@ -332,6 +338,28 @@ for (const tag of tags) {
 // A tag neither runtime has gets no table and isn't in languages.json's tags: Vitro falls back to English for it
 // openly (TableIntlSource.resolve), never through a table holding another locale's data.
 if (rejected.length) console.error(`no Intl data in Chromium or Node, so no table (English serves them):\n  ${rejected.join('\n  ')}`);
+if (process.argv.includes('--duration-only')) {
+  const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
+  if (recorded.browser !== browserVersion) throw new Error(`--duration-only: Chromium ${browserVersion}, but the tables are ${recorded.browser}'s`);
+  if (JSON.stringify(recorded.tags) !== JSON.stringify(Object.keys(tables).sort())) throw new Error('--duration-only: the locales differ from the committed tables');
+  for (const [tag, fresh] of Object.entries(tables)) {
+    const old = JSON.parse(readFileSync(join(OUT, `${tag}.json`), 'utf8'));
+    const out = {};
+    for (const [k, v] of Object.entries(old)) {
+      if (k === 'unitNarrow' || k === 'listUnitNarrow') continue;
+      out[k] = v;
+      if (k === 'unit') { out.unitNarrow = fresh.unitNarrow; out.listUnitNarrow = fresh.listUnitNarrow; }
+    }
+    writeFileSync(join(OUT, `${tag}.json`), JSON.stringify(out) + '\n');
+  }
+  const { durationNode, ...rest } = recorded;
+  const entries = Object.entries(rest);
+  entries.splice(entries.findIndex(([k]) => k === 'node') + 1, 0, ['durationNode', { icu: process.versions.icu, cldr: process.versions.cldr }]);
+  writeFileSync(join(OUT, 'languages.json'), JSON.stringify(Object.fromEntries(entries), null, 1) + '\n');
+  console.log(`unitNarrow and listUnitNarrow into ${Object.keys(tables).length} tables, from Chromium ${browserVersion} and Node's ICU ${process.versions.icu} (${fromNode.join(', ')})`);
+  await browser.close();
+  process.exit(0);
+}
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 if (fromNode.length) console.log(`from Node's ICU ${process.versions.icu} (Chromium lacks them): ${fromNode.join(', ')}`);
@@ -371,7 +399,8 @@ if (missing.size) {
 writeFileSync(join(OUT, 'languages.json'), JSON.stringify({
   frontend: FRONTEND_VERSION,
   browser: browserVersion,
-  // Where the tables marked "source": "node" came from (Chromium's own ICU version isn't visible to a page).
+  // Where the tables marked "source": "node" came from (Chromium's own ICU version isn't visible to a page). A full
+  // run takes all of theirs from this one; `--duration-only` records its own Node as `durationNode`.
   node: { icu: process.versions.icu, cldr: process.versions.cldr },
   // findAvailableLanguage's list: the languages the frontend has translations for.
   languages,
