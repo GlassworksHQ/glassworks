@@ -1,0 +1,28 @@
+{
+ "title": "Picture entity with a 15:1 picture and no aspect_ratio, in a masonry view: the card's min-height 75px is taller than the picture (#1740)",
+ "view_config": {
+  "cards": [
+   {
+    "type": "picture-entity",
+    "entity": "light.porch",
+    "image": "/local/vitro-harness-fixtures/images/banner.png"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.porch": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Porch",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

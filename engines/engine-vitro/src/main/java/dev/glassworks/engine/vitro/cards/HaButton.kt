@@ -107,6 +107,9 @@ internal class HaButton(
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
         }
         setPaddingRelative(ctx.px(START_INSET), paddingTop, paddingEnd, paddingBottom)
+        // webawesome's `.loading wa-spinner { position: absolute; left: calc(50% - 0.5em) }`: the spinner on the whole
+        // pill's middle, not inside its now uneven padding (FrameLayout centers a child, then shifts it by its margin).
+        (spinner.layoutParams as LayoutParams).marginStart = (paddingEnd - paddingStart) / 2
         startIcon?.visibility = label.visibility
     }
     private var startIcon: MdiIconView? = null
