@@ -359,6 +359,9 @@ internal object HaStateDisplay {
         translateOptionsList: Boolean = false,
     ): Pair<String, String> {
         val domain = s.domain
+        // A string `device_class`: the integration's translated name for the class
+        // (`component.<domain>.entity_component.<class>.name`), when HA has one; else as any other string.
+        if (attribute == "device_class" && value is String) HaDisplay.deviceClassName(domain, value)?.let { return it to "" }
         if (value is Number) {
             val v = value.toDouble()
             val formatted = when {

@@ -328,6 +328,40 @@ class HaGraphTest {
     }
 
     @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aFooterOfAnEntityHaDoesntHaveDrawsTheLoadingLine() {
+        // hui-graph-header-footer with no state object for its entity (a deleted sensor an entities card's graph still
+        // names): `_computeCoordinates` returns early and `_loading` stays, so hui-graph-base draws its loading line, flat
+        // at half height over its fill; not "No state history found." (frontend 20261125.1).
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        var onEvent: ((JSONObject) -> Unit)? = null
+        val nowMs = 1_800_000_000_000L
+        val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
+            context = activity, haBase = "http://192.0.2.1", store = dev.glassworks.engine.vitro.data.EntityStore(),
+            theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            subscribeWs = { _, ev, _ -> onEvent = ev; {} }, now = { nowMs },
+        )
+        val footer = GraphFooterView(ctx, JSONObject().put("type", "graph").put("entity", "sensor.old_temp"))
+        val root = android.widget.FrameLayout(activity)
+        activity.setContentView(root)
+        root.addView(footer, android.widget.FrameLayout.LayoutParams(500, 100))
+        onEvent!!(JSONObject().put("states", JSONObject()))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        footer.measure(android.view.View.MeasureSpec.makeMeasureSpec(500, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(100, android.view.View.MeasureSpec.EXACTLY))
+        footer.layout(0, 0, 500, 100)
+        drainGraphWork()
+        val bmp = android.graphics.Bitmap.createBitmap(500, 100, android.graphics.Bitmap.Config.ARGB_8888)
+        footer.draw(android.graphics.Canvas(bmp))
+        assertTrue("no info line: ${footer.contentDescription}", footer.contentDescription != GraphFooterView.NO_HISTORY)
+        assertEquals("nothing above the line", 0, android.graphics.Color.alpha(bmp.getPixel(250, 20)))
+        assertTrue("the line at half height", android.graphics.Color.alpha(bmp.getPixel(250, 50)) > 150)
+        val fill = android.graphics.Color.alpha(bmp.getPixel(250, 80))
+        assertTrue("its fill under it: $fill", fill in 1..60)
+    }
+
+    @Test
     fun aFooterWithHistoryButNoNumbersSaysSo() {
         val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         var onEvent: ((JSONObject) -> Unit)? = null

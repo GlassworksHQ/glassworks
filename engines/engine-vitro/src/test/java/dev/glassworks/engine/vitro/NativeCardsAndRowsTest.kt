@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.AlertCardView
 import dev.glassworks.engine.vitro.cards.ButtonCardView
 import dev.glassworks.engine.vitro.cards.DateCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.GraphFooterView
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.PlantStatusCardView
@@ -27,6 +28,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.HaCardSize
+import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -201,6 +203,196 @@ class NativeCardsAndRowsTest {
         val chips = all(c).filter { it.isClickable && it !is EntitiesCardView }
         chips.first().performClick()
         assertEquals(listOf("light" to "toggle"), calls.map { it.first to it.second })
+    }
+
+    @Test fun anEntitiesCardsButtonsHeaderAndFooterSitAroundItsRows() {
+        // hui-buttons-header-footer (frontend 20261125.1): a header's chips over a divider (`margin: 0 0 16px`), above
+        // the card's title; a footer's under a divider (`margin: 16px 0`) below the rows. Each chip toggles on a tap
+        // (always, not only HA's toggle domains as the buttons row does), a scene's turns it on, a hold opens more-info.
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        put("switch.heater", "off", "friendly_name" to "Patio Heater")
+        put("scene.movie", "2026-12-08T19:00:00+00:00", "friendly_name" to "Movie Night")
+        put("sensor.temp", "21.4", "friendly_name" to "Living Temperature", "unit_of_measurement" to "°C")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "title": "Living room",
+            "header": {"type": "buttons", "entities": ["light.lamp", {"entity": "scene.movie", "tap_action": {"action": "more-info"}}]},
+            "entities": ["light.lamp", "switch.heater"],
+            "footer": {"type": "buttons", "entities": ["light.lamp", "switch.heater", {"entity": "sensor.temp", "name": "Temperature"}]}}"""))
+        layout(c, 400)
+        fun topIn(v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== c) { y += x.top; x = x.parent as? View }; return y }
+        val title = all(c).first { v -> drawnWords(v).any { it.contains("Living room") } }
+        val lastRow = all(c).first { "Patio Heater" in drawnWords(it) }
+        val temperature = all(c).first { "Temperature" in drawnWords(it) }
+        val chips = all(c).filter { it.isClickable && it.isShownIn(c) && it !is EntitiesCardView && topIn(it) < topIn(title) }
+        assertEquals("the header's two chips above the title", 2, chips.size)
+        assertTrue("the footer's chips below the rows", topIn(temperature) > topIn(lastRow) + lastRow.height)
+        // `.footer { margin-top: -16px }` takes back `#states`' bottom padding: the divider's 16 px, its 1 px line,
+        // 16 px more and buttons-base's 8 px lie between the last row and the chips (the device run's 41 px).
+        val chip = temperature.parent as View
+        val density = activity.resources.displayMetrics.density
+        assertEquals("16 + 1 + 16 + 8 px from the last row to the footer's chips", 41f * density,
+            (topIn(chip) - (topIn(lastRow) + lastRow.height)).toFloat(), density)
+        chips[0].performClick()
+        chips[1].performClick()
+        chip.performClick()
+        // A scene's tap is `scene.turn_on` over the one it was given; a sensor's toggles too (the buttons row opens it),
+        // as HA's toggleEntity does it: `turnOnOffEntity`, its own domain's `turn_off` for a state not in STATES_OFF.
+        assertEquals("a light toggles, a scene turns on, a sensor turns off",
+            listOf("light" to "toggle", "scene" to "turn_on", "sensor" to "turn_off"), calls.map { it.first to it.second })
+    }
+
+    @Test fun aButtonsHeaderAndFootersEntitiesAreSubscribed() {
+        // Entities named only by the header or footer (and their actions' entities) are in the dashboard's
+        // `subscribe_entities`: on a real HA a chip has no state, and no updates, without it.
+        val json = """{"type": "entities", "entities": ["light.lamp"],
+            "header": {"type": "buttons", "entities": ["scene.movie", {"entity": "light.porch", "hold_action": {"action": "more-info", "entity": "sensor.humidity"}}]},
+            "footer": {"type": "buttons", "entities": [{"entity": "sensor.temp", "name": "Temperature"}]}}"""
+        val refs = CardRouter.referencedEntities(LovelaceParser.parseView(0, JSONObject().put("cards", org.json.JSONArray().put(JSONObject(json)))))
+        assertTrue(refs.toString(), refs.containsAll(listOf("light.lamp", "scene.movie", "light.porch", "sensor.humidity", "sensor.temp")))
+    }
+
+    @Test fun aButtonsFootersChipsHoldReRenderAndTakeANullTapAsMoreInfo() {
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        put("switch.heater", "off", "friendly_name" to "Patio Heater")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": ["light.lamp"],
+            "footer": {"type": "buttons", "entities": ["light.lamp", {"entity": "switch.heater", "tap_action": null}]}}"""))
+        layout(c, 400)
+        // The footer's chips, after the row (which reads as "Reading Lamp" too).
+        val chips = all(c).filter { it.isClickable && it.isShownIn(c) && (it.contentDescription == "Reading Lamp" || it.contentDescription == "Patio Heater") }.takeLast(2)
+        assertEquals(listOf("Reading Lamp", "Patio Heater"), chips.map { it.contentDescription })
+        // `tap_action: null` replaces the toggle HA's setConfig gives, and handleAction opens More Info for no action.
+        chips[1].performClick()
+        assertTrue(calls.isEmpty())
+        assertEquals(listOf("switch.heater"), moreInfo)
+        // A hold opens More Info.
+        chips[0].performLongClick()
+        idle()
+        assertEquals(listOf("switch.heater", "light.lamp"), moreInfo)
+        // A state change draws the chip again.
+        put("light.lamp", "on", "friendly_name" to "Desk Lamp")
+        idle()
+        assertEquals("Desk Lamp", chips[0].contentDescription)
+    }
+
+    @Test fun anUntitledEntitiesCardsButtonsHeaderKeepsItsRowsTopPadding() {
+        // With no `.card-header`, `#states` is the card's first `.card-content` and keeps its 16 px top padding (ha-card's
+        // `:nth-child(1 of .card-content, .card-header)`): buttons-base's 8 px, the 1 px divider, its 16 px margin, then 16.
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": ["light.lamp"],
+            "header": {"type": "buttons", "entities": ["light.lamp"]}}"""))
+        layout(c, 400)
+        fun topIn(v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== c) { y += x.top; x = x.parent as? View }; return y }
+        val chip = all(c).first { it.isClickable && it.contentDescription == "Reading Lamp" }
+        val row = all(c).first { "Reading Lamp" in drawnWords(it) && it !== chip && it.parent !== chip }
+        val density = activity.resources.displayMetrics.density
+        assertEquals("the chip 16 px from the card's top", 16f * density, topIn(chip).toFloat(), density)
+        assertEquals("8 + 1 + 16 + 16 px from the chip to the first row", 41f * density, (topIn(row) - (topIn(chip) + chip.height)).toFloat(), density)
+    }
+
+    @Test fun anEntitiesCardsGraphFooterSitsOverItsRowsBottomPaddingAndOpensMoreInfo() {
+        // hui-graph-header-footer (frontend 20261125.1): `hui-graph-base` with no divider, a fifth of the card's width
+        // tall, its top where `#states`' 16 px bottom padding starts (`.footer { margin-top: -16px }`). A tap opens the
+        // graphed entity's More Info.
+        put("sensor.temp", "21.4", "friendly_name" to "Living Temperature", "unit_of_measurement" to "°C")
+        put("sensor.humidity", "48", "friendly_name" to "Living Humidity", "unit_of_measurement" to "%")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "title": "Climate", "entities": ["sensor.temp", "sensor.humidity"],
+            "footer": {"type": "graph", "entity": "sensor.temp"}}"""))
+        layout(c, 400)
+        fun topIn(v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== c) { y += x.top; x = x.parent as? View }; return y }
+        val graph = all(c).filterIsInstance<GraphFooterView>().single()
+        val lastRow = all(c).first { "Living Humidity" in drawnWords(it) }
+        val density = activity.resources.displayMetrics.density
+        assertEquals("the graph starts where the rows' bottom padding does", (topIn(lastRow) + lastRow.height).toFloat(), topIn(graph).toFloat(), density)
+        // Inside `ha-card`'s 1 px border, as HA's is.
+        val inner = c.width - c.paddingLeft - c.paddingRight
+        assertEquals("as wide as the card inside its border", inner, graph.width)
+        assertEquals("a fifth of that high", inner / 5f, graph.height.toFloat(), 1f)
+        assertEquals("the card ends with it", c.height - c.paddingBottom, topIn(graph) + graph.height)
+        graph.performClick()
+        assertEquals(listOf("sensor.temp"), moreInfo)
+    }
+
+    @Test fun anUntitledEntitiesCardsGraphHeaderKeeps16pxAboveItsRowsTopPadding() {
+        // `.header:not(:has(> hui-buttons-header-footer)) { margin-bottom: 16px }`, then `#states`' own 16 px top padding.
+        put("sensor.humidity", "48", "friendly_name" to "Living Humidity", "unit_of_measurement" to "%")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": ["sensor.humidity"],
+            "header": {"type": "graph", "entity": "sensor.humidity", "hours_to_show": 12, "detail": 2, "limits": {"min": 30, "max": 70}}}"""))
+        layout(c, 400)
+        fun topIn(v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== c) { y += x.top; x = x.parent as? View }; return y }
+        val graph = all(c).filterIsInstance<GraphFooterView>().single()
+        val row = all(c).first { "Living Humidity" in drawnWords(it) }
+        val density = activity.resources.displayMetrics.density
+        assertEquals("the graph at the card's top, inside its border", c.paddingTop, topIn(graph))
+        assertEquals("16 + 16 px from the graph to the first row", 32f * density, (topIn(row) - (topIn(graph) + graph.height)).toFloat(), density)
+    }
+
+    @Test fun aTitledEntitiesCardsGraphHeaderSitsAboveTheTitleAndALeadingSectionKeepsItsDivider() {
+        // The graph at the card's top, 16 px over the title's `.card-header`; a leading section row under a drawn header
+        // keeps its divider (`#states` isn't ha-card's first child).
+        put("sensor.humidity", "48", "friendly_name" to "Living Humidity", "unit_of_measurement" to "%")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "title": "Climate",
+            "header": {"type": "graph", "entity": "sensor.humidity"},
+            "entities": [{"type": "section", "label": "Air"}, "sensor.humidity"]}"""))
+        layout(c, 400)
+        fun topIn(v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== c) { y += x.top; x = x.parent as? View }; return y }
+        val graph = all(c).filterIsInstance<GraphFooterView>().single()
+        val title = all(c).first { v -> drawnWords(v).any { it.contains("Climate") } }
+        val density = activity.resources.displayMetrics.density
+        assertEquals("the graph at the card's top, inside its border", c.paddingTop, topIn(graph))
+        // The same card without the header: its title sits as far under the card's top as it does here under the
+        // graph's 16 px margin.
+        val bare = EntitiesCardView(ctx(), card("""{"type": "entities", "title": "Climate", "entities": [{"type": "section", "label": "Air"}, "sensor.humidity"]}"""))
+        layout(bare, 400)
+        fun bareTopIn(v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== bare) { y += x.top; x = x.parent as? View }; return y }
+        val bareTitle = all(bare).first { v -> drawnWords(v).any { it.contains("Climate") } }
+        assertEquals("16 px under it, then the title's header", bareTopIn(bareTitle) - bare.paddingTop + (16 * density).toInt(),
+            topIn(title) - (topIn(graph) + graph.height))
+        val section = all(c).filterIsInstance<TextView>().first { it.text == "Air" }.parent as ViewGroup
+        assertEquals(View.VISIBLE, section.getChildAt(0).visibility)
+    }
+
+    @Test fun anUntitledGraphHeaderKeepsALeadingSectionsDivider() {
+        put("sensor.humidity", "48", "friendly_name" to "Living Humidity", "unit_of_measurement" to "%")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "header": {"type": "graph", "entity": "sensor.humidity"},
+            "entities": [{"type": "section", "label": "Air"}, "sensor.humidity"]}"""))
+        layout(c, 400)
+        val section = all(c).filterIsInstance<TextView>().first { it.text == "Air" }.parent as ViewGroup
+        assertEquals(View.VISIBLE, section.getChildAt(0).visibility)
+    }
+
+    @Test fun aGraphFootersEntityIsSubscribed() {
+        val json = """{"type": "entities", "entities": ["light.lamp"], "footer": {"type": "graph", "entity": "sensor.temp"},
+            "header": {"type": "graph", "entity": "number.level"}}"""
+        val refs = CardRouter.referencedEntities(LovelaceParser.parseView(0, JSONObject().put("cards", org.json.JSONArray().put(JSONObject(json)))))
+        assertTrue(refs.toString(), refs.containsAll(listOf("light.lamp", "sensor.temp", "number.level")))
+    }
+
+    @Test fun aLeadingSectionRowUnderAButtonsHeaderKeepsItsDivider() {
+        // HA hides the first section row's divider and its label's top margin only while `#states` is ha-card's first
+        // child (`#states:first-child > div:first-child > hui-section-row::part(...)`): a header's `.header-footer` before
+        // it keeps both, as a title's `.card-header` does.
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "header": {"type": "buttons", "entities": ["light.lamp"]},
+            "entities": [{"type": "section", "label": "Lights"}, "light.lamp"]}"""))
+        layout(c, 400)
+        val section = all(c).filterIsInstance<TextView>().first { it.text == "Lights" }.parent as ViewGroup
+        assertEquals("the section's divider shows under a header", View.VISIBLE, section.getChildAt(0).visibility)
+    }
+
+    @Test fun anEmptyTapOrHoldActionOnAButtonsChipRunsNothing() {
+        // HA's handleAction with `{}`: an action config with no `action` is no case, so nothing runs; and `hasAction({})`
+        // binds a hold, so a long press doesn't fall back to the tap either.
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        put("switch.heater", "off", "friendly_name" to "Patio Heater")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": ["light.lamp"],
+            "footer": {"type": "buttons", "entities": [{"entity": "light.lamp", "tap_action": {}}, {"entity": "switch.heater", "hold_action": {}}]}}"""))
+        layout(c, 400)
+        val chips = all(c).filter { it.isClickable && it.isShownIn(c) && (it.contentDescription == "Reading Lamp" || it.contentDescription == "Patio Heater") }.takeLast(2)
+        assertEquals(listOf("Reading Lamp", "Patio Heater"), chips.map { it.contentDescription })
+        chips[0].performClick()
+        assertTrue("an empty tap runs nothing: $calls $moreInfo", calls.isEmpty() && moreInfo.isEmpty())
+        assertTrue("an empty hold is a hold", chips[1].performLongClick())
+        idle()
+        assertTrue("an empty hold runs nothing: $calls $moreInfo", calls.isEmpty() && moreInfo.isEmpty())
     }
 
     @Test fun aConditionalRowShowsWhileItsConditionsHoldAndLeavesNoGap() {

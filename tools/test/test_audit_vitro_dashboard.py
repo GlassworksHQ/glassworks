@@ -27,6 +27,22 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertIn("-> NATIVE", out)
         self.assertIn("PASS: 100% Vitro-native", out)
 
+    def test_entities_buttons_header_footer_is_native_where_ha_draws_it(self):
+        def card(**hf):
+            return {"views": [{"path": "home", "cards": [{"type": "entities", "entities": ["light.a"], **hf}]}]}
+        rc, out, _ = run_audit(card(header={"type": "buttons", "entities": ["light.a", {"entity": "scene.b", "tap_action": None}]},
+                                    footer={"type": "buttons", "entities": [{"entity": "sensor.t", "name": "Temperature"}]}))
+        self.assertEqual(rc, 0, out)
+        # Where HA's processConfigEntities throws (no list, a single string, an entry without `entity`), HA draws an
+        # error card: those, a graph of a light (HA's graph throws too), and a picture footer, go to HA's frontend.
+        for hf in ({"type": "buttons"}, {"type": "buttons", "entities": "light.a"},
+                   {"type": "buttons", "entities": [{"name": "Lamp"}]}, {"type": "picture", "image": "/local/a.png"},
+                   {"type": "graph", "entity": "light.a"}, {"type": "graph", "entity": "sensor.a", "hours_to_show": None},
+                   {"type": "graph", "entity": " sensor.a"}):
+            rc, out, _ = run_audit(card(footer=hf))
+            self.assertEqual(rc, 1, f"{hf}: {out}")
+            self.assertIn("TIER 3", out)
+
     def test_original_states_view_reports_check_on_panel_not_pass_or_tier3(self):
         rc, out, err = run_audit({"views": [{"title": "Overview", "path": "overview", "strategy": {"type": "original-states"}}]})
         self.assertEqual(rc, 2)

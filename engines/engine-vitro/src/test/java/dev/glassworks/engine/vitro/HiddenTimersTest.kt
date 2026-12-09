@@ -145,6 +145,20 @@ class HiddenTimersTest {
     }
 
     @Test
+    fun anEntitiesCardsGraphFootersRedrawWaitsWhileTheScreenIsOff() {
+        // The entities card passes its waiting on to its graph header and footer (#861).
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.kitchen", "20.0", mapOf("friendly_name" to "Kitchen", "unit_of_measurement" to "°C")))
+        val vv = vitroView(store, """{"type": "entities", "entities": ["sensor.kitchen"], "footer": {"type": "graph", "entity": "sensor.kitchen"}}""")
+        val footer = only<GraphFooterView>(vv)
+        assertTrue(footer.redrawPosted)
+        sleep(vv)
+        assertFalse("nothing posted with the screen off", footer.redrawPosted)
+        vv.activityShown = true
+        assertTrue(footer.redrawPosted)
+    }
+
+    @Test
     fun aHistoryGraphsAndAGraphFootersMinuteRedrawsWaitWhileTheScreenIsOff() {
         val store = EntityStore()
         store.putLocal(EntityState("sensor.kitchen", "20.0", mapOf("friendly_name" to "Kitchen", "unit_of_measurement" to "°C")))
