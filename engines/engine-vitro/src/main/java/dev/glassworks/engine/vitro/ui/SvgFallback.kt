@@ -22,7 +22,7 @@ object SvgFallback {
     /** True when no SVG was found this session: the views' own reasons are the whole answer. */
     val isEmpty: Boolean get() = learned.isEmpty()
 
-    /** Records that the picture at [url] (as a card's config says it) needs HA's frontend for [reason]. True when new. */
+    /** Records that the picture at [url] (as a card's config gives it) needs HA's frontend for [reason]. True if new. */
     fun record(url: String, reason: String): Boolean = learned.putIfAbsent(ImageBody.browserUrl(url), reason) == null
 
     /** Why the picture at [url] needs HA's frontend, or null. */
@@ -35,7 +35,8 @@ object SvgFallback {
      */
     fun cardReason(card: CardConfig): String? {
         if (learned.isEmpty()) return null
-        fun of(url: Any?, where: String) = (url as? String)?.let { reason(it) }?.let { "`${card.type}` `$where` is an SVG with $it, which Vitro doesn't draw as HA does" }
+        fun of(url: Any?, where: String) = (url as? String)?.let { reason(it) }
+            ?.let { "`${card.type}` `$where` is an SVG with $it, which Vitro doesn't draw as HA does" }
         of(card.raw.opt("image"), "image")?.let { return it }
         for (key in listOf("header", "footer")) {
             val part = card.raw.optJSONObject(key)?.takeIf { it.optString("type") == "picture" } ?: continue
