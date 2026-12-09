@@ -107,6 +107,10 @@ class HaStringCompare(locale: Locale = Locale.getDefault()) : Comparator<String>
         return out
     }
 
+    companion object {
+        fun forHa(): HaStringCompare = HaStringCompare()
+    }
+
     /** Two digit runs by value: leading zeros aside, the longer is larger, then digit by digit. */
     private fun numeric(x: String, y: String): Int {
         val a = x.trimStart('0')
