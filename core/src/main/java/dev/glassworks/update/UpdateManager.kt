@@ -420,7 +420,8 @@ class UpdateManager(
     /**
      * Install on a Google Play build (#1499): wakes the screen and opens this app's page in the Play Store app, or on
      * Play's website without it, where someone taps Update. Nothing is downloaded here. Android lets the app open it
-     * while the dashboard is in front; from the background it may not, and the card says to open Play on the panel.
+     * while the dashboard is in front; from the background it may block the start without telling the app, so the card
+     * never claims Play opened, only that it was asked to, and says what to do if it isn't showing.
      */
     private fun openPlay(id: String) {
         if (!model.updateAvailable) { Log.i(TAG, "install ignored: ${model.statusText()}"); return }
@@ -428,9 +429,9 @@ class UpdateManager(
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             runtime.screen.wake("update")
             val opened = playIntents(id).any { i -> runCatching { ctx.startActivity(i) }.isSuccess }
-            Log.i(TAG, if (opened) "opened Google Play for $v" else "cannot open Google Play for $v")
+            Log.i(TAG, if (opened) "asked Android to open Google Play for $v" else "cannot open Google Play for $v")
             onUpdateThread {
-                model.onInfo(if (opened) "Opened Google Play on the panel: tap Update there to install $v." else PLAY_CANNOT_OPEN)
+                model.onInfo(if (opened) playAsked(v.toString()) else PLAY_CANNOT_OPEN)
                 onChange()
             }
         }
@@ -755,6 +756,9 @@ class UpdateManager(
         /** A Google Play build's note under an offered update (#1499). */
         const val PLAY_NOTE = "Installs from Google Play: Install opens Play on the panel, where someone taps Update."
         const val PLAY_CANNOT_OPEN = "Couldn't open Google Play on the panel. Open Play there and update Glassworks."
+        /** After Install on a Play build: Android may still have blocked the start, so this never says Play opened. */
+        fun playAsked(version: String) =
+            "Google Play should be open on the panel: tap Update there to install $version. If it isn't, open Play there and update Glassworks."
 
         /** Play's page for the app [id]: in the Play Store app first, else on Play's website. */
         fun playIntents(id: String): List<Intent> = listOf(

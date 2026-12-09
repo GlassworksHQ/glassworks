@@ -1836,10 +1836,12 @@ jobs:
             if grep -q "android:name=\"android.permission.$perm\"" <<< "$(grep 'uses-permission' <<< "$manifest")"; then echo "::error::the Play bundle asks for $perm"; exit 1; fi
           done
           if grep -q 'dev.glassworks.update.UpdateInstallReceiver' <<< "$manifest"; then echo "::error::the Play bundle still has the update receiver"; exit 1; fi
+          # Listed once: grep -q on unzip's pipe can stop reading early, and pipefail turns unzip's SIGPIPE into a failure.
+          listing="$(unzip -l "$aab")"
           for a in $(jq -r '.abis[]' frames/generic-android/design/frame.json); do
-            unzip -l "$aab" | grep -q "base/lib/$a/libxul.so" || { echo "::error::the Play bundle has no $a GeckoView"; exit 1; }
+            grep -q "base/lib/$a/libxul.so" <<< "$listing" || { echo "::error::the Play bundle has no $a GeckoView"; exit 1; }
           done
-          others="$(unzip -l "$aab" | sed -n 's|.*base/lib/\([^/]*\)/.*|\1|p' | sort -u | grep -vxF -f <(jq -r '.abis[]' frames/generic-android/design/frame.json) || true)"
+          others="$(sed -n 's|.*base/lib/\([^/]*\)/.*|\1|p' <<< "$listing" | sort -u | grep -vxF -f <(jq -r '.abis[]' frames/generic-android/design/frame.json) || true)"
           [ -z "$others" ] || { echo "::error::the Play bundle carries other ABIs: $others"; exit 1; }
           echo "Play bundle (every ABI): $(stat -c %s "$aab") bytes" >> "$GITHUB_STEP_SUMMARY"
 
