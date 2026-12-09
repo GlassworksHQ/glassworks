@@ -15,9 +15,9 @@ const REPO = resolve(HERE, '..', '..', '..');
 const COMMITTED = join(REPO, 'engines', 'engine-vitro', 'src', 'test', 'parity');
 
 /** A symlink, or the test skipped where the system won't make one (Windows without developer mode). */
-function link(t, target, path) {
+function link(t, target, path, type = 'dir') {
   try {
-    symlinkSync(target, path, 'dir');
+    symlinkSync(target, path, type);
     return true;
   } catch (e) {
     if (e.code === 'EPERM' || e.code === 'ENOTSUP') {
@@ -359,5 +359,75 @@ test('checkRefProvenance verifies fakeha label against now/haVersion, PNG hashes
     if (link(t, committed, viaLink)) {
       assert.ok(checkRefProvenance(viaLink).some((m) => m.includes('s1/copied.json')));
     }
+  });
+});
+
+test('checkRefProvenance rejects refs/shared.png even when refs/shared.json exists', async () => {
+  const { checkRefProvenance, pinnedHaVersions } = await import('../lib/args.mjs');
+  const version = [...pinnedHaVersions()][0];
+  withTmp((tmp) => {
+    const committed = committedCopy(join(tmp, 'shared-png'));
+    mkdirSync(join(committed, 'refs'), { recursive: true });
+    writeFileSync(join(committed, 'refs', 'shared.json'), JSON.stringify({ source: 'fakeha', haVersion: version }) + '\n');
+    writeFileSync(join(committed, 'refs', 'shared.png'), TINY_PNG);
+    const problems = checkRefProvenance(committed);
+    assert.ok(problems.some((m) => m.includes('shared.png')), `expected shared.png rejection, got: ${problems.join('\n')}`);
+  });
+});
+
+test('checkRefProvenance rejects symlinks under assets/static/ resolving outside', async (t) => {
+  const { checkRefProvenance } = await import('../lib/args.mjs');
+  withTmp((tmp) => {
+    const outside = join(tmp, 'real.png');
+    writeFileSync(outside, TINY_PNG);
+    const committed = committedCopy(join(tmp, 'asset-escape'));
+    mkdirSync(join(committed, 'assets', 'static'), { recursive: true });
+    const escapeLink = join(committed, 'assets', 'static', 'x.png');
+    if (!link(t, outside, escapeLink, 'file')) return;
+    const problems = checkRefProvenance(committed);
+    assert.ok(
+      problems.some((m) => m.includes('assets/static/x.png') && m.includes('outside')),
+      `expected outside-static rejection, got: ${problems.join('\n')}`,
+    );
+  });
+});
+
+test('pinnedFakeNow handles DST transitions as fakehome.py does', async () => {
+  const { pinnedFakeNow } = await import('../lib/args.mjs');
+  withTmp((tmp) => {
+    // 2026-03-08 02:00 America/Chicago springs forward CST (-6) -> CDT (-5): 03:30 CDT is 08:30Z, not 09:30Z.
+    const spring = join(tmp, 'spring');
+    mkdirSync(spring, { recursive: true });
+    writeFileSync(join(spring, 'home.json'), JSON.stringify({
+      now: '2026-03-08T03:30:00',
+      config: { time_zone: 'America/Chicago' },
+    }));
+    assert.equal(pinnedFakeNow(spring), Date.UTC(2026, 2, 8, 8, 30, 0));
+
+    // 2026-11-01 02:00 America/Chicago falls back CDT (-5) -> CST (-6): 02:30 CST is 08:30Z, not 07:30Z.
+    const fall = join(tmp, 'fall');
+    mkdirSync(fall, { recursive: true });
+    writeFileSync(join(fall, 'home.json'), JSON.stringify({
+      now: '2026-11-01T02:30:00',
+      config: { time_zone: 'America/Chicago' },
+    }));
+    assert.equal(pinnedFakeNow(fall), Date.UTC(2026, 10, 1, 8, 30, 0));
+  });
+});
+
+test('pinnedHaVersions ignores commented-out tuples inside RELEASES', async () => {
+  const { pinnedHaVersions } = await import('../lib/args.mjs');
+  withTmp((tmp) => {
+    const pinFile = join(tmp, 'frontend_pin.py');
+    const hex = 'a'.repeat(64);
+    writeFileSync(pinFile, [
+      'RELEASES = {',
+      `    # "20260101.0": ("https://example.invalid/old.whl", "${hex}", "2026.1.0"),`,
+      `    "20261125.1": ("https://example.invalid/new.whl", "${hex}", "2026.12.0b2"),  # "20260202.0": ("x", "${hex}", "2026.2.0")`,
+      '}',
+      '',
+    ].join('\n'));
+    const versions = pinnedHaVersions(pinFile);
+    assert.deepEqual([...versions], ['2026.12.0b2']);
   });
 });

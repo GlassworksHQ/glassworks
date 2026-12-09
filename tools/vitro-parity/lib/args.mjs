@@ -272,8 +272,9 @@ export function pinnedHaVersions(pinFile = join(TOOLS_DIR, 'frontend_pin.py')) {
   const text = readFileSync(pinFile, 'utf8');
   const block = /RELEASES\s*=\s*\{([\s\S]*?)\n\}/.exec(text);
   if (!block) throw new Error(`${pinFile}: RELEASES map not found`);
+  const body = block[1].replace(/#[^\n]*/g, '');
   const versions = new Set();
-  for (const m of block[1].matchAll(/"[^"]+"\s*:\s*\(\s*"[^"]+"\s*,\s*"[0-9a-f]{64}"\s*,\s*"([^"]+)"\s*\)/g)) {
+  for (const m of body.matchAll(/"[^"]+"\s*:\s*\(\s*"[^"]+"\s*,\s*"[0-9a-f]{64}"\s*,\s*"([^"]+)"\s*\)/g)) {
     versions.add(m[1]);
   }
   if (!versions.size) throw new Error(`${pinFile}: no pinned HA versions parsed from RELEASES`);
@@ -285,17 +286,22 @@ function wallTimeToEpochMs(iso, timeZone) {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/.exec(iso);
   if (!m) throw new Error(`unexpected home.json now: ${JSON.stringify(iso)}`);
   const [, y, mo, d, h, mi, s] = m.map(Number);
-  const utcGuess = Date.UTC(y, mo - 1, d, h, mi, s);
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', {
-      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
-    }).formatToParts(new Date(utcGuess))
-      .filter((p) => p.type !== 'literal')
-      .map((p) => [p.type, Number(p.value)]),
-  );
-  const renderedUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
-  return utcGuess + (utcGuess - renderedUtc);
+  const target = Date.UTC(y, mo - 1, d, h, mi, s);
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+  const renderedUtc = (ms) => {
+    const parts = Object.fromEntries(
+      fmt.formatToParts(new Date(ms))
+        .filter((p) => p.type !== 'literal')
+        .map((p) => [p.type, Number(p.value)]),
+    );
+    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  };
+  // Two passes converge across DST transitions where the UTC guess sits on the other side of a clock shift.
+  const first = target + (target - renderedUtc(target));
+  return first + (target - renderedUtc(first));
 }
 
 /**
@@ -421,7 +427,9 @@ export function checkRefProvenance(corpusDir, { own, force = false } = {}) {
 
     for (const pngRel of pngFiles.keys()) {
       const jsonRel = pngRel.slice(0, -4) + '.json';
-      if (!jsonFiles.has(jsonRel)) {
+      if (pngRel === 'shared.png') {
+        problems.push(`${pngRel}: unexpected PNG in refs/ (shared.json has no sibling PNG)`);
+      } else if (!jsonFiles.has(jsonRel)) {
         problems.push(`${pngRel}: orphan PNG without matching JSON ${jsonRel}`);
       }
     }
