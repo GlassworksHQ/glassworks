@@ -30,7 +30,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Fixed
 - **In Vitro, a shortcut, alert or toggle-group card asked to be narrower is drawn at least 6 columns wide (3 when vertical), as in Home Assistant.** And a tile-like card (summary, shortcut, alert, toggle-group, updates, repairs, discovered-devices or empty-state) pinned with card-mod's `position: fixed` is as tall as the view, as Home Assistant's is.
-- **Compact area cards line up their icons in Vitro.** On Home Assistant 2026.8 and later, a compact vertical area card's icon now sits at the same height whether or not the card shows a sensor line.
+- **Compact area cards line up their icons and fit two-line names in Vitro.** On Home Assistant 2026.8 and later, a compact vertical area card's icon now sits at the same height whether or not the card shows a sensor line, and wrapped two-line area names use Home Assistant's 16 px line height so the second line isn't clipped; Home Assistant 2026.7 and earlier keep their 10 px side padding.
 - **A Vitro island card that loads before it's placed on a card's fill (in a stack-in-card) now paints that fill under its card.** Before, it could keep the view's color until it moved.
 - **Vitro's island cards show the right icons when Home Assistant's icon or entity registry data arrives after the card has drawn.** Before, they kept the fallback icon until something else changed.
 - **Vitro's More Info no longer gets stuck on "Unknown" when the entity's state arrives while it opens.** It showed no controls until it was closed and opened again, even though the dashboard's cards showed the state.

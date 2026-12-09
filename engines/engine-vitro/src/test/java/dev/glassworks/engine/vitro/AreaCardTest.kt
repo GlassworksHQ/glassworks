@@ -7,10 +7,13 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.os.Looper
+import android.text.Layout
+import android.text.Spanned
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AreaCardView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -32,6 +35,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * HA 2026's area card: the area's icon from the area registry over a tile row, the `sensor_classes` line and the
@@ -61,10 +65,11 @@ class AreaCardTest {
         return true
     }
 
-    private fun card(config: String, cardLayout: String? = null): AreaCardView {
+    private fun card(config: String, cardLayout: String? = null, haVersion: String? = null): AreaCardView {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            haConfig = { haVersion?.let { JSONObject().put("version", it) } ?: JSONObject() },
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         ).apply { this.cardLayout = cardLayout }
@@ -234,5 +239,62 @@ class AreaCardTest {
         val loungeLabel = all(withoutSensors).filterIsInstance<TextView>().first { it.text.toString() == "Lounge" }
         assertEquals(32, Math.round(loungeLabel.height / dp))
         assertEquals(2, loungeLabel.maxLines)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactVerticalTwoLineNameUses16PxLineHeightAndBreaksLongWords() {
+        // HA hui-area-card.ts (.twoline): --_tile-info-fixed-primary-line-height: var(--ha-space-4) (16 px)
+        // and overflow-wrap: anywhere, so two wrapped lines fit inside the 32 px box without clipping line 2.
+        // Run at hdpi (1.5x, S1 density) where Inter's natural 14 px line height is ~26 px (~17.3 CSS px) vs 24 px.
+        HaDisplay.applyAreas(JSONArray()
+            .put(JSONObject().put("area_id", "utility").put("name", "Downstairs Utility Room").put("icon", JSONObject.NULL).put("picture", JSONObject.NULL))
+            .put(JSONObject().put("area_id", "longword").put("name", "Superlongunbreakableareaname").put("icon", JSONObject.NULL).put("picture", JSONObject.NULL)))
+        val dp = activity.resources.displayMetrics.density
+        assertEquals(1.5f, dp, 0.001f)
+        val wrapped = card("""{"type": "area", "area": "utility", "display_type": "compact", "vertical": true, "grid_options": {"rows": 2, "columns": 4}}""", cardLayout = "grid", haVersion = "2026.12.0")
+        val longWord = card("""{"type": "area", "area": "longword", "display_type": "compact", "vertical": true, "grid_options": {"rows": 2, "columns": 4}}""", cardLayout = "grid", haVersion = "2026.12.0")
+        layout(wrapped, (110 * dp).toInt(), (120 * dp).toInt())
+        layout(longWord, (110 * dp).toInt(), (120 * dp).toInt())
+
+        val wrappedLabel = all(wrapped).filterIsInstance<TextView>().first { it.text.toString() == "Downstairs Utility Room" }
+        assertEquals("expected wrapped area name to use 2 lines", 2, wrappedLabel.lineCount)
+        assertEquals("expected CSS greedy wrap without hyphenation", Layout.BREAK_STRATEGY_SIMPLE, wrappedLabel.breakStrategy)
+        assertEquals("expected no hyphenation", Layout.HYPHENATION_FREQUENCY_NONE, wrappedLabel.hyphenationFrequency)
+        val spans = (wrappedLabel.text as? Spanned)?.getSpans(0, wrappedLabel.text.length, CssLineBoxSpan::class.java).orEmpty()
+        assertTrue("expected CssLineBoxSpan pinning 16 px CSS line height", spans.isNotEmpty())
+        val linePx = Math.round(16f * dp)
+        assertEquals("line 0 must be 16 CSS px (24 px at 1.5x)", linePx, wrappedLabel.layout.getLineBottom(0) - wrappedLabel.layout.getLineTop(0))
+        assertEquals("line 1 must be 16 CSS px (24 px at 1.5x)", linePx, wrappedLabel.layout.getLineBottom(1) - wrappedLabel.layout.getLineTop(1))
+        assertTrue("two 16 px lines (${wrappedLabel.layout.height} px) must fit inside the ${wrappedLabel.height} px box without clipping",
+            wrappedLabel.layout.height <= wrappedLabel.height)
+
+        val longWordLabel = all(longWord).filterIsInstance<TextView>().first { it.text.toString() == "Superlongunbreakableareaname" }
+        assertEquals("single overlong word must wrap onto 2 lines (overflow-wrap: anywhere)", 2, longWordLabel.lineCount)
+        assertTrue("wrapped long word (${longWordLabel.layout.height} px) must fit inside ${longWordLabel.height} px box",
+            longWordLabel.layout.height <= longWordLabel.height)
+    }
+
+    @Test
+    fun compactVerticalSidePaddingIsGatedOnHa20268() {
+        // HA ha-tile-container.ts changed .vertical padding from 10px to `10px var(--ha-space-2)` (8 px sides) in 2026.8.
+        kitchen()
+        val dp = activity.resources.displayMetrics.density
+        val tileRowField = AreaCardView::class.java.getDeclaredField("tileRowView").also { it.isAccessible = true }
+        val pre20268 = card("""{"type": "area", "area": "kitchen", "display_type": "compact", "vertical": true}""", haVersion = "2026.7.3")
+        val ha20268 = card("""{"type": "area", "area": "kitchen", "display_type": "compact", "vertical": true}""", haVersion = "2026.8.0")
+        val rowPre = tileRowField.get(pre20268) as View
+        val row20268 = tileRowField.get(ha20268) as View
+
+        assertEquals("pre-2026.8 vertical compact left padding should be 10 px", Math.round(10f * dp), rowPre.paddingLeft)
+        assertEquals("pre-2026.8 vertical compact right padding should be 10 px", Math.round(10f * dp), rowPre.paddingRight)
+        assertEquals("pre-2026.8 vertical compact top padding should be 10 px", Math.round(10f * dp), rowPre.paddingTop)
+        assertEquals("pre-2026.8 vertical compact bottom padding should be 10 px", Math.round(10f * dp), rowPre.paddingBottom)
+
+        assertEquals("2026.8+ vertical compact left padding should be 8 px", Math.round(8f * dp), row20268.paddingLeft)
+        assertEquals("2026.8+ vertical compact right padding should be 8 px", Math.round(8f * dp), row20268.paddingRight)
+        assertEquals("2026.8+ vertical compact top padding should be 10 px", Math.round(10f * dp), row20268.paddingTop)
+        assertEquals("2026.8+ vertical compact bottom padding should be 10 px", Math.round(10f * dp), row20268.paddingBottom)
     }
 }
