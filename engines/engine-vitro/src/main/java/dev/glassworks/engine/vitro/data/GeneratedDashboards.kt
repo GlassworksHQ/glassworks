@@ -492,7 +492,8 @@ internal class GeneratedDashboards(
             energyPrefs: JSONObject? = null,
             /** HA's frontend strings ([HaText] on a panel; a test's own). */
             ui: (String, Map<String, String>) -> String = { key, args -> HaText.ui(key, *args.toList().toTypedArray()) },
-            compare: Comparator<String> = HaStringCompare(),
+            // HA's `stringCompare(…, hass.locale.language)`: ICU's numeric collation in the user's HA language.
+            compare: Comparator<String> = HaStringCompare.forHa(),
             /** HA's default theme's (light and dark agree): a theme's own colors for these aren't followed. */
             cssVar: (String) -> String = { name -> HaRootVars.of(false)[name.removePrefix("--")].orEmpty() },
             titlesInHass: Boolean = true,

@@ -75,10 +75,18 @@ object JsSort {
  * by value, and only a tie at that level is broken by the language's full (accent and case) comparison.
  */
 class HaStringCompare(locale: Locale = Locale.getDefault()) : Comparator<String> {
+    /**
+     * ICU's own numeric collation (API 24 and later): `Intl.Collator(language, { numeric: true })` at its default
+     * tertiary strength, the collator HA's `stringCompare` uses. Null before API 24, where [approximate] stands in.
+     */
+    private val icu: Comparator<Any>? = if (dev.glassworks.platform.Platform.hasIcuCollator) icuCollator(locale) else null
     private val primary = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
     private val full = Collator.getInstance(locale).apply { strength = Collator.TERTIARY }
 
-    override fun compare(a: String, b: String): Int {
+    override fun compare(a: String, b: String): Int = icu?.compare(a, b) ?: approximate(a, b)
+
+    /** Android 6 (no android.icu): digit runs by value, the rest by the locale's collator, then a tertiary tie-break. */
+    private fun approximate(a: String, b: String): Int {
         val ca = chunks(a)
         val cb = chunks(b)
         for (i in 0 until minOf(ca.size, cb.size)) {
@@ -107,15 +115,21 @@ class HaStringCompare(locale: Locale = Locale.getDefault()) : Comparator<String>
         return out
     }
 
-    companion object {
-        fun forHa(): HaStringCompare = HaStringCompare()
-    }
-
     /** Two digit runs by value: leading zeros aside, the longer is larger, then digit by digit. */
     private fun numeric(x: String, y: String): Int {
         val a = x.trimStart('0')
         val b = y.trimStart('0')
         if (a.length != b.length) return a.length.compareTo(b.length)
         return a.compareTo(b)
+    }
+
+    companion object {
+        /** `stringCompare(a, b, hass.locale.language)`: in the signed-in user's HA language ([HaLocale]), not the panel's. */
+        fun forHa(): HaStringCompare = HaStringCompare(Locale.forLanguageTag(dev.glassworks.engine.vitro.data.HaLocale.current.language))
+
+        @android.annotation.TargetApi(24)
+        private fun icuCollator(locale: Locale): Comparator<Any> =
+            (android.icu.text.Collator.getInstance(android.icu.util.ULocale.forLocale(locale)) as android.icu.text.RuleBasedCollator)
+                .apply { isNumericCollation = true }
     }
 }
