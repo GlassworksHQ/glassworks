@@ -2389,13 +2389,8 @@
         "keys": {
           "type": "any",
           "entity": {
-            "entity": [
-              "counter",
-              "input_number",
-              "number",
-              "sensor"
-            ],
-            "why": "HA shows an error for another domain"
+            "pattern": "^(counter|input_number|number|sensor)\\.[A-Za-z0-9_]+$",
+            "why": "HA shows an error for another domain or an invalid entity id"
           },
           "detail": {
             "values": [
@@ -2429,7 +2424,10 @@
         "required": [
           "entity"
         ],
-        "note": "hui-graph-header-footer: its setConfig throws without an entity of one of these domains"
+        "notNull": [
+          "hours_to_show"
+        ],
+        "note": "hui-graph-header-footer: its setConfig throws without an entity of one of these domains; `{hours_to_show: 24, ...config}` keeps a null, and Number(null) is a zero-hour window"
       },
       "clockDatePart": {
         "values": [
