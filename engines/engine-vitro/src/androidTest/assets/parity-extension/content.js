@@ -497,9 +497,16 @@
           const strip = sr && sr.querySelector('mmp-powerstrip');
           const power = strip && strip.shadowRoot && strip.shadowRoot.querySelector('.power-button');
           const pr = power && power.getBoundingClientRect();
-          return { w: w(e), info: w(sr && sr.querySelector('.entity__info')), strip: w(strip),
+          // What the strip holds, each with its width: the row's share between the info and the strip follows them.
+          const parts = strip && strip.shadowRoot ? [...strip.shadowRoot.children].filter((c) => c.localName !== 'style')
+            .slice(0, 6).map((c) => \`\${c.localName}\${customElements.get(c.localName) || !c.localName.includes('-') ? '' : '?'}:\${w(c)}\`) : null;
+          return { w: w(e), info: w(sr && sr.querySelector('.entity__info')), strip: w(strip), parts,
             power: pr ? [Math.round(pr.x), Math.round(pr.width)] : null, brk: e.break, cardHeight: e.cardHeight, initial: e.initial };
         }),
+        // Whether HA's Roboto is in (a fallback font's widths would split the row otherwise), and the custom elements
+        // the page still has no code for (the report counts them; these name the first few).
+        roboto: (() => { try { return document.fonts.check('16px Roboto'); } catch (err) { return null; } })(),
+        undefinedNames: [...new Set(all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).map((e) => e.localName))].slice(0, 4),
         clock: Date.now(),
         updating: all.filter((e) => e.isUpdatePending === true).length,
         undefinedElements: all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length,
