@@ -82,10 +82,22 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
     /** Follows the signed-in user while attached ([VitroCardContext.watchToken]: `auth/current_user` answered). */
     private var userWatch: (() -> Unit)? = null
 
-    /** Ends what [askHa] started: the card detached or failed, or its user is no longer an administrator. */
+    /** The updates count's current subscription, which alone may change the count; null while there's none. */
+    private var updatesSub: Any? = null
+
+    /**
+     * Ends what [askHa] started: the card detached or failed, or its user is no longer an administrator. The updates
+     * count goes with its subscription: shown again (a re-attach, an administrator back), the tile has none until the
+     * new subscription's first render, never the old number.
+     */
     private fun stopAsking() {
         asking?.forEach { runCatching { it() } }
         asking = null
+        if (kind == Kind.UPDATES && updatesSub != null) {
+            updatesSub = null
+            count = null
+            render()
+        }
     }
 
     /**
@@ -113,16 +125,23 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
             )
             // HA's card counts every `update` entity in `hass.states`: Vitro has HA count them ([UPDATE_COUNT_TEMPLATE]),
             // one template over the domain, so no entity is followed on its own and no install is too large for it.
-            // `render_template` is an administrator's command, as the card is an administrator's. Held across
-            // connections (subscribeWs): a reconnect asks again and its first render replaces the count. HA renders the
-            // first count at once and then at most about once a second, its last render the settled one; each render
-            // shows as it lands. A render error (`{"error", "level"}`) or HA turning it down is no count, shown as HA's
-            // card shows one it doesn't have (`_updateCount ?? 0`), never the last number.
-            Kind.UPDATES -> listOf(
-                ctx.subscribeWs(JSONObject().put("type", "render_template").put("template", UPDATE_COUNT_TEMPLATE),
-                    { ev -> val n = countOf(ev.opt("result")); ctx.main.post { if (asking != null) { count = n; render() } } },
-                    { ctx.main.post { if (asking != null) { count = null; render() } } }),
-            )
+            // Core's `render_template` needs no administrator; the tile asks only for one because HA's card is an
+            // administrator's (anyone else's is hidden). Held across connections (subscribeWs): a reconnect asks again
+            // and its first render replaces the count. HA renders the first count at once and then at most about once
+            // a second, its last render the settled one; each render shows as it lands. With `report_errors` a render
+            // error is an `{"error", "level"}` event (without it core only logs one): that, or HA turning the
+            // subscription down, is no count, shown as HA's card shows one it doesn't have (`_updateCount ?? 0`), never
+            // the last number. Only this subscription's answers count ([updatesSub]): one queued before it was let go
+            // is dropped.
+            Kind.UPDATES -> {
+                val mine = Any()
+                updatesSub = mine
+                listOf(
+                    ctx.subscribeWs(JSONObject().put("type", "render_template").put("template", UPDATE_COUNT_TEMPLATE).put("report_errors", true),
+                        { ev -> val n = countOf(ev.opt("result")); ctx.main.post { if (updatesSub === mine) { count = n; render() } } },
+                        { ctx.main.post { if (updatesSub === mine) { count = null; render() } } }),
+                )
+            }
         }
     }
 
