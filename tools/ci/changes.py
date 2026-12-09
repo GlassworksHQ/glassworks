@@ -174,7 +174,7 @@ RULES = {
         '!**/*.md', '!engines/*/src/test/{java,kotlin}/**', '!engines/conformance', '!tools/vitro-parity/test',
         # ... but the device run's comparison and gate are JVM tests the job runs on its shards: the report, the known
         # list's rules, the gates it scores with and the neighbours' spill it masks (NeighbourSpill).
-        'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff}.kt')),
+        'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff,IslandFrames}.kt')),
     'root': Rule('root', when=('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/shelly-wall-display-xl/tools/root')),
     'size': Rule('size', when=ANDROID_CODE + APK_INPUTS + (
         'frame-agent', 'frames/*/budgets.json', 'tools/size', 'tools/release/frame-abis.sh', 'frames/aqara-s1-plus/tools/radio',
