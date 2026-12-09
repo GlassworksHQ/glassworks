@@ -287,6 +287,18 @@ class NativeCardsAndRowsTest {
         assertEquals("8 + 1 + 16 + 16 px from the chip to the first row", 41f * density, (topIn(row) - (topIn(chip) + chip.height)).toFloat(), density)
     }
 
+    @Test fun aLeadingSectionRowUnderAButtonsHeaderKeepsItsDivider() {
+        // HA hides the first section row's divider and its label's top margin only while `#states` is ha-card's first
+        // child (`#states:first-child > div:first-child > hui-section-row::part(...)`): a header's `.header-footer` before
+        // it keeps both, as a title's `.card-header` does.
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "header": {"type": "buttons", "entities": ["light.lamp"]},
+            "entities": [{"type": "section", "label": "Lights"}, "light.lamp"]}"""))
+        layout(c, 400)
+        val section = all(c).filterIsInstance<TextView>().first { it.text == "Lights" }.parent as ViewGroup
+        assertEquals("the section's divider shows under a header", View.VISIBLE, section.getChildAt(0).visibility)
+    }
+
     @Test fun aConditionalRowShowsWhileItsConditionsHoldAndLeavesNoGap() {
         put("light.a", "off", "friendly_name" to "Lamp")
         put("sensor.t", "21", "friendly_name" to "Temp", "unit_of_measurement" to "°C")
