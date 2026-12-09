@@ -220,6 +220,8 @@ internal class AdjustableAccess(
     /** An edit dropped (a cancelled key, focus gone): show HA's value again. */
     private val restore: () -> Unit = {},
     private val valueText: ((Int) -> CharSequence)? = null,
+    /** Whether the control is drawn right to left (a mirrored slider): the arrow keys swap, as HA's do in RTL. */
+    private val mirrored: () -> Boolean = { false },
 ) {
     private var pending = false
 
@@ -286,9 +288,11 @@ internal class AdjustableAccess(
     /** A key: true when it moved the value (the view keeps the key), false to let Android move focus. */
     fun keyDown(keyCode: Int): Boolean {
         val v = value()
+        // ha-control-slider's `_handleKeyDown`: ArrowRight lowers the value in RTL, ArrowLeft raises it ([mirrored]).
+        val right = if (mirrored()) -step() else step()
         val next = when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_RIGHT -> v + step()
-            KeyEvent.KEYCODE_DPAD_LEFT -> v - step()
+            KeyEvent.KEYCODE_DPAD_RIGHT -> v + right
+            KeyEvent.KEYCODE_DPAD_LEFT -> v - right
             KeyEvent.KEYCODE_PAGE_UP -> byTenth(v, 1)
             KeyEvent.KEYCODE_PAGE_DOWN -> byTenth(v, -1)
             KeyEvent.KEYCODE_MOVE_HOME -> min()
