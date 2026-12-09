@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.cards.PictureHeaderFooterView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ImageBody
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
@@ -46,7 +47,7 @@ class ImageUrlLoadTest {
 
     /** A real 40 x 20 PNG, and the same picture padded past the in-memory cap with a chunk decoders skip. */
     private val small = png(40, 20)
-    private val oversized = padded(small, VitroCardContext.MAX_IMAGE_BYTES + (1 shl 20))
+    private val oversized = padded(small, ImageBody.MAX_IMAGE_BYTES + (1 shl 20))
 
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
@@ -105,15 +106,50 @@ class ImageUrlLoadTest {
         assertEquals(40, bmp!!.width)
     }
 
+    private val spool get() = java.io.File(activity.cacheDir, ImageBody.SPOOL_DIR)
+    private fun spooled() = spool.listFiles().orEmpty().toList()
+
     @Test fun aPictureOverTheCapLeavesNoFileBehind() {
         load("/local/plan.oversized.png")
-        val left = activity.cacheDir.listFiles().orEmpty().filter { it.name.startsWith("vitro-image") }
-        assertTrue("spooled pictures are deleted once decoded: $left", left.isEmpty())
+        assertTrue("spooled pictures are deleted once decoded: ${spooled()}", spooled().isEmpty())
     }
 
-    @Test fun aPictureFarPastAnyCapIsStillRefused() {
-        // The spool has its own cap: a body past it is never written out in full.
-        assertNull(VitroCardContext.decodeImageBody(java.io.ByteArrayInputStream(oversized), expected = -1L, spoolDir = activity.cacheDir, max = 1 shl 10, spoolMax = 1L shl 20, fullColor = false))
+    @Test fun aPictureFarPastAnyCapIsStillRefusedAndLeavesNoFile() {
+        // The spool has its own cap: a body past it is never written out in full, and what was written goes.
+        assertNull(ImageBody.decode(java.io.ByteArrayInputStream(oversized), expected = -1L, cacheDir = activity.cacheDir, max = 1 shl 10, spoolMax = 1L shl 20, fullColor = false))
+        assertTrue("the file is deleted on the cap's early return: ${spooled()}", spooled().isEmpty())
+    }
+
+    @Test fun aBodyThatFailsMidSpoolLeavesNoFile() {
+        val failing = object : java.io.InputStream() {
+            var left = 3 shl 10
+            override fun read(): Int = if (left-- > 0) 0 else throw java.io.IOException("connection reset")
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (left <= 0) throw java.io.IOException("connection reset")
+                val n = minOf(len, left)
+                left -= n
+                return n
+            }
+        }
+        val thrown = runCatching { ImageBody.decode(failing, expected = -1L, cacheDir = activity.cacheDir, max = 1 shl 10, fullColor = false) }
+        assertTrue("the failure reaches the load, which draws nothing", thrown.isFailure)
+        assertTrue("and its file is gone: ${spooled()}", spooled().isEmpty())
+    }
+
+    @Test fun aSpoolTheDiskHasNoRoomForIsRefused() {
+        // Its declared length (else the cap) and the reserve must fit in what the cache's volume has free.
+        assertNull(ImageBody.decode(java.io.ByteArrayInputStream(oversized), expected = oversized.size.toLong(), cacheDir = activity.cacheDir,
+            max = 1 shl 10, fullColor = false, reserve = Long.MAX_VALUE / 2))
+        assertTrue(spooled().isEmpty())
+    }
+
+    @Test fun aSpoolLeftByAKilledProcessIsSweptBeforeTheFirstSpool() {
+        // A process the low-memory killer ended mid-write leaves its file; the next process's first spool empties the folder.
+        spool.mkdirs()
+        val stale = java.io.File(spool, "image123.tmp").apply { writeBytes(ByteArray(10)) }
+        ImageBody.forgetSweepForTests()
+        assertNotNull(load("/local/plan.oversized.png"))
+        assertTrue("swept: ${spooled()}", !stale.exists() && spooled().isEmpty())
     }
 
     @Test fun anImageUrlIsTrimmedAsTheBrowserTrimsSrc() {
@@ -127,6 +163,23 @@ class ImageUrlLoadTest {
         assertNotNull("a tab or a carriage return in it too", tabbed)
         // One fetch: the three are one URL to the browser, so one picture in the cache.
         assertEquals(listOf("/local/banner.png"), requests.toList())
+    }
+
+    @Test fun anInnerSpaceIsRequestedPercentEncodedAsTheBrowserEncodesIt() {
+        // Java's URL sends a space as it stands, which is no request line; the browser encodes it (%20).
+        assertNotNull(load("/local/my banner.png"))
+        assertEquals(listOf("/local/my banner.png"), requests.toList())
+    }
+
+    @Test fun anImageUrlIsParsedAsTheWhatwgParserParsesSrc() {
+        // Ends: every C0 control and space. Inside: tab, LF and CR removed, and what's left encoded as the parser does.
+        assertEquals("/local/a.png", ImageBody.browserUrl("\u000c\u0000 /local/a.png \u000b\u001f"))
+        assertEquals("/local/a%20b.png", ImageBody.browserUrl("/local/a b.png"))
+        assertEquals("/local/a%0Cb.png", ImageBody.browserUrl("/local/a\u000cb.png"))
+        assertEquals("/local/caf%C3%A9%F0%9F%8F%A0.png", ImageBody.browserUrl("/local/caf\u00e9\ud83c\udfe0.png"))
+        assertEquals("/local/%22%3C%3E%60%7B%7D%25.png", ImageBody.browserUrl("/local/\"<>`{}%25.png"))
+        assertEquals("a path's quote, a query's apostrophe", "/local/x%22.png?a=%27b%27&c=`{}`", ImageBody.browserUrl("/local/x\".png?a='b'&c=`{}`"))
+        assertEquals("a % stays", "/local/a%2Fb%zz.png", ImageBody.browserUrl("/local/a%2Fb%zz.png"))
     }
 
     @Test fun aPictureHeaderWhoseUrlEndsInWhitespaceTakesItsImagesShape() {

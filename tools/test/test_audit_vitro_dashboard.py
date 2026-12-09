@@ -62,7 +62,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         # HA's img draws any SVG; Vitro's SVG renderer draws only a subset, and its picture loader none (#1783).
         def card(image):
             return {"views": [{"path": "home", "cards": [{"type": "picture", "image": image}]}]}
-        for image in ("/local/plan.svg", "/local/PLAN.SVG?v=2", "/local/plan.svg "):
+        for image in ("/local/plan.svg", "/local/PLAN.SVG?v=2", "/local/plan.svg ", "/local/plan.s\nv\tg", "/local/plan.svg\f", "/\t/example.com/a.png"):
             rc, out, _ = run_audit(card(image))
             self.assertEqual(rc, 1, f"{image!r}: {out}")
             self.assertIn("TIER 3", out)
