@@ -485,16 +485,8 @@ class WebIslandCardView(
                         }
                     }
                 }
-                // HA's display data (entity registry, icon translations) landed: send only the icons that changed
-                // (icons-only patch for pages that support it, minimal state+icon patch for older pages), never the
-                // whole store (#1719). Checked on (re)attach too so an update while detached isn't missed.
-                renewing {
-                    val off = ctx.store.subscribe(dev.glassworks.engine.vitro.data.EntityStore.DISPLAY_KEY) {
-                        synchronized(seedLock) { if (senders.isNotEmpty()) sendChangedIcons() }
-                    }
-                    synchronized(seedLock) { if (senders.isNotEmpty()) sendChangedIcons() }
-                    off
-                }
+                // HA's display data (entity registry, icon translations) landed: send only changed icons (#1719).
+                renewing(::subscribeDisplayIcons)
                 // A new token (a reconnect refreshed it) goes to the page as it arrives, with no state change needed: a
                 // reconnect that changed no state sends no patch.
                 renewing { ctx.watchToken { synchronized(seedLock) { sendTokenIfChanged() } } }
@@ -743,7 +735,7 @@ class WebIslandCardView(
         watched.addAll(watchedNow())
         val height = pageHeight(page.view)
         removeView(page.view)
-        senders.clear()
+        clearSenders()
         islandPage = null
         slotId = null
         // What the page asked for once, and won't ask again: the next card keeps it up.
@@ -763,7 +755,7 @@ class WebIslandCardView(
         detached = true
         releaseRegistries()
         endPageSubs()
-        senders.clear()
+        clearSenders()
         slotId?.let { ctx.islandServer?.unregisterSlot(it) }
         slotId = null
         islandPage?.close()

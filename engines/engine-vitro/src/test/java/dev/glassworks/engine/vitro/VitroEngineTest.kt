@@ -2011,6 +2011,96 @@ class VitroEngineTest {
     }
 
     @Test
+    fun singleEntityWatchedLateStateAndDetachedIslandsAllReceiveLateIconUpdates() {
+        // #1716 / #1719 review: cover single-entity button-card, runtime `watch` entities (`sendNewlyWatched`),
+        // states arriving after the seed (`patchFor`), and display updates that land while the island is detached.
+        val server = VitroIslandServer(haBase = { base }, accessToken = { null })
+        fun makeCtx(store: EntityStore) = VitroCardContext(
+            context = activity, haBase = base, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {},
+            openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            islandServer = server, openIslandPage = { RecordingPage(activity) },
+        )
+        val seenSlots = HashSet<String>()
+        @Suppress("UNCHECKED_CAST")
+        fun latestHandler(): VitroIslandServer.SlotHandler {
+            val slots = server.javaClass.getDeclaredField("slots").apply { isAccessible = true }.get(server) as Map<String, VitroIslandServer.SlotHandler>
+            val key = (slots.keys - seenSlots).single()
+            seenSlots += key
+            return slots.getValue(key)
+        }
+        try {
+            // 1. Single-entity button-card (#1716) + runtime `watch` entity (`sendNewlyWatched`).
+            val store1 = storeWith("switch.heater", "switch.watched")
+            WebIslandCardView(makeCtx(store1), LovelaceParser.parseCard(JSONObject("""{"type": "custom:button-card", "entity": "switch.heater"}""")))
+            val h1 = latestHandler()
+            val p1 = CopyOnWriteArrayList<JSONObject>()
+            val s1: (JSONObject) -> Unit = { p1 += it }
+            h1.onConnected(s1)
+            h1.onMessage(JSONObject().put("type", "caps").put("icons", true), s1)
+            h1.onMessage(JSONObject().put("type", "watch").put("entity_id", "switch.watched"), s1)
+            assertEquals("mdi:toggle-switch-variant", p1.last { it.getString("type") == "patch" }.getJSONObject("icons").getString("switch.watched"))
+            p1.clear()
+            dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray()
+                .put(JSONObject().put("ei", "switch.heater").put("ic", "mdi:radiator"))
+                .put(JSONObject().put("ei", "switch.watched").put("ic", "mdi:fan"))))
+            store1.renotifyAll()
+            val m1 = p1.singleOrNull()
+            assertNotNull("both config entity and watched entity receive late icons: $p1", m1)
+            assertEquals("icons", m1!!.getString("type"))
+            assertEquals("mdi:radiator", m1.getJSONObject("icons").getString("switch.heater"))
+            assertEquals("mdi:fan", m1.getJSONObject("icons").getString("switch.watched"))
+
+            // 2. State lands after the seed (`patchFor`), then HA's display data gives it a custom icon.
+            dev.glassworks.engine.vitro.data.HaDisplay.reset()
+            val store2 = EntityStore()
+            WebIslandCardView(makeCtx(store2), LovelaceParser.parseCard(JSONObject("""{"type": "custom:button-card", "entity": "switch.late"}""")))
+            val h2 = latestHandler()
+            val p2 = CopyOnWriteArrayList<JSONObject>()
+            val s2: (JSONObject) -> Unit = { p2 += it }
+            h2.onConnected(s2)
+            h2.onMessage(JSONObject().put("type", "caps").put("icons", true), s2)
+            store2.putLocal(EntityState("switch.late", "on", emptyMap()))
+            p2.clear()
+            dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray().put(JSONObject().put("ei", "switch.late").put("ic", "mdi:boiler"))))
+            store2.renotifyAll()
+            val m2 = p2.singleOrNull()
+            assertNotNull("late-arriving entity receives late icon update: $p2", m2)
+            assertEquals("icons", m2!!.getString("type"))
+            assertEquals("mdi:boiler", m2.getJSONObject("icons").getString("switch.late"))
+
+            // 3. Display update lands while the island is detached; re-attaching catches up once.
+            dev.glassworks.engine.vitro.data.HaDisplay.reset()
+            val store3 = storeWith("switch.heater").apply { markSnapshot(setOf("switch.heater")) }
+            val view3 = WebIslandCardView(makeCtx(store3), LovelaceParser.parseCard(JSONObject("""{"type": "custom:button-card", "entity": "switch.heater"}""")))
+            val host = android.widget.FrameLayout(activity).apply { addView(view3) }
+            activity.setContentView(host)
+            val h3 = latestHandler()
+            val p3 = CopyOnWriteArrayList<JSONObject>()
+            val s3: (JSONObject) -> Unit = { p3 += it }
+            h3.onConnected(s3)
+            h3.onMessage(JSONObject().put("type", "caps").put("icons", true), s3)
+            p3.clear()
+            host.removeView(view3) // detaches and unsubscribes DISPLAY_KEY
+            dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray().put(JSONObject().put("ei", "switch.heater").put("ic", "mdi:fire"))))
+            store3.renotifyAll()
+            assertTrue("nothing sent while detached: $p3", p3.isEmpty())
+            host.addView(view3) // re-attaches: displayGeneration moved, so catch-up sends the missed icon
+            val m3 = p3.singleOrNull { it.getString("type") == "icons" }
+            assertNotNull("attach catch-up delivers missed icon: $p3", m3)
+            assertEquals("mdi:fire", m3!!.getJSONObject("icons").getString("switch.heater"))
+            // Re-attaching again with no display change skips the icon catch-up.
+            p3.clear()
+            host.removeView(view3)
+            host.addView(view3)
+            assertTrue("no duplicate catch-up when displayGeneration unchanged: $p3", p3.none { it.getString("type") == "icons" })
+        } finally {
+            server.stop()
+            dev.glassworks.engine.vitro.data.HaDisplay.reset()
+        }
+    }
+
+    @Test
     fun aFilterIslandGetsEveryEntityAndFollowsThemAll() {
         val store = storeWith("light.kitchen", "light.porch", "sensor.studio_power")
         val island = islandWith(store, """{"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}""")
