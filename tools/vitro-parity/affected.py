@@ -73,6 +73,19 @@ def never_drawn(path):
     return matches(path, NEVER_DRAWN)
 
 
+# The dialogs and the toast among them (#1565): each runs only when a tap opens it (`HaCodeDialog.ask`,
+# `HaConfirmDialog.ask` in an action's handler) or an error shows it, and the engine only closes it or clears its caches.
+# A change to one reaches nothing the device draws, whoever names it. (Clarity's hooks are named by code that draws,
+# so a change to them climbs on, as before.)
+TAP_ONLY = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaCodeDialog.kt",
+            VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaConfirmDialog.kt",
+            VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt")
+
+
+def tap_only(path):
+    return matches(path, TAP_ONLY)
+
+
 # The More Info sheet's code: the device run opens it on a More Info case's screen (batches.mjs, `more_info`).
 MORE_INFO_FILES = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",)
 # The "card type" every More Info case draws (its sheet), as ISLAND stands for every island.
@@ -595,11 +608,8 @@ def card_types(module_pairs, changed):
             # (`is X`, `as? X`, a parameter) runs it on one someone else built, and the climb goes through them.
             nested = nested_types(code.get(key, ""))
             who = {u for u in who if kind.get(u) == "typealias" or not names_as_type_only(code.get(u, ""), name, nested)}
-        if never_drawn(path) and not more_info_code(path):
-            # A dialog's, a toast's or Clarity's own code: whoever names it (the tap that opens it, the engine that closes
-            # it), it draws only in that dialog, never on a device screen (#1565). The More Info sheet's goes on below:
-            # the More Info cases' screens open it.
-            continue
+        if tap_only(path):
+            continue  # a dialog's or the toast's own code (TAP_ONLY): whoever names it, it's never on a device screen
         if not who:
             if key in private:
                 continue  # private, and its file no longer names it: nothing runs it

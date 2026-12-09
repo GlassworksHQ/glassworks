@@ -208,7 +208,9 @@ class KotlinTest(unittest.TestCase):
         self.assertIsNone(why)
         self.assertTrue(types)
         self.assertEqual(self.climb((CARDS + "HaConfirmDialog.kt", "HaConfirmDialog"), m=m), (set(), None))
-        # The other dialogs and the toast too: nothing the device run draws.
+        # The other dialogs and the toast too: nothing the device run draws. Clarity's hooks aren't TAP_ONLY: code that
+        # draws names them, and a change to one climbs on as before.
+        self.assertFalse(A.tap_only(A.VITRO_SRC + "dev/glassworks/engine/vitro/clarity/VitroClarity.kt"))
         for path, name in ((CARDS + "HaCodeDialog.kt", "HaCodeDialog"), (A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt", "HaToast")):
             self.assertEqual(self.climb((path, name), m=m), (set(), None), name)
 
