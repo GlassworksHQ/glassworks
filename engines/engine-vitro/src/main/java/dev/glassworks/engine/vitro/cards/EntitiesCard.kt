@@ -17,6 +17,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
@@ -126,11 +127,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         // they change. `hui-entities-toggle` then switches the rows' toggle-domain entities that exist, and is on while
         // any of them is "on"; with none it draws nothing, in a header that stays.
         val toggleRows = ArrayList<Pair<String, () -> Boolean>>()
-        val explicitToggle = if (config.raw.has("show_header_toggle") && !config.raw.isNull("show_header_toggle")) {
-            config.raw.optBoolean("show_header_toggle", false)
-        } else {
-            null
-        }
+        // `show_header_toggle === undefined`: a null is defined, and `!!null` is no toggle (as the size reads it).
+        val explicitToggle = if (!config.raw.has("show_header_toggle")) null
+            else !config.raw.isNull("show_header_toggle") && config.raw.optBoolean("show_header_toggle", false)
         val titleKey = config.raw.has("title")
         val toggleConfigured = explicitToggle ?: titleKey
         val masterSwitch: HaSwitchView? =
@@ -767,7 +766,7 @@ internal object EntitiesCardSpec : CardSpec(
     // footer's.
     masonry = MasonrySize.Static {
         val rows = raw.optJSONArray("entities")?.length() ?: 0
-        (if (raw.optString("title").isNotEmpty() || showHeaderToggle(raw)) 2 else 0) + rows.coerceAtLeast(1) + headerFooter()
+        (if (raw.text("title") != null || showHeaderToggle(raw)) 2 else 0) + rows.coerceAtLeast(1) + headerFooter()
     },
     fullHeight = true,
     heavy = { card -> (card.raw.optJSONArray("entities")?.length() ?: 0) >= HEAVY_ENTITY_ROWS },
