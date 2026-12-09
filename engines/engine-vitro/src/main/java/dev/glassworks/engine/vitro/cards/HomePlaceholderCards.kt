@@ -23,8 +23,8 @@ import dev.glassworks.ui.Inter
  * `icon_color` (else `--secondary-text-color`), the `title` (`--ha-font-size-xl`, 20 px, 500), the `content` in `--secondary-text-color` (both on the page's
  * 1.6 lines, `--ha-line-height-normal`), and
  * the `buttons` (`ha-button`, filled or plain, each running its `tap_action`) wrapped and centered 8 px apart. With
- * `content_only` the card has no background, border or shadow. A button with an `icon` goes to HA's frontend
- * (native-options.json).
+ * `content_only` the card has no background, border or shadow. A button's `icon` leads its label (`<ha-icon
+ * slot="start">`).
  */
 class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val raw = config.raw
@@ -94,6 +94,8 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 val button = HaButton(ctx, accent = appearance == "accent", filled = appearance == "filled", wraps = true).apply {
                     // `${button.text}`: Lit draws a missing or null text as nothing.
                     setLabel(b.nullishText("text").orEmpty())
+                    // `button.icon ? html`<ha-icon slot="start" .icon=${button.icon}>``: an empty icon is none.
+                    b.truthyText("icon")?.let(::setStartIcon)
                     setGuardedClickListener { ctx.performAction(tap, null) }
                 }
                 button.minimumHeight = ctx.px(40f)
