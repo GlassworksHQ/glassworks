@@ -29,7 +29,8 @@ internal object SvgPicture {
     private const val DEFAULT_WIDTH = 300f
     private const val DEFAULT_HEIGHT = 150f
 
-    private val SVG_ROOT = Regex("""<(?:[\w.-]+:)?svg[\s>/]""", RegexOption.IGNORE_CASE)
+    /** An XML declaration's encoding, read from the start of the markup (after a UTF-8 byte order mark). */
+    private val DECLARED_ENCODING = Regex("""^(?:\u00EF\u00BB\u00BF)?\s*<\?xml[^>]{0,200}?encoding\s*=\s*["']([^"']{1,40})["']""")
 
     /** How many elements an SVG's `<use>`s may draw ([SvgScan.useReach]): a floor plan's furniture is a few thousand. */
     const val MAX_USE_REACH = 20_000L
@@ -39,7 +40,18 @@ internal object SvgPicture {
 
     /** Whether [bytes] (its first [length]) starts as an SVG document, after an XML prolog, comments or a doctype. */
     fun looksLikeSvg(bytes: ByteArray, length: Int = bytes.size): Boolean =
-        SVG_ROOT.containsMatchIn(String(bytes, 0, minOf(length, 4096), Charsets.ISO_8859_1))
+        SvgScan.rootTag(String(bytes, 0, minOf(length, 4096), Charsets.ISO_8859_1)) != null
+
+    /**
+     * The encoding [bytes] declares when it isn't UTF-8 (or ASCII, its subset): Vitro reads the markup as UTF-8, so one in
+     * another encoding would draw its text wrong (CodeRabbit on #1811). A UTF-16 byte order mark counts as one.
+     */
+    private fun otherEncoding(bytes: ByteArray, length: Int): String? {
+        if (length >= 2 && ((bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) || (bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()))) return "UTF-16"
+        val head = String(bytes, 0, minOf(length, 256), Charsets.ISO_8859_1)
+        val declared = DECLARED_ENCODING.find(head)?.groupValues?.get(1) ?: return null
+        return declared.takeUnless { it.lowercase() in setOf("utf-8", "utf8", "us-ascii", "ascii") }
+    }
 
     /**
      * Whether the picture at [url] was served as an SVG ([contentType] `image/svg+xml`, or a path ending `.svg` or
@@ -117,9 +129,11 @@ internal object SvgPicture {
     ): (() -> Bitmap?)? {
         val seen = looksLikeSvg(bytes, length)
         if (!seen && !declared) return null
+        val encoding = otherEncoding(bytes, length)
         val why = when {
-            !seen -> "markup Vitro doesn't read as an SVG"
             total > MAX_SVG_BYTES -> "more than ${MAX_SVG_BYTES shr 20} MB of markup"
+            !seen -> "markup Vitro doesn't read as an SVG"
+            encoding != null -> "a text encoding other than UTF-8 ($encoding)"
             else -> unsupported(String(bytes, 0, length, Charsets.UTF_8))
         }
         if (why != null) {

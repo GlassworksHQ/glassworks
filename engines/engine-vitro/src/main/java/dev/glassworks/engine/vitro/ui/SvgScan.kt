@@ -10,18 +10,52 @@ package dev.glassworks.engine.vitro.ui
  * a `<style>` or a comment left open made the scan quadratic, 400 KB of `<svg ` took 41 s).
  */
 internal object SvgScan {
-    private val ROOT_START = Regex("""<(?:[\w.-]+:)?svg\b""", RegexOption.IGNORE_CASE)
     private val ID = Regex("""(?:^|\s)id\s*=\s*["']([^"']*)["']""")
     private val HREF = Regex("""(?:^|\s)(?:xlink:)?href\s*=\s*["']\s*#([^"']*)["']""")
 
     /** How deep elements may nest, and `<use>`s chain, before the reach is taken as past any cap. */
     private const val MAX_DEPTH = 256
 
-    /** The root element's start tag in [svg]: from its `<svg` to its `>` (or to the end, when it's never closed). */
+    /**
+     * Where the markup at [lt] (a `<`) that isn't an element ends: past a comment, a CDATA section, a processing
+     * instruction or a DOCTYPE (its internal subset too). 0 for an element; -1 for one left open.
+     */
+    private fun pastMarkup(svg: String, lt: Int): Int = when {
+        svg.startsWith("<!--", lt) -> svg.indexOf("-->", lt + 4).let { if (it < 0) -1 else it + 3 }
+        svg.startsWith("<![CDATA[", lt) -> svg.indexOf("]]>", lt + 9).let { if (it < 0) -1 else it + 3 }
+        svg.startsWith("<?", lt) -> svg.indexOf("?>", lt + 2).let { if (it < 0) -1 else it + 2 }
+        svg.startsWith("<!", lt) -> {
+            // A DOCTYPE with an internal subset (`[ … ]`) ends at the `>` after its `]`.
+            val gt = svg.indexOf('>', lt)
+            val bracket = svg.indexOf('[', lt)
+            if (bracket in 0 until (if (gt < 0) svg.length else gt)) svg.indexOf("]", bracket).let { if (it < 0) -1 else svg.indexOf('>', it).let { e -> if (e < 0) -1 else e + 1 } }
+            else if (gt < 0) -1 else gt + 1
+        }
+        else -> 0
+    }
+
+    /**
+     * The root element's start tag in [svg] when the root is an `<svg>` (`<svg:svg>` too): the first element, past
+     * comments, CDATA, processing instructions and the DOCTYPE (an `<svg …>` in a comment isn't the root, CodeRabbit on
+     * #1811), from its `<` to its `>` (or to the end, when it's never closed). Null when the first element isn't one.
+     */
     fun rootTag(svg: String): IntRange? {
-        val start = ROOT_START.find(svg)?.range?.first ?: return null
-        val end = svg.indexOf('>', start)
-        return start..(if (end < 0) svg.length - 1 else end)
+        var i = 0
+        while (true) {
+            val lt = svg.indexOf('<', i)
+            if (lt < 0) return null
+            val past = pastMarkup(svg, lt)
+            if (past < 0) return null
+            if (past > 0) {
+                i = past
+                continue
+            }
+            var j = lt + 1
+            while (j < svg.length && !svg[j].isWhitespace() && svg[j] != '>' && svg[j] != '/') j++
+            if (!svg.substring(lt + 1, j).substringAfter(':').equals("svg", ignoreCase = true)) return null
+            val gt = svg.indexOf('>', lt)
+            return lt..(if (gt < 0) svg.length - 1 else gt)
+        }
     }
 
     /** The text of every `<style>` element, one after another (a `<style>` never closed: to the end). */
@@ -102,12 +136,7 @@ internal object SvgScan {
         while (true) {
             val lt = svg.indexOf('<', i)
             if (lt < 0) break
-            val skipTo = when {
-                svg.startsWith("<!--", lt) -> svg.indexOf("-->", lt + 4).let { if (it < 0) -1 else it + 3 }
-                svg.startsWith("<![CDATA[", lt) -> svg.indexOf("]]>", lt + 9).let { if (it < 0) -1 else it + 3 }
-                svg.startsWith("<?", lt) || svg.startsWith("<!", lt) -> svg.indexOf('>', lt).let { if (it < 0) -1 else it + 1 }
-                else -> 0
-            }
+            val skipTo = pastMarkup(svg, lt)
             if (skipTo < 0) break
             if (skipTo > 0) {
                 i = skipTo

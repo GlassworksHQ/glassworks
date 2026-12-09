@@ -143,7 +143,12 @@ internal object ImageBody {
         // Last, for the caller's trailing lambda: what to do with a body the bitmap decoder can't read (an SVG, #1804).
         svg: ((bytes: ByteArray, length: Int, total: Long) -> Bitmap?)? = null,
     ): Bitmap? {
-        if (expected > spoolMax) return null
+        // Past every cap before a byte is read: the SVG check still hears its size, so a picture served as an SVG that
+        // big goes to HA's frontend instead of being left empty (CodeRabbit on #1811).
+        if (expected > spoolMax) {
+            svg?.invoke(ByteArray(0), 0, expected)
+            return null
+        }
         if (expected in 1..max.toLong()) {
             val bytes = runCatching { VitroIslandServer.readCapped(input, max, expected = expected) }.getOrNull() ?: return null
             return decodeBytes(bytes, fullColor) ?: svg?.invoke(bytes, bytes.size, bytes.size.toLong())
@@ -190,7 +195,14 @@ internal object ImageBody {
                         val n = input.read(buf)
                         if (n < 0) break
                         written += n
-                        if (written > spoolMax) return null
+                        if (written > spoolMax) {
+                            out.flush()
+                            svg?.let { f ->
+                                val start = ByteArray(4096)
+                                f(start, file.inputStream().use { it.read(start) }.coerceAtLeast(0), written)
+                            }
+                            return null
+                        }
                         out.write(buf, 0, n)
                     }
                 }
