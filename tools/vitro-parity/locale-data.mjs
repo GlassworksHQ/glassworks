@@ -338,19 +338,27 @@ for (const tag of tags) {
 // A tag neither runtime has gets no table and isn't in languages.json's tags: Vitro falls back to English for it
 // openly (TableIntlSource.resolve), never through a table holding another locale's data.
 if (rejected.length) console.error(`no Intl data in Chromium or Node, so no table (English serves them):\n  ${rejected.join('\n  ')}`);
+// A locale table's file in OUT: [tag] is a BCP 47 tag from the capture's own list (no path of anyone's choosing), and
+// anything else is refused.
+const tableFile = (tag) => {
+  if (!/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(tag)) throw new Error(`not a locale tag: ${JSON.stringify(tag)}`);
+  return join(OUT, `${tag}.json`);
+};
 if (process.argv.includes('--duration-only')) {
   const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
   if (recorded.browser !== browserVersion) throw new Error(`--duration-only: Chromium ${browserVersion}, but the tables are ${recorded.browser}'s`);
   if (JSON.stringify(recorded.tags) !== JSON.stringify(Object.keys(tables).sort())) throw new Error('--duration-only: the locales differ from the committed tables');
   for (const [tag, fresh] of Object.entries(tables)) {
-    const old = JSON.parse(readFileSync(join(OUT, `${tag}.json`), 'utf8'));
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
+    const old = JSON.parse(readFileSync(tableFile(tag), 'utf8'));
     const out = {};
     for (const [k, v] of Object.entries(old)) {
       if (k === 'unitNarrow' || k === 'listUnitNarrow') continue;
       out[k] = v;
       if (k === 'unit') { out.unitNarrow = fresh.unitNarrow; out.listUnitNarrow = fresh.listUnitNarrow; }
     }
-    writeFileSync(join(OUT, `${tag}.json`), JSON.stringify(out) + '\n');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
+    writeFileSync(tableFile(tag), JSON.stringify(out) + '\n');
   }
   const { durationNode, ...rest } = recorded;
   const entries = Object.entries(rest);
