@@ -233,25 +233,28 @@ class HaDashboardClientTest {
         awaitCondition("panels_updated subscribed") { server.eventSubscriptionId("panels_updated") != null }
         val sent = server.received.toList().drop(1) // after `auth`
         // First the user's language and formats (HA's translations-mixin subscribes on connect): the translations
-        // asked for later are in that language.
+        // asked for later are in that language. Then the components HA loads from now on (#1809), before any request for
+        // every component's words can go.
         assertEquals(
             listOf(
-                "frontend/subscribe_user_data", "get_config", "subscribe_events", "frontend/get_themes", "subscribe_events",
-                "lovelace/dashboards/list", "lovelace/resources", "lovelace/config", "subscribe_events", "subscribe_entities",
+                "frontend/subscribe_user_data", "subscribe_events", "get_config", "subscribe_events", "frontend/get_themes",
+                "subscribe_events", "lovelace/dashboards/list", "lovelace/resources", "lovelace/config", "subscribe_events",
+                "subscribe_entities",
             ),
-            sent.take(10).map { it.getString("type") },
+            sent.take(11).map { it.getString("type") },
         )
         assertEquals("language", sent[0].getString("key"))
+        assertEquals("component_loaded", sent[1].getString("event_type"))
         // HA's config, followed as home-assistant-js-websocket's subscribeConfig follows it.
-        assertEquals("core_config_updated", sent[2].getString("event_type"))
-        assertEquals((1..10).toList(), sent.take(10).map { it.getInt("id") })
+        assertEquals("core_config_updated", sent[3].getString("event_type"))
+        assertEquals((1..11).toList(), sent.take(11).map { it.getInt("id") })
         // After the user's: their panels (what HA's frontend opens for them), and HA's changes to them.
-        assertEquals(listOf("get_panels", "subscribe_events"), sent.drop(13).take(2).map { it.getString("type") })
-        assertEquals("panels_updated", sent[14].getString("event_type"))
+        assertEquals(listOf("get_panels", "subscribe_events"), sent.drop(14).take(2).map { it.getString("type") })
+        assertEquals("panels_updated", sent[15].getString("event_type"))
         // Then the registries native cards draw with, followed on every connection.
         awaitCondition("registry events subscribed") { server.eventSubscriptionId("area_registry_updated") != null }
         assertEquals(
-            listOf("core_config_updated", "themes_updated", "lovelace_updated", "panels_updated", "entity_registry_updated", "device_registry_updated", "area_registry_updated"),
+            listOf("component_loaded", "core_config_updated", "themes_updated", "lovelace_updated", "panels_updated", "entity_registry_updated", "device_registry_updated", "area_registry_updated"),
             server.commands("subscribe_events").map { it.getString("event_type") },
         )
     }
@@ -756,7 +759,6 @@ class HaDashboardClientTest {
         awaitCondition("component_loaded followed") { server.eventSubscriptionId("component_loaded") != null }
         awaitCondition("the integration's words at connect") { HaDisplay.hasPlatformWords("home_connect") }
         c.roundTrip()
-        c.roundTrip() // and the request once the subscription started, had the connect one gone before it
         val before = server.commands("frontend/get_translations").size
         fun asks() = server.commands("frontend/get_translations").drop(before).map { it.optString("category") to it.integrations() }
         componentLoaded("miele")
@@ -774,9 +776,9 @@ class HaDashboardClientTest {
         assertEquals(listOf("entity_component" to listOf("miele", "home_connect"), "entity" to listOf("home_connect")), asks())
     }
 
-    /** A client started on HA still starting (`get_config`'s `state`), its timers on [clock]. */
-    private fun startingClient(clock: ManualClock, connect: (String) -> HaSocket = server::connect): HaDashboardClient {
-        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
+    /** A client started on HA in [state] (`get_config`'s: still starting by default), its timers on [clock]. */
+    private fun startingClient(clock: ManualClock, connect: (String) -> HaSocket = server::connect, state: String = "NOT_RUNNING"): HaDashboardClient {
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", state)
         val c = newClient(connect = connect, clock = clock)
         c.subscribeViewEntities(emptySet())
         c.start(null)
@@ -845,23 +847,78 @@ class HaDashboardClientTest {
     }
 
     /**
-     * #1808 review: a connect request sent before HA answered `get_config` (so before `component_loaded` is followed)
-     * misses what HA loads in between: once the subscription has started, every component's words are asked once more.
+     * #1809: `component_loaded` is followed before any request for every component's words goes, the startup's and a
+     * language change's: HA handles a connection's messages in order, so a component it loads after the subscription has
+     * an event, and one before is in that request's answer. No request goes twice for it.
      */
     @Test
-    fun theConnectRequestIsSentAgainOnceComponentsAreFollowed() {
-        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
-        server.holdTypes += "get_config"
-        val c = newClient()
-        c.subscribeViewEntities(emptySet())
-        c.start(null)
-        awaitCondition("the connect request out") { componentWordsAsks().any { !it.has("integration") } }
-        assertNull("not followed yet", server.eventSubscriptionId("component_loaded"))
-        server.release("get_config")
-        awaitCondition("component_loaded followed") { server.eventSubscriptionId("component_loaded") != null }
-        awaitCondition("asked again") { componentWordsAsks().count { !it.has("integration") } == 2 }
+    fun componentsAreFollowedBeforeEveryComponentsWordsAreAskedFor() {
+        try {
+            connected(connect = userDataConnect(JSONObject(), null))
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+            awaitCondition("every component's words in German") { componentWordsAsks().any { !it.has("integration") && it.optString("language") == "de" } }
+            val followed = server.commands("subscribe_events").single { it.optString("event_type") == "component_loaded" }.getInt("id")
+            val all = componentWordsAsks().filter { !it.has("integration") }
+            assertTrue("after the subscription: ${all.map { it.getInt("id") }} against $followed", all.all { it.getInt("id") > followed })
+            assertEquals("once, in the user's language", listOf("de"), all.map { it.optString("language") })
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1809: an integration added to a running HA has its words asked for: its component's once its burst of events
+     * pauses, and its entities' (`translation_key`) once the registry has them (#1798), each once. More Info of its
+     * entity doesn't wait for them then.
+     */
+    @Test
+    fun anIntegrationAddedToARunningHaHasItsWordsAskedFor() {
+        keyedRegistry()
+        server.entityTranslations!!.put("component.miele.entity.sensor.program_phase.state.drying", "Drying")
+        val clock = ManualClock()
+        val c = startingClient(clock, state = "RUNNING")
+        awaitCondition("the integration's words at connect") { HaDisplay.hasPlatformWords("home_connect") }
         c.roundTrip()
-        assertEquals(2, componentWordsAsks().count { !it.has("integration") })
+        componentLoaded("miele")
+        componentLoaded("miele.sensor")
+        c.roundTrip()
+        clock.advance(COMPONENT_LOADED_DEBOUNCE_MS)
+        awaitCondition("its component's words") { asksNaming("miele").isNotEmpty() }
+        server.entityRegistryDisplay!!.getJSONArray("entities")
+            .put(JSONObject().put("ei", "sensor.dryer_phase").put("pl", "miele").put("tk", "program_phase"))
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        c.roundTrip()
+        clock.advance(HaDashboardClient.REGISTRY_DEBOUNCE_MS)
+        awaitCondition("its entities' words") { HaDisplay.hasPlatformWords("miele") }
+        c.roundTrip()
+        assertEquals(listOf("entity_component" to listOf("miele"), "entity" to listOf("miele")),
+            asksNaming("miele").map { it.optString("category") to it.integrations() })
+        assertFalse("its More Info doesn't wait", c.loadDisplayFor(listOf("sensor.dryer_phase")))
+    }
+
+    /**
+     * #1809: many components loading at once on a running HA (an integration's reload, a restart's tail) ask for their
+     * words once, when the burst pauses, not once each: one request of each category, naming them all.
+     */
+    @Test
+    fun aBurstOfManyComponentsAsksOnce() {
+        val clock = ManualClock()
+        val c = startingClient(clock, state = "RUNNING")
+        c.roundTrip()
+        val before = server.commands("frontend/get_translations").size
+        val names = (1..40).map { "integration_$it" }
+        for (n in names) {
+            componentLoaded(n)
+            c.roundTrip()
+            clock.advance(COMPONENT_LOADED_DEBOUNCE_MS / 5) // a burst that never pauses for its 500 ms
+        }
+        c.roundTrip()
+        assertEquals("none while it goes on", before, server.commands("frontend/get_translations").size)
+        clock.advance(COMPONENT_LOADED_DEBOUNCE_MS)
+        awaitCondition("asked for") { server.commands("frontend/get_translations").size > before }
+        c.roundTrip()
+        assertEquals(listOf("entity_component" to names), server.commands("frontend/get_translations").drop(before).map { it.optString("category") to it.integrations() })
     }
 
     /**
@@ -890,16 +947,6 @@ class HaDashboardClientTest {
         }
     }
 
-    /** #1793: a panel connected to HA running doesn't follow the components it loads (the startup's order stays). */
-    @Test
-    fun aPanelConnectedToHaRunningDoesntFollowComponents() {
-        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
-        val c = connected()
-        awaitCondition("HA's config in") { c.haConfig.optString("state") == "RUNNING" }
-        c.roundTrip()
-        assertNull(server.eventSubscriptionId("component_loaded"))
-    }
-
     /** #1749: a language change asks for every component's words again, in the new language. */
     @Test
     fun aLanguageChangeAsksForEveryComponentsWordsAgain() {
@@ -926,13 +973,13 @@ class HaDashboardClientTest {
     }
 
     @Test
-    fun theUserRequestsComeAfterTheFirstTenStartupRequests() {
+    fun theUserRequestsComeAfterTheFirstElevenStartupRequests() {
         connected(connect = userDataConnect(JSONObject(), null))
         awaitCondition("user data asked") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "core" } }
         val types = server.received.toList().drop(1).map { it.getString("type") }
         assertEquals(
             listOf("auth/current_user", "frontend/get_user_data", "frontend/subscribe_user_data"),
-            types.drop(10).take(3),
+            types.drop(11).take(3),
         )
     }
 
@@ -1731,8 +1778,8 @@ class HaDashboardClientTest {
         val c = connected(connect = { url ->
             SpySocket(server.connect(url), before = { msg -> writers += msg.optString("type") to Thread.currentThread().name })
         })
-        // auth + 10 startup requests + 3 user-data requests + the panels and their subscription
-        awaitCondition("startup writes") { writers.size >= 16 }
+        // auth + 11 startup requests + 3 user-data requests + the panels and their subscription
+        awaitCondition("startup writes") { writers.size >= 17 }
         val caller = Thread.currentThread()
 
         c.callService("light", "turn_on")
@@ -1754,7 +1801,7 @@ class HaDashboardClientTest {
         // this test orders.
         val display = setOf("config/entity_registry/list_for_display", "config/device_registry/list", "config/area_registry/list", "frontend/get_icons", "frontend/get_translations")
         val after = server.received.drop(1).filter {
-            it.getInt("id") > 15 && it.getString("type") !in display && !it.optString("event_type").endsWith("_registry_updated")
+            it.getInt("id") > 16 && it.getString("type") !in display && !it.optString("event_type").endsWith("_registry_updated")
         }.map {
             if (it.getString("type") == "call_service") it.getString("service") else it.getString("type")
         }

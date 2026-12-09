@@ -200,39 +200,22 @@ internal class DisplayRequests(
     private var loadedGen = -1
     private var loadedEvents = 0
 
-    /** The connection whose `component_loaded` events are followed ([followComponentsWhileStarting]). Guarded by [lock]. */
-    private var componentsFollowedGen = -1
-
     /**
-     * A panel that connects while HA is starting ([config]'s `state` isn't `RUNNING`) follows the components HA loads
-     * from then on ([componentLoaded]), on that connection. HA's frontend follows them always; once HA runs, a component
-     * that loads is a new integration, whose registry entries bring its words.
+     * Follows the components HA loads on this connection from now on ([componentLoaded]), as HA's frontend does on every
+     * connection: while HA starts, and when an integration is added to a running HA (#1809). Sent before any request for
+     * every component's words can go ([loadComponentWords]: the startup's, or a language change's): HA handles a
+     * connection's messages in order, so a component it loads after this has an event, and one before is in that answer.
      */
-    fun followComponentsWhileStarting(config: JSONObject) {
-        if (config.optString("state", "RUNNING") == "RUNNING") return
+    fun followComponents() {
         val gen = transport.generation
-        synchronized(lock) {
-            if (gen != transport.generation || componentsFollowedGen == gen) return
-            componentsFollowedGen = gen
-        }
         val msg = JSONObject().put("type", "subscribe_events").put("event_type", "component_loaded")
-        transport.subscribeWithId(msg, expectedGen = gen, onStarted = { componentsFollowed(gen) }) { _, ev ->
-            componentLoaded(gen, ev.optJSONObject("data")?.optString("component").orEmpty())
-        }
-    }
-
-    /**
-     * HA follows `component_loaded` for connection [gen] from now on. A connect request already sent may have missed a
-     * component HA loaded before now, which no event will name: it's sent once more, from what HA has loaded by now
-     * (#1808 review). One not sent yet has those words when it goes.
-     */
-    private fun componentsFollowed(gen: Int) {
-        if (synchronized(lock) { allWordsGen == gen && gen == transport.generation }) loadComponentWords(gen)
+        transport.subscribe(msg, expectedGen = gen) { ev -> componentLoaded(gen, ev.optJSONObject("data")?.optString("component").orEmpty()) }
     }
 
     /**
      * HA loaded [component] on connection [gen] (its `component_loaded` event): a panel that connected while HA was
-     * starting has no words for it yet (the connect request had only what was loaded then). Its `entity_component`
+     * starting, or an integration added since, has no words for it yet (the connect request had only what was loaded
+     * then). Its `entity_component`
      * words, and its `entity` words for an integration with `translation_key` entities, are asked for once the burst of
      * events pauses for [COMPONENT_LOADED_DEBOUNCE_MS], as HA's frontend does, though HA's asks again for every set-up
      * category whole. A platform's event (`hue.light`, a dot) is skipped: its integration's own brings those words.

@@ -738,6 +738,8 @@ internal class HaBootstrapMetadata(
             applyLocale { HaLocale.applyUserData(ev.optJSONObject("value")) }
             requests.languageKnown(languageGen)
         }
+        // The components HA loads from now on, before any request for every component's words goes (#1809).
+        requests.followComponents()
         // HA's frontend strings in the language in use now; a profile language arriving asks again. Every connection
         // reads HA's index again (it may have been upgraded since); an unchanged frontend reuses its cached files.
         ensureStrings(revalidate = true)
@@ -745,7 +747,6 @@ internal class HaBootstrapMetadata(
         // `time_zone: server`)
         // ... and again whenever it changes (Home Assistant has started: the Home panel's dashboard follows it).
         HaCoreConfig.follow(transport) {
-            requests.followComponentsWhileStarting(it)
             haConfig = it
             applyLocale { HaLocale.applyConfig(it) }
             listener.onConfig(it)
