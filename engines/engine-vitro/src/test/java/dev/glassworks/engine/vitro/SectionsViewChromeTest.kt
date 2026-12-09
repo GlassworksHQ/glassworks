@@ -151,6 +151,59 @@ class SectionsViewChromeTest {
         assertEquals("the viewport's height", vv.height, card.height)
     }
 
+    @Test fun viewColumnsConditionsFollowTheWindowWithoutRebuildingTheCards() {
+        // #1646: HA's `view_columns` read `_maxColumns`, which follows the view's width (a rotation, a split screen, a
+        // dock): a card with `max: 1` shows on one column and hides on several, `min: 2` the other way round. Vitro
+        // re-checks them as the count changes, the same card views shown or hidden, none built again.
+        val metrics = activity.resources.displayMetrics
+        val before = metrics.widthPixels
+        try {
+            metrics.widthPixels = 400
+            val vv = render(JSONObject().put("sections", JSONArray().put(section(
+                tile("light.a").put("visibility", viewColumns(max = 1)),
+                tile("light.b").put("visibility", viewColumns(min = 2)),
+                tile("light.c")))), w = 400, h = 800)
+            fun tileOf(e: String) = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().single { it.config.entity == e }
+            fun settle(w: Int, h: Int) {
+                metrics.widthPixels = w
+                draw(vv, w, h)
+                // A shown or hidden card fades (300 ms) before it takes or gives its room.
+                ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                draw(vv, w, h)
+            }
+            val a = tileOf("light.a")
+            val b = tileOf("light.b")
+            val c = tileOf("light.c")
+            assertTrue("one column: max 1 shows", a.isShown)
+            assertFalse("one column: min 2 hides", b.isShown)
+            settle(1440, 720)
+            assertTrue("the same cards, not built again", a === tileOf("light.a") && b === tileOf("light.b") && c === tileOf("light.c"))
+            assertFalse("four columns: max 1 hides", a.isShown)
+            assertTrue("four columns: min 2 shows", b.isShown)
+            assertTrue(c.isShown)
+            settle(400, 800)
+            assertTrue("back to one column: max 1 shows again", a.isShown)
+            assertFalse("back to one column: min 2 hides again", b.isShown)
+        } finally {
+            metrics.widthPixels = before
+        }
+    }
+
+    @Test fun theLiveColumnCountTellsItsListenersOnlyWhenItChanges() {
+        // A layout pass at the same width changes nothing: no churn on every layout.
+        val live = dev.glassworks.engine.vitro.ui.LiveViewColumns(1)
+        var told = 0
+        val stop = live.listen { told++ }
+        live.update(1)
+        assertEquals("the same count: nobody told", 0, told)
+        live.update(3)
+        assertEquals(3, live.count)
+        assertEquals(1, told)
+        stop()
+        live.update(1)
+        assertEquals("stopped: not told", 1, told)
+    }
+
     @Test fun aPinnedCardOfAHiddenSidebarIsHiddenWithIt() {
         // card-mod's `position: fixed` takes a card to the view's overlay: the sidebar's conditions go with it.
         val pinned = tile("light.c").put("card_mod", JSONObject().put("style", "ha-card { position: fixed; bottom: 16px; right: 16px; }"))

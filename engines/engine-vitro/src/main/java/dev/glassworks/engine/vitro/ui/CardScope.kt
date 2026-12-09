@@ -88,3 +88,28 @@ data class CardScope(
     /** This scope for a card inside this one: the custom properties in force for it ([vars]) and its [layout]. */
     fun forChild(vars: Map<String, String>, layout: String?): CardScope = copy(cardVars = vars, cardLayout = layout)
 }
+
+/**
+ * A sections view's column count as it follows the window (HA's `_maxColumns`, recomputed as the view's width changes:
+ * a rotation, a split screen): the `view_columns` conditions of its cards and sections listen to it ([listen]) and
+ * re-check when it changes ([update]), with no card built again (#1646).
+ */
+class LiveViewColumns(count: Int?) {
+    @Volatile
+    var count: Int? = count
+        private set
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+    /** The count at the view's new width: its listeners hear it only when it changed. */
+    fun update(n: Int?) {
+        if (n == count) return
+        count = n
+        listeners.forEach { it() }
+    }
+
+    /** Calls [onChange] on each change of the count, until the returned handle ends it. */
+    fun listen(onChange: () -> Unit): () -> Unit {
+        listeners += onChange
+        return { listeners -= onChange }
+    }
+}
