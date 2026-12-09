@@ -186,7 +186,7 @@ class SvgPictureTest {
         assertNull(SvgPicture.unsupported("$svg$clip" + """<rect clip-path="url(#c)" width="9" height="9"/>""".repeat(3) + "</svg>"))
         assertEquals("clip paths or masks used too often", SvgPicture.unsupported("$svg$clip" + """<rect clip-path="url(#c)" width="9" height="9"/>""".repeat(SvgCheck.MAX_CLIP_USES + 1) + "</svg>"))
         // CSS: its size, and its rules times the elements its cascade matches them against.
-        assertEquals("more than 64 KB of CSS", SvgPicture.unsupported("$svg<style>" + ".a { fill: red; } ".repeat(5_000) + "</style></svg>"))
+        assertEquals("more than 256 KB of CSS", SvgPicture.unsupported("$svg<style>" + ".a { fill: red; } ".repeat(16_000) + "</style></svg>"))
         assertEquals("more CSS rules times elements than Vitro draws", SvgPicture.unsupported(
             "$svg<style>" + (0 until 2_000).joinToString("") { ".c$it{fill:red}" } + "</style>" + "<rect/>".repeat(2_000) + "</svg>"))
     }

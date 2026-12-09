@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The parity corpus's SVG pictures by URL (#1804, MIT): authored here to carry what real dashboard SVGs carry (an
-Inkscape export's namespaces and layers, ha-floorplan's CSS classes, symbols and patterns, a weather icon set's
+Inkscape export's namespaces and layers, ha-floorplan's CSS classes and symbols, a weather icon set's
 gradients, a logo's clip paths and masks), so they come from no one's artwork. Each is one AndroidSVG draws as HA does;
-the ones it doesn't (filters, foreignObject, animation, type-qualified CSS rules, CSS geometry, letter spacing) are
+the ones it doesn't (patterns, markers, images, filters, foreignObject, animation, type-qualified CSS rules, CSS
+geometry, letter spacing) are
 SvgPictureTest's, since their views go to HA's frontend.
 
   python3 tools/vitro-parity/svg_fixtures.py   # writes engines/engine-vitro/src/test/parity/fixtures/images/svg/*.svg
@@ -51,7 +52,7 @@ SVGS["floorplan-inkscape"] = ("A floor plan as Inkscape exports it: namespaces, 
 
 
 def large_floorplan(cols=8, rows=5, detail=12, seed=1804):
-    """ha-floorplan style: a <style> sheet of classes, furniture <symbol>s placed with <use>, a hatch <pattern>, many
+    """ha-floorplan style: a <style> sheet of classes, furniture <symbol>s placed with <use>, a paved terrace, many
     rooms and labels: the largest of the corpus (a few hundred KB)."""
     rnd = random.Random(seed)  # nosec B311: a seeded layout for a test fixture, the same on every run, not security
     parts = ["""<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1600 1000" width="1600" height="1000">
@@ -62,12 +63,9 @@ def large_floorplan(cols=8, rows=5, detail=12, seed=1804):
   .room.off { fill: #e8eaed; }
   .label { font-family: sans-serif; font-size: 18px; fill: #202124; text-anchor: middle; }
   .furn { fill: #ffffff; stroke: #80868b; stroke-width: 1.2; }
-  #terrace { fill: url(#hatch); }
+  #terrace { fill: #f5f0e6; stroke: #c9b99a; stroke-width: 3; }
 </style>
 <defs>
-  <pattern id="hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-    <rect width="12" height="12" fill="#f5f0e6"/><line x1="0" y1="0" x2="0" y2="12" stroke="#c9b99a" stroke-width="3"/>
-  </pattern>
   <symbol id="chair" viewBox="0 0 20 20"><rect class="furn" x="2" y="2" width="16" height="16" rx="3"/><rect class="furn" x="2" y="2" width="16" height="5"/></symbol>
   <symbol id="table" viewBox="0 0 60 40"><rect class="furn" x="1" y="1" width="58" height="38" rx="4"/></symbol>
   <symbol id="bed" viewBox="0 0 80 100"><rect class="furn" x="1" y="1" width="78" height="98" rx="5"/><rect class="furn" x="8" y="6" width="28" height="18" rx="4"/><rect class="furn" x="44" y="6" width="28" height="18" rx="4"/></symbol>
@@ -107,7 +105,7 @@ def large_floorplan(cols=8, rows=5, detail=12, seed=1804):
     return "".join(parts)
 
 
-SVGS["floorplan-large"] = ("A large floor plan as ha-floorplan uses one: a <style> sheet of classes, 40 rooms, furniture as <symbol>s placed with <use>, a hatch <pattern>, labels", large_floorplan())
+SVGS["floorplan-large"] = ("A large floor plan as ha-floorplan uses one: a <style> sheet of classes, 40 rooms, furniture as <symbol>s placed with <use>, a paved terrace, labels", large_floorplan())
 SVGS["floorplan-xl"] = ("An extra-large floor plan (about 1 MB): 300 rooms of furniture, labels and detail, for decode time and memory", large_floorplan(cols=20, rows=15, detail=60, seed=1805))
 
 SVGS["logo-gradient-clip"] = ("A logo with a linear and a radial gradient, a clipPath and a <use> of a shape in <defs>", """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 200 100" width="400" height="200">

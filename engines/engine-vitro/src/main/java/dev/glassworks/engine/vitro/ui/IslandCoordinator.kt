@@ -241,8 +241,10 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      * and every other view with it is decided as it's shown. Posted, as for [matchedNeedFrontend].
      */
     fun svgNeedsFrontend(url: String, reason: String) {
-        // The path only: a picture's query can carry a token (`?token=`), which has no place in the log.
-        Log.i(TAG, "SVG picture ${url.substringBefore('#').substringBefore('?')}: $reason, which Vitro doesn't draw as HA does")
+        // The path only: a picture's query can carry a token (`?token=`), its authority a user and password
+        // (`user:pass@`), and neither has a place in the log.
+        val path = runCatching { java.net.URI(url).rawPath }.getOrNull() ?: "(a URL Vitro can't read)"
+        Log.i(TAG, "SVG picture $path: $reason, which Vitro doesn't draw as HA does")
         view.mainHandler.post { view.leaveForFrontend() }
     }
 
