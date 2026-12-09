@@ -2,6 +2,7 @@
  "case": "tile-color-brightness",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "88999fd02006df319a521352ab2a465af99879377626b5418e23e99fef693d74",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

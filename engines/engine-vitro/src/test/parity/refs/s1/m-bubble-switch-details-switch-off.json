@@ -2,6 +2,7 @@
  "case": "m-bubble-switch-details-switch-off",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "55f13080af1dbd007dcd8a1ba0b39934a9906bf82bc2c60578069935dd47cac4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

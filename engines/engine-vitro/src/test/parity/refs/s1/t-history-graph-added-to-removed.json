@@ -2,6 +2,7 @@
  "case": "t-history-graph-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "fc86afdf16c2ce04e85c25a4350bd817eece2318bdab9a9617e2ca1cf8cad49d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

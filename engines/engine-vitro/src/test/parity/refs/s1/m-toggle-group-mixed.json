@@ -2,6 +2,7 @@
  "case": "m-toggle-group-mixed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "8bdcc641c2518c77697d0d66f69b059c20eb5e53de0e161783c7af6daf7ba4ff",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

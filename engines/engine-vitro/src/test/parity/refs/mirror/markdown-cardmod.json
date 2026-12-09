@@ -2,6 +2,7 @@
  "case": "markdown-cardmod",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "bc8ec3d318970070fded3c82350a5d1fe01ac6a197c52ed7f8890c77295779d9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

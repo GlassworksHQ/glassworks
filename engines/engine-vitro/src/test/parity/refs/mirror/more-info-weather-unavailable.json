@@ -2,6 +2,7 @@
  "case": "more-info-weather-unavailable",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "ab571f5f4e3519e2720234016cc9608cdf23b5aba71b6fddc3ad2b7577159641",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

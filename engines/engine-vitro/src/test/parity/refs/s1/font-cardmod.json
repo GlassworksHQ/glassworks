@@ -2,6 +2,7 @@
  "case": "font-cardmod",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "9b231c4d920b335b555bddd1d00802962d640f343591f0da1f9136cc74ceb7c1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

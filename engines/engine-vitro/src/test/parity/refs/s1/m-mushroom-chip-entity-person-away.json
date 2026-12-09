@@ -2,6 +2,7 @@
  "case": "m-mushroom-chip-entity-person-away",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "8778fbc9ddec684ccf3e92c4035688fd6430ec5001ca56f1fa7be4106ddf6df7",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

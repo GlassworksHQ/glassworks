@@ -2,6 +2,7 @@
  "case": "t-row-buttons-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "87a472db9427b97b2feb1fffc052f1770de2a41f2ee456295cf8e61e5ae941b2",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

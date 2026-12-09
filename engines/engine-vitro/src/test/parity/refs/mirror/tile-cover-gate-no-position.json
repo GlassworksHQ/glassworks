@@ -2,6 +2,7 @@
  "case": "tile-cover-gate-no-position",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "142ee6f858dbc1cb2d1a70762b1613751a6e00a9927f52bef1dc87e7f9b12a5b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

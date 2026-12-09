@@ -2,6 +2,7 @@
  "case": "t-weather-forecast-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "e4a4973212f05d84bf2e5e8f9bdd8e1f7267177b959ce34bee8f4a57828958f9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "t-entity-button-state-on-dimmed-to-off",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "b5f1ef59864f714b5026d6b4b8760104cde2d5e9d61df959636d8a02dde2f6f1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

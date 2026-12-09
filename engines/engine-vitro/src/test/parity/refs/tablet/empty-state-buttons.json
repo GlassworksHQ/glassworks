@@ -2,6 +2,7 @@
  "case": "empty-state-buttons",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "5f6bd7e0f5cc5c66f7735dfe4afa0b5255353e42663b1818e5eb3be268978af7",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

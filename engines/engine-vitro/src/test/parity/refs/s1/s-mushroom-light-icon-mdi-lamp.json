@@ -2,6 +2,7 @@
  "case": "s-mushroom-light-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "35cc623f5b9eb205fe61f14089d28243fbe482e9ac534cb43a44ec349b248c82",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

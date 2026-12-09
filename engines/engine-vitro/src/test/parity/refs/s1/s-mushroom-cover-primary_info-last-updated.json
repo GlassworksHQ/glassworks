@@ -2,6 +2,7 @@
  "case": "s-mushroom-cover-primary_info-last-updated",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "447846f2a077a7fa13e5a9028a38112df5258175d6f2e29ea75981bf4bdef83c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

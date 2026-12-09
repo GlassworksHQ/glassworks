@@ -2,6 +2,7 @@
  "case": "m-gauge-sensor-battery-low",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "7a6a21d3dd595097b2d7c38d4aa7fd32be703b4927fa8ab56dca9f6ec6658dd7",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

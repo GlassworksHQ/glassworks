@@ -2,6 +2,7 @@
  "case": "tile-button-relative",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "235065d6557b5038685ae69bf0b49059f9be8c72a9be416a65adfad6789b50d1",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

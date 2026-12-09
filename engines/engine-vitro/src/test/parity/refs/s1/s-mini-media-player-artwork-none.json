@@ -2,6 +2,7 @@
  "case": "s-mini-media-player-artwork-none",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "af91be66d94d0eb321c96af2f1a515d92b86f3273a0acd051f13a9b806bafd74",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

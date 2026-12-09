@@ -2,6 +2,7 @@
  "case": "m-mushroom-chip-entity-media-player-playing",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "a9587e86bf15c61648f44fec9d8ae2c06f0d4481b26ef218b6e3df1d9054ac59",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

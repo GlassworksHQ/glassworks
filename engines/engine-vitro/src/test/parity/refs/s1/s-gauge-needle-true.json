@@ -2,6 +2,7 @@
  "case": "s-gauge-needle-true",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "e818f330a16f4f9efcf4fc7f48eae40d3c9deefbdd2d598d4b83618b542c3bb0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

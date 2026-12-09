@@ -2,6 +2,7 @@
  "case": "entities-buttons",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "37f2b0e05b46a66b63928cac1d578d725ea0da6657339d6bb8aaf562806a13b6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

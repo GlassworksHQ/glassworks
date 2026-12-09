@@ -2,6 +2,7 @@
  "case": "font-markdown",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "088c081a2809c37b6ea6de548069fa4e7420e5eeda96f7fe2041aa13b7636396",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "entities-buttons-header-section",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "5afe8ef513a2adb583be261ce7725a835633d7f07d7cc164421360d93be97f9d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

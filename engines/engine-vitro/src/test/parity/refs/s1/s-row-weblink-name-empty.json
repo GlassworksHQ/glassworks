@@ -2,6 +2,7 @@
  "case": "s-row-weblink-name-empty",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "550e42e6216de6fd98e33a1903c73e9899094b52ea42f38490b0e88832aad448",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

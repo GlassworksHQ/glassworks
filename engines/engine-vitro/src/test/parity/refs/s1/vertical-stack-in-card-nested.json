@@ -2,6 +2,7 @@
  "case": "vertical-stack-in-card-nested",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "91125586b7ae4420b4c65a134213d2792fa9ad8e575930c4bd4abc1294dc5adb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

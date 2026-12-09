@@ -2,6 +2,7 @@
  "case": "more-info-cover-door-open",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "94c0b6ab24324d228ce99fab54b3179446a7dddbd62bc235c4349601f9a1707f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

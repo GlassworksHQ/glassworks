@@ -2,6 +2,7 @@
  "case": "locale-fr-clock",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "054072a01d4bfb399a693b6ae93b1d55b5d034c4a60493b9ed83141235a05a25",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": false,

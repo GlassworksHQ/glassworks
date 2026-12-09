@@ -2,6 +2,7 @@
  "case": "t-feature-media-player-volume-slider-unavailable-to-available",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "b9b676a726c586ecb6ad5140df6dd1969dd85690a1194fd88117c93523a522b1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

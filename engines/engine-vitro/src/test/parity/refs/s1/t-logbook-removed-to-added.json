@@ -2,6 +2,7 @@
  "case": "t-logbook-removed-to-added",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "9671fae97bf20e2e445ca581efc80dd1839c74d74fe3b9d9c04a8b4536e0ac3c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

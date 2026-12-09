@@ -2,6 +2,7 @@
  "case": "view-subview-back-path",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "9aa1d46f0de2239bb18aec74259d11d5ccb49f10a0ee3deebd6c3286993e9bde",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "x-census-button-card-template-header",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "9f7f9510fa6b31c6709ad2b385b7c2051374799d8e8313bde62c46c91bb51599",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

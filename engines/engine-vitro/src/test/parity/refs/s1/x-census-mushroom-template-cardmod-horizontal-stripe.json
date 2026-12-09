@@ -2,6 +2,7 @@
  "case": "x-census-mushroom-template-cardmod-horizontal-stripe",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "a8f08e1a80bce2a2a34097bb0234645341d6c1276e794c9f122e27502cba2614",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

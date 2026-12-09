@@ -2,6 +2,7 @@
  "case": "tile-water-heater",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "ab0a074abcaecf58e2f4ad37c661b03357656e01a6e5e89c3500ef58090b3946",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

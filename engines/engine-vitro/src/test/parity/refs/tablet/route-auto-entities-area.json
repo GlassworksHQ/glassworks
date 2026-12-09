@@ -2,6 +2,7 @@
  "case": "route-auto-entities-area",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "d979f8c5b792c03e5823296a8b5d2bd7de2978d241743657352cf6ad66358ef8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

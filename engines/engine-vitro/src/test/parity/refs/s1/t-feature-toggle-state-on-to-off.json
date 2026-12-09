@@ -2,6 +2,7 @@
  "case": "t-feature-toggle-state-on-to-off",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "d7bac2c4605de7b7811394260ae8b843c4f7466c7683dc4748dc5fdbe8cebb44",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

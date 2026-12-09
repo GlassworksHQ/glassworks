@@ -2,6 +2,7 @@
  "case": "more-info-cover-window-unknown",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "548264b2e19f9be7940011a781bfc2d7abb3c9bd89a5897612b05b1cc43b0193",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

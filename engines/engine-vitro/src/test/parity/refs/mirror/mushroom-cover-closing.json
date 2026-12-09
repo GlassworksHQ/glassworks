@@ -2,6 +2,7 @@
  "case": "mushroom-cover-closing",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "bca928930bdd1ecc86c60af7a0de903e3b3167f8c3695a2f5384f4994ee68b0c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

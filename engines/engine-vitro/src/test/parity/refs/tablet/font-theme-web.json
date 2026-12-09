@@ -2,6 +2,7 @@
  "case": "font-theme-web",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "1240e0f63e40abf30f65301c46df7a33157b75f98f48a2649d0b7569a8c968f4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

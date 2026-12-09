@@ -2,6 +2,7 @@
  "case": "s-mushroom-media-player-volume_controls-volume-set-volume-mute-volume-buttons",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "32045d86644cc7eccbc390251a331a9fe99fa39c4fecb197f8ebb1baeeda310b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

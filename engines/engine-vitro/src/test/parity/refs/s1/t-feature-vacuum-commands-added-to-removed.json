@@ -2,6 +2,7 @@
  "case": "t-feature-vacuum-commands-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "f6d59278b45069f789a2adcd21b97c9b7eac3111f358480ae9792c43fec5c269",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

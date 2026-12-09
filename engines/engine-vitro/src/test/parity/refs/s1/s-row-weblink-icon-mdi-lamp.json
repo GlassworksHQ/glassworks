@@ -2,6 +2,7 @@
  "case": "s-row-weblink-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "8088690e80a0dc90809e4c4c6f47305e6c8a6da5c3bb5fa66dddcb06dce1e234",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

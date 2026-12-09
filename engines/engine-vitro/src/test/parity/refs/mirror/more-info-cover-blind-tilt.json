@@ -2,6 +2,7 @@
  "case": "more-info-cover-blind-tilt",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "6146abeb19f341c237cdb024cb1a1f2126118809c45f365e04b748c72a2d97d3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

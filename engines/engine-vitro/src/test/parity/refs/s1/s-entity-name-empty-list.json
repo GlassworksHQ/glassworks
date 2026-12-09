@@ -2,6 +2,7 @@
  "case": "s-entity-name-empty-list",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "4f481e12f045ae49cc39374f7d3e0ff294e0dee887d744111c35bc35599d44af",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

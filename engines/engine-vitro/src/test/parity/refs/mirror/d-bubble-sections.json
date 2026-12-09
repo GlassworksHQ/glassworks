@@ -2,6 +2,7 @@
  "case": "d-bubble-sections",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "821d1034a943296197b19407e6612281832d96b086e2691c801bc2c5db254c6a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

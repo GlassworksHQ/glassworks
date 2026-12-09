@@ -2,6 +2,7 @@
  "case": "calendar-day",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "6af9374ab621a96069f3b52e35171c6c669c2f170269c727d77aa4016f1ed3fd",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

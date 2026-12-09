@@ -2,6 +2,7 @@
  "case": "s-calendar-title-living-room",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "475138f6c7aea2234cecb46a40fa0c1c03bf117bdbd6c1befb7e525faa5e93ac",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "m-entity-weather-sunny",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "93e29bee4727fffbe7828f95bf36cc5df2c6d5975eae9b349c0531cd14b6eb40",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

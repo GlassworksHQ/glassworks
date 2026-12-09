@@ -2,6 +2,7 @@
  "case": "weather-current",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "6ff555609fdad40e92f29441ae123aac81b1775d4633352b9e1682b6f1dc587c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

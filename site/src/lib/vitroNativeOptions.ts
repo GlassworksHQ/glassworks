@@ -32,8 +32,8 @@ const has = (o: Obj, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 /** Values that can be named in a reason: a key, a type, an enum value. Never a path, a URL or an entity id. */
 const SAFE = /^[A-Za-z0-9_:+-]{1,48}$/;
 
-/** A number written as text, as all three checkers read one (no hex, `NaN`, `Infinity` or `_`). */
-const NUMBER = /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/;
+/** A number written as text, as all three checkers read one (ASCII whitespace only, matching Java \s; no hex, `NaN`, `Infinity` or `_`). */
+const NUMBER = /^[ \t\n\v\f\r]*[-+]?(\d+(?:\.\d*)?|\.\d+)([eE][-+]?\d+)?[ \t\n\v\f\r]*$/;
 
 function shown(value: unknown): string | null {
   if (typeof value === "boolean") return String(value);

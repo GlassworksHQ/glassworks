@@ -2,6 +2,7 @@
  "case": "more-info-weather-hourly",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "9e11e5167ab1c71a491285113d46c97a5a822b69da997bda481189d3fb60c5ce",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "x-census-mini-graph-card-weekly-bars",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "0f33138c6d9c137982689578d8a5663564226d1a538765a91059a6cc09b29ef0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

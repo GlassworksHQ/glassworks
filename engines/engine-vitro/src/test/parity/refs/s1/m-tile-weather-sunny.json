@@ -2,6 +2,7 @@
  "case": "m-tile-weather-sunny",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "8e1563b68dc98581ab837f5574657beb22a8abbaa98553beca52c8ed6745d44e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

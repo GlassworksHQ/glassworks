@@ -2,6 +2,7 @@
  "case": "m-tile-switch-on",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "c18688cc32bfaf18bc925b2f6758cceb2577f631b1580bbaf2a7c27c4739d187",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

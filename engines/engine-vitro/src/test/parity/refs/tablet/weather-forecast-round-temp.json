@@ -2,6 +2,7 @@
  "case": "weather-forecast-round-temp",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "e5b0aae601fac86daa6279ca900b7d76671118e58a7499bc7f3bbd1dbb2713a1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

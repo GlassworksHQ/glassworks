@@ -2,6 +2,7 @@
  "case": "t-chip-entity-state-on-dimmed-to-off",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "abff5ea5f6e3447d23de3aa772eb0d7406dbd111041a14c30f8b12b03b3fee75",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

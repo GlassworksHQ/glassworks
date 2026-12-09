@@ -2,6 +2,7 @@
  "case": "more-info-update-skipped",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "7a25d0ab7b997873d424521310f64abb6b72f06a54469f6101ac8071b4e2ad36",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

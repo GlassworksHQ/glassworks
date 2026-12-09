@@ -2,6 +2,7 @@
  "case": "s-statistics-graph-min_y_axis-2",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "5135e9d9de41e0fd92d2fd5e0ce847241f9849942e13b48ebbd3b1232fe91bf4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "media-control-playing",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "b2ea4166a3f54988c0130b8c011102caaff98bc2ba1f854e31df75bd2324f334",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

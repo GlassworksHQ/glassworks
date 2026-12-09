@@ -2,6 +2,7 @@
  "case": "island-cardmod-translucent-gradient",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "8bad0bca6e2cfbdb9182da001e317dd44aa7a9a417abe7959aa1754bfeeaf1c7",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

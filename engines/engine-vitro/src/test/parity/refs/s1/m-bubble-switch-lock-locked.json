@@ -2,6 +2,7 @@
  "case": "m-bubble-switch-lock-locked",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "b1578bdcbb9d857b0dffab5a39ed2c2ed5904be96fa1f93e36b383c9f966e07f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

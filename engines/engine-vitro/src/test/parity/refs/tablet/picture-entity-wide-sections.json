@@ -2,6 +2,7 @@
  "case": "picture-entity-wide-sections",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "e77d925ee01793d45db35104a1672d7780d83f710357a1ab848be328231eaf24",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

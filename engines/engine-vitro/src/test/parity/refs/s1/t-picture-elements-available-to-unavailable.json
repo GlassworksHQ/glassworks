@@ -2,6 +2,7 @@
  "case": "t-picture-elements-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "247a40c50c7b2dacd2a1fc0a278cafb3cea0ca12d1395566b312e7b76d39cbf8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

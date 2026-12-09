@@ -2,6 +2,7 @@
  "case": "bubble-card-separator",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "22603c8e5073993fab81365da582614dbc33b2475b9eaf86c561a8dfb3c57fad",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

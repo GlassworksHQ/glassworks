@@ -2,6 +2,7 @@
  "case": "s-mushroom-number-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "159c3420fe193086b71163df0c40575fb35ff9a351959d5e206c8b8d20db5b99",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

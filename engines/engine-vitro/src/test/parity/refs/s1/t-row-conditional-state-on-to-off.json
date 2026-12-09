@@ -2,6 +2,7 @@
  "case": "t-row-conditional-state-on-to-off",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "4f50113f498f4761c0ff91a2cefc14db94dd68d5a2f9f747da009e7313cd06ef",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

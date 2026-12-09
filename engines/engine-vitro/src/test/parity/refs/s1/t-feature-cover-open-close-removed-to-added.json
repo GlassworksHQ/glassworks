@@ -2,6 +2,7 @@
  "case": "t-feature-cover-open-close-removed-to-added",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "91a5d24de368b8a6c6d2f493ca8b67fa48a39d7f70fb4240ba00153560bd6416",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-entities-footer-type-buttons-entities-light-light-on-dim",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "01fec8b61214a6f301ba2ef227876af088177ebde0861ef1ec98ccf89cb9cd06",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

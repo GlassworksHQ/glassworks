@@ -2,6 +2,7 @@
  "case": "calendar-list",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "4c789b00f0c6169b3dc659ae16f3e56fa991d29d4b28b65f12528b66dc4a9108",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

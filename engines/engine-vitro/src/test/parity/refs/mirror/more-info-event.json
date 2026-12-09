@@ -2,6 +2,7 @@
  "case": "more-info-event",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "8b0583f3bd0cf934a9e0ff8c7d11e3c0b43b56b09fb931c2686eeb55f6090be6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

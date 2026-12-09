@@ -2,6 +2,7 @@
  "case": "t-feature-fan-speed-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "cfcbbb01ce0d15a3d11243169b1de2480d255e3df378d4fa88be737d5822921a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

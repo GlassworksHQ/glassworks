@@ -2,6 +2,7 @@
  "case": "route-view-badges",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "f9e0dc61ae509172f8d2363b3a5da8222ad66c2150d0f91a3b1446637d36ee0e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

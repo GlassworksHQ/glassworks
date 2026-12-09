@@ -2,6 +2,7 @@
  "case": "logbook",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "fb3b1b8f8b88afe45e7b833619b2ddc27fd3bc5b6ea8c9dec2e67a61623b9e06",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

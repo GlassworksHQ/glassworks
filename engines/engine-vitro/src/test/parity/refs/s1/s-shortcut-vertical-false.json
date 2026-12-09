@@ -2,6 +2,7 @@
  "case": "s-shortcut-vertical-false",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "911ec17b1df17463f18aa787391d43eba7ddd3ef2ef6fb04b5580088dda065f9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

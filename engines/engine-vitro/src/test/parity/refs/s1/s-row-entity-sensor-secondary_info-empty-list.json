@@ -2,6 +2,7 @@
  "case": "s-row-entity-sensor-secondary_info-empty-list",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "43524bbdf29fd8cac685f3eca762be0ba7a7d763edeb59811d6a3c50cb47b148",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

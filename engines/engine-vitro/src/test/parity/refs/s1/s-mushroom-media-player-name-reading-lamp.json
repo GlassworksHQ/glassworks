@@ -2,6 +2,7 @@
  "case": "s-mushroom-media-player-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "0b9698030fd7c3aa00a78b02e5327ec1b95329a594509f8af23ce563c0a0aa21",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

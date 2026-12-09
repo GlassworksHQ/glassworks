@@ -2,6 +2,7 @@
  "case": "mushroom-humidifier-off-collapsible",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "7ca67364d0ffbe84b29e701e4d26945b4976a21e190ca120a5470b586b5a1ca8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

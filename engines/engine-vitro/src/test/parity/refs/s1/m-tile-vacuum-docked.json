@@ -2,6 +2,7 @@
  "case": "m-tile-vacuum-docked",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "efd863d83f94a0e1d78e1191895d769379587842e065a6fee9886c43cccefb6d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

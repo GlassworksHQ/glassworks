@@ -2,6 +2,7 @@
  "case": "t-media-control-removed-to-added",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "39a151e9ccfb41111ee9b4000b9a9c1f3d2cebb62f88f41fd1f8ddf28fea0aa4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

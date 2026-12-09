@@ -2,6 +2,7 @@
  "case": "s-picture-entity-aspect_ratio-2-1",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "427b532dc547617b502adb6b60b6c0cf1cb5eacffd8bfbcdeae7c0dc0336868f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

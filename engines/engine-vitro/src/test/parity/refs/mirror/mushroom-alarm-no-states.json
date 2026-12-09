@@ -2,6 +2,7 @@
  "case": "mushroom-alarm-no-states",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "0de36666bc08530f43a3f7ca368f75970b767f10efae48d0133e1cbe60fa7117",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

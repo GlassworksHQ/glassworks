@@ -2,6 +2,7 @@
  "case": "m-tile-vacuum-error",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "70d290a09a821195a253d4b5bf2cb0fdf85b1b63bc5a9131e2f106322cad5ba4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

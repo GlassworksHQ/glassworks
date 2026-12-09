@@ -2,6 +2,7 @@
  "case": "s-alert-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "b9b4a4e572f15aa4851f1558e2d2a8a88aa49a8903ff8f3a3e3eab19fb580558",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "entity-button",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "e064516c16927f7ec5a3b6e03aa8244caf14483f9d7b658b62e2777b4330e7ca",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

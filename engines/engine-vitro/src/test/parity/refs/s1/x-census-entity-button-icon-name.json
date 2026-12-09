@@ -2,6 +2,7 @@
  "case": "x-census-entity-button-icon-name",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "7f426d1e27ec68a98858c8e7f7c17f630dc0f96a9326109dd865a6cbb3aeecd8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

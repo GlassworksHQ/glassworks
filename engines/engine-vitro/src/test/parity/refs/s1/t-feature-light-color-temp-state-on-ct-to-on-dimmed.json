@@ -2,6 +2,7 @@
  "case": "t-feature-light-color-temp-state-on-ct-to-on-dimmed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "5bbf7ffc64220ccd385b014e2992c3c54cf4590c23316113ff338623a6f4fc92",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

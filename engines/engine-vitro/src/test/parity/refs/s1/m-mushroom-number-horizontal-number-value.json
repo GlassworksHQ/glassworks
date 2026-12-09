@@ -2,6 +2,7 @@
  "case": "m-mushroom-number-horizontal-number-value",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "f0e107146a4e245f6da602fc02b104283f8f60efdd3c9ce7529eac0857963b4e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "m-mushroom-lock-lock-jammed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "85f14ba6738588955cb84e40094f6b09622a5796c696e5f8225f69a7b432d259",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

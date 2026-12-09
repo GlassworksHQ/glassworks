@@ -2,6 +2,7 @@
  "case": "x-census-mini-media-player-speaker-group",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "6b6ff8018a97f2b4e763cefbdfa8ff5b8be5849ec3210ab8faf9ce104d8b23fa",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

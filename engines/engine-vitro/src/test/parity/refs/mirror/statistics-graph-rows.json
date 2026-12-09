@@ -2,6 +2,7 @@
  "case": "statistics-graph-rows",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "8e0ae2bc97c75b29686dcbd4644b6e24c88298d81789087fa611db4cc76d552b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "tile-timer-paused",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "8db03a8eed578a24dd98ccd4727808409da03fa88f1d3b63eeab7ef47162a4c4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

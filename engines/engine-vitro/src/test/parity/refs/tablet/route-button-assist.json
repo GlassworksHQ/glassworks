@@ -2,6 +2,7 @@
  "case": "route-button-assist",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "a20fb78a23f39a3106844b09d6f7ebe276182c79d68a1f7804be2e1e429ac5a8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "x-census-glance-cardmod-columns-no-icons",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "ae1a1c6c6c96f8772620d2d81136a3cf0cd814f95166033ce31ce64f4c52a7ca",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

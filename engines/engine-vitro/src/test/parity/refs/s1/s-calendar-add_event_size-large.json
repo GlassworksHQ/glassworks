@@ -2,6 +2,7 @@
  "case": "s-calendar-add_event_size-large",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "da99f5c78019c9dea091490392e50c6a10ecc5c70c5e2b6cf1debd32ca73b862",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

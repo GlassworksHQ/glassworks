@@ -2,6 +2,7 @@
  "case": "s-row-call-service-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "d2c7da055f284ea19b1d49827414913ec71c43c4ea145e29cb42b1cdfd4efe90",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

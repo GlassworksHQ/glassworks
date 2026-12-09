@@ -2,6 +2,7 @@
  "case": "entities-domains-3a-state",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "dd7bc4840f44952fa375b147016a003ce3245ed4be6506d2050cb0318895a1df",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

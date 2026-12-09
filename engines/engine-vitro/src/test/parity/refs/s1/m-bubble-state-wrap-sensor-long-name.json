@@ -2,6 +2,7 @@
  "case": "m-bubble-state-wrap-sensor-long-name",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "1b9b4787e6084a66ad63e1e51d68b15638e612529fca9de6950c6f084c554d2c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

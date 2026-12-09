@@ -2,6 +2,7 @@
  "case": "x-horizontal-stack-tile-plain-glass",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "714e64fba45ed7277a8a9b7f31d1ca9e38788088eb178a8948ce30a0787e4a5a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

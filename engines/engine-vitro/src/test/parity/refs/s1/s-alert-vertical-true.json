@@ -2,6 +2,7 @@
  "case": "s-alert-vertical-true",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "63552d4dcb512277da7e5781b32175be373dbe5a79bc2d8f0830b12383db3bb4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

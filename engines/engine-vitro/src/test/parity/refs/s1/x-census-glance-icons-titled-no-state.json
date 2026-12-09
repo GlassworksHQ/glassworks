@@ -2,6 +2,7 @@
  "case": "x-census-glance-icons-titled-no-state",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "ab1fa9398a096358d8dd687f1bb9b8fc40052ca2efb6db40702ae0e2bf22c2e5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-row-toggle-entity-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "ec9795047fad29c79000feac844346113744279bda49f39d11bdf0e63256f596",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "weather-forecast-twice-daily",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "66877caf5b06265d77e2ccf44c29f6fe79e1fa209717fc7f737c27d777adcdb3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

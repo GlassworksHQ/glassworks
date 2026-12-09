@@ -2,6 +2,7 @@
  "case": "s-bubble-scrolling_effect-false",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "d61a4136da8e44e0e01279c093db12a373a48075cfa2880a0a1f645137b328f4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

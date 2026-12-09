@@ -2,6 +2,7 @@
  "case": "s-statistics-graph-stat_types-mean",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "00527f0fe26678d1e2a87aec24d34cb9691a624a48b703925cb35714b6d0ef6f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
