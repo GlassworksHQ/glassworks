@@ -40,7 +40,10 @@ import java.net.InetSocketAddress
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Perf follow-ups from #1549: hardware layer on [VitroView.backdrop] only for picture backdrops, bounded
@@ -120,6 +123,22 @@ class VitroPerfFollowupsTest {
         assertTrue("builtInCache actually cached entries", lru.size() > 0)
     }
 
+    /**
+     * Pumps the main looper until [delivered] flips true (bounded by [timeoutMs]). Waits on the test's own
+     * callback rather than the process-wide [VitroCardContext.pendingImageLoads] counter, which an earlier
+     * Robolectric test in the same CI fork can leave non-zero when Robolectric drops queued main-looper
+     * messages on teardown (see `ParityRender.kt`).
+     */
+    private fun awaitDelivery(delivered: AtomicBoolean, timeoutMs: Long = 10_000L) {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (!delivered.get() && System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+            if (!delivered.get()) Thread.sleep(5)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("image load callback did not complete within ${timeoutMs} ms", delivered.get())
+    }
+
     @Suppress("DEPRECATION")
     @Test fun applicationMemoryTrimEvictsVitroImageCache() {
         val png = android.util.Base64.decode(
@@ -127,9 +146,10 @@ class VitroPerfFollowupsTest {
         )
         val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0L10 10" stroke="#000"/></svg>""".toByteArray()
         val requests = CopyOnWriteArrayList<String>()
-        val gate = java.util.concurrent.atomic.AtomicReference(CountDownLatch(0))
+        val gate = AtomicReference(CountDownLatch(0))
+        val serverExecutor = Executors.newCachedThreadPool()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
-            executor = java.util.concurrent.Executors.newCachedThreadPool()
+            executor = serverExecutor
             createContext("/") { ex ->
                 requests += ex.requestURI.toString()
                 gate.get().await(10, TimeUnit.SECONDS)
@@ -148,34 +168,28 @@ class VitroPerfFollowupsTest {
             tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
             socketFactory = fakeHa::connect,
         )
+        var page: Any? = null
+        var disposed = false
         try {
-            val page = engine.open(activity, RecordingHost(), Color.BLACK)
+            page = engine.open(activity, RecordingHost(), Color.BLACK)
             val c = VitroCardContext(
                 context = activity, haBase = base, store = EntityStore(), theme = ThemeResolver.resolve(ThemeCatalog(), true),
                 resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {},
                 openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             )
             val unique = "trim${System.nanoTime()}"
-            fun settleLoads() {
-                val deadline = System.nanoTime() + 10_000_000_000L
-                while (System.nanoTime() < deadline) {
-                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
-                    if (VitroCardContext.pendingImageLoads.get() == 0) break
-                    Thread.sleep(5)
-                }
-                shadowOf(Looper.getMainLooper()).idle()
-                assertEquals(0, VitroCardContext.pendingImageLoads.get())
-            }
             fun loadPng(): Bitmap? {
                 var got: Bitmap? = null
-                c.loadImage("/local/$unique/a.png") { got = it }
-                settleLoads()
+                val delivered = AtomicBoolean(false)
+                c.loadImage("/local/$unique/a.png") { got = it; delivered.set(true) }
+                awaitDelivery(delivered)
                 return got
             }
             fun loadSvg(): Any? {
                 var got: Any? = null
-                c.loadSvg("/local/$unique/b.svg") { got = it }
-                settleLoads()
+                val delivered = AtomicBoolean(false)
+                c.loadSvg("/local/$unique/b.svg") { got = it; delivered.set(true) }
+                awaitDelivery(delivered)
                 return got
             }
 
@@ -218,13 +232,15 @@ class VitroPerfFollowupsTest {
             // but does not repopulate the cache with pre-trim data (Codacy #1773).
             gate.set(CountDownLatch(1))
             var inFlightResult: Bitmap? = null
+            val inFlightDelivered = AtomicBoolean(false)
             val beforeInFlight = requests.size
-            c.loadImage("/local/$unique/inflight.png") { inFlightResult = it }
+            c.loadImage("/local/$unique/inflight.png") { inFlightResult = it; inFlightDelivered.set(true) }
             val deadline = System.nanoTime() + 10_000_000_000L
             while (requests.size <= beforeInFlight && System.nanoTime() < deadline) Thread.sleep(5)
+            assertTrue("in-flight request should reach server before trim", requests.size > beforeInFlight)
             activity.application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
             gate.get().countDown()
-            settleLoads()
+            awaitDelivery(inFlightDelivered)
             assertNotNull("in-flight load still delivers to waiting card", inFlightResult)
             assertEquals("pre-trim load does not repopulate cache", 0, VitroImageCache.bitmapSizeKb())
 
@@ -232,14 +248,50 @@ class VitroPerfFollowupsTest {
             assertNotNull(loadPng())
             val reqsBeforeDispose = requests.size
             page.javaClass.getMethod("dispose").invoke(page)
+            disposed = true
             activity.application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
             assertNotNull(loadPng())
             assertEquals("disposed page no longer trims cache", reqsBeforeDispose, requests.size)
         } finally {
             gate.get().countDown()
+            if (!disposed) runCatching { page?.javaClass?.getMethod("dispose")?.invoke(page) }
             runCatching { engine.islandServer.stop() }
             fakeHa.shutdown()
             server.stop(0)
+            serverExecutor.shutdownNow()
+        }
+    }
+
+    @Test fun awaitDeliveryIgnoresLeakedPendingImageCountFromPriorTests() {
+        val png = android.util.Base64.decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", 0,
+        )
+        val serverExecutor = Executors.newCachedThreadPool()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = serverExecutor
+            createContext("/") { ex ->
+                ex.sendResponseHeaders(200, png.size.toLong())
+                ex.responseBody.use { it.write(png) }
+            }
+            start()
+        }
+        VitroCardContext.pendingImageLoads.incrementAndGet()
+        try {
+            val c = VitroCardContext(
+                context = activity, haBase = "http://127.0.0.1:${server.address.port}", store = EntityStore(),
+                theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {},
+                openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            )
+            var got: Bitmap? = null
+            val delivered = AtomicBoolean(false)
+            c.loadImage("/local/stale-pending-${System.nanoTime()}.png") { got = it; delivered.set(true) }
+            awaitDelivery(delivered)
+            assertNotNull("load completes even when an earlier test left pendingImageLoads > 0", got)
+        } finally {
+            VitroCardContext.pendingImageLoads.decrementAndGet()
+            server.stop(0)
+            serverExecutor.shutdownNow()
         }
     }
 }

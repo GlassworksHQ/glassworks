@@ -234,7 +234,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val from = o.optDouble("from").takeIf { !it.isNaN() } ?: return@mapNotNull null
-            Segment(from, o.optString("color", "").ifEmpty { null }?.let(::cssColor) ?: info, o.optString("label", "").ifEmpty { null })
+            Segment(from, o.text("color")?.let(::cssColor) ?: info, o.text("label"))
         }.sortedBy { it.from }
     }
 

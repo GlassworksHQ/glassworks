@@ -279,6 +279,28 @@ class TileNativeOptionsTest {
     private val lamp = EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "brightness" to 166, "rgb_color" to listOf(255, 152, 9)))
 
     @Test
+    fun aDeviceClassAsStateContentIsTheIntegrationsNameForTheClass() {
+        // HA's computeAttributeValueDisplay for `device_class` (#1779): the integration's translated name for the
+        // class, as a tile's and a heading badge's state-display write it; a class without one is its value.
+        dev.glassworks.engine.vitro.data.HaDisplay.applyTranslations(
+            JSONObject("""{"resources": {"component.sensor.entity_component.temperature.name": "Temperature"}}"""),
+            component = true, requested = listOf("sensor"),
+        )
+        try {
+            val temp = EntityState("sensor.living", "21.4", mapOf("friendly_name" to "Living", "unit_of_measurement" to "°C", "device_class" to "temperature"))
+            val power = EntityState("sensor.oven", "40", mapOf("friendly_name" to "Oven", "unit_of_measurement" to "W", "device_class" to "power"))
+            val tile = tile("""{"type": "tile", "entity": "sensor.living", "state_content": "device_class"}""", temp)
+            assertTrue("a tile: ${tile.texts()}", tile.texts().contains("Temperature"))
+            assertTrue(tile("""{"type": "tile", "entity": "sensor.oven", "state_content": "device_class"}""", power).texts().contains("power"))
+            val badge = heading("""{"type": "heading", "heading": "Rooms", "badges": [{"type": "entity", "entity": "sensor.living",
+                "state_content": ["state", "device_class"]}]}""", temp)
+            assertTrue("a heading badge: ${badge.texts()}", badge.texts().any { "Temperature" in it })
+        } finally {
+            dev.glassworks.engine.vitro.data.HaDisplay.reset()
+        }
+    }
+
+    @Test
     fun aHeadingBadgeActsOnlyOnItsOwnActions() {
         // HA's entity heading badge: tap and hold are `none` unless the badge sets them.
         val plain = heading("""{"type": "heading", "heading": "Office", "badges": [{"type": "entity", "entity": "light.desk"}]}""", lamp)
