@@ -271,7 +271,7 @@ class VitroDrawingTest {
         ready(page, "$base/wall-test/living")
         try {
             assertNull(engine.drawing()!!.views[1].frontend)
-            dev.glassworks.engine.vitro.ui.SvgFallback.record("/local/plan.svg", "a filter")
+            dev.glassworks.engine.vitro.ui.SvgFallback.record("$base/local/plan.svg", "a filter")
             ready(page, "$base/wall-test/kitchen")
             val why = engine.drawing()!!.views[1].frontend
             assertTrue("$why", why?.contains("is an SVG with a filter") == true)
@@ -284,17 +284,21 @@ class VitroDrawingTest {
     @Test fun theEnginesSvgHookSendsTheViewOnScreenToHomeAssistantsFrontend() {
         // The loader's report goes through the engine's session (VitroEngine's svgNeedsFrontend), which leaves the view
         // on screen at once: no other view is opened to get there.
-        val plan = """{"title": "Plan", "path": "plan", "cards": [{"type": "picture", "image": "/local/plan.svg"}]}"""
+        val plan = """{"title": "Plan", "path": "plan", "cards": [{"type": "picture", "image": "/local/plan.svg?token=s3cr3t"}]}"""
         server.dashboardConfig = views(living, plan)
         val engine = engine()
         val page = open(engine)
         ready(page, "$base/wall-test/plan")
         try {
             assertNull(engine.drawing()!!.shown!!.frontend)
-            dev.glassworks.engine.vitro.ui.SvgFallback.record("/local/plan.svg", "a filter")
-            vitroView(page).session!!.svgNeedsFrontend("/local/plan.svg", "a filter")
+            org.robolectric.shadows.ShadowLog.clear()
+            dev.glassworks.engine.vitro.ui.SvgFallback.record("$base/local/plan.svg?token=s3cr3t", "a filter")
+            vitroView(page).session!!.svgNeedsFrontend("$base/local/plan.svg?token=s3cr3t", "a filter")
             awaitMain("the view on screen went to HA's frontend") { engine.drawing()?.shown?.frontend != null }
             assertTrue(engine.drawing()!!.shown!!.frontend!!.contains("is an SVG with a filter"))
+            // A picture's query can carry a token: the log names the path only (CodeRabbit on #1811).
+            val logged = org.robolectric.shadows.ShadowLog.getLogs().map { it.msg }
+            assertTrue(logged.toString(), logged.any { "/local/plan.svg" in it } && logged.none { "s3cr3t" in it })
         } finally {
             dev.glassworks.engine.vitro.ui.SvgFallback.clear()
         }

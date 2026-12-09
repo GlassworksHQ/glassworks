@@ -82,6 +82,25 @@ class SvgPictureTest {
         assertEquals("geometry set in CSS", SvgPicture.unsupported("""$svg<style>.tall { height: 36px; }</style></svg>"""))
     }
 
+    @Test fun aQuotedLocalReferenceIsLocal() {
+        // The optional quote backtracked: url("#g") and url('#g') read as external (CodeRabbit on #1811).
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10">"""
+        assertNull(SvgPicture.unsupported("""$svg<rect fill='url("#g")'/><rect fill="url('#g')"/><rect fill="url( '#g' )"/></svg>"""))
+        assertNull(SvgPicture.unsupported("""$svg<use xlink:href=" #a"/><rect fill='url("data:image/png;base64,AA")'/></svg>"""))
+        assertEquals("an external reference", SvgPicture.unsupported("""$svg<rect fill='url("other.svg#g")'/></svg>"""))
+        assertEquals("an external reference", SvgPicture.unsupported("""$svg<image href=" https://example.com/a.png"/></svg>"""))
+    }
+
+    @Test fun geometryInAStyleAttributeIsNamedToo() {
+        // No <style> element: an inline style="height:36px" is CSS geometry all the same (CodeRabbit on #1811).
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">"""
+        assertEquals("geometry set in CSS", SvgPicture.unsupported("""$svg<rect style="fill: red; height:36px" width="2"/></svg>"""))
+        assertEquals("geometry set in CSS", SvgPicture.unsupported("""$svg<circle style='r: 4'/></svg>"""))
+        assertNull("colours and strokes", SvgPicture.unsupported("""$svg<rect style="fill:red;stroke-width:2;font-size:3px" width="2" height="2"/></svg>"""))
+        assertNull("the root's own style sizes the img, which the img ignores", SvgPicture.unsupported(
+            """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" style="width:100%;height:auto;background:#fff"><rect width="2" height="2"/></svg>"""))
+    }
+
     @Test fun whatItDrawsIsntNamed() {
         val svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10">"""
         assertNull("classes, compound classes, ids", SvgPicture.unsupported("""$svg<style>.room.on { fill: red; } #terrace { fill: url(#hatch); } .wall { stroke-width: 6; }</style></svg>"""))
@@ -92,15 +111,19 @@ class SvgPictureTest {
         assertNull("a type alone", SvgPicture.unsupported("""$svg<style>rect { fill: grey; } .bars rect { fill: red; }</style></svg>"""))
     }
 
-    @Test(timeout = 20_000) fun aLongRuleBodyIsScannedInLinearTime() {
-        // A draw.io-style export's font in a data: URL inside an @font-face rule: 300 KB of one rule body. The selectors
-        // were found with a regex that went quadratic inside it (80 KB took 12.8 s on a Mac; minutes on the A133).
-        val font = "A".repeat(300_000)
+    @Test fun aLongRuleBodyIsScannedInLinearTime() {
+        // A draw.io-style export's font in a data: URL inside an @font-face rule: 150 KB of one rule body. The selectors
+        // were found with a regex that went quadratic inside it (80 KB took 12 s on this host's JVM: 150 KB, about 40 s;
+        // minutes on the A133). Timed here, not with @Test(timeout), which Robolectric's runner doesn't enforce.
+        val started = System.nanoTime()
+        val font = "A".repeat(150_000)
         val sheet = "@font-face { font-family: x; src: url(data:font/woff2;base64,$font) format('woff2'); } .room { fill: red; }"
         val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><style>$sheet</style></svg>"""
         assertNull(SvgPicture.unsupported(svg))
         assertEquals("the rules after it are still read", "a style rule on an element type with a class or state (`g.bars rect`)",
             SvgPicture.unsupported(svg.replace(".room { fill: red; }", ".room { fill: red; } @media (min-width: 1px) { g.bars rect { fill: grey; } }")))
+        val ms = (System.nanoTime() - started) / 1_000_000
+        assertTrue("both scans took $ms ms: linear is milliseconds, the quadratic regex tens of seconds", ms < 8_000)
     }
 
     @Test fun anEntityDeclarationGoesToHaWhateverItHolds() {

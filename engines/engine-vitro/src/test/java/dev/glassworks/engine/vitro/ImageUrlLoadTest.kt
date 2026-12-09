@@ -224,8 +224,8 @@ class ImageUrlLoadTest {
 
     @Test fun anSvgItDoesntDrawAsHaDoesSendsItsViewToHaOnceAndIsntFetchedAgain() {
         assertNull(load("/local/shadow.svg"))
-        assertEquals(listOf("/local/shadow.svg" to "a filter"), svgFallbacks.toList())
-        assertEquals("a filter", dev.glassworks.engine.vitro.ui.SvgFallback.reason("/local/shadow.svg"))
+        assertEquals(listOf("$base/local/shadow.svg" to "a filter"), svgFallbacks.toList())
+        assertEquals("a filter", dev.glassworks.engine.vitro.ui.SvgFallback.reason("$base/local/shadow.svg"))
         assertNull("again: what the session learned", load("/local/shadow.svg"))
         assertEquals("not fetched again", 1, requests.count { it == "/local/shadow.svg" })
         assertEquals("nor said again", 1, svgFallbacks.size)
@@ -236,15 +236,26 @@ class ImageUrlLoadTest {
         // recorded, so its view goes to HA's frontend, as before #1804, never a blank picture fetched again each time.
         assertNull(load("/local/commented.svg"))
         assertNull(load("/local/utf16"))
-        assertEquals(listOf("/local/commented.svg", "/local/utf16"), svgFallbacks.map { it.first })
+        assertEquals(listOf("$base/local/commented.svg", "$base/local/utf16"), svgFallbacks.map { it.first })
         assertNull(load("/local/utf16"))
         assertEquals("not fetched again", 1, requests.count { it == "/local/utf16" })
+    }
+
+    @Test fun everySpellingOfARejectedSvgFindsItsRecord() {
+        // Two spellings of one picture load once (they wait on one fetch): the record is the full URL's, so a card that
+        // names it either way goes to HA's frontend (CodeRabbit on #1811).
+        assertNull(load("$base/local/shadow.svg"))
+        val card = { image: String -> dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(JSONObject().put("type", "picture").put("image", image)) }
+        assertTrue(dev.glassworks.engine.vitro.ui.SvgFallback.cardReason(card("/local/shadow.svg"), base) != null)
+        assertTrue(dev.glassworks.engine.vitro.ui.SvgFallback.cardReason(card("$base/local/shadow.svg"), base) != null)
+        assertNull("nor fetched again by the other spelling", load("/local/shadow.svg"))
+        assertEquals(1, requests.count { it == "/local/shadow.svg" })
     }
 
     @Test fun anSvgPastItsCapOrOneItCantReadGoesToHaToo() {
         assertNull(load("/local/huge.svg"))
         assertNull(load("/local/broken.svg"))
-        assertEquals(listOf("/local/huge.svg" to "more than 2 MB of markup", "/local/broken.svg" to "markup AndroidSVG can't read"), svgFallbacks.toList())
+        assertEquals(listOf("$base/local/huge.svg" to "more than 2 MB of markup", "$base/local/broken.svg" to "markup AndroidSVG can't read"), svgFallbacks.toList())
     }
 
     @Test fun aPictureHeaderWhoseUrlEndsInWhitespaceTakesItsImagesShape() {
