@@ -2,6 +2,7 @@
  "case": "humidifier",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "5ac164c0a911ec11687ed5eb46f0a6b7ada49a6d2c55e67f3ae6dcb6325054bb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

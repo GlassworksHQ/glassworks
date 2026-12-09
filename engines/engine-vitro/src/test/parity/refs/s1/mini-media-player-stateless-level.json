@@ -2,6 +2,7 @@
  "case": "mini-media-player-stateless-level",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "2ee791f44905fc9dcaeb08edaa868575457861fcc6cba0115b5421d4ba1a846b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

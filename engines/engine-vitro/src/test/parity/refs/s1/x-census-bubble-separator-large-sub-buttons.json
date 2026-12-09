@@ -2,6 +2,7 @@
  "case": "x-census-bubble-separator-large-sub-buttons",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "2458584604a546045d495a7db9760895d34e85e33be3b9baec2e9fe0f9c90b0d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

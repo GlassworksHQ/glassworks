@@ -2,6 +2,7 @@
  "case": "statistic-change",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "abf2cf6a8ea167a17e56b6eaa50b422e99a63dc176bdc46147c554321f08dd35",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

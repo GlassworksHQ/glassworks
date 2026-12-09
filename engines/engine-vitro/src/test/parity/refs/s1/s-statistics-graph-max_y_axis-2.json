@@ -2,6 +2,7 @@
  "case": "s-statistics-graph-max_y_axis-2",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "dea01f5ca12f2abc0abe159a762951d396039fdfbb086ccdf471376f4cef7785",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

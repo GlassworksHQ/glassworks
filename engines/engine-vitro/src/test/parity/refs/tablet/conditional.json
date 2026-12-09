@@ -2,6 +2,7 @@
  "case": "conditional",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "66b43db5e16d3e1fa13a4ad41baa071ca9127aec1aa0aaa544ae39fd187592bc",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

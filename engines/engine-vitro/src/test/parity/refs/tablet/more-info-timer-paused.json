@@ -2,6 +2,7 @@
  "case": "more-info-timer-paused",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "3dbaafcaa13a21cb79090d6195ad13d3275ed21d147681bede08f5da3e5da08f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

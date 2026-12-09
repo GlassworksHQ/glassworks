@@ -2,6 +2,7 @@
  "case": "t-mushroom-light-state-on-dimmed-to-on-low",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "d98fda5397b39ec63421be80e1283ce581a7f8027e8d4c38b636d8d88f191d6e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

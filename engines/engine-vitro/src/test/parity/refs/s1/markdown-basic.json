@@ -2,6 +2,7 @@
  "case": "markdown-basic",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "f3dc00c49f1361b22fb0e8fc78d7d4f78a0512f72876fde8b058854038d924bb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

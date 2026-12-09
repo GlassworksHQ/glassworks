@@ -2,6 +2,7 @@
  "case": "mushroom-climate",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "644d3c37de561b5cdf80948309850580dabbf059a6b636ef05273879c4e56d83",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

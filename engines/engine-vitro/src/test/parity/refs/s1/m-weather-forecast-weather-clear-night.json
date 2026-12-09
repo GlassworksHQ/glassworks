@@ -2,6 +2,7 @@
  "case": "m-weather-forecast-weather-clear-night",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "b14369f46f966d47cb9b98281841302742ff4ed361d6df70f524cd49e47762f1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

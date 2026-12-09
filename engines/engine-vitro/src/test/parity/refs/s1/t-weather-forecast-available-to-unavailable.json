@@ -2,6 +2,7 @@
  "case": "t-weather-forecast-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "2afdcb1d3c163ca2127ad96049ed306a6f65b60f2d00e7d55977dee78d4a1509",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

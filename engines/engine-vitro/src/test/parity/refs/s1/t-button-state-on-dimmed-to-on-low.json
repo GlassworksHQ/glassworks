@@ -2,6 +2,7 @@
  "case": "t-button-state-on-dimmed-to-on-low",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "dfa9c06becc05b23b325a609d071b1b7a6462c5516da8c07da08cbe5539cbf43",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

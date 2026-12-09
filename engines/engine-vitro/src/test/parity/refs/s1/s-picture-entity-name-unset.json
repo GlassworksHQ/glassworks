@@ -2,6 +2,7 @@
  "case": "s-picture-entity-name-unset",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "1e432dc2dd2165f9477d9edafd3c74b23082ac39cf1569c8f416024cbb9b9d31",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

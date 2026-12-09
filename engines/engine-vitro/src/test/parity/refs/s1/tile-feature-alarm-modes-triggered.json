@@ -2,6 +2,7 @@
  "case": "tile-feature-alarm-modes-triggered",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "655691ee79e310378042d2f2e492b5b2144f43ecbe8e68280fd60fd17c800628",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

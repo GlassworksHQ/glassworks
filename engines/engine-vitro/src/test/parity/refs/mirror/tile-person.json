@@ -2,6 +2,7 @@
  "case": "tile-person",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "bcf6845cd7fbd2fd6e3905779f233ce93560c7f6f5fe571c844ecb4e9f66d4b1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

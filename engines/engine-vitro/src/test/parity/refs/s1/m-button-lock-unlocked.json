@@ -2,6 +2,7 @@
  "case": "m-button-lock-unlocked",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "d6d596fdddbcbefa287bb0b19c56aead51cbc05a95c38b3bbe859318f7972924",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

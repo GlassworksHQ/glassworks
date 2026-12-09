@@ -2,6 +2,7 @@
  "case": "mushroom-light-transition-unavailable-to-on",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "bbf34f518566b2b9eeb93b97b23ce6a872af287f1234af582f908cda7778e7e2",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "t-entities-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "49f918015ec0ff86d216293ab98c26be7bddbd65bd36cd6bbb4ef426c2c8165f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

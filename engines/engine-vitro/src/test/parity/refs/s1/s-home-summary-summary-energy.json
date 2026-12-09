@@ -2,6 +2,7 @@
  "case": "s-home-summary-summary-energy",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "2c43f39e83a0a9ce2718b1f5d60b9b9681ac6e25d22be7069c60e273db86d4eb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

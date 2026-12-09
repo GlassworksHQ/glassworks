@@ -2,6 +2,7 @@
  "case": "m-weather-forecast-weather-sunny",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "dfa36315854860f785db652fbe76d5c9f6c7ac4e2d2f9116dbd8ad2876516f35",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

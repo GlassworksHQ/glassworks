@@ -2,6 +2,7 @@
  "case": "m-weather-current-weather-rainy",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "b31ac32cdc10338dcb4007eae0b165ebec2d3de579af8c919c825adc8fe8585f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

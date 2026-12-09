@@ -2,6 +2,7 @@
  "case": "calendar-month-bars",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "4ced63440bbbe82ca1282ee779120a3b68e998b69fe568100eff3745bf62ffad",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

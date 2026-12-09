@@ -2,6 +2,7 @@
  "case": "tile-feature-climate-hvac-dropdown",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "30dbec8e4466ac92a1cf34daabb491059de52dbb06b74465e0d4df45c39c5b98",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

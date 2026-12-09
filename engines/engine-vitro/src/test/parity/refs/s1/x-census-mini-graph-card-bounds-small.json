@@ -2,6 +2,7 @@
  "case": "x-census-mini-graph-card-bounds-small",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "f8058c33b33ab24fd8c60243e25fbb1f18d35e18fffd0c60325ea2b912e8a1c3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "x-census-apexcharts-card-stacked-colorized",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "562a88c1025ab833a092a1b2810b674d1732a5fd02ed0486349291f6203f57a3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

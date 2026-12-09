@@ -2,6 +2,7 @@
  "case": "mushroom-cover-tilt",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "5e7e4de82b7f12b4a9b95686a7ebda1394cb2ec904d9a255545f96fc6e2bd2a8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

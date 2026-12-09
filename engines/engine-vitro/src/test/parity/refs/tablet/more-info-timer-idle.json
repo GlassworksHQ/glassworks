@@ -2,6 +2,7 @@
  "case": "more-info-timer-idle",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "27a6a638dc4ebe8ef116a7ad039c5ff5ef8a2e1c3e61ececc517f8d7761e5c55",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

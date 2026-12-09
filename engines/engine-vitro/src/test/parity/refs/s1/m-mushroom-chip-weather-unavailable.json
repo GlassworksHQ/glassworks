@@ -2,6 +2,7 @@
  "case": "m-mushroom-chip-weather-unavailable",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "c983ffb2521336a597fa9ad22e3e7ea9e75e5e3c4c3c3b52ad42ad82d23bd7e9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "layout-card",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "873e3bcd7e280eea5f03e392b762262d210d3bdafe9ca31c96fd87724b3aea5a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

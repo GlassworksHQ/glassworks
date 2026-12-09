@@ -2,6 +2,7 @@
  "case": "m-bubble-switch-sensor-temperature",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "8095027438b1ebbcfc82bbae0ba408061a7fda216032fe5c5aa7c1b5ed653ab0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "t-row-attribute-state-on-dimmed-to-off",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "5ff94602f46918da2ccc91f4bcd6a1cf902157e3da8169c0a13814faac555d70",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

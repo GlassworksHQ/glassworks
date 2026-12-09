@@ -2,6 +2,7 @@
  "case": "original-states-people",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "74de1eeae8bae237a1515c80f1528570b53258e068ac8b063275d40f075483fc",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "m-alarm-panel-alarm-control-panel-arming",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "e815e93141345a3dc5e9703c75adf732db1f5b65f3cc3bc1d5047b32a02d027e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

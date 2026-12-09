@@ -2,6 +2,7 @@
  "case": "s-light-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "1b00b109afaee069cd0d60d235528d89b1d99a7b9f83ef1707b4f4c2044e7f65",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "m-bubble-state-sensor-temperature",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "53dd0c3e51404e1a005f884b9322cf28b5cc93b1f064cab465d08c9f960e8fcc",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "x-census-picture-glance-camera-ids-titled",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "f3f9c0d483daf9ad2c8cc83ad4cf60c04fd265d9b93e48cfa412d6bcac1b4ea5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

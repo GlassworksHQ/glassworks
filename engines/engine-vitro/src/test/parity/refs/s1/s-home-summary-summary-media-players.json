@@ -2,6 +2,7 @@
  "case": "s-home-summary-summary-media-players",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "1757d943f015226f26bfb79b8f9411954b55afb13e3532f9eb5860980dc2ec34",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-mushroom-media-player-layout-horizontal",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "9d6dad30b47848596e0606e83cf9429be3bc66b40d5ab496e122d2c339d2b2d5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

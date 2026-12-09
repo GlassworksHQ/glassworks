@@ -2,6 +2,7 @@
  "case": "picture-entity-wide-masonry",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "67c431be79b06630c24c4e56c0eb9d46aac391d6d6160e43ecae3c179997cfff",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

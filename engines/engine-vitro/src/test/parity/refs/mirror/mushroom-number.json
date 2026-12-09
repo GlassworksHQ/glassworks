@@ -2,6 +2,7 @@
  "case": "mushroom-number",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "81ea21bf6fe688617c4eddfd0ca1f865e91efc68060cf9839c5f0eefb0426575",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

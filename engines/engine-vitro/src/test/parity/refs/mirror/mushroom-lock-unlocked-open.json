@@ -2,6 +2,7 @@
  "case": "mushroom-lock-unlocked-open",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "262c48ebfa7384063fe5aedd456e024fc38535156c8a33809af9110c2dce7493",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-gauge-min-10",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "7769f8a7e4a0e8626ea860f18379e31e5a7ee5e9e893d1b4ae5bf5df47415733",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

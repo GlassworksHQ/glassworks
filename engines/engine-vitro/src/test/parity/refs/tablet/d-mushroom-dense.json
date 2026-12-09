@@ -2,6 +2,7 @@
  "case": "d-mushroom-dense",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "0a5f48acd466dde295b68fadb377e2364fda635a74a00ff3161843e3b9437790",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "t-grid-state-on-dimmed-to-on-low",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "c90383b4cdc1ee7cbad299e26125519c34cb3cb2c869a596d97e1947a45ad2ef",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

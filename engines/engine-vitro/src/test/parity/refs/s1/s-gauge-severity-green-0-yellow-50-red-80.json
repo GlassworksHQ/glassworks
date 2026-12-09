@@ -2,6 +2,7 @@
  "case": "s-gauge-severity-green-0-yellow-50-red-80",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "fe7a20fc910fb6d8452926d3e25f48a34c1200616d17130fa5cf21a7f1f07e19",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "t-row-simple-entity-state-on-dimmed-to-off",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "53d0ac736aafe89fc4158f29e63a1cfe4f62dcfc8d0b79b9de833f43cec172dc",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

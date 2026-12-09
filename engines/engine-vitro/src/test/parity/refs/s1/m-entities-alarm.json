@@ -2,6 +2,7 @@
  "case": "m-entities-alarm",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "13c47ac806535ae7f83b263c6d8ce126111b6a9b48c7c8e77bcd5f51020ac261",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

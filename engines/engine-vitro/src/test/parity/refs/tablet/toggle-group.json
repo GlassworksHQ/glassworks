@@ -2,6 +2,7 @@
  "case": "toggle-group",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "bce807ec5c61f352d0f8bd0a6c3c9053eeffa53d67d98f55fd901a000a84db5d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

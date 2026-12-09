@@ -2,6 +2,7 @@
  "case": "t-feature-target-temperature-removed-to-added",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "cf5052612fa830dc6087f67083117d33ab566127e403597c38845dacc8d9cdda",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

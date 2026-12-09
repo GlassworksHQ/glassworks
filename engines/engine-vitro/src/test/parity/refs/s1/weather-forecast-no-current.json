@@ -2,6 +2,7 @@
  "case": "weather-forecast-no-current",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "792aca28bd38bedd10fb564fdcee74304b87722b9505babd06a226fe5891b154",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

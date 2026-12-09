@@ -2,6 +2,7 @@
  "case": "s-mushroom-entity-layout-vertical",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "816c7f213f92de4c8233927d993c3dea57eec8770cb474aa49bd8a4dc29ce768",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

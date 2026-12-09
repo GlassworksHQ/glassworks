@@ -2,6 +2,7 @@
  "case": "d-bubble-masonry",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "7c5f648ca0dd318932ae05e227c276d5c9cc46026fb4dc169b78a14dfc7d83e9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

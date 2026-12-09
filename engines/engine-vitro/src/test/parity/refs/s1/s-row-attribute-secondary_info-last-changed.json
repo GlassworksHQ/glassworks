@@ -2,6 +2,7 @@
  "case": "s-row-attribute-secondary_info-last-changed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "2e381c4d337e6702ca8354b0339131665238940a8371f6e5e6bf2e188978e1d5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

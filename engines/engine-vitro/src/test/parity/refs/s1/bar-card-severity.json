@@ -2,6 +2,7 @@
  "case": "bar-card-severity",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "673245a35474d9c0ab7efcf8e976eaf24f777e611771fef60979f6bf0a3fabda",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

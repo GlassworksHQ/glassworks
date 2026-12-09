@@ -2,6 +2,7 @@
  "case": "more-info-timer-active",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "cdff2bc2b2c5f1cf69350c294c92b91851ee5b109b6eac408920540d405e0f28",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

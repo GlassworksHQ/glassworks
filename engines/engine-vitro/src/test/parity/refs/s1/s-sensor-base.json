@@ -2,6 +2,7 @@
  "case": "s-sensor-base",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "d5d8db42183e2d4bbf672155a7e8dc4430e771781ac7062c189da38dd5c94220",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

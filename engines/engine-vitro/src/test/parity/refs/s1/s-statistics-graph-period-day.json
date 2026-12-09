@@ -2,6 +2,7 @@
  "case": "s-statistics-graph-period-day",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "31547900cc7c3aed8b7ddc61548078962df655fa6801eb19edf69e554c2530b1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

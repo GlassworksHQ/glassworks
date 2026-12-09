@@ -2,6 +2,7 @@
  "case": "s-clock-ticks-empty",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "ce066a413bcf64c97061dd3c6ed46e53e4302369312dd65ad144e13880e8dea0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

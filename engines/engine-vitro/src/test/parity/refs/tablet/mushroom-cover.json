@@ -2,6 +2,7 @@
  "case": "mushroom-cover",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "2b88b2bf37b5599447b244879e49d972f7ffc5541564a485d1daf5d5f6f3ade2",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

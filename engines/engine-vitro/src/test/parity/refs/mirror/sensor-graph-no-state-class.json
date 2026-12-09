@@ -2,6 +2,7 @@
  "case": "sensor-graph-no-state-class",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "41e1a50fc34f09ae05991100441364128c7ed3ddd2a73555a3896149f39b7209",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

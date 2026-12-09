@@ -2,6 +2,7 @@
  "case": "entities-number",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "82fbed089c6eeddda8e5c28b98ba49cb32240a1aad7b32f0749d3ca98a753ce1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

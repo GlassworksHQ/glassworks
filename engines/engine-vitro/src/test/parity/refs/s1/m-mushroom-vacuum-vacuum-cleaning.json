@@ -2,6 +2,7 @@
  "case": "m-mushroom-vacuum-vacuum-cleaning",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "d0d911e38ec42733370c474c61d1961cae5907b25828ce9ae7a6594a07be7481",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

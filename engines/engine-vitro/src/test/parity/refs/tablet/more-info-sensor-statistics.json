@@ -2,6 +2,7 @@
  "case": "more-info-sensor-statistics",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "4b71e0223ade430ae5186248f4d62171c8abec9da7dbc600358a2b5a963f674c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

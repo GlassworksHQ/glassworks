@@ -2,6 +2,7 @@
  "case": "t-mushroom-lock-state-unlocked-to-locked",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "8c246fe8a1abaee4ac38cb13ed14b2cf007349c5a8d31e1f8ad27360fa7749e1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

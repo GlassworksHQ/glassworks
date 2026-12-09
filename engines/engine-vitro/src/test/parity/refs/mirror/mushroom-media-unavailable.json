@@ -2,6 +2,7 @@
  "case": "mushroom-media-unavailable",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "fd2f4827060cf1008fc36c5969d70bd1d1154fffecc8de98f3096a45573229ef",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

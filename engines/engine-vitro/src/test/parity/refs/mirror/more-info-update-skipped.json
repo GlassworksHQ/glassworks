@@ -2,6 +2,7 @@
  "case": "more-info-update-skipped",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "6baf19f151666bb094bc5caaa9b0783a753835c9218ce1aa75d63d11752a00d6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

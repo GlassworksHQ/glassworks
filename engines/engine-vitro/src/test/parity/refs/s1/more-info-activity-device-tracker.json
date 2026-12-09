@@ -2,6 +2,7 @@
  "case": "more-info-activity-device-tracker",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "e5c51ed7780b9d586adc532aa82f9b056464aad4533408d0981904662b299eef",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

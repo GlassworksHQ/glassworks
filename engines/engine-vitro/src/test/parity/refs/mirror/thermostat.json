@@ -2,6 +2,7 @@
  "case": "thermostat",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "48dc84da891d4b0c5b9fb02ff60a5380306a0507e5d78563a060e9016ef79146",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

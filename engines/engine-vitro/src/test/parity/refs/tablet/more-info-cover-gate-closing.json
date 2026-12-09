@@ -2,6 +2,7 @@
  "case": "more-info-cover-gate-closing",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "bdfdd6b9a9f6bb9e12052fa99aec1f3110025fbcfce306c78297683022ea11eb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

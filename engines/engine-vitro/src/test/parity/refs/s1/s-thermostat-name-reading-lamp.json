@@ -2,6 +2,7 @@
  "case": "s-thermostat-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "5d6122c4cd2e4adf110cf3aacd097604ec77e5dfed2fb87530f03affd482ced7",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

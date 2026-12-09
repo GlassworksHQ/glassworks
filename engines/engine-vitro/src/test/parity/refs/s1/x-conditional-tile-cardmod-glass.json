@@ -2,6 +2,7 @@
  "case": "x-conditional-tile-cardmod-glass",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "a40d3c4e6d2a5ce68e3b93f53aec432fb38618ebc52fc0ccbfd1d9a3f09431c3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

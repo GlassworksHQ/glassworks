@@ -2,6 +2,7 @@
  "case": "s-stack-in-keep-background-true",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "31f8587403ae9a005b1df7c88d30655c79a1a09087c092657ac339ef77a02284",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

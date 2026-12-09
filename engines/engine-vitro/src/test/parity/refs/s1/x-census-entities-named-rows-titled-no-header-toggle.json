@@ -2,6 +2,7 @@
  "case": "x-census-entities-named-rows-titled-no-header-toggle",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "ed0b866e347a3517850cb19584534e748745fe181d6d2492638432e7735e8a2c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

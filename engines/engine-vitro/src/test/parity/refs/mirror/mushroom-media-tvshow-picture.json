@@ -2,6 +2,7 @@
  "case": "mushroom-media-tvshow-picture",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "8072a1b22b96bc046e1d97ec9eaee0b747c904609c2a98f3171ee124bc8d6f02",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

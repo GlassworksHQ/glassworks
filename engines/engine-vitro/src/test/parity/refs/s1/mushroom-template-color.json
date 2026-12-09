@@ -2,6 +2,7 @@
  "case": "mushroom-template-color",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "50a511b05c94663c09692276ed7c6cf50e8752452ac8042ca665d4e5ac2f5378",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

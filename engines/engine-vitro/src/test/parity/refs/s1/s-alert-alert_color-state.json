@@ -2,6 +2,7 @@
  "case": "s-alert-alert_color-state",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "94902bb34126ea5fcfa11d6c514c5d9b3c3ef03d4fee6a6cd3803a28f63c6fdf",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

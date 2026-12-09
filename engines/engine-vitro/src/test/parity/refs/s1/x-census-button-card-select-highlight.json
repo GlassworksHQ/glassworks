@@ -2,6 +2,7 @@
  "case": "x-census-button-card-select-highlight",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "eff732671fc9f94a4efc09f6a12595ceabd1569c181264f44b32e0fc593bcbd7",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

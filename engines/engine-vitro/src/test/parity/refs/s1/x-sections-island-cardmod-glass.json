@@ -2,6 +2,7 @@
  "case": "x-sections-island-cardmod-glass",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "95a69fe43dbd5eb9cb26f1777d838ea0b9017581164314318a7bfa2c6d9c002d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

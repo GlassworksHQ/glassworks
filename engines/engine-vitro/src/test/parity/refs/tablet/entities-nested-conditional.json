@@ -2,6 +2,7 @@
  "case": "entities-nested-conditional",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "df027118738bdb523329a0c40e5b9ab6592e9e55f569e20ce618104c2f0097a0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

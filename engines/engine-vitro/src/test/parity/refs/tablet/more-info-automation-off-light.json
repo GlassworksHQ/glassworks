@@ -2,6 +2,7 @@
  "case": "more-info-automation-off-light",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "54c6365ffda8f01178e28c51386f8a2d3f4757d984a4f12d51552ecb965d9242",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "t-toggle-group-state-on-dimmed-to-off",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "7284e60d83a106d17aa0736e875ce73b840231e7783c7ec42717cb9e14c030d4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

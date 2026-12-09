@@ -2,6 +2,7 @@
  "case": "t-feature-vacuum-commands-state-cleaning-to-docked",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "acce4d4e00c6440b080d9bbc0fde19522261ea4fa50e11c3b138633ce0fcd6da",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

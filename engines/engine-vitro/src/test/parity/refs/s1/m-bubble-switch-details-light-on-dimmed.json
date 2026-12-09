@@ -2,6 +2,7 @@
  "case": "m-bubble-switch-details-light-on-dimmed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "0e896eeebba7abec1f376dd5da6591b1c95ac75c4d8c9915a284c1d1c8d4440c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

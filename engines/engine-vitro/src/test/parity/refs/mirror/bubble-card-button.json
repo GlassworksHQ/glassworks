@@ -2,6 +2,7 @@
  "case": "bubble-card-button",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "b0273689ba73728b01ec309294e371c0854e8bb6d0f61ca1b6db2dd76164cd58",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

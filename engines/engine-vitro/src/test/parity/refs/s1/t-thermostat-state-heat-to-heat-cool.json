@@ -2,6 +2,7 @@
  "case": "t-thermostat-state-heat-to-heat-cool",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "81180742ef06491056a2a9eeb4dfae03e84a73ed5b779fcb148d41686fdd87cb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

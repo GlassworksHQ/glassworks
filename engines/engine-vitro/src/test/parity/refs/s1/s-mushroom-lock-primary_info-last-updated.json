@@ -2,6 +2,7 @@
  "case": "s-mushroom-lock-primary_info-last-updated",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "741533d75f11f169643ee5916df58411da095ab934754773a886eaa4105f2055",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "tile-fan-speeds",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "4a637948cd234dbc8318dc71615359adbad14a6b46318a35ab031d44c91f50e8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

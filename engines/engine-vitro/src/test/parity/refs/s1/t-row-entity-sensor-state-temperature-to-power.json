@@ -2,6 +2,7 @@
  "case": "t-row-entity-sensor-state-temperature-to-power",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "a0cc7ddd4dda8c52d3af149029f271fa526ba72bc258a626abff18a6f4d3bdde",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

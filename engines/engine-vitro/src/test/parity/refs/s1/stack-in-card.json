@@ -2,6 +2,7 @@
  "case": "stack-in-card",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "9b3c208a78f86b082a04151f93d329e5aa46fbda984ad7bdcabd23678054eb81",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "more-info-activity-binary-sensor",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "b85567e0abf3ad575a44f269e7907fed40ad64a0762c2e8b8f118382514b3d87",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

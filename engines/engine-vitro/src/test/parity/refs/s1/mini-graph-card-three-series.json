@@ -2,6 +2,7 @@
  "case": "mini-graph-card-three-series",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "512253fa0d0ad2efe19def15b44c6df896d2da89a6a5af00e4266e9808c0d47d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

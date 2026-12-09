@@ -2,6 +2,7 @@
  "case": "route-tile-double-tap",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "f3db1fa288884d224cbf6f7c44a307f5bf6b185bd05096d79db393ce5ca9e612",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

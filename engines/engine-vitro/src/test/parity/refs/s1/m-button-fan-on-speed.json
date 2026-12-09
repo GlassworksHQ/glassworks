@@ -2,6 +2,7 @@
  "case": "m-button-fan-on-speed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "e799b649ac87ed93da33a9243fd132f61a994dab5efa52264dcf9c53cf24386f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

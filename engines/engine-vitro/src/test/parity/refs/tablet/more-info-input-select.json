@@ -2,6 +2,7 @@
  "case": "more-info-input-select",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "4f971cb1062d0585e0a1b9015953cd86d99b7547b55873061d555ce4de48691b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

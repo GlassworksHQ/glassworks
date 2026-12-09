@@ -2,6 +2,7 @@
  "case": "x-census-mini-graph-card-thresholds-24h",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "2c50a9c7cc11e6468a29894ca237389c1d7366d938a3bdc3e3ce1f13c71e0d99",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

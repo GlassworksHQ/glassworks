@@ -2,6 +2,7 @@
  "case": "m-tile-lock-unavailable",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "2af1a54881a186a943591b79cbd1f8378b043954ee7b718d168c3f70589f0411",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "m-button-cover-open-position",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "4548914ad5049332b08a4d0fff5db43d1123c8565db45d9bf7daf4dd6dff92a4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-glance-title-living-room",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "bb0cfe89000b75ef3affd50ca1842199357cbc0d895acdc12c9d8dc2c39096d8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

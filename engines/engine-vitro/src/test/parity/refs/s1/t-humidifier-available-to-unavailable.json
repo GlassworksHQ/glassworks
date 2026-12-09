@@ -2,6 +2,7 @@
  "case": "t-humidifier-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "dd583be388259f3e0fdfd7445e0a10d39b884a9c66e43bf9a416021e66c6f0a4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

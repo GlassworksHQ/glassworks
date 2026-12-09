@@ -2,6 +2,7 @@
  "case": "layout-card-vertical",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "30ed1c97af8ec749b90aef900d8413e3a71de3752b4319f2eda7fcc8264867e7",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

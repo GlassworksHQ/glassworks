@@ -2,6 +2,7 @@
  "case": "s-mushroom-light-fill_container-false",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "44580d02cde78141422a1f77967a714b133a84c7d6582c4c7efc0e29a794e450",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

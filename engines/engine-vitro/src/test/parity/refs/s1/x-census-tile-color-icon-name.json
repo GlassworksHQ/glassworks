@@ -2,6 +2,7 @@
  "case": "x-census-tile-color-icon-name",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "71a755f3ea40b8706bdf5a77fb1b421859d61c6bfa79e46fe0f738235e055b58",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

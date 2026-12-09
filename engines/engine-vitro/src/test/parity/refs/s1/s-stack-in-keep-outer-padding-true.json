@@ -2,6 +2,7 @@
  "case": "s-stack-in-keep-outer-padding-true",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "b599694475fbd33e5d7f34498e37fedf9a901ea5820e3c4a197a38f6bfc40338",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

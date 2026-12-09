@@ -2,6 +2,7 @@
  "case": "thermostat-water-heater",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "a9482b0863e85fc19bcbca6037d9f90cdd7f2ebe1bdbf4f2d85dd1b1d2797c28",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

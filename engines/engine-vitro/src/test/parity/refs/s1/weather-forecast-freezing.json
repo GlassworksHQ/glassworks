@@ -2,6 +2,7 @@
  "case": "weather-forecast-freezing",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "74142246bb040aaf4fbda94be2ac3ded186f0b64cecfab22fc4a0f4cc7ac0977",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

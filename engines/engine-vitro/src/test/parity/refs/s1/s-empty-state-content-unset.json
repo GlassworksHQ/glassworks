@@ -2,6 +2,7 @@
  "case": "s-empty-state-content-unset",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "1c0d881de9bc2a681e06f86441000dff1212713b3d4e5ba0b877b8d142f05fe9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

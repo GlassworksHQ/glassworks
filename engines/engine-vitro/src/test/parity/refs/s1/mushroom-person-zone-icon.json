@@ -2,6 +2,7 @@
  "case": "mushroom-person-zone-icon",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "3c5fe0966211f8ebd733e553fada191ca8f3c366e1b388bb5be7c1eafce89835",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

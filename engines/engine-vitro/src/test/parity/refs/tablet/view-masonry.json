@@ -2,6 +2,7 @@
  "case": "view-masonry",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "927df5d23f870378501632aac13aec6ed49385739ecd9f8d9b941ca5a8b3412f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

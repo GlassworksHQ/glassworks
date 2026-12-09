@@ -2,6 +2,7 @@
  "case": "s-layout-cards-unset",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "f06716b0de00ed0cabb3a2afb709e92e8b0e3171ebeddba57cae952c79cc15e0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "weather-forecast",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "61eeb9560ea260c4175570c177f351344fa23e27cc6695a7914f442a355b69aa",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

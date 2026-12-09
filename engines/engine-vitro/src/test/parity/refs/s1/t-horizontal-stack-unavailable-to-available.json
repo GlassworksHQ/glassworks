@@ -2,6 +2,7 @@
  "case": "t-horizontal-stack-unavailable-to-available",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "8412fc9269010c00cbe6b35d35f5559fea7989e0b5b0075014bf86c8a828dcc1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

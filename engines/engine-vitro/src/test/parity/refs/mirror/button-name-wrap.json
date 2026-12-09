@@ -2,6 +2,7 @@
  "case": "button-name-wrap",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "50f134e271c9588143ea4ab70446d571213891dc7bbde7fe1d0b5960f4eda4c6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
