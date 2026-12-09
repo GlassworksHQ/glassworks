@@ -733,8 +733,6 @@ internal class HaBootstrapMetadata(
         // HA's frontend strings in the language in use now; a profile language arriving asks again. Every connection
         // reads HA's index again (it may have been upgraded since); an unchanged frontend reuses its cached files.
         ensureStrings(revalidate = true)
-        // Every loaded component's state words, as HA's hassConnected loads them: More Info of any entity has its words.
-        requests.loadComponentWords()
         // HA config (unit_system, location_name, time_zone — needed by custom cards reading hass.config, and by
         // `time_zone: server`)
         // ... and again whenever it changes (Home Assistant has started: the Home panel's dashboard follows it).
@@ -819,8 +817,9 @@ internal class HaBootstrapMetadata(
             fetchPanels()
             fetchDashboardList()
         }
-        // 7. Display data, after everything the first paint needs: the entity registry, then the icons and state
-        // translations for the view's entities.
+        // 7. Display data, after everything the first paint needs: every loaded component's state words in one request
+        // (HA's hassConnected), so More Info of any entity has its words, then the entity registry, and the view's icons.
+        requests.loadComponentWords()
         // The registry counts as one display request: when it is the only one that succeeds, cards still re-render.
         // Sent as one batch: the first answer can't re-render before the other requests are counted.
         displayBatch { gen ->

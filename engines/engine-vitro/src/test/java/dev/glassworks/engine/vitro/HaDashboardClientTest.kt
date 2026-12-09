@@ -407,7 +407,7 @@ class HaDashboardClientTest {
         val c = connected()
         assertTrue("on their way", c.loadDisplayFor(listOf("update.hallway_display_firmware")))
         awaitCondition("asked for the update domain's words") {
-            server.commands("frontend/get_translations").any { m -> m.optString("category") == "entity_component" && (0 until m.getJSONArray("integration").length()).any { m.getJSONArray("integration").getString(it) == "update" } }
+            componentWordsAsks().any { "update" in it.integrations() }
         }
         server.release("frontend/get_translations")
         awaitCondition("refused, and so no longer on their way") { !c.loadDisplayFor(listOf("update.hallway_display_firmware")) }
@@ -424,7 +424,7 @@ class HaDashboardClientTest {
         val c = connected()
         assertTrue(c.loadDisplayFor(listOf("update.hallway_display_firmware")))
         awaitCondition("the update domain's icons refused") {
-            server.commands("frontend/get_icons").any { m -> m.optString("category") == "entity_component" && m.getJSONArray("integration").toString().contains("\"update\"") } &&
+            server.commands("frontend/get_icons").any { m -> m.optString("category") == "entity_component" && m.optJSONArray("integration")?.toString()?.contains("\"update\"") == true } &&
                 server.answered.count { it == "frontend/get_icons" } >= server.commands("frontend/get_icons").size
         }
         // One more round trip: its answer is read after the icons' refusal, so that refusal has been applied by then.
