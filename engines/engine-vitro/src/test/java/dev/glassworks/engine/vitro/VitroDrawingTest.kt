@@ -293,7 +293,8 @@ class VitroDrawingTest {
             assertNull(engine.drawing()!!.shown!!.frontend)
             org.robolectric.shadows.ShadowLog.clear()
             dev.glassworks.engine.vitro.ui.SvgFallback.record("$base/local/plan.svg?token=s3cr3t", "a filter")
-            vitroView(page).session!!.svgNeedsFrontend("$base/local/plan.svg?token=s3cr3t", "a filter")
+            // A URL with credentials in it too (`user:pass@`): the log names the path alone (#1811 review).
+            vitroView(page).session!!.svgNeedsFrontend("http://u:s3cr3t@192.0.2.10:8123/local/plan.svg?token=s3cr3t", "a filter")
             awaitMain("the view on screen went to HA's frontend") { engine.drawing()?.shown?.frontend != null }
             assertTrue(engine.drawing()!!.shown!!.frontend!!.contains("is an SVG with a filter"))
             // A picture's query can carry a token: the log names the path only (CodeRabbit on #1811).

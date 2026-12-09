@@ -118,7 +118,10 @@ internal object SvgPicture {
         return null
     }
 
-    /** Tests: run on the SVG thread before each SVG is drawn. */
+    const val DRAW_TIMEOUT_MS = 5_000L
+    @Volatile internal var drawTimeoutMs = DRAW_TIMEOUT_MS
+
+    /** Tests: run as each SVG is drawn, on the SVG thread. */
     @Volatile internal var beforeRenderForTests: (() -> Unit)? = null
 
     /**
@@ -148,7 +151,6 @@ internal object SvgPicture {
         }
         val markup = bytes.copyOf(length)
         return {
-            beforeRenderForTests?.invoke()
             render(markup, markup.size, maxDim) ?: null.also { fallBack(url, "markup AndroidSVG can't read", needsFrontend) }
         }
     }
@@ -187,6 +189,7 @@ internal object SvgPicture {
      * px on its long edge, scaled to that size whatever size the root names. Null when AndroidSVG can't parse it.
      */
     fun render(bytes: ByteArray, length: Int, maxDim: Int): Bitmap? = runCatching {
+        beforeRenderForTests?.invoke()
         // Never expanded (an entity declaration goes to HA's frontend before this; this is the second lock).
         SVG.setInternalEntitiesEnabled(false)
         val text = String(bytes, 0, length, Charsets.UTF_8)

@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Application
 import android.graphics.Color
+import dev.glassworks.engine.vitro.ui.SvgCheck
 import dev.glassworks.engine.vitro.ui.SvgPicture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -74,7 +75,7 @@ class SvgPictureTest {
         assertEquals("animation", SvgPicture.unsupported("""$svg<style>@keyframes spin { to { transform: rotate(1turn); } }</style></svg>"""))
         assertEquals("a script", SvgPicture.unsupported("""$svg<script>alert(1)</script></svg>"""))
         assertEquals("a script", SvgPicture.unsupported("""$svg<rect onclick="go()"/></svg>"""))
-        assertEquals("an external reference", SvgPicture.unsupported("""$svg<image href="https://example.com/a.png"/></svg>"""))
+        assertEquals("an external reference", SvgPicture.unsupported("""$svg<use href="https://example.com/a.svg#x"/></svg>"""))
         assertEquals("an external reference", SvgPicture.unsupported("""$svg<rect fill="url(other.svg#g)"/></svg>"""))
         assertEquals("letter or word spacing", SvgPicture.unsupported("""$svg<text letter-spacing="2">Hi</text></svg>"""))
         assertEquals("a style rule on an element type with a class or state (`g.bars rect`)", SvgPicture.unsupported("""$svg<style>g.bars rect { fill: grey; }</style></svg>"""))
@@ -158,13 +159,55 @@ class SvgPictureTest {
             """$svg<symbol id="chair" viewBox="0 0 2 2"><rect width="2" height="2"/></symbol></defs>""" + """<use href="#chair" x="1"/>""".repeat(1000) + "</svg>"))
     }
 
+    @Test fun theParserSeesTheIdsAndHrefsAndroidSvgSees() {
+        // #1811's whole-scan review: spellings AndroidSVG accepts that a pattern over the text missed, each a <use> bomb
+        // the cap let through. Read with the XML parser AndroidSVG parses with, every one is counted.
+        val head = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:l="http://www.w3.org/1999/xlink" viewBox="0 0 10 10"><defs><g id="l0"><rect width="1" height="1"/></g>"""
+        fun bomb(idAttr: (Int) -> String, href: (Int) -> String = { """href="#l$it"""" }) = head +
+            (1..9).joinToString("") { l -> "<g ${idAttr(l)}>" + "<use ${href(l - 1)}/>".repeat(10) + "</g>" } + "</defs><use ${href(9)}/></svg>"
+        val reason = "more than ${SvgPicture.MAX_USE_REACH} elements drawn by <use>"
+        assertEquals("xml:id", reason, SvgPicture.unsupported(bomb({ """xml:id="l$it"""" })))
+        assertEquals("an id AndroidSVG trims", reason, SvgPicture.unsupported(bomb({ """id=" l$it """" })))
+        assertEquals("an id in character references", reason, SvgPicture.unsupported(bomb({ """id="&#108;$it"""" })))
+        assertEquals("an href in a namespace bound to xlink", reason, SvgPicture.unsupported(bomb({ """id="l$it"""" }, { """l:href="#l$it"""" })))
+        assertEquals("an id-like text in another attribute first", reason, SvgPicture.unsupported(bomb({ """data-x=" id='z$it'" id="l$it"""" })))
+        // Two elements with one id: getElementById finds the first, so the bomb is the first and the small one second.
+        assertEquals("the first of two with one id", reason, SvgPicture.unsupported(bomb({ """id="l$it"""" }).replace("</defs>", """<rect id="l9"/></defs>""")))
+    }
+
+    @Test fun whatMultipliesAndroidSvgsWorkGoesToHa() {
+        // Patterns tile, markers repeat at every vertex, images decode at full size on every draw: none is on the list.
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">"""
+        assertEquals("a <pattern>", SvgPicture.unsupported("""$svg<defs><pattern id="p" width="0.0001" height="0.0001"><rect width="1" height="1"/></pattern></defs><rect width="10" height="10" fill="url(#p)"/></svg>"""))
+        assertEquals("a <marker>", SvgPicture.unsupported("""$svg<defs><marker id="m"><path d="M0 0L1 1"/></marker></defs><path d="M0 0L5 5" marker-mid="url(#m)"/></svg>"""))
+        assertEquals("a <image>", SvgPicture.unsupported("""$svg<image href="data:image/png;base64,AAAA" width="1" height="1"/></svg>"""))
+        // A clip path redone for every use: a few uses pass, many don't.
+        val clip = """<defs><clipPath id="c"><rect width="5" height="5"/></clipPath></defs>"""
+        assertNull(SvgPicture.unsupported("$svg$clip" + """<rect clip-path="url(#c)" width="9" height="9"/>""".repeat(3) + "</svg>"))
+        assertEquals("clip paths or masks used too often", SvgPicture.unsupported("$svg$clip" + """<rect clip-path="url(#c)" width="9" height="9"/>""".repeat(SvgCheck.MAX_CLIP_USES + 1) + "</svg>"))
+        // CSS: its size, and its rules times the elements its cascade matches them against.
+        assertEquals("more than 64 KB of CSS", SvgPicture.unsupported("$svg<style>" + ".a { fill: red; } ".repeat(5_000) + "</style></svg>"))
+        assertEquals("more CSS rules times elements than Vitro draws", SvgPicture.unsupported(
+            "$svg<style>" + (0 until 2_000).joinToString("") { ".c$it{fill:red}" } + "</style>" + "<rect/>".repeat(2_000) + "</svg>"))
+    }
+
+    @Test fun stylesInTheSvgNamespaceAndInCdataAreRead() {
+        // <svg:style> and an s:style attribute in the SVG namespace are styles to AndroidSVG; a `</style` in CDATA isn't
+        // the sheet's end.
+        val ns = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg" xmlns:s="http://www.w3.org/2000/svg" viewBox="0 0 10 10">"""
+        assertEquals("a style rule on an element type with a class or state (`g.bars rect`)", SvgPicture.unsupported("""$ns<svg:style>g.bars rect { fill: red; }</svg:style></svg>"""))
+        assertEquals("geometry set in CSS", SvgPicture.unsupported("""$ns<rect s:style="height: 3px" width="1"/></svg>"""))
+        assertEquals("a style rule on an element type with a class or state (`g.bars rect`)",
+            SvgPicture.unsupported("""$ns<style><![CDATA[ .a { fill: red; } /* </style> */ g.bars rect { fill: grey; } ]]></style></svg>"""))
+    }
+
     @Test fun aQuotedLocalReferenceIsLocal() {
         // The optional quote backtracked: url("#g") and url('#g') read as external (CodeRabbit on #1811).
         val svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10">"""
         assertNull(SvgPicture.unsupported("""$svg<rect fill='url("#g")'/><rect fill="url('#g')"/><rect fill="url( '#g' )"/></svg>"""))
         assertNull(SvgPicture.unsupported("""$svg<use xlink:href=" #a"/><rect fill='url("data:image/png;base64,AA")'/></svg>"""))
         assertEquals("an external reference", SvgPicture.unsupported("""$svg<rect fill='url("other.svg#g")'/></svg>"""))
-        assertEquals("an external reference", SvgPicture.unsupported("""$svg<image href=" https://example.com/a.png"/></svg>"""))
+        assertEquals("an external reference", SvgPicture.unsupported("""$svg<use href=" https://example.com/a.svg#x"/></svg>"""))
     }
 
     @Test fun geometryInAStyleAttributeIsNamedToo() {
@@ -181,7 +224,7 @@ class SvgPictureTest {
         val svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10">"""
         assertNull("classes, compound classes, ids", SvgPicture.unsupported("""$svg<style>.room.on { fill: red; } #terrace { fill: url(#hatch); } .wall { stroke-width: 6; }</style></svg>"""))
         assertNull("a sheet in CDATA with a comment", SvgPicture.unsupported("""$svg<style><![CDATA[ /* rooms */ .room { fill: red; stroke-width: 2px; } ]]></style></svg>"""))
-        assertNull("local references and data: images", SvgPicture.unsupported("""$svg<use xlink:href="#a"/><rect fill="url(#g)"/><image href="data:image/png;base64,AAAA"/></svg>"""))
+        assertNull("local references", SvgPicture.unsupported("""$svg<use xlink:href="#a"/><rect fill="url(#g)"/></svg>"""))
         assertNull("a namespace URL is no reference", SvgPicture.unsupported("""<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"><rect/></svg>"""))
         assertNull("filter: none", SvgPicture.unsupported("""$svg<style>.a { filter: none; }</style></svg>"""))
         assertNull("a type alone", SvgPicture.unsupported("""$svg<style>rect { fill: grey; } .bars rect { fill: red; }</style></svg>"""))
