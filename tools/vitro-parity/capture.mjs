@@ -43,6 +43,7 @@ import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
 import { buildCaseRef, buildSharedRef, checkCorpusTree, checkCorpusWrite, isCommittedCorpus, parseArgs, pick, writeCorpusFile, writeCorpusFiles } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
+import { buttonCardTemplates } from './lib/batches.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { imageOutcomes, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
@@ -188,15 +189,8 @@ function loadCases() {
  * cases define differently fails, since one dashboard can hold only one.
  */
 function harnessConfig(cases) {
-  const templates = {};
-  for (const c of cases.filter((x) => (x.card || x.view_config) && x.button_card_templates)) {
-    for (const [name, t] of Object.entries(c.button_card_templates)) {
-      if (name in templates && JSON.stringify(templates[name]) !== JSON.stringify(t)) {
-        fail(`${c.id}: button-card template ${name} is defined differently by another case; give it a name of its own`);
-      }
-      templates[name] = t;
-    }
-  }
+  let templates;
+  try { templates = buttonCardTemplates(cases); } catch (e) { fail(e.message); }
   return {
     title: HARNESS_META.title,
     [MARKER_KEY]: MARKER_VALUE,
