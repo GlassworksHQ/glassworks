@@ -9,6 +9,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **Vitro draws an entities card's buttons header and footer natively.** A `header` or `footer` of `type: buttons`
+  shows its chips above the title or below the rows, behind Home Assistant's divider, and each chip toggles its entity
+  (a scene turns on), so the card no longer opens in Home Assistant's frontend. A picture or graph header or footer
+  still does.
 - **Vitro draws clock-weather-card natively.** Its header (the weather icon, temperature, condition, clock and date),
   the hourly or daily forecast strip and the forecast list with its temperature bars, in the card's own words for 42
   languages and all four icon styles. Vitro draws still icons, so a config is drawn natively with
