@@ -184,6 +184,16 @@ class SectionsViewChromeTest {
             settle(400, 800)
             assertTrue("back to one column: max 1 shows again", a.isShown)
             assertFalse("back to one column: min 2 hides again", b.isShown)
+            // A view kept aside while the window changes (the cache, another tab on screen) catches up when it shows again.
+            val parent = vv.parent as ViewGroup
+            parent.removeView(vv)
+            ShadowLooper.idleMainLooper()
+            metrics.widthPixels = 1440
+            parent.addView(vv)
+            settle(1440, 720)
+            assertTrue("shown again at four columns: the same cards", a === tileOf("light.a") && b === tileOf("light.b"))
+            assertFalse("shown again at four columns: max 1 hides", a.isShown)
+            assertTrue("shown again at four columns: min 2 shows", b.isShown)
         } finally {
             metrics.widthPixels = before
         }
