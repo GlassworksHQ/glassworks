@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.model.text
 
 /** The config checks of HA's small cards' `setConfig`: the error HA's card shows instead, or null when it builds. */
 object SmallCardConfigs {
@@ -130,7 +131,7 @@ class IframeCardView(
             elevation = 0f
         }
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-        raw.optString("title", "").ifEmpty { null }?.let { title ->
+        raw.text("title")?.let { title ->
             col.addView(TextView(ctx.context).apply {
                 val sp = ctx.scaledSp(24f)
                 textSize = sp
@@ -159,7 +160,7 @@ class IframeCardView(
         } else {
             open()
         }
-        contentDescription = raw.optString("title", "").ifEmpty { null }
+        contentDescription = raw.text("title")
     }
 
     /** HA's `error_secure_context`, when HA is on https and the frame's page isn't. */

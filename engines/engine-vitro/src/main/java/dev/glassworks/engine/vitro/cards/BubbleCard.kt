@@ -52,6 +52,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.model.text
 
 /**
  * Bubble Card 3.4.3 (Clooos/Bubble-Card, MIT), the configs Vitro draws as Bubble does (`compat/native-options.json`):
@@ -137,7 +138,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             // when it shrinks the name (a 150 px card: 90 px for the name, not 104).
             setPaddingRelative(0, 0, dpx(14f), 0)
         }
-        val iconName = raw.optString("icon").trim()
+        val iconName = raw.text("icon").orEmpty().trim()
         val icon = MdiIconView(ctx.context).apply { setIcon(iconName.ifEmpty { "mdi:blank" }, ctx.theme.primaryTextColor) }
         // No icon: `margin: 0px 8px; width: 0px`.
         if (iconName.isEmpty()) {
@@ -145,7 +146,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         } else {
             row.addView(icon, LinearLayout.LayoutParams(dpx(24f), dpx(24f)).apply { marginStart = dpx(8f); marginEnd = dpx(22f) })
         }
-        val name = raw.optString("name")
+        val name = raw.text("name").orEmpty()
         if (name.isNotEmpty()) {
             // h4.bubble-name: 16 px, 600, on ha-card's 1.6 line, `white-space: nowrap; overflow: hidden; text-overflow:
             // ellipsis` (v3.4.3 src/cards/separator/styles.css:16-23). The base card's styles make it `display: flex`
@@ -280,8 +281,8 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             // Name (`changeName`): the configured name, else the entity's friendly_name attribute (not HA's
             // computed name); a `name` button shows the configured one alone.
             name.setLine(
-                if (buttonType == "name") raw.optString("name")
-                else raw.optString("name").ifEmpty { s?.attributes?.get("friendly_name") as? String ?: "" },
+                if (buttonType == "name") raw.text("name").orEmpty()
+                else raw.text("name") ?: (s?.attributes?.get("friendly_name") as? String ?: ""),
             )
             // State line (`changeState`).
             val content = stateContent(eid)
@@ -301,7 +302,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             val iconColor = if (on && !noColor) palette.iconColor(s!!, raw) else ctx.theme.primaryTextColor
             // Bubble's `getIcon` has no icon for an entity that doesn't exist (no state to take one from): the
             // icon's circle stays empty, unless the card sets one.
-            val configIcon = raw.optString("icon").ifEmpty { null }
+            val configIcon = raw.text("icon")
             val missing = s == null && eid != null && ctx.store.isMissing(eid)
             val blank = missing && configIcon == null
             if (!blank) icon.setIcon(MdiIcons.resolveIconName(configIcon, s), iconColor)
@@ -409,7 +410,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
 
     /** `getImage`: the entity's picture, unless the card names an icon or sets `force_icon`. */
     private fun bubbleImage(s: EntityState): String? {
-        if (raw.optBoolean("force_icon", false) || raw.optString("icon").isNotEmpty()) return null
+        if (raw.optBoolean("force_icon", false) || raw.text("icon") != null) return null
         return (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture
     }
 
