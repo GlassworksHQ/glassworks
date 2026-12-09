@@ -510,11 +510,11 @@ test('formatEntityState writes a duration as HA does, at the entity\'s display p
   assert.equal(formatEntityState(duration('sensor.dishwasher_left', '1.5', 'h')), '1h 30m');
   assert.equal(formatEntityState(duration('sensor.dishwasher_left', '90', 'min')), '90m');
   assert.equal(formatEntityState(duration('sensor.uptime', '2.25', 'd')), '2d 6h');
-  // Seconds aren't one of the units HA formats: the number with its unit.
-  assert.equal(formatEntityState(duration('sensor.timer', '42', 's')), '42 s');
+  // Seconds aren't one of the units HA formats: the number with its unit via blankBeforeUnit (U+00A0).
+  assert.equal(formatEntityState(duration('sensor.timer', '42', 's')), '42\u00A0s');
   // Nor is a state that isn't a number.
   assert.equal(formatEntityState(duration('sensor.timer', 'unavailable', 'h')), 'Unavailable');
-  assert.equal(formatEntityState({ entity_id: 'sensor.boiler', state: '1.5', attributes: { unit_of_measurement: 'h' } }), '1.5 h');
+  assert.equal(formatEntityState({ entity_id: 'sensor.boiler', state: '1.5', attributes: { unit_of_measurement: 'h' } }), '1.5\u00A0h');
   // The registry's display precision rounds first, as HA's formatDuration does.
   page.ws().push({ type: 'registries', registries: { entities: { 'sensor.dishwasher_left': { entity_id: 'sensor.dishwasher_left', display_precision: 1 } } } });
   await settle();
@@ -704,9 +704,9 @@ test('attribute values and names are HA\'s: units by domain, its formatters, the
   assert.equal(h.formatEntityAttributeValueToParts(fan, 'percentage').map((p) => p.type).join(','), 'value,unit');
   const light = { entity_id: 'light.lamp', state: 'on', attributes: { brightness: 166, color_temp_kelvin: 2700 } };
   assert.equal(h.formatEntityAttributeValue(light, 'brightness'), '65%');
-  assert.equal(h.formatEntityAttributeValue(light, 'color_temp_kelvin'), '2,700 K');
+  assert.equal(h.formatEntityAttributeValue(light, 'color_temp_kelvin'), '2,700\u00A0K');
   const climate = { entity_id: 'climate.study', state: 'heat', attributes: { current_temperature: 19.5 } };
-  assert.equal(h.formatEntityAttributeValue(climate, 'current_temperature'), '19.5 °C', 'the config\'s unit');
+  assert.equal(h.formatEntityAttributeValue(climate, 'current_temperature'), '19.5\u00A0°C', 'the config\'s unit');
   assert.equal(h.formatEntityAttributeValue(fan, 'preset_mode'), 'eco', 'no translation: the value, as HA');
   assert.equal(h.formatEntityAttributeValue(fan, 'missing'), 'Unknown');
   assert.equal(h.formatEntityAttributeName(fan, 'device_id'), 'Device ID');
@@ -1040,7 +1040,7 @@ test('formatEntityState is HA\'s computeStateDisplay: precision, numbers, money,
   } });
   await settle();
   const f = page.card().hass.formatEntityState;
-  assert.equal(f({ entity_id: 'sensor.power', state: '1234.567', attributes: { unit_of_measurement: 'W' } }), '1,234.6 W', 'the registry\'s display precision');
+  assert.equal(f({ entity_id: 'sensor.power', state: '1234.567', attributes: { unit_of_measurement: 'W' } }), '1,234.6\u00A0W', 'the registry\'s display precision');
   assert.equal(f({ entity_id: 'sensor.count', state: '1234', attributes: { state_class: 'measurement' } }), '1,234', 'numeric by its state class, no unit');
   assert.equal(f({ entity_id: 'input_number.level', state: '40.0', attributes: { step: 1 } }), '40', 'a whole step: no decimals');
   assert.equal(f({ entity_id: 'sensor.bill', state: '12.5', attributes: { device_class: 'monetary', unit_of_measurement: 'EUR' } }), '€12.50');
