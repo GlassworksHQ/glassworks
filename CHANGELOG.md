@@ -18,8 +18,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ### Changed
 - **Vitro draws Home Assistant's Home overview natively.** The Home panel's overview, with its areas by floor, favorites,
   summaries, shortcuts and administrator tiles, is generated the way Home Assistant generates it and drawn by Vitro. An
-  overview with something Vitro doesn't draw yet (an energy summary or the empty home's buttons) still opens in Home
-  Assistant's frontend, whole. A tile or heading badge showing its area's name is drawn natively too.
+  overview with something Vitro doesn't draw yet (an energy summary, or the Add new device button on an empty home's
+  welcome, which opens Home Assistant's add-integration dialog) still opens in Home Assistant's frontend, whole. An
+  empty-state card's button icons are drawn natively. A tile or heading badge showing its area's name is drawn natively too.
 - **Vitro opens Home Assistant's Home panel (`/home`) itself.** While Home Assistant is starting, Vitro draws the
   panel's starting screen natively. Once it's running, Vitro draws the overview too (above), while the panel's other
   views (each area, media players and other devices) still open in Home Assistant's frontend until Vitro draws them.

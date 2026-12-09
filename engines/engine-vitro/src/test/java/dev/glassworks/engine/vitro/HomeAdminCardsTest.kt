@@ -363,7 +363,7 @@ class HomeAdminCardsTest {
         val c = ctx()
         val card = EmptyStateCardView(c, LovelaceParser.parseCard(raw("empty-state").put("buttons", buttons))).also { lay(it, 600) }
         fun button(label: String) = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>().single { it.contentDescription == label }
-        for ((label, icon) in listOf("Add device" to "plus", "Edit areas" to "home-edit")) {
+        for ((label, icon) in listOf("Add device" to "mdi:plus", "Edit areas" to "mdi:home-edit")) {
             val b = button(label)
             val glyph = all(b).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single()
             val text = all(b).filterIsInstance<TextView>().single()
