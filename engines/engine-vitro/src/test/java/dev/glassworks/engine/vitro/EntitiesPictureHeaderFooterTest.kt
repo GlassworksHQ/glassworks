@@ -149,6 +149,53 @@ class EntitiesPictureHeaderFooterTest {
         assertTrue("no hold without a hold_action", !pic.isLongClickable)
     }
 
+    @Test fun anEmptyTapOrHoldOnAPictureRunsNothing() {
+        // HA's handleAction with `{}`: no `action`, so no case runs (no More Info toast either); and `hasAction({})` binds
+        // a hold, so a long press is held and runs nothing rather than tapping on release.
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": ["light.lamp"],
+            "footer": {"type": "picture", "image": "$PNG", "tap_action": {}, "hold_action": {}}}"""))
+        loaded(c)
+        val pic = all(c).filterIsInstance<PictureHeaderFooterView>().single()
+        pic.performClick()
+        assertTrue("an empty tap runs nothing: $toasts $moreInfo $calls", toasts.isEmpty() && moreInfo.isEmpty() && calls.isEmpty())
+        assertTrue("an empty hold is a hold", pic.performLongClick())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("an empty hold runs nothing: $toasts $moreInfo $calls", toasts.isEmpty() && moreInfo.isEmpty() && calls.isEmpty())
+    }
+
+    @Test fun aShortPictureFooterEndsAStretchedCardToo() {
+        // A card given a height (a sections grid's rows): `#states { flex: 1 }` takes what's left, so the footer still
+        // ends at the card's bottom, even when it's shorter than its -16 px margin.
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": ["light.lamp"], "footer": {"type": "picture", "image": "$WIDE"}}"""))
+        loaded(c)
+        val density = activity.resources.displayMetrics.density
+        val w = View.MeasureSpec.makeMeasureSpec((400 * density).toInt(), View.MeasureSpec.EXACTLY)
+        val h = (c.measuredHeight + 100 * density).toInt()
+        c.measure(w, View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+        val pic = all(c).filterIsInstance<PictureHeaderFooterView>().single()
+        assertTrue("a short picture: ${pic.height} px", pic.height in 1 until (16 * density).toInt())
+        assertEquals("the stretched card ends with it", c.height - c.paddingBottom, topIn(c, pic) + pic.height)
+    }
+
+    @Test fun aPictureIsAnImageToTalkBackAndOnlyActsWhenItHasAnAction() {
+        // HA's img: `tabindex` only when `hasAnyAction`, its role an image either way; `alt_text: ""` is decorative.
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": ["light.lamp"],
+            "header": {"type": "picture", "image": "$PNG", "alt_text": "Room", "tap_action": {"action": "none"}},
+            "footer": {"type": "picture", "image": "$PNG", "alt_text": ""}}"""))
+        loaded(c)
+        val (header, footer) = all(c).filterIsInstance<PictureHeaderFooterView>().let { it[0] to it[1] }
+        assertTrue("no action: not clickable", !header.isClickable && !header.isFocusable)
+        assertEquals("Room", header.contentDescription)
+        assertEquals("an image", "android.widget.ImageView", header.createAccessibilityNodeInfo().className)
+        assertTrue("a tap: clickable", footer.isClickable)
+        assertEquals("still an image, not a button", "android.widget.ImageView", footer.createAccessibilityNodeInfo().className)
+        assertEquals("an empty alt names nothing", null, footer.contentDescription)
+    }
+
     @Test fun aPicturesActionEntitiesAreSubscribed() {
         val json = """{"type": "entities", "entities": ["light.lamp"],
             "header": {"type": "picture", "image": "/local/a.png", "tap_action": {"action": "more-info", "entity": "sensor.temp"},
@@ -158,10 +205,10 @@ class EntitiesPictureHeaderFooterTest {
     }
 
     private companion object {
-        /** A 20 x 4 px PNG: an image five times as wide as it's tall. */
         /** A 100 x 2 px PNG: a banner fifty times as wide as it's tall, under 16 px tall on a 400 px card. */
         const val WIDE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAAACCAIAAAAhLe5EAAAAFUlEQVR4nGPQiFowiohEDAPugiGEABeA4pGPtkP/AAAAAElFTkSuQmCC"
 
+        /** A 20 x 4 px PNG: an image five times as wide as it's tall. */
         const val PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAECAIAAAABPYjBAAAAEUlEQVR4nGPQiFpANmIYmpoBDjlaobtdwikAAAAASUVORK5CYII="
     }
 }
