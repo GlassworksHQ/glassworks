@@ -12,10 +12,14 @@ import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HistoryPoint
+import dev.glassworks.engine.vitro.energy.EnergyCollection
+import dev.glassworks.engine.vitro.energy.EnergyZones
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardConfig
 import org.json.JSONObject
+import java.time.ZoneId
 
 /**
  * What every card on a page shares, whatever view, theme or font it is built in: the Home Assistant it talks to
@@ -199,4 +203,32 @@ class VitroSession(
 ) {
     /** The main thread, for the cards' own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler = GuardedHandler(Looper.getMainLooper())
+
+    /** HA's energy collections on this page's connection, by key (HA's `connection._energy_<key>`). Main thread. */
+    private val energyCollections = HashMap<String, EnergyCollection>()
+
+    /**
+     * The energy collection [key], made on first use: every card that reads it shares its fetches, as HA's do. Its
+     * dates follow the user's `time_zone` setting, Home Assistant's zone (`get_config`) and the panel's. Main thread.
+     */
+    fun energyCollection(key: String): EnergyCollection = energyCollections.getOrPut(key) {
+        EnergyCollection(
+            key, callWs, watchConnection,
+            zones = {
+                val local = HaLocale.deviceTimeZone().toZoneId()
+                val server = (haConfig().optString("time_zone").ifEmpty { null } ?: HaLocale.serverTimeZone)
+                    ?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: local
+                EnergyZones(HaLocale.current.timeZone, server, local)
+            },
+            now = now,
+            scheduler = { delay, run ->
+                val r = Runnable { run() }
+                main.postDelayed(r, delay)
+                ({ main.removeCallbacks(r) })
+            },
+            stateUnit = { id -> store[id]?.attributes?.get("unit_of_measurement") as? String },
+            // `config.unit_system.length === "km"`: a config without one is HA's imperial default.
+            metricLength = { haConfig().optJSONObject("unit_system")?.optString("length") == "km" },
+        )
+    }
 }

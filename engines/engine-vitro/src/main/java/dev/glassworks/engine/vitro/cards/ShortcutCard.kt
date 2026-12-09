@@ -69,4 +69,9 @@ internal object ShortcutCardSpec : CardSpec(
     masonry = MasonrySize.Static { if (raw.optBoolean("vertical", false)) 2 else 1 },
     // hui-toggle-group-card, hui-shortcut-card, hui-alert-card: one row, two vertical.
     gridDefaults = { HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1) },
+    // hui-shortcut-card's `getGridOptions`: at least 6 columns and a row, or 3 and two vertical.
+    gridMinimums = { if (raw.optBoolean("vertical", false)) HaGridSize(3, 2) else HaGridSize(6, 1) },
+    // tileCardStyle: `ha-card { height: 100% }`, which a card pinned with card-mod's `position: fixed` resolves against
+    // the viewport (a grid cell already stretches every card).
+    fullHeight = true,
 )

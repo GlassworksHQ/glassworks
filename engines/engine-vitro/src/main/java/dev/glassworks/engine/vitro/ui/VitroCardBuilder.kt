@@ -318,8 +318,9 @@ internal fun VitroView.buildCardWithVars(
             })
             override fun conditional(b: CardBuild): View {
                 val child = card.childCards.firstOrNull()
-                // The conditional card stands in for its card, in the grid as anywhere else.
-                return if (child == null) View(context) else buildCard(child, ctx, fillViewport, layout = ctx.cardLayout)
+                // hui-conditional-card creates a plain hui-card without forwarding `layout`, so a card inside a
+                // section's conditional does not receive `layout = "grid"`.
+                return if (child == null) View(context) else buildCard(child, ctx, fillViewport)
             }
         }
         val b = CardBuild(ctx, card, context, fillViewport, islandGrid, childBuilder, host)

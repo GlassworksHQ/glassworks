@@ -10,6 +10,7 @@
         "(default)": {"keys": {"confirmation": "@confirmation"}},
         "none": {"keys": {"action": "any"}},
         "toggle": {"keys": {"action": "any", "confirmation": "@confirmation"}},
+        "fire-dom-event": {"gap": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events, such as an empty home's Add new device, which opens HA's add-integration dialog, one no URL opens), and Vitro has no page to fire it at yet"},
         "more-info": {"keys": {"action": "any", "entity": {"entity": ["*"]}, "confirmation": "@confirmation"}},
         "navigate": {
           "keys": {
@@ -2025,7 +2026,7 @@
           "text": "text",
           "appearance": {"values": ["accent", "filled", "plain"], "why": "Vitro draws HA's accent (the default), filled and plain buttons"},
           "variant": {"values": ["brand"], "why": "Vitro draws HA's brand buttons"},
-          "icon": {"gap": "an empty-state button's icon isn't drawn"},
+          "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
           "tap_action": "@action"
         }}}
       }
@@ -2033,10 +2034,7 @@
     "starting": {"keys": {}},
     "home-summary": {
       "keys": {
-        "summary": {
-          "values": ["alerts", "light", "climate", "security", "media_players", "maintenance", "persons"],
-          "why": "the energy summary reads HA's energy statistics, which Vitro doesn't fetch yet"
-        },
+        "summary": {"values": ["alerts", "light", "climate", "security", "media_players", "maintenance", "energy", "persons"]},
         "alert_entities": {"list": {"keys": {"entity": "any", "severity": {"values": ["alert", "warning"]}}}},
         "vertical": "@bool",
         "tap_action": "@action",

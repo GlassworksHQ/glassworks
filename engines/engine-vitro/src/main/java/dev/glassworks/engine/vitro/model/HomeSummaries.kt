@@ -16,7 +16,8 @@ import org.json.JSONArray
  * these filters use `domain`, `device_class` and `entity_category`, and an entity hidden in HA never matches), in
  * `hass.states`' order.
  *
- * `energy` (today's consumption, from HA's energy statistics) isn't worked out here: its card goes to HA's frontend.
+ * `energy` (today's consumption, from HA's energy statistics) isn't worked out here: its card reads HA's energy
+ * collection ([dev.glassworks.engine.vitro.energy.EnergyCollection]).
  */
 object HomeSummaries {
     /** `HOME_SUMMARIES`. */

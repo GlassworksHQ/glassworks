@@ -328,12 +328,16 @@ class DeviceParityReportTest {
                     cards += card(null, null, notes, finding = only)
                     continue
                 }
-                // One row per case and width: its slots, worst over them.
+                // One row per case and width: its slots, worst over them. Save the worst slot's comparison strip
+                // (never blindly slot 0 on a multi-slot view) and list any failing slots with their card types.
                 var gates: Gates? = null
                 var image: String? = null
                 var covered = 0.0
+                var worstSlot: SlotCapture? = null
+                val failingSlots = ArrayList<Triple<Int, String?, Gates>>()
                 // Which slots are another case's card, on each side ([NeighbourSpill.packedNeighbours]): none on a whole view.
                 val webNeighbour = NeighbourSpill.packedNeighbours(ws, si); val vitroNeighbour = NeighbourSpill.packedNeighbours(vs, si)
+                val pairCount = minOf(wIdx.size, vIdx.size)
                 for ((n, pair) in wIdx.zip(vIdx).withIndex()) {
                     val (wi, vi) = pair
                     val wr = webPx(ws[wi]); val vr = vitroPx(vs[vi])
@@ -411,13 +415,26 @@ class DeviceParityReportTest {
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
                         pairs.flatMap { it.problems }, size, wt?.third ?: ParityGates.MAX_WEIGHT, unmeasured = leftOut.isNotEmpty())
                     gates = gates?.let { old -> worse(old, g) } ?: g
-                    if (n == 0) {
-                        val unit = if (dialog) DIALOG else widthKey(width)
-                        image = "img/$unit/$id.png"
-                        val side = ParityDiff.sideBySide(ab, cb, pixel.image, "$unit: ${pct(pixel.tolerant)} differ, ink ${pct(ink.share)} (${pct(inkAll.share)} with text)", density, listOf("Web (GeckoView)", "Vitro", "Diff"))
-                        File(outDir, image).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    val slotType = ws[wi].optString("type").ifBlank { vs[vi].optString("type").ifBlank { null } }
+                    if (g.checks().isNotEmpty()) failingSlots += Triple(n, slotType, g)
+                    val prevWorst = worstSlot
+                    if (prevWorst == null || isWorseSlot(g, prevWorst.gates)) {
+                        prevWorst?.recycle()
+                        worstSlot = SlotCapture(n, slotType, ab, cb, pixel, ink, inkAll, g)
+                    } else {
+                        ab.recycle(); cb.recycle(); pixel.image.recycle()
                     }
                 }
+                worstSlot?.let { best ->
+                    val unit = if (dialog) DIALOG else widthKey(width)
+                    image = "img/$unit/$id.png"
+                    val caption = slotCaption(unit, best.index, pairCount, best.type, best.pixel, best.ink, best.inkAll)
+                    val side = ParityDiff.sideBySide(best.web, best.vitro, best.pixel.image, caption, density, listOf("Web (GeckoView)", "Vitro", "Diff"))
+                    File(outDir, image).apply { parentFile?.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    side.recycle()
+                    best.recycle()
+                }
+                if (pairCount > 1) failingSlotsNote(failingSlots, pairCount)?.let { notes += it }
                 if (covered > 0) notes += "another card's content runs into it: that band, ${pct(covered)} of its crop, is left out"
                 // An island of the card that wasn't drawn (DeviceParityRun's `undrawnIslands`, slot indices): one that was
                 // missed at the capture (`missedIslands`) leaves the card uncompared; one whose page draws nothing where
@@ -834,6 +851,51 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 val x1 = ceil((b.getDouble("x") + b.getDouble("w")) * dpr).toInt(); val y1 = ceil((b.getDouble("y") + b.getDouble("h")) * dpr).toInt()
                 intArrayOf(x0 + vx, y0 + vy, x1 - x0, y1 - y0)
             }
+        }
+
+        /** One slot's cropped bitmaps and scores, kept only for the worst slot of a case until its strip is written. */
+        private class SlotCapture(
+            val index: Int, val type: String?, val web: Bitmap, val vitro: Bitmap,
+            val pixel: PixelDiff, val ink: ParityGates.Ink, val inkAll: ParityGates.Ink, val gates: Gates,
+        ) {
+            fun recycle() { web.recycle(); vitro.recycle(); pixel.image.recycle() }
+        }
+
+        /** Normalized distance to the strictest gate (> 1.0 fails, > 1.3 fails clearly), for picking a view's worst card. */
+        internal fun slotSeverity(g: Gates): Double {
+            val ink = g.ink / ParityGates.MAX_INK_SHARE
+            val shape = (1.0 - g.ssim) / (1.0 - ParityGates.MIN_SSIM)
+            val region = g.region / ParityGates.MAX_REGION
+            val weight = g.weight?.let { abs(it) / g.weightTol } ?: 0.0
+            val width = g.width?.let { abs(it) / ParityGates.MAX_WIDTH } ?: 0.0
+            val size = g.size?.let { it / 2.0 } ?: 0.0
+            val text = if (g.textProblems.isNotEmpty()) 1.0 + g.textProblems.size else 0.0
+            return maxOf(ink, shape, region, weight, width, size, text)
+        }
+
+        /** Whether [candidate] is a worse card than [current]: clear fail > any fail > highest [slotSeverity]. */
+        internal fun isWorseSlot(candidate: Gates, current: Gates): Boolean {
+            val cClear = candidate.checks(clear = true).isNotEmpty(); val curClear = current.checks(clear = true).isNotEmpty()
+            if (cClear != curClear) return cClear
+            val cFail = candidate.checks().isNotEmpty(); val curFail = current.checks().isNotEmpty()
+            if (cFail != curFail) return cFail
+            return slotSeverity(candidate) > slotSeverity(current)
+        }
+
+        /** Strip caption for a slot: single-slot cases keep their unit; multi-slot views also name which card is shown. */
+        internal fun slotCaption(unit: String, slotIndex: Int, slotCount: Int, slotType: String?, pixel: PixelDiff, ink: ParityGates.Ink, inkAll: ParityGates.Ink): String {
+            val where = if (slotCount > 1) "$unit (slot ${slotIndex + 1}/$slotCount${slotType?.let { " $it" } ?: ""})" else unit
+            return "$where: ${pct(pixel.tolerant)} differ, ink ${pct(ink.share)} (${pct(inkAll.share)} with text)"
+        }
+
+        /** Which cards of a multi-slot view failed their gates, in order, for the report's notes. */
+        internal fun failingSlotsNote(failing: List<Triple<Int, String?, Gates>>, slotCount: Int): String? {
+            if (failing.isEmpty()) return null
+            val listed = failing.take(5).joinToString("; ") { (idx, type, g) ->
+                "slot ${idx + 1}/$slotCount${type?.let { " ($it)" } ?: ""}: ${g.failures().joinToString(", ")}"
+            }
+            val more = if (failing.size > 5) "; …" else ""
+            return "failing cards (${failing.size}/$slotCount): $listed$more"
         }
 
         /** One side's capture: its pixels, [w] x [h], and each slot's rect in them ([rect]: x, y, w, h in screen px). */

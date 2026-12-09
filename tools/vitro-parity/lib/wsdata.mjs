@@ -35,6 +35,10 @@ export const RECORDED_TYPES = new Set([
   // HA's admin tiles: the repairs card's open issues, and the discovered-devices card's config flows in progress.
   'repairs/list_issues',
   'config_entries/flow/subscribe',
+  // HA's energy collection (the Home overview's energy summary): its preferences and `energy/info`, before the
+  // statistics above.
+  'energy/get_prefs',
+  'energy/info',
 ]);
 
 /**
@@ -104,10 +108,11 @@ export function wsRecorder() {
 }
 
 /** The commands answered by one result (everything recorded but the subscriptions). */
-const ONE_SHOT = new Set(['history/history_during_period', 'recorder/statistics_during_period', 'recorder/statistic_during_period', 'recorder/get_statistics_metadata', 'rest/history/period', 'config/auth/list', 'update/release_notes', 'repairs/list_issues']);
+const ONE_SHOT = new Set(['history/history_during_period', 'recorder/statistics_during_period', 'recorder/statistic_during_period', 'recorder/get_statistics_metadata', 'rest/history/period', 'config/auth/list', 'update/release_notes', 'repairs/list_issues', 'energy/get_prefs', 'energy/info']);
 
 /** The calls whose answers describe the home itself (its repairs, its discovered devices): only the fake HA's are kept. */
-const PRIVATE_TYPES = new Set(['repairs/list_issues', 'config_entries/flow/subscribe']);
+// A home's energy preferences and `energy/info` name its meters: as private as its repairs.
+const PRIVATE_TYPES = new Set(['repairs/list_issues', 'config_entries/flow/subscribe', 'energy/get_prefs', 'energy/info']);
 const PRIVATE_EVENTS = new Set(['repairs_issue_registry_updated']);
 
 /**

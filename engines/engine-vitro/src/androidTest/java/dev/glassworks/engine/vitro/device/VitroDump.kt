@@ -222,7 +222,7 @@ object VitroDump {
                 val (l, r) = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact)
                 if (ShownChars.shows(l, r, clip.left, rightEdge)) {
                     sb.append(ch)
-                    if (!ch.isWhitespace()) { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }
+                    if (!ch.isWhitespace() && ch != '\u00A0') { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }
                 }
                 o++
             }
@@ -255,11 +255,11 @@ object VitroDump {
                 ?.let { (t, h) -> Rect(b.left, t, b.right, t + h) }
         }
         // TextUtils.ellipsize pads the cut text with U+FEFF (zero width) to keep its length: not something anyone reads.
-        val shown = visible.toString().replace("\uFEFF", "").replace(Regex("\\s+"), " ").trim()
+        val shown = visible.toString().replace("\uFEFF", "").replace(Regex("[\\s\\u00A0]+"), " ").trim()
         if (shown.isEmpty()) return null
         return JSONObject()
             .put("slot", slotIndex)
-            .put("text", text.toString().replace("\uFEFF", "").replace(Regex("\\s+"), " ").trim())
+            .put("text", text.toString().replace("\uFEFF", "").replace(Regex("[\\s\\u00A0]+"), " ").trim())
             .put("visible", shown)
             .put("lines", lines)
             .put("ellipsized", ellipsized)
@@ -322,10 +322,13 @@ object VitroDump {
         val calendars = JSONArray()
         val sheet = if (dialog) vv?.openSheet?.surface?.takeIf { it.isShown && it.width > 0 && it.height > 0 } else null
         // A sheet still loading what it shows (its spinner: an update's release notes), as the web probe counts HA's
-        // dialog's (lib/devicepage.mjs `dialogPending`): DeviceParityRun waits for none.
+        // dialog's (lib/devicepage.mjs `dialogPending`): DeviceParityRun waits for none. And one whose entity's state
+        // words are still on their way (an update outside the screen's dashboard reads "On" until they come, where HA's
+        // dialog reads "Update available" from the start: MoreInfoSheet.wordsPending, #1723).
         var dialogPending = 0
         if (sheet != null) {
-            dialogPending = all(sheet).count { it.javaClass.simpleName == "HaSpinner" && it.width > 0 && it.height > 0 && it.alpha > 0f && shown(it, sheet) }
+            dialogPending = all(sheet).count { it.javaClass.simpleName == "HaSpinner" && it.width > 0 && it.height > 0 && it.alpha > 0f && shown(it, sheet) } +
+                (if (vv?.openSheet?.wordsPending == true) 1 else 0)
             val at = screen(sheet)
             val wide = sheet.layoutParams.let { it != null && it.width != ViewGroup.LayoutParams.MATCH_PARENT }
             slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", sheet.width).put("h", sheet.height)
@@ -339,7 +342,7 @@ object VitroDump {
                 charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
             }
             all(sheet).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, sheet) }
-                .forEach { d -> described.put(JSONObject().put("slot", 0).put("text", d.contentDescription.toString().replace(Regex("\\s+"), " ").trim())) }
+                .forEach { d -> described.put(JSONObject().put("slot", 0).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
         }
         if (vv != null && !dialog) {
             val columns = masonryColumns(vv)
@@ -369,7 +372,7 @@ object VitroDump {
                 // Text a view draws on its canvas (a thermostat's dial, a gauge) is described for screen readers: present,
                 // with nothing to measure, as the host harness reads it (ParityViews.describedViews).
                 all(v).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, v) }
-                    .forEach { d -> described.put(JSONObject().put("slot", i).put("text", d.contentDescription.toString().replace(Regex("\\s+"), " ").trim())) }
+                    .forEach { d -> described.put(JSONObject().put("slot", i).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
                 // Each calendar's month grid: the scroll it draws, which of FullCalendar's outcomes that is, the others,
                 // and whether the run held it at HA's (#1453, CalendarScrollPick), for the report and whoever reads it.
                 all(v).filterIsInstance<CalendarCardView>().forEach { c ->

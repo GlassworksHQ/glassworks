@@ -714,7 +714,7 @@ class CoreParityTest {
         store.putLocal(EntityState("counter.cups", "3", mapOf("step" to 1)))
         val calls = ArrayList<Call>()
         val t = tile(store, calls, "input_number.volume", """{"type": "numeric-input", "style": "buttons"}""")
-        assertTrue(t.all().filterIsInstance<TextView>().any { it.text.toString() == "9 dB" })
+        assertTrue(t.all().filterIsInstance<TextView>().any { it.text.toString() == "9\u00A0dB" })
         t.byDescription("Increase").performClick()
         assertEquals("input_number.set_value input_number.volume", calls.last().toString())
         // getDouble, not getLong: 10.9 must not pass as 10.

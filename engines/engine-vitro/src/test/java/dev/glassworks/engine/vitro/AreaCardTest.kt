@@ -61,13 +61,13 @@ class AreaCardTest {
         return true
     }
 
-    private fun card(config: String): AreaCardView {
+    private fun card(config: String, cardLayout: String? = null): AreaCardView {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-        )
+        ).apply { this.cardLayout = cardLayout }
         return AreaCardView(ctx, LovelaceParser.parseCard(JSONObject(config)))
     }
 
@@ -153,7 +153,7 @@ class AreaCardTest {
         t("sensor.counter_t", "21.0"); t("sensor.window_t", "19.0"); t("sensor.fridge_t", "22.5"); t("sensor.chip_t", "60"); t("sensor.office_t", "30")
         store.putLocal(EntityState("sensor.hygro_h", "48", mapOf("device_class" to "humidity", "unit_of_measurement" to "%")))
         val card = card("""{"type": "area", "area": "kitchen", "sensor_classes": ["temperature", "humidity"]}""")
-        assertEquals(listOf("Kitchen", "21 °C · 48%"), shownTexts(card))
+        assertEquals(listOf("Kitchen", "21\u00A0°C · 48%"), shownTexts(card))
     }
 
     @Test
@@ -197,5 +197,42 @@ class AreaCardTest {
         store.putLocal(EntityState("camera.porch", "idle", mapOf("friendly_name" to "Porch camera")))
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("Porch camera", header(card).contentDescription?.toString())
+    }
+
+    @Test
+    fun compactVerticalInGridReservesFixedInfoHeightSoSiblingsAlign() {
+        // hui-area-card.ts: compact + vertical + layout === "grid" + grid_options.rows !== "auto" sets fixedInfoHeight
+        // on ha-tile-container (48 px info block, 2 px icon gap, 32 px two-line primary) so sibling area tiles with
+        // and without sensor lines align their icons to the same Y.
+        HaDisplay.applyAreas(JSONArray()
+            .put(JSONObject().put("area_id", "kitchen").put("name", "Kitchen").put("icon", JSONObject.NULL).put("picture", JSONObject.NULL))
+            .put(JSONObject().put("area_id", "lounge").put("name", "Lounge").put("icon", JSONObject.NULL).put("picture", JSONObject.NULL)))
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", "sensor.kitchen_temp").put("ai", "kitchen"))))
+        store.putLocal(EntityState("sensor.kitchen_temp", "21.5", mapOf("device_class" to "temperature", "unit_of_measurement" to "°C")))
+        val dp = activity.resources.displayMetrics.density
+        val withSensors = card("""{"type": "area", "area": "kitchen", "display_type": "compact", "vertical": true, "sensor_classes": ["temperature"], "grid_options": {"rows": 2, "columns": 4}}""", cardLayout = "grid")
+        val withoutSensors = card("""{"type": "area", "area": "lounge", "display_type": "compact", "vertical": true, "sensor_classes": [], "grid_options": {"rows": 2, "columns": 4}}""", cardLayout = "grid")
+        val autoRows = card("""{"type": "area", "area": "lounge", "display_type": "compact", "vertical": true, "sensor_classes": [], "grid_options": {"rows": "auto", "columns": 4}}""", cardLayout = "grid")
+        layout(withSensors, (159 * dp).toInt(), (120 * dp).toInt())
+        layout(withoutSensors, (159 * dp).toInt(), (120 * dp).toInt())
+        layout(autoRows, (159 * dp).toInt(), (120 * dp).toInt())
+
+        fun topInCard(card: AreaCardView, child: View): Int {
+            val r = android.graphics.Rect(0, 0, child.width, child.height)
+            card.offsetDescendantRectToMyCoords(child, r)
+            return r.top
+        }
+        val iconWith = shownIcons(withSensors).single()
+        val iconWithout = shownIcons(withoutSensors).single()
+        val iconAuto = shownIcons(autoRows).single()
+        // Both fixed-info-height cards place their icon at the exact same Y (~23 dp: 17 dp frame + 6 dp pad).
+        assertEquals("sibling compact vertical area cards must align their icons", topInCard(withSensors, iconWith), topInCard(withoutSensors, iconWithout))
+        assertEquals(23, Math.round(topInCard(withoutSensors, iconWithout) / dp))
+        // `rows: auto` does not reserve the 48 px info block, so a card without sensors centers lower.
+        assertTrue("rows: auto without sensors should center lower than fixedInfoHeight", topInCard(autoRows, iconAuto) > topInCard(withoutSensors, iconWithout) + (4 * dp).toInt())
+        // Primary label sits in a 32 px box with maxLines = 2 (ha-tile-info.twoline).
+        val loungeLabel = all(withoutSensors).filterIsInstance<TextView>().first { it.text.toString() == "Lounge" }
+        assertEquals(32, Math.round(loungeLabel.height / dp))
+        assertEquals(2, loungeLabel.maxLines)
     }
 }

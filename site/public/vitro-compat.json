@@ -903,6 +903,9 @@
               "confirmation": "@confirmation"
             }
           },
+          "fire-dom-event": {
+            "gap": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events, such as an empty home's Add new device, which opens HA's add-integration dialog, one no URL opens), and Vitro has no page to fire it at yet"
+          },
           "none": {
             "keys": {
               "action": "any"
@@ -5745,9 +5748,7 @@
                   ],
                   "why": "Vitro draws HA's brand buttons"
                 },
-                "icon": {
-                  "gap": "an empty-state button's icon isn't drawn"
-                },
+                "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
                 "tap_action": "@action"
               }
             }
@@ -5767,9 +5768,9 @@
               "security",
               "media_players",
               "maintenance",
+              "energy",
               "persons"
-            ],
-            "why": "the energy summary reads HA's energy statistics, which Vitro doesn't fetch yet"
+            ]
           },
           "alert_entities": {
             "list": {

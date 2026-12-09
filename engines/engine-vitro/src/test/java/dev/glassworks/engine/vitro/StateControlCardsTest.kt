@@ -465,7 +465,7 @@ class StateControlCardsTest {
             "min_temp" to 43.3, "max_temp" to 60, "current_temperature" to 48, "temperature" to 50, "supported_features" to 15,
         ))
         val dial = all(card).filterIsInstance<ThermostatDialView>().single()
-        assertEquals("Target, 50.0 °C, Currently 48 °C", dial.contentDescription.toString())
+        assertEquals("Target, 50.0 °C, Currently 48\u00A0°C", dial.contentDescription.toString())
         // The − and + set the tank through water_heater.set_temperature.
         all(card).single { it.contentDescription == "Increase temperature" }.performClick()
         assertEquals("water_heater.set_temperature", calls.single().service)

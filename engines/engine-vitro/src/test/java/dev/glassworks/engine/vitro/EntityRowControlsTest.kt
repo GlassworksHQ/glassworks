@@ -528,7 +528,7 @@ class EntityRowControlsTest {
         assertEquals("Off", EntityRowControls.secondaryText(EntityState("light.desk", "off", mapOf("brightness" to null)), "brightness", now))
         assertEquals("40%", EntityRowControls.secondaryText(EntityState("cover.blind", "open", mapOf("current_position" to 40)), "position", now))
         assertEquals("10%", EntityRowControls.secondaryText(EntityState("cover.blind", "open", mapOf("current_tilt_position" to 10)), "tilt-position", now))
-        assertEquals("no position: the state", "21 °C",
+        assertEquals("no position: the state", "21\u00A0°C",
             EntityRowControls.secondaryText(EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C")), "position", now))
         assertNull(EntityRowControls.secondaryText(auto, "none", now))
         assertNull(EntityRowControls.secondaryText(auto, null, now))

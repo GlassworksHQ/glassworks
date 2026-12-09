@@ -692,8 +692,8 @@ class EntityStoreTest {
 
     @Test
     fun sensorWithAUnitAppendsIt() {
-        assertEquals("21.5 °C", entity("sensor.kitchen_temp", "21.5", "unit_of_measurement" to "°C").formattedState())
-        assertEquals("340 W", entity("sensor.power", "340", "unit_of_measurement" to "W").formattedState())
+        assertEquals("21.5\u00A0°C", entity("sensor.kitchen_temp", "21.5", "unit_of_measurement" to "°C").formattedState())
+        assertEquals("340\u00A0W", entity("sensor.power", "340", "unit_of_measurement" to "W").formattedState())
         // A unit wins over the domain rules; HA writes `%` without a space.
         assertEquals("12%", entity("light.a", "12", "unit_of_measurement" to "%").formattedState())
     }
