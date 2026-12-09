@@ -65,10 +65,10 @@ class AreaCardTest {
         return true
     }
 
-    private fun card(config: String, cardLayout: String? = null, haVersion: String? = null): AreaCardView {
+    private fun card(config: String, cardLayout: String? = null, haVersion: String? = null, fontScale: Float = 1f): AreaCardView {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale), resources = emptyList(),
             haConfig = { haVersion?.let { JSONObject().put("version", it) } ?: JSONObject() },
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -277,24 +277,71 @@ class AreaCardTest {
     }
 
     @Test
-    fun compactVerticalSidePaddingIsGatedOnHa20268() {
-        // HA ha-tile-container.ts changed .vertical padding from 10px to `10px var(--ha-space-2)` (8 px sides) in 2026.8.
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactVerticalTwoLineNameLineHeightIgnoresFontScale() {
+        // HA's --_tile-info-fixed-primary-line-height is var(--ha-space-4) (fixed 16 px), not scaled by theme.fontScale.
+        HaDisplay.applyAreas(JSONArray()
+            .put(JSONObject().put("area_id", "utility").put("name", "Downstairs Utility Room").put("icon", JSONObject.NULL).put("picture", JSONObject.NULL)))
+        val dp = activity.resources.displayMetrics.density
+        val scaled = card(
+            """{"type": "area", "area": "utility", "display_type": "compact", "vertical": true, "grid_options": {"rows": 2, "columns": 4}}""",
+            cardLayout = "grid", haVersion = "2026.12.0", fontScale = 1.25f,
+        )
+        layout(scaled, (110 * dp).toInt(), (120 * dp).toInt())
+        val label = all(scaled).filterIsInstance<TextView>().first { it.text.toString() == "Downstairs Utility Room" }
+        assertEquals(2, label.lineCount)
+        val linePx = Math.round(16f * dp)
+        assertEquals("line 0 must stay 16 CSS px even at fontScale 1.25", linePx, label.layout.getLineBottom(0) - label.layout.getLineTop(0))
+        assertEquals("line 1 must stay 16 CSS px even at fontScale 1.25", linePx, label.layout.getLineBottom(1) - label.layout.getLineTop(1))
+        assertTrue("two lines (${label.layout.height} px) must still fit inside ${label.height} px box at fontScale 1.25",
+            label.layout.height <= label.height)
+    }
+
+    @Test
+    fun twoLineWrapAnd16PxLineBoxStayOutOfMasonryAutoRowsAndPre20268() {
+        kitchen()
+        val cases = listOf(
+            "masonry" to card("""{"type": "area", "area": "kitchen", "display_type": "compact", "vertical": true}""", cardLayout = null, haVersion = "2026.12.0"),
+            "rows: auto" to card("""{"type": "area", "area": "kitchen", "display_type": "compact", "vertical": true, "grid_options": {"rows": "auto"}}""", cardLayout = "grid", haVersion = "2026.12.0"),
+            "HA 2026.7" to card("""{"type": "area", "area": "kitchen", "display_type": "compact", "vertical": true, "grid_options": {"rows": 2}}""", cardLayout = "grid", haVersion = "2026.7.3"),
+        )
+        for ((name, c) in cases) {
+            val label = all(c).filterIsInstance<TextView>().first { it.text.toString() == "Kitchen" }
+            assertEquals("$name must keep single-line primary", 1, label.maxLines)
+            val spans = (label.text as? Spanned)?.getSpans(0, label.text.length, CssLineBoxSpan::class.java).orEmpty()
+            assertTrue("$name must not attach 16 px CssLineBoxSpan", spans.isEmpty())
+            assertTrue("$name must not turn on cssWrap()", label.breakStrategy != Layout.BREAK_STRATEGY_SIMPLE)
+        }
+    }
+
+    @Test
+    fun compactVerticalSidePaddingFollowsHaReleaseHistoryAndHorizontalStays10() {
+        // HA ha-tile-container.ts .vertical side padding:
+        //   <= 2026.5: 10 px
+        //   2026.6–2026.7 (a147fc4fe): 0 px (`10px 0`)
+        //   2026.8+ (799109031): 8 px (`10px var(--ha-space-2)`)
         kitchen()
         val dp = activity.resources.displayMetrics.density
         val tileRowField = AreaCardView::class.java.getDeclaredField("tileRowView").also { it.isAccessible = true }
-        val pre20268 = card("""{"type": "area", "area": "kitchen", "display_type": "compact", "vertical": true}""", haVersion = "2026.7.3")
-        val ha20268 = card("""{"type": "area", "area": "kitchen", "display_type": "compact", "vertical": true}""", haVersion = "2026.8.0")
-        val rowPre = tileRowField.get(pre20268) as View
-        val row20268 = tileRowField.get(ha20268) as View
+        val p10 = Math.round(10f * dp)
+        val p8 = Math.round(8f * dp)
 
-        assertEquals("pre-2026.8 vertical compact left padding should be 10 px", Math.round(10f * dp), rowPre.paddingLeft)
-        assertEquals("pre-2026.8 vertical compact right padding should be 10 px", Math.round(10f * dp), rowPre.paddingRight)
-        assertEquals("pre-2026.8 vertical compact top padding should be 10 px", Math.round(10f * dp), rowPre.paddingTop)
-        assertEquals("pre-2026.8 vertical compact bottom padding should be 10 px", Math.round(10f * dp), rowPre.paddingBottom)
+        val expectedVerticalSide = listOf("2026.5.4" to p10, "2026.6.0" to 0, "2026.7.3" to 0, "2026.8.0" to p8)
+        for ((version, side) in expectedVerticalSide) {
+            val row = tileRowField.get(card("""{"type": "area", "area": "kitchen", "display_type": "compact", "vertical": true}""", haVersion = version)) as View
+            assertEquals("$version vertical compact left padding", side, row.paddingLeft)
+            assertEquals("$version vertical compact right padding", side, row.paddingRight)
+            assertEquals("$version vertical compact top padding", p10, row.paddingTop)
+            assertEquals("$version vertical compact bottom padding", p10, row.paddingBottom)
+        }
 
-        assertEquals("2026.8+ vertical compact left padding should be 8 px", Math.round(8f * dp), row20268.paddingLeft)
-        assertEquals("2026.8+ vertical compact right padding should be 8 px", Math.round(8f * dp), row20268.paddingRight)
-        assertEquals("2026.8+ vertical compact top padding should be 10 px", Math.round(10f * dp), row20268.paddingTop)
-        assertEquals("2026.8+ vertical compact bottom padding should be 10 px", Math.round(10f * dp), row20268.paddingBottom)
+        for (version in listOf("2026.5.4", "2026.7.3", "2026.8.0")) {
+            val row = tileRowField.get(card("""{"type": "area", "area": "kitchen", "display_type": "compact", "vertical": false}""", haVersion = version)) as View
+            assertEquals("$version horizontal compact left padding", p10, row.paddingLeft)
+            assertEquals("$version horizontal compact right padding", p10, row.paddingRight)
+            assertEquals("$version horizontal compact top padding", 0, row.paddingTop)
+            assertEquals("$version horizontal compact bottom padding", 0, row.paddingBottom)
+        }
     }
 }

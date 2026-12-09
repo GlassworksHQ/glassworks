@@ -170,7 +170,12 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         val row = LinearLayout(ctx.context).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
-            val sidePad = if (hasFixedInfoHeight) ctx.px(8f) else pad
+            // ha-tile-container .vertical side padding: 10 px <= 2026.5, 0 in 2026.6–2026.7 (a147fc4fe), 8 px from 2026.8 (799109031).
+            val sidePad = when {
+                hasFixedInfoHeight -> ctx.px(8f)
+                HaRelease.has(HaChange.TILE_VERTICAL_ZERO_SIDE_PADDING, ctx.haConfig()) -> 0
+                else -> pad
+            }
             if (vertical) setPadding(sidePad, pad, sidePad, pad) else setPadding(pad, 0, pad, 0)
             minimumHeight = ctx.px(56f)
             clipChildren = false
@@ -219,8 +224,8 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         val area = HaDisplay.areas[areaId]
         // hui-area-card: `this._config.name || computeAreaName(area)`, so an empty name is the area's.
         nameView.text = config.name(null)?.ifEmpty { null } ?: area?.name ?: areaName(config)
-        // ha-tile-info.twoline: --_tile-info-fixed-primary-line-height: var(--ha-space-4) (16 px) inside the 32 px box.
-        if (fixedInfo && nameView.text.isNotEmpty()) lineBox(ctx, nameView, 16f, 1f, cumulative = true)
+        // ha-tile-info.twoline: --_tile-info-fixed-primary-line-height: var(--ha-space-4) (fixed 16 px, unscaled by fontScale) inside the 32 px box.
+        if (fixedInfo && nameView.text.isNotEmpty()) lineBox(ctx, nameView, 16f / ctx.theme.fontScale, 1f, cumulative = true)
         val icon = area?.icon
         tileIcon.setIcon(icon ?: "mdi:texture-box", tileColor)
         headerIcon.visibility = if (icon != null) VISIBLE else GONE
