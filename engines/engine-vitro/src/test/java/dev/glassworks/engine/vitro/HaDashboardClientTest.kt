@@ -526,6 +526,175 @@ class HaDashboardClientTest {
         }
     }
 
+    private fun entityWordsAsks() = server.commands("frontend/get_translations").filter { it.optString("category") == "entity" }
+
+    /**
+     * One request sent and answered after everything the client sent before it: the fake reads one socket in order, so
+     * whatever went out before has been received by then. Counting after it waits on the requests, not on a clock.
+     */
+    private fun HaDashboardClient.roundTrip() {
+        val answered = java.util.concurrent.CompletableFuture<Boolean>()
+        callWs(JSONObject().put("type", "get_config")) { ok, _, _ -> answered.complete(ok) }
+        answered.get(10, TimeUnit.SECONDS)
+    }
+
+    /** A washer of an integration whose entities have a `translation_key`, and a lamp of one whose don't; neither followed. */
+    private fun keyedRegistry() {
+        server.entityRegistryDisplay = JSONObject().put("entities", org.json.JSONArray()
+            .put(JSONObject().put("ei", "sensor.washer_operation").put("pl", "home_connect").put("tk", "operation_state"))
+            .put(JSONObject().put("ei", "light.porch").put("pl", "hue")))
+        server.entityTranslations = JSONObject()
+            .put("component.home_connect.entity.sensor.operation_state.state.run", "Running")
+            .put("component.hue.entity.light.scene.name", "Scene")
+    }
+
+    /**
+     * #1793: at connect, the `entity` words of the integrations whose entities the registry gives a `translation_key`,
+     * whether or not the dashboard follows them, and only theirs (HA's frontend loads the whole category, megabytes on a
+     * large install): More Info of such an entity has its words.
+     */
+    @Test
+    fun anIntegrationsWordsComeAtConnectForTheRegistrysTranslationKeys() {
+        keyedRegistry()
+        val c = connected()
+        awaitCondition("the washer's words in") { HaDisplay.hasPlatformWords("home_connect") }
+        assertEquals("one request, for the keyed integration only", listOf(listOf("home_connect")), entityWordsAsks().map { it.integrations() })
+        assertFalse("its More Info doesn't wait", c.loadDisplayFor(listOf("sensor.washer_operation")))
+        c.roundTrip() // what that sent (its icons, and its words if it asked again) is in
+        assertEquals("not asked again for it", 1, entityWordsAsks().size)
+    }
+
+    /**
+     * #1798 review: an entity of a keyed integration the dashboard follows: its integration's words are asked for once on
+     * a first connect, not by the view's per-domain path and again by the connect's request.
+     */
+    @Test
+    fun aFollowedKeyedEntitysIntegrationWordsAreAskedForOnce() {
+        keyedRegistry()
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
+        val c = connected()
+        awaitCondition("the washer's words in") { HaDisplay.hasPlatformWords("home_connect") }
+        c.roundTrip() // everything the startup sent for it is in
+        assertEquals(1, entityWordsAsks().count { "home_connect" in it.integrations() })
+    }
+
+    /** #1798 review: an integration the registry gains later (`entity_registry_updated`) has its words asked for then. */
+    @Test
+    fun anIntegrationTheRegistryGainsLaterHasItsWordsAskedFor() {
+        keyedRegistry()
+        server.entityTranslations!!.put("component.miele.entity.sensor.program_phase.state.drying", "Drying")
+        connected()
+        awaitCondition("the first integration's words") { HaDisplay.hasPlatformWords("home_connect") }
+        server.entityRegistryDisplay!!.getJSONArray("entities")
+            .put(JSONObject().put("ei", "sensor.dryer_phase").put("pl", "miele").put("tk", "program_phase"))
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitCondition("the new integration's words asked for") { entityWordsAsks().any { it.integrations() == listOf("miele") } }
+    }
+
+    /** #1798 review: HA refusing the integrations' words ends More Info's wait for them, as for a domain's. */
+    @Test
+    fun refusedIntegrationWordsArentWaitedFor() {
+        keyedRegistry()
+        server.entityTranslations = null // the fake refuses the category
+        val c = connected()
+        awaitCondition("asked for") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+        awaitCondition("refused: nothing on its way") { !c.loadDisplayFor(listOf("sensor.washer_operation")) }
+    }
+
+    /** #1798 review: a language change asks for the integrations' words again, in the new language. */
+    @Test
+    fun aLanguageChangeAsksForTheIntegrationsWordsAgain() {
+        keyedRegistry()
+        try {
+            connected(connect = userDataConnect(JSONObject(), null))
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            // The registry is in before the language (this connect's), and nothing goes out until the language is known.
+            awaitCondition("the registry in") { HaDisplay.keyedPlatforms().contains("home_connect") }
+            assertTrue("nothing before the user's language is known", entityWordsAsks().isEmpty())
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+            awaitCondition("the integration's words in German") { entityWordsAsks().any { "home_connect" in it.integrations() && it.optString("language") == "de" } }
+            assertEquals("once", 1, entityWordsAsks().count { "home_connect" in it.integrations() })
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "fr")))
+            awaitCondition("and again in French") { entityWordsAsks().any { "home_connect" in it.integrations() && it.optString("language") == "fr" } }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1798 review: the per-domain path asks for a followed keyed entity's integration words before the user's language
+     * is known (the registry in first); the language then turns out to be the device's, so nothing is forgotten, and the
+     * connect's request, going out now, doesn't ask for them again: one reservation (`pw:`) for both paths.
+     */
+    @Test
+    fun wordsTheViewAskedForBeforeTheLanguageArentAskedForAgainByTheConnectsRequest() {
+        keyedRegistry()
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
+        server.holdTypes += "frontend/get_translations" // the view's words still on their way when the language comes
+        try {
+            val c = connected(connect = userDataConnect(JSONObject(), null))
+            awaitCondition("the view's request for them") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+            assertTrue("the connect's request waits for the language", componentWordsAsks().none { !it.has("integration") })
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            val language = dev.glassworks.engine.vitro.data.HaLocale.current.language
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", language)))
+            awaitCondition("the connect's request out") { componentWordsAsks().any { !it.has("integration") } }
+            c.roundTrip() // and the integrations' words, had it asked for them
+            assertEquals(1, entityWordsAsks().count { "home_connect" in it.integrations() })
+            server.release("frontend/get_translations")
+            awaitCondition("then in") { HaDisplay.hasPlatformWords("home_connect") }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1798 review: a language change with a followed keyed entity: while the words in the new language are on their way
+     * (held), its More Info waits for them and doesn't ask again; once they're in, it doesn't wait.
+     */
+    @Test
+    fun aFollowedEntitysWordsInTheNewLanguageOnTheirWayArentAskedForAgain() {
+        keyedRegistry()
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
+        try {
+            val c = connected(connect = userDataConnect(JSONObject(), null))
+            awaitCondition("the view's request for them") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+            c.roundTrip()
+            server.holdTypes += "frontend/get_translations"
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+            fun german() = entityWordsAsks().count { "home_connect" in it.integrations() && it.optString("language") == "de" }
+            awaitCondition("asked for in German") { german() > 0 }
+            assertTrue("on their way", c.loadDisplayFor(listOf("sensor.washer_operation")))
+            c.roundTrip() // what that sent is in
+            assertEquals("in German once", 1, german())
+            server.release("frontend/get_translations")
+            awaitCondition("then in") { !c.loadDisplayFor(listOf("sensor.washer_operation")) }
+            c.roundTrip()
+            assertEquals("and not asked for again", 1, german())
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /** #1793: while that request is out, More Info of such an entity doesn't ask for the integration's words again. */
+    @Test
+    fun anIntegrationsWordsOnTheirWayArentAskedForAgain() {
+        keyedRegistry()
+        server.holdTypes += "frontend/get_translations"
+        val c = connected()
+        awaitCondition("the integration's words asked for") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+        assertTrue("on their way", c.loadDisplayFor(listOf("sensor.washer_operation")))
+        awaitCondition("its icons asked for") { server.commands("frontend/get_icons").any { it.optString("category") == "entity" } }
+        c.roundTrip() // and its words, had it asked for them again
+        assertEquals("its words once", 1, entityWordsAsks().count { "home_connect" in it.integrations() })
+        server.release("frontend/get_translations")
+        awaitCondition("then in") { !c.loadDisplayFor(listOf("sensor.washer_operation")) }
+    }
+
     /** #1749: a language change asks for every component's words again, in the new language. */
     @Test
     fun aLanguageChangeAsksForEveryComponentsWordsAgain() {

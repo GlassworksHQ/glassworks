@@ -72,6 +72,30 @@ internal class DisplayRequests(
     }
 
     /**
+     * The entity registry came, or changed, on connection [gen]: the `entity` words of its integrations with a
+     * `translation_key` go out now, if every component's have (the user's language is known then), else with them.
+     */
+    fun registryLoaded(gen: Int) {
+        if (synchronized(lock) { allWordsGen == gen }) loadIntegrationWords(gen)
+    }
+
+    /**
+     * Every integration's `entity` words that an entity in the registry reads by its `translation_key` (#1793), as HA's
+     * frontend loads the `entity` category at connect, but only theirs: the unfiltered category runs to megabytes on an
+     * install with a few large integrations (HA 2026.12: 2.5 MB for every integration's), where these are what Vitro can
+     * show. Each once per connection and language; their icons stay the per-domain path's.
+     */
+    private fun loadIntegrationWords(gen: Int) {
+        // Each integration's words are asked for once per connection and language (`pw:`, which [load] reserves too, as
+        // it asks): whichever asks first has them on their way, and the other leaves them be.
+        val want = HaDisplay.keyedPlatforms().filter { !HaDisplay.hasPlatformWords(it) }
+        val names = displayCount.reserve(gen, want.map { "pw:$it" }).map { it.substring(3) }
+        ask(gen, "frontend/get_translations", "entity", names) {
+            HaDisplay.applyTranslations(it, false, names)
+        }
+    }
+
+    /**
      * Every loaded component's `entity_component` words, in one request, on connection [gen]: the one its caller checked
      * (the gate's, under [lock]), or the current one. A connection that has ended since sends nothing: a reconnect
      * between the check and here must not send the new connection's request before its own language is known.
@@ -103,6 +127,7 @@ internal class DisplayRequests(
             componentWordsIn(gen, seq)
             settle(gen) // not sent (the connection is going): nothing else will settle it
         }
+        loadIntegrationWords(gen) // with them, in the same language, once the registry says which
     }
 
     /** The connect request [seq] is answered: the domains left to it that still lack words are asked for one by one. */
@@ -137,7 +162,10 @@ internal class DisplayRequests(
         ask(gen, "frontend/get_icons", "entity_component", newDomains) { HaDisplay.applyIcons(it, true, newDomains) }
         ask(gen, "frontend/get_translations", "entity_component", words) { HaDisplay.applyTranslations(it, true, words) }
         ask(gen, "frontend/get_icons", "entity", newPlatforms) { HaDisplay.applyIcons(it, false, newPlatforms) }
-        ask(gen, "frontend/get_translations", "entity", newPlatforms) { HaDisplay.applyTranslations(it, false, newPlatforms) }
+        // An integration's words: not once in (its icons may not be), and not twice on this connection and language
+        // (`pw:`, shared with the connect's request, [loadIntegrationWords]): reserved here only for the ones asked now.
+        val platformWords = displayCount.reserve(gen, newPlatforms.filter { !HaDisplay.hasPlatformWords(it) }.map { "pw:$it" }).map { it.substring(3) }
+        ask(gen, "frontend/get_translations", "entity", platformWords) { HaDisplay.applyTranslations(it, false, platformWords) }
     }
 
     private fun ask(gen: Int, type: String, category: String, names: List<String>, write: (JSONObject) -> Unit) {
