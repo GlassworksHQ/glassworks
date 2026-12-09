@@ -1,6 +1,7 @@
 {
  "case": "tile-vertical-in-stack",
  "frame": "tablet",
+ "source": "fakeha",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,
