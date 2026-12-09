@@ -276,6 +276,21 @@ class ImageUrlLoadTest {
         }
     }
 
+    @Test fun aBodyPastTheSpoolsCapIsShownToTheSvgCheckBeforeItsDropped() {
+        // Past spoolMax the loader gave up before its SVG check: a declared SVG that big was left an empty picture. Now
+        // the check hears its size (its start when it had one), declared length or streamed (CodeRabbit on #1811).
+        val body = ByteArray(3000) { 'x'.code.toByte() }
+        var heard = -1L
+        assertNull(ImageBody.decode(java.io.ByteArrayInputStream(body), expected = 3000L, cacheDir = activity.cacheDir, max = 1 shl 10,
+            spoolMax = 2048, fullColor = false) { _, _, total -> heard = total; null })
+        assertEquals("its declared length", 3000L, heard)
+        heard = -1L
+        assertNull(ImageBody.decode(java.io.ByteArrayInputStream(body), expected = -1L, cacheDir = activity.cacheDir, max = 1 shl 10,
+            spoolMax = 2048, fullColor = false) { _, _, total -> heard = total; null })
+        assertTrue("what came past the cap: $heard", heard > 2048)
+        assertTrue(spooled().isEmpty())
+    }
+
     @Test fun theSvgQueueHasAnEnd() {
         // One SVG drawing for good (a <use> bomb the scan missed, a huge plan) mustn't queue every later one without end,
         // each holding its markup: past the queue's room, a picture goes to HA's frontend, recorded (#1811 review).

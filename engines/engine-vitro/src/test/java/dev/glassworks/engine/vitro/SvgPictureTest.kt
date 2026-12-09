@@ -82,6 +82,38 @@ class SvgPictureTest {
         assertEquals("geometry set in CSS", SvgPicture.unsupported("""$svg<style>.tall { height: 36px; }</style></svg>"""))
     }
 
+    private fun prepared(bytes: ByteArray, total: Long = bytes.size.toLong(), declared: Boolean = false): Pair<Boolean, List<String>> {
+        val said = ArrayList<String>()
+        val job = SvgPicture.prepare("http://192.0.2.10:8123/local/a.svg", bytes, bytes.size, total, 200, declared) { _, why -> said += why }
+        dev.glassworks.engine.vitro.ui.SvgFallback.clear()
+        return (job != null) to said
+    }
+
+    @Test fun aDeclaredSvgPastEveryCapIsRecordedNotLeftEmpty() {
+        // Past the body's 64 MiB the loader stops before it reads a byte: a picture served as an SVG says its size, so its
+        // view goes to HA's frontend as before #1804 (CodeRabbit on #1811).
+        assertEquals(false to listOf("more than 2 MB of markup"), prepared(ByteArray(0), total = 70L shl 20, declared = true))
+        assertEquals("nor read as a bitmap: no SVG, nothing said", false to emptyList<String>(), prepared(ByteArray(0), total = 70L shl 20))
+    }
+
+    @Test fun anEncodingOtherThanUtf8GoesToHa() {
+        // Vitro reads the markup as UTF-8: an SVG declared in another encoding would draw its é wrong (CodeRabbit on #1811).
+        val body = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><text>Caf\u00e9</text></svg>"
+        assertEquals(false to listOf("a text encoding other than UTF-8 (ISO-8859-1)"),
+            prepared(("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>" + body).toByteArray(Charsets.ISO_8859_1)))
+        assertEquals("UTF-8 declared", true to emptyList<String>(), prepared(("<?xml version='1.0' encoding='utf-8'?>" + body).toByteArray()))
+        assertEquals("none declared", true to emptyList<String>(), prepared(body.toByteArray()))
+        assertEquals("a UTF-8 byte order mark", true to emptyList<String>(), prepared(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + body).toByteArray()))
+    }
+
+    @Test fun theRootIsTheFirstElementNotAnSvgInAComment() {
+        // An `<svg …>` in a comment, CDATA or the DOCTYPE before the root isn't the root: its size isn't the picture's.
+        val bmp = draw("""<?xml version="1.0"?><!-- <svg width="10" height="10"> --><!DOCTYPE svg [ ]><svg xmlns="http://www.w3.org/2000/svg" width="400" height="100"><rect width="400" height="100" fill="red"/></svg>""")
+        assertEquals(200, bmp.width)
+        assertEquals("the root's 4:1, not the comment's 1:1", 50, bmp.height)
+        assertFalse("an svg in a comment isn't an SVG", SvgPicture.looksLikeSvg("<!-- <svg> --><html><body/></html>".toByteArray()))
+    }
+
     @Test fun theScanIsLinearWhateverIsLeftOpen() {
         // A root tag, a <style>, a comment or a style attribute never closed: regexes that ran to the end of the text
         // from every start (400 KB of `<svg ` took 41 s, 200 KB of `<style>` 19 s, #1811 review). Timed by hand.
