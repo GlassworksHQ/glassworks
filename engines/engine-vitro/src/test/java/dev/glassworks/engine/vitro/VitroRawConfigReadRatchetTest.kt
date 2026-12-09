@@ -16,7 +16,8 @@ import org.junit.Test
  * (`model/ConfigText.kt`), which reads null and "" as none.
  *
  * Every Kotlin file in the engine's config code ([SCOPE]: cards/, model/, compat/ and ui/) has at most [ALLOWED]'s
- * count of `.optString(` calls, comments and string literals aside: today's, when this was written. Some read HA's own
+ * count of `optString(` calls (on a receiver or an implicit one, `with(raw) { optString(…) }`; a declaration isn't one),
+ * comments and string literals aside: today's, when this was written. Some read HA's own
  * data, not config; they count all the same, and moving them to `text` (or a typed read) lowers the count. The count
  * only goes down: a file under its allowance fails until its entry comes down to match, and a file at none, or gone,
  * until its entry goes.
@@ -71,7 +72,19 @@ class VitroRawConfigReadRatchetTest {
 
     internal object RawReads {
         /** [src]'s `.optString(` calls, comments and string literals aside ([KotlinComments.code]). */
-        fun count(src: String): Int = Regex("""\.optString\(""").findAll(KotlinComments.code(src)).count()
+        fun count(src: String): Int {
+            val code = KotlinComments.code(src)
+            return CALL.findAll(code).count { m ->
+                val lineStart = code.lastIndexOf('\n', m.range.first) + 1
+                !DECLARED.containsMatchIn(code.substring(lineStart, m.range.first))
+            }
+        }
+
+        /** An `optString(` call: on a receiver (`o.optString(`) or an implicit one (`with(raw) { optString(` }). */
+        private val CALL = Regex("""\boptString\(""")
+
+        /** What comes before a declaration's name on its line: `fun `, or an extension's `fun JSONObject.`. */
+        private val DECLARED = Regex("""\bfun\s+(?:[\w.<>?, ]+\.)?$""")
 
         fun check(counts: Map<String, Int>, allowed: Map<String, Int>): List<String> {
             val problems = ArrayList<String>()
