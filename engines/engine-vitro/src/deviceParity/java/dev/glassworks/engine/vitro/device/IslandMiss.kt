@@ -48,11 +48,34 @@ internal object IslandMiss {
         else -> "one flat fill, its page done too briefly to count as drawing nothing"
     }
 
-    /** Stub (failing tests first). */
-    fun pageErrors(ids: List<String>, types: List<String?>, report: (String) -> org.json.JSONObject?): String? = null
+    /**
+     * What a missed slot's island pages said of their cards, for its report line: for each of its pages [ids] (in the order
+     * of their card [types], `custom:button-card`) whose last report ([report], the run's control server's island states)
+     * says HA's error card took its place (island-bridge.js sets `error` only when the card's setConfig threw), "<type>'s
+     * setConfig threw: <what it threw>" (the bridge's `cardError`, which the parity extension keeps). Null when none did.
+     */
+    fun pageErrors(ids: List<String>, types: List<String?>, report: (String) -> org.json.JSONObject?): String? {
+        val said = ids.mapIndexedNotNull { i, id ->
+            val st = report(id)?.takeIf { it.optBoolean("error") } ?: return@mapIndexedNotNull null
+            val type = types.getOrNull(i)?.takeIf { it.isNotEmpty() } ?: "its card"
+            val message = st.optString("cardError", "").takeIf { it.isNotEmpty() && !st.isNull("cardError") }
+            "$type's setConfig threw" + (message?.let { ": $it" } ?: "")
+        }.distinct()
+        return said.takeIf { it.isNotEmpty() }?.joinToString("; ")
+    }
 
-    /** Stub (failing tests first). */
-    fun waitOutcome(base: String, reported: Boolean, waitMs: Long, unreportedMs: Long, passMs: Long): String = base
+    /**
+     * The island wait's outcome as the report says it, from what it saw ([base]: "in and still", or still changing). With no
+     * island page's report ([reported] false) the pixels alone decide once [unreportedMs] have passed; when that was no
+     * earlier than the wait's own end ([waitMs] from its start to its deadline, less than [passMs], one pass, between
+     * them), the pixels never had the time to say anything: the wait ran out, and says so rather than "in and still"
+     * (#1599, b226b: four island pages that had all errored, "4 of 4 drawn ... in and still").
+     */
+    fun waitOutcome(base: String, reported: Boolean, waitMs: Long, unreportedMs: Long, passMs: Long): String = when {
+        reported -> base
+        waitMs - unreportedMs < passMs -> "deadline reached, no island report"
+        else -> "$base, no island report"
+    }
 
     enum class Outcome {
         /** Every island of the card drew, or drew what HA's card shows: judged. */

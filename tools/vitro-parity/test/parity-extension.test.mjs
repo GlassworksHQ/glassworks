@@ -334,7 +334,8 @@ test("an island page keeps what its card said when it couldn't be made, for its 
   assert.equal(page.window.__vitroParityCardError, null);
   assert.equal(sent.length, 2);
   // And the report reads it.
-  assert.ok(injected.some((s) => /cardError: \(window\.__vitroParityCardError/.test(s)));
+  // And the island's report (islandReport, injected once the run's control server is known) carries it.
+  assert.match(SOURCE, /cardError: \(window\.__vitroParityCardError/);
 });
 
 test("an island page stills its animations on a timer, never on animation frames", () => {

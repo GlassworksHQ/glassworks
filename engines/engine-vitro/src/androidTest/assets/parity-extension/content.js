@@ -84,6 +84,7 @@
   const island = /\/__vitro\/island\/([A-Za-z0-9]+)$/.exec(location.pathname);
   if (control && !island) browser.storage.local.set({ gw_control: control }).catch(() => {});
   if (island) {
+    inject(cardErrorHook());
     browser.storage.local.get("gw_control").then((got) => {
       if (got && got.gw_control) inject(islandReport(got.gw_control, island[1]));
     }, () => {});
@@ -394,8 +395,33 @@
   })();`;
   }
 
-  /** Stub (failing tests first). */
-  const CARD_ERROR_HOOK = '';
+  /**
+   * What an island page's card said when it couldn't be made: island-bridge.js tells the panel `cardError` over its
+   * socket (what the card's setConfig threw, or the custom element it waits for) and `cardDefined` once that script came.
+   * The page keeps the last one where its report reads it ([islandReport]'s `cardError`), so a missed island's report
+   * line says why (#1599). Injected at document_start, before the bridge module opens its socket; every line still goes.
+   */
+  function cardErrorHook() {
+    return `(() => {
+    const WS = window.WebSocket;
+    if (!WS || !WS.prototype || WS.prototype.__vitroParityHooked) return;
+    const send = WS.prototype.send;
+    WS.prototype.send = function (data) {
+      if (typeof data === 'string') {
+        for (const line of data.split('\\n')) {
+          if (!line) continue;
+          try {
+            const m = JSON.parse(line);
+            if (m && m.type === 'cardError') window.__vitroParityCardError = { message: String(m.message || ''), waiting: !!m.waiting };
+            else if (m && m.type === 'cardDefined') window.__vitroParityCardError = null;
+          } catch (e) {}
+        }
+      }
+      return send.apply(this, arguments);
+    };
+    WS.prototype.__vitroParityHooked = true;
+  })();`;
+  }
 
   /** Runs [src] in the page's own world, where its elements' properties (Lit's, the island's) are readable. */
   function inject(src) {
@@ -484,6 +510,8 @@
       });
       return {
         card: !!s, settled: !!(s && s.settled), error: !!(s && s.error), waiting: !!(s && s.waiting),
+        // What the card's setConfig threw (or the element it waits for), as the bridge told the panel (cardErrorHook).
+        cardError: (window.__vitroParityCardError && window.__vitroParityCardError.message) || null,
         // A hidden page (its browser inactive) paints nothing: GeckoView keeps its last frame, which can be its card
         // before its icons loaded while the page has them (x-sections-island-plain-light at 498 px, run 47380116517:
         // every icon here had its path). DeviceParityRun doesn't count a hidden page as done.
