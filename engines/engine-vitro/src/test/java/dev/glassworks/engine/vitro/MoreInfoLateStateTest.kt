@@ -54,6 +54,24 @@ class MoreInfoLateStateTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun MoreInfoSheet.history(): View = ((surface as ViewGroup).getChildAt(0) as ViewGroup).getChildAt(2)
 
+    /**
+     * An entity whose first state is `unknown` (an input_button never pressed) is built again when it comes, though
+     * it's no available state: the Activity section needs a state to show, and a sheet built before it had none
+     * (device parity `dialog/more-info-input-button`, on CI whenever the sheet opened before the state reached the store).
+     */
+    @Test
+    fun aButtonWhoseUnknownStateComesLaterGetsItsActivity() {
+        val sheet = MoreInfoSheet(ctx()) {}
+        sheet.show(BUTTON)
+        idle()
+        assertTrue("no state yet: no Activity", all(sheet).none { it is dev.glassworks.engine.vitro.cards.MoreInfoLogbookView })
+        store.putLocal(EntityState(BUTTON, "unknown", mapOf("friendly_name" to "Ring doorbell")))
+        idle()
+        assertTrue("the Activity section, as a sheet opened with the state has", all(sheet).any { it is dev.glassworks.engine.vitro.cards.MoreInfoLogbookView })
+        val opened = MoreInfoSheet(ctx()) {}.also { it.show(BUTTON); idle() }
+        assertTrue(all(opened).any { it is dev.glassworks.engine.vitro.cards.MoreInfoLogbookView })
+    }
+
     @Test
     fun aColourLightWhoseStateComesLaterGetsItsBrightnessAndColour() {
         val sheet = MoreInfoSheet(ctx()) {}
@@ -221,6 +239,7 @@ class MoreInfoLateStateTest {
 
     private companion object {
         const val LIGHT = "light.desk"
+        const val BUTTON = "input_button.ring_doorbell"
         const val FAN = "fan.ceiling"
     }
 }
