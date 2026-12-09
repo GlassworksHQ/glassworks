@@ -636,34 +636,10 @@ internal class HaBootstrapMetadata(
      * ones with a translation key), the way HA's frontend loads them, and re-renders once they've all arrived. Also
      * for an entity subscription's first snapshot ([HaEntitySync]), under the client's [storeWriteLock].
      */
-    fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen ->
-        val (domains, platforms) = HaDisplay.missingFor(entityIds)
-        // Marked asked only while the batch's connection is current: a stale batch leaves the next connection's set alone.
-        val newDomains = displayCount.reserve(gen, domains.map { "d:$it" }).map { it.substring(2) }
-        val newPlatforms = displayCount.reserve(gen, platforms.map { "p:$it" }).map { it.substring(2) }
-        fun ask(type: String, category: String, names: List<String>, apply: (JSONObject) -> Unit) {
-            if (names.isEmpty()) return
-            val msg = JSONObject().put("type", type).put("category", category).put("integration", JSONArray(names))
-            val language = HaLocale.current.language
-            if (type == "frontend/get_translations") msg.put("language", language)
-            // The batch's connection: one that ended since sends nothing, never on the next one's count.
-            if (!displayCount.count(gen)) return
-            val sent = transport.request(msg, expectedGen = gen) { res ->
-                if (gen != transport.generation) return@request
-                // Words in a language the user has left since: the request in the new one is on its way.
-                if (type == "frontend/get_translations" && language != HaLocale.current.language) { settleDisplay(gen); return@request }
-                // Refused: nothing more comes this connection, and a More Info sheet doesn't wait for it (#1744).
-                if (res.optBoolean("success", false)) res.optJSONObject("result")?.let { r -> applyDisplay { apply(r) } }
-                else applyDisplay { HaDisplay.refused(category == "entity_component", type == "frontend/get_icons", names) }
-                settleDisplay(gen)
-            }
-            if (sent < 0) settleDisplay(gen) // not sent (the connection is going): nothing else will settle it
-        }
-        ask("frontend/get_icons", "entity_component", newDomains) { HaDisplay.applyIcons(it, true, newDomains) }
-        ask("frontend/get_translations", "entity_component", newDomains) { HaDisplay.applyTranslations(it, true, newDomains) }
-        ask("frontend/get_icons", "entity", newPlatforms) { HaDisplay.applyIcons(it, false, newPlatforms) }
-        ask("frontend/get_translations", "entity", newPlatforms) { HaDisplay.applyTranslations(it, false, newPlatforms) }
-    }
+    fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen -> requests.load(gen, entityIds) }
+
+    /** The display requests ([DisplayRequests]): every component's words at connect, the rest per domain. */
+    private val requests = DisplayRequests(transport, displayCount, { write -> applyDisplay(write) }, ::settleDisplay)
 
     /**
      * Applies a locale update and, when the language changed, asks again for every translation in the new one (the
@@ -692,6 +668,7 @@ internal class HaBootstrapMetadata(
             HaDisplay.forgetTranslations()
             displayCount.requested.removeAll { it.startsWith("d:") || it.startsWith("p:") }
         }
+        requests.loadComponentWords()
         loadDisplayFor(displayIds())
         ensureStrings()
     }
@@ -756,6 +733,8 @@ internal class HaBootstrapMetadata(
         // HA's frontend strings in the language in use now; a profile language arriving asks again. Every connection
         // reads HA's index again (it may have been upgraded since); an unchanged frontend reuses its cached files.
         ensureStrings(revalidate = true)
+        // Every loaded component's state words, as HA's hassConnected loads them: More Info of any entity has its words.
+        requests.loadComponentWords()
         // HA config (unit_system, location_name, time_zone — needed by custom cards reading hass.config, and by
         // `time_zone: server`)
         // ... and again whenever it changes (Home Assistant has started: the Home panel's dashboard follows it).
