@@ -108,6 +108,12 @@ class VitroSession(
      */
     val watchEntity: (entityId: String) -> Unit = {},
     /**
+     * Asks Home Assistant now for the display data (state words, icons) of [entityIds] that Vitro doesn't have yet,
+     * rather than once a subscription's snapshot brings them (More Info of an entity outside the dashboard's, #1744).
+     * True while some of it is on its way. Main thread. The default (tests, no engine) asks for nothing.
+     */
+    val loadDisplay: (entityIds: Collection<String>) -> Boolean = { false },
+    /**
      * A web island on the view [ViewBuildTag] names walked `hass.states` (`Object.values`, `for…in`): HA's frontend
      * hands a card every state, so that view follows every entity from now on. Any thread. The default (tests, no
      * engine) does nothing.
