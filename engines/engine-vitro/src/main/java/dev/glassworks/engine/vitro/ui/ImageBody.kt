@@ -71,6 +71,16 @@ internal object ImageBody {
         return out.toString()
     }
 
+    /** [raw] as the loader fetches it: [browserUrl], then an http(s) URL as it is and any other on [haBase]. */
+    fun absolute(raw: String, haBase: String): String {
+        val url = browserUrl(raw)
+        return when {
+            url.startsWith("http://") || url.startsWith("https://") -> url
+            url.startsWith("/") -> haBase.trimEnd('/') + url
+            else -> haBase.trimEnd('/') + "/" + url
+        }
+    }
+
     /** The options that decode the image [bounds] measured within [VitroCardContext.MAX_IMAGE_DIM] on its long edge. */
     private fun options(bounds: BitmapFactory.Options, fullColor: Boolean): BitmapFactory.Options? {
         val longest = max(bounds.outWidth, bounds.outHeight)

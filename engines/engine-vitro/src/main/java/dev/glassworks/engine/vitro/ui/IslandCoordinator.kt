@@ -108,7 +108,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      */
     fun learnedReason(card: CardConfig, resources: List<LovelaceResource>): String? {
         // An SVG picture of its own that Vitro doesn't draw as HA does (#1804), native card or island alike.
-        dev.glassworks.engine.vitro.ui.SvgFallback.cardReason(card)?.let { return it }
+        SvgFallback.cardReason(card, view.haOrigin())?.let { return it }
         if (gaveUpIslands.isNotEmpty()) gaveUpIslands[card.raw.toString()]?.let { return it }
         if (CardRouter.tier(card, IslandScripts.of(resources)) != CardTier.WEB_ISLAND) return null
         return IslandFrontend.reason(resources, card.type)
@@ -241,7 +241,8 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      * and every other view with it is decided as it's shown. Posted, as for [matchedNeedFrontend].
      */
     fun svgNeedsFrontend(url: String, reason: String) {
-        Log.i(TAG, "SVG picture $url: $reason, which Vitro doesn't draw as HA does")
+        // The path only: a picture's query can carry a token (`?token=`), which has no place in the log.
+        Log.i(TAG, "SVG picture ${url.substringBefore('#').substringBefore('?')}: $reason, which Vitro doesn't draw as HA does")
         view.mainHandler.post { view.leaveForFrontend() }
     }
 

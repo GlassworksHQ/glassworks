@@ -51,6 +51,8 @@ internal object SvgPicture {
     private val STYLE_SHEET = Regex("""<style\b[^>]*>(.*?)</style>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
     private val CSS_COMMENT = Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL)
     private val TYPE_QUALIFIED = Regex("""(?:^|[\s,>+~])[a-zA-Z][\w-]*[.#:\[]""")
+    /** An element's `style` attribute's value (the root's aside: the img ignores the size it gives itself). */
+    private val STYLE_ATTR = Regex("""\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')""")
     private val CSS_GEOMETRY = Regex("""(?:^|[;{\s])(?:x|y|width|height|r|rx|ry|cx|cy|d)\s*:""")
 
     private val MARKUP = listOf(
@@ -59,7 +61,7 @@ internal object SvgPicture {
         "a foreignObject" to Regex("""<foreignObject\b""", RegexOption.IGNORE_CASE),
         "animation" to Regex("""<(?:animate|animateTransform|animateMotion|animateColor|set)\b|@keyframes|\banimation(?:-name)?\s*:"""),
         "a script" to Regex("""<script\b|\son[a-z]+\s*="""),
-        "an external reference" to Regex("""(?:xlink:)?href\s*=\s*["']\s*(?!#|data:)|url\(\s*["']?\s*(?!#|data:)|@import\b"""),
+        "an external reference" to Regex("""(?:xlink:)?href\s*=\s*["'](?!\s*(?:#|data:))|url\((?!\s*["']?\s*(?:#|data:))|@import\b"""),
         "letter or word spacing" to Regex("""\b(?:letter|word)-spacing\b"""),
     )
 
@@ -83,6 +85,11 @@ internal object SvgPicture {
     /** What in [svg] AndroidSVG doesn't draw as a browser does, worded for the fallback's reason, or null: draw it. */
     fun unsupported(svg: String): String? {
         MARKUP.firstOrNull { (_, re) -> re.containsMatchIn(svg) }?.let { return it.first }
+        // Inline styles: geometry there is CSS geometry as in a sheet (CodeRabbit on #1811). One pass over the attributes.
+        val root = ROOT_TAG.find(svg)?.range
+        if (STYLE_ATTR.findAll(svg).any { m -> (root == null || m.range.first !in root) && CSS_GEOMETRY.containsMatchIn(m.groupValues[1] + m.groupValues[2]) }) {
+            return "geometry set in CSS"
+        }
         val sheets = STYLE_SHEET.findAll(svg).joinToString("\n") { it.groupValues[1] }
             .replace("<![CDATA[", " ").replace("]]>", " ").replace(CSS_COMMENT, " ")
         if (sheets.isBlank()) return null
