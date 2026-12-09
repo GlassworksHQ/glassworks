@@ -362,6 +362,37 @@ class HaGraphTest {
     }
 
     @Test
+    fun aRejectedHistoryIsAnHaAlertAtItsOwnHeight() {
+        // hui-graph-header-footer with its history subscription refused (frontend 20261125.1): an `ha-alert
+        // alert-type="error"` with "Unable to load history: <message>" in place of hui-graph-base, as tall as the
+        // alert, not the graph's width / 5 (#1781).
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        var onError: ((JSONObject?) -> Unit)? = null
+        val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
+            context = activity, haBase = "http://192.0.2.1", store = dev.glassworks.engine.vitro.data.EntityStore(),
+            theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            subscribeWs = { _, _, err -> onError = err; {} }, now = { 1_800_000_000_000L },
+        )
+        val footer = GraphFooterView(ctx, JSONObject().put("type", "graph").put("entity", "sensor.attic"))
+        val root = android.widget.FrameLayout(activity)
+        activity.setContentView(root)
+        root.addView(footer, android.widget.FrameLayout.LayoutParams(500, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        onError!!(JSONObject().put("code", "unknown_error").put("message", "Recorder not running"))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val w = android.view.View.MeasureSpec.makeMeasureSpec(500, android.view.View.MeasureSpec.EXACTLY)
+        val any = android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED)
+        footer.measure(w, any)
+        val alert = dev.glassworks.engine.vitro.cards.HaAlert(ctx).apply { bind(footer.contentDescription.toString()) }
+        alert.measure(w, any)
+        assertTrue("the error named: ${footer.contentDescription}", footer.contentDescription.toString().endsWith(": Recorder not running"))
+        assertTrue("not the graph's 100 px", footer.measuredHeight != 100)
+        assertEquals("as tall as HA's alert", alert.measuredHeight, footer.measuredHeight)
+    }
+
+    @Test
     fun aFooterWithHistoryButNoNumbersSaysSo() {
         val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         var onEvent: ((JSONObject) -> Unit)? = null
