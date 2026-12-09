@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
 /**
- * The order HA's frontend sorts names in for its generated dashboards: `stringCompare` (src/common/string/compare.ts,
- * frontend 20261125.1) is `new Intl.Collator(language, { numeric: true }).compare`, and Array#sort is stable. Node's
- * Intl is the same ICU collation a browser's is. Writes the expected order per language to
- * engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/original-states/collation.json, which
- * HaStringCollationTest compares HaStringCompare with. Made-up names only.
+ * The order HA's frontend sorts names in for its generated dashboards: its generator calls `stringCompare(a, b)`
+ * (src/common/string/compare.ts, frontend 20261125.1) with no language, so `new Intl.Collator(undefined, { numeric:
+ * true })` in the browser's own language, and Array#sort is stable. Here each language stands for a panel set to it;
+ * node's Intl is the same ICU collation a browser's is (its ICU version, not the one on a panel). Writes the expected order per language to
+ * engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/collation/collation.json (its own folder:
+ * original-states-oracle.mjs reads every JSON in original-states/ as a home), which HaStringCollationTest compares
+ * HaStringCompare with. Made-up names only.
  *
  *   node tools/vitro-parity/collation-oracle.mjs
  */
@@ -14,7 +16,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const OUT = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'resources', 'dev', 'glassworks', 'engine', 'vitro', 'original-states', 'collation.json');
+const OUT = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'resources', 'dev', 'glassworks', 'engine', 'vitro', 'collation', 'collation.json');
 
 // The order matters where two names collate equal: a stable sort keeps them as given ("Lamp 2" before "Lamp 02").
 const NAMES = [

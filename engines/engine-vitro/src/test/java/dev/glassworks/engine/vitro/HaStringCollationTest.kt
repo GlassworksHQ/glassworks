@@ -24,7 +24,7 @@ import java.util.Locale
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class HaStringCollationTest {
-    private val fixture = JSONObject(File("src/test/resources/dev/glassworks/engine/vitro/original-states/collation.json").readText())
+    private val fixture = JSONObject(File("src/test/resources/dev/glassworks/engine/vitro/collation/collation.json").readText())
     private val names = fixture.getJSONArray("names").let { a -> (0 until a.length()).map { a.getString(it) } }
 
 
