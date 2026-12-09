@@ -130,7 +130,7 @@ androidComponents {
     // The Play build (#1499): API 36, the target Play asks of new apps since 2026-08-31, where the GitHub builds stay at
     // 35 until they move too. Its unit tests are the release build's, as the legacy build's are.
     beforeVariants(selector().withBuildType("play")) { v ->
-        v.targetSdk = 36
+        (v as com.android.build.api.variant.GeneratesApkBuilder).targetSdk = 36
         (v as com.android.build.api.variant.HasHostTestsBuilder).hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
     }
     // Not an applicationIdSuffix: Play's id is its own, not the GitHub app's with a suffix. BuildConfig.APPLICATION_ID
