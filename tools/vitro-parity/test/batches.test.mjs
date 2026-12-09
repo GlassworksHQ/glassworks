@@ -440,4 +440,8 @@ test('the cases\' button-card templates go at the top of the device dashboard, a
   const device = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
   assert.match(device, /dashboard: \{ title: 'Vitro device parity', \.\.\.dashboardTemplates, views:/, 'the device dashboard carries them');
   assert.match(device, /buttonCardTemplates\(cases\)/, 'from every case of the run, so a screen split later still has its own');
+  // Checked as the cases load: a conflict fails before the emulator is set up or the fake server started, so it
+  // leaves neither changed (Codacy on #1801).
+  assert.ok(device.indexOf('buttonCardTemplates(cases)') < device.indexOf('await prepare();'), 'before the emulator is set up');
+  assert.ok(device.indexOf('buttonCardTemplates(cases)') < device.indexOf('await startFakeServer('), 'before the fake server starts');
 });
