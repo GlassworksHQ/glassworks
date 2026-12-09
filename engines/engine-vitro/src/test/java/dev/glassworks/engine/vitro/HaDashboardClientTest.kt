@@ -496,6 +496,19 @@ class HaDashboardClientTest {
         }
     }
 
+    /**
+     * #1794 review: a language event that never comes holds back only the connect request, not the words. While that
+     * request is merely wanted (not sent), each domain's words are asked for one by one as before #1785: they wait for it
+     * only once it's out (DisplayRequests.load).
+     */
+    @Test
+    fun noLanguageEventLeavesEachDomainsWordsAskedForAsBefore() {
+        connected(connect = userDataConnect(JSONObject(), null))
+        awaitCondition("the display data asked for") { server.commands("config/entity_registry/list_for_display").isNotEmpty() }
+        awaitCondition("the dashboard's words asked for one by one") { componentWordsAsks().any { "light" in it.integrations() } }
+        assertTrue("no connect request without the user's language", componentWordsAsks().none { !it.has("integration") })
+    }
+
     /** #1793: a user whose language is the device's: the first event changes nothing, and the request goes out then. */
     @Test
     fun aColdStartInTheDevicesLanguageAsksForEveryComponentsWordsOnTheFirstEvent() {
