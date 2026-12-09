@@ -526,6 +526,47 @@ class HaDashboardClientTest {
         }
     }
 
+    private fun entityWordsAsks() = server.commands("frontend/get_translations").filter { it.optString("category") == "entity" }
+
+    /** A washer of an integration whose entities have a `translation_key`, and a lamp of one whose don't; neither followed. */
+    private fun keyedRegistry() {
+        server.entityRegistryDisplay = JSONObject().put("entities", org.json.JSONArray()
+            .put(JSONObject().put("ei", "sensor.washer_operation").put("pl", "home_connect").put("tk", "operation_state"))
+            .put(JSONObject().put("ei", "light.porch").put("pl", "hue")))
+        server.entityTranslations = JSONObject()
+            .put("component.home_connect.entity.sensor.operation_state.state.run", "Running")
+            .put("component.hue.entity.light.scene.name", "Scene")
+    }
+
+    /**
+     * #1793: at connect, the `entity` words of the integrations whose entities the registry gives a `translation_key`,
+     * whether or not the dashboard follows them, and only theirs (HA's frontend loads the whole category, megabytes on a
+     * large install): More Info of such an entity has its words.
+     */
+    @Test
+    fun anIntegrationsWordsComeAtConnectForTheRegistrysTranslationKeys() {
+        keyedRegistry()
+        val c = connected()
+        awaitCondition("the washer's words in") { HaDisplay.hasPlatformWords("home_connect") }
+        assertEquals("one request, for the keyed integration only", listOf(listOf("home_connect")), entityWordsAsks().map { it.integrations() })
+        assertFalse("its More Info doesn't wait", c.loadDisplayFor(listOf("sensor.washer_operation")))
+        assertEquals("not asked again for it", 1, entityWordsAsks().size)
+    }
+
+    /** #1793: while that request is out, More Info of such an entity doesn't ask for the integration's words again. */
+    @Test
+    fun anIntegrationsWordsOnTheirWayArentAskedForAgain() {
+        keyedRegistry()
+        server.holdTypes += "frontend/get_translations"
+        val c = connected()
+        awaitCondition("the integration's words asked for") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+        assertTrue("on their way", c.loadDisplayFor(listOf("sensor.washer_operation")))
+        awaitCondition("its icons asked for") { server.commands("frontend/get_icons").any { it.optString("category") == "entity" } }
+        assertEquals("its words once", 1, entityWordsAsks().count { "home_connect" in it.integrations() })
+        server.release("frontend/get_translations")
+        awaitCondition("then in") { !c.loadDisplayFor(listOf("sensor.washer_operation")) }
+    }
+
     /** #1749: a language change asks for every component's words again, in the new language. */
     @Test
     fun aLanguageChangeAsksForEveryComponentsWordsAgain() {

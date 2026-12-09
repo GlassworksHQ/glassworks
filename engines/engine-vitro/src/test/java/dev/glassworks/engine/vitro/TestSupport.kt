@@ -221,6 +221,9 @@ class FakeHaServer {
      */
     @Volatile var componentTranslations: JSONObject? = null
 
+    /** `frontend/get_translations`'s `entity` resources (`component.<integration>.entity.…`), as [componentTranslations]. */
+    @Volatile var entityTranslations: JSONObject? = null
+
     /** `frontend/get_translations`'s `title` resources (`component.<domain>.title`). */
     @Volatile var titleTranslations: JSONObject = JSONObject()
 
@@ -592,6 +595,12 @@ class FakeHaServer {
                 "exceptions" -> ok(sock, id, JSONObject().put("resources", exceptionTranslations))
                 "title" -> ok(sock, id, JSONObject().put("resources", titleTranslations))
                 "entity_component" -> componentTranslations?.let { all ->
+                    val names = m.optJSONArray("integration")?.let { a -> (0 until a.length()).map { a.getString(it) } }
+                    val res = JSONObject()
+                    for (k in all.keys()) if (names == null || names.any { k.startsWith("component.$it.") }) res.put(k, all.get(k))
+                    ok(sock, id, JSONObject().put("resources", res))
+                } ?: fail(sock, id, "unknown_command")
+                "entity" -> entityTranslations?.let { all ->
                     val names = m.optJSONArray("integration")?.let { a -> (0 until a.length()).map { a.getString(it) } }
                     val res = JSONObject()
                     for (k in all.keys()) if (names == null || names.any { k.startsWith("component.$it.") }) res.put(k, all.get(k))
