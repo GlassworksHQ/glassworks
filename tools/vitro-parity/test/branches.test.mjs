@@ -62,9 +62,8 @@ function extract() {
   writeFileSync(join(root, 'src/values.ts'), VALUES);
   writeFileSync(join(root, 'src/demo-card.ts'), CARD);
   writeFileSync(join(root, 'src/demo-card-editor.ts'), EDITOR);
-  const native = { cards: { 'custom:demo-card': { keys: { entity: 'any', icon: 'any' } } }, defs: {} };
   const t = { source: 'demo', files: ['src/demo-card.ts'], editors: ['src/demo-card-editor.ts'] };
-  return extractTarget('card:custom:demo-card', t, root, typeIndex(root, ['src']), native);
+  return extractTarget('card:custom:demo-card', t, root, typeIndex(root, ['src']));
 }
 
 const values = (f) => f.arms.map((a) => a.value);
@@ -367,6 +366,45 @@ test('configReads records an escape when an untracked object wraps the config wi
     }`);
   assert.deepEqual(localShadow.escapes, []);
   assert.ok(localShadow.reads.has('cards'));
+});
+
+test('configReads records constructor calls (new Helper(config)) as escapes without false positives', () => {
+  const direct = reader('new-direct', `
+    import { Helper } from "some-package";
+    export class DirectNewCard extends LitElement {
+      render() { return new Helper(this._config); }
+    }`);
+  assert.equal(direct.escapes.length, 1, `expected one escape; got ${JSON.stringify(direct.escapes)}`);
+  assert.match(direct.escapes[0], /new Helper\(config\)/);
+
+  const spreadArg = reader('new-spread', `
+    import { Helper } from "some-package";
+    export class SpreadNewCard extends LitElement {
+      render() { return new Helper("x", { ...this._config, extra: 1 }); }
+    }`);
+  assert.equal(spreadArg.escapes.length, 1, `expected single clean escape; got ${JSON.stringify(spreadArg.escapes)}`);
+  assert.match(spreadArg.escapes[0], /new Helper\(config\)/);
+
+  const returnedCopy = reader('new-returned-copy', `
+    import { Helper } from "some-package";
+    function copy(cfg) { return { ...cfg }; }
+    export class ReturnedCopyNewCard extends LitElement {
+      render() { return new Helper(copy(this._config)); }
+    }`);
+  assert.equal(returnedCopy.escapes.length, 1, `expected single clean escape; got ${JSON.stringify(returnedCopy.escapes)}`);
+  assert.match(returnedCopy.escapes[0], /new Helper\(config\)/);
+
+  const safe = reader('new-safe', `
+    import { Helper } from "some-package";
+    export class SafeNewCard extends LitElement {
+      render() {
+        const a = new Helper;
+        const b = new Helper(this._config.entity);
+        return [a, b];
+      }
+    }`);
+  assert.deepEqual(safe.escapes, []);
+  assert.ok(safe.reads.has('entity'));
 });
 
 test('configReads decodes quoted and computed destructured keys and escapes on unresolvable computed keys', () => {
@@ -799,6 +837,13 @@ test('every native target in native-options.json is in branches.mjs or UNSWEPT',
     missingFromBranches,
     [],
     `targets() entries missing from committed branches.json (run node tools/vitro-parity/branches.mjs): ${missingFromBranches.join(', ')}`,
+  );
+
+  const staleInBranches = Object.keys(branches.targets).filter((id) => !(id in catalog)).sort();
+  assert.deepEqual(
+    staleInBranches,
+    [],
+    `committed branches.json entries absent from targets() (run node tools/vitro-parity/branches.mjs): ${staleInBranches.join(', ')}`,
   );
 });
 
