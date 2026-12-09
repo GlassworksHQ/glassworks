@@ -507,10 +507,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 if (!public) haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
             }
             try {
-                // Bounded before decoding: a picture past [MAX_IMAGE_BYTES] is spooled to a file and decoded from it
-                // ([decodeImageBody]), never held whole on the heap.
+                // Bounded before decoding: a picture past [ImageBody.MAX_IMAGE_BYTES] is spooled to a file and decoded
+                // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
+                // spool's cap bounds): `contentLengthLong` is API 24, and the Mirror runs Android 6.
                 if (conn.responseCode in 200..299) {
-                    conn.inputStream.use { decodeImageBody(it, conn.contentLengthLong, context.cacheDir, fullColor = fullColor) }
+                    conn.inputStream.use { ImageBody.decode(it, conn.contentLength.toLong(), context.cacheDir, fullColor = fullColor) }
                 } else {
                     null
                 }
@@ -633,7 +634,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     private fun absoluteUrl(rawUrl: String): String {
-        val raw = browserUrl(rawUrl)
+        val raw = ImageBody.browserUrl(rawUrl)
         return when {
             raw.startsWith("http://") || raw.startsWith("https://") -> raw
             raw.startsWith("/") -> haBase.trimEnd('/') + raw
@@ -659,85 +660,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
         /** The largest SVG [loadSvg] reads. */
         private const val MAX_SVG_BYTES = 512 shl 10
-
-        /**
-         * The largest encoded image [loadImage] reads into memory. A larger one (HA's img shows a picture of any size,
-         * #1783) is spooled to a file and decoded from there, up to [MAX_SPOOLED_IMAGE_BYTES].
-         */
-        internal const val MAX_IMAGE_BYTES = 12 shl 20
-
-        /** The largest encoded image [loadImage] spools to a file and decodes; past it the load fails (null). */
-        internal const val MAX_SPOOLED_IMAGE_BYTES = 64L shl 20
-
-        /**
-         * [raw] as the browser reads an `img`'s `src` (the URL standard's parser): without the ASCII whitespace and C0
-         * controls around it, and without tabs and newlines in it. HA's `hassUrl` keeps them (#1783).
-         */
-        internal fun browserUrl(raw: String): String =
-            raw.trim { it <= ' ' }.filterNot { it == '\t' || it == '\n' || it == '\r' }
-
-        /**
-         * An image response's body ([expected] its declared length, or -1) decoded as [decodeDownsampled] does: held in
-         * memory up to [max] bytes, else written to a temporary file in [spoolDir] up to [spoolMax] and decoded from it,
-         * the file deleted after. Null when it's past [spoolMax], can't be read or isn't an image.
-         */
-        internal fun decodeImageBody(
-            input: java.io.InputStream,
-            expected: Long,
-            spoolDir: java.io.File,
-            max: Int = MAX_IMAGE_BYTES,
-            spoolMax: Long = MAX_SPOOLED_IMAGE_BYTES,
-            fullColor: Boolean,
-        ): Bitmap? {
-            if (expected > spoolMax) return null
-            if (expected in 1..max.toLong()) {
-                return runCatching { decodeDownsampled(VitroIslandServer.readCapped(input, max, expected = expected), fullColor) }.getOrNull()
-            }
-            val head = java.io.ByteArrayOutputStream(if (expected > 0) 0 else 64 shl 10)
-            val buf = ByteArray(64 shl 10)
-            if (expected <= max) {
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) return decodeDownsampled(head.toByteArray(), fullColor)
-                    if (head.size() + n > max) {
-                        head.write(buf, 0, n)
-                        break
-                    }
-                    head.write(buf, 0, n)
-                }
-            }
-            val file = java.io.File.createTempFile("vitro-image", ".tmp", spoolDir)
-            try {
-                var written = head.size().toLong()
-                file.outputStream().buffered().use { out ->
-                    head.writeTo(out)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        written += n
-                        if (written > spoolMax) return null
-                        out.write(buf, 0, n)
-                    }
-                }
-                return decodeDownsampledFile(file.path, fullColor)
-            } finally {
-                file.delete()
-            }
-        }
-
-        /** [decodeDownsampled] of the image in the file at [path], read from the file, never whole into memory. */
-        private fun decodeDownsampledFile(path: String, fullColor: Boolean): Bitmap? {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(path, bounds)
-            val longest = max(bounds.outWidth, bounds.outHeight)
-            if (longest <= 0) return null
-            var sample = 1
-            while (longest / sample > MAX_IMAGE_DIM) sample *= 2
-            return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = if (fullColor) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
-            })
-        }
 
         /** The largest REST answer [fetchJson] reads (a calendar's events, statistics); past it, null. */
         private const val MAX_JSON_BYTES = 4 shl 20
@@ -847,18 +769,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             return Embedded(bmp, w, h)
         }
 
-        internal fun decodeDownsampled(bytes: ByteArray, fullColor: Boolean = false): Bitmap? {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            val longest = max(bounds.outWidth, bounds.outHeight)
-            if (longest <= 0) return null
-            var sample = 1
-            while (longest / sample > MAX_IMAGE_DIM) sample *= 2
-            val opts = BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = if (fullColor) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
-            }
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-        }
+        internal fun decodeDownsampled(bytes: ByteArray, fullColor: Boolean = false): Bitmap? = ImageBody.decodeBytes(bytes, fullColor)
     }
 }

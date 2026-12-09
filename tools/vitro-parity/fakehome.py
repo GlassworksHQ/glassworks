@@ -1156,7 +1156,7 @@ def fixture_file(rel):
     return full if full.startswith(base + os.sep) and os.path.isfile(full) else None
 
 
-# A fixture picture past Vitro's in-memory image cap (VitroCardContext.MAX_IMAGE_BYTES, 12 MiB), which HA's img shows as
+# A fixture picture past Vitro's in-memory image cap (ImageBody.MAX_IMAGE_BYTES, 12 MiB), which HA's img shows as
 # any other (#1783): `<name>.oversized.png` is `<name>.png` made 13 MiB by a chunk of zeros decoders skip (`vtPd`, private
 # and ancillary), before its IEND. Made on request, so the corpus doesn't carry it; ParityRender makes the same bytes.
 OVERSIZED_SUFFIX = ".oversized.png"

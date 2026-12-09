@@ -82,7 +82,7 @@ export function fixtureFile(fixturesDir, pathname) {
   return real.startsWith(realRoot + sep) ? { file: real, type } : null;
 }
 
-// A fixture picture past Vitro's in-memory image cap (VitroCardContext.MAX_IMAGE_BYTES, 12 MiB), which HA's img shows as
+// A fixture picture past Vitro's in-memory image cap (ImageBody.MAX_IMAGE_BYTES, 12 MiB), which HA's img shows as
 // any other (#1783): `<name>.oversized.png` is `<name>.png` made 13 MiB by a chunk of zeros decoders skip (`vtPd`, private
 // and ancillary), before its IEND. Made on request, so the corpus doesn't carry it; fakehome.py (the fake HA, which the
 // device's Vitro reads) and ParityFixtures.kt (the host's) make the same bytes, held to one hash by their tests.

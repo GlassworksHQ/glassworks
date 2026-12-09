@@ -14,7 +14,7 @@ import java.util.zip.CRC32
 internal object ParityFixtures {
     const val OVERSIZED_SUFFIX = ".oversized.png"
 
-    /** Past Vitro's in-memory image cap (VitroCardContext.MAX_IMAGE_BYTES, 12 MiB): HA's img shows it as any other (#1783). */
+    /** Past Vitro's in-memory image cap (ImageBody.MAX_IMAGE_BYTES, 12 MiB): HA's img shows it as any other (#1783). */
     const val OVERSIZED_BYTES = 13 shl 20
 
     /** [rel]'s padded picture when it names `<name>.oversized.png` and `<name>.png` is a fixture in [dir], else null. */
