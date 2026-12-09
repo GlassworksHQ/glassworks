@@ -1,7 +1,8 @@
 {
  "title": "An untitled entities card with a graph header (hui-graph-header-footer, detail 2, limits): the humidity's sparkline across the top, 16 px above the rows",
  "frames": [
-  "s1"
+  "s1",
+  "tablet"
  ],
  "card": {
   "type": "entities",
