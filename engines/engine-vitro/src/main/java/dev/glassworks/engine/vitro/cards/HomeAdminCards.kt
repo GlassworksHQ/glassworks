@@ -120,7 +120,7 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
             // card shows one it doesn't have (`_updateCount ?? 0`), never the last number.
             Kind.UPDATES -> listOf(
                 ctx.subscribeWs(JSONObject().put("type", "render_template").put("template", UPDATE_COUNT_TEMPLATE),
-                    { ev -> val n = (ev.opt("result") as? Number)?.toInt(); ctx.main.post { if (asking != null) { count = n; render() } } },
+                    { ev -> val n = countOf(ev.opt("result")); ctx.main.post { if (asking != null) { count = n; render() } } },
                     { ctx.main.post { if (asking != null) { count = null; render() } } }),
             )
         }
@@ -212,6 +212,13 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
             else -> HaText.ui(kind.noneKey)
         }
         setLines(HaText.ui(kind.titleKey), second)
+    }
+
+    /** A render's count: HA parses a plain number into one (a result read as text is one too); anything else is none. */
+    private fun countOf(result: Any?): Int? = when (result) {
+        is Number -> result.toInt()
+        is String -> result.trim().toIntOrNull()
+        else -> null
     }
 
     companion object {

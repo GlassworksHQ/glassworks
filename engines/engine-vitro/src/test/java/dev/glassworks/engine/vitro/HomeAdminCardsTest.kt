@@ -158,7 +158,8 @@ class HomeAdminCardsTest {
         // (`_updateCount ?? 0`), never the last number.
         send(JSONObject().put("error", "UndefinedError").put("level", "ERROR"))
         assertEquals(listOf("Updates", "Up to date"), lines(card))
-        send(JSONObject().put("result", 2))
+        // A result read as text ("2") is the same count.
+        send(JSONObject().put("result", "2"))
         assertEquals(listOf("Updates", "2 updates available"), lines(card))
         // HA turning the subscription down: no count either.
         counts().single().third(JSONObject().put("code", "unknown_error"))
