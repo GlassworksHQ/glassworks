@@ -16,9 +16,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   and `custom:mod-card`. clock-weather-card is native with still icons (`animated_icons: false`).
 - **Sections views draw their header and sidebar natively in Vitro,** and cards and sections can show or hide by the
   view's column count.
-- **More of the entities card is drawn natively in Vitro:** its buttons, graph and picture headers and footers (a
-  picture's tap, hold and double-tap actions included), more row types and secondary info, and a `device_class` shown
-  as its name ("Temperature").
+- **More of the entities card is drawn natively in Vitro:** its buttons, graph and picture headers and footers, more row
+  types and secondary info, and a `device_class` shown as its name ("Temperature").
 - **Weather in Vitro:** the weather entity's More Info, and the forecast card's hourly and twice-daily forecasts, are
   drawn natively.
 - **Also native in Vitro:** `data:` pictures (Home Assistant's person initials among them), more tile card features,
