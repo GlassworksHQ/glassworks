@@ -341,7 +341,10 @@ if (rejected.length) console.error(`no Intl data in Chromium or Node, so no tabl
 // A locale table's file in OUT: [tag] is a BCP 47 tag from the capture's own list (no path of anyone's choosing), and
 // anything else is refused.
 const tableFile = (tag) => {
-  if (!/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(tag)) throw new Error(`not a locale tag: ${JSON.stringify(tag)}`);
+  // Part by part (a language, then subtags), not one pattern with a repeated group.
+  const parts = String(tag).split('-');
+  const ok = /^[A-Za-z]{2,3}$/.test(parts[0]) && parts.slice(1).every((p) => /^[A-Za-z0-9]{2,8}$/.test(p));
+  if (!ok) throw new Error(`not a locale tag: ${JSON.stringify(tag)}`);
   return join(OUT, `${tag}.json`);
 };
 if (process.argv.includes('--duration-only')) {
