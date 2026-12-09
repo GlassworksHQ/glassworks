@@ -876,4 +876,14 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native({ type: "custom:vertical-stack-in-card", cards: [{ type: "entities", entities: ["light.a"] }] })).toEqual([]);
     native({ type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ domain: "light" }] } });
   });
+
+  it("matches JS Number() semantics for mini-media-player volume strings", () => {
+    const backwards = "mini-media-player `min_volume` above `max_volume`";
+    const hex = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-media-player", entity: "media_player.den", min_volume: "0x60", max_volume: 50 }] }] }));
+    expect(hex.ok).toBe(true);
+    expect(hex.triggers[0].reasons).toContain(backwards);
+    const javaFloat = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-media-player", entity: "media_player.den", min_volume: "50f", max_volume: 40 }] }] }));
+    expect(javaFloat.ok).toBe(true);
+    expect(javaFloat.triggers[0].reasons).not.toContain(backwards);
+  });
 });
