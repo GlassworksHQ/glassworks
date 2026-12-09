@@ -35,6 +35,8 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -690,7 +692,14 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         "success" -> "mdi:checkbox-marked-circle-outline"
         else -> "mdi:alert-circle-outline"
     }
-    private val text = cssText(ctx, 14f, ctx.theme.primaryTextColor)
+    // `.main-content`'s 14 px text, wrapped where GeckoView breaks it ([GeckoWrapText]): at a narrow card the alert's
+    // lines break as HA's do ("Unable to load" / "history:"), where Android's StaticLayout breaks a word earlier.
+    private val text = dev.glassworks.engine.vitro.ui.GeckoWrapText(ctx.context).apply {
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+        setTextColor(ctx.theme.primaryTextColor)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+        includeFontPadding = false
+    }
 
     init {
         orientation = HORIZONTAL
