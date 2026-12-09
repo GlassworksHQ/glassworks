@@ -48,7 +48,6 @@ class MoreInfoUpdateTest {
     /** The display data the sheet asked for (VitroSession.loadDisplay), and whether the fake says it's on its way. */
     private val asked = ArrayList<List<String>>()
     private var wordsOnTheirWay = false
-    private var onAsk: () -> Unit = {}
 
     private fun ctx() = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
@@ -57,7 +56,7 @@ class MoreInfoUpdateTest {
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         callWs = { msg, done -> ws += msg to done },
         watchEntity = { watched += it },
-        loadDisplay = { ids -> asked += ids.toList(); onAsk(); wordsOnTheirWay },
+        loadDisplay = { ids -> asked += ids.toList(); wordsOnTheirWay },
         now = { NOW },
     )
 
@@ -115,21 +114,19 @@ class MoreInfoUpdateTest {
         assertFalse(s.wordsPending)
     }
 
-    /** #1744: the tap asks for the entity's words before the sheet is built, not after the entity is followed. */
+    /**
+     * #1744: the sheet asks for the entity's words as it opens, in the tap's frame, before its body is built: not once
+     * the entity is followed (`watchEntity`, a resubscribe and its snapshot later).
+     */
     @Test
-    fun theTapAsksForTheEntitysWordsBeforeTheSheetOpens() {
+    fun theSheetAsksForItsWordsBeforeItsBodyIsBuilt() {
         HaDisplay.reset()
         put("on", INSTALL)
-        val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, store, 0xFF000000.toInt())
-        var sheetThen: MoreInfoSheet? = null
-        var askedYet = false
-        onAsk = { if (!askedYet) { askedYet = true; sheetThen = vv.openSheet } }
-        vv.useTestSession(ctx().session)
-        vv.openMoreInfo(ID)
-        assertEquals(ID, asked.firstOrNull()?.single())
-        assertTrue(askedYet)
-        assertEquals("asked before the sheet was built", null, sheetThen)
-        assertTrue(vv.openSheet != null)
+        val s = MoreInfoSheet(ctx()) {}
+        var askedByThen: List<List<String>>? = null
+        s.afterBuildForTests = { askedByThen = asked.toList() }
+        s.show(ID)
+        assertEquals(listOf(listOf(ID)), askedByThen)
     }
 
     /** #1744: HA's dialog never shows the raw state: while the words are on their way, the sheet draws none of it. */

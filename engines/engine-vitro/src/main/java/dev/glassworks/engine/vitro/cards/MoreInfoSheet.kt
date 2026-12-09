@@ -300,8 +300,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // an entity its cards showed (#1701).
         unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) guarded("update") { onState(entityId, s) } } }
         routed = ctx.store[entityId] != null
-        // The entity's words and icons, asked for now if Vitro hasn't them (one outside the dashboard's): the body
-        // waits for them ([holdForWords]). VitroView asked as the tap landed; this finds that request on its way.
+        // The entity's words and icons, asked for now, in the tap's own frame, if Vitro hasn't them (one outside the
+        // dashboard's), not once the entity is followed: the body waits for them ([holdForWords], #1744).
         ctx.main.removeCallbacks(wordsWait)
         awaitingWords = ctx.loadDisplay(listOf(entityId)) && wordsPending
         if (awaitingWords) ctx.main.postDelayed(wordsWait, MORE_INFO_WORDS_WAIT_MS)
