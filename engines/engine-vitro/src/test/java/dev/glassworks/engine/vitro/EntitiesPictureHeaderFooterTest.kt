@@ -1,0 +1,142 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.PictureHeaderFooterView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * An entities card's `picture` header and footer (#861): `hui-picture-header-footer` (frontend 20261125.1), an `img`
+ * the card's width at its own shape, nothing before it loads, with the card's 16 px around it as a graph's, and its
+ * `tap_action` (More Info by default), `hold_action` and `double_tap_action` with no entity of their own.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class EntitiesPictureHeaderFooterTest {
+    private val pendingImagesBefore = VitroCardContext.pendingImageLoads.get()
+
+    @After fun imageLoadsSettle() = awaitImageLoads(pendingImagesBefore)
+
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val calls = ArrayList<Pair<String, String>>()
+    private val navigations = ArrayList<String>()
+    private val moreInfo = ArrayList<String>()
+
+    private fun ctx() = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN },
+        callService = { d, s, _, _ -> calls += d to s },
+        navigate = { navigations += it }, openMoreInfo = { moreInfo += it },
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
+    private fun put(id: String, state: String, vararg attrs: Pair<String, Any>) = store.putLocal(EntityState(id, state, mapOf(*attrs)))
+    private fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun layout(v: View, w: Int) {
+        val spec = View.MeasureSpec.makeMeasureSpec((w * activity.resources.displayMetrics.density).toInt(), View.MeasureSpec.EXACTLY)
+        v.measure(spec, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+    }
+    private fun topIn(root: View, v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== root) { y += x.top; x = x.parent as? View }; return y }
+    private fun loaded(c: View) {
+        activity.setContentView(c)
+        shadowOf(Looper.getMainLooper()).idle()
+        awaitImageLoads(pendingImagesBefore)
+        layout(c, 400)
+    }
+
+    @Test fun aPictureHeaderIsTheImageAtItsShapeAboveTheTitleAndRunsItsTap() {
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "title": "Living room", "entities": ["light.lamp"],
+            "header": {"type": "picture", "image": "$PNG", "alt_text": "The living room",
+              "tap_action": {"action": "navigate", "navigation_path": "/lovelace/living"}}}"""))
+        val pic = all(c).filterIsInstance<PictureHeaderFooterView>().single()
+        layout(c, 400)
+        assertEquals("nothing before the image loads, as an img", 0, pic.height)
+        loaded(c)
+        val inner = c.width - c.paddingLeft - c.paddingRight
+        val density = activity.resources.displayMetrics.density
+        assertEquals("at the card's top, inside its border", c.paddingTop, topIn(c, pic))
+        assertEquals("the card's width", inner, pic.width)
+        assertEquals("at the image's 5:1 shape", inner / 5f, pic.height.toFloat(), 1f)
+        val title = all(c).first { v -> drawnWords(v).any { it.contains("Living room") } }
+        assertTrue("16 px under it, then the title's header", topIn(c, title) >= topIn(c, pic) + pic.height + (16 * density).toInt())
+        assertEquals("The living room", pic.contentDescription)
+        pic.performClick()
+        assertEquals(listOf("/lovelace/living"), navigations)
+    }
+
+    @Test fun aPictureFooterSitsOverTheRowsBottomPaddingAndRunsItsHold() {
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        put("sensor.temp", "21.4", "friendly_name" to "Living Temperature", "unit_of_measurement" to "°C")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": ["light.lamp", "sensor.temp"],
+            "footer": {"type": "picture", "image": "$PNG",
+              "tap_action": {"action": "more-info", "entity": "light.lamp"},
+              "hold_action": {"action": "call-service", "service": "light.turn_off", "target": {"entity_id": "light.lamp"}}}}"""))
+        loaded(c)
+        val pic = all(c).filterIsInstance<PictureHeaderFooterView>().single()
+        val lastRow = all(c).first { "Living Temperature" in drawnWords(it) }
+        val density = activity.resources.displayMetrics.density
+        assertEquals("where the rows' bottom padding starts", (topIn(c, lastRow) + lastRow.height).toFloat(), topIn(c, pic).toFloat(), density)
+        assertEquals("the card ends with it", c.height - c.paddingBottom, topIn(c, pic) + pic.height)
+        pic.performClick()
+        assertEquals(listOf("light.lamp"), moreInfo)
+        assertTrue(pic.performLongClick())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("light" to "turn_off"), calls)
+    }
+
+    @Test fun aPictureWithoutActionsOpensNoMoreInfoForWantOfAnEntity() {
+        // handleAction's More Info with no entity: HA's toast, nothing opened, nothing called.
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": ["light.lamp"], "footer": {"type": "picture", "image": "$PNG"}}"""))
+        loaded(c)
+        val pic = all(c).filterIsInstance<PictureHeaderFooterView>().single()
+        pic.performClick()
+        assertTrue(moreInfo.isEmpty() && calls.isEmpty() && navigations.isEmpty())
+        assertTrue("no hold without a hold_action", !pic.isLongClickable)
+    }
+
+    @Test fun aPicturesActionEntitiesAreSubscribed() {
+        val json = """{"type": "entities", "entities": ["light.lamp"],
+            "header": {"type": "picture", "image": "/local/a.png", "tap_action": {"action": "more-info", "entity": "sensor.temp"},
+              "hold_action": {"action": "more-info", "entity": "binary_sensor.door"}}}"""
+        val refs = CardRouter.referencedEntities(LovelaceParser.parseView(0, JSONObject().put("cards", JSONArray().put(JSONObject(json)))))
+        assertTrue(refs.toString(), refs.containsAll(listOf("light.lamp", "sensor.temp", "binary_sensor.door")))
+    }
+
+    private companion object {
+        /** A 20 x 4 px PNG: an image five times as wide as it's tall. */
+        const val PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAECAIAAAABPYjBAAAAEUlEQVR4nGPQiFpANmIYmpoBDjlaobtdwikAAAAASUVORK5CYII="
+    }
+}
