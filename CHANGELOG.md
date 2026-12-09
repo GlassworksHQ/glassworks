@@ -29,8 +29,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   reload retries cards that had fallen back to Home Assistant's frontend.
 
 ### Fixed
-- **Values read as in Home Assistant in Vitro:** duration sensors ("2h 30m"), and a percent sign spaced as your
-  language spaces it.
+- **Values read as in Home Assistant in Vitro:** duration sensors ("2h 30m"), a thermostat's current temperature
+  ("19 °C", not "19.0 °C"), and a percent sign spaced as your language spaces it.
+- **Options left empty in YAML read as Home Assistant reads them in Vitro.** An empty option (`color:`) no longer shows
+  "null", and an empty `show_header_toggle:`, `show_icon:` or `show_state:` hides what Home Assistant hides.
 - **More Info fixes in Vitro:** full controls once an entity is available again, no raw state flashed while its words
   load, no stuck "Unknown", and the Activity section for an entity whose first state is unknown.
 - **Layout fixes in Vitro:** a sections view follows the window's width, picture-entity cards keep their size in grids
