@@ -19,12 +19,12 @@ A built-in card Vitro draws natively never goes to an island, because the island
 
 | Dashboard | What Vitro does |
 |---|---|
-| HA's auto-generated Overview (`strategy: {type: original-states}`, on the dashboard or a view), the one a user gets before they take control | Generates the same cards HA does and draws them. A card or option Vitro doesn't draw (a thermostat's mode buttons, the energy card, `map`) sends that view to HA's frontend |
-| A dashboard with no saved config | Draws HA's default: one sections view with one section headed "New section" |
+| HA's older auto-generated Overview, saved as `strategy: {type: original-states}` on the dashboard or a view | Generates the same cards HA does and draws them. A card or option Vitro doesn't draw (a thermostat's mode buttons, the energy card, `map`) sends that view to HA's frontend |
+| A dashboard with no saved config | Draws HA's default: one sections view with one section headed "New section". The exception is the default dashboard when HA has no dashboard called `lovelace`: HA's frontend sends that one to its Home panel (`/home`), and Vitro leaves it to HA's frontend |
 | HA's Home panel (`/home`) | Draws its overview view (summaries, areas, favorites, shortcuts, alerts) natively when every card in it is native. Its area, media player and other-devices subviews, and recovery mode, open in HA's frontend |
 | Any other strategy (Areas, Map, a custom strategy) | Opens in HA's frontend |
 
-So before rewriting a dashboard the user never customised, check it on the panel first (step 5): it may already have no Tier 3 views. The auditor and the site checker can't see generated cards. They refuse a dashboard-level `strategy:`, and they report a view-level `strategy:` as `TIER 3 [HA FRONTEND]`, also for `original-states`, which the engine generates. Only the panel's report is right for these.
+So before rewriting a dashboard the user never customized, check it on the panel first (step 5): it may already have no Tier 3 views. The auditor and the site checker can't see generated cards. They refuse a dashboard-level `strategy:`, and they report a view-level `strategy:` as `TIER 3 [HA FRONTEND]`, also for `original-states`, which the engine generates. Only the panel's report is right for these.
 
 Use this workflow to rewrite an existing dashboard into a **Vitro-native** dashboard and theme that keeps the same visual layout, aesthetic, entities, and actions, with the goal of **zero Tier 3 triggers**. Vitro is an experimental engine (Settings → Labs), and the auditor and the site checker follow its routing rules but can't promise how a given panel draws: a clean audit means the dashboard should stay native, and the panel check in step 5 is what confirms it.
 
@@ -87,5 +87,5 @@ Confirm:
 
 If a device or emulator is available, open the rewritten dashboard in Glassworks with Vitro enabled and check it. Turn Vitro on under `Settings → Labs → Vitro renderer` (on the panel or on its Manage page) and tap **Restart now**, or start the app with the developer extra `--ez vitro true`, which restarts it at once. Then check:
 - Visual parity against the original dashboard at the target frame's real aspect ratio (portrait for mirrors, 2:1 `1440×720` for S1 Plus, 16:10 for docked tablets).
-- **Settings → Labs** says **Native** for every view (or the Manage page's **Engine** tile says **All native** for the view on screen).
+- **Settings → Labs** says **Native** for every view (or the Manage page's **Engine** tile says **All native** for the view on screen). Labs lists subviews and views hidden from the panel's user only while they're on screen, so open each of those too.
 - `adb shell ps -A | grep -E 'sh\.edm\.s1kiosk|dev\.glassworks\.(generic_android|shelly_xl)'` (the S1 app's id, the generic app's, which its legacy build extends with `.legacy`, or the Shelly Wall Display XL app's) shows the app's main process first; then read the rest: **no GeckoView content process (`:sandboxed_tab…`, or `:tab<n>` on the legacy build) and no `:gpu` process** may be running. On Android 6 and 7, use plain `ps`.

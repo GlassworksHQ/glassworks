@@ -710,10 +710,23 @@ CLOCK_WEATHER_TAP_ACTIONS = {"more-info", "toggle", "navigate", "url", "perform-
                              "fire-dom-event", "none"}
 # A gradient key as JavaScript's Number() reads it (decimal, exponent or 0x/0o/0b; not NaN or Infinity).
 _JS_NUMBER = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$|^0[xX][0-9a-fA-F]+$|^0[oO][0-7]+$|^0[bB][01]+$")
-# A gradient color as the card's own check reads it: #hex, or rgb()/rgba() with three numbers.
+# A gradient color as the card's own check reads it (ClockWeatherCardModel.rgb): a whole `#hex`, or `rgb(`/`rgba(` and
+# three numbers. Only that start is read, in the card and in the engine, so text after the third number doesn't make it
+# fail: a full match here would call a card Tier 3 that the panel draws natively.
 _GRADIENT_COLOR = re.compile(
     r"^\s*(#([0-9a-f]{3}|[0-9a-f]{6})\s*$|rgba?\s*\(\s*(?:\d+\.?\d*|\.\d+)\s*,\s*(?:\d+\.?\d*|\.\d+)\s*,\s*(?:\d+\.?\d*|\.\d+)(?![\d.]))",
     re.I)
+
+
+def _gradient_key(key) -> bool:
+    """Whether a gradient key is a number as the card reads it (ClockWeatherCardModel.gradientKey): JavaScript's
+    Number() of the trimmed key, not empty and finite. YAML can give an int or float key (`-10:`), so it's read as text
+    first, as Home Assistant stores it."""
+    k = str(key).strip()
+    if not k or not _JS_NUMBER.match(k):
+        return False
+    value = int(k, 0) if k[:2].lower() in ("0x", "0o", "0b") else float(k)
+    return math.isfinite(value)
 
 
 def _known_time_zone(zone: str) -> bool:
@@ -722,7 +735,12 @@ def _known_time_zone(zone: str) -> bool:
         from zoneinfo import available_timezones
     except ImportError:
         return True
-    zones = available_timezones() | {"UTC", "GMT"}
+    zones = available_timezones()
+    # No time zone database here (no system zoneinfo and no `tzdata` package, as on Windows): this machine can't tell,
+    # so the zone passes, as it does without zoneinfo. Only the panel's report can say.
+    if not zones:
+        return True
+    zones = zones | {"UTC", "GMT"}
     return zone in zones or zone.lower() in {z.lower() for z in zones}
 
 
@@ -756,8 +774,7 @@ def clock_weather_card_reasons(card: dict) -> list[str]:
     if flist is not None and "gradient" in flist:
         g = flist["gradient"]
         ok = isinstance(g, dict) and all(
-            k.strip() != "" and _JS_NUMBER.match(k.strip()) and isinstance(v, str) and _GRADIENT_COLOR.match(v)
-            for k, v in g.items())
+            _gradient_key(k) and isinstance(v, str) and _GRADIENT_COLOR.match(v) is not None for k, v in g.items())
         if not ok:
             out.append("clock-weather-card's `gradient` isn't numbers to hex or rgb() colors (the card shows an error)")
     if "tap_action" in card:
@@ -1329,16 +1346,17 @@ def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
 def audit(data: dict) -> int:
     global TEMPLATES
     TEMPLATES = data.get("button_card_templates") if isinstance(data, dict) and isinstance(data.get("button_card_templates"), dict) else {}
+    # A dashboard-level strategy comes first, views or not: HA's frontend generates the dashboard from it and never
+    # reads its `views`, and so does Vitro (WebFallback.dashboardReason, GeneratedDashboards). The message is the site
+    # checker's. Vitro generates HA's original-states Overview itself, so only the panel's report says if it's native.
+    if isinstance(data, dict) and isinstance(data.get("strategy"), dict):
+        sys.stderr.write("error: this dashboard is auto-generated, so it has no views to check. Check it on the panel "
+                         "(Settings → Labs), or take control of it in Home Assistant first and audit the raw "
+                         "configuration\n")
+        return 2
     views = data.get("views") if isinstance(data, dict) else None
     if not isinstance(views, list):
-        if isinstance(data, dict) and isinstance(data.get("strategy"), dict):
-            # As the site's checker says it. Vitro generates HA's original-states Overview (and the Home panel's
-            # overview) itself, so only the panel's own report shows whether such a dashboard is native.
-            sys.stderr.write("error: this dashboard is auto-generated, so it has no views to check. Check it on the panel "
-                             "(Settings → Labs), or take control of it in Home Assistant first and audit the raw "
-                             "configuration\n")
-        else:
-            sys.stderr.write("error: expected a Lovelace dashboard with a top-level 'views' list\n")
+        sys.stderr.write("error: expected a Lovelace dashboard with a top-level 'views' list\n")
         return 2
 
     total = {"tier1": 0, "tier2": 0, "tier3": 0}
