@@ -1,0 +1,145 @@
+{
+ "local_time_zone": "America/New_York",
+ "server_time_zone": "America/Santiago",
+ "locale": {
+  "language": "en",
+  "number_format": "language",
+  "time_format": "language",
+  "date_format": "language",
+  "time_zone": "server",
+  "first_weekday": "language"
+ },
+ "cases": [
+  {
+   "now": "2026-04-04T15:00:00Z",
+   "current_start": "2026-04-04T03:00:00Z"
+  },
+  {
+   "now": "2026-04-04T15:00:00Z",
+   "current_start": "2026-04-03T03:00:00Z",
+   "midnight_rollover": true
+  },
+  {
+   "now": "2026-04-05T04:30:00Z",
+   "current_start": "2026-04-04T03:00:00Z"
+  },
+  {
+   "now": "2026-04-05T12:00:00Z",
+   "current_start": "2026-04-04T03:00:00Z"
+  },
+  {
+   "now": "2026-09-06T15:00:00Z",
+   "current_start": "2026-09-05T04:00:00Z"
+  },
+  {
+   "now": "2026-09-06T04:30:00Z",
+   "current_start": "2026-09-05T04:00:00Z"
+  },
+  {
+   "now": "2026-04-05T03:30:00Z",
+   "time_zone": "local",
+   "current_start": "2026-04-04T04:00:00Z",
+   "shift": "2026-04-05T03:30:00Z"
+  },
+  {
+   "now": "2026-04-05T03:30:00Z",
+   "time_zone": "local",
+   "shift": "2026-04-05T02:30:00Z"
+  },
+  {
+   "now": "2026-11-01T05:30:00Z",
+   "time_zone": "local",
+   "current_start": "2026-10-31T04:00:00Z"
+  }
+ ],
+ "expected": [
+  {
+   "first_statistic_at": 1775275200000,
+   "fallback_to_yesterday": false,
+   "next_start": 1775365200000,
+   "live_day": {
+    "start": 1775271600000,
+    "end": 1775361599999
+   },
+   "next_start_from_period": 1775365200000
+  },
+  {
+   "first_statistic_at": 1775275200000,
+   "fallback_to_yesterday": false,
+   "next_start": 1775361600000,
+   "live_day": {
+    "start": 1775271600000,
+    "end": 1775361599999
+   },
+   "next_start_from_period": 1775361600000
+  },
+  {
+   "first_statistic_at": 1775365200000,
+   "fallback_to_yesterday": true,
+   "next_start": 1775451600000,
+   "live_day": {
+    "start": 1775271600000,
+    "end": 1775361599999
+   },
+   "next_start_from_period": 1775365200000
+  },
+  {
+   "first_statistic_at": 1775365200000,
+   "fallback_to_yesterday": false,
+   "next_start": 1775451600000,
+   "live_day": {
+    "start": 1775361600000,
+    "end": 1775447999999
+   },
+   "next_start_from_period": 1775451600000
+  },
+  {
+   "first_statistic_at": 1788670800000,
+   "fallback_to_yesterday": false,
+   "next_start": 1788753600000,
+   "live_day": {
+    "start": 1788667200000,
+    "end": 1788749999999
+   },
+   "next_start_from_period": 1788753600000
+  },
+  {
+   "first_statistic_at": 1788670800000,
+   "fallback_to_yesterday": true,
+   "next_start": 1788753600000,
+   "live_day": {
+    "start": 1788580800000,
+    "end": 1788667199999
+   },
+   "next_start_from_period": 1788670800000
+  },
+  {
+   "first_statistic_at": 1775278800000,
+   "fallback_to_yesterday": false,
+   "next_start": 1775365200000,
+   "live_day": {
+    "start": 1775275200000,
+    "end": 1775361599999
+   },
+   "next_start_from_period": 1775365200000,
+   "shifted": 1775359800000
+  },
+  {
+   "first_statistic_at": 1775278800000,
+   "fallback_to_yesterday": false,
+   "next_start": 1775365200000,
+   "shifted": 1775352600000
+  },
+  {
+   "first_statistic_at": 1793509200000,
+   "fallback_to_yesterday": false,
+   "next_start": 1793599200000,
+   "live_day": {
+    "start": 1793505600000,
+    "end": 1793595599999
+   },
+   "next_start_from_period": 1793599200000
+  }
+ ],
+ "frontend": "20261125.1"
+}

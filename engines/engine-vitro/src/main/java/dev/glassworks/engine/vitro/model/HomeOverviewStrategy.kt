@@ -181,6 +181,7 @@ object HomeOverviewStrategy {
      * value but null), else `computeDefaultSecurityAlertSeverity` from its entity's state ([hasState], [deviceClass]).
      */
     private fun severity(item: Any?, hasState: (String) -> Boolean, deviceClass: (String) -> Any?): String? {
+        if (item == null || item == JSONObject.NULL) throw ConfigError("alert_entities item is null")
         val own = (item as? JSONObject)?.takeIf { it.has("severity") && !it.isNull("severity") }?.opt("severity")
         if (own != null) return own.toString().takeIf { own is String }
         val entity = entityOf(item)?.takeIf(hasState) ?: return "warning"
@@ -227,6 +228,7 @@ object HomeOverviewStrategy {
         (saved as? JSONArray)?.let { a ->
             for (i in 0 until a.length()) {
                 val item = a.opt(i)
+                if (item == null || item == JSONObject.NULL) throw ConfigError("shortcuts item is null")
                 if (item is JSONObject && item.opt("type") == "summary") {
                     val key = item.opt("key") as? String
                     if (key == null || key !in DEFAULT_SUMMARY_KEYS || key in seen) continue

@@ -128,7 +128,7 @@ class WeatherCardTest {
             mapOf("datetime" to iso(2, then), "condition" to "cloudy", "temperature" to 11.0, "templow" to 7.0, "precipitation" to 0.0),
         )
         val shown = texts(card(mapOf("forecast" to forecast, "precipitation_unit" to "mm"), now = { then }))
-        assertTrue(shown.toString(), "14.7 °C / 9.1 °C" in shown)
+        assertTrue(shown.toString(), "14.7\u00A0°C / 9.1\u00A0°C" in shown)
         assertTrue(shown.toString(), shown.none { "0.4" in it })
     }
 
@@ -196,7 +196,7 @@ class WeatherCardTest {
             mapOf("datetime" to iso(2), "condition" to "cloudy", "temperature" to 12.0, "templow" to 7.0),
         )
         val shown = texts(card(mapOf("forecast" to forecast)))
-        assertTrue(shown.toString(), "15.2 °C / 8.1 °C" in shown)
+        assertTrue(shown.toString(), "15.2\u00A0°C / 8.1\u00A0°C" in shown)
         assertTrue(shown.toString(), "76%" !in shown)
     }
 
@@ -467,15 +467,15 @@ class WeatherCardTest {
     fun secondaryInfoAttributeFormatsWindWithBearingPressureRoundedDewPointAndPlainAttributes() {
         val wind = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "show_forecast": false, "secondary_info_attribute": "wind_speed"}""").first
         ShadowLooper.idleMainLooper()
-        assertTrue("expected wind with bearing '12.4 km/h (SSW)', got ${texts(wind)}", "12.4 km/h (SSW)" in texts(wind))
+        assertTrue("expected wind with bearing '12.4 km/h (SSW)', got ${texts(wind)}", "12.4\u00A0km/h (SSW)" in texts(wind))
 
         val pressure = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "show_forecast": false, "secondary_info_attribute": "pressure", "round_temperature": true}""").first
         ShadowLooper.idleMainLooper()
-        assertTrue("pressure not rounded by round_temperature: ${texts(pressure)}", "1,018.2 hPa" in texts(pressure))
+        assertTrue("pressure not rounded by round_temperature: ${texts(pressure)}", "1,018.2\u00A0hPa" in texts(pressure))
 
         val dewRounded = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "show_forecast": false, "secondary_info_attribute": "dew_point", "round_temperature": true}""").first
         ShadowLooper.idleMainLooper()
-        assertTrue("dew_point rounded by round_temperature: ${texts(dewRounded)}", "8 °C" in texts(dewRounded))
+        assertTrue("dew_point rounded by round_temperature: ${texts(dewRounded)}", "8\u00A0°C" in texts(dewRounded))
 
         val ozone = cardWithSub("""{"type": "weather-forecast", "entity": "weather.home", "show_forecast": false, "secondary_info_attribute": "ozone"}""").first
         ShadowLooper.idleMainLooper()
@@ -495,7 +495,7 @@ class WeatherCardTest {
         ShadowLooper.idleMainLooper()
         val shown = texts(card)
         assertTrue("current temp 14.6 rounds to 15: $shown", shown.any { it.trim() == "15" })
-        assertTrue("extrema 14.7/9.1 round to 15 °C / 9 °C: $shown", "15 °C / 9 °C" in shown)
+        assertTrue("extrema 14.7/9.1 round to 15 °C / 9 °C: $shown", "15\u00A0°C / 9\u00A0°C" in shown)
         assertTrue("forecast temps round: $shown", "15°" in shown && "9°" in shown && "13°" in shown)
         assertFalse("no fractional forecast temp remains: $shown", "14.7°" in shown)
     }
@@ -546,8 +546,8 @@ class WeatherCardTest {
         sub.second!!(hours)
         ShadowLooper.idleMainLooper()
         val shown = texts(card)
-        assertTrue("extrema use the 2 sliced slots (18 °C / 16 °C), got $shown", "18 °C / 16 °C" in shown)
-        assertFalse("unsliced tail (25 °C / 5 °C) does not leak into extrema: $shown", "25 °C / 5 °C" in shown)
+        assertTrue("extrema use the 2 sliced slots (18 °C / 16 °C), got $shown", "18\u00A0°C / 16\u00A0°C" in shown)
+        assertFalse("unsliced tail (25 °C / 5 °C) does not leak into extrema: $shown", "25\u00A0°C / 5\u00A0°C" in shown)
     }
 
     @Test
@@ -616,7 +616,7 @@ class WeatherCardTest {
             day0.getChildAt(0).left > day0.getChildAt(1).left,
         )
 
-        val metricText = allViews(card).filterIsInstance<TextView>().first { "16 °C / 9 °C" in it.text.toString() }
+        val metricText = allViews(card).filterIsInstance<TextView>().first { "16\u00A0°C / 9\u00A0°C" in it.text.toString() }
         val metricRow = metricText.parent as View
         assertEquals("HA .attribute has direction: ltr even inside an RTL card", View.LAYOUT_DIRECTION_LTR, metricRow.layoutDirection)
     }
@@ -724,8 +724,8 @@ class WeatherCardTest {
                     "ui.card.weather.cardinal_direction.ne" to "NO",
                 ),
             )
-            assertEquals("string bearing E localizes to O", "12.4 km/h (O)", WeatherForecastHelpers.formatWind(JSONObject(), s, 12.4, "E"))
-            assertEquals("string bearing NE localizes to NO", "12.4 km/h (NO)", WeatherForecastHelpers.formatWind(JSONObject(), s, 12.4, "NE"))
+            assertEquals("string bearing E localizes to O", "12.4\u00A0km/h (O)", WeatherForecastHelpers.formatWind(JSONObject(), s, 12.4, "E"))
+            assertEquals("string bearing NE localizes to NO", "12.4\u00A0km/h (NO)", WeatherForecastHelpers.formatWind(JSONObject(), s, 12.4, "NE"))
         } finally {
             dev.glassworks.engine.vitro.data.HaText.reset()
         }

@@ -164,7 +164,7 @@ object ParityCompare {
         val describedTexts = (0 until render.slots.size).associateWith { render.describedTexts(it) }
         val used = HashMap<VitroText, Int>()
         for (t in ref.texts) {
-            val needle = t.text.replace(Regex("\\s+"), " ").trim()
+            val needle = t.text.replace(Regex("[\\s\\u00A0]+"), " ").trim()
             // A run of only whitespace matches anywhere and consumes nothing (and at 0 would read offsets[-1]).
             if (needle.isEmpty()) continue
             val candidates = vitroTexts[t.slot].orEmpty()

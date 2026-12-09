@@ -49,6 +49,18 @@ for (const dir of ["src/data/", "src/common/"]) {
   if (!fs.existsSync(path.join(SRC, dir))) execFileSync("git", ["-C", SRC, "sparse-checkout", "add", dir], { stdio: "inherit" });
 }
 
+// HA's date functions must be the versions the pinned frontend uses: another release's answer isn't HA's. Its root
+// package.json is read from git (the sparse checkout holds only `src/`).
+const haPackage = JSON.parse(execFileSync("git", ["-C", SRC, "show", "HEAD:package.json"], { encoding: "utf8" }));
+for (const dep of ["date-fns", "@date-fns/tz"]) {
+  const want = String(haPackage.dependencies?.[dep] ?? haPackage.devDependencies?.[dep] ?? "").replace(/^[\^~=]/, "");
+  const have = JSON.parse(fs.readFileSync(path.join(HERE, "node_modules", dep, "package.json"), "utf8")).version;
+  if (want !== have) {
+    console.error(`${dep}: HA's frontend ${PIN} pins ${want || "none"}, tools/vitro-parity has ${have}: set it in package.json, npm ci`);
+    process.exit(2);
+  }
+}
+
 // The parent: each fixture in a child whose TZ is the fixture's browser time zone.
 if (!one) {
   let differ = 0;

@@ -860,10 +860,10 @@ class LovelaceModelTest {
         assertFalse(CardRouter.followsAllEntities(view("""{"cards": [{"type": "area", "area": "x"}]}""")))
         assertTrue(CardRouter.followsAllEntities(view("""{"cards": [{"type": "area", "area": "x", "show_camera": true}]}""")))
         // formatNumberWithUnit (en, one decimal at most): no space before % or °.
-        assertEquals("21.5 °C", AreaCardView.formatWithUnit(21.46, "°C"))
-        assertEquals("0.3 kWh", AreaCardView.formatWithUnit(0.25, "kWh"))
+        assertEquals("21.5\u00A0°C", AreaCardView.formatWithUnit(21.46, "°C"))
+        assertEquals("0.3\u00A0kWh", AreaCardView.formatWithUnit(0.25, "kWh"))
         assertEquals("48%", AreaCardView.formatWithUnit(48.0, "%"))
-        assertEquals("1,250 W", AreaCardView.formatWithUnit(1250.0, "W"))
+        assertEquals("1,250\u00A0W", AreaCardView.formatWithUnit(1250.0, "W"))
         assertEquals(20.5, AreaCardView.median(listOf(22.0, 19.0, 21.0, 20.0)), 0.0)
     }
 
@@ -879,12 +879,12 @@ class LovelaceModelTest {
     @Test
     fun badgeLinesStackTheNameAboveTheStateOnlyWhenTheNameShows() {
         val temp = EntityState("sensor.outdoor", "7.4", mapOf("friendly_name" to "Outdoor temperature", "unit_of_measurement" to "°C"))
-        assertEquals(null to "7.4 °C", VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor"}"""), temp))
+        assertEquals(null to "7.4\u00A0°C", VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor"}"""), temp))
         assertEquals(
-            "Outdoor temperature" to "7.4 °C",
+            "Outdoor temperature" to "7.4\u00A0°C",
             VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true}"""), temp),
         )
-        assertEquals("Out" to "7.4 °C", VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "name": "Out"}"""), temp))
+        assertEquals("Out" to "7.4\u00A0°C", VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "name": "Out"}"""), temp))
         assertEquals(
             "Outdoor temperature" to null,
             VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true, "show_state": false}"""), temp),
@@ -995,7 +995,7 @@ class LovelaceModelTest {
         assertEquals(0.6f, els[0].yFrac, 1e-6f)
         assertEquals(0.5f, els[1].xFrac, 1e-6f)
         assertEquals("~…!", PictureElementsCardView.labelText(els[0], null))
-        assertEquals("~21 °C!", PictureElementsCardView.labelText(els[0], EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C"))))
+        assertEquals("~21\u00A0°C!", PictureElementsCardView.labelText(els[0], EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C"))))
     }
 
     @Test

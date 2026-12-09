@@ -483,7 +483,7 @@ class ClimateRangeTest {
         // (formatEntityAttributeName), with − and + named `ui.components.number-buttons.decrement` / `increment`.
         val lowName = dev.glassworks.engine.vitro.data.HaDisplay.attributeName(st["climate.hall"]!!, "target_temp_low")
         val highName = dev.glassworks.engine.vitro.data.HaDisplay.attributeName(st["climate.hall"]!!, "target_temp_high")
-        assertTrue(tile.all().any { it.visible() && it.contentDescription == "$lowName, 20.0 °C" })
+        assertTrue(tile.all().any { it.visible() && it.contentDescription == "$lowName, 20.0\u00A0°C" })
         /** The − (0) or + (1) of the buttons whose value is named [name]. */
         fun button(name: String, plus: Boolean): View {
             val value = tile.all().single { it.visible() && it.contentDescription?.toString()?.startsWith("$name, ") == true }
@@ -495,7 +495,7 @@ class ClimateRangeTest {
         button(highName, plus = false).performClick()
         // HA's debounce: the buttons show the new end at once, and nothing is sent until a second after the last press.
         assertEquals(before, calls.size)
-        assertTrue(tile.all().any { it.visible() && it.contentDescription == "$highName, 23.5 °C" })
+        assertTrue(tile.all().any { it.visible() && it.contentDescription == "$highName, 23.5\u00A0°C" })
         button(highName, plus = false).performClick()
         ShadowLooper.idleMainLooper(999, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals(before, calls.size)

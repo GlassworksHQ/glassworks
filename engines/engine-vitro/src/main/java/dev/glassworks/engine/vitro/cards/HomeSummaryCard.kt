@@ -10,7 +10,10 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.energy.EnergyData
+import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HomeSummaries
@@ -26,7 +29,9 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
  * summary's icon in its color (`HOME_SUMMARIES_ICONS`, `_COLORS`), its label ([HomeSummaries.label]) and what it says
  * of the home now ([HomeSummaries.state]), worked out again as states and HA's registries change. The `alerts`
  * summary washes the card in its red at 30% (`ha-card.alert::before`). The whole card runs its actions, and is a
- * button only when it has one. `energy` goes to HA's frontend (native-options.json).
+ * button only when it has one. `energy` says today's energy use: its `EnergyCollectionController` reads the
+ * `energy_home_dashboard` collection ([dev.glassworks.engine.vitro.energy.EnergyCollection]) for today while the card
+ * is attached, and shows HA's skeleton of a line until the collection's first data (`secondaryLoading`).
  */
 class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig) :
     HaTileLikeCardView(ctx, config.raw.optBoolean("vertical", false)) {
@@ -87,21 +92,82 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
         else -> false
     }
 
+    /** The energy summary's data (HA's `_energyData`): null until its collection hands it. */
+    private var energy: EnergyData? = null
+
+    /** The energy summary's subscription to its collection, while attached. */
+    private var energySubscription: (() -> Unit)? = null
+
+    /** Waits for Home Assistant's config ([startEnergy]) while it isn't read yet. */
+    private var configWatch: (() -> Unit)? = null
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        // A failed card is HA's error card: it reads nothing. Only the energy summary reads the collection, so a home
+        // without one asks Home Assistant for no energy data.
+        if (summary != "energy" || failure != null || energySubscription != null) return
+        // HA's controller subscribes once it has `hass.config`: the day's bounds are in its zone. The watcher comes first,
+        // then the check, so a config that lands in between still starts it ([startEnergy] starts once).
+        if (configWatch == null) {
+            configWatch = ctx.session.watchConfig { config ->
+                ctx.main.post { if (isAttachedToWindow && config.has("time_zone")) startEnergy() }
+            }
+        }
+        if (ctx.haConfig().has("time_zone")) startEnergy()
+    }
+
+    private fun startEnergy() {
+        configWatch?.invoke()
+        configWatch = null
+        if (failure != null || energySubscription != null) return
+        val collection = ctx.session.energyCollection(ENERGY_COLLECTION_KEY)
+        // `beforeSubscribe`: always today's energy.
+        val (start, end) = collection.todayPeriod()
+        collection.setPeriod(start, end)
+        energySubscription = collection.subscribe { data -> energy = data; render() }
+    }
+
+    override fun onDetachedFromWindow() {
+        stopEnergy()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onCardFailed() {
+        stopEnergy()
+        super.onCardFailed()
+    }
+
+    private fun stopEnergy() {
+        configWatch?.invoke()
+        configWatch = null
+        energySubscription?.invoke()
+        energySubscription = null
+    }
+
     private fun render() {
         val src = HomeSummaries.Sources(ctx.store.ordered(), HaDisplay.registry, HaDisplay.areas.values)
         afterRead?.invoke()
-        val state = HomeSummaries.state(
-            summary, alerts, src,
-            localize = { key, count -> if (count == null) HaText.ui(key) else HaText.ui(key, "count" to count) },
-            formatDegrees = { HaFormat.formatNumber(it, options = HaFormat.NumberOptions(1, 1)) },
-        )
+        val loading = summary == "energy" && energy == null
+        val state = if (summary == "energy") {
+            // `formatConsumptionShort(locale, consumption.total.used_total, "kWh")`; HA's skeleton until the data is there.
+            energy?.let { EnergySums.formatConsumptionShort(HaLocale.current, it.usedTotal(), "kWh") } ?: ""
+        } else {
+            HomeSummaries.state(
+                summary, alerts, src,
+                localize = { key, count -> if (count == null) HaText.ui(key) else HaText.ui(key, "count" to count) },
+                formatDegrees = { HaFormat.formatNumber(it, options = HaFormat.NumberOptions(1, 1)) },
+            )
+        }
         // ha-tile-info draws no secondary line for an empty one.
-        setLines(label, state.ifEmpty { null })
+        setLines(label, state.ifEmpty { null }, loading)
         // Read out as it's drawn: the label and what it says of the home ("Lights, 2 on"), kept up with it.
         contentDescription = listOf(label, state).filter { it.isNotEmpty() }.joinToString(", ")
     }
 
     internal companion object {
+        /** The collection HA's energy summary reads (`collection_key: "energy_home_dashboard"`). */
+        const val ENERGY_COLLECTION_KEY = "energy_home_dashboard"
+
         /** Tests: runs once each render has read the store, as a change arriving just after the read would. */
         @Volatile var afterRead: (() -> Unit)? = null
     }

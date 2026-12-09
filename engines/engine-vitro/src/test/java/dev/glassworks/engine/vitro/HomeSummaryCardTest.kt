@@ -243,7 +243,7 @@ class HomeSummaryCardTest {
 
     @Test fun aSummaryWakesOnlyForTheStatesItReads() {
         put("lock.front", "locked"); put("sensor.power", "1"); put("light.kitchen", "off")
-        // No `summary`: HA says nothing of the states (energy's, which reads statistics, goes to HA's frontend).
+        // No `summary`: HA says nothing of the states (energy's reads its statistics instead).
         val vv = render(summary("security"), summary("climate"), JSONObject().put("type", "home-summary"))
         val (security, climate, energy) = cards(vv)
         val before = listOf(security, climate, energy).map { it.rendersRun }
@@ -298,5 +298,139 @@ class HomeSummaryCardTest {
         assertEquals("6 columns", 6, size(summary("light")).columns)
         assertEquals("a row", 1, size(summary("light")).rows)
         assertEquals("two rows vertical", 2, size(summary("light").put("vertical", true)).rows)
+    }
+
+    /** HA's energy collection's answers (made up): a grid meter that took 1.25 and 0.5 kWh today. Held while [hold]. */
+    private class EnergyHa {
+        val calls = ArrayList<JSONObject>()
+        val held = ArrayList<Pair<JSONObject, (Boolean, Any?, JSONObject?) -> Unit>>()
+        var hold = false
+        fun answer(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) = when (msg.getString("type")) {
+            "energy/get_prefs" -> done(true, JSONObject().put("energy_sources", JSONArray().put(JSONObject().put("type", "grid")
+                .put("stat_energy_from", "sensor.grid_in").put("stat_energy_to", JSONObject.NULL)))
+                .put("device_consumption", JSONArray()).put("device_consumption_water", JSONArray()).put("device_consumption_gas", JSONArray()), null)
+            "energy/info" -> done(true, JSONObject().put("cost_sensors", JSONObject()), null)
+            "recorder/get_statistics_metadata" -> done(true, JSONArray(), null)
+            "recorder/statistics_during_period" -> done(true, JSONObject().put("sensor.grid_in", JSONArray()
+                .put(JSONObject().put("start", 0).put("end", 3_600_000).put("change", 1.25))
+                .put(JSONObject().put("start", 3_600_000).put("end", 7_200_000).put("change", 0.5))), null)
+            else -> done(false, null, JSONObject().put("code", "unknown_command"))
+        }
+        val callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { msg, done ->
+            calls += msg
+            if (hold) held += msg to done else answer(msg, done)
+        }
+        fun release() { hold = false; held.toList().also { held.clear() }.forEach { (m, d) -> answer(m, d) } }
+    }
+
+    private fun renderWith(ha: EnergyHa, vararg cards: JSONObject): VitroView {
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.useTestSession(
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            callWs = ha.callWs,
+            haConfig = { JSONObject().put("time_zone", "UTC").put("unit_system", JSONObject().put("length", "km")) },
+            now = { java.time.Instant.parse("2026-11-12T15:08:00Z").toEpochMilli() },
+        )
+        val section = JSONObject().put("type", "grid").put("cards", JSONArray().also { a -> cards.forEach(a::put) })
+        val view = JSONObject().put("type", "sections").put("sections", JSONArray().put(section))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view))), null)
+        activity.setContentView(vv)
+        draw(vv)
+        return vv
+    }
+
+    @Test fun theEnergySummarySaysTodaysUseOnceItsCollectionHasIt() {
+        val ha = EnergyHa().apply { hold = true }
+        val vv = renderWith(ha, summary("energy"))
+        val card = cards(vv).single()
+        assertTrue("HA's skeleton of a line while the data is on its way", card.secondaryLoading)
+        assertTrue("drawn on the secondary line", all(card).filterIsInstance<TextView>().any { it.foreground is dev.glassworks.engine.vitro.cards.HaSkeletonTextDrawable })
+        ha.release()
+        draw(vv)
+        // Repeated as answers come: each one asked for posts the next.
+        repeat(4) { ha.release(); draw(vv) }
+        val used = dev.glassworks.engine.vitro.energy.EnergySums.formatConsumptionShort(dev.glassworks.engine.vitro.data.HaLocale.current, 1.75, "kWh")
+        assertEquals(listOf(lines(card).first(), used), lines(card))
+        assertFalse("the skeleton goes with the data", card.secondaryLoading)
+        assertTrue(all(card).filterIsInstance<TextView>().none { it.foreground is dev.glassworks.engine.vitro.cards.HaSkeletonTextDrawable })
+        assertEquals(listOf("energy/get_prefs", "energy/info", "recorder/get_statistics_metadata", "recorder/statistics_during_period"),
+            ha.calls.map { it.getString("type") })
+    }
+
+    @Test fun theEnergySummaryWaitsForHomeAssistantsConfigBeforeItAsks() {
+        // HA's EnergyCollectionController subscribes only once it has `hass.config`: the day's bounds depend on its zone.
+        val ha = EnergyHa()
+        var config = JSONObject()
+        var onConfig: ((JSONObject) -> Unit)? = null
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.useTestSession(testSession(
+            store = store,
+            haConfig = { config },
+            callWs = ha.callWs,
+            watchConfig = { f -> onConfig = f; { onConfig = null } },
+            now = { java.time.Instant.parse("2026-11-12T15:08:00Z").toEpochMilli() },
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+        ))
+        val section = JSONObject().put("type", "grid").put("cards", JSONArray().put(summary("energy")))
+        val view = JSONObject().put("type", "sections").put("sections", JSONArray().put(section))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view))), null)
+        activity.setContentView(vv)
+        draw(vv)
+        assertTrue("nothing asked before the config: ${ha.calls}", ha.calls.isEmpty())
+        config = JSONObject().put("time_zone", "UTC").put("unit_system", JSONObject().put("length", "km"))
+        onConfig!!(config)
+        draw(vv)
+        assertEquals(1, ha.calls.count { it.getString("type") == "recorder/statistics_during_period" })
+    }
+
+    @Test fun aConfigLandingAsTheSummaryChecksForItIsntMissed() {
+        // HaBootstrapMetadata sets the config, then calls the watchers: one that lands between the card's check and its
+        // watcher's registration must still start it.
+        val ha = EnergyHa()
+        val full = JSONObject().put("time_zone", "UTC").put("unit_system", JSONObject().put("length", "km"))
+        var config = JSONObject()
+        var onConfig: ((JSONObject) -> Unit)? = null
+        var landed = false
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.useTestSession(testSession(
+            store = store,
+            haConfig = {
+                val read = config
+                if (!landed && Throwable().stackTrace.any { it.className.endsWith("HomeSummaryCardView") && it.methodName == "onAttachedToWindow" }) {
+                    landed = true
+                    config = full
+                    onConfig?.invoke(full)
+                }
+                read
+            },
+            callWs = ha.callWs,
+            watchConfig = { f -> onConfig = f; { onConfig = null } },
+            now = { java.time.Instant.parse("2026-11-12T15:08:00Z").toEpochMilli() },
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+        ))
+        val section = JSONObject().put("type", "grid").put("cards", JSONArray().put(summary("energy")))
+        val view = JSONObject().put("type", "sections").put("sections", JSONArray().put(section))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view))), null)
+        activity.setContentView(vv)
+        draw(vv)
+        assertTrue("the config landed during the check", landed)
+        assertEquals(1, ha.calls.count { it.getString("type") == "recorder/statistics_during_period" })
+    }
+
+    @Test fun aHomeWithoutAnEnergySummaryAsksForNoEnergyData() {
+        val ha = EnergyHa()
+        renderWith(ha, summary("light"), summary("persons"))
+        assertTrue(ha.calls.map { it.getString("type") }.toString(), ha.calls.none { it.getString("type").startsWith("energy/") || it.getString("type").startsWith("recorder/") })
+    }
+
+    @Test fun theEnergySummaryReadsItsCollectionOnlyWhileAttached() {
+        val ha = EnergyHa()
+        val vv = renderWith(ha, summary("energy"), summary("energy"))
+        val collection = vv.session!!.energyCollection(HomeSummaryCardView.ENERGY_COLLECTION_KEY)
+        assertTrue(collection.isActive)
+        assertEquals("two summaries, one fetch", 1, ha.calls.count { it.getString("type") == "recorder/statistics_during_period" })
+        activity.setContentView(android.widget.FrameLayout(activity))
+        draw(vv)
+        assertFalse("detached: no one subscribes", collection.isActive)
     }
 }

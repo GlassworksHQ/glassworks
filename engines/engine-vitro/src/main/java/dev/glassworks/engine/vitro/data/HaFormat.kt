@@ -138,17 +138,17 @@ object HaFormat {
 
     private fun isInteger(d: Double) = d.isFinite() && d == Math.floor(d)
 
-    /** HA's `blankBeforePercent`. */
+    /** HA's `blankBeforePercent`: a no-break space (U+00A0) for cs, de, fi, fr, sk and sv, none elsewhere. */
     fun blankBeforePercent(locale: FrontendLocale): String = when (locale.language) {
-        "cs", "de", "fi", "fr", "sk", "sv" -> " "
+        "cs", "de", "fi", "fr", "sk", "sv" -> "\u00A0"
         else -> ""
     }
 
-    /** HA's `blankBeforeUnit`: none before "°", the language's before "%", a space before anything else. */
+    /** HA's `blankBeforeUnit`: none before "°", the language's before "%", a no-break space (U+00A0) before anything else. */
     fun blankBeforeUnit(unit: String, locale: FrontendLocale? = HaLocale.current): String = when {
         unit == "°" -> ""
         locale != null && unit == "%" -> blankBeforePercent(locale)
-        else -> " "
+        else -> "\u00A0"
     }
 
     /** HA's `useAmPm`: the language's (or the browser's, for `system`) 12-hour test, or the user's choice. */

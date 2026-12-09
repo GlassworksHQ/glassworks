@@ -156,11 +156,11 @@ class EntityRows3aTest {
         val c = card(raw.toString())
         layout(c)
         val t = texts(c)
-        assertTrue("formatted attribute with unit: $t", t.contains("3,000 K"))
+        assertTrue("formatted attribute with unit: $t", t.contains("3,000\u00A0K"))
         assertTrue("list joined with dot separator: $t", t.contains("Office · 65% · 2 minutes ago"))
         assertTrue("floor and device name parts: $t", t.contains("Upstairs · Desk Lamp Device"))
         // Empty list `[]` is truthy in JS -> shows secondary line falling back to state.
-        assertEquals("empty list falls back to formatted state as secondary line: $t", 2, t.count { it == "21.4 °C" })
+        assertEquals("empty list falls back to formatted state as secondary line: $t", 2, t.count { it == "21.4\u00A0°C" })
     }
 
     @Test fun secondaryInfoEmptyStringAndNoneStayOnFastPath() {
