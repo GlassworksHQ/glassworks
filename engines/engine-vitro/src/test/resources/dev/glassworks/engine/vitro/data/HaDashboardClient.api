@@ -50,6 +50,7 @@ method HaDashboardClient.getHaConfig(): org.json.JSONObject
 method HaDashboardClient.getHaVersion(): java.lang.String
 method HaDashboardClient.heldCount(): int
 method HaDashboardClient.isPanel(java.lang.String): boolean
+method HaDashboardClient.loadDisplayFor(java.util.Collection<java.lang.String>): boolean
 method HaDashboardClient.mayOpen(java.lang.String): boolean
 method HaDashboardClient.networkAvailable(): void
 method HaDashboardClient.pendingCount(): int
