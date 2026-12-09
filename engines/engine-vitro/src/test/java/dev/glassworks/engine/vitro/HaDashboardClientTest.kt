@@ -406,10 +406,10 @@ class HaDashboardClientTest {
         server.holdTypes += "frontend/get_translations"
         val c = connected()
         assertTrue("on their way", c.loadDisplayFor(listOf("update.hallway_display_firmware")))
-        awaitCondition("asked for the update domain's words") {
-            componentWordsAsks().any { "update" in it.integrations() }
-        }
+        // Every component's words first (#1749), which the fake refuses; then the update domain's alone, refused too.
+        awaitCondition("every component's words asked for") { componentWordsAsks().any { !it.has("integration") } }
         server.release("frontend/get_translations")
+        awaitCondition("then the update domain's words") { componentWordsAsks().any { "update" in it.integrations() } }
         awaitCondition("refused, and so no longer on their way") { !c.loadDisplayFor(listOf("update.hallway_display_firmware")) }
         assertFalse("nothing to ask for an id with no domain", c.loadDisplayFor(listOf("nodomain")))
     }
