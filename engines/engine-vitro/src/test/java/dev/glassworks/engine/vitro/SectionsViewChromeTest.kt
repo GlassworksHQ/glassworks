@@ -153,13 +153,12 @@ class SectionsViewChromeTest {
     }
 
     @Test fun aWidenedSectionsViewTakesHaColumnsSidebarAndViewColumnsAgain() {
-        // #1646: HA's `_maxColumns` follows the view's own width (a rotation, a split screen, a dock), and its grid, its
-        // sidebar's place and its `view_columns` conditions with it. Vitro builds the view again when the count at the
-        // window's new width (a rotation, a split screen) differs from the one it was built for.
-        val metrics = activity.resources.displayMetrics
-        val before = metrics.widthPixels
+        // #1646: HA's `_maxColumns` follows the view's width (a rotation, a split screen, a dock), and its grid, its
+        // sidebar's place and its `view_columns` conditions with it. The frames handle those configuration changes
+        // themselves (`configChanges` screenSize|smallestScreenSize|screenLayout): Vitro builds the view again when
+        // the count at the window's new width differs from the one it was built for.
+        org.robolectric.RuntimeEnvironment.setQualifiers("w400dp-h800dp-port-mdpi")
         try {
-            metrics.widthPixels = 400
             val vv = render(JSONObject()
                 .put("sections", JSONArray().put(section(
                     tile("light.a").put("visibility", viewColumns(max = 1)),
@@ -167,18 +166,19 @@ class SectionsViewChromeTest {
                     tile("light.c").put("visibility", JSONArray().put(JSONObject().put("condition", "and").put("conditions", viewColumns(min = 2)))))))
                 .put("sidebar", JSONObject().put("sections", JSONArray().put(section(heading("Summaries"))))), w = 400, h = 800)
             fun shown(e: String) = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().single { it.config.entity == e }.isShown
-            fun settle(w: Int, h: Int) {
-                metrics.widthPixels = w
+            fun reconfigure(qualifiers: String, w: Int, h: Int) {
+                org.robolectric.RuntimeEnvironment.setQualifiers(qualifiers)
+                assertEquals("the window's width", w, activity.resources.displayMetrics.widthPixels)
+                vv.dispatchConfigurationChanged(activity.resources.configuration)
                 draw(vv, w, h)
                 ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
                 draw(vv, w, h)
             }
             assertEquals("one column", 1, vv.grid().columns)
-            val narrowSidebar = vv.find<SidebarColumn>()
-            assertTrue("one column: the sidebar under the sections", narrowSidebar.top >= vv.grid().bottom)
+            assertTrue("one column: the sidebar under the sections", vv.find<SidebarColumn>().top >= vv.grid().bottom)
             assertTrue(shown("light.a"))
             assertFalse(shown("light.b"))
-            settle(1440, 720)
+            reconfigure("w1440dp-h720dp-land-mdpi", 1440, 720)
             val grid = vv.grid()
             val sidebar = vv.find<SidebarColumn>()
             assertEquals("1440 px: one section's column beside the sidebar's", 1, grid.columns)
@@ -187,31 +187,50 @@ class SectionsViewChromeTest {
             assertFalse("several columns: max 1 hides", shown("light.a"))
             assertTrue("several columns: min 2 shows", shown("light.b"))
             assertTrue("several columns: and(min 2) shows", shown("light.c"))
-            settle(400, 800)
+            reconfigure("w400dp-h800dp-port-mdpi", 400, 800)
+            assertEquals("back to one column", 1, vv.grid().columns)
             assertTrue("back to one column: the sidebar under the sections again", vv.find<SidebarColumn>().top >= vv.grid().bottom)
             assertTrue(shown("light.a"))
             assertFalse(shown("light.b"))
         } finally {
-            metrics.widthPixels = before
+            org.robolectric.RuntimeEnvironment.setQualifiers("w1440dp-h720dp-land-mdpi")
+        }
+    }
+
+    @Test fun aConfigurationChangeItselfRecountsTheColumns() {
+        // The window changed (here with the view laid out at its old size, so no new bounds tell it): the configuration
+        // change alone asks the sections to lay out again, and the view is built for the window's new count.
+        org.robolectric.RuntimeEnvironment.setQualifiers("w400dp-h800dp-port-mdpi")
+        try {
+            val vv = render(JSONObject().put("sections", JSONArray().put(section(tile("light.a"))))
+                .put("sidebar", JSONObject().put("sections", JSONArray().put(section(heading("Summaries"))))), w = 400, h = 800)
+            assertTrue("one column: stacked", vv.find<SidebarColumn>().top >= vv.grid().bottom)
+            org.robolectric.RuntimeEnvironment.setQualifiers("w1440dp-h720dp-land-mdpi")
+            vv.dispatchConfigurationChanged(activity.resources.configuration)
+            draw(vv, 400, 800)
+            ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            draw(vv, 400, 800)
+            assertEquals("built for the window's new width: the sidebar beside the sections", vv.grid().top, vv.find<SidebarColumn>().top)
+        } finally {
+            org.robolectric.RuntimeEnvironment.setQualifiers("w1440dp-h720dp-land-mdpi")
         }
     }
 
     @Test fun aWidthWithTheSameColumnCountBuildsNothingAgain() {
         // A window resized to another width with the same count (`max_columns: 2` at 1440 and 1000 px) keeps the tree.
-        val metrics = activity.resources.displayMetrics
-        val before = metrics.widthPixels
         try {
             val vv = render(JSONObject().put("max_columns", 2)
                 .put("sections", JSONArray().put(section(tile("light.a"))).put(section(tile("light.b")))))
             val tile = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().first()
-            metrics.widthPixels = 1000
+            org.robolectric.RuntimeEnvironment.setQualifiers("w1000dp-h720dp-land-mdpi")
+            vv.dispatchConfigurationChanged(activity.resources.configuration)
             draw(vv, 1000, 720)
             ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
             draw(vv, 1000, 720)
             assertTrue("the same tree", tile === all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().first())
             assertEquals(2, vv.grid().columns)
         } finally {
-            metrics.widthPixels = before
+            org.robolectric.RuntimeEnvironment.setQualifiers("w1440dp-h720dp-land-mdpi")
         }
     }
 
