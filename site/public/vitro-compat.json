@@ -1562,6 +1562,20 @@
           "@rowConfig"
         ]
       },
+      "entitiesHeaderFooter": {
+        "by": "type",
+        "why": "Vitro draws only HA's buttons header and footer on an entities card (#861)",
+        "cases": {
+          "buttons": {
+            "keys": {
+              "type": "any",
+              "entities": {
+                "list": "@buttonsRowEntry"
+              }
+            }
+          }
+        }
+      },
       "buttonsRowEntry": {
         "anyOf": [
           {
@@ -4656,6 +4670,8 @@
           "entities": {
             "list": "@entityRow"
           },
+          "header": "@entitiesHeaderFooter",
+          "footer": "@entitiesHeaderFooter",
           "show_header_toggle": {
             "values": [
               false
@@ -5725,8 +5741,28 @@
       },
       "empty-state": {
         "keys": {
-          "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
-          "icon_color": {"anyOf": ["@cssColor", {"values": [""]}], "why": "an empty color is none, the icon in --secondary-text-color"},
+          "icon": {
+            "anyOf": [
+              "@icon",
+              {
+                "values": [
+                  ""
+                ]
+              }
+            ],
+            "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+          },
+          "icon_color": {
+            "anyOf": [
+              "@cssColor",
+              {
+                "values": [
+                  ""
+                ]
+              }
+            ],
+            "why": "an empty color is none, the icon in --secondary-text-color"
+          },
           "title": "text",
           "content": "text",
           "content_only": "@bool",
@@ -5748,7 +5784,17 @@
                   ],
                   "why": "Vitro draws HA's brand buttons"
                 },
-                "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
+                "icon": {
+                  "anyOf": [
+                    "@icon",
+                    {
+                      "values": [
+                        ""
+                      ]
+                    }
+                  ],
+                  "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+                },
                 "tap_action": "@action"
               }
             }
