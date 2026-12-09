@@ -72,7 +72,7 @@ test('a screen holds a few island pages at most: each island is a browser page, 
   assert.equal(planBatches(Array.from({ length: 9 }, (_, i) => native(String(i))), { heightOf: () => 50, budget: 5000 }).length, 1);
 });
 
-test('the five mini-media-player island cases of shard 6's b138 take two screens (#1721, provisional)', () => {
+test("the five mini-media-player island cases of shard 6's b138 take two screens (#1721, provisional)", () => {
   // Shard 6's b138 (and shard 8's b140, four of them with two mushroom cards): ten islands, planned 180 px each (their
   // S1 reference), 648 x 180 = 116,640 px² a card, 583,200 for the five. On two of three runs CI's emulator starved
   // its window's buffer queue on that screen (13 dequeue timeouts on b138, 9 on b140) and no island page settled
