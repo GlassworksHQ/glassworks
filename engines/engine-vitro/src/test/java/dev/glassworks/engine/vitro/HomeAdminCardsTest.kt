@@ -57,7 +57,7 @@ class HomeAdminCardsTest {
             if (holdReplies) heldReplies += answer else answer()
         },
         navigate = { navigated += it }, openMoreInfo = {},
-        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { tpl, onRendered -> subscribeTemplate(tpl, onRendered) },
         subscribeWs = { msg, onEvent, _ -> subscribed += msg to onEvent; { ended += msg.optString("type") } },
         watchToken = { onChange -> userWatchers += onChange; { userWatchers -= onChange } },
         haUser = { JSONObject().put("id", "u1").put("name", "Wall").put("is_admin", admin) },
@@ -65,6 +65,22 @@ class HomeAdminCardsTest {
         watchEntity = { watched += it },
     )
     private val watched = java.util.concurrent.CopyOnWriteArrayList<String>()
+    /** The templates the cards have subscribed and not released, and each one ever subscribed. */
+    private val templates = java.util.concurrent.CopyOnWriteArrayList<Pair<String, (String) -> Unit>>()
+    private val everTemplated = java.util.concurrent.CopyOnWriteArrayList<String>()
+    private fun subscribeTemplate(tpl: String, onRendered: (String) -> Unit): () -> Unit {
+        val sub = tpl to onRendered
+        templates += sub
+        everTemplated += tpl
+        render(sub)
+        return { templates -= sub }
+    }
+    /** HA rendering the tile's count: `states.update` that are on and can install (supported_features & 1). */
+    private fun render(sub: Pair<String, (String) -> Unit>) {
+        if (sub.first != AdminCountCardView.UPDATE_COUNT_TEMPLATE) return
+        sub.second(store.ordered().count { it.entityId.startsWith("update.") && it.state == "on" &&
+            ((it.attributes["supported_features"] as? Number)?.toInt() ?: 0) and 1 != 0 }.toString())
+    }
     private val ended = java.util.concurrent.CopyOnWriteArrayList<String>()
     /** While true, HA's replies wait in [heldReplies] (in flight) until the test lets them land. */
     private var holdReplies = false
@@ -81,9 +97,10 @@ class HomeAdminCardsTest {
 
     @org.junit.After fun forgetRegistry() = dev.glassworks.engine.vitro.data.HaDisplay.reset()
 
-    @Test fun anAdministratorsUpdatesCardAsksForTheRegistrysUpdatesNotEveryEntity() {
-        // HA's card counts every update entity: Vitro asks HA for each of the registry's, never for every entity (a
-        // view with the card doesn't follow them all), and a hidden card (anyone but an administrator) asks for none.
+    @Test fun anAdministratorsUpdatesCardCountsOnHasSideNotAnEntityAtATime() {
+        // HA's card counts every `update.*` entity in `hass.states`. Vitro asks HA for that count with one template over
+        // `states.update` (a domain listener: no entity list, no runtime cap), never for each registry entity, and a
+        // view with the card still doesn't follow every entity. A hidden card (anyone but an administrator) asks nothing.
         dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray()
             .put(JSONObject().put("ei", "update.core")).put(JSONObject().put("ei", "light.kitchen")).put(JSONObject().put("ei", "update.esphome"))))
         val view = LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(JSONObject().put("type", "sections")
@@ -92,11 +109,34 @@ class HomeAdminCardsTest {
         admin = false
         admin(AdminCountCardView.Kind.UPDATES)
         ShadowLooper.idleMainLooper()
-        assertTrue("hidden: $watched", watched.isEmpty())
+        assertTrue("hidden: $everTemplated", everTemplated.isEmpty())
         admin = true
         admin(AdminCountCardView.Kind.UPDATES)
         ShadowLooper.idleMainLooper()
-        assertEquals(setOf("update.core", "update.esphome"), watched.toSet())
+        assertEquals(listOf(AdminCountCardView.UPDATE_COUNT_TEMPLATE), everTemplated.toList())
+        assertTrue("no entity followed on its own: $watched", watched.isEmpty())
+    }
+
+    @Test fun theUpdatesCountIsReleasedWhenAdminScopeEndsAndFollowedAgainWhenItReturns() {
+        update("update.core", "on", 1)
+        val card = admin(AdminCountCardView.Kind.UPDATES)
+        ShadowLooper.idleMainLooper()
+        assertEquals("an administrator's: one count followed", 1, templates.size)
+        assertEquals(listOf("Updates", "1 update available"), lines(card))
+        // No longer an administrator: hidden, and the count let go.
+        admin = false
+        userArrives()
+        assertEquals(View.GONE, card.visibility)
+        assertTrue("released: $templates", templates.isEmpty())
+        // An administrator again: followed again, once.
+        admin = true
+        userArrives()
+        assertEquals("followed again: $templates", 1, templates.size)
+        assertEquals(View.VISIBLE, card.visibility)
+        // Detached for good: released.
+        activity.setContentView(View(activity))
+        ShadowLooper.idleMainLooper()
+        assertTrue("detached: released: $templates", templates.isEmpty())
     }
     private val connectionWatchers = java.util.concurrent.CopyOnWriteArrayList<(Boolean) -> Unit>()
 
@@ -113,8 +153,10 @@ class HomeAdminCardsTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun lines(v: View) = all(v).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE }.map { it.text.toString() }
-    private fun update(id: String, state: String, features: Int, skipped: String? = null) =
+    private fun update(id: String, state: String, features: Int, skipped: String? = null) {
         store.putLocal(EntityState(id, state, mapOf("supported_features" to features, "skipped_version" to skipped)))
+        templates.forEach(::render)
+    }
 
     // ---- updates ----
 

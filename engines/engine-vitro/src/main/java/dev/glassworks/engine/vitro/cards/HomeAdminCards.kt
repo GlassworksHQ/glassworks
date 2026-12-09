@@ -235,6 +235,14 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
     }
 
     companion object {
+        /**
+         * The updates count, rendered by HA: hui-updates-card's `filterUpdateEntities(hass.states).filter(updateCanInstall)`,
+         * the `update` entities that are on (`updateAvailable`, skipped ones not shown) and can install
+         * (`UpdateEntityFeature.INSTALL`, 1). Over `states.update`, a domain listener: no entity list to follow.
+         */
+        const val UPDATE_COUNT_TEMPLATE = "{{ states.update | selectattr('state', 'eq', 'on') | map(attribute='attributes.supported_features') " +
+            "| map('int', 0) | map('bitwise_and', 1) | select | list | count }}"
+
         /** `DISCOVERY_SOURCES` (data/config_flow.ts). */
         val DISCOVERY_SOURCES = setOf(
             "bluetooth", "dhcp", "discovery", "esphome", "hardware", "hassio", "homekit", "integration_discovery", "mqtt",
