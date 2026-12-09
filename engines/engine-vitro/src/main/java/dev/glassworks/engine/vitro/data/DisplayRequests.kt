@@ -75,8 +75,9 @@ internal class DisplayRequests(
      * The integrations whose `entity` words the connect's request for them is fetching ([loadIntegrationWords]), on
      * connection [integrationGen]: the per-domain path doesn't ask for them again meanwhile. Guarded by [lock].
      */
-    private val integrationWordsOut = HashSet<String>()
+    private val integrationWordsOut = HashMap<String, Int>() // each integration -> the request fetching it ([integrationSeq])
     private var integrationGen = -1
+    private var integrationSeq = 0
 
     /**
      * The entity registry came, or changed, on connection [gen]: the `entity` words of its integrations with a
@@ -93,15 +94,18 @@ internal class DisplayRequests(
      * show. Each once per connection and language; their icons stay the per-domain path's.
      */
     private fun loadIntegrationWords(gen: Int) {
-        val want = HaDisplay.keyedPlatforms().filter { !HaDisplay.hasPlatformWords(it) }
+        // Not one the per-domain path has asked for on this connection (`p:`): its words are in, or on their way.
+        val want = HaDisplay.keyedPlatforms().filter { !HaDisplay.hasPlatformWords(it) && "p:$it" !in displayCount.requested }
         val names = displayCount.reserve(gen, want.map { "w:$it" }).map { it.substring(2) }
         if (names.isEmpty()) return
-        synchronized(lock) {
+        val seq = synchronized(lock) {
             if (integrationGen != gen) integrationWordsOut.clear()
             integrationGen = gen
-            integrationWordsOut += names
+            (++integrationSeq).also { s -> names.forEach { integrationWordsOut[it] = s } }
         }
-        ask(gen, "frontend/get_translations", "entity", names, done = { synchronized(lock) { integrationWordsOut -= names.toSet() } }) {
+        // Done: only its own names, not those a later request (a language change's) has out.
+        val done = { synchronized(lock) { names.forEach { if (integrationWordsOut[it] == seq) integrationWordsOut.remove(it) } } }
+        ask(gen, "frontend/get_translations", "entity", names, done = done) {
             HaDisplay.applyTranslations(it, false, names)
         }
     }

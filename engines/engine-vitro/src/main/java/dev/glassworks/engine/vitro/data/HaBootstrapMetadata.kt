@@ -543,7 +543,7 @@ internal class HaBootstrapMetadata(
                 // An area put on a floor: its name needs the floors, read now if they aren't followed yet.
                 if (kind == HassRegistries.Kind.AREAS) followFloorsIfNeeded(gen)
                 // A new entity may be of an integration whose icons and state words aren't in yet.
-                if (kind == HassRegistries.Kind.ENTITIES) { loadDisplayFor(displayIds()); requests.registryLoaded(gen) }
+                if (kind == HassRegistries.Kind.ENTITIES) { requests.registryLoaded(gen); loadDisplayFor(displayIds()) }
                 settleDisplay(gen)
             }
             if (epoch < 0) return@request
@@ -833,8 +833,9 @@ internal class HaBootstrapMetadata(
             transport.request(JSONObject().put("type", "config/entity_registry/list_for_display")) { res ->
                 if (gen != transport.generation) return@request
                 if (res.optBoolean("success", false)) res.optJSONObject("result")?.let { r -> applyDisplay { HaDisplay.applyRegistry(r) } }
+                // The integrations' words its entities read by translation_key first (#1793), then what the view lacks.
+                requests.registryLoaded(gen)
                 loadDisplayFor(displayIds())
-                requests.registryLoaded(gen) // the integrations' words its entities read by translation_key (#1793)
                 settleDisplay(gen)
             }
             // Device names, for HA's default tile names ("<device> <entity>").

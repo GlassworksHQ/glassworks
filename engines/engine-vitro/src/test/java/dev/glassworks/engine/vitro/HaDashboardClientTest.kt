@@ -553,6 +553,64 @@ class HaDashboardClientTest {
         assertEquals("not asked again for it", 1, entityWordsAsks().size)
     }
 
+    /**
+     * #1798 review: an entity of a keyed integration the dashboard follows: its integration's words are asked for once on
+     * a first connect, not by the view's per-domain path and again by the connect's request.
+     */
+    @Test
+    fun aFollowedKeyedEntitysIntegrationWordsAreAskedForOnce() {
+        keyedRegistry()
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
+        connected()
+        awaitCondition("the washer's words in") { HaDisplay.hasPlatformWords("home_connect") }
+        Thread.sleep(300) // a second request, if one were coming, would be out by now
+        assertEquals(1, entityWordsAsks().count { "home_connect" in it.integrations() })
+    }
+
+    /** #1798 review: an integration the registry gains later (`entity_registry_updated`) has its words asked for then. */
+    @Test
+    fun anIntegrationTheRegistryGainsLaterHasItsWordsAskedFor() {
+        keyedRegistry()
+        server.entityTranslations!!.put("component.miele.entity.sensor.program_phase.state.drying", "Drying")
+        connected()
+        awaitCondition("the first integration's words") { HaDisplay.hasPlatformWords("home_connect") }
+        server.entityRegistryDisplay!!.getJSONArray("entities")
+            .put(JSONObject().put("ei", "sensor.dryer_phase").put("pl", "miele").put("tk", "program_phase"))
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitCondition("the new integration's words asked for") { entityWordsAsks().any { it.integrations() == listOf("miele") } }
+    }
+
+    /** #1798 review: HA refusing the integrations' words ends More Info's wait for them, as for a domain's. */
+    @Test
+    fun refusedIntegrationWordsArentWaitedFor() {
+        keyedRegistry()
+        server.entityTranslations = null // the fake refuses the category
+        val c = connected()
+        awaitCondition("asked for") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+        awaitCondition("refused: nothing on its way") { !c.loadDisplayFor(listOf("sensor.washer_operation")) }
+    }
+
+    /** #1798 review: a language change asks for the integrations' words again, in the new language. */
+    @Test
+    fun aLanguageChangeAsksForTheIntegrationsWordsAgain() {
+        keyedRegistry()
+        try {
+            connected(connect = userDataConnect(JSONObject(), null))
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            // The registry is in before the language (this connect's), and nothing goes out until the language is known.
+            awaitCondition("the registry in") { HaDisplay.keyedPlatforms().contains("home_connect") }
+            assertTrue("nothing before the user's language is known", entityWordsAsks().isEmpty())
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+            awaitCondition("the integration's words in German") { entityWordsAsks().any { "home_connect" in it.integrations() && it.optString("language") == "de" } }
+            assertEquals("once", 1, entityWordsAsks().count { "home_connect" in it.integrations() })
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "fr")))
+            awaitCondition("and again in French") { entityWordsAsks().any { "home_connect" in it.integrations() && it.optString("language") == "fr" } }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
     /** #1793: while that request is out, More Info of such an entity doesn't ask for the integration's words again. */
     @Test
     fun anIntegrationsWordsOnTheirWayArentAskedForAgain() {
