@@ -100,6 +100,8 @@
       "card": { "type": "entities", "entities": ["light.a"], "footer": { "type": "picture", "image": "" } } },
     { "what": "#861: a picture footer from the media browser (HA resolves it)", "route": "frontend",
       "card": { "type": "entities", "entities": ["light.a"], "footer": { "type": "picture", "image": "media-source://media_source/local/a.png" } } },
+    { "what": "#861: an entity card's graph footer without an entity (HA's graph footer throws)", "route": "frontend",
+      "card": { "type": "entity", "entity": "sensor.a", "footer": { "type": "graph" } } },
     { "what": "B10/I5: entities header", "route": "frontend",
       "card": { "type": "entities", "entities": ["light.a"], "header": { "type": "picture", "image": "/local/x.png" } } },
     { "what": "B10/I5: a tile feature Vitro doesn't draw", "route": "frontend",

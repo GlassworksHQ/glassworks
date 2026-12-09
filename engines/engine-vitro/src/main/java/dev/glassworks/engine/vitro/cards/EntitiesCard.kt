@@ -46,7 +46,6 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
-import dev.glassworks.engine.vitro.model.LovelaceParser
 
 /**
  * Native HA `entities` card with live rows and interactive switches, matching `hui-entities-card`: no dividers
@@ -58,7 +57,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val filter: JSONObject? = null) : CardSurface(ctx) {
     /** The rows whose conditions read the clock or the user: checked each second, and at once as the card resumes. */
     private val timedRows = ArrayList<() -> Unit>()
-    private var headerFooter: EntitiesHeaderFooter.Around? = null
+    private var headerFooter: EntitiesHeaderFooter.Parts? = null
     /** Nested group membership refreshes deferred while [paused]. */
     private val nestedStale = ArrayList<() -> Unit>()
     internal val nestedStaleCount: Int get() = nestedStale.size
@@ -110,6 +109,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         val col = FractionalColumn(ctx.context).apply {
             setPadding(0, 0, 0, ctx.px(16f))
         }
+        // A graph's redraw waits with the card ([onPausedChanged]).
+        val parts = EntitiesHeaderFooter.parts(ctx, config.raw) { id, cb -> observe(id, cb) }.also { headerFooter = it }
         val title = config.title
         // `icon`: an `ha-icon` before the title in the `.card-header`, which shows with it alone too: the `.name` has a
         // line box with a title or an icon (hui-entities-card.ts:215-239, frontend 20261125.1).
@@ -679,7 +680,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 continue
             }
             if (rowCfg.rowType == "section") {
-                val firstNoHeader = headerView == null && col.childCount == 0
+                val firstNoHeader = headerView == null && parts.header == null && col.childCount == 0
                 val sec = EntityRowSupport.buildSectionRow(ctx, rowCfg.name, firstNoHeader)
                 val gapAbove = prevWasRow
                 prevWasDivider = false
@@ -713,8 +714,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         if (masterSwitch != null) toggleRows.map { it.first }.distinct().forEach { id -> observe(id) { refreshMaster() } }
         building = false
         refreshFilter()
-        // HA's `header` and `footer` around the column ([EntitiesHeaderFooter]); a graph's redraw waits with the card.
-        headerFooter = EntitiesHeaderFooter.around(ctx, config.raw, col) { id, cb -> observe(id, cb) }.also { addView(it.view, LayoutParams(MATCH_PARENT, it.height)) }
+        // HA's `header` and `footer` around the column ([EntitiesHeaderFooter]).
+        val (card, height) = parts.around(col)
+        addView(card, LayoutParams(MATCH_PARENT, height))
     }
 
     private companion object {
@@ -775,26 +777,4 @@ internal object EntitiesCardSpec : CardSpec(
         val e = raw.opt("entities") as? JSONArray ?: return@configError "Entities must be specified"
         processConfigEntities(e)
     },
-)
-
-internal object EntityFilterCardSpec : CardSpec(
-    type = "entity-filter",
-    // HA wraps the passing entities in its inner card (an entities card by default): its title and toggle.
-    build = { EntitiesCardView(ctx, EntityFilterConfig.innerCard(card), card.raw) },
-    // hui-entity-filter-card's setConfig makes its card as `{type: "entities", entities: [], ...config.card}`, and
-    // gives it the entities that pass the filter only once it's on the page: HA's layouts weigh it empty.
-    masonry = MasonrySize.Live {
-        // Settled, the card has updated on the page and holds the entities that pass its filter
-        // ([EntityFilterConfig.settledCard]); one that never did (inside a container that isn't on the page,
-        // or hidden itself) still holds its empty card.
-        val inner = if (innerStateless) {
-            JSONObject().put("type", "entities").put("entities", JSONArray()).also { inner ->
-                raw.optJSONObject("card")?.let { c -> c.keys().forEach { k -> inner.put(k, c.get(k)) } }
-            }.let(LovelaceParser::parseCard)
-        } else {
-            EntityFilterConfig.settledCard(card) { id -> state(LovelaceParser.parseCard(JSONObject().put("type", "entity").put("entity", id))) }
-        }
-        size(inner, state, shown, stateless)
-    },
-    configError = { entityFilterError(raw) },
 )
