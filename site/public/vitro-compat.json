@@ -2716,8 +2716,8 @@
             }
           },
           "otherwise": {
-            "pattern": "^(?![\\x00-\\x20]|/[\\t\\n\\r]*/|media-source://|data:|[^?#]*\\.[\\t\\n\\r]*[sS][\\t\\n\\r]*[vV][\\t\\n\\r]*[gG](?:[\\t\\n\\r]*[zZ])?[\\t\\n\\r]*(?:[?#]|[\\x00-\\x20]*$))[^\\x00-\\x20]",
-            "why": "a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host) is resolved by the browser, not by Vitro's loader; an SVG by URL (a path ending .svg or .svgz, read as the browser reads it: the tabs and line breaks it drops dropped, the C0 controls and spaces it trims at the end trimmed) is drawn whole by HA's img, and Vitro's picture loader decodes bitmaps only"
+            "pattern": "^(?![\\x00-\\x20]|/[\\t\\n\\r]*/|media-source://|data:)[^\\x00-\\x20]",
+            "why": "a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host) is resolved by the browser, not by Vitro's loader. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804)"
           }
         },
         "why": "Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly",

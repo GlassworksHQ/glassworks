@@ -97,7 +97,7 @@ class SvgPictureTest {
         assertTrue(SvgPicture.looksLikeSvg("<SVG>".toByteArray()))
         assertFalse(SvgPicture.looksLikeSvg("<svgish/>".toByteArray()))
         assertFalse("a png", SvgPicture.looksLikeSvg(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())))
-        assertNull("not one AndroidSVG reads", SvgPicture.render("<svg><g></svg>".toByteArray(), 13, 100))
-        assertNotNull(SvgPicture.render("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"/>".toByteArray(), 50, 100))
+        assertNull("not one AndroidSVG reads", "<svg><g></svg>".toByteArray().let { SvgPicture.render(it, it.size, 100) })
+        assertNotNull("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"/>".toByteArray().let { SvgPicture.render(it, it.size, 100) })
     }
 }

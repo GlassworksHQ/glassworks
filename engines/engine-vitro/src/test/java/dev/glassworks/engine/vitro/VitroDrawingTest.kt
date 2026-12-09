@@ -274,7 +274,7 @@ class VitroDrawingTest {
             dev.glassworks.engine.vitro.compat.SvgFallback.record("/local/plan.svg", "a filter")
             ready(page, "$base/wall-test/kitchen")
             val why = engine.drawing()!!.views[1].frontend
-            assertTrue("$why", why?.contains("`picture` `image` is an SVG with a filter") == true)
+            assertTrue("$why", why?.contains("is an SVG with a filter") == true)
             assertNull("another picture's view stays", engine.drawing()!!.views[2].frontend)
         } finally {
             dev.glassworks.engine.vitro.compat.SvgFallback.clear()

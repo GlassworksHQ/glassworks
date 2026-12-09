@@ -97,6 +97,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         },
         islandFailed: (card: CardConfig, reason: String) -> Unit = { _, _ -> },
         matchedNeedFrontend: (card: CardConfig, reason: String) -> Unit = { _, _ -> },
+        svgNeedsFrontend: (url: String, reason: String) -> Unit = { _, _ -> },
         haConnected: () -> Boolean = { true },
         haConnectionEpoch: () -> Long = { 0L },
         watchConnection: (onChange: (connected: Boolean) -> Unit) -> () -> Unit = { { } },
@@ -138,6 +139,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             islandCardSize = { _, card, size -> islandCardSize(card, size) },
             islandFailed = { _, card, reason -> islandFailed(card, reason) },
             matchedNeedFrontend = matchedNeedFrontend,
+            svgNeedsFrontend = svgNeedsFrontend,
             haConnected = haConnected,
             haConnectionEpoch = haConnectionEpoch,
             watchConnection = watchConnection,
@@ -435,6 +437,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
     private fun fetchImage(rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit) {
         if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(rawUrl)) return fetchDataImage(rawUrl, fullColor, done)
+        // An SVG this session found Vitro doesn't draw (#1804): its view is going to HA's frontend, nothing to fetch.
+        if (dev.glassworks.engine.vitro.compat.SvgFallback.reason(rawUrl) != null) {
+            main.post { done(null) }
+            return
+        }
         val fullUrl = absoluteUrl(rawUrl)
         val cacheable = !LIVE_PARAM.containsMatchIn(fullUrl)
         // The same picture at the two depths is two cache entries.
@@ -471,7 +478,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         IMAGE_POOL.execute {
             var bmp: Bitmap? = null
             try {
-                bmp = fetchBitmap(fullUrl, public, fullColor)
+                bmp = fetchBitmap(fullUrl, public, fullColor, rawUrl)
             } finally {
                 if (cacheable) {
                     // The cache is filled under the same lock a new request checks it under: none starts a second fetch
@@ -499,7 +506,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     /** [fetchImage]'s request and decode, on the pool: the bitmap, or null on any failure. */
-    private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean): Bitmap? =
+    private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean, rawUrl: String = fullUrl): Bitmap? =
         runCatching {
             val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5_000
@@ -511,7 +518,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
                 // spool's cap bounds): `contentLengthLong` is API 24, and the Mirror runs Android 6.
                 if (conn.responseCode in 200..299) {
-                    conn.inputStream.use { ImageBody.decode(it, conn.contentLength.toLong(), context.cacheDir, fullColor = fullColor) }
+                    conn.inputStream.use {
+                        ImageBody.decode(it, conn.contentLength.toLong(), context.cacheDir, fullColor = fullColor) { bytes, length, total ->
+                            SvgPicture.picture(rawUrl, bytes, length, total, MAX_IMAGE_DIM) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                        }
+                    }
                 } else {
                     null
                 }

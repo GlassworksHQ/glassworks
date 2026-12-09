@@ -113,17 +113,19 @@ internal object ImageBody {
         spoolMax: Long = MAX_SPOOLED_IMAGE_BYTES,
         fullColor: Boolean,
         reserve: Long = SPOOL_RESERVE_BYTES,
+        svg: ((bytes: ByteArray, length: Int, total: Long) -> Bitmap?)? = null,
     ): Bitmap? {
         if (expected > spoolMax) return null
         if (expected in 1..max.toLong()) {
-            return runCatching { decodeBytes(VitroIslandServer.readCapped(input, max, expected = expected), fullColor) }.getOrNull()
+            val bytes = runCatching { VitroIslandServer.readCapped(input, max, expected = expected) }.getOrNull() ?: return null
+            return decodeBytes(bytes, fullColor) ?: svg?.invoke(bytes, bytes.size, bytes.size.toLong())
         }
         val head = ByteArrayOutputStream(if (expected > 0) 0 else 64 shl 10)
         val buf = ByteArray(64 shl 10)
         if (expected <= max) {
             while (true) {
                 val n = input.read(buf)
-                if (n < 0) return decodeBytes(head.toByteArray(), fullColor)
+                if (n < 0) return head.toByteArray().let { decodeBytes(it, fullColor) ?: svg?.invoke(it, it.size, it.size.toLong()) }
                 head.write(buf, 0, n)
                 if (head.size() > max) break
             }
@@ -150,7 +152,12 @@ internal object ImageBody {
                         out.write(buf, 0, n)
                     }
                 }
-                return decodeFile(file, fullColor)
+                // Not a bitmap: an SVG this big is one Vitro doesn't draw, and [svg] says so from its start alone.
+                return decodeFile(file, fullColor) ?: svg?.let { f ->
+                    val start = ByteArray(4096)
+                    val n = file.inputStream().use { it.read(start) }.coerceAtLeast(0)
+                    f(start, n, written)
+                }
             } finally {
                 file.delete()
             }
