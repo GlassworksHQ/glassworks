@@ -127,7 +127,50 @@ class AuditVitroDashboardTest(unittest.TestCase):
                     self.assertEqual(rc, 1, f"{c['what']}: expected {c['route']}, got:\n{out}")
                     self.assertIn("TIER 3", out)
                     if "reason" in c:
-                        self.assertIn(c["reason"], out)
+                        reasons = auditor.option_reasons(c["card"], "custom:mini-graph-card")
+                        self.assertTrue(reasons, f"{c['what']}: expected reasons")
+                        self.assertEqual(reasons[0], c["reason"])
+                        self.assertIn(f"type='custom:mini-graph-card': {c['reason']}", out)
+
+    def test_mini_graph_card_number_parsing_matches_kotlin_double(self):
+        # Huge ints must not crash with OverflowError; +inf satisfies Math.rint(h) == h and h >= 1, and triggers > 24h with extrema.
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": 10 ** 400, "show": {"extrema": True}}),
+            ["mini-graph-card `show.extrema` over more than 24 hours"],
+        )
+        # Negative huge int fails hours < 1.
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": -(10 ** 400)}),
+            ["mini-graph-card `hours_to_show` that isn't a whole number of hours"],
+        )
+        # Kotlin Double.toDoubleOrNull accepts "48d", "NaN", "Infinity", and rejects Python underscores ("1_0") and Arabic digits.
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "48d", "show": {"extrema": True}}),
+            ["mini-graph-card `show.extrema` over more than 24 hours"],
+        )
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "NaN"}),
+            ["mini-graph-card `hours_to_show` that isn't a whole number of hours"],
+        )
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "Infinity", "show": {"extrema": True}}),
+            ["mini-graph-card `show.extrema` over more than 24 hours"],
+        )
+        for bad_val in ("1_0", "١٠"):
+            with self.subTest(value=bad_val):
+                self.assertEqual(
+                    auditor.mini_graph_card_reasons({
+                        "type": "custom:mini-graph-card",
+                        "entities": ["sensor.a"],
+                        "color_thresholds": [{"value": bad_val, "color": "#00ff00"}, {"value": 30, "color": "#ff0000"}],
+                    }),
+                    ["mini-graph-card `color_thresholds` without a first and last `value`"],
+                )
+        # Android's platform org.json returns "null" from optString("color") on JSON null (whereas JVM org.json returns "").
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": [{"entity": "sensor.a", "color": None}]}),
+            ["mini-graph-card color that isn't a CSS color or the theme's accent or primary color"],
+        )
 
 
 if __name__ == "__main__":

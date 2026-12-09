@@ -973,4 +973,24 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(javaFloat.ok).toBe(true);
     expect(javaFloat.triggers[0].reasons).not.toContain(backwards);
   });
+
+  it("matches Kotlin toDoubleOrNull() semantics for mini-graph-card numbers", () => {
+    const extrema = "mini-graph-card `show.extrema` over more than 24 hours";
+    const wholeHours = "mini-graph-card `hours_to_show` that isn't a whole number of hours";
+    const missingEndpoints = "mini-graph-card `color_thresholds` without a first and last `value`";
+    const run = (card: Record<string, unknown>) => {
+      const r = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", entities: ["sensor.a"], ...card }] }] }));
+      expect(r.ok).toBe(true);
+      return r.triggers[0].reasons;
+    };
+    expect(run({ hours_to_show: "48d", show: { extrema: true } })).toContain(extrema);
+    expect(run({ hours_to_show: "NaN" })).toContain(wholeHours);
+    expect(run({ hours_to_show: "Infinity", show: { extrema: true } })).toContain(extrema);
+    expect(run({ hours_to_show: "Infinity", show: { extrema: true } })).not.toContain(wholeHours);
+    expect(run({ color_thresholds: [{ value: "1_0", color: "#00ff00" }, { value: 30, color: "#ff0000" }] })).toContain(missingEndpoints);
+    // Android's platform org.json returns "null" from optString("color") on JSON null (whereas JVM org.json returns "").
+    expect(run({ entities: [{ entity: "sensor.a", color: null }] })).toContain(
+      "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
+    );
+  });
 });

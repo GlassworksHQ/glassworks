@@ -849,20 +849,20 @@ _CSS_NAMED_COLORS = frozenset((
     "slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent turquoise violet wheat "
     "white whitesmoke yellow yellowgreen"
 ).split())
-_CSS_HEX_COLOR = re.compile(r"^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$")
-_CSS_RGB_COLOR = re.compile(r"^rgba?\(\s*(\d+(?:\.\d+)?|\.\d+)\s*,\s*(\d+(?:\.\d+)?|\.\d+)\s*,\s*(\d+(?:\.\d+)?|\.\d+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$")
-_CSS_HSL_COLOR = re.compile(r"^hsla?\(\s*(\d+(?:\.\d+)?|\.\d+)(?:deg)?\s*,\s*(\d+(?:\.\d+)?|\.\d+)%\s*,\s*(\d+(?:\.\d+)?|\.\d+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$")
+_KOTLIN_DOUBLE = re.compile(r"^[+-]?(?:NaN|Infinity|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$", re.ASCII)
+_CSS_HEX_COLOR = re.compile(r"^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$", re.ASCII)
+_CSS_RGB_COLOR = re.compile(r"^rgba?\(\s*(\d+(?:\.\d+)?|\.\d+)\s*,\s*(\d+(?:\.\d+)?|\.\d+)\s*,\s*(\d+(?:\.\d+)?|\.\d+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
+_CSS_HSL_COLOR = re.compile(r"^hsla?\(\s*(\d+(?:\.\d+)?|\.\d+)(?:deg)?\s*,\s*(\d+(?:\.\d+)?|\.\d+)%\s*,\s*(\d+(?:\.\d+)?|\.\d+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
 
 
 def _resolve_var_fallback(raw: str) -> str:
-    """Resolves `var(--name, fallback)` with an empty theme map (matching ButtonCardCss.color(raw, emptyMap()))."""
+    """Resolves `var(--name, fallback)` with an empty theme map (matching ThemeResolver.resolveValue / substituteVars)."""
     s = raw
     for _ in range(8):
         if "var(" not in s:
             break
         parts = []
         i = 0
-        changed = False
         while i < len(s):
             at = s.find("var(", i)
             if at < 0:
@@ -885,15 +885,16 @@ def _resolve_var_fallback(raw: str) -> str:
             if depth != 0:
                 parts.append(s[at:])
                 break
-            if comma >= 0:
-                parts.append(s[comma + 1:j].strip())
-                changed = True
-            else:
+            name = s[at + 4:(comma if comma >= 0 else j)].strip()
+            if not name.startswith("--"):
                 parts.append(s[at:j + 1])
+            else:
+                parts.append(s[comma + 1:j].strip() if comma >= 0 else "")
             i = j + 1
-        s = "".join(parts)
-        if not changed:
+        replaced = "".join(parts)
+        if replaced == s:
             break
+        s = replaced
     return s.strip()
 
 
@@ -908,19 +909,27 @@ def _is_plain_css_color(raw: str) -> bool:
 
 
 def _mg_num(v):
-    """MiniGraphConfig.num: a Number or numeric String, else None (booleans are not numbers)."""
+    """MiniGraphConfig.num: a Number or Kotlin Double string, else None (booleans are not numbers)."""
     if isinstance(v, bool):
         return None
     if isinstance(v, (int, float)):
-        return float(v)
+        try:
+            return float(v)
+        except OverflowError:
+            return math.inf if v > 0 else -math.inf
     if isinstance(v, str):
         t = v.strip()
-        if not t:
+        if not _KOTLIN_DOUBLE.match(t):
             return None
-        try:
-            return float(t)
-        except ValueError:
-            return None
+        if t in ("NaN", "+NaN", "-NaN"):
+            return math.nan
+        if t in ("Infinity", "+Infinity"):
+            return math.inf
+        if t == "-Infinity":
+            return -math.inf
+        if t[-1] in "fFdD":
+            t = t[:-1]
+        return float(t)
     return None
 
 
@@ -945,7 +954,7 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
     hours = _mg_num(card.get("hours_to_show"))
     if hours is None:
         hours = 24.0
-    if not math.isfinite(hours) or hours != int(hours) or hours < 1:
+    if math.isnan(hours) or (math.isfinite(hours) and not hours.is_integer()) or hours < 1:
         add("mini-graph-card `hours_to_show` that isn't a whole number of hours")
     show = card.get("show") if isinstance(card.get("show"), dict) else {}
     if (_opt_bool(show, "extrema") or _opt_bool(show, "average")) and hours > 24:
@@ -973,8 +982,11 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
             colors.append(c if isinstance(c, str) else ("" if c is None else str(c)))
     if entities is not None:
         for e in entities:
-            if isinstance(e, dict) and isinstance(e.get("color"), str) and e["color"]:
-                colors.append(e["color"])
+            if isinstance(e, dict) and "color" in e:
+                v = e["color"]
+                c = "null" if v is None else (v if isinstance(v, str) else ("true" if v is True else "false" if v is False else str(v)))
+                if c:
+                    colors.append(c)
 
     def drawable(raw: str) -> bool:
         v = raw.strip().replace(" ", "")

@@ -848,9 +848,11 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
         if (typeof v === "number") return v;
         if (typeof v === "string") {
           const t = v.trim();
-          if (!t || !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(t)) return null;
-          const n = Number(t);
-          return Number.isNaN(n) ? null : n;
+          if (!KOTLIN_DOUBLE.test(t)) return null;
+          if (t === "NaN" || t === "+NaN" || t === "-NaN") return Number.NaN;
+          if (t === "Infinity" || t === "+Infinity") return Number.POSITIVE_INFINITY;
+          if (t === "-Infinity") return Number.NEGATIVE_INFINITY;
+          return Number(t.replace(/[fFdD]$/, ""));
         }
         return null;
       };
@@ -858,7 +860,7 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       const entities = Array.isArray(card.entities) ? card.entities : null;
       if (!entities || entities.length === 0) reasons.add("mini-graph-card without `entities` (the card shows an error)");
       const hours = mgNum(card.hours_to_show) ?? 24;
-      if (!Number.isFinite(hours) || !Number.isInteger(hours) || hours < 1) {
+      if (Number.isNaN(hours) || (Number.isFinite(hours) && !Number.isInteger(hours)) || hours < 1) {
         reasons.add("mini-graph-card `hours_to_show` that isn't a whole number of hours");
       }
       const show = isObj(card.show) ? card.show : {};
@@ -890,7 +892,10 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       }
       if (entities) {
         for (const e of entities) {
-          if (isObj(e) && typeof e.color === "string" && e.color.length > 0) colors.push(e.color);
+          if (isObj(e) && "color" in e && e.color !== undefined) {
+            const c = e.color === null ? "null" : typeof e.color === "string" ? e.color : String(e.color);
+            if (c.length > 0) colors.push(c);
+          }
         }
       }
       const drawable = (raw: string) => {
@@ -922,6 +927,7 @@ const CSS_NAMED_COLORS = new Set(
     "slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent turquoise violet wheat " +
     "white whitesmoke yellow yellowgreen").split(" "),
 );
+const KOTLIN_DOUBLE = /^[+-]?(?:NaN|Infinity|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
 const CSS_HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
 const CSS_RGB_COLOR = /^rgba?\(\s*(\d+(?:\.\d+)?|\.\d+)\s*,\s*(\d+(?:\.\d+)?|\.\d+)\s*,\s*(\d+(?:\.\d+)?|\.\d+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$/;
 const CSS_HSL_COLOR = /^hsla?\(\s*(\d+(?:\.\d+)?|\.\d+)(?:deg)?\s*,\s*(\d+(?:\.\d+)?|\.\d+)%\s*,\s*(\d+(?:\.\d+)?|\.\d+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$/;
@@ -931,7 +937,6 @@ function resolveVarFallback(raw: string): string {
   for (let depth = 0; depth < 8 && s.includes("var("); depth++) {
     let out = "";
     let i = 0;
-    let changed = false;
     while (i < s.length) {
       const at = s.indexOf("var(", i);
       if (at < 0) { out += s.slice(i); break; }
@@ -946,16 +951,16 @@ function resolveVarFallback(raw: string): string {
         if (d > 0) j++;
       }
       if (d !== 0) { out += s.slice(at); break; }
-      if (comma >= 0) {
-        out += s.slice(comma + 1, j).trim();
-        changed = true;
-      } else {
+      const name = s.slice(at + 4, comma >= 0 ? comma : j).trim();
+      if (!name.startsWith("--")) {
         out += s.slice(at, j + 1);
+      } else {
+        out += comma >= 0 ? s.slice(comma + 1, j).trim() : "";
       }
       i = j + 1;
     }
+    if (out === s) break;
     s = out;
-    if (!changed) break;
   }
   return s.trim();
 }
