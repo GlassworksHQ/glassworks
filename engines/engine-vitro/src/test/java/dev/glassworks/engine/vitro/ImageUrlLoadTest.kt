@@ -99,6 +99,12 @@ class ImageUrlLoadTest {
         assertEquals(40, bmp!!.width)
     }
 
+    @Test fun aSmallPictureWithNoDeclaredLengthIsReadInMemory() {
+        val bmp = load("/local/banner.chunked.png")
+        assertNotNull("drawn", bmp)
+        assertEquals(40, bmp!!.width)
+    }
+
     @Test fun aPictureOverTheCapLeavesNoFileBehind() {
         load("/local/plan.oversized.png")
         val left = activity.cacheDir.listFiles().orEmpty().filter { it.name.startsWith("vitro-image") }
@@ -112,8 +118,14 @@ class ImageUrlLoadTest {
 
     @Test fun anImageUrlIsTrimmedAsTheBrowserTrimsSrc() {
         // The browser strips ASCII whitespace around `src` (and tabs and newlines in it); HA's hassUrl keeps it.
+        // java.net.URL already drops what's around the URL: what's in it (a YAML block scalar's newline) it keeps.
         val bmp = load("/local/banner.png \t\n")
         assertNotNull("drawn", bmp)
+        val split = load("/local/ban\nner.png")
+        assertNotNull("a newline in the URL is dropped, as the browser drops it", split)
+        val tabbed = load("/local/ban\tner\r.png")
+        assertNotNull("a tab or a carriage return in it too", tabbed)
+        // One fetch: the three are one URL to the browser, so one picture in the cache.
         assertEquals(listOf("/local/banner.png"), requests.toList())
     }
 
