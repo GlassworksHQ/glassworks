@@ -5,11 +5,9 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Activity
-import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -57,7 +55,7 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroImageCache
+import dev.glassworks.engine.vitro.ui.VitroPageCallbacks
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -140,6 +138,12 @@ class VitroEngine(
         page.renewIslandSession(done)
     }
 
+    /**
+     * The loopback server for Tier 3 islands, one per process and started on first use ([VitroIslandServer.ensureStarted]
+     * picks the port once). It reads the active page's Home Assistant origin, token and Lovelace resources on every
+     * request. The legacy engine (a locked-down [fallback]) is held to the dashboard's origin, so [islandOrigin] gives
+     * it this one up front as well.
+     */
     val islandServer: VitroIslandServer = VitroIslandServer(
         session = { activePage?.islandSession() ?: (null to null) },
         log = { msg -> Log.d(logTag, "island: ${forLog(msg)}") },
@@ -236,7 +240,7 @@ class VitroEngine(
         private val networkWake = dev.glassworks.engine.vitro.data.NetworkWake(activity) {
             main.post { if (!disposed) client?.networkAvailable() }
         }
-        private val stopMemoryTrim = VitroImageCache.registerTrim(activity.application)
+        private var stopPageCallbacks: (() -> Unit)? = null
         /**
          * What one island's page reports: its own host, so a crashed or killed content process names the island it
          * took. Only permissions go on to the activity's host.
@@ -271,16 +275,15 @@ class VitroEngine(
             // new one. Islands whose content lives on keep theirs.
             override fun onContentGone(killed: Boolean) {
                 val dead = page ?: return
-                deadIslandPages[dead] = (deadIslandPages[dead] == true) || !killed
+                deadIslandPages += dead
                 if (deadIslandsPosted) return
                 deadIslandsPosted = true
                 main.post {
                     deadIslandsPosted = false
-                    val pages = LinkedHashMap(deadIslandPages)
+                    val pages = deadIslandPages.toSet()
                     deadIslandPages.clear()
                     if (disposed) return@post
-                    val crashed = pages.values.any { it }
-                    Log.w(logTag, "${pages.size} island page(s) lost their content process (${if (crashed) "crashed" else "killed"}); reopening them${if (crashed) " unless they keep dying" else ""}")
+                    Log.w(logTag, "${pages.size} island page(s) lost their content process (${if (killed) "killed" else "crashed"}); reopening them unless they keep dying")
                     vitroView.islandPagesGone(pages)
                 }
             }
@@ -339,8 +342,8 @@ class VitroEngine(
             return next
         }
 
-        /** Island pages whose content went away this turn ([IslandHost]), value true when crashed (false = killed). Main thread. */
-        private val deadIslandPages = LinkedHashMap<Page, Boolean>()
+        /** Island pages whose content went away this turn ([IslandHost]), handled together. Main thread. */
+        private val deadIslandPages = LinkedHashSet<Page>()
         private var deadIslandsPosted = false
 
         /**
@@ -702,16 +705,6 @@ class VitroEngine(
         /** Where the island server proxies to: the loaded origin, or before any load the configured one (sign-in first). */
         val proxyOrigin: String? get() = currentOrigin ?: settings(activity.applicationContext).dashboard?.let(OAuth::origin)
 
-        private val lifecycle = object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityDestroyed(a: Activity) { if (a === activity) dispose() }
-            override fun onActivityCreated(a: Activity, savedInstanceState: Bundle?) {}
-            override fun onActivityStarted(a: Activity) { if (a === activity) vitroView.activityShown = true }
-            override fun onActivityResumed(a: Activity) {}
-            override fun onActivityPaused(a: Activity) {}
-            override fun onActivityStopped(a: Activity) { if (a === activity) vitroView.activityShown = false }
-            override fun onActivitySaveInstanceState(a: Activity, outState: Bundle) {}
-        }
-
         /** The activity is gone: close the Home Assistant connection, so its reader thread no longer holds this page. */
         fun dispose() {
             if (disposed) return
@@ -725,8 +718,8 @@ class VitroEngine(
             vitroView.closeIslands()
             fallbackPage?.close()
             fallbackPage = null
-            activity.application.unregisterActivityLifecycleCallbacks(lifecycle)
-            stopMemoryTrim()
+            stopPageCallbacks?.invoke()
+            stopPageCallbacks = null
             networkWake.stop()
             // An action's confirmation still open (or still looking its words up) goes with the page: its OK would
             // run against a page that's gone, and its window would leak.
@@ -905,7 +898,7 @@ class VitroEngine(
         init {
             // HA's own theme variables, read off the main thread before the first view resolves its theme.
             CompatWarmup.warmTheme()
-            activity.application.registerActivityLifecycleCallbacks(lifecycle)
+            stopPageCallbacks = VitroPageCallbacks.register(activity, onShown = { vitroView.activityShown = it }, onDestroyed = ::dispose)
             networkWake.start()
             // The device's zone is read once and kept (HaLocale.deviceTimeZone): this hears it change.
             HaLocale.watchDeviceZone(activity)

@@ -438,8 +438,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val cacheKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
         pendingImageLoads.incrementAndGet()
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
-        // image out of the cache and off the card.
+        // image out of the cache and off the card; a critical memory trim keeps it out of the cache while delivering.
         val generation = VitroImageCache.generation
+        val trimEpoch = VitroImageCache.trimEpoch
         val deliver: (Bitmap?) -> Unit = { bmp ->
             main.post {
                 try {
@@ -474,7 +475,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                     // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
                     val got = bmp
                     val waiters = synchronized(IMAGES_IN_FLIGHT) {
-                        if (got != null) VitroImageCache.putBitmap(cacheKey, got, generation)
+                        if (got != null) VitroImageCache.putBitmap(cacheKey, got, generation, trimEpoch)
                         IMAGES_IN_FLIGHT.finish(key)
                     }
                     waiters.forEach { it(got) }
@@ -520,6 +521,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val fullUrl = absoluteUrl(rawUrl)
         // A clear while it's in flight (another sign-in) keeps its image out of the cache and off the card.
         val generation = VitroImageCache.generation
+        val trimEpoch = VitroImageCache.trimEpoch
         val deliver: (dev.glassworks.engine.vitro.cards.MdSvg?) -> Unit = { svg ->
             main.post { try { done(svg?.takeIf { generation == VitroImageCache.generation }) } finally { pendingImageLoads.decrementAndGet() } }
         }
@@ -543,7 +545,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             } finally {
                 val got = svg
                 val waiters = synchronized(SVG_IN_FLIGHT) {
-                    if (got != null) VitroImageCache.putSvg(fullUrl, got, generation)
+                    if (got != null) VitroImageCache.putSvg(fullUrl, got, generation, trimEpoch)
                     SVG_IN_FLIGHT.finish(key)
                 }
                 waiters.forEach { it(got) }

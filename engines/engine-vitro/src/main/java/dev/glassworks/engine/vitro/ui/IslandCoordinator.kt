@@ -42,10 +42,10 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
     private val islandLosses = HashMap<String, ArrayDeque<Long>>()
 
     /**
-     * Island cards given up for (their config's text) and why: each page crashed [MAX_ISLAND_LOSSES] times within
-     * [ISLAND_LOSS_WINDOW_MS] (low-memory kills of the shared content process reopen instead, #1549). Their views go
-     * to HA's frontend, one page for all of it, until Reload ([clearGiveUps]) or another Home Assistant
-     * ([forgetServer]). A card edited since is another card, and gets its own chances.
+     * Island cards given up for (their config's text) and why: each page died [MAX_ISLAND_LOSSES] times within
+     * [ISLAND_LOSS_WINDOW_MS] (a card that crashes its content process, or a view whose islands the system keeps
+     * killing). Their views go to HA's frontend, one page for all of it, until Reload ([clearGiveUps]) or another
+     * Home Assistant ([forgetServer]). A card edited since is another card, and gets its own chances.
      */
     val gaveUpIslands = java.util.concurrent.ConcurrentHashMap<String, String>()
 

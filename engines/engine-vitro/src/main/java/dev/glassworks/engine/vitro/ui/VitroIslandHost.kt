@@ -200,39 +200,33 @@ internal fun VitroView.forEachCard(v: View, action: (CardSurface) -> Unit) {
 internal fun VitroView.clearIslandGiveUps() = islands.clearGiveUps()
 
 /**
- * The content of island [pages] went away (a crashed or killed content process; map value is `true` for a crash and
- * `false` for a low-memory kill): they draw nothing again. A dead page waiting in the pool closes, so no build takes
- * it. A card that holds one closes it, and its view is built again with its other islands handed over alive: the view
- * on screen now, a hidden view when it's shown. Only crashes (`true`) count toward giving up on a card; low-memory
- * kills of the shared content process reopen instead of sending the view to HA's heavier frontend (#1549).
+ * The content of island [pages] went away (a crashed or killed content process): they draw nothing again. A dead
+ * page waiting in the pool closes, so no build takes it. A card that holds one closes it, and its view is built
+ * again with its other islands handed over alive: the view on screen now, a hidden view when it's shown.
  */
-internal fun VitroView.islandPagesGone(pages: Map<Page, Boolean>) {
+internal fun VitroView.islandPagesGone(pages: Set<Page>) {
     if (pages.isEmpty()) return
-    val deadPages = pages.keys
-    val crashedPages = pages.filterValues { it }.keys
-    // Each card whose page crashed counts a loss: one that keeps crashing is given up for, and goes to HA's frontend.
+    // Each card whose page died counts a loss: one that keeps dying is given up for, and goes to HA's frontend.
     var gaveUp = false
-    if (crashedPages.isNotEmpty()) {
-        val now = SystemClock.elapsedRealtime()
-        // Each crashed card once, with the views it was in.
-        val lost = LinkedHashMap<String, Pair<CardConfig, MutableSet<Int>>>()
-        for ((index, root) in viewCache) {
-            val dead = islandsIn(root) + (viewCache.overlayFrames[index]?.let { islandsIn(it) } ?: emptyList())
-            for (card in dead.filter { it.holds(crashedPages) }.map { it.islandConfig }) {
-                lost.getOrPut(card.raw.toString()) { card to HashSet() }.second += index
-            }
-        }
-        for ((card, views) in lost.values) {
-            val reason = islands.countIslandLoss(card, now) ?: continue
-            gaveUp = true
-            for (index in views) dashboard?.views?.getOrNull(index)?.let { islands.gaveUpViews[islands.viewKey(it)] = reason }
+    val now = SystemClock.elapsedRealtime()
+    // Each dead card once, with the views it was in.
+    val lost = LinkedHashMap<String, Pair<CardConfig, MutableSet<Int>>>()
+    for ((index, root) in viewCache) {
+        val dead = islandsIn(root) + (viewCache.overlayFrames[index]?.let { islandsIn(it) } ?: emptyList())
+        for (card in dead.filter { it.holds(pages) }.map { it.islandConfig }) {
+            lost.getOrPut(card.raw.toString()) { card to HashSet() }.second += index
         }
     }
-    islands.closePooledIn(deadPages)
+    for ((card, views) in lost.values) {
+        val reason = islands.countIslandLoss(card, now) ?: continue
+        gaveUp = true
+        for (index in views) dashboard?.views?.getOrNull(index)?.let { islands.gaveUpViews[islands.viewKey(it)] = reason }
+    }
+    islands.closePooledIn(pages)
     val hit = HashSet<Int>()
     for ((index, root) in viewCache) {
-        val dead = islandsIn(root).filter { it.holds(deadPages) }
-        val pinned = viewCache.overlayFrames[index]?.let { islandsIn(it).filter { card -> card.holds(deadPages) } }.orEmpty()
+        val dead = islandsIn(root).filter { it.holds(pages) }
+        val pinned = viewCache.overlayFrames[index]?.let { islandsIn(it).filter { card -> card.holds(pages) } }.orEmpty()
         (dead + pinned).forEach { it.release() }
         if (dead.isNotEmpty() || pinned.isNotEmpty()) hit += index
     }

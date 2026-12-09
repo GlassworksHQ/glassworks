@@ -39,6 +39,8 @@ import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Perf follow-ups from #1549: hardware layer on [VitroView.backdrop] only for picture backdrops, bounded
@@ -125,10 +127,12 @@ class VitroPerfFollowupsTest {
         )
         val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0L10 10" stroke="#000"/></svg>""".toByteArray()
         val requests = CopyOnWriteArrayList<String>()
+        val gate = java.util.concurrent.atomic.AtomicReference(CountDownLatch(0))
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             executor = java.util.concurrent.Executors.newCachedThreadPool()
             createContext("/") { ex ->
                 requests += ex.requestURI.toString()
+                gate.get().await(10, TimeUnit.SECONDS)
                 val body = if (ex.requestURI.path.endsWith(".svg")) svg else png
                 ex.sendResponseHeaders(200, body.size.toLong())
                 ex.responseBody.use { it.write(body) }
@@ -179,11 +183,12 @@ class VitroPerfFollowupsTest {
             assertNotNull(loadSvg())
             assertEquals(2, requests.size)
 
-            // RUNNING_MODERATE leaves the caches warm.
+            // RUNNING_MODERATE and UI_HIDDEN (screen off / Settings visit) leave the caches warm (#1773).
             activity.application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE)
+            activity.application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
             assertNotNull(loadPng())
             assertNotNull(loadSvg())
-            assertEquals("moderate trim keeps cached images", 2, requests.size)
+            assertEquals("moderate and UI_HIDDEN trims keep cached images", 2, requests.size)
 
             // RUNNING_LOW trims the bitmap cache down to at most half its capacity.
             val gen = VitroImageCache.generation
@@ -209,12 +214,29 @@ class VitroPerfFollowupsTest {
             assertNotNull(loadPng())
             assertEquals("onLowMemory evicts cached images", 5, requests.size)
 
+            // A critical trim while a fetch is in flight still delivers the bitmap to the waiting card,
+            // but does not repopulate the cache with pre-trim data (Codacy #1773).
+            gate.set(CountDownLatch(1))
+            var inFlightResult: Bitmap? = null
+            val beforeInFlight = requests.size
+            c.loadImage("/local/$unique/inflight.png") { inFlightResult = it }
+            val deadline = System.nanoTime() + 10_000_000_000L
+            while (requests.size <= beforeInFlight && System.nanoTime() < deadline) Thread.sleep(5)
+            activity.application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+            gate.get().countDown()
+            settleLoads()
+            assertNotNull("in-flight load still delivers to waiting card", inFlightResult)
+            assertEquals("pre-trim load does not repopulate cache", 0, VitroImageCache.bitmapSizeKb())
+
             // Disposing the page unregisters its ComponentCallbacks2 so later trims don't touch the cache through it.
+            assertNotNull(loadPng())
+            val reqsBeforeDispose = requests.size
             page.javaClass.getMethod("dispose").invoke(page)
             activity.application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
             assertNotNull(loadPng())
-            assertEquals("disposed page no longer trims cache", 5, requests.size)
+            assertEquals("disposed page no longer trims cache", reqsBeforeDispose, requests.size)
         } finally {
+            gate.get().countDown()
             runCatching { engine.islandServer.stop() }
             fakeHa.shutdown()
             server.stop(0)

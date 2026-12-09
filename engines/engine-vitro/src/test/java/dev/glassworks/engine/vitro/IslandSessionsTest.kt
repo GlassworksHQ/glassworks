@@ -112,6 +112,11 @@ class IslandSessionsTest {
 
     private fun openIslandPages() = islandPages().filterNot { it.closed }
 
+    private fun hostOf(page: RecordingPage) = fallback.opens[fallback.pages.indexOf(page)].host
+
+    private fun webPages(): List<RecordingPage> =
+        fallback.opens.indices.filter { fallback.opens[it].background != Color.TRANSPARENT }.map { fallback.pages[it] }
+
     /** The island cards built in [page]'s views, shown or cached. */
     private fun islandCards(page: Page): List<WebIslandCardView> {
         val out = ArrayList<WebIslandCardView>()
@@ -381,7 +386,6 @@ class IslandSessionsTest {
         p.load("$base/wall-test/a")
         awaitMain("view a built") { islandPages().size == 3 }
         val (a, c) = islandPages().drop(1)
-        fun hostOf(page: RecordingPage) = fallback.opens[fallback.pages.indexOf(page)].host
 
         // One island's content process is killed (each island reports through its own host).
         hostOf(a).onContentGone(killed = true)
@@ -419,8 +423,6 @@ class IslandSessionsTest {
         val p = page()
         p.load("$base/wall-test/a")
         awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
-        fun hostOf(page: RecordingPage) = fallback.opens[fallback.pages.indexOf(page)].host
-        fun webPages() = fallback.opens.indices.filter { fallback.opens[it].background != Color.TRANSPARENT }.map { fallback.pages[it] }
 
         // A first loss: the card gets a new page, as before.
         hostOf(islandPages().single()).onContentGone(killed = false)
@@ -444,26 +446,29 @@ class IslandSessionsTest {
         assertFalse(islandPages().last().closed)
     }
 
-    @Test fun lowMemoryKillsOfTheContentProcessDoNotGiveUpOnAnIsland() {
+    @Test fun repeatedContentProcessKillsStopReopeningAndHandOffToFrontend() {
         server.dashboardConfig = JSONObject("""{"views": [
             {"path": "a", "cards": [{"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}""")
         val p = page()
         p.load("$base/wall-test/a")
         awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
-        fun hostOf(page: RecordingPage) = fallback.opens[fallback.pages.indexOf(page)].host
-        fun webPages() = fallback.opens.indices.filter { fallback.opens[it].background != Color.TRANSPARENT }.map { fallback.pages[it] }
 
-        // Repeated low-memory kills (killed = true) of Gecko's shared content process reopen the island instead of
-        // banishing the view to HA's heavier frontend (#1549).
-        repeat(3) { i ->
-            val live = islandPages().last()
-            hostOf(live).onContentGone(killed = true)
-            idle()
-            assertTrue("killed page closes (#$i)", live.closed)
-            assertEquals("reopens after kill #$i", i + 2, islandPages().size)
-            assertTrue("never handed to HA's frontend on OOM kill", webPages().isEmpty())
-            assertOnePagePerIsland(p)
-        }
+        // First kill reopens the island.
+        val first = islandPages().single()
+        hostOf(first).onContentGone(killed = true)
+        idle()
+        assertTrue(first.closed)
+        assertEquals("first kill reopens", 2, islandPages().size)
+        assertTrue(webPages().isEmpty())
+
+        // Second kill within the loss window stops reopening and hands the view to HA's frontend (no infinite loop; #1773).
+        val second = islandPages().last()
+        hostOf(second).onContentGone(killed = true)
+        idle()
+        assertTrue(second.closed)
+        assertEquals("no third island opened on repeated kills", 2, islandPages().size)
+        assertEquals("repeated kills hand off to HA's frontend", 1, webPages().size)
+        assertTrue(openIslandPages().isEmpty())
     }
 
     @Test fun reloadClearsIslandGiveUpAndDrawsTheViewNativelyAgain() {
@@ -472,8 +477,6 @@ class IslandSessionsTest {
         val p = page()
         p.load("$base/wall-test/a")
         awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
-        fun hostOf(page: RecordingPage) = fallback.opens[fallback.pages.indexOf(page)].host
-        fun webPages() = fallback.opens.indices.filter { fallback.opens[it].background != Color.TRANSPARENT }.map { fallback.pages[it] }
 
         // Two crashes give up on the island and hand the view to HA's frontend.
         hostOf(islandPages().last()).onContentGone(killed = false)
@@ -503,7 +506,6 @@ class IslandSessionsTest {
         val (a, c) = islandPages()
         p.load("$base/wall-test/b")
         awaitMain("view b built") { islandPages().size == 3 }
-        fun hostOf(page: RecordingPage) = fallback.opens[fallback.pages.indexOf(page)].host
 
         // View a is hidden: its island a dies, its sibling c lives.
         hostOf(a).onContentGone(killed = true)

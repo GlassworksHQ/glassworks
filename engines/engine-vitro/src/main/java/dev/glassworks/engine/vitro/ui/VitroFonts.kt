@@ -157,8 +157,9 @@ object VitroFonts {
 
     private val builtInCache = android.util.LruCache<String, Typeface>(MAX_BUILT_IN)
 
-    private inline fun cachedBuiltIn(key: String, create: () -> Typeface): Typeface =
+    private inline fun cachedBuiltIn(key: String, create: () -> Typeface): Typeface = synchronized(builtInCache) {
         builtInCache.get(key) ?: create().also { builtInCache.put(key, it) }
+    }
 
     /**
      * The faces whose only optional ligatures are "fi" and "fl" (OptionalLigaturesTest scans them): Roboto at every

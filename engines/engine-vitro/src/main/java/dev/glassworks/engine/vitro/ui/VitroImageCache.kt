@@ -33,23 +33,28 @@ internal object VitroImageCache {
     @Volatile var generation: Int = 0
         private set
 
+    /** Bumped by critical [trim] and [clear] so pre-trim loads still deliver to cards without repopulating the cache. */
+    @Volatile var trimEpoch: Int = 0
+        private set
+
     /** Who the cached images were fetched as: the sign-in of the last token used ([noteToken]). */
     private var signIn: String? = null
 
-    fun getBitmap(key: String): Bitmap? = bitmaps.get(key)?.takeIf { !it.isRecycled }
+    fun getBitmap(key: String): Bitmap? = synchronized(bitmaps) { bitmaps.get(key)?.takeIf { !it.isRecycled } }
 
-    fun putBitmap(key: String, bitmap: Bitmap, gen: Int) = synchronized(bitmaps) {
-        if (gen == generation) bitmaps.put(key, bitmap)
+    fun putBitmap(key: String, bitmap: Bitmap, gen: Int, trim: Int = trimEpoch) = synchronized(bitmaps) {
+        if (gen == generation && trim == trimEpoch) bitmaps.put(key, bitmap)
     }
 
     fun getSvg(url: String): MdSvg? = synchronized(svgs) { svgs[url] }
 
-    fun putSvg(url: String, svg: MdSvg, gen: Int) = synchronized(svgs) {
-        if (gen == generation) svgs[url] = svg
+    fun putSvg(url: String, svg: MdSvg, gen: Int, trim: Int = trimEpoch) = synchronized(bitmaps) {
+        if (gen == generation && trim == trimEpoch) synchronized(svgs) { svgs[url] = svg }
     }
 
     fun clear() = synchronized(bitmaps) {
         generation++
+        trimEpoch++
         bitmaps.evictAll()
         synchronized(svgs) { svgs.clear() }
     }
@@ -61,14 +66,17 @@ internal object VitroImageCache {
     }
 
     /**
-     * Releases cached images when Android signals memory pressure: trims the bitmap cache to half on `RUNNING_LOW`
-     * and evicts both bitmap and SVG caches from `RUNNING_CRITICAL` onward (including background and `onLowMemory`).
-     * Does not bump [generation], so in-flight loads for the current session still complete.
+     * Releases cached images when Android signals memory pressure: ignores `UI_HIDDEN` (screen off / Settings visit),
+     * trims the bitmap cache to half on `RUNNING_LOW`, and evicts both bitmap and SVG caches from `RUNNING_CRITICAL`
+     * onward (including background levels and `onLowMemory`). Bumps [trimEpoch] on critical eviction without bumping
+     * [generation], so in-flight loads still deliver to cards without repopulating the cache.
      */
     @Suppress("DEPRECATION")
     fun trim(level: Int) = synchronized(bitmaps) {
+        if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return@synchronized
         when {
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+                trimEpoch++
                 bitmaps.evictAll()
                 synchronized(svgs) { svgs.clear() }
             }
@@ -79,6 +87,7 @@ internal object VitroImageCache {
     }
 
     /** Registers a [ComponentCallbacks2] on [app] that calls [trim]; returns the unregistration handle. */
+    @Suppress("DEPRECATION")
     fun registerTrim(app: Application): () -> Unit {
         val cb = object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) { trim(level) }
