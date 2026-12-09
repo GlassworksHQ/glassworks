@@ -700,7 +700,8 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
             cornerRadius = 4f * ctx.dp
             setColor(CardSurface.withAlpha(error, 0.12f))
         }
-        addView(MdiIconView(ctx.context).apply { setIcon(icon, error) }, LayoutParams(ctx.px(24f), ctx.px(24f)))
+        // `this@HaAlert`: inside `apply`, `icon` is MdiIconView's own (its "home" default), not the alert's type icon.
+        addView(MdiIconView(ctx.context).apply { setIcon(this@HaAlert.icon, error) }, LayoutParams(ctx.px(24f), ctx.px(24f)))
         addView(text, LayoutParams(0, WRAP_CONTENT, 1f).apply {
             marginStart = ctx.px(8f)
             marginEnd = ctx.px(8f)
