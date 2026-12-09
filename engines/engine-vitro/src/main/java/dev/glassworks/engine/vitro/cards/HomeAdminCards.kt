@@ -226,7 +226,7 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
          *   (common/entity/supports-feature.ts:8-13; INSTALL = 1, data/update.ts:21): a missing value is 0.
          * Over `states.update`, a domain listener HA rate-limits to about one render a second: no entity list to follow.
          */
-        const val UPDATE_COUNT_TEMPLATE = "{{ states.update | selectattr('state', 'eq', 'on') | map(attribute='attributes.supported_features') " +
+        const val UPDATE_COUNT_TEMPLATE = "{{ states.update | selectattr('state', 'eq', 'on') | map(attribute='attributes.supported_features', default=0) " +
             "| map('int', 0) | map('bitwise_and', 1) | select | list | count }}"
 
         /** `DISCOVERY_SOURCES` (data/config_flow.ts). */
