@@ -1599,16 +1599,14 @@
       "buttonsHeaderEntry": {
         "anyOf": [
           {
-            "entity": [
-              "*"
-            ]
+            "pattern": "^[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$",
+            "why": "HA's processConfigEntities throws on an invalid entity id"
           },
           {
             "keys": {
               "entity": {
-                "entity": [
-                  "*"
-                ]
+                "pattern": "^[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$",
+                "why": "HA's processConfigEntities throws on an invalid entity id"
               },
               "name": "@name",
               "icon": "@icon",

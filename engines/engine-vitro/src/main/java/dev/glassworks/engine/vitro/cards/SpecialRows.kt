@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.bindHoldGesture
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
@@ -486,10 +487,14 @@ internal object SpecialRows {
         // `.label`: 0.875rem (HA's root font is 14 px: 12.25 px) on a 1.25rem line.
         val label = text(ctx, 12.25f, ctx.theme.primaryTextColor).apply { setLineSpacing(0f, 1f) }
         chip.addView(label, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (showIcon) marginStart = ctx.px(8f) })
-        val tap = ActionConfig.parse(conf.optJSONObject("tap_action"), ActionConfig.defaultTap(entity))
-        val hold = ActionConfig.parse(conf.optJSONObject("hold_action"), "more-info")
+        // HA's handleAction runs nothing for an action config with no `action` (`tap_action: {}`): no case matches. And
+        // `hasAction({})` binds a hold, so a long press is held, not a tap, and runs nothing either.
+        val tapRaw = conf.optJSONObject("tap_action")
+        val holdRaw = conf.optJSONObject("hold_action")
+        val tap = ActionConfig.parse(tapRaw, if (tapRaw != null) "none" else ActionConfig.defaultTap(entity))
+        val hold = ActionConfig.parse(holdRaw, if (holdRaw != null) "none" else "more-info")
         chip.setGuardedClickListener { ctx.performAction(tap, entity) }
-        chip.bindHoldAction(ctx, hold, entity)
+        if (holdRaw != null && holdRaw.optString("action").isEmpty()) chip.bindHoldGesture {} else chip.bindHoldAction(ctx, hold, entity)
         chip.bindDoubleTapAction(ctx, ActionConfig.doubleTap(conf), entity)
         VitroAccess.role(chip, A11yRole.BUTTON)
         val nameSpec = conf.opt("name")

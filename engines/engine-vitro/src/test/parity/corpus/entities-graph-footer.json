@@ -47,7 +47,7 @@
    },
    "sensor.living_temperature": {
     "state": "21.4",
-    "last_changed": "-5m",
+    "last_changed": -600,
     "attributes": {
      "device_class": "temperature",
      "state_class": "measurement",
@@ -57,7 +57,7 @@
    },
    "sensor.living_humidity": {
     "state": "48",
-    "last_changed": "-50m",
+    "last_changed": -600,
     "attributes": {
      "unit_of_measurement": "%",
      "device_class": "humidity",
