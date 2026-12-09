@@ -262,6 +262,28 @@ class Home(unittest.TestCase):
         self.assertEqual(H.render_template("{{ states('sensor.missing') }}"), "unknown")
         self.assertEqual(H.render_template("{{ now().hour }}"), 10)
 
+    def test_the_updates_tile_count_template_counts_as_ha_does(self):
+        # The updates tile's template (HomeAdminCards.kt, UPDATE_COUNT_TEMPLATE, read from the source): hui-updates-card's
+        # `filterUpdateEntities(states).filter(updateCanInstall)`, the update entities on with the INSTALL feature (1).
+        src = open(os.path.join(os.path.dirname(__file__), "..", "..", "..", "engines", "engine-vitro", "src", "main", "java",
+                                "dev", "glassworks", "engine", "vitro", "cards", "HomeAdminCards.kt")).read()
+        decl = src[src.index("UPDATE_COUNT_TEMPLATE ="):]
+        template = "".join(re.findall(r'"([^"]*)"', decl[:decl.index('}}"') + 3]))
+        self.assertTrue(template.startswith("{{ states.update"), template)
+        self.case({"states": {
+            "update.core": {"state": "on", "attributes": {"supported_features": 1}},
+            "update.esphome": {"state": "on", "attributes": {"supported_features": 17}},
+            "update.installing": {"state": "on", "attributes": {"supported_features": 21, "in_progress": True}},
+            "update.skipped": {"state": "off", "attributes": {"supported_features": 1, "skipped_version": "2.0"}},
+            "update.firmware": {"state": "on", "attributes": {"supported_features": 0}},
+            "update.bare": {"state": "on", "attributes": {}},
+            "light.kitchen": {"state": "on", "attributes": {"supported_features": 1}}}})
+        # core, esphome and the installing one (in_progress isn't read); not the skipped (off), the one that can't
+        # install, the one with no features, nor anything outside the update domain.
+        self.assertEqual(H.render_template(template), 3)
+        self.case({"states": {"light.kitchen": {"state": "on", "attributes": {}}}})
+        self.assertEqual(H.render_template(template), 0)
+
     def test_render_template_subscription(self):
         self.case({"states": {"sensor.h": {"state": "5", "attributes": {}}}})
         out = call({"type": "render_template", "template": "{{ states('sensor.h') }} W"})

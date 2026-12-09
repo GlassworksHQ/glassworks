@@ -857,7 +857,7 @@ def render_template(template, variables=None):
     }
     env.globals.update(helpers)
     env.filters.update({"as_timestamp": helpers["as_timestamp"], "iif": helpers["iif"], "is_state": helpers["is_state"],
-                        "state_attr": helpers["state_attr"]})
+                        "state_attr": helpers["state_attr"], "bitwise_and": lambda v, b: int(v) & int(b)})
     result = env.from_string(template).render(**(variables or {}))
     # As HA's render_template parses a result that is a plain number or boolean into one.
     stripped = result.strip()
