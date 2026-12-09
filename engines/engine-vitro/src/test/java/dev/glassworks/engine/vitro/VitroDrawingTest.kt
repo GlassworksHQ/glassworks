@@ -260,6 +260,27 @@ class VitroDrawingTest {
         assertTrue(wallNow.islands.isEmpty())
     }
 
+    @Test fun aViewWithAnSvgPictureVitroCantDrawGoesToHomeAssistantsFrontend() {
+        // #1804: the picture loaded, and its SVG uses what AndroidSVG doesn't draw: its view goes to HA's frontend, the
+        // other views stay Vitro's.
+        val plan = """{"title": "Plan", "path": "plan", "cards": [{"type": "picture", "image": "/local/plan.svg"}]}"""
+        val kitchen = """{"title": "Kitchen", "path": "kitchen", "cards": [{"type": "picture", "image": "/local/other.svg"}]}"""
+        server.dashboardConfig = views(living, plan, kitchen)
+        val engine = engine()
+        val page = open(engine)
+        ready(page, "$base/wall-test/living")
+        try {
+            assertNull(engine.drawing()!!.views[1].frontend)
+            dev.glassworks.engine.vitro.compat.SvgFallback.record("/local/plan.svg", "a filter")
+            ready(page, "$base/wall-test/kitchen")
+            val why = engine.drawing()!!.views[1].frontend
+            assertTrue("$why", why?.contains("`picture` `image` is an SVG with a filter") == true)
+            assertNull("another picture's view stays", engine.drawing()!!.views[2].frontend)
+        } finally {
+            dev.glassworks.engine.vitro.compat.SvgFallback.clear()
+        }
+    }
+
     @Test fun subviewsAndViewsHiddenFromThisUserAreNotListedUnlessOnScreen() {
         val secret = """{"title": "Secret", "path": "secret", "visible": false, "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
         val sub = """{"title": "Detail", "path": "detail", "subview": true, "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""

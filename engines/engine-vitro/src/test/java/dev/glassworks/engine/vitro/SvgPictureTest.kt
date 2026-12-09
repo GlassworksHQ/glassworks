@@ -1,0 +1,103 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Application
+import android.graphics.Color
+import dev.glassworks.engine.vitro.ui.SvgPicture
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * An SVG picture by URL drawn with AndroidSVG as HA's `img` shows it (#1804), and the scan that sends one it doesn't
+ * draw as a browser does to HA's frontend. The scan's cases are the #1804 spike's.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SvgPictureTest {
+    private fun draw(svg: String, maxDim: Int = 200) = SvgPicture.render(svg.toByteArray(), svg.toByteArray().size, maxDim)!!
+    private fun rgb(c: Int) = "#%06X".format(c and 0xFFFFFF)
+
+    @Test fun aSmallIconIsScaledToThePicturesSizeNotLeftAtItsOwn() {
+        // The spike's first run: AndroidSVG kept the root's 64 x 64 and drew the sun in the picture's corner.
+        val bmp = draw("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><circle cx="32" cy="32" r="30" fill="#ffd54f"/></svg>""")
+        assertEquals(200, bmp.width)
+        assertEquals(200, bmp.height)
+        assertEquals("its middle", "#FFD54F", rgb(bmp.getPixel(100, 100)))
+        assertEquals("near its edge, inside the circle", "#FFD54F", rgb(bmp.getPixel(100, 12)))
+    }
+
+    @Test fun aPictureTakesItsOwnShapeAsTheImgDoes() {
+        // Its width and height; else its viewBox's; else the replaced element's 2:1.
+        assertEquals(100, draw("""<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="red"/></svg>""").height)
+        val vb = draw("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100"><rect width="400" height="100" fill="red"/></svg>""")
+        assertEquals(200, vb.width)
+        assertEquals(50, vb.height)
+        assertEquals("filled to its edge", "#FF0000", rgb(vb.getPixel(198, 48)))
+        assertEquals("a tall one: the long edge is its height", 200, draw("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 100"><rect width="50" height="100"/></svg>""").height)
+    }
+
+    @Test fun gradientsClipPathsUseAndMasksAreDrawn() {
+        val bmp = draw("""<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100" width="100" height="100">
+          <defs><clipPath id="c"><rect x="0" y="0" width="50" height="100"/></clipPath><rect id="r" width="100" height="100" fill="#1a73e8"/></defs>
+          <use xlink:href="#r" clip-path="url(#c)"/></svg>""")
+        assertEquals("inside the clip: the used rect", "#1A73E8", rgb(bmp.getPixel(40, 100)))
+        assertEquals("outside it: nothing", 0, Color.alpha(bmp.getPixel(160, 100)))
+    }
+
+    @Test fun aStyleSheetOfClassesIsApplied() {
+        // ha-floorplan's way: rooms coloured by classes (`.room.on`), presentation attributes overridden by the sheet.
+        val bmp = draw("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50" width="100" height="50">
+          <style>.room { fill: #e8eaed; } .room.on { fill: #ffe9a8; }</style>
+          <rect class="room on" width="50" height="50" fill="#000"/><rect class="room" x="50" width="50" height="50"/></svg>""")
+        assertEquals("#FFE9A8", rgb(bmp.getPixel(50, 50)))
+        assertEquals("#E8EAED", rgb(bmp.getPixel(150, 50)))
+    }
+
+    @Test fun whatAndroidSvgDoesntDrawAsABrowserDoesIsNamed() {
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">"""
+        assertEquals("a filter", SvgPicture.unsupported("""$svg<defs><filter id="s"><feGaussianBlur stdDeviation="2"/></filter></defs><rect filter="url(#s)"/></svg>"""))
+        assertEquals("a filter", SvgPicture.unsupported("""$svg<style>rect { filter: drop-shadow(1px 1px 2px black); }</style></svg>"""))
+        assertEquals("a foreignObject", SvgPicture.unsupported("""$svg<foreignObject width="10" height="10"/></svg>"""))
+        assertEquals("animation", SvgPicture.unsupported("""$svg<g><animateTransform attributeName="transform" type="rotate"/></g></svg>"""))
+        assertEquals("animation", SvgPicture.unsupported("""$svg<style>@keyframes spin { to { transform: rotate(1turn); } }</style></svg>"""))
+        assertEquals("a script", SvgPicture.unsupported("""$svg<script>alert(1)</script></svg>"""))
+        assertEquals("a script", SvgPicture.unsupported("""$svg<rect onclick="go()"/></svg>"""))
+        assertEquals("an external reference", SvgPicture.unsupported("""$svg<image href="https://example.com/a.png"/></svg>"""))
+        assertEquals("an external reference", SvgPicture.unsupported("""$svg<rect fill="url(other.svg#g)"/></svg>"""))
+        assertEquals("letter or word spacing", SvgPicture.unsupported("""$svg<text letter-spacing="2">Hi</text></svg>"""))
+        assertEquals("a style rule on an element type with a class or state (`g.bars rect`)", SvgPicture.unsupported("""$svg<style>g.bars rect { fill: grey; }</style></svg>"""))
+        assertEquals("a style rule on an element type with a class or state (`g.bars rect`)", SvgPicture.unsupported("""$svg<style>rect:first-child { fill: red; }</style></svg>"""))
+        assertEquals("geometry set in CSS", SvgPicture.unsupported("""$svg<style>.tall { height: 36px; }</style></svg>"""))
+    }
+
+    @Test fun whatItDrawsIsntNamed() {
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10">"""
+        assertNull("classes, compound classes, ids", SvgPicture.unsupported("""$svg<style>.room.on { fill: red; } #terrace { fill: url(#hatch); } .wall { stroke-width: 6; }</style></svg>"""))
+        assertNull("a sheet in CDATA with a comment", SvgPicture.unsupported("""$svg<style><![CDATA[ /* rooms */ .room { fill: red; stroke-width: 2px; } ]]></style></svg>"""))
+        assertNull("local references and data: images", SvgPicture.unsupported("""$svg<use xlink:href="#a"/><rect fill="url(#g)"/><image href="data:image/png;base64,AAAA"/></svg>"""))
+        assertNull("a namespace URL is no reference", SvgPicture.unsupported("""<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"><rect/></svg>"""))
+        assertNull("filter: none", SvgPicture.unsupported("""$svg<style>.a { filter: none; }</style></svg>"""))
+        assertNull("a type alone", SvgPicture.unsupported("""$svg<style>rect { fill: grey; } .bars rect { fill: red; }</style></svg>"""))
+    }
+
+    @Test fun anSvgIsKnownByItsMarkupNotItsName() {
+        assertTrue(SvgPicture.looksLikeSvg("""<?xml version="1.0"?><!-- Inkscape --><!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>""".toByteArray()))
+        assertTrue(SvgPicture.looksLikeSvg("<SVG>".toByteArray()))
+        assertFalse(SvgPicture.looksLikeSvg("<svgish/>".toByteArray()))
+        assertFalse("a png", SvgPicture.looksLikeSvg(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())))
+        assertNull("not one AndroidSVG reads", SvgPicture.render("<svg><g></svg>".toByteArray(), 13, 100))
+        assertNotNull(SvgPicture.render("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"/>".toByteArray(), 50, 100))
+    }
+}

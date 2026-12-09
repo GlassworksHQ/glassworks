@@ -53,6 +53,12 @@ class ImageUrlLoadTest {
         createContext("/") { ex ->
             val path = ex.requestURI.path
             requests += path
+            svgs[path]?.let { body ->
+                ex.responseHeaders.add("Content-Type", "image/svg+xml")
+                ex.sendResponseHeaders(200, body.size.toLong())
+                ex.responseBody.use { it.write(body) }
+                return@createContext
+            }
             val body = if (path.contains("oversized")) oversized else small
             // `chunked` answers with no Content-Length (0 in HttpServer), as a streamed file does.
             ex.sendResponseHeaders(200, if (path.contains("chunked")) 0 else body.size.toLong())
@@ -62,7 +68,22 @@ class ImageUrlLoadTest {
     }
     private val base = "http://127.0.0.1:${server.address.port}"
 
+    /** The SVG pictures the server has (#1804), and what the loader said about the ones it can't draw. */
+    private val svgs: Map<String, ByteArray> by lazy {
+        val open = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 100\" width=\"200\" height=\"100\">"
+        mapOf(
+            "/local/plan.svg" to "$open<rect width=\"200\" height=\"100\" fill=\"#a3be8c\"/></svg>",
+            "/local/shadow.svg" to "$open<defs><filter id=\"s\"><feGaussianBlur stdDeviation=\"2\"/></filter></defs><rect width=\"9\" height=\"9\" filter=\"url(#s)\"/></svg>",
+            "/local/broken.svg" to "<svg><g></svg>",
+            "/local/huge.svg" to "$open<!--${"x".repeat(dev.glassworks.engine.vitro.ui.SvgPicture.MAX_SVG_BYTES)}--><rect width=\"200\" height=\"100\"/></svg>",
+        ).mapValues { it.value.toByteArray() }
+    }
+    private val svgFallbacks = CopyOnWriteArrayList<Pair<String, String>>()
+
+    @org.junit.Before fun newSession() = dev.glassworks.engine.vitro.compat.SvgFallback.clear()
+
     @After fun stop() {
+        dev.glassworks.engine.vitro.compat.SvgFallback.clear()
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
         server.stop(0)
     }
@@ -75,6 +96,7 @@ class ImageUrlLoadTest {
         accessToken = { FakeHaServer.TOKEN },
         callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, showToast = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        svgNeedsFrontend = { url, why -> svgFallbacks += url to why },
     )
 
     private fun load(url: String): Bitmap? {
@@ -180,6 +202,31 @@ class ImageUrlLoadTest {
         assertEquals("/local/%22%3C%3E%60%7B%7D%25.png", ImageBody.browserUrl("/local/\"<>`{}%25.png"))
         assertEquals("a path's quote, a query's apostrophe", "/local/x%22.png?a=%27b%27&c=`{}`", ImageBody.browserUrl("/local/x\".png?a='b'&c=`{}`"))
         assertEquals("a % stays", "/local/a%2Fb%zz.png", ImageBody.browserUrl("/local/a%2Fb%zz.png"))
+    }
+
+    @Test fun anSvgPictureByUrlIsDrawnAsTheImgShowsIt() {
+        // HA's img draws any SVG; Vitro's bitmap decoder none: AndroidSVG draws it, at its own 2:1 (#1804).
+        val bmp = load("/local/plan.svg")
+        assertNotNull("drawn", bmp)
+        assertEquals(VitroCardContext.MAX_IMAGE_DIM, bmp!!.width)
+        assertEquals(VitroCardContext.MAX_IMAGE_DIM / 2, bmp.height)
+        assertEquals(0xFFA3BE8C.toInt(), bmp.getPixel(10, 10))
+        assertTrue("nothing to hand off", svgFallbacks.isEmpty())
+    }
+
+    @Test fun anSvgItDoesntDrawAsHaDoesSendsItsViewToHaOnceAndIsntFetchedAgain() {
+        assertNull(load("/local/shadow.svg"))
+        assertEquals(listOf("/local/shadow.svg" to "a filter"), svgFallbacks.toList())
+        assertEquals("a filter", dev.glassworks.engine.vitro.compat.SvgFallback.reason("/local/shadow.svg"))
+        assertNull("again: what the session learned", load("/local/shadow.svg"))
+        assertEquals("not fetched again", 1, requests.count { it == "/local/shadow.svg" })
+        assertEquals("nor said again", 1, svgFallbacks.size)
+    }
+
+    @Test fun anSvgPastItsCapOrOneItCantReadGoesToHaToo() {
+        assertNull(load("/local/huge.svg"))
+        assertNull(load("/local/broken.svg"))
+        assertEquals(listOf("/local/huge.svg" to "more than 2 MB of markup", "/local/broken.svg" to "markup AndroidSVG can't read"), svgFallbacks.toList())
     }
 
     @Test fun aPictureHeaderWhoseUrlEndsInWhitespaceTakesItsImagesShape() {
