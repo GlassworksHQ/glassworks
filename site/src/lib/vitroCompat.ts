@@ -842,7 +842,127 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       if (typeof card.jump_amount === "string") reasons.add("mini-media-player `jump_amount` given as text");
       break;
     }
+    // MiniGraphCompat.check: combinations and colors native-options.json can't write as one option's spec.
+    case "custom:mini-graph-card": {
+      const mgNum = (v: unknown): number | null => {
+        if (typeof v === "number") return v;
+        if (typeof v === "string") {
+          const t = v.trim();
+          if (!t || !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(t)) return null;
+          const n = Number(t);
+          return Number.isNaN(n) ? null : n;
+        }
+        return null;
+      };
+      const optBool = (o: Obj, k: string) => o[k] === true || (typeof o[k] === "string" && o[k].toLowerCase() === "true");
+      const entities = Array.isArray(card.entities) ? card.entities : null;
+      if (!entities || entities.length === 0) reasons.add("mini-graph-card without `entities` (the card shows an error)");
+      const hours = mgNum(card.hours_to_show) ?? 24;
+      if (!Number.isFinite(hours) || !Number.isInteger(hours) || hours < 1) {
+        reasons.add("mini-graph-card `hours_to_show` that isn't a whole number of hours");
+      }
+      const show = isObj(card.show) ? card.show : {};
+      const extrema = optBool(show, "extrema") || optBool(show, "average");
+      if (extrema && hours > 24) reasons.add("mini-graph-card `show.extrema` over more than 24 hours");
+      if (entities) {
+        let secondaries = 0;
+        for (let i = 1; i < entities.length; i++) {
+          const e = entities[i];
+          if (isObj(e) && optBool(e, "show_state")) secondaries++;
+        }
+        if (secondaries > 1) reasons.add("mini-graph-card with `show_state` on more than one secondary entity");
+      }
+      if (Array.isArray(card.color_thresholds) && card.color_thresholds.length > 0) {
+        const th = card.color_thresholds;
+        const valued = (i: number) => isObj(th[i]) && mgNum(th[i].value) !== null;
+        if (!valued(0) || !valued(th.length - 1)) {
+          reasons.add("mini-graph-card `color_thresholds` without a first and last `value`");
+        }
+        for (const entry of th) {
+          const c = isObj(entry) && typeof entry.color === "string" ? entry.color : "";
+          if (!isPlainCssColor(c)) reasons.add("mini-graph-card `color_thresholds` color that isn't a plain CSS color");
+        }
+      }
+      const colors: string[] = [];
+      if (typeof card.line_color === "string") colors.push(card.line_color);
+      else if (Array.isArray(card.line_color)) {
+        for (const c of card.line_color) colors.push(typeof c === "string" ? c : c == null ? "" : String(c));
+      }
+      if (entities) {
+        for (const e of entities) {
+          if (isObj(e) && typeof e.color === "string" && e.color.length > 0) colors.push(e.color);
+        }
+      }
+      const drawable = (raw: string) => {
+        const v = raw.trim().replace(/ /g, "");
+        return v === "var(--accent-color)" || v === "var(--primary-color)" || isPlainCssColor(raw);
+      };
+      if (colors.some((c) => !drawable(c))) {
+        reasons.add("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+      }
+      break;
+    }
   }
+}
+
+/** CSS Color Module 4 named colors plus `transparent`, matching ButtonCardCss.CSS_NAMED_COLORS (not HA palette `amber`). */
+const CSS_NAMED_COLORS = new Set(
+  ("aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood " +
+    "cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray " +
+    "darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen " +
+    "darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue " +
+    "firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew " +
+    "hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan " +
+    "lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray " +
+    "lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue " +
+    "mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred " +
+    "midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid " +
+    "palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple " +
+    "rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue " +
+    "slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent turquoise violet wheat " +
+    "white whitesmoke yellow yellowgreen").split(" "),
+);
+const CSS_HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
+const CSS_RGB_COLOR = /^rgba?\(\s*(\d+(?:\.\d+)?|\.\d+)\s*,\s*(\d+(?:\.\d+)?|\.\d+)\s*,\s*(\d+(?:\.\d+)?|\.\d+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$/;
+const CSS_HSL_COLOR = /^hsla?\(\s*(\d+(?:\.\d+)?|\.\d+)(?:deg)?\s*,\s*(\d+(?:\.\d+)?|\.\d+)%\s*,\s*(\d+(?:\.\d+)?|\.\d+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$/;
+
+function resolveVarFallback(raw: string): string {
+  let s = raw;
+  for (let depth = 0; depth < 8 && s.includes("var("); depth++) {
+    let out = "";
+    let i = 0;
+    let changed = false;
+    while (i < s.length) {
+      const at = s.indexOf("var(", i);
+      if (at < 0) { out += s.slice(i); break; }
+      out += s.slice(i, at);
+      let d = 1;
+      let j = at + 4;
+      let comma = -1;
+      while (j < s.length && d > 0) {
+        if (s[j] === "(") d++;
+        else if (s[j] === ")") d--;
+        else if (s[j] === "," && d === 1 && comma < 0) comma = j;
+        if (d > 0) j++;
+      }
+      if (d !== 0) { out += s.slice(at); break; }
+      if (comma >= 0) {
+        out += s.slice(comma + 1, j).trim();
+        changed = true;
+      } else {
+        out += s.slice(at, j + 1);
+      }
+      i = j + 1;
+    }
+    s = out;
+    if (!changed) break;
+  }
+  return s.trim();
+}
+
+function isPlainCssColor(raw: string): boolean {
+  const s = resolveVarFallback(raw).toLowerCase();
+  return s.length > 0 && (CSS_NAMED_COLORS.has(s) || CSS_HEX_COLOR.test(s) || CSS_RGB_COLOR.test(s) || CSS_HSL_COLOR.test(s));
 }
 
 const OPEN_TAG = /<([a-zA-Z][a-zA-Z0-9-]*)/g;

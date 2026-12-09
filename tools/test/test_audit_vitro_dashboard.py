@@ -2,6 +2,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 import unittest
 from pathlib import Path
 
@@ -109,6 +110,24 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(rc, 2)
                 self.assertEqual(out, "")
                 self.assertIn(auditor.AUTO_GENERATED_DASHBOARD_ERROR, err)
+
+    def test_mini_graph_card_cases_match_engine_shared_cases(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = json.loads(cases_path.read_text(encoding="utf-8"))["cards"]
+        mg_cases = [c for c in cases if c.get("card", {}).get("type") == "custom:mini-graph-card"]
+        self.assertGreaterEqual(len(mg_cases), 15)
+        for c in mg_cases:
+            with self.subTest(what=c["what"]):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [c["card"]]}]})
+                self.assertEqual(err, "")
+                if c["route"] == "native":
+                    self.assertEqual(rc, 0, f"{c['what']}: expected native, got:\n{out}")
+                    self.assertIn("-> NATIVE", out)
+                else:
+                    self.assertEqual(rc, 1, f"{c['what']}: expected {c['route']}, got:\n{out}")
+                    self.assertIn("TIER 3", out)
+                    if "reason" in c:
+                        self.assertIn(c["reason"], out)
 
 
 if __name__ == "__main__":
