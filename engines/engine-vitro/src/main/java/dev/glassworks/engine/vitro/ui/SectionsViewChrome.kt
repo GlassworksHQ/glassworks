@@ -86,7 +86,47 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     content.onChildVisibilityChanged?.invoke(true)
     // The sidebar shown or hidden: the sections take its column or give it back.
     sidebar?.onShownChanged = { content.onChildVisibilityChanged?.invoke(true) }
+    // HA's `_maxColumns` follows the view's width (a rotation, a split screen, a dock), and its grid, its sidebar's place
+    // and its `view_columns` conditions with it. The view fills the window, whose width (the window's own in a split
+    // screen) the build reads; when a layout finds the count there isn't the one this tree was built for, the view is
+    // built again (#1646): rare, and it keeps all of them, and every other reader of the count, agreeing. The build and
+    // this check read the same width, so a rebuild settles at once. Asked once per tree, posted; a layout pass at the
+    // same count does nothing.
+    var asked = false
+    built.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        if (asked) return@addOnLayoutChangeListener
+        val w = (resources.displayMetrics.widthPixels / dp).toInt()
+        if (w <= 0 || sectionsMaxColumns(view, ctx, w) == maxColumns) return@addOnLayoutChangeListener
+        asked = true
+        post { rebuildForColumns(view.index) }
+    }
     return built
+}
+
+/**
+ * The sections view [index] laid out at a width with another column count ([buildSectionsView]): built again, the one
+ * on screen now, one kept aside (the cache) when it's shown next.
+ */
+internal fun VitroView.rebuildForColumns(index: Int) {
+    if (index != currentViewIndex || webViewIndex != null) {
+        viewCache.staleViews += index
+        return
+    }
+    // HA re-lays its sections out in place, so the page stays about where it was: the new tree keeps the same share of
+    // its scroll range, applied once it has laid out with a range to scroll.
+    fun range(s: android.widget.ScrollView) = (s.getChildAt(0)?.height ?: 0) - s.height
+    val share = currentScroll()?.let { s -> range(s).takeIf { it > 0 }?.let { s.scrollY.toFloat() / it } } ?: 0f
+    renderView(index, forceRebuild = true, pushHistory = false)
+    if (share <= 0f) return
+    val scroll = currentScroll() ?: return
+    scroll.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+        override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+            val now = range(scroll)
+            if (now <= 0) return
+            scroll.removeOnLayoutChangeListener(this)
+            scroll.scrollTo(0, Math.round(share * now))
+        }
+    })
 }
 
 /** `hui-sections-view.ts` `_maxColumns`: as many columns of `--column-min-width` as fit [widthDp], at most `max_columns`. */
