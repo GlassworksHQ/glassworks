@@ -291,8 +291,9 @@
     "entityRow": {"anyOf": ["@rowEntity", "@rowConfig"]},
     "entitiesHeaderFooter": {
       "by": "type",
-      "why": "Vitro draws only HA's buttons header and footer on an entities card (#861)",
+      "why": "Vitro draws only HA's buttons and graph header and footer on an entities card (#861)",
       "cases": {
+        "graph": "@graphHeaderFooter",
         "buttons": {
           "keys": {"type": "any", "entities": {"list": "@buttonsHeaderEntry", "array": true, "why": "HA's processConfigEntities throws on entities that aren't a list"}},
           "required": ["entities"]
@@ -586,16 +587,20 @@
       "default": "(none)",
       "why": "only a graph footer is drawn",
       "cases": {
-        "graph": {
-          "keys": {
-            "type": "any",
-            "entity": {"entity": ["counter", "input_number", "number", "sensor"], "why": "HA shows an error for another domain"},
-            "detail": {"values": [1, 2]},
-            "hours_to_show": {"range": [0.1, null]},
-            "limits": {"keys": {"min": {"range": [null, null]}, "max": {"range": [null, null]}}}
-          }
-        }
+        "graph": "@graphHeaderFooter"
       }
+    },
+    "graphHeaderFooter": {
+      "keys": {
+        "type": "any",
+        "entity": {"pattern": "^(counter|input_number|number|sensor)\\.[A-Za-z0-9_]+$", "why": "HA shows an error for another domain or an invalid entity id"},
+        "detail": {"values": [1, 2]},
+        "hours_to_show": {"range": [0.1, null]},
+        "limits": {"keys": {"min": {"range": [null, null]}, "max": {"range": [null, null]}}}
+      },
+      "required": ["entity"],
+      "notNull": ["hours_to_show"],
+      "note": "hui-graph-header-footer: its setConfig throws without an entity of one of these domains; `{hours_to_show: 24, ...config}` keeps a null, and Number(null) is a zero-hour window"
     },
     "clockDatePart": {
       "values": [

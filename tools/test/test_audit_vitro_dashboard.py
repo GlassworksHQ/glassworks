@@ -34,9 +34,11 @@ class AuditVitroDashboardTest(unittest.TestCase):
                                     footer={"type": "buttons", "entities": [{"entity": "sensor.t", "name": "Temperature"}]}))
         self.assertEqual(rc, 0, out)
         # Where HA's processConfigEntities throws (no list, a single string, an entry without `entity`), HA draws an
-        # error card: those, and a graph footer, go to HA's frontend.
+        # error card: those, a graph of a light (HA's graph throws too), and a picture footer, go to HA's frontend.
         for hf in ({"type": "buttons"}, {"type": "buttons", "entities": "light.a"},
-                   {"type": "buttons", "entities": [{"name": "Lamp"}]}, {"type": "graph", "entity": "sensor.a"}):
+                   {"type": "buttons", "entities": [{"name": "Lamp"}]}, {"type": "picture", "image": "/local/a.png"},
+                   {"type": "graph", "entity": "light.a"}, {"type": "graph", "entity": "sensor.a", "hours_to_show": None},
+                   {"type": "graph", "entity": " sensor.a"}):
             rc, out, _ = run_audit(card(footer=hf))
             self.assertEqual(rc, 1, f"{hf}: {out}")
             self.assertIn("TIER 3", out)

@@ -14,7 +14,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** An entities card's `header` and `footer` (#861): HA's buttons header and footer, drawn natively. */
+/** An entities card's `header` and `footer` (#861): HA's buttons and graph header and footer, drawn natively. */
 internal object EntitiesHeaderFooter {
     /**
      * [raw]'s `header` and `footer` as drawn, made before the rows: a drawn header puts its `.header-footer` before
@@ -22,12 +22,17 @@ internal object EntitiesHeaderFooter {
      */
     fun parts(ctx: VitroCardContext, raw: JSONObject, observe: (String, (EntityState?) -> Unit) -> Unit): Parts = Parts(
         ctx,
-        raw.optJSONObject("header")?.let { buttonsHeaderFooter(ctx, it, footer = false, observe) },
-        raw.optJSONObject("footer")?.let { buttonsHeaderFooter(ctx, it, footer = true, observe) },
+        raw.optJSONObject("header")?.let { headerFooter(ctx, it, footer = false, observe) },
+        raw.optJSONObject("footer")?.let { headerFooter(ctx, it, footer = true, observe) },
     )
 
     /** An entities card's drawn [header] and [footer] (either may be null). */
     class Parts(private val ctx: VitroCardContext, val header: View?, private val footer: View?) {
+        /** The graphs, whose redraw waits with the card. */
+        private val graphs = listOfNotNull(header, footer).filterIsInstance<GraphFooterView>()
+
+        fun setPaused(paused: Boolean) = graphs.forEach { it.setPaused(paused) }
+
         /**
          * [col], the card's title and `#states`, with the header above it and the footer below, and the height the
          * card gives it: `ha-card` is a column whose `#states` takes the height left (`flex: 1`), so a card stretched
@@ -36,13 +41,26 @@ internal object EntitiesHeaderFooter {
         fun around(col: View): Pair<View, Int> {
             if (header == null && footer == null) return col to WRAP_CONTENT
             val card = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-            header?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+            // `.header:not(:has(> hui-buttons-header-footer)) { margin-bottom: 16px }`: a graph's; the buttons' divider has it.
+            header?.let { h -> card.addView(h, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (h is GraphFooterView) bottomMargin = ctx.px(16f) }) }
             card.addView(col, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            // `.footer { margin-top: -16px }`: its divider's 16 px margin stands in for `#states`' bottom padding.
+            // `.footer { margin-top: -16px }`: over `#states`' bottom padding (the buttons' divider margin stands in for it).
             footer?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -ctx.px(16f) }) }
             return card to MATCH_PARENT
         }
     }
+
+    /**
+     * The header or footer [config] asks for: HA's buttons ([buttonsHeaderFooter]), or `hui-graph-header-footer`, the
+     * entity's history sparkline ([GraphFooterView]) across the card, a fifth of its width tall, with no divider. Its
+     * setConfig throws for an entity outside `counter`, `input_number`, `number` and `sensor`; native-options.json
+     * sends those, and any other type, to HA's frontend.
+     */
+    private fun headerFooter(ctx: VitroCardContext, config: JSONObject, footer: Boolean, observe: (String, (EntityState?) -> Unit) -> Unit): View? =
+        when (config.optString("type")) {
+            "graph" -> config.optString("entity").takeIf { it.isNotBlank() }?.let { GraphFooterView(ctx, config) }
+            else -> buttonsHeaderFooter(ctx, config, footer, observe)
+        }
 
     /**
      * `hui-buttons-header-footer` (frontend 20261125.1), an entities card's `header` or `footer` of `type: buttons`:

@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.AlertCardView
 import dev.glassworks.engine.vitro.cards.ButtonCardView
 import dev.glassworks.engine.vitro.cards.DateCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.GraphFooterView
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.PlantStatusCardView
@@ -285,6 +286,84 @@ class NativeCardsAndRowsTest {
         val density = activity.resources.displayMetrics.density
         assertEquals("the chip 16 px from the card's top", 16f * density, topIn(chip).toFloat(), density)
         assertEquals("8 + 1 + 16 + 16 px from the chip to the first row", 41f * density, (topIn(row) - (topIn(chip) + chip.height)).toFloat(), density)
+    }
+
+    @Test fun anEntitiesCardsGraphFooterSitsOverItsRowsBottomPaddingAndOpensMoreInfo() {
+        // hui-graph-header-footer (frontend 20261125.1): `hui-graph-base` with no divider, a fifth of the card's width
+        // tall, its top where `#states`' 16 px bottom padding starts (`.footer { margin-top: -16px }`). A tap opens the
+        // graphed entity's More Info.
+        put("sensor.temp", "21.4", "friendly_name" to "Living Temperature", "unit_of_measurement" to "°C")
+        put("sensor.humidity", "48", "friendly_name" to "Living Humidity", "unit_of_measurement" to "%")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "title": "Climate", "entities": ["sensor.temp", "sensor.humidity"],
+            "footer": {"type": "graph", "entity": "sensor.temp"}}"""))
+        layout(c, 400)
+        fun topIn(v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== c) { y += x.top; x = x.parent as? View }; return y }
+        val graph = all(c).filterIsInstance<GraphFooterView>().single()
+        val lastRow = all(c).first { "Living Humidity" in drawnWords(it) }
+        val density = activity.resources.displayMetrics.density
+        assertEquals("the graph starts where the rows' bottom padding does", (topIn(lastRow) + lastRow.height).toFloat(), topIn(graph).toFloat(), density)
+        // Inside `ha-card`'s 1 px border, as HA's is.
+        val inner = c.width - c.paddingLeft - c.paddingRight
+        assertEquals("as wide as the card inside its border", inner, graph.width)
+        assertEquals("a fifth of that high", inner / 5f, graph.height.toFloat(), 1f)
+        assertEquals("the card ends with it", c.height - c.paddingBottom, topIn(graph) + graph.height)
+        graph.performClick()
+        assertEquals(listOf("sensor.temp"), moreInfo)
+    }
+
+    @Test fun anUntitledEntitiesCardsGraphHeaderKeeps16pxAboveItsRowsTopPadding() {
+        // `.header:not(:has(> hui-buttons-header-footer)) { margin-bottom: 16px }`, then `#states`' own 16 px top padding.
+        put("sensor.humidity", "48", "friendly_name" to "Living Humidity", "unit_of_measurement" to "%")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": ["sensor.humidity"],
+            "header": {"type": "graph", "entity": "sensor.humidity", "hours_to_show": 12, "detail": 2, "limits": {"min": 30, "max": 70}}}"""))
+        layout(c, 400)
+        fun topIn(v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== c) { y += x.top; x = x.parent as? View }; return y }
+        val graph = all(c).filterIsInstance<GraphFooterView>().single()
+        val row = all(c).first { "Living Humidity" in drawnWords(it) }
+        val density = activity.resources.displayMetrics.density
+        assertEquals("the graph at the card's top, inside its border", c.paddingTop, topIn(graph))
+        assertEquals("16 + 16 px from the graph to the first row", 32f * density, (topIn(row) - (topIn(graph) + graph.height)).toFloat(), density)
+    }
+
+    @Test fun aTitledEntitiesCardsGraphHeaderSitsAboveTheTitleAndALeadingSectionKeepsItsDivider() {
+        // The graph at the card's top, 16 px over the title's `.card-header`; a leading section row under a drawn header
+        // keeps its divider (`#states` isn't ha-card's first child).
+        put("sensor.humidity", "48", "friendly_name" to "Living Humidity", "unit_of_measurement" to "%")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "title": "Climate",
+            "header": {"type": "graph", "entity": "sensor.humidity"},
+            "entities": [{"type": "section", "label": "Air"}, "sensor.humidity"]}"""))
+        layout(c, 400)
+        fun topIn(v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== c) { y += x.top; x = x.parent as? View }; return y }
+        val graph = all(c).filterIsInstance<GraphFooterView>().single()
+        val title = all(c).first { v -> drawnWords(v).any { it.contains("Climate") } }
+        val density = activity.resources.displayMetrics.density
+        assertEquals("the graph at the card's top, inside its border", c.paddingTop, topIn(graph))
+        // The same card without the header: its title sits as far under the card's top as it does here under the
+        // graph's 16 px margin.
+        val bare = EntitiesCardView(ctx(), card("""{"type": "entities", "title": "Climate", "entities": [{"type": "section", "label": "Air"}, "sensor.humidity"]}"""))
+        layout(bare, 400)
+        fun bareTopIn(v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== bare) { y += x.top; x = x.parent as? View }; return y }
+        val bareTitle = all(bare).first { v -> drawnWords(v).any { it.contains("Climate") } }
+        assertEquals("16 px under it, then the title's header", bareTopIn(bareTitle) - bare.paddingTop + (16 * density).toInt(),
+            topIn(title) - (topIn(graph) + graph.height))
+        val section = all(c).filterIsInstance<TextView>().first { it.text == "Air" }.parent as ViewGroup
+        assertEquals(View.VISIBLE, section.getChildAt(0).visibility)
+    }
+
+    @Test fun anUntitledGraphHeaderKeepsALeadingSectionsDivider() {
+        put("sensor.humidity", "48", "friendly_name" to "Living Humidity", "unit_of_measurement" to "%")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "header": {"type": "graph", "entity": "sensor.humidity"},
+            "entities": [{"type": "section", "label": "Air"}, "sensor.humidity"]}"""))
+        layout(c, 400)
+        val section = all(c).filterIsInstance<TextView>().first { it.text == "Air" }.parent as ViewGroup
+        assertEquals(View.VISIBLE, section.getChildAt(0).visibility)
+    }
+
+    @Test fun aGraphFootersEntityIsSubscribed() {
+        val json = """{"type": "entities", "entities": ["light.lamp"], "footer": {"type": "graph", "entity": "sensor.temp"},
+            "header": {"type": "graph", "entity": "number.level"}}"""
+        val refs = CardRouter.referencedEntities(LovelaceParser.parseView(0, JSONObject().put("cards", org.json.JSONArray().put(JSONObject(json)))))
+        assertTrue(refs.toString(), refs.containsAll(listOf("light.lamp", "sensor.temp", "number.level")))
     }
 
     @Test fun aLeadingSectionRowUnderAButtonsHeaderKeepsItsDivider() {

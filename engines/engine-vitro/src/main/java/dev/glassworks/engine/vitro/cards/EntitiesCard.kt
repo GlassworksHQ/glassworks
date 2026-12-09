@@ -57,6 +57,7 @@ import dev.glassworks.engine.vitro.model.EntityFilterConfig
 class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val filter: JSONObject? = null) : CardSurface(ctx) {
     /** The rows whose conditions read the clock or the user: checked each second, and at once as the card resumes. */
     private val timedRows = ArrayList<() -> Unit>()
+    private var headerFooter: EntitiesHeaderFooter.Parts? = null
     /** Nested group membership refreshes deferred while [paused]. */
     private val nestedStale = ArrayList<() -> Unit>()
     internal val nestedStaleCount: Int get() = nestedStale.size
@@ -76,6 +77,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
      */
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
+        headerFooter?.setPaused(paused)
         if (!paused && isAttachedToWindow && nestedStale.isNotEmpty()) {
             val due = nestedStale.toList()
             nestedStale.clear()
@@ -107,7 +109,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         val col = FractionalColumn(ctx.context).apply {
             setPadding(0, 0, 0, ctx.px(16f))
         }
-        val headerFooter = EntitiesHeaderFooter.parts(ctx, config.raw) { id, cb -> observe(id, cb) }
+        // A graph's redraw waits with the card ([onPausedChanged]).
+        val parts = EntitiesHeaderFooter.parts(ctx, config.raw) { id, cb -> observe(id, cb) }.also { headerFooter = it }
         val title = config.title
         // `icon`: an `ha-icon` before the title in the `.card-header`, which shows with it alone too: the `.name` has a
         // line box with a title or an icon (hui-entities-card.ts:215-239, frontend 20261125.1).
@@ -677,7 +680,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 continue
             }
             if (rowCfg.rowType == "section") {
-                val firstNoHeader = headerView == null && headerFooter.header == null && col.childCount == 0
+                val firstNoHeader = headerView == null && parts.header == null && col.childCount == 0
                 val sec = EntityRowSupport.buildSectionRow(ctx, rowCfg.name, firstNoHeader)
                 val gapAbove = prevWasRow
                 prevWasDivider = false
@@ -711,8 +714,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         if (masterSwitch != null) toggleRows.map { it.first }.distinct().forEach { id -> observe(id) { refreshMaster() } }
         building = false
         refreshFilter()
-        // HA's buttons `header` and `footer` around the column ([EntitiesHeaderFooter]).
-        val (card, height) = headerFooter.around(col)
+        // HA's `header` and `footer` around the column ([EntitiesHeaderFooter]).
+        val (card, height) = parts.around(col)
         addView(card, LayoutParams(MATCH_PARENT, height))
     }
 
