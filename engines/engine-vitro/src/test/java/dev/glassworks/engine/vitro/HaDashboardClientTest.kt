@@ -436,6 +436,58 @@ class HaDashboardClientTest {
         awaitCondition("and refused too: nothing on its way") { !c.loadDisplayFor(listOf("update.hallway_display_firmware")) }
     }
 
+    private fun componentWordsAsks() = server.commands("frontend/get_translations").filter { it.optString("category") == "entity_component" }
+    private fun JSONObject.names(): List<String> = optJSONArray("integration")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+
+    /**
+     * #1749: at connect, every loaded component's state words in one request with no `integration`, as HA's
+     * `hassConnected` loads them: a domain the dashboard doesn't follow (an update's More Info) has its words then.
+     */
+    @Test
+    fun everyComponentsWordsComeInOneRequestAtConnect() {
+        server.componentTranslations = JSONObject()
+            .put("component.update.entity_component._.state.on", "Update available")
+            .put("component.light.entity_component._.state.on", "On")
+        val c = connected()
+        awaitCondition("the update domain's words in") { HaDisplay.hasWords("update") }
+        assertTrue("one request with no integration", componentWordsAsks().any { !it.has("integration") })
+        assertEquals("Update available", HaDisplay.stateLabel(dev.glassworks.engine.vitro.data.EntityState("update.x", "on", emptyMap())))
+        assertFalse("nothing to wait for in More Info: its words are in, its icons don't hold it", c.loadDisplayFor(listOf("update.x")))
+        assertTrue("never asked for one by one", componentWordsAsks().none { "update" in it.names() || "light" in it.names() })
+    }
+
+    /**
+     * #1749: while the connect request is out, the per-domain path doesn't ask for words again; the domains it lacked
+     * are asked for one by one once it's answered.
+     */
+    @Test
+    fun wordsWaitForTheConnectRequestAndWhatItLackedIsAskedFor() {
+        server.componentTranslations = JSONObject().put("component.light.entity_component._.state.on", "On")
+        server.holdTypes += "frontend/get_translations"
+        connected()
+        awaitCondition("the connect request out") { componentWordsAsks().any { !it.has("integration") } }
+        awaitCondition("the dashboard's icons asked for") { server.commands("frontend/get_icons").isNotEmpty() }
+        assertTrue("no words asked for one by one meanwhile", componentWordsAsks().all { !it.has("integration") })
+        server.release("frontend/get_translations")
+        awaitCondition("the sensor domain's words asked for after it") { componentWordsAsks().any { "sensor" in it.names() } }
+        val after = componentWordsAsks().filter { it.has("integration") }.flatMap { it.names() }
+        assertFalse("not light's, which it brought", "light" in after)
+    }
+
+    /** #1749: a language change asks for every component's words again, in the new language. */
+    @Test
+    fun aLanguageChangeAsksForEveryComponentsWordsAgain() {
+        try {
+            connected(connect = userDataConnect(JSONObject(), null))
+            awaitCondition("language subscribed") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "language" } }
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+            awaitCondition("every component's words in German") { componentWordsAsks().any { !it.has("integration") && it.optString("language") == "de" } }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
     /** #1748 review: what HA refused is asked for again on the next connection, as what it answered is. */
     @Test
     fun refusalsAreForgottenOnANewConnection() {
