@@ -437,7 +437,7 @@ class HaDashboardClientTest {
     }
 
     private fun componentWordsAsks() = server.commands("frontend/get_translations").filter { it.optString("category") == "entity_component" }
-    private fun JSONObject.names(): List<String> = optJSONArray("integration")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+    private fun JSONObject.integrations(): List<String> = optJSONArray("integration")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
 
     /**
      * #1749: at connect, every loaded component's state words in one request with no `integration`, as HA's
@@ -453,7 +453,7 @@ class HaDashboardClientTest {
         assertTrue("one request with no integration", componentWordsAsks().any { !it.has("integration") })
         assertEquals("Update available", HaDisplay.stateLabel(dev.glassworks.engine.vitro.data.EntityState("update.x", "on", emptyMap())))
         assertFalse("nothing to wait for in More Info: its words are in, its icons don't hold it", c.loadDisplayFor(listOf("update.x")))
-        assertTrue("never asked for one by one", componentWordsAsks().none { "update" in it.names() || "light" in it.names() })
+        assertTrue("never asked for one by one", componentWordsAsks().none { "update" in it.integrations() || "light" in it.integrations() })
     }
 
     /**
@@ -469,8 +469,8 @@ class HaDashboardClientTest {
         awaitCondition("the dashboard's icons asked for") { server.commands("frontend/get_icons").isNotEmpty() }
         assertTrue("no words asked for one by one meanwhile", componentWordsAsks().all { !it.has("integration") })
         server.release("frontend/get_translations")
-        awaitCondition("the sensor domain's words asked for after it") { componentWordsAsks().any { "sensor" in it.names() } }
-        val after = componentWordsAsks().filter { it.has("integration") }.flatMap { it.names() }
+        awaitCondition("the sensor domain's words asked for after it") { componentWordsAsks().any { "sensor" in it.integrations() } }
+        val after = componentWordsAsks().filter { it.has("integration") }.flatMap { it.integrations() }
         assertFalse("not light's, which it brought", "light" in after)
     }
 
