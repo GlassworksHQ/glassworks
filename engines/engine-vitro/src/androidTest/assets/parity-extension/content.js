@@ -489,8 +489,8 @@
         needsFrontend: !!(s && s.needsFrontend), iconsPending,
         mediaPending: all.filter(mediaOff).length, mediaNudged,
         // Each mini-media-player as it lays out now (#1721): its own measure, and the widths of its info and power
-        // strip, which share one row (a page whose info took the row drew no power button where HA's page has one),
-        // and the page's clock (a page whose progress bar stood elsewhere than HA's read another time).
+        // strip, which share one row (a page whose info took the row drew no power button where HA's page has one).
+        // The first four only: a deliberate cap on the diagnostic's size, like the icons' slice(0, 8).
         media: all.filter((e) => e.localName === 'mini-media-player').slice(0, 4).map((e) => {
           const sr = e.shadowRoot;
           const w = (el) => (el ? Math.round(el.getBoundingClientRect().width * 10) / 10 : null);
@@ -504,10 +504,13 @@
             power: pr ? [Math.round(pr.x), Math.round(pr.width)] : null, brk: e.break, cardHeight: e.cardHeight, initial: e.initial };
         }),
         // Whether HA's Roboto is in (a fallback font's widths would split the row otherwise), and the custom elements
-        // the page still has no code for (the report counts them; these name the first few).
+        // the page still has no code for (the report counts them; these name the first few). check() is also true
+        // when no Roboto face is declared at all, so robotoLoaded says whether a declared one has loaded.
         roboto: (() => { try { return document.fonts.check('16px Roboto'); } catch (err) { return null; } })(),
+        robotoLoaded: (() => {
+          try { let hit = false; document.fonts.forEach((f) => { if (/roboto/i.test(f.family) && f.status === 'loaded') hit = true; }); return hit; } catch (err) { return null; }
+        })(),
         undefinedNames: [...new Set(all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).map((e) => e.localName))].slice(0, 4),
-        clock: Date.now(),
         updating: all.filter((e) => e.isUpdatePending === true).length,
         undefinedElements: all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length,
       };
@@ -519,7 +522,9 @@
       if (now === sent && performance.now() - sentAt < 2000) return;
       busy = true;
       try {
-        await fetch(control + '/island/state', { method: 'POST', body: JSON.stringify({ id, state: JSON.parse(now) }), headers: { 'Content-Type': 'text/plain' } });
+        // The page's clock goes on the posted report only, not the compared state: a moving clock alone doesn't post
+        // again (a page whose progress bar stood elsewhere than HA's read another time, #1721).
+        await fetch(control + '/island/state', { method: 'POST', body: JSON.stringify({ id, state: { ...JSON.parse(now), clock: Date.now() } }), headers: { 'Content-Type': 'text/plain' } });
         sent = now;
         sentAt = performance.now();
       } catch (e) { /* the run's server is between batches */ }
