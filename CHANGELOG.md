@@ -9,38 +9,37 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
-- **Vitro draws clock-weather-card natively.** Its header (the weather icon, temperature, condition, clock and date),
-  the hourly or daily forecast strip and the forecast list with its temperature bars, in the card's own words for 42
-  languages and all four icon styles. Vitro draws still icons, so a config is drawn natively with
-  `sections.header.animated_icons: false` (or the header hidden); the animated header icon still goes to the card's
-  own browser view.
+- **Vitro draws Home Assistant's new Home dashboard natively.** Its overview (areas, favorites, summaries with today's
+  energy, shortcuts and administrator tiles) and its starting screen; the panel's other views still open in Home
+  Assistant's frontend.
+- **More cards drawn natively in Vitro:** mini-media-player, bar-card, clock-weather-card, Mushroom's media player card
+  and `custom:mod-card`. clock-weather-card is native with still icons (`animated_icons: false`).
+- **Sections views draw their header and sidebar natively in Vitro,** and cards and sections can show or hide by the
+  view's column count.
+- **More of the entities card is drawn natively in Vitro:** its buttons and graph headers and footers, more row types
+  and secondary info, and a `device_class` shown as its name ("Temperature").
+- **Weather in Vitro:** the weather entity's More Info, and the forecast card's hourly and twice-daily forecasts, are
+  drawn natively.
+- **Also native in Vitro:** `data:` pictures (Home Assistant's person initials among them), more tile card features,
+  and the heading card's button badges.
 
 ### Changed
-- **Vitro draws Home Assistant's Home overview natively.** The Home panel's overview, with its areas by floor, favorites,
-  summaries, shortcuts and administrator tiles, is generated the way Home Assistant generates it and drawn by Vitro. An
-  overview with something Vitro doesn't draw yet (the Add new device button on an empty home's welcome, which opens
-  Home Assistant's add-integration dialog) still opens in Home Assistant's frontend, whole. An empty-state card's button
-  icons are drawn natively. A tile or heading badge showing its area's name is drawn natively too.
-- **Vitro draws the Home overview's energy summary natively.** It shows today's energy use, read from Home Assistant's
-  energy statistics the way Home Assistant's own summary reads them, and keeps it current through the day, so an
-  overview with an energy summary no longer opens in Home Assistant's frontend.
-- **Vitro opens Home Assistant's Home panel (`/home`) itself.** While Home Assistant is starting, Vitro draws the
-  panel's starting screen natively. Once it's running, Vitro draws the overview too (above), while the panel's other
-  views (each area, media players and other devices) still open in Home Assistant's frontend until Vitro draws them.
+- **Vitro's generated dashboards sort names as Home Assistant does,** numbers, accents and other languages included.
+- **Vitro uses less memory and recovers better on reload.** It trims its image cache when memory runs low, and a
+  reload retries cards that had fallen back to Home Assistant's frontend.
 
 ### Fixed
-- **Vitro's More Info sheet now shows an entity's full controls when it comes back from unavailable.** Before, a color light or fan opened while unavailable kept its plain toggle until the sheet was closed and opened again.
-- **A sections view follows the window in Vitro.** Rotating a panel, or a split screen or dock changing its width, now gives the view Home Assistant's column count for the new width: its columns, where its sidebar sits, and the cards and sections shown only at some column counts (its Home dashboard's phone-only summaries, for one), instead of keeping the layout the dashboard first opened with.
-- **A very wide picture in a Vitro picture-entity card keeps its own height in a masonry view,** with the card showing below it, as in Home Assistant. Before, it stretched to fill the card's 75 px least height.
-- **In Vitro, a shortcut, alert or toggle-group card asked to be narrower is drawn at least 6 columns wide (3 when vertical), as in Home Assistant.** And a tile-like card (summary, shortcut, alert, toggle-group, updates, repairs, discovered-devices or empty-state) pinned with card-mod's `position: fixed` is as tall as the view, as Home Assistant's is.
-- **Compact area cards line up their icons and fit two-line names in Vitro.** On Home Assistant 2026.8 and later, a compact vertical area card's icon now sits at the same height whether or not the card shows a sensor line, and wrapped two-line area names use Home Assistant's fixed 16 px line height so the second line isn't clipped; vertical compact side padding matches each release (0 px on 2026.6–2026.7, 10 px on 2026.5 and earlier, 8 px from 2026.8).
-- **A Vitro island card that loads before it's placed on a card's fill (in a stack-in-card) now paints that fill under its card.** Before, it could keep the view's color until it moved.
-- **Vitro's island cards show the right icons when Home Assistant's icon or entity registry data arrives after the card has drawn.** Before, they kept the fallback icon until something else changed.
-- **Vitro's More Info no longer flashes the raw state (like "On" for an update) for an entity that isn't on the dashboard.** It now asks for the entity's state words as you tap and shows the dialog's content once they arrive, as Home Assistant's dialog does, or after a second if they don't.
-- **Vitro's More Info no longer gets stuck on "Unknown" when the entity's state arrives while it opens.** It showed no controls until it was closed and opened again, even though the dashboard's cards showed the state.
-- **A picture-entity card with fixed grid rows in a sections view keeps to those rows in Vitro.** Its image covers the slot as in Home Assistant, instead of growing to the image's shape and pushing the cards below it down.
-- **Vitro now draws `custom:mod-card` natively, and custom wrappers around HA-native cards fall back to Home Assistant's frontend.** A panel view or container wrapped in `custom:mod-card` keeps its built-in children native instead of collapsing into a single island, Jinja-templated `card_mod` styles now resolve inside islands, unknown custom cards whose config wraps built-in HA cards under `card:` or `cards:` route straight to Home Assistant's frontend up front (in both the app and the site compatibility checker), and any island that builds an HA-native card dynamically through `loadCardHelpers` hands off to Home Assistant's frontend for the session instead of printing a bare card type.
-- **lululemon Mirror microphone, camera, and location permissions on fresh installs.** Kiln now retargets Android's first-boot default permission grants in the Lemon Glass Panes image to Glassworks when replacing lululemon's software, so microphone, camera, and location permissions (needed for Bluetooth proxy scanning) are allowed at boot even if setup is finished from a phone instead of over USB. Reconnecting an already-flashed Mirror to Kiln set-up also repairs any missing runtime grants.
+- **Values read as in Home Assistant in Vitro:** duration sensors ("2h 30m"), and a percent sign spaced as your
+  language spaces it.
+- **More Info fixes in Vitro:** full controls once an entity is available again, no raw state flashed while its words
+  load, no stuck "Unknown", and the Activity section for an entity whose first state is unknown.
+- **Layout fixes in Vitro:** a sections view follows the window's width, picture-entity cards keep their size in grids
+  and masonry, and shortcut, alert, toggle-group and compact area cards match Home Assistant's sizes.
+- **Island card fixes in Vitro:** a card's fill and icons show even when they arrive after the card is drawn.
+- **Sliders work right to left in Vitro** in a right-to-left language.
+- **The Home dashboard's updates tile counts every update** on a large install.
+- **lululemon Mirror: microphone, camera and location are allowed on fresh installs,** and set-up repairs missing
+  grants.
 
 ## [1.0.9] - 2026-12-07
 
@@ -51,24 +50,13 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   the web engine, and if the app keeps crashing with Vitro on, it turns Vitro off by itself and says why. See
   [Try Vitro](docs/vitro.md).
   - It draws 40 of Home Assistant's built-in card types and many popular HACS cards natively, including most of
-    Mushroom, Bubble Card's buttons and separators, button-card, mini-graph-card, mini-media-player, bar-card,
-    auto-entities, swipe-card, stack-in-card, vertical-stack-in-card and layout-card, with your themes, fonts and the
-    card-mod styles it can draw.
-  - **Mushroom's media player card is drawn natively too,** as Mushroom draws it: the track and artist, its play,
-    skip, shuffle, repeat and power buttons for what the player can do, and the volume slider, mute and volume
-    buttons one control at a time, with a button to switch between them.
+    Mushroom, Bubble Card's buttons and separators, button-card, mini-graph-card, auto-entities, swipe-card,
+    stack-in-card, vertical-stack-in-card and layout-card, with your themes, fonts and the card-mod styles it can draw.
   - A custom card it can't draw shows in a small browser view of its own, and a view it can't draw, such as one with
     a map, opens in Home Assistant's frontend.
   - Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, timers, automations,
     media players, vacuums, updates, sensors and more.
   - Live cameras play over WebRTC, as Home Assistant does, with HLS and MJPEG when WebRTC isn't there.
-  - Sections views draw their header (a card such as "Welcome", with the badges beside or under it) and their sidebar
-    natively, and cards and sections can show or hide by how many columns the view has, as Home Assistant's new Home
-    dashboard does.
-  - The summary cards of Home Assistant's new Home dashboard (lights on, rooms' temperatures, locks, what's playing,
-    batteries, who's home, active alerts) draw natively, all but today's energy.
-  - Home Assistant's updates, repairs and discovered-devices tiles (for administrators), its welcome and "starting"
-    cards, and button badges on headings draw natively.
   - It follows Home Assistant 2026.12, and keeps an older Home Assistant's look where the two differ.
   - **Settings → Labs** and the Manage page's Engine tile show how each view is drawn: all natively, with some cards
     in browser views, or by Home Assistant's frontend.
