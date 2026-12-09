@@ -4,16 +4,11 @@ plugins {
 }
 
 // Release version: -Ps1Version=1.2.3 or S1_VERSION=1.2.3 (the release workflow sets it from the tag).
-// versionCode = major*10000 + minor*100 + patch, the same rule the app uses to compare releases
+// versionCode = major*10000 + minor*100 + patch, a beta X.Y.0-beta.N just below X.Y.0 (build-logic AppVersionCode.kt), the same rule the app uses to compare releases
 // (update/AppVersion.kt). Unset: the development defaults below, so debug builds are unchanged.
 val s1Version: String? = ((findProperty("s1Version") as String?) ?: System.getenv("S1_VERSION"))
     ?.trim()?.removePrefix("v")?.takeIf { it.isNotEmpty() }
-val s1VersionCode: Int? = s1Version?.let { v ->
-    val m = Regex("""^(0|[1-9]\d{0,3})\.(0|[1-9]\d?)\.(0|[1-9]\d?)$""").matchEntire(v)
-        ?: throw GradleException("S1_VERSION '$v' must be MAJOR.MINOR.PATCH with minor and patch below 100")
-    val (major, minor, patch) = m.destructured
-    major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt()
-}
+val s1VersionCode: Int? = s1Version?.let { appVersionCode(it, "S1_VERSION") }
 
 // A test build's commit: -Ps1TestBuild=28c157d or S1_TEST_BUILD (.github/workflows/test-build.yml sets it).
 // Shown next to the version (AppBuild.shown); releases leave it empty. It never changes versionName or versionCode.

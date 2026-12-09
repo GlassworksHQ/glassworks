@@ -37,8 +37,12 @@ import re
 import subprocess
 import sys
 
-# The S1 app's and the generic app's rule (their build.gradle.kts): MAJOR.MINOR.PATCH, minor and patch below 100,
-# so versionCode = major*10000 + minor*100 + patch. No SemVer pre-release part: a beta is a plain version.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import appversion  # noqa: E402
+
+# The apps' rule (build-logic AppVersionCode.kt, tools/release/appversion.py): MAJOR.MINOR.PATCH, minor and patch below
+# 100, versionCode = major*10000 + minor*100 + patch; or a beta MAJOR.MINOR.0-beta.N, N 1 to 49, just below its release.
+# APP_VERSION is a release's, without the beta (a frame's needsApp, the stable releases it counts).
 APP_VERSION = re.compile(r'^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$')
 # How a frame's versionFile declares the version its installer writes: `id: '<frame id>', version: '<version>'`.
 VERSION_DECL = r"""\bid:\s*['"]{fid}['"]\s*,\s*version:\s*['"]([^'"]*)['"]"""
@@ -206,7 +210,7 @@ def parse_what(what, frames, lines, users, frame_rel):
 
 
 def vkey(v):
-    return tuple(int(x) for x in v.split('.'))
+    return appversion.key(v)
 
 
 def plan(root, version, what='all', channel='stable', released=(), dry_run=False, stable=()):
@@ -242,7 +246,7 @@ def plan(root, version, what='all', channel='stable', released=(), dry_run=False
         line = lines[name]
         abis = every_abi if line.get('abis') == 'every-frame' else list(frames[line['owner']].get('abis') or [])
         tag = line['tag'].replace('{version}', version)
-        title = f'{line["title"]} {version}' + (' beta' if channel == 'beta' else '')
+        title = f'{line["title"]} {version}' + (' beta' if channel == 'beta' and not appversion.is_prerelease(version) else '')
         item = {
             'kind': 'line', 'name': name, 'version': version, 'tag': tag, 'title': title, 'changelog': line['changelog'],
             'build': line['build'], 'frames': users[name], 'abis': abis, 'check': name,
@@ -255,10 +259,14 @@ def plan(root, version, what='all', channel='stable', released=(), dry_run=False
         item['status'], item['why'] = 'skipped', ''
         if not wanted('line', name):
             item['why'] = 'not picked'
-        elif not APP_VERSION.match(version):
-            item['why'] = f'{version} is not an app version (MAJOR.MINOR.PATCH, minor and patch below 100)'
+        elif appversion.code(version) is None:
+            item['why'] = (f'{version} is not an app version (MAJOR.MINOR.PATCH, minor and patch below 100, '
+                           f'or a beta MAJOR.MINOR.0-beta.N with N from 1 to 49)')
             if explicit:
                 errors.append(f'{name}: {item["why"]}')
+        elif appversion.is_prerelease(version) and channel != 'beta':
+            item['why'] = f'{version} is a beta: release it on the beta channel'
+            errors.append(f'{tag}: {item["why"]}')
         elif tag in released:
             item['why'] = f'{tag} is released already'
             if explicit:
@@ -397,9 +405,11 @@ def print_item(root, version, spec):
     if kind not in ('line', 'frame') or not re.match(r'^[a-z0-9][a-z0-9-]*$', name):
         print(f'::error::--item {spec}: line:<name> or frame:<id>', file=sys.stderr)
         return 1
+    # A -beta.N version only goes out on the beta channel, so its item is the beta channel's; the jobs don't pass one.
+    channel = 'beta' if appversion.is_prerelease(version) else 'stable'
     try:
         p = plan(root, version, f'{name}:app' if kind == 'line' and (pathlib.Path(root) / 'frames' / name).is_dir()
-                 else (f'{name}:frame' if kind == 'frame' else name), 'stable', (), dry_run=True)
+                 else (f'{name}:frame' if kind == 'frame' else name), channel, (), dry_run=True)
     except PlanError as e:
         print(f'::error::{e}', file=sys.stderr)
         return 1
