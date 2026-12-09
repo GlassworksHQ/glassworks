@@ -299,8 +299,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      */
     private fun onState(id: String, s: EntityState?) {
         val available = s != null && !s.isUnavailable
-        val rebuild = available && (!routed || (!showingHistory && MoreInfoControlShape.of(id.substringBefore('.'), s) != controlShape))
-        if (rebuild) {
+        // Going available -> unavailable deliberately keeps mounted controls and only re-binds (HA keeps supported_* on unavailable entities).
+        if (available && !showingHistory && (!routed || MoreInfoControlShape.of(id.substringBefore('.'), s) != controlShape)) {
             routed = true
             val handOff = inFrontend
             if (trace == null && handOff != null) {
@@ -1059,7 +1059,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun buildFan(id: String, initial: EntityState?): (EntityState?) -> Unit {
-        if (initial?.attributes?.get("percentage") == null) return buildToggle(id, "fan")
+        if (!MoreInfoControlShape.fanSupportsSpeed(initial)) return buildToggle(id, "fan")
         val stateLabel = bigState()
         val timeLabel = timeLabel()
         addCentered(stateLabel)
@@ -1077,7 +1077,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val power = circleButton("mdi:power", HaText.ui("ui.card.common.toggle"), 52f, 24f) { optimisticToggle(id, "fan", ctx.store[id]?.state != "on") }
         addCentered(power, topDp = dockGap, widthDp = 52f, heightDp = 52f)
         controlsGap()
-        var lastPct: Int? = initial.takeIf { it.state == "on" }?.let { (it.attributes["percentage"] as? Number)?.toInt() }?.takeIf { it > 0 }
+        var lastPct: Int? = initial?.takeIf { it.state == "on" }?.let { (it.attributes["percentage"] as? Number)?.toInt() }?.takeIf { it > 0 }
         return { s ->
             val on = s?.state == "on"
             val pct = (s?.attributes?.get("percentage") as? Number)?.toInt()?.takeIf { it > 0 }

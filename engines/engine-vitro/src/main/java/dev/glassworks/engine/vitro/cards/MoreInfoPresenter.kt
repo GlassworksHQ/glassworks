@@ -138,10 +138,11 @@ internal interface MoreInfoHost {
 }
 
 /**
- * The build-time fields that choose a domain's More Info controls: availability, `supported_features`, and
- * domain-specific capability attributes (a light's [LightCaps] and Kelvin range, a fan's `percentage` presence,
- * a pre-2026.12 cover's `current_position` presence). When an update changes this shape, [MoreInfoSheet] rebuilds
- * its body so newly available controls appear without reopening the sheet (#1711).
+ * The build-time fields that choose a domain's More Info controls: availability, `supported_features` (only for
+ * domains whose mounted controls or hand-off depend on it, not media_player/climate/camera), and domain-specific
+ * capability attributes (a light's [LightCaps] and Kelvin range, a fan's `SET_SPEED`, a pre-2026.12 cover's
+ * `current_position` presence). When an update changes this shape, [MoreInfoSheet] rebuilds its body so newly
+ * available controls appear without reopening the sheet (#1711).
  */
 internal data class MoreInfoControlShape(
     val unavailable: Boolean,
@@ -149,13 +150,27 @@ internal data class MoreInfoControlShape(
     val lightCaps: LightCaps?,
     val minKelvin: Int?,
     val maxKelvin: Int?,
-    val fanHasPercentage: Boolean,
+    val fanHasSpeed: Boolean,
     val coverHasPositionAttr: Boolean,
 ) {
     companion object {
+        /** HA's `FanEntityFeature.SET_SPEED` (`src/data/fan.ts`). */
+        private const val FAN_SET_SPEED = 1
+
+        /** Domains whose built controls or hand-off check read `supported_features`. */
+        private val FEATURE_DOMAINS = setOf("cover", "alarm_control_panel", "fan", "vacuum", "update", "lock", "siren")
+
+        /** Whether a fan gets the speed slider: HA's `SET_SPEED` when `supported_features` is present, else `percentage`. */
+        fun fanSupportsSpeed(s: EntityState?): Boolean {
+            val attrs = s?.attributes ?: return false
+            val features = (attrs["supported_features"] as? Number)?.toInt()
+            return if (features != null) (features and FAN_SET_SPEED) != 0 else attrs["percentage"] != null
+        }
+
         fun of(domain: String, s: EntityState?): MoreInfoControlShape {
             val attrs = s?.attributes
-            val features = (attrs?.get("supported_features") as? Number)?.toInt()
+            val rawFeatures = (attrs?.get("supported_features") as? Number)?.toInt()
+            val features = if (domain in FEATURE_DOMAINS) rawFeatures else null
             val light = domain == "light"
             return MoreInfoControlShape(
                 unavailable = s == null || s.isUnavailable,
@@ -163,8 +178,8 @@ internal data class MoreInfoControlShape(
                 lightCaps = if (light) LightCaps.of(s) else null,
                 minKelvin = if (light) (attrs?.get("min_color_temp_kelvin") as? Number)?.toInt() else null,
                 maxKelvin = if (light) (attrs?.get("max_color_temp_kelvin") as? Number)?.toInt() else null,
-                fanHasPercentage = domain == "fan" && attrs?.get("percentage") != null,
-                coverHasPositionAttr = domain == "cover" && features == null && attrs?.get("current_position") != null,
+                fanHasSpeed = domain == "fan" && fanSupportsSpeed(s),
+                coverHasPositionAttr = domain == "cover" && rawFeatures == null && attrs?.get("current_position") != null,
             )
         }
     }
