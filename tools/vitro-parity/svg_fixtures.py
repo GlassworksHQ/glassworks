@@ -9,7 +9,6 @@ SvgPictureTest's, since their views go to HA's frontend.
                                                # and a corpus case (a picture card) for each
 """
 import json
-import math
 import os
 import random
 
@@ -54,7 +53,7 @@ SVGS["floorplan-inkscape"] = ("A floor plan as Inkscape exports it: namespaces, 
 def large_floorplan(cols=8, rows=5, detail=12, seed=1804):
     """ha-floorplan style: a <style> sheet of classes, furniture <symbol>s placed with <use>, a hatch <pattern>, many
     rooms and labels: the largest of the corpus (a few hundred KB)."""
-    rnd = random.Random(seed)
+    rnd = random.Random(seed)  # nosec B311: a seeded layout for a test fixture, the same on every run, not security
     parts = ["""<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1600 1000" width="1600" height="1000">
 <style>
   .wall { fill: none; stroke: #2b2f33; stroke-width: 6; stroke-linejoin: round; }
