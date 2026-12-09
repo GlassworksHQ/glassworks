@@ -668,7 +668,7 @@ internal class HaBootstrapMetadata(
         storeWriteLock.locked {
             if (closed.get()) return
             HaDisplay.forgetTranslations()
-            displayCount.requested.removeAll { it.startsWith("d:") || it.startsWith("p:") || it.startsWith("w:") }
+            displayCount.requested.removeAll { it.startsWith("d:") || it.startsWith("p:") || it.startsWith("pw:") }
         }
         requests.loadComponentWords()
         loadDisplayFor(displayIds())

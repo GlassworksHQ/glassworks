@@ -622,6 +622,64 @@ class HaDashboardClientTest {
         }
     }
 
+    /**
+     * #1798 review: the per-domain path asks for a followed keyed entity's integration words before the user's language
+     * is known (the registry in first); the language then turns out to be the device's, so nothing is forgotten, and the
+     * connect's request, going out now, doesn't ask for them again: one reservation (`pw:`) for both paths.
+     */
+    @Test
+    fun wordsTheViewAskedForBeforeTheLanguageArentAskedForAgainByTheConnectsRequest() {
+        keyedRegistry()
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
+        server.holdTypes += "frontend/get_translations" // the view's words still on their way when the language comes
+        try {
+            val c = connected(connect = userDataConnect(JSONObject(), null))
+            awaitCondition("the view's request for them") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+            assertTrue("the connect's request waits for the language", componentWordsAsks().none { !it.has("integration") })
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            val language = dev.glassworks.engine.vitro.data.HaLocale.current.language
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", language)))
+            awaitCondition("the connect's request out") { componentWordsAsks().any { !it.has("integration") } }
+            c.roundTrip() // and the integrations' words, had it asked for them
+            assertEquals(1, entityWordsAsks().count { "home_connect" in it.integrations() })
+            server.release("frontend/get_translations")
+            awaitCondition("then in") { HaDisplay.hasPlatformWords("home_connect") }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1798 review: a language change with a followed keyed entity: while the words in the new language are on their way
+     * (held), its More Info waits for them and doesn't ask again; once they're in, it doesn't wait.
+     */
+    @Test
+    fun aFollowedEntitysWordsInTheNewLanguageOnTheirWayArentAskedForAgain() {
+        keyedRegistry()
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
+        try {
+            val c = connected(connect = userDataConnect(JSONObject(), null))
+            awaitCondition("the view's request for them") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+            c.roundTrip()
+            server.holdTypes += "frontend/get_translations"
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+            fun german() = entityWordsAsks().count { "home_connect" in it.integrations() && it.optString("language") == "de" }
+            awaitCondition("asked for in German") { german() > 0 }
+            assertTrue("on their way", c.loadDisplayFor(listOf("sensor.washer_operation")))
+            c.roundTrip() // what that sent is in
+            assertEquals("in German once", 1, german())
+            server.release("frontend/get_translations")
+            awaitCondition("then in") { !c.loadDisplayFor(listOf("sensor.washer_operation")) }
+            c.roundTrip()
+            assertEquals("and not asked for again", 1, german())
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
     /** #1793: while that request is out, More Info of such an entity doesn't ask for the integration's words again. */
     @Test
     fun anIntegrationsWordsOnTheirWayArentAskedForAgain() {

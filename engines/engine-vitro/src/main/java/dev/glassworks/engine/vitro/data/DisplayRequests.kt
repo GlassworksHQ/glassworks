@@ -72,14 +72,6 @@ internal class DisplayRequests(
     }
 
     /**
-     * The integrations whose `entity` words the connect's request for them is fetching ([loadIntegrationWords]), on
-     * connection [integrationGen]: the per-domain path doesn't ask for them again meanwhile. Guarded by [lock].
-     */
-    private val integrationWordsOut = HashMap<String, Int>() // each integration -> the request fetching it ([integrationSeq])
-    private var integrationGen = -1
-    private var integrationSeq = 0
-
-    /**
      * The entity registry came, or changed, on connection [gen]: the `entity` words of its integrations with a
      * `translation_key` go out now, if every component's have (the user's language is known then), else with them.
      */
@@ -94,18 +86,11 @@ internal class DisplayRequests(
      * show. Each once per connection and language; their icons stay the per-domain path's.
      */
     private fun loadIntegrationWords(gen: Int) {
-        // Not one the per-domain path has asked for on this connection (`p:`): its words are in, or on their way.
-        val want = HaDisplay.keyedPlatforms().filter { !HaDisplay.hasPlatformWords(it) && "p:$it" !in displayCount.requested }
-        val names = displayCount.reserve(gen, want.map { "w:$it" }).map { it.substring(2) }
-        if (names.isEmpty()) return
-        val seq = synchronized(lock) {
-            if (integrationGen != gen) integrationWordsOut.clear()
-            integrationGen = gen
-            (++integrationSeq).also { s -> names.forEach { integrationWordsOut[it] = s } }
-        }
-        // Done: only its own names, not those a later request (a language change's) has out.
-        val done = { synchronized(lock) { names.forEach { if (integrationWordsOut[it] == seq) integrationWordsOut.remove(it) } } }
-        ask(gen, "frontend/get_translations", "entity", names, done = done) {
+        // Each integration's words are asked for once per connection and language (`pw:`, which [load] reserves too, as
+        // it asks): whichever asks first has them on their way, and the other leaves them be.
+        val want = HaDisplay.keyedPlatforms().filter { !HaDisplay.hasPlatformWords(it) }
+        val names = displayCount.reserve(gen, want.map { "pw:$it" }).map { it.substring(3) }
+        ask(gen, "frontend/get_translations", "entity", names) {
             HaDisplay.applyTranslations(it, false, names)
         }
     }
@@ -177,32 +162,29 @@ internal class DisplayRequests(
         ask(gen, "frontend/get_icons", "entity_component", newDomains) { HaDisplay.applyIcons(it, true, newDomains) }
         ask(gen, "frontend/get_translations", "entity_component", words) { HaDisplay.applyTranslations(it, true, words) }
         ask(gen, "frontend/get_icons", "entity", newPlatforms) { HaDisplay.applyIcons(it, false, newPlatforms) }
-        // An integration's words already in (its icons may not be) aren't asked for again, nor those the connect's request
-        // is fetching, which come with it ([loadIntegrationWords]).
-        val platformWords = synchronized(lock) {
-            newPlatforms.filter { !HaDisplay.hasPlatformWords(it) && (integrationGen != gen || it !in integrationWordsOut) }
-        }
+        // An integration's words: not once in (its icons may not be), and not twice on this connection and language
+        // (`pw:`, shared with the connect's request, [loadIntegrationWords]): reserved here only for the ones asked now.
+        val platformWords = displayCount.reserve(gen, newPlatforms.filter { !HaDisplay.hasPlatformWords(it) }.map { "pw:$it" }).map { it.substring(3) }
         ask(gen, "frontend/get_translations", "entity", platformWords) { HaDisplay.applyTranslations(it, false, platformWords) }
     }
 
-    private fun ask(gen: Int, type: String, category: String, names: List<String>, done: () -> Unit = {}, write: (JSONObject) -> Unit) {
-        if (names.isEmpty()) return done()
+    private fun ask(gen: Int, type: String, category: String, names: List<String>, write: (JSONObject) -> Unit) {
+        if (names.isEmpty()) return
         val msg = JSONObject().put("type", type).put("category", category).put("integration", JSONArray(names))
         val language = HaLocale.current.language
         if (type == "frontend/get_translations") msg.put("language", language)
         // The batch's connection: one that ended since sends nothing, never on the next one's count.
-        if (!displayCount.count(gen)) return done()
+        if (!displayCount.count(gen)) return
         val sent = transport.request(msg, expectedGen = gen) { res ->
-            if (gen != transport.generation) return@request done()
+            if (gen != transport.generation) return@request
             // Words in a language the user has left since: the request in the new one is on its way.
-            if (type == "frontend/get_translations" && language != HaLocale.current.language) { done(); settle(gen); return@request }
+            if (type == "frontend/get_translations" && language != HaLocale.current.language) { settle(gen); return@request }
             // Refused: nothing more comes this connection, and a More Info sheet doesn't wait for it (#1744).
             if (res.optBoolean("success", false)) res.optJSONObject("result")?.let { r -> apply { write(r) } }
             else apply { HaDisplay.refused(category == "entity_component", type == "frontend/get_icons", names) }
-            done()
             settle(gen)
         }
-        if (sent < 0) { done(); settle(gen) } // not sent (the connection is going): nothing else will settle it
+        if (sent < 0) settle(gen) // not sent (the connection is going): nothing else will settle it
     }
 
     /** The domains whose `entity_component` words [result] holds (`component.<domain>.entity_component.…`). */
