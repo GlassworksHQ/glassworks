@@ -65,6 +65,12 @@ object HaIntl {
         /** `Intl.NumberFormat(locale, {style: "unit", unit, unitDisplay: style}).format(n)` for an integer. */
         fun unitAmount(n: Long, unit: String, style: String = "long"): String
 
+        /** `Intl.NumberFormat(locale, {style: "unit", unit, unitDisplay: "narrow"}).format(n)` for an integer (day to second). */
+        fun unitNarrow(n: Long, unit: String): String = unitAmount(n, unit, "narrow")
+
+        /** `Intl.ListFormat(locale, {type: "unit", style: "narrow"}).format([first, second])`. */
+        fun listUnitNarrow(first: String, second: String): String = "$first $second"
+
         /** The format HA's option set [name] gets (`time.h12`, `date`, …), or null when there is none. */
         fun dateFormat(name: String): DateTemplate?
     }

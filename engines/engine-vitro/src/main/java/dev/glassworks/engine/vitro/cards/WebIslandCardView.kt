@@ -372,7 +372,7 @@ class WebIslandCardView(
                         // How far the page's view reaches past the card, before the card is made: a page that loads
                         // again in a view still wider than the island keeps its card at the island's width. Only for an
                         // island whose card ran past it: any other page's card is the viewport's width already.
-                        if (overflowEndPx > 0 || overflowEndCss > 0f) send(overflowMessage(overflowEndPx, ctx.dp))
+                        if (overflowEndPx > 0 || overflowEndCss > 0f) send(overflowMessage(overflowEndPx, ctx.dp, viewPxFor(overflowEndPx)))
                         // The theme as sent: one that changes before the socket is a sender below (the island attached
                         // onto a card's fill meanwhile, or into a stack) is sent to it again once it is (#1329).
                         val seededTheme = themeMessage().toString()
@@ -627,7 +627,7 @@ class WebIslandCardView(
                     // The island left this card (or the card failed): its pin is answered with the reach this card has,
                     // and nothing else changes. A card headed for HA's error card takes no new size.
                     if (islandGone || failure != null) {
-                        if (pinned) send(overflowMessage(overflowEndPx, ctx.dp))
+                        if (pinned) send(overflowMessage(overflowEndPx, ctx.dp, viewPxFor(overflowEndPx)))
                         return@post
                     }
                     // Only a fixed slot can be run past: a report from one whose rows turned `auto` since the page
@@ -995,9 +995,17 @@ class WebIslandCardView(
         }
         // The page hears only of the reach past its end: its card's height is its slot's, whatever the view's.
         if (!endChanged && !answer) return
-        val msg = overflowMessage(want, ctx.dp)
+        val msg = overflowMessage(want, ctx.dp, viewPxFor(want))
         synchronized(seedLock) { senders.forEach { it(msg) } }
     }
+
+    /**
+     * The width of the page's view when it reaches [endPx] past the island, device px ([pageParams]: the island's inside,
+     * and that much past its end), or 0 before the island is laid out. An estimate from this view's last layout, as the
+     * new one hasn't run yet: the page compares it within a CSS px, and applies the answer after a second whatever it
+     * sees. Read on the bridge's thread too.
+     */
+    private fun viewPxFor(endPx: Int): Int = width.let { w -> if (w > 0) w - paddingLeft - paddingRight + endPx else 0 }
 
     /**
      * How much narrower than the island its card's cell is on HA's page, CSS px: the cell's exact width
@@ -1223,7 +1231,7 @@ class WebIslandCardView(
         internal fun backdropOf(ctx: VitroCardContext, fills: List<Int>): Backdrop = WebIslandPage.backdropOf(ctx, fills)
         internal fun over(top: Int, under: Int): Int = WebIslandPage.over(top, under)
 
-        internal fun overflowMessage(endPx: Int, dp: Float): JSONObject = WebIslandBridge.overflowMessage(endPx, dp)
+        internal fun overflowMessage(endPx: Int, dp: Float, viewPx: Int = 0): JSONObject = WebIslandBridge.overflowMessage(endPx, dp, viewPx)
         internal fun trimMessage(trimCss: Float): JSONObject = WebIslandBridge.trimMessage(trimCss)
         internal fun gridMessage(slot: IslandGrid): JSONObject = WebIslandBridge.gridMessage(slot)
         internal fun gridOptionsOf(raw: JSONObject?): JSONObject? = WebIslandBridge.gridOptionsOf(raw)
