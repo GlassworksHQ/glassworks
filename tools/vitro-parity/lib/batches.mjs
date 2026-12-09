@@ -266,13 +266,17 @@ export const MAX_ISLANDS = 12;
  * million device px drawn) never all drew within the 57 s island wait on any run from 2026-12-03 to 12-05, and four
  * (1.9 million px drawn) took 55 s, while every island screen of 1.26 million px drawn or less drew within 25 s
  * (docs/research/vitro-device-parity.md, "A screen of twelve chart islands"). Planned heights run about a third over
- * what the device draws, so 600,000 is about a million px drawn: two charts a screen, and eight more screens over the
- * corpus. The size alone isn't what sets the run apart (the S1's whole screen is about a million px, and a tablet could
- * show three million of chart islands): the canvas shows every card of a tall view at once and composites it in
- * software, where a panel composites with its GPU and stops drawing islands scrolled off screen. A tablet's case is
- * untested.
+ * what the device draws. 450,000 is provisional (#1721): two mini-media-player screens planned at 583,200 and 585,144
+ * (ten and twelve islands, 1.12 and 1.06 million device px drawn) starved the window's buffer queue on two of the
+ * three runs read (13 and 9 dequeue timeouts, the window's surface lost as often) and no island page settled within
+ * the wait. Their islands were also flipping between two layouts (an overflow answer applied before its viewport,
+ * addressed in island-overflow.js but not yet shown on a device), which by itself kept the third run's screen from
+ * settling with no starvation: that may have been most of the load. The heaviest screens that drew in time were
+ * planned at 455,000 with twelve islands (18 s) and 598,752 with four chart islands; 450,000 splits both screens and
+ * costs six more over the corpus. Raise it again if the mini-media-player screens settle at 600,000 with the layout
+ * fix.
  */
-export const MAX_ISLAND_AREA = 600_000;
+export const MAX_ISLAND_AREA = 450_000;
 
 /**
  * How much island surface case [c] puts on a screen, in CSS px²: for a case Vitro draws in islands ([inIslands]), its
@@ -409,24 +413,28 @@ function mergeIn(into, fx) {
 export const ROW_COLUMNS = GRID.columns;
 
 /**
- * Whether [c]'s section at [width] paints past its right edge, onto the section after it in its row: at 150 px, a
- * layout-card grid (`custom:grid-layout`) of two or more cards lays its later columns out at their min-content width,
- * wider than the section, on both sides (HA's page and Vitro). A neighbour there was scored with that spill in it, and
- * past half its crop not at all (DeviceParityReportTest, NeighbourSpill; #1481, #1597). On the whole corpus's run
- * 47639969699, every section a spill covered past half sat right of one of these.
+ * Whether [c]'s section at [width] paints past its right edge, onto the section after it in its row:
+ * - at 150 px, a layout-card grid (`custom:grid-layout`) of two or more cards lays its later columns out at their
+ *   min-content width, wider than the section, on both sides (HA's page and Vitro). A neighbour there was scored with
+ *   that spill in it, and past half its crop not at all (DeviceParityReportTest, NeighbourSpill; #1481, #1597).
+ * - at 150 px, a Bubble Card separator (`card_type: "separator"`) with two or more `sub_button` items lays its icon,
+ *   title and sub-buttons on one non-wrapping row that spills onto the next section; when that neighbour is a
+ *   transparent island (`x-census-button-card-js-custom-field-html`), HA shows the spill through it while Vitro's
+ *   later island surface cannot replay an earlier island (`IslandSpill.hasSurface`).
  */
 export function spillsRight(c, width) {
   if (width !== GRID.column) return false;
-  const grids = [];
+  let spills = false;
   const walk = (o) => {
     if (Array.isArray(o)) o.forEach(walk);
     else if (o && typeof o === 'object') {
-      if (o.type === 'custom:layout-card' && o.layout_type === 'custom:grid-layout' && Array.isArray(o.cards) && o.cards.length >= 2) grids.push(o);
+      if (o.type === 'custom:layout-card' && o.layout_type === 'custom:grid-layout' && Array.isArray(o.cards) && o.cards.length >= 2) spills = true;
+      if (o.type === 'custom:bubble-card' && o.card_type === 'separator' && Array.isArray(o.sub_button) && o.sub_button.length >= 2) spills = true;
       Object.values(o).forEach(walk);
     }
   };
   walk(c.card);
-  return grids.length > 0;
+  return spills;
 }
 
 /**

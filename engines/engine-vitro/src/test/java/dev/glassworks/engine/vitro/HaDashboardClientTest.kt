@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -99,6 +100,11 @@ class HaDashboardClientTest {
     private val listener = RecordingListener(server::mark)
     private val clients = CopyOnWriteArrayList<HaDashboardClient>()
     private val tokenCalls = CopyOnWriteArrayList<Boolean>()
+
+    @Before
+    fun setUp() {
+        HaDisplay.reset()
+    }
 
     @After
     fun tearDown() {
@@ -397,11 +403,13 @@ class HaDashboardClientTest {
      */
     @Test
     fun wordsHaRefusesAreNotWaitedFor() {
+        server.holdTypes += "frontend/get_translations"
         val c = connected()
         assertTrue("on their way", c.loadDisplayFor(listOf("update.hallway_display_firmware")))
         awaitCondition("asked for the update domain's words") {
             server.commands("frontend/get_translations").any { m -> m.optString("category") == "entity_component" && (0 until m.getJSONArray("integration").length()).any { m.getJSONArray("integration").getString(it) == "update" } }
         }
+        server.release("frontend/get_translations")
         awaitCondition("refused, and so no longer on their way") { !c.loadDisplayFor(listOf("update.hallway_display_firmware")) }
         assertFalse("nothing to ask for an id with no domain", c.loadDisplayFor(listOf("nodomain")))
     }
@@ -3066,7 +3074,7 @@ class HaDashboardClientTest {
         awaitCondition("alertsKnown set") { alertsKnownField.getBoolean(gen) }
         server.refuseConnections = true
         server.dropConnection()
-        awaitCondition("connectionEnded cleared followed alerts after failOutstanding") {
+        awaitCondition("onConnectionEnded cleared followed alerts") {
             !transportOf(c).isAuthenticated && !alertsKnownField.getBoolean(gen) && (alertIdsField.get(gen) as List<*>).isEmpty()
         }
     }
@@ -3132,7 +3140,7 @@ class HaDashboardClientTest {
         gen.javaClass.getDeclaredField("lastAreas").apply { isAccessible = true }.set(gen, null)
         server.refuseConnections = true
         server.dropConnection()
-        awaitCondition("transport unauthenticated after failOutstanding") { !transportOf(c).isAuthenticated }
+        awaitCondition("transport marked unauthenticated in failOutstanding") { !transportOf(c).isAuthenticated }
         listener.failedConfigs.clear()
         liveRun.invoke()
         awaitCondition("settled with error") { listener.failedConfigs.isNotEmpty() }
@@ -3193,7 +3201,7 @@ class HaDashboardClientTest {
         // Disconnect and attempt claimDashboard("home") while listener takes entitySubLock on delivery.
         server.refuseConnections = true
         server.dropConnection()
-        awaitCondition("transport unauthenticated after failOutstanding") { !transportOf(c).isAuthenticated }
+        awaitCondition("transport marked unauthenticated in failOutstanding") { !transportOf(c).isAuthenticated }
         val beforeConfigs = listener.configs.size
         listener.onConfigCallback = { _, _ -> c.subscribeViewEntities(setOf("light.lounge_lamp")) }
         c.claimDashboard("home")

@@ -336,8 +336,8 @@ function vitroFormatNumber(num, l, options) {
 }
 function vitroBlankBeforeUnit(unit, l) {
   if (unit === '°') return '';
-  if (unit === '%') return ['cs', 'de', 'fi', 'fr', 'sk', 'sv'].includes((l || haLocale).language) ? ' ' : '';
-  return ' ';
+  if (unit === '%') return ['cs', 'de', 'fi', 'fr', 'sk', 'sv'].includes((l || haLocale).language) ? '\u00A0' : '';
+  return '\u00A0';
 }
 
 // HA's translated label for [state] of [stateObj] (the integration's, the device class's, the domain's), or "".
@@ -1087,9 +1087,9 @@ function connectBridge() {
         }
       } else if (m.type === 'overflow') {
         // How far the panel's view of this page reaches past the card's end (vitroOverflowGiven): the card is the
-        // viewport's width less it.
+        // viewport's width less it, once the viewport is the view's width the answer names (`view`, #1721).
         const mount = document.getElementById('mount');
-        if (mount) vitroOverflowGiven(mount, m.end);
+        if (mount) vitroOverflowGiven(mount, m.end, m.view);
       } else if (m.type === 'trim') {
         // How much narrower than the island's whole device px the card's cell is on HA's page (vitroTrimGiven).
         const mount = document.getElementById('mount');

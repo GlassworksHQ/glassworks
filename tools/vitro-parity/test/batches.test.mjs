@@ -72,6 +72,22 @@ test('a screen holds a few island pages at most: each island is a browser page, 
   assert.equal(planBatches(Array.from({ length: 9 }, (_, i) => native(String(i))), { heightOf: () => 50, budget: 5000 }).length, 1);
 });
 
+test("the five mini-media-player island cases of shard 6's b138 take two screens (#1721, provisional)", () => {
+  // Shard 6's b138 (and shard 8's b140, four of them with two mushroom cards): ten islands, planned 180 px each (their
+  // S1 reference), 648 x 180 = 116,640 px² a card, 583,200 for the five. On two of three runs CI's emulator starved
+  // its window's buffer queue on that screen (13 dequeue timeouts on b138, 9 on b140) and no island page settled
+  // within the wait. Three a screen at most (349,920 px²; four would be 466,560).
+  const mmp = (id) => ({ id: `s-mini-media-player-${id}`, route: 'island', card: { type: 'custom:mini-media-player', entity: 'media_player.x' }, fixture: { states: { 'media_player.x': { state: 'playing' } } } });
+  const five = ['background-empty', 'background-false', 'background-lounge', 'collapse-false', 'collapse-true'].map(mmp);
+  const heightOf = (c) => 180 * rowsOf(c);
+  assert.equal(five.reduce((a, c) => a + islandArea(c, 180), 0), 583_200);
+  const screens = planBatches(five, { heightOf, budget: 5400 });
+  assert.deepEqual(screens.map((x) => x.cases), [
+    ['s-mini-media-player-background-empty', 's-mini-media-player-background-false', 's-mini-media-player-background-lounge'],
+    ['s-mini-media-player-collapse-false', 's-mini-media-player-collapse-true'],
+  ]);
+});
+
 test("a screen holds so much island surface at most: tall chart islands split where as many small ones don't", () => {
   const island = (id) => ({ id, route: 'island', card: { type: 'custom:apexcharts-card', entity: 'sensor.p' }, fixture: { states: { 'sensor.p': { state: '1' } } } });
   // Two widths, 150 and 498 px: a card 360 px tall puts (150 + 498) x 360 on the screen, nothing for a native one.
@@ -81,12 +97,12 @@ test("a screen holds so much island surface at most: tall chart islands split wh
   // A whole view: its islands at the canvas's width.
   assert.equal(islandArea({ ...island('v'), view_config: { cards: [] } }, 1000), 1080 * 1000);
   // Six charts, twelve island pages (MAX_ISLANDS), rows planned for a 360 px card: read back as 384 px (the row's gap
-  // with it), 648 x 384 = 248,832 px² a chart, 1.49 million for six, past MAX_ISLAND_AREA. Split by their surface, two a
-  // screen, where six short ones (twelve pages too, 404,352 px²) share one screen.
+  // with it), 648 x 384 = 248,832 px² a chart, 1.49 million for six, past MAX_ISLAND_AREA. Split by their surface, one a
+  // screen (two are past it, #1721), where six short ones (twelve pages too, 404,352 px²) share one screen.
   const row = (h) => Math.ceil(rowsOf(island('x')) * (h + 24));
   const charts = Array.from({ length: 6 }, (_, i) => island(`chart-${i}`));
   assert.equal(charts.reduce((n, c) => n + islandCards(c), 0), MAX_ISLANDS);
-  assert.deepEqual(planBatches(charts, { heightOf: () => row(360), budget: 5400 }).map((x) => x.cases.length), [2, 2, 2]);
+  assert.deepEqual(planBatches(charts, { heightOf: () => row(360), budget: 5400 }).map((x) => x.cases.length), [1, 1, 1, 1, 1, 1]);
   assert.deepEqual(planBatches(charts, { heightOf: () => row(80), budget: 5400 }).map((x) => x.cases.length), [6]);
   // The card's height read back from its row's (heightOf over rowsOf) is what's counted by default; [islandAreaOf] and
   // [maxIslandArea] can say otherwise.
@@ -146,7 +162,7 @@ const grid = (id, extra = {}) => ({
 /** The spilling sections of [order] with another section after them in their row, as HA and Vitro lay it out. */
 const blocked = (order, byId) => flowRows(order).flatMap((r) => r.items.slice(0, -1)).filter((s) => spillsRight(byId(s.case), s.width));
 
-test("a layout-card grid of two or more cards spills past its 150 px section, and nothing else does", () => {
+test("a layout-card grid of two or more cards or a Bubble separator with sub-buttons spills past its 150 px section", () => {
   assert.ok(spillsRight(grid('g'), 150));
   assert.ok(!spillsRight(grid('g'), 324), 'wider sections hold its columns');
   assert.ok(!spillsRight(sensor('s'), 150));
@@ -154,6 +170,11 @@ test("a layout-card grid of two or more cards spills past its 150 px section, an
   assert.ok(!spillsRight(one, 150), 'one card: one column');
   assert.ok(!spillsRight({ ...grid('g'), card: { ...grid('g').card, layout_type: 'masonry' } }, 150), 'masonry stacks its cards');
   assert.ok(spillsRight({ ...grid('g'), card: { type: 'vertical-stack', cards: [grid('g').card] } }, 150), 'inside a stack too');
+  const sep = { id: 'sep', card: { type: 'custom:bubble-card', card_type: 'separator', sub_button: [{ entity: 'sensor.t' }, { entity: 'binary_sensor.d' }] } };
+  assert.ok(spillsRight(sep, 150), 'Bubble separator sub-buttons run past 150 px');
+  assert.ok(!spillsRight(sep, 498), 'wider section holds the separator sub-buttons');
+  assert.ok(!spillsRight({ id: 'sep1', card: { type: 'custom:bubble-card', card_type: 'separator', sub_button: [{ entity: 'sensor.t' }] } }, 150), 'one sub-button fits');
+  assert.ok(!spillsRight({ id: 'btn', card: { type: 'custom:bubble-card', card_type: 'button', sub_button: [{ entity: 'sensor.t' }, { entity: 'binary_sensor.d' }] } }, 150), 'only separator spills horizontally');
 });
 
 test("a spilling section ends its row, so its spill runs onto no other case; the rest pack as before", () => {
@@ -388,13 +409,19 @@ test("no corpus case keeps the running clock (one that does needs a reason in it
 });
 
 // Any case the device skips must say why, with the issue that brings it back, and be a view: a card case's
-// device run is the gate itself. None are off the device now (#1687).
-test('a case off the device is a view with a reason naming its issue', () => {
-  const corpus = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
-  const off = loadCases(decodeURIComponent(corpus.pathname).replace(/^\/([A-Za-z]:)/, '$1')).filter((c) => c.device === false);
-  assert.equal(off.length, 0, `expected no cases off the device, found ${off.map((c) => c.id).join(', ')}`);
-  for (const c of off) {
+// device run is the gate itself.
+function checkOffDeviceCases(cases) {
+  for (const c of cases.filter((x) => x.device === false)) {
     assert.ok(c.view_config, `${c.id}: only a view case may be judged on the host alone`);
     assert.match(c.device_reason || '', /#\d+/, `${c.id}: its device_reason names the issue that brings it back`);
   }
+}
+
+test('a case off the device is a view with a reason naming its issue', () => {
+  const corpus = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
+  checkOffDeviceCases(loadCases(decodeURIComponent(corpus.pathname).replace(/^\/([A-Za-z]:)/, '$1')));
+  // A future view case skipped with a reason naming its issue is allowed; cards or unlinked reasons are rejected.
+  checkOffDeviceCases([{ id: 'view-ok', device: false, view_config: { cards: [] }, device_reason: 'tracked in #9999' }]);
+  assert.throws(() => checkOffDeviceCases([{ id: 'card-bad', device: false, card: { type: 'tile' }, device_reason: '#9999' }]));
+  assert.throws(() => checkOffDeviceCases([{ id: 'view-no-issue', device: false, view_config: { cards: [] }, device_reason: 'flaky' }]));
 });

@@ -353,7 +353,7 @@ class FakeHaServer {
     /** `usage_prediction/common_control`'s entities (the Home overview's predicted common controls). */
     @Volatile var commonControls: List<String> = emptyList()
 
-    /** `frontend/get_system_data` keys that fail (`home_assistant_error`) while set, or once per queued entry. */
+    /** `frontend/get_system_data` keys that fail (`home_assistant_error`) while set. */
     @Volatile var failSystemDataKeys: Set<String> = emptySet()
 
     /** `config/area_registry/list` and `get_config` fail (`unknown_error`) while set. */
