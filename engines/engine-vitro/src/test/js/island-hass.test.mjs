@@ -1458,3 +1458,53 @@ test('a card that builds an HA-native card via loadCardHelpers reports needsFron
     { type: 'needsFrontend', tags: ['hui-grid-card', 'hui-vertical-stack-card'], cards: [TAG] },
   ]);
 });
+
+test('icons-only patch updates __vitroStateIcons, refreshes only changed state refs, and announces caps on connect/reconnect', async () => {
+  const card = (el) => {
+    el.setConfig = () => {};
+    el.got = [];
+    Object.defineProperty(el, 'hass', { set(h) { el.got.push(h); el.drawn = true; el.textContent = 'Icons'; } });
+  };
+  const snapshot = {
+    'light.lounge': LAMP['light.lounge'],
+    'sensor.other': sensor('sensor.other', '21'),
+  };
+  const page = await openPage({ card, snapshot });
+  assert.deepEqual(page.sent('caps'), [{ type: 'caps', icons: true }], 'announces icons capability on first bridge');
+  const before = page.card().got.at(-1);
+  const lampBefore = before.states['light.lounge'];
+  const otherBefore = before.states['sensor.other'];
+  const countBefore = page.card().got.length;
+
+  // An icons-only patch updates __vitroStateIcons and replaces only the changed entity's state object reference.
+  page.ws().push({ type: 'icons', icons: { 'light.lounge': 'mdi:lamp' } });
+  assert.equal(page.card().got.length, countBefore + 1);
+  assert.deepEqual(Object.assign({}, page.sandbox.__vitroStateIcons['light.lounge']), { icon: 'mdi:lamp', state: 'on' });
+  const after = page.card().got.at(-1);
+  assert.notEqual(after.states['light.lounge'], lampBefore, 'changed entity gets a fresh object so Lit re-renders ha-state-icon');
+  assert.equal(after.states['sensor.other'], otherBefore, 'untouched entity keeps its object reference');
+
+  // Repeating the same icon or naming an unknown entity is a no-op (no extra feedCard).
+  page.ws().push({ type: 'icons', icons: { 'light.lounge': 'mdi:lamp', 'sensor.unknown': 'mdi:eye' } });
+  assert.equal(page.card().got.length, countBefore + 1);
+  assert.equal(page.sandbox.__vitroStateIcons['sensor.unknown'], undefined);
+
+  // Null removes the resolved icon entry and refreshes the entity.
+  page.ws().push({ type: 'icons', icons: { 'light.lounge': null } });
+  assert.equal(page.card().got.length, countBefore + 2);
+  assert.equal(page.sandbox.__vitroStateIcons['light.lounge'], undefined);
+
+  // A snapshot whose state is unchanged but whose icon changed refreshes only that entity's state object reference.
+  const beforeSnap = page.card().got.at(-1);
+  const lampBeforeSnap = beforeSnap.states['light.lounge'];
+  const otherBeforeSnap = beforeSnap.states['sensor.other'];
+  page.ws().push({ type: 'snapshot', complete: true, states: snapshot, icons: { 'light.lounge': 'mdi:ceiling-light' } });
+  const afterSnap = page.card().got.at(-1);
+  assert.notEqual(afterSnap.states['light.lounge'], lampBeforeSnap, 'snapshot refreshes entity whose icon changed');
+  assert.equal(afterSnap.states['sensor.other'], otherBeforeSnap, 'snapshot keeps unchanged entity ref');
+  assert.deepEqual(Object.assign({}, page.sandbox.__vitroStateIcons['light.lounge']), { icon: 'mdi:ceiling-light', state: 'on' });
+
+  // Capability is re-announced on reconnect.
+  await reconnect(page);
+  assert.deepEqual(page.sockets.at(-1).sent.filter((m) => m.type === 'caps'), [{ type: 'caps', icons: true }]);
+});
