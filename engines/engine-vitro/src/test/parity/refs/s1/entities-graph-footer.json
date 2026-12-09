@@ -2,6 +2,7 @@
  "case": "entities-graph-footer",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "9d4a34f612dfa86ef355458bc1116252d0d2dd67eab83e424b3114c8b04067fd",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

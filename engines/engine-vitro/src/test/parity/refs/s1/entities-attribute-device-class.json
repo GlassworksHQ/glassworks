@@ -2,6 +2,7 @@
  "case": "entities-attribute-device-class",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "1941d4b9a978593ca05dc0575ca7c4e559bbf775d44804d41a69aad722204b77",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
