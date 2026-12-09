@@ -35,8 +35,8 @@
 
 <p align="center">
   <a href="https://www.glassworks.dev">Website</a> ·
-  <a href="frames/generic-android/README.md">Android Tablet APK / Obtainium</a> ·
-  <a href="https://kiln.glassworks.dev">Install Wall Panels with Kiln</a> ·
+  <a href="https://kiln.glassworks.dev">Install with Kiln</a> ·
+  <a href="frames/generic-android/README.md">Android Tablet Guide &amp; Obtainium</a> ·
   <a href="https://www.glassworks.dev/blueprints#vitro-check">Vitro YAML Checker</a> ·
   <a href="docs/README.md">Docs</a>
 </p>
@@ -51,7 +51,7 @@ New here? Read the **[Getting started guide](docs/getting-started.md)** or brows
 
 Pick your hardware:
 
-- **Any Android 6+ tablet (no root, 60 seconds):** Grab **[Glassworks for Generic Android](frames/generic-android/README.md)** via direct APK or 1-tap Obtainium (Android 8+ standard build, plus a dedicated Android 6–7 legacy build for older tablets). Sign into Home Assistant and optionally turn on **Settings → Labs → Vitro renderer**.
+- **Any Android 6+ tablet (no root, 60 seconds):** Open **[Kiln for Android →](https://kiln.glassworks.dev/android)** to install over USB or download the right APK straight from your browser, or use 1-tap Obtainium from **[Glassworks for Generic Android](frames/generic-android/README.md)** (Android 8+ standard build, plus a dedicated Android 6–7 legacy build for older tablets). Sign into Home Assistant and optionally turn on **Settings → Labs → Vitro renderer**.
 - **Locked wall panels (browser installer, no CLI):** Plug in over USB and open **[Kiln →](https://kiln.glassworks.dev)** in Chrome or Edge. Kiln backs up stock firmware first wherever supported, verifies every write, and keeps a built-in way back. *(This repository began as **S1 Unleashed** on the [Aqara Panel Hub S1 Plus](frames/aqara-s1-plus/README.md); see [Supported frames](#supported-frames) for every panel.)*
 
 Already running Glassworks? New releases appear automatically in Home Assistant under *Settings → Updates*.
