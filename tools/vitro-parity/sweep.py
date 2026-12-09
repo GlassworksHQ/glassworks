@@ -665,7 +665,7 @@ def plan(native=None):
     for target, t in sorted(branches["targets"].items()):
         claimed = claimed_keys(target, native)
         if target not in base:
-            if not (t.get("gap") or t.get("unpinned")) and t.get("fields"):
+            if t.get("fields"):
                 # `section`: the extractor reads a view's grid section (hui-grid-section.ts), while a `type: section`
                 # card is HA's error card; its arms have no config of their own to try
                 why = "a `type: section` card is HA's error card: no config draws these arms" if target == "card:section" else "no minimal config for this target"
