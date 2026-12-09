@@ -74,9 +74,6 @@ abstract class WebIslandBridge internal constructor(
     /** Per-socket resolved-icon diff tracker (#1719). Under [seedLock]. */
     private val icons = IslandIconTracker(ctx.store.displayGeneration)
 
-    /** True while `onAttachedToWindow` is returning from a detach and will re-seed states + icons via `snapshot`. */
-    protected var resyncingAttach = false
-
     /** The connection watcher's handle: on for as long as the island is this card's, a move in the layout included. */
     @Volatile protected var connectionWatch: (() -> Unit)? = null
 
@@ -286,18 +283,21 @@ abstract class WebIslandBridge internal constructor(
         return JSONObject().put("type", "patch").put("states", patch).put("icons", patchIcons)
     }
 
-    /** Under [seedLock]: records that every open socket was re-seeded at the current display generation. */
+    /** Marks that the card detached and its next attach will re-seed states and icons atomically under [seedLock] (#1771). */
+    protected fun markResyncPending() = synchronized(seedLock) { icons.markResyncPending(true) }
+
+    /** Under [seedLock]: records that every open socket was re-seeded at the current display generation and ends resync. */
     protected fun noteDisplaySynced() = icons.noteDisplayGen(ctx.store.displayGeneration)
 
     /**
-     * Subscribes to [EntityStore.DISPLAY_KEY] and catches up when `displayGeneration` moved unless `onAttachedToWindow`
-     * is about to re-seed states and icons together in one `snapshot` (#1719, #1767 review).
+     * Subscribes to [EntityStore.DISPLAY_KEY] and catches up when `displayGeneration` moved unless a detach/reattach
+     * resync is pending (in which case both `onDisplay` and `catchUp` skip until `noteDisplaySynced`, #1719, #1771).
      */
     protected fun subscribeDisplayIcons(): () -> Unit {
         val off = ctx.store.subscribe(dev.glassworks.engine.vitro.data.EntityStore.DISPLAY_KEY) {
             synchronized(seedLock) { icons.onDisplay(senders, ctx.store, ::islandIcon) }
         }
-        if (!resyncingAttach) synchronized(seedLock) { icons.catchUp(senders, ctx.store, ::islandIcon) }
+        synchronized(seedLock) { icons.catchUp(senders, ctx.store, ::islandIcon) }
         return off
     }
 

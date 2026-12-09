@@ -20,20 +20,30 @@ internal class IslandIconTracker(initialDisplayGen: Int = 0) {
     private val iconsCapable = HashSet<(JSONObject) -> Unit>()
     private var lastDisplayGen = initialDisplayGen
 
+    /** True from detach until re-attach's `seedInitialStates` + [noteDisplayGen] completes atomically (#1771). */
+    private var resyncPending = false
+
     fun seed(send: (JSONObject) -> Unit, icons: HashMap<String, String?>) {
         sentIcons[send] = icons
     }
 
+    fun markResyncPending(pending: Boolean) {
+        resyncPending = pending
+    }
+
     fun noteDisplayGen(gen: Int) {
         lastDisplayGen = gen
+        resyncPending = false
     }
 
     fun onDisplay(senders: Collection<(JSONObject) -> Unit>, store: EntityStore, iconOf: (EntityState) -> String?) {
+        if (resyncPending) return
         lastDisplayGen = store.displayGeneration
         if (senders.isNotEmpty()) sendChanged(senders, store, iconOf)
     }
 
     fun catchUp(senders: Collection<(JSONObject) -> Unit>, store: EntityStore, iconOf: (EntityState) -> String?) {
+        if (resyncPending) return
         val gen = store.displayGeneration
         if (gen == lastDisplayGen) return
         lastDisplayGen = gen
@@ -63,6 +73,7 @@ internal class IslandIconTracker(initialDisplayGen: Int = 0) {
     fun clear() {
         sentIcons.clear()
         iconsCapable.clear()
+        resyncPending = false
     }
 
     fun sendChanged(

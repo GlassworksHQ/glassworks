@@ -2030,7 +2030,7 @@ class VitroEngineTest {
             return slots.getValue(key)
         }
         try {
-            // 1. Single-entity button-card (#1716) + runtime `watch` entity (`sendNewlyWatched`).
+            // 1. Single-entity button-card (#1716) + runtime `watch` entity (`sendNewlyWatched`), icons-capable page.
             val store1 = storeWith("switch.heater", "switch.watched")
             WebIslandCardView(makeCtx(store1), LovelaceParser.parseCard(JSONObject("""{"type": "custom:button-card", "entity": "switch.heater"}""")))
             val h1 = latestHandler()
@@ -2051,6 +2051,24 @@ class VitroEngineTest {
             assertEquals("mdi:radiator", m1.getJSONObject("icons").getString("switch.heater"))
             assertEquals("mdi:fan", m1.getJSONObject("icons").getString("switch.watched"))
 
+            // 1b. Older-page `patch` fallback on #1716's single-entity button-card (no `caps.icons` announced; #1771).
+            dev.glassworks.engine.vitro.data.HaDisplay.reset()
+            val store1b = storeWith("switch.heater")
+            WebIslandCardView(makeCtx(store1b), LovelaceParser.parseCard(JSONObject("""{"type": "custom:button-card", "entity": "switch.heater"}""")))
+            val h1b = latestHandler()
+            val p1b = CopyOnWriteArrayList<JSONObject>()
+            h1b.onConnected { p1b += it }
+            p1b.clear()
+            dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray().put(JSONObject().put("ei", "switch.heater").put("ic", "mdi:radiator"))))
+            store1b.renotifyAll()
+            val m1b = p1b.singleOrNull { it.getString("type") == "patch" }
+            assertNotNull("older button-card page gets minimal patch: $p1b", m1b)
+            assertEquals(setOf("switch.heater"), m1b!!.getJSONObject("states").keys().asSequence().toSet())
+            assertEquals("mdi:radiator", m1b.getJSONObject("icons").getString("switch.heater"))
+            p1b.clear()
+            store1b.renotifyAll()
+            assertTrue("unchanged renotify on older button-card sends nothing: $p1b", p1b.isEmpty())
+
             // 2. State lands after the seed (`patchFor`), then HA's display data gives it a custom icon.
             dev.glassworks.engine.vitro.data.HaDisplay.reset()
             val store2 = EntityStore()
@@ -2070,7 +2088,8 @@ class VitroEngineTest {
             assertEquals("mdi:boiler", m2.getJSONObject("icons").getString("switch.late"))
 
             // 3. Entity state AND state-dependent icon change while detached: re-attach resyncs both together in a
-            // `snapshot` without sending a stale-state `icons`-only message ahead of the updated state (Codacy #1767).
+            // `snapshot` without sending a stale-state `icons`-only message ahead of the updated state (Codacy #1767),
+            // even if `renotifyAll()` fires in the gap after `DISPLAY_KEY` re-subscribes and before the reseed (#1771).
             dev.glassworks.engine.vitro.data.HaDisplay.reset()
             val store3 = EntityStore().apply {
                 putLocal(EntityState("switch.heater", "off", emptyMap()))
@@ -2086,19 +2105,38 @@ class VitroEngineTest {
             h3.onMessage(JSONObject().put("type", "caps").put("icons", true), s3)
             assertEquals("mdi:toggle-switch-variant-off", p3.first { it.getString("type") == "snapshot" }.getJSONObject("icons").getString("switch.heater"))
             p3.clear()
-            host.removeView(view3) // detaches and unsubscribes both subscribeAny and DISPLAY_KEY
+            host.removeView(view3) // detaches, sets resyncPending, and unsubscribes both subscribeAny and DISPLAY_KEY
             store3.putLocal(EntityState("switch.heater", "on", emptyMap()))
             dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray().put(JSONObject().put("ei", "switch.heater").put("ic", "mdi:fire"))))
             store3.renotifyAll()
             assertTrue("nothing sent while detached: $p3", p3.isEmpty())
+            // Simulate a display burst landing after DISPLAY_KEY re-subscribes in super.onAttachedToWindow() and before
+            // the reseed block runs (#1771 item 1): resyncPending must suppress both catchUp and onDisplay.
+            val subscribeDisplay = dev.glassworks.engine.vitro.cards.WebIslandBridge::class.java.getDeclaredMethod("subscribeDisplayIcons").apply { isAccessible = true }
+            @Suppress("UNCHECKED_CAST")
+            val gapUnsub = subscribeDisplay.invoke(view3) as () -> Unit
+            try {
+                store3.renotifyAll()
+                assertTrue("no stale-state icon frame sent while reattach resync is pending: $p3", p3.isEmpty())
+            } finally {
+                gapUnsub()
+            }
             host.addView(view3) // re-attaches: snapshot delivers both updated state ("on") and new icon ("mdi:fire") atomically
             assertTrue("no icon-only message sent ahead of snapshot on re-attach: $p3", p3.none { it.getString("type") == "icons" })
             val snap3 = p3.singleOrNull { it.getString("type") == "snapshot" }
             assertNotNull("re-attach sends resynchronized snapshot: $p3", snap3)
             assertEquals("on", snap3!!.getJSONObject("states").getJSONObject("switch.heater").getString("state"))
             assertEquals("mdi:fire", snap3.getJSONObject("icons").getString("switch.heater"))
+            // A second display change after the reattach reseed delivers a normal icons-only update (#1771).
+            p3.clear()
+            dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray().put(JSONObject().put("ei", "switch.heater").put("ic", "mdi:radiator"))))
+            store3.renotifyAll()
+            val afterReattach = p3.singleOrNull()
+            assertNotNull("second display change after reattach sends icons update: $p3", afterReattach)
+            assertEquals("icons", afterReattach!!.getString("type"))
+            assertEquals("mdi:radiator", afterReattach.getJSONObject("icons").getString("switch.heater"))
 
-            // 4. First attach after build-time subscriptions were dropped (resyncingAttach == false) catches up via
+            // 4. First attach after build-time subscriptions were dropped (resyncPending == false) catches up via
             // `subscribeDisplayIcons()` when `displayGeneration` moved, and skips when unchanged.
             dev.glassworks.engine.vitro.data.HaDisplay.reset()
             val store4 = storeWith("switch.heater").apply { markSnapshot(setOf("switch.heater")) }
@@ -2117,10 +2155,59 @@ class VitroEngineTest {
             val m4 = p4.singleOrNull { it.getString("type") == "icons" }
             assertNotNull("first-attach catch-up delivers missed icon: $p4", m4)
             assertEquals("mdi:radiator", m4!!.getJSONObject("icons").getString("switch.heater"))
+
+            // 5. `clearSenders` on release empties the icon tracker so no socket or capability lingers (#1771).
+            val iconsField = dev.glassworks.engine.vitro.cards.WebIslandBridge::class.java.getDeclaredField("icons").apply { isAccessible = true }
+            val tracker4 = iconsField.get(view4) as dev.glassworks.engine.vitro.cards.IslandIconTracker
+            val sentIconsField = dev.glassworks.engine.vitro.cards.IslandIconTracker::class.java.getDeclaredField("sentIcons").apply { isAccessible = true }
+            val capableField = dev.glassworks.engine.vitro.cards.IslandIconTracker::class.java.getDeclaredField("iconsCapable").apply { isAccessible = true }
+            assertEquals(1, (sentIconsField.get(tracker4) as Map<*, *>).size)
+            assertEquals(1, (capableField.get(tracker4) as Set<*>).size)
+            view4.release()
+            assertTrue("release clears sentIcons", (sentIconsField.get(tracker4) as Map<*, *>).isEmpty())
+            assertTrue("release clears iconsCapable", (capableField.get(tracker4) as Set<*>).isEmpty())
         } finally {
             server.stop()
             dev.glassworks.engine.vitro.data.HaDisplay.reset()
         }
+    }
+
+    @Test
+    fun islandIconTrackerGenerationGateNoteDisplaySyncedAndClear() {
+        // #1771: directly test the generation gate in catchUp(), noteDisplayGen() advancing lastDisplayGen, and clear().
+        val store = storeWith("switch.heater")
+        val tracker = dev.glassworks.engine.vitro.cards.IslandIconTracker(store.displayGeneration)
+        val sent = ArrayList<JSONObject>()
+        val send: (JSONObject) -> Unit = { sent += it }
+        tracker.seed(send, hashMapOf("switch.heater" to "mdi:old"))
+        tracker.markCapable(send)
+
+        // Generation gate: displayGeneration has not moved -> catchUp skips sendChanged (iconOf never called).
+        var lookups = 0
+        tracker.catchUp(listOf(send), store) { lookups++; "mdi:new" }
+        assertEquals("unchanged displayGeneration skips catchUp scan", 0, lookups)
+        assertTrue(sent.isEmpty())
+
+        // noteDisplayGen: after displayGeneration advances (e.g. reattach reseed), catchUp sees gen == lastDisplayGen
+        // and skips rather than rescanning.
+        store.renotifyAll()
+        tracker.noteDisplayGen(store.displayGeneration)
+        tracker.catchUp(listOf(send), store) { lookups++; "mdi:new" }
+        assertEquals("noteDisplayGen keeps catchUp from rescanning synced generation", 0, lookups)
+        assertTrue(sent.isEmpty())
+
+        // Once displayGeneration moves past lastDisplayGen, catchUp diffs and emits the changed icon.
+        store.renotifyAll()
+        tracker.catchUp(listOf(send), store) { lookups++; "mdi:new" }
+        assertEquals(1, lookups)
+        assertEquals("mdi:new", sent.single().getJSONObject("icons").getString("switch.heater"))
+
+        // clear() drops both sentIcons and iconsCapable.
+        sent.clear()
+        tracker.clear()
+        store.renotifyAll()
+        tracker.onDisplay(listOf(send), store) { "mdi:after-clear" }
+        assertTrue("cleared tracker sends nothing for old sockets", sent.isEmpty())
     }
 
     @Test

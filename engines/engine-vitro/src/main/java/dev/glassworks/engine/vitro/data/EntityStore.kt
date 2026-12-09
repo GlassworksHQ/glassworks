@@ -507,7 +507,7 @@ class EntityStore {
     fun renotifyAll() {
         displayGeneration++
         // Listeners of [DISPLAY_KEY] (no entity has that id) hear only this: cards that read HA's registries alone
-        // and islands that diff their icons ([WebIslandBridge.sendChangedIcons], #1719). Store-wide state listeners
+        // and islands that diff their icons ([IslandIconTracker.onDisplay], #1719). Store-wide state listeners
         // ([subscribeAny]) are not called here: display-only updates change no entity state and cards listening on
         // both [DISPLAY_KEY] and [subscribeAny] (AreaCard, ShoppingListCard) would otherwise post twice.
         for ((id, list) in listeners) {
