@@ -93,10 +93,10 @@ class VitroView(
     /**
      * The theme's backdrop when it is a picture (gradients, layers, an image): its own view under everything, on a
      * hardware layer, so the GPU rasterizes it once per size or theme and every later frame (a live value changing)
-     * only composites it. Drawn on the root, it was shaded again on every frame. A solid color stays the root's.
-     * Internal so VitroViewRouting.kt can reach it; VitroView owns it.
+     * only composites it. Drawn on the root, it was shaded again on every frame. A solid color stays on the root with
+     * this view hidden and unlayered. Internal so VitroViewRouting.kt can reach it; VitroView owns it.
      */
-    internal val backdrop = View(context).apply { setLayerType(LAYER_TYPE_HARDWARE, null) }
+    internal val backdrop = View(context).apply { visibility = GONE }
     private val tabScroll = HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false
         visibility = GONE
@@ -514,6 +514,8 @@ class VitroView(
         tabScroll.visibility = GONE
         backdropGeneration++
         backdrop.background = null
+        backdrop.visibility = GONE
+        backdrop.setLayerType(LAYER_TYPE_NONE, null)
         setBackgroundColor(neutralBackground)
         themeBackdropOnly = false
     }

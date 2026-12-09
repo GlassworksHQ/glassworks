@@ -8,7 +8,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
-import android.util.LruCache
 import android.view.View
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.Page
@@ -442,12 +441,13 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val cacheKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
         pendingImageLoads.incrementAndGet()
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
-        // image out of the cache and off the card.
-        val generation = cacheGeneration
+        // image out of the cache and off the card; a critical memory trim keeps it out of the cache while delivering.
+        val generation = VitroImageCache.generation
+        val trimEpoch = VitroImageCache.trimEpoch
         val deliver: (Bitmap?) -> Unit = { bmp ->
             main.post {
                 try {
-                    done(bmp?.takeIf { generation == cacheGeneration })
+                    done(bmp?.takeIf { generation == VitroImageCache.generation })
                 } finally {
                     pendingImageLoads.decrementAndGet()
                 }
@@ -458,7 +458,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val key = InFlight.Key(generation, cacheKey)
         if (cacheable) {
             val hit = synchronized(IMAGES_IN_FLIGHT) {
-                IMAGE_CACHE.get(cacheKey)?.takeIf { !it.isRecycled } ?: run {
+                VitroImageCache.getBitmap(cacheKey) ?: run {
                     if (!IMAGES_IN_FLIGHT.join(key, deliver)) return
                     null
                 }
@@ -478,7 +478,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                     // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
                     val got = bmp
                     val waiters = synchronized(IMAGES_IN_FLIGHT) {
-                        if (got != null) synchronized(IMAGE_CACHE) { if (generation == cacheGeneration) IMAGE_CACHE.put(cacheKey, got) }
+                        if (got != null) VitroImageCache.putBitmap(cacheKey, got, generation, trimEpoch)
                         IMAGES_IN_FLIGHT.finish(key)
                     }
                     waiters.forEach { it(got) }
@@ -492,9 +492,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     /** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
     private fun fetchDataImage(uri: String, fullColor: Boolean, done: (Bitmap?) -> Unit) {
         pendingImageLoads.incrementAndGet()
-        val generation = cacheGeneration
+        val generation = VitroImageCache.generation
         DataImageLoader.load(uri, fullColor, IMAGE_POOL, main, context) { bmp ->
-            try { done(bmp?.takeIf { generation == cacheGeneration }) } finally { pendingImageLoads.decrementAndGet() }
+            try { done(bmp?.takeIf { generation == VitroImageCache.generation }) } finally { pendingImageLoads.decrementAndGet() }
         }
     }
 
@@ -523,14 +523,15 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     fun loadSvg(rawUrl: String, done: (dev.glassworks.engine.vitro.cards.MdSvg?) -> Unit) {
         val fullUrl = absoluteUrl(rawUrl)
         // A clear while it's in flight (another sign-in) keeps its image out of the cache and off the card.
-        val generation = cacheGeneration
+        val generation = VitroImageCache.generation
+        val trimEpoch = VitroImageCache.trimEpoch
         val deliver: (dev.glassworks.engine.vitro.cards.MdSvg?) -> Unit = { svg ->
-            main.post { try { done(svg?.takeIf { generation == cacheGeneration }) } finally { pendingImageLoads.decrementAndGet() } }
+            main.post { try { done(svg?.takeIf { generation == VitroImageCache.generation }) } finally { pendingImageLoads.decrementAndGet() } }
         }
         // The same icon on its way for another forecast day waits for that request, as [fetchImage]'s pictures do.
         val key = InFlight.Key(generation, fullUrl)
         val hit = synchronized(SVG_IN_FLIGHT) {
-            synchronized(SVG_CACHE) { SVG_CACHE[fullUrl] } ?: run {
+            VitroImageCache.getSvg(fullUrl) ?: run {
                 pendingImageLoads.incrementAndGet()
                 if (!SVG_IN_FLIGHT.join(key, deliver)) return
                 null
@@ -547,7 +548,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             } finally {
                 val got = svg
                 val waiters = synchronized(SVG_IN_FLIGHT) {
-                    if (got != null) synchronized(SVG_CACHE) { if (generation == cacheGeneration) SVG_CACHE[fullUrl] = got }
+                    if (got != null) VitroImageCache.putSvg(fullUrl, got, generation, trimEpoch)
                     SVG_IN_FLIGHT.finish(key)
                 }
                 waiters.forEach { it(got) }
@@ -648,11 +649,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             "automation", "script", "humidifier", "siren", "valve",
         )
 
-        /** SVGs [loadSvg] parsed, by address (a few weather icons). */
-        private val SVG_CACHE = object : LinkedHashMap<String, dev.glassworks.engine.vitro.cards.MdSvg>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, dev.glassworks.engine.vitro.cards.MdSvg>?) = size > 32
-        }
-
         /** The largest SVG [loadSvg] reads. */
         private const val MAX_SVG_BYTES = 512 shl 10
 
@@ -666,7 +662,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
         /** Long-edge cap in px: plenty for a 1440x720 panel, 4x-8x less memory than full-size ARGB_8888. */
         internal const val MAX_IMAGE_DIM = 720
-        private const val IMAGE_CACHE_KB = 12 * 1024
         private val LIVE_PARAM = Regex("[?&]t=")
 
         /** [fetchImage]'s cacheable loads on their way, by cache generation and cache key. */
@@ -675,19 +670,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         /** [loadSvg]'s loads on their way, by cache generation and address. */
         internal val SVG_IN_FLIGHT = InFlight<dev.glassworks.engine.vitro.cards.MdSvg>()
 
-        private val IMAGE_CACHE = object : LruCache<String, Bitmap>(IMAGE_CACHE_KB) {
-            override fun sizeOf(key: String, value: Bitmap): Int = max(1, value.allocationByteCount / 1024)
-        }
-
         /** Drops every cached image: they were fetched with a sign-in (or a Home Assistant) that no longer holds. */
-        fun clearImageCache() = synchronized(IMAGE_CACHE) {
-            // A load already on its way under the old sign-in doesn't put its image back afterwards.
-            cacheGeneration++
-            IMAGE_CACHE.evictAll()
-            synchronized(SVG_CACHE) { SVG_CACHE.clear() }
-        }
+        fun clearImageCache() = VitroImageCache.clear()
 
-        @Volatile private var cacheGeneration = 0
+        /** Trims or evicts cached images on Android memory pressure ([VitroImageCache.trim], #1549). */
+        fun trimImageCache(level: Int) = VitroImageCache.trim(level)
 
         /**
          * How long an optimistic value HA accepted may stand without HA's state for the entity ([callOptimistic]):
@@ -718,19 +705,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
         private val optimisticWrites = java.util.WeakHashMap<EntityStore, HashMap<String, PendingWrites>>()
 
-        /** Who the cached images were fetched as: the sign-in ([tokenSignIn]) of the last token used. */
-        private var imageSignIn: String? = null
-
         /**
          * The panel is about to use [token]. When it belongs to another sign-in than the last one (another account on
          * the same Home Assistant, or the same one signed in again), images fetched with the old one go. A routine
          * refresh of the same sign-in keeps them.
          */
-        fun noteToken(token: String) = synchronized(IMAGE_CACHE) {
-            val who = tokenSignIn(token) ?: return@synchronized
-            if (imageSignIn != null && imageSignIn != who) clearImageCache()
-            imageSignIn = who
-        }
+        fun noteToken(token: String) = VitroImageCache.noteToken(tokenSignIn(token))
 
         /**
          * The sign-in a Home Assistant access token belongs to: its JWT `iss`, the refresh token it was issued from
