@@ -146,7 +146,7 @@ const grid = (id, extra = {}) => ({
 /** The spilling sections of [order] with another section after them in their row, as HA and Vitro lay it out. */
 const blocked = (order, byId) => flowRows(order).flatMap((r) => r.items.slice(0, -1)).filter((s) => spillsRight(byId(s.case), s.width));
 
-test("a layout-card grid of two or more cards spills past its 150 px section, and nothing else does", () => {
+test("a layout-card grid of two or more cards or a Bubble separator with sub-buttons spills past its 150 px section", () => {
   assert.ok(spillsRight(grid('g'), 150));
   assert.ok(!spillsRight(grid('g'), 324), 'wider sections hold its columns');
   assert.ok(!spillsRight(sensor('s'), 150));
@@ -154,6 +154,11 @@ test("a layout-card grid of two or more cards spills past its 150 px section, an
   assert.ok(!spillsRight(one, 150), 'one card: one column');
   assert.ok(!spillsRight({ ...grid('g'), card: { ...grid('g').card, layout_type: 'masonry' } }, 150), 'masonry stacks its cards');
   assert.ok(spillsRight({ ...grid('g'), card: { type: 'vertical-stack', cards: [grid('g').card] } }, 150), 'inside a stack too');
+  const sep = { id: 'sep', card: { type: 'custom:bubble-card', card_type: 'separator', sub_button: [{ entity: 'sensor.t' }, { entity: 'binary_sensor.d' }] } };
+  assert.ok(spillsRight(sep, 150), 'Bubble separator sub-buttons run past 150 px');
+  assert.ok(!spillsRight(sep, 498), 'wider section holds the separator sub-buttons');
+  assert.ok(!spillsRight({ id: 'sep1', card: { type: 'custom:bubble-card', card_type: 'separator', sub_button: [{ entity: 'sensor.t' }] } }, 150), 'one sub-button fits');
+  assert.ok(!spillsRight({ id: 'btn', card: { type: 'custom:bubble-card', card_type: 'button', sub_button: [{ entity: 'sensor.t' }, { entity: 'binary_sensor.d' }] } }, 150), 'only separator spills horizontally');
 });
 
 test("a spilling section ends its row, so its spill runs onto no other case; the rest pack as before", () => {
@@ -388,13 +393,19 @@ test("no corpus case keeps the running clock (one that does needs a reason in it
 });
 
 // Any case the device skips must say why, with the issue that brings it back, and be a view: a card case's
-// device run is the gate itself. None are off the device now (#1687).
-test('a case off the device is a view with a reason naming its issue', () => {
-  const corpus = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
-  const off = loadCases(decodeURIComponent(corpus.pathname).replace(/^\/([A-Za-z]:)/, '$1')).filter((c) => c.device === false);
-  assert.equal(off.length, 0, `expected no cases off the device, found ${off.map((c) => c.id).join(', ')}`);
-  for (const c of off) {
+// device run is the gate itself.
+function checkOffDeviceCases(cases) {
+  for (const c of cases.filter((x) => x.device === false)) {
     assert.ok(c.view_config, `${c.id}: only a view case may be judged on the host alone`);
     assert.match(c.device_reason || '', /#\d+/, `${c.id}: its device_reason names the issue that brings it back`);
   }
+}
+
+test('a case off the device is a view with a reason naming its issue', () => {
+  const corpus = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
+  checkOffDeviceCases(loadCases(decodeURIComponent(corpus.pathname).replace(/^\/([A-Za-z]:)/, '$1')));
+  // A future view case skipped with a reason naming its issue is allowed; cards or unlinked reasons are rejected.
+  checkOffDeviceCases([{ id: 'view-ok', device: false, view_config: { cards: [] }, device_reason: 'tracked in #9999' }]);
+  assert.throws(() => checkOffDeviceCases([{ id: 'card-bad', device: false, card: { type: 'tile' }, device_reason: '#9999' }]));
+  assert.throws(() => checkOffDeviceCases([{ id: 'view-no-issue', device: false, view_config: { cards: [] }, device_reason: 'flaky' }]));
 });

@@ -87,6 +87,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         now: () -> Long = VitroClock::now,
         pageUrl: () -> String? = { null },
         watchEntity: (entityId: String) -> Unit = {},
+        loadDisplay: (entityIds: Collection<String>) -> Boolean = { false },
         watchAllEntities: () -> Unit = {},
         watchRegistries: (onChange: (JSONObject) -> Unit) -> () -> Unit = { { } },
         watchToken: (onChange: () -> Unit) -> () -> Unit = { { } },
@@ -129,6 +130,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             now = now,
             pageUrl = pageUrl,
             watchEntity = watchEntity,
+            loadDisplay = loadDisplay,
             watchAllEntities = { _ -> watchAllEntities() },
             watchRegistries = watchRegistries,
             watchToken = watchToken,
@@ -202,6 +204,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val now: () -> Long get() = session.now
     val pageUrl: () -> String? get() = session.pageUrl
     val watchEntity: (entityId: String) -> Unit get() = session.watchEntity
+    val loadDisplay: (entityIds: Collection<String>) -> Boolean get() = session.loadDisplay
     val watchRegistries: (onChange: (JSONObject) -> Unit) -> () -> Unit get() = session.watchRegistries
     val watchToken: (onChange: () -> Unit) -> () -> Unit get() = session.watchToken
     val touch: Boolean get() = session.touch

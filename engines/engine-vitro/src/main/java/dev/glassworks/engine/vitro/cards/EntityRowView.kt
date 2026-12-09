@@ -227,20 +227,6 @@ internal class EntityRowView(
     fun setState(text: CharSequence): Boolean = (state?.set(text) ?: false).also { if (it) textSets++ }
 
     /**
-     * The entity's unit, for a state that ends with it: HA writes the blank before it as a no-break space, so the state
-     * never wraps between its number and its unit (Vitro's formatted state has a plain blank there). A change needs
-     * [commit], as a new state does.
-     */
-    var stateUnit: String?
-        get() = state?.glue
-        set(v) {
-            val st = state ?: return
-            if (st.glue == v) return
-            st.glue = v
-            textSets++
-        }
-
-    /**
      * After a change of text: lays the row out again, on its own when it keeps its height (a new state is a new width
      * for the name and the state, never for the row), else asks its parent.
      */
@@ -521,23 +507,10 @@ internal class EntityRowView(
             private set
 
         /**
-         * What the layout is made of: [text], with the blank before [glue] (a state's unit) as HA writes it, a
-         * no-break space (`blankBeforeUnit`), so "21.4 °C" never wraps between its number and its unit. Vitro's own
-         * formatted state keeps a plain space there ([HaFormat.blankBeforeUnit]).
+         * What the layout is made of: [text], with U+202F before AM/PM turned into a plain space for wrapping
+         * ([HaFormat.blankBeforeUnit] already writes U+00A0 before units so "21.4\u00A0°C" stays together).
          */
         private var layoutText: CharSequence = ""
-        var glue: String? = null
-            set(v) {
-                if (field == v) return
-                field = v
-                relayoutText()
-                desired = -1
-                minContent = -1
-                layout = null
-                boringDir = null
-                probe = null
-                keptFor = -1
-            }
         private var desired = -1
 
         /** [minContentWidth] of [layoutText], made once per text (the paint doesn't change), or -1 until asked. */
@@ -604,12 +577,8 @@ internal class EntityRowView(
         }
 
         private fun relayoutText() {
-            val g = glue
-            val glued: CharSequence = if (!g.isNullOrEmpty() && text.length > g.length && text.endsWith(" $g")) {
-                text.substring(0, text.length - g.length - 1) + "\u00A0" + g
-            } else text
-            // HaFormat's ICU tables hold U+202F before AM/PM; keep numeric separators ("1\u202F249 W") non-breaking.
-            layoutText = if (!ellipsize && glued.indexOf('\u202F') >= 0) glued.toString().replace(EntityRowSupport.AMPM_NNBSP, " ") else glued
+            // HaFormat's ICU tables hold U+202F before AM/PM; keep numeric separators ("1\u202F249\u00A0W") non-breaking.
+            layoutText = if (!ellipsize && text.indexOf('\u202F') >= 0) text.toString().replace(EntityRowSupport.AMPM_NNBSP, " ") else text
         }
 
         /**

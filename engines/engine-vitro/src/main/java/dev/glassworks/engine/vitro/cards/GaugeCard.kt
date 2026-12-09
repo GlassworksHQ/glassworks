@@ -20,6 +20,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -164,7 +165,8 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             // A custom unit can't keep a locale's position: the value alone (`valueFromParts`), then the unit (HA's
             // ha-gauge `label`).
             // ha-gauge's `valueText || formatNumber(value)`: an empty text shows the gauge's number ("0" for "").
-            customUnit != null -> parts.first.trim().ifEmpty { HaFormat.formatNumber(value) } + if (customUnit == "%") "%" else " $customUnit"
+            customUnit != null -> parts.first.trim().ifEmpty { HaFormat.formatNumber(value) } +
+                if (customUnit == "%") HaFormat.blankBeforePercent(HaLocale.current) + "%" else " $customUnit"
             attribute != null -> parts.first.ifEmpty { HaFormat.formatNumber(value) }.let { v ->
                 if (parts.second.isEmpty()) v else v + HaFormat.blankBeforeUnit(parts.second) + parts.second
             }

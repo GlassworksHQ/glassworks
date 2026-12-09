@@ -652,7 +652,9 @@ internal class HaBootstrapMetadata(
                 if (gen != transport.generation) return@request
                 // Words in a language the user has left since: the request in the new one is on its way.
                 if (type == "frontend/get_translations" && language != HaLocale.current.language) { settleDisplay(gen); return@request }
+                // Refused: nothing more comes this connection, and a More Info sheet doesn't wait for it (#1744).
                 if (res.optBoolean("success", false)) res.optJSONObject("result")?.let { r -> applyDisplay { apply(r) } }
+                else applyDisplay { HaDisplay.refused(category == "entity_component", type == "frontend/get_icons", names) }
                 settleDisplay(gen)
             }
             if (sent < 0) settleDisplay(gen) // not sent (the connection is going): nothing else will settle it
