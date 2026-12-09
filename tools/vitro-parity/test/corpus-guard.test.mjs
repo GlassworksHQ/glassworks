@@ -4,7 +4,7 @@
 // or a local corpus whose refs/ or assets/ lead into it. A run against a real Home Assistant never writes there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, linkSync, mkdtempSync, readFileSync, symlinkSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdtempSync, readFileSync, statSync, symlinkSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -186,4 +186,47 @@ test("capture.mjs writes only through the checked helpers, and they refuse befor
 test("the refusal says what marks the committed corpus", async () => {
   const { checkCorpusWrite } = await import('../lib/args.mjs');
   assert.throws(() => checkCorpusWrite(COMMITTED, { fake: false }), /frames\.json beside corpus\//);
+});
+
+test("a relative symlink is resolved against its real parent, as the system resolves it", async (t) => {
+  const { checkCorpusWrite } = await import('../lib/args.mjs');
+  withTmp((tmp) => {
+    // stage/parity is a committed corpus (a copy); stage/real-local sits beside it, and the local corpus is a symlink
+    // to it from elsewhere: `../parity/...` from the local corpus lands in stage/parity, not elsewhere/parity.
+    const stage = join(tmp, 'stage');
+    committedCopy(join(stage, 'parity'));
+    mkdirSync(join(stage, 'real-local'), { recursive: true });
+    mkdirSync(join(tmp, 'elsewhere'));
+    if (!link(t, join(stage, 'real-local'), join(tmp, 'elsewhere', 'local'))) return;
+    symlinkSync(join('..', 'parity', 'refs', 's1', 'a.png'), join(stage, 'real-local', 'a.png'));
+    assert.throws(() => checkCorpusWrite(join(tmp, 'elsewhere', 'local', 'a.png'), { fake: false }), /committed corpus/);
+  });
+});
+
+test("every directory under this checkout's committed corpus counts by its device and inode (a bind mount of any of them)", async () => {
+  const { ownIdentities } = await import('../lib/args.mjs');
+  withTmp((tmp) => {
+    const own = join(tmp, 'own');
+    const deep = join(own, 'refs', 's1', 'deeper');
+    mkdirSync(deep, { recursive: true });
+    const id = (p) => { const s = statSync(p); return `${s.dev}:${s.ino}`; };
+    const ids = ownIdentities([own]);
+    for (const d of [own, join(own, 'refs'), join(own, 'refs', 's1'), deep]) assert.ok(ids.has(id(d)), d);
+  });
+});
+
+test("every entry already under a local corpus's output folders is checked before anything of a real HA's is read", async (t) => {
+  const { checkCorpusTree } = await import('../lib/args.mjs');
+  withTmp((tmp) => {
+    const committed = committedCopy(join(tmp, 'committed'));
+    const local = join(tmp, 'local');
+    mkdirSync(join(local, 'corpus'), { recursive: true });
+    mkdirSync(join(local, 'dashboards'), { recursive: true });
+    assert.doesNotThrow(() => checkCorpusTree(join(local, 'dashboards'), { fake: false }));
+    if (!link(t, join(committed, 'corpus', 'home.json'), join(local, 'dashboards', 'home.json'))) return;
+    assert.throws(() => checkCorpusTree(join(local, 'dashboards'), { fake: false }), /committed corpus/);
+    const run = capture(tmp, ['capture', '--root', local, '--real-ha', '--cases', 'tile-light']);
+    assert.notEqual(run.status, 0);
+    assert.match(run.stderr, /committed corpus/, run.stderr);
+  });
 });
