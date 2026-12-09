@@ -222,7 +222,8 @@ class SectionsViewChromeTest {
         org.robolectric.RuntimeEnvironment.setQualifiers("w400dp-h800dp-port-mdpi")
         try {
             val sections = JSONArray()
-            for (i in 0 until 12) sections.put(section(tile("light.a"), tile("light.b"), tile("light.c"), tile("light.a")))
+            // Long enough to scroll at four columns too.
+            for (i in 0 until 30) sections.put(section(tile("light.a"), tile("light.b"), tile("light.c"), tile("light.a")))
             val vv = render(JSONObject().put("sections", sections), w = 400, h = 800)
             fun scroll() = vv.currentScroll()!!
             fun range(s: android.widget.ScrollView) = (s.getChildAt(0).height - s.height).coerceAtLeast(0)
