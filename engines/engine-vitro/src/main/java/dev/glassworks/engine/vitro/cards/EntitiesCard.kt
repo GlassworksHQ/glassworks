@@ -125,11 +125,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         // any of them is "on"; with none it draws nothing, in a header that stays.
         val toggleRows = ArrayList<Pair<String, () -> Boolean>>()
         // `show_header_toggle === undefined`: a null is defined, and `!!null` is no toggle (as the size reads it).
-        val explicitToggle = if (config.raw.has("show_header_toggle")) {
-            !config.raw.isNull("show_header_toggle") && config.raw.optBoolean("show_header_toggle", false)
-        } else {
-            null
-        }
+        val explicitToggle = if (!config.raw.has("show_header_toggle")) null
+            else !config.raw.isNull("show_header_toggle") && config.raw.optBoolean("show_header_toggle", false)
         val titleKey = config.raw.has("title")
         val toggleConfigured = explicitToggle ?: titleKey
         val masterSwitch: HaSwitchView? =
