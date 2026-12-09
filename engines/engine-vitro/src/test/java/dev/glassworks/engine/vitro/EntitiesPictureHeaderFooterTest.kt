@@ -49,13 +49,14 @@ class EntitiesPictureHeaderFooterTest {
     private val calls = ArrayList<Pair<String, String>>()
     private val navigations = ArrayList<String>()
     private val moreInfo = ArrayList<String>()
+    private val toasts = ArrayList<dev.glassworks.engine.vitro.ui.HaToast>()
 
     private fun ctx() = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { d, s, _, _ -> calls += d to s },
-        navigate = { navigations += it }, openMoreInfo = { moreInfo += it },
+        navigate = { navigations += it }, openMoreInfo = { moreInfo += it }, showToast = { toasts += it },
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
 
@@ -90,7 +91,13 @@ class EntitiesPictureHeaderFooterTest {
         assertEquals("the card's width", inner, pic.width)
         assertEquals("at the image's 5:1 shape", inner / 5f, pic.height.toFloat(), 1f)
         val title = all(c).first { v -> drawnWords(v).any { it.contains("Living room") } }
-        assertTrue("16 px under it, then the title's header", topIn(c, title) >= topIn(c, pic) + pic.height + (16 * density).toInt())
+        // The same card without the header: its title sits as far under the card's top as it does here under the
+        // picture's 16 px margin.
+        val bare = EntitiesCardView(ctx(), card("""{"type": "entities", "title": "Living room", "entities": ["light.lamp"]}"""))
+        layout(bare, 400)
+        val bareTitle = all(bare).first { v -> drawnWords(v).any { it.contains("Living room") } }
+        assertEquals("16 px under it, then the title's header", topIn(bare, bareTitle) - bare.paddingTop + (16 * density).toInt(),
+            topIn(c, title) - (topIn(c, pic) + pic.height))
         assertEquals("The living room", pic.contentDescription)
         pic.performClick()
         assertEquals(listOf("/lovelace/living"), navigations)
@@ -138,6 +145,7 @@ class EntitiesPictureHeaderFooterTest {
         val pic = all(c).filterIsInstance<PictureHeaderFooterView>().single()
         pic.performClick()
         assertTrue(moreInfo.isEmpty() && calls.isEmpty() && navigations.isEmpty())
+        assertEquals("HA's More Info with nothing to open says so", 1, toasts.size)
         assertTrue("no hold without a hold_action", !pic.isLongClickable)
     }
 
