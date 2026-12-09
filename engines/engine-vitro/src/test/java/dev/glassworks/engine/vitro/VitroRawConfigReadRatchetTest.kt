@@ -66,7 +66,20 @@ class VitroRawConfigReadRatchetTest {
         fun count(src: String): Int = Regex("""\.optString\(""").findAll(KotlinComments.code(src)).count()
 
         fun check(counts: Map<String, Int>, allowed: Map<String, Int>): List<String> {
-            return emptyList()
+            val problems = ArrayList<String>()
+            val use = "read a config key with JSONObject.text (model/ConfigText.kt), which reads a key left empty (JSON null) as none, not \"null\" (#1659)"
+            for ((path, n) in counts.toSortedMap()) {
+                val a = allowed[path]
+                when {
+                    a == null && n > 0 -> problems += "$path reads config with raw optString $n time(s) and has no allowance: $use"
+                    a == null -> Unit
+                    n > a -> problems += "$path reads config with raw optString $n times, over its allowance of $a: $use"
+                    n == 0 -> problems += "$path has no raw optString read now: remove its entry from ALLOWED"
+                    n < a -> problems += "$path is down to $n raw optString read(s) from $a: lowered: update the allowlist, ALLOWED[\"$path\"] = $n"
+                }
+            }
+            for (path in allowed.keys - counts.keys) problems += "$path is gone: remove its entry from ALLOWED"
+            return problems.sortedBy { it.substringBefore(' ') }
         }
     }
 
