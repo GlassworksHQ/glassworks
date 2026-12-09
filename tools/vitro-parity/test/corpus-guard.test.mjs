@@ -4,7 +4,7 @@
 // or a local corpus whose refs/ or assets/ lead into it. A run against a real Home Assistant never writes there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, linkSync, mkdtempSync, readFileSync, symlinkSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdtempSync, readFileSync, symlinkSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -139,26 +139,24 @@ test("a directory that is this checkout's parity/, refs/ or assets/ by its devic
 test('a destination that is a symlink, dangling or not, needs its target to pass too', async (t) => {
   const { checkCorpusWrite } = await import('../lib/args.mjs');
   withTmp((tmp) => {
+    // A copy stands in for the committed corpus: a broken guard writes nothing into the real one.
+    const committed = committedCopy(join(tmp, 'committed'));
     const dir = join(tmp, 'local', 'refs', 's1');
     mkdirSync(dir, { recursive: true });
     const file = join(dir, 'a.png');
-    if (!link(t, join(COMMITTED, 'refs', 's1', 'not-made-yet.png'), file)) return;
+    if (!link(t, join(committed, 'refs', 's1', 'not-made-yet.png'), file)) return;
     assert.throws(() => checkCorpusWrite(file, { fake: false }), /committed corpus/);
   });
 });
 
 test('an existing file with other hard links is never overwritten by a real-HA run', async () => {
   const { checkCorpusWrite } = await import('../lib/args.mjs');
-  // On the committed corpus's own file system, so the link can be made.
-  const dir = mkdtempSync(join(REPO, 'build', 'corpus-guard-'));
-  const linked = join(dir, 'frames.json');
-  try {
-    linkSync(join(COMMITTED, 'frames.json'), linked);
-    assert.throws(() => checkCorpusWrite(linked, { fake: false }), /hard link/);
-  } finally {
-    if (existsSync(linked)) unlinkSync(linked);
-    rmSync(dir, { recursive: true, force: true });
-  }
+  // Its other link could be anywhere, the committed corpus included: two links of a file of its own stand in.
+  withTmp((tmp) => {
+    writeFileSync(join(tmp, 'a.json'), '{}');
+    linkSync(join(tmp, 'a.json'), join(tmp, 'b.json'));
+    assert.throws(() => checkCorpusWrite(join(tmp, 'b.json'), { fake: false }), /hard link/);
+  });
 });
 
 test("capture.mjs writes only through the checked helpers, and they refuse before they write", async (t) => {
@@ -168,9 +166,11 @@ test("capture.mjs writes only through the checked helpers, and they refuse befor
   assert.match(source, /writeCorpusFiles\(/, "the staged references and shared.json");
   assert.match(source, /writeCorpusFile\(dashboardFile/, "a real dashboard's file");
   withTmp((tmp) => {
+    // A copy stands in for the committed corpus: a broken guard writes nothing into the real one.
+    const committed = committedCopy(join(tmp, 'committed'));
     const dir = join(tmp, 'local', 'refs', 's1');
     mkdirSync(dir, { recursive: true });
-    const target = join(COMMITTED, 'refs', 's1', 'corpus-guard-not-made.png');
+    const target = join(committed, 'refs', 's1', 'not-made.png');
     if (!link(t, target, join(dir, 'a.png'))) return;
     const fine = join(tmp, 'local', 'refs', 's1', 'b.png');
     assert.throws(() => writeCorpusFiles([[fine, 'b'], [join(dir, 'a.png'), 'a']], { fake: false }), /committed corpus/);
