@@ -560,12 +560,17 @@ class HaDashboardClientTest {
     @Test
     fun anIntegrationsWordsComeAtConnectForTheRegistrysTranslationKeys() {
         keyedRegistry()
-        // The domains' words answer last (a busy HA, or CI): the integration's can be in while its domain's are out.
+        // The domains' words answer late (a busy HA, or CI): the integration's can be in while its domain's are out. The
+        // registry later still: its domain's words can be in before the registry says the washer reads its integration's.
         server.answerDelayOf = ::componentWordsLate
+        server.answerDelayMs = { type -> if (type == "config/entity_registry/list_for_display") 1_500L else 0L }
         val c = connected()
         // Its words: its integration's, and its domain's (the fake refuses `entity_component`, so the sensor domain's are
         // settled by their own request's refusal, which comes after the integration's answer here).
-        awaitCondition("the washer's words in") { !HaDisplay.wordsMissing(listOf("sensor.washer_operation")) }
+        // Its integration's too: an entity the registry doesn't hold yet has no integration words to miss.
+        awaitCondition("the washer's words in") {
+            HaDisplay.hasPlatformWords("home_connect") && !HaDisplay.wordsMissing(listOf("sensor.washer_operation"))
+        }
         assertEquals("one request, for the keyed integration only", listOf(listOf("home_connect")), entityWordsAsks().map { it.integrations() })
         assertFalse("its More Info doesn't wait", c.loadDisplayFor(listOf("sensor.washer_operation")))
         c.roundTrip() // what that sent (its icons, and its words if it asked again) is in
@@ -1517,18 +1522,18 @@ class HaDashboardClientTest {
 
     @Test
     fun compressedDiffEventsUpdateTheStoreAndWakeItsSubscribers() {
-        connected()
-        awaitCondition("entities") { store.size() == 4 }
-        // Counted: the notifications that carry the diff. The snapshot's own dispatch can still be running when
-        // `size() == 4` holds (states go in before listeners hear), and it may reach this listener with "on". A display
-        // re-render (renotifyAll, when a round of display requests settles) tells every listener again, and a round can
-        // settle after the diff: the startup's display data comes in several rounds (the registries, every component's
-        // words once the user's language is known, the domains left to them, the snapshot's), and on a busy CI runner
-        // one landed after it, so the lamp heard "off" twice. A re-render bumps the display generation before it tells
-        // anyone, so the listener tells it from the diff's own notification (all on the socket's thread).
+        // Counted: the notifications that carry the diff. A display re-render (renotifyAll, when a round of display
+        // requests settles) tells every listener again, and a round can settle after the diff: the startup's display
+        // data comes in several rounds (the registries, every component's words once the user's language is known, the
+        // domains left to them, the snapshot's), and on a busy CI runner one landed after it, so the lamp heard "off"
+        // twice. A re-render bumps the display generation before it tells anyone, so the listener tells one from the
+        // diff's own notification: a call whose generation moved since its last is a re-render. Its baseline is read and
+        // it subscribes before the client exists, so no re-render can fall between them; every one after reaches it.
         val woken = AtomicInteger(0)
         val sawRemovalFirst = java.util.concurrent.atomic.AtomicBoolean(true)
         val seenGeneration = AtomicInteger(store.displayGeneration)
+        // One between the baseline and the subscription (#1818 review): the snapshot's own notification ("on") takes it.
+        store.renotifyAll()
         store.subscribe("light.lounge_lamp") { s ->
             val generation = store.displayGeneration
             if (seenGeneration.getAndSet(generation) != generation) return@subscribe // a display re-render
@@ -1538,6 +1543,8 @@ class HaDashboardClientTest {
                 woken.incrementAndGet()
             }
         }
+        connected()
+        awaitCondition("entities") { store.size() == 4 }
         val sub = server.commands("subscribe_entities").single().getInt("id")
 
         server.pushEvent(
