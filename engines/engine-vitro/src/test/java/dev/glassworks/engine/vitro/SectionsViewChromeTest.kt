@@ -216,6 +216,38 @@ class SectionsViewChromeTest {
         }
     }
 
+    @Test fun aRebuildForANewColumnCountKeepsTheScrollWhereItWas() {
+        // HA re-lays its sections out in place on a resize, so the page stays about where it was; Vitro's rebuild keeps
+        // the same share of the scroll range instead of jumping to the top.
+        org.robolectric.RuntimeEnvironment.setQualifiers("w400dp-h800dp-port-mdpi")
+        try {
+            val sections = JSONArray()
+            for (i in 0 until 12) sections.put(section(tile("light.a"), tile("light.b"), tile("light.c"), tile("light.a")))
+            val vv = render(JSONObject().put("sections", sections), w = 400, h = 800)
+            fun scroll() = vv.currentScroll()!!
+            fun range(s: android.widget.ScrollView) = (s.getChildAt(0).height - s.height).coerceAtLeast(0)
+            val before = scroll()
+            assertTrue("a long page at one column: ${range(before)}", range(before) > 800)
+            before.scrollTo(0, range(before) / 2)
+            draw(vv, 400, 800)
+            org.robolectric.RuntimeEnvironment.setQualifiers("w1440dp-h720dp-land-mdpi")
+            vv.dispatchConfigurationChanged(activity.resources.configuration)
+            draw(vv, 1440, 720)
+            ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            draw(vv, 1440, 720)
+            ShadowLooper.idleMainLooper()
+            draw(vv, 1440, 720)
+            val after = scroll()
+            assertTrue("the view was built again", after !== before)
+            val r = range(after)
+            assertTrue("still a page to scroll: $r", r > 0)
+            val share = after.scrollY.toFloat() / r
+            assertTrue("about halfway down still: ${after.scrollY} of $r", share in 0.35f..0.65f)
+        } finally {
+            org.robolectric.RuntimeEnvironment.setQualifiers("w1440dp-h720dp-land-mdpi")
+        }
+    }
+
     @Test fun aWidthWithTheSameColumnCountBuildsNothingAgain() {
         // A window resized to another width with the same count (`max_columns: 2` at 1440 and 1000 px) keeps the tree.
         try {
