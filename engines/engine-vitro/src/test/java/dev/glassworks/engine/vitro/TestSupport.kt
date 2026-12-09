@@ -396,6 +396,9 @@ class FakeHaServer {
      * at once. The measurement's network ([WarmStartMeasureTest]); `auth` waits too.
      */
     @Volatile var answerDelayMs: (type: String) -> Long = { 0L }
+
+    /** As [answerDelayMs], by the whole command ([JSONObject], its category say): the longer of the two applies. */
+    @Volatile var answerDelayOf: (msg: JSONObject) -> Long = { 0L }
     private val delayer by lazy {
         java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "fake-ha-delay").apply { isDaemon = true } }
     }
@@ -533,7 +536,7 @@ class FakeHaServer {
             }
         }
         if (held) return
-        val delay = answerDelayMs(type)
+        val delay = maxOf(answerDelayMs(type), answerDelayOf(m))
         if (delay > 0) {
             delayer.schedule({ if (!sock.closed) answer(sock, m) }, delay, java.util.concurrent.TimeUnit.MILLISECONDS)
             return

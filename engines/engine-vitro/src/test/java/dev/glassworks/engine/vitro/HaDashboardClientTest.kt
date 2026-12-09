@@ -527,6 +527,9 @@ class HaDashboardClientTest {
         }
     }
 
+    /** The fake's delay for the domains' words (`entity_component`), which then land after every other answer. */
+    private fun componentWordsLate(msg: JSONObject): Long = if (msg.optString("category") == "entity_component") 300L else 0L
+
     private fun entityWordsAsks() = server.commands("frontend/get_translations").filter { it.optString("category") == "entity" }
 
     /**
@@ -557,8 +560,12 @@ class HaDashboardClientTest {
     @Test
     fun anIntegrationsWordsComeAtConnectForTheRegistrysTranslationKeys() {
         keyedRegistry()
+        // The domains' words answer last (a busy HA, or CI): the integration's can be in while its domain's are out.
+        server.answerDelayOf = ::componentWordsLate
         val c = connected()
-        awaitCondition("the washer's words in") { HaDisplay.hasPlatformWords("home_connect") }
+        // Its words: its integration's, and its domain's (the fake refuses `entity_component`, so the sensor domain's are
+        // settled by their own request's refusal, which comes after the integration's answer here).
+        awaitCondition("the washer's words in") { !HaDisplay.wordsMissing(listOf("sensor.washer_operation")) }
         assertEquals("one request, for the keyed integration only", listOf(listOf("home_connect")), entityWordsAsks().map { it.integrations() })
         assertFalse("its More Info doesn't wait", c.loadDisplayFor(listOf("sensor.washer_operation")))
         c.roundTrip() // what that sent (its icons, and its words if it asked again) is in
@@ -1510,19 +1517,21 @@ class HaDashboardClientTest {
 
     @Test
     fun compressedDiffEventsUpdateTheStoreAndWakeItsSubscribers() {
-        // The display data (the registries, sent after the entity subscription) re-renders every listener once it
-        // settles (renotifyAll): the fake's area registry has data, so it does. Its answers can land after the diff
-        // below, and the lamp's listener would hear "off" twice. Waited for, so the only "off" it hears is the diff's.
-        val displaySettled = java.util.concurrent.atomic.AtomicBoolean(false)
-        store.subscribe(EntityStore.DISPLAY_KEY) { displaySettled.set(true) }
         connected()
         awaitCondition("entities") { store.size() == 4 }
-        awaitCondition("display data settled") { displaySettled.get() }
         // Counted: the notifications that carry the diff. The snapshot's own dispatch can still be running when
-        // `size() == 4` holds (states go in before listeners hear), and it may reach this listener with "on".
+        // `size() == 4` holds (states go in before listeners hear), and it may reach this listener with "on". A display
+        // re-render (renotifyAll, when a round of display requests settles) tells every listener again, and a round can
+        // settle after the diff: the startup's display data comes in several rounds (the registries, every component's
+        // words once the user's language is known, the domains left to them, the snapshot's), and on a busy CI runner
+        // one landed after it, so the lamp heard "off" twice. A re-render bumps the display generation before it tells
+        // anyone, so the listener tells it from the diff's own notification (all on the socket's thread).
         val woken = AtomicInteger(0)
         val sawRemovalFirst = java.util.concurrent.atomic.AtomicBoolean(true)
+        val seenGeneration = AtomicInteger(store.displayGeneration)
         store.subscribe("light.lounge_lamp") { s ->
+            val generation = store.displayGeneration
+            if (seenGeneration.getAndSet(generation) != generation) return@subscribe // a display re-render
             if (s?.state == "off") {
                 // Recorded before the count: a reader that sees the count also sees this.
                 if (store["sensor.unreferenced_power"] != null) sawRemovalFirst.set(false)
@@ -1541,6 +1550,8 @@ class HaDashboardClientTest {
         awaitCondition("diff applied") {
             store["light.lounge_lamp"]!!.state == "off" && store["sensor.unreferenced_power"] == null && woken.get() == 1
         }
+        // A display round that settles after it, as on CI: the re-render isn't the diff's.
+        store.renotifyAll()
         val lamp = store["light.lounge_lamp"]!!
         assertFalse("rgb_color" in lamp.attributes)
         assertEquals(0, (lamp.attributes["brightness"] as Number).toInt())
