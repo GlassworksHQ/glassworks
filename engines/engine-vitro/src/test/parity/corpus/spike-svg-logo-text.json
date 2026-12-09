@@ -1,0 +1,14 @@
+{
+ "title": "SPIKE (#1804) SVG by URL: A wordmark: text in a named font with a fallback, letter-spacing and a tspan",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/svg/logo-text.svg"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

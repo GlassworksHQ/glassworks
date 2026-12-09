@@ -165,6 +165,8 @@ carry it.
   `androidx.media3:media3-exoplayer-hls:1.11.1`.
 - **ZXing** core 3.5.3: `com.google.zxing:core:3.5.3`. Apache-2.0, Copyright ZXing authors.
   https://github.com/zxing/zxing (tag `zxing-3.5.3`).
+- **AndroidSVG** 1.4: `com.caverock:androidsvg-aar:1.4`. Apache-2.0, Copyright 2013 Paul LeBeau, Cave Rock
+  Software Ltd. https://github.com/BigBadaboom/androidsvg (tag `v1.4`). Vitro draws SVG pictures with it (#1804).
 - **XZ for Java** 1.10: `org.tukaani:xz:1.10`. 0BSD. https://github.com/tukaani-project/xz-java
   (tag `v1.10`).
 

@@ -1,0 +1,14 @@
+{
+ "title": "SPIKE (#1804) SVG by URL: An icon styled by a <style> sheet with descendant and :first-child selectors and a presentation attribute it overrides",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/svg/icon-css-selectors.svg"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

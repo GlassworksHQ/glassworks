@@ -1,0 +1,14 @@
+{
+ "title": "SPIKE (#1804) SVG by URL: A plan with a viewBox and no width or height: the picture takes the viewBox's shape at full width",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/svg/viewbox-only.svg"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

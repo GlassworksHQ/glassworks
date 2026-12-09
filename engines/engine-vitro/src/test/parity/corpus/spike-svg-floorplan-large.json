@@ -1,0 +1,14 @@
+{
+ "title": "SPIKE (#1804) SVG by URL: A large floor plan as ha-floorplan uses one: a <style> sheet of classes, 40 rooms, furniture as <symbol>s placed with <use>, a hatch <pattern>, labels",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/svg/floorplan-large.svg"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

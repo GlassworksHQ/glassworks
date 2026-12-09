@@ -508,7 +508,22 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             }
             try {
                 // Bounded before decoding: a huge asset (with or without a Content-Length) fails, not the heap.
-                if (conn.responseCode in 200..299) decodeDownsampled(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_IMAGE_BYTES, expected = conn.contentLength.toLong()) }, fullColor) else null
+                if (conn.responseCode in 200..299) {
+                    val bytes = conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_IMAGE_BYTES, expected = conn.contentLength.toLong()) }
+                    // SPIKE (#1804): a picture the bitmap decoder can't read that is an SVG, drawn with AndroidSVG.
+                    decodeDownsampled(bytes, fullColor) ?: if (SvgImages.looksLikeSvg(bytes)) {
+                        val t0 = android.os.SystemClock.elapsedRealtime()
+                        SvgImages.render(bytes, MAX_IMAGE_DIM).also {
+                            android.util.Log.i("VitroDeviceParity.Vitro", "VitroSvg " + "${fullUrl.substringAfterLast('/')}: ${bytes.size} B drawn in " +
+                                "${android.os.SystemClock.elapsedRealtime() - t0} ms (${SvgImages.lastCost}), ${it?.width}x${it?.height}, unsupported " +
+                                SvgImages.unsupported(String(bytes, Charsets.UTF_8)))
+                        }
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
             } finally {
                 conn.disconnect()
             }

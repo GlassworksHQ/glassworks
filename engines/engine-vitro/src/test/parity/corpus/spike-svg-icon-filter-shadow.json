@@ -1,0 +1,14 @@
+{
+ "title": "SPIKE (#1804) SVG by URL: An icon with a drop shadow (a filter: feGaussianBlur and feOffset), which AndroidSVG doesn't draw",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/svg/icon-filter-shadow.svg"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 80" width="200" height="80">
+  <rect width="200" height="80" rx="10" fill="#e8f0fe"/>
+  <foreignObject x="10" y="10" width="180" height="60"><div xmlns="http://www.w3.org/1999/xhtml" style="font:bold 20px sans-serif;color:#174ea6">HTML inside</div></foreignObject>
+</svg>

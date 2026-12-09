@@ -1,0 +1,14 @@
+{
+ "title": "SPIKE (#1804) SVG by URL: An extra-large floor plan (about 1 MB): 300 rooms of furniture, labels and detail, for decode time and memory",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/svg/floorplan-xl.svg"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}
