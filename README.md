@@ -10,8 +10,8 @@
 <h1 align="center">Glassworks</h1>
 
 <p align="center">
-  <b>The open core for Home Assistant wall panels</b><br>
-  Turn a wall panel or Android tablet into a local ESPHome device with your full-screen dashboard, voice assistant, music player, sensors, and radios.
+  <b>The open core for Home Assistant wall panels and Android tablets</b><br>
+  Turn any Android 6+ tablet or locked wall panel into a local ESPHome device running your real Home Assistant dashboard, voice assistant, music &amp; video player, sensors, and radios.
 </p>
 
 <p align="center">
@@ -33,22 +33,30 @@
   </a>
 </p>
 
+<p align="center">
+  <a href="https://www.glassworks.dev">Website</a> ·
+  <a href="frames/generic-android/README.md">Android Tablet APK / Obtainium</a> ·
+  <a href="https://kiln.glassworks.dev">Install Wall Panels with Kiln</a> ·
+  <a href="https://www.glassworks.dev/blueprints#vitro-check">Vitro YAML Checker</a> ·
+  <a href="docs/README.md">Docs</a>
+</p>
+
 ---
 
-Glassworks turns a wall panel or Android tablet into a clean, local Home Assistant device. Home Assistant handles all of your automations and dashboards, while Glassworks hands it the panel's screen, microphones, speaker, sensors, and radios as a single ESPHome device. You install nothing in Home Assistant—no custom integration, no cloud service, and no Glassworks account.
+Glassworks turns an Android tablet or dedicated wall panel into a clean, local Home Assistant device. Home Assistant stays the brain (your dashboards, automations, and single source of truth), while Glassworks hands it the screen, microphones, speaker, sensors, and radios as one native ESPHome device. Nothing gets installed in Home Assistant: no custom integration, no companion server, no cloud service, and no Glassworks account. Core is **MPL-2.0**; standalone libraries and frame apps are **MIT**.
 
 New here? Read the **[Getting started guide](docs/getting-started.md)** or browse the full docs at **[glassworks.dev/docs](https://www.glassworks.dev/docs)**.
 
-## Have an Aqara Panel Hub S1 Plus? Start here
+## Quick start
 
-This repository began as **S1 Unleashed**. The Aqara Panel Hub S1 Plus is now Glassworks' reference device, and its dedicated page has everything you need:
+Pick your hardware:
 
-- **[Install from your browser with Kiln →](https://kiln.glassworks.dev/aqara-s1-plus)** — Plug in a USB-C cable and use Chrome or Edge. Kiln backs up your panel first, verifies every write, and includes built-in undo.
-- **[Aqara S1 Plus device guide](frames/aqara-s1-plus/README.md)** — Features, current status, Zigbee/Thread radio setup, updates, known issues, undo, and FAQ.
+- **Any Android 6+ tablet (no root, 60 seconds):** Grab **[Glassworks for Generic Android](frames/generic-android/README.md)** via direct APK or 1-tap Obtainium (Android 8+ standard build, plus a dedicated Android 6–7 legacy build for older tablets). Sign into Home Assistant and optionally turn on **Settings → Labs → Vitro renderer**.
+- **Locked wall panels (browser installer, no CLI):** Plug in over USB and open **[Kiln →](https://kiln.glassworks.dev)** in Chrome or Edge. Kiln backs up stock firmware first wherever supported, verifies every write, and keeps a built-in way back. *(This repository began as **S1 Unleashed** on the [Aqara Panel Hub S1 Plus](frames/aqara-s1-plus/README.md); see [Supported frames](#supported-frames) for every panel.)*
 
-Already running Glassworks? New releases continue to appear in Home Assistant under *Settings → Updates*.
+Already running Glassworks? New releases appear automatically in Home Assistant under *Settings → Updates*.
 
-Jump to:
+Aqara S1 Plus quick links:
 <a id="install"></a><a id="what-you-need"></a><a id="the-web-installer-recommended"></a><a id="the-command-line"></a>[Install](frames/aqara-s1-plus/README.md#install) ·
 <a id="why"></a><a id="what-you-get"></a>[Features](frames/aqara-s1-plus/README.md#what-you-get) ·
 <a id="status"></a>[Status](frames/aqara-s1-plus/README.md#status) ·
@@ -59,13 +67,29 @@ Jump to:
 <a id="supported-hardware"></a>[Supported hardware](frames/aqara-s1-plus/README.md#supported-hardware) ·
 <a id="faq"></a>[FAQ](frames/aqara-s1-plus/README.md#faq)
 
+## Vitro (Labs): Your Home Assistant dashboard, minus the browser
+
+<p align="center">
+  <a href="docs/vitro.md">
+    <img alt="Vitro headline improvements on the Aqara S1 Plus: Clarity grade D to A+ premium, 17x faster to use (41.9 s to 2.4 s), 2.5x smoother scroll (58 fps page and screen vs. about 23 fps on screen and 3.6 fps page redraws), and 74% less RAM (1,039 MB to 269 MB at idle)" src="site/blog/2026-12-10-vitro/headline-stats.webp" width="760">
+  </a>
+</p>
+
+**Vitro** (available under *Settings → Labs*) is a native Android rendering engine for the **Home Assistant dashboard you already built**. It connects straight to Home Assistant's WebSocket API in Kotlin and draws your real Lovelace dashboard with Android Views and Canvas. Zero rebuilding, zero second dashboard editor, and if every card on a view draws natively, GeckoView never even starts.
+
+- **Real Lovelace coverage, verified by 2,500+ CI parity cases:** Draws Home Assistant's built-in **Home overview (`/home`)**, **46 built-in HA cards** (plus `iframe` in an island), **15 tile features** (including inline), and **31 popular HACS cards** natively (full Mushroom suite, `custom:button-card`, `bar-card`, `clock-weather-card`, `mini-media-player`, `mini-graph-card`, `modern-circular-gauge`, Bubble Card's separator & buttons, `custom:mod-card`, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, `vertical-stack-in-card`, and `layout-card`), alongside native WebRTC/HLS/MJPEG cameras, HA themes, custom fonts, and More-Info dialogs.
+- **Automatic fallback when needed:** Unrecognized custom cards run in tiny isolated loopback (`127.0.0.1`) GeckoView islands, and views or custom wrappers that need Home Assistant's full frontend hand off cleanly so nothing breaks.
+- **Measured on real hardware ([Clarity](docs/clarity.md)):** On the 32-bit Aqara S1 Plus (120-card, 4-camera WebRTC heavy dashboard), Vitro jumps **D → A+ premium** (`41.9 s → 2.4 s` ready to use, `57.9 fps` scroll page & screen vs. `~23 fps` on screen / `3.6 fps` page redraws, `1,039 MB → 269 MB` typical idle RAM). Google Pixel Tablet jumps **B → A+** (`2.24 s → 0.22 s`), Shelly Wall Display XL earns **A** (`32.4 s → 2.6 s`), and the 930 MB Android 6 lululemon Studio Mirror jumps **E → B** (`230 MB` peak RAM).
+- **Check your dashboard first:** [Vitro compatibility checker (runs 100% locally in your browser)](https://www.glassworks.dev/blueprints#vitro-check) · [Try Vitro guide](docs/vitro.md) · [Engine README & architecture](engines/engine-vitro/README.md) · [`vitro-native-dashboard` agent skill](.agents/skills/vitro-native-dashboard/SKILL.md).
+
 ## How Glassworks is organized
 
-Glassworks is built around three core concepts, guided by our [Principles](docs/principles.md):
+Glassworks is built around four core pieces, guided by our [Principles](docs/principles.md):
 
-- **Frames** describe individual hardware devices—their sensors, screen sizes, and install recipes.
-- **Panes** are modular features (like voice, music, notifications, or a radio) that run on any frame with the required hardware.
-- **Kiln** is the browser-based WebUSB installer that backs up, installs, and restores panels without requiring command-line tools.
+- **Frames** describe individual hardware devices: their sensors, screen sizes, and install recipes.
+- **Panes** are modular features (like voice, music, video, notifications, or a radio) that run on any frame with the required hardware.
+- **Engines** draw your Home Assistant dashboard behind a shared [`Engine` contract](docs/engine-contract.md): the bundled GeckoView web engine by default, or **Vitro** (Labs) for native Android rendering.
+- **Kiln** is the browser-based WebUSB installer that backs up, installs, and restores locked panels without requiring command-line tools.
 
 ## Supported frames
 
@@ -84,16 +108,17 @@ Each device definition lives in `frames/<id>/design/frame.json` (see [the frame 
 
 Panes are optional features that a panel can enable or turn off at any time:
 
-- **Assist** — Home Assistant voice assistant with an on-device wake word ([guide](docs/voice-and-timers.md)).
-- **Timers** — On-screen countdown orbs and completion chimes for Home Assistant voice timers ([guide](docs/voice-and-timers.md#voice-timers)).
-- **Sendspin** — Native Music Assistant player that plays in sync with your other Sendspin speakers ([guide](docs/sendspin.md)).
-- **Notifications** — Rich Home Assistant alerts over your dashboard with camera snapshots, action buttons, chimes, and full-screen or half-screen views ([guide](docs/notifications.md)).
-- **Radio** — Exposes the Aqara S1 Plus Zigbee/Thread radio as a Zigbee coordinator, Thread border router, or network repeater ([guide](frames/aqara-s1-plus/docs/radio-guide.md)).
-- **Wall base** — Direct local control of the Aqara S1 Plus mains relay base ([entities](docs/esphome.md#wall-base-entities)).
-- **Bluetooth proxy** — Forwards nearby BLE sensors to Home Assistant, with optional active GATT connections ([details](docs/esphome.md#bluetooth-proxy)).
-- **Camera** — On-device motion presence, Home Assistant snapshots, and an opt-in ONVIF/RTSP stream on panels with a camera ([entities](docs/esphome.md#camera-entities)).
-- **Time zone** — Preserves the panel's time zone across reboots as an ESPHome entity.
-- **Diagnostics** — Reports CPU, temperature, memory, storage, Wi-Fi signal, and uptime to Home Assistant ([details](docs/esphome.md#diagnostics)).
+- **Assist:** Home Assistant voice assistant with an on-device wake word ([guide](docs/voice-and-timers.md)).
+- **Timers:** On-screen countdown orbs and completion chimes for Home Assistant voice timers ([guide](docs/voice-and-timers.md#voice-timers)).
+- **Music (Sendspin & AirPlay):** Native Music Assistant playback in sync with your other Sendspin speakers ([Sendspin guide](docs/sendspin.md)), plus AirPlay audio ([AirPlay guide](docs/airplay.md)).
+- **Video:** Cast video to your panel over DLNA, FCast, AirPlay 2 (on supported frames), or native ESPHome play actions ([guide](docs/video.md)).
+- **Notifications:** Rich Home Assistant alerts over your dashboard with camera snapshots, action buttons, chimes, and full-screen or half-screen views ([guide](docs/notifications.md)).
+- **Radio:** Exposes the Aqara S1 Plus Zigbee/Thread radio as a Zigbee coordinator, Thread border router, or network repeater ([guide](frames/aqara-s1-plus/docs/radio-guide.md)).
+- **Wall base:** Direct local control of the Aqara S1 Plus mains relay base ([entities](docs/esphome.md#wall-base-entities)).
+- **Bluetooth proxy:** Forwards nearby BLE sensors to Home Assistant, with optional active GATT connections ([details](docs/esphome.md#bluetooth-proxy)).
+- **Camera:** Lighting-invariant on-device motion presence, Home Assistant snapshots, and an opt-in ONVIF/RTSP stream on panels with a camera ([entities](docs/esphome.md#camera-entities)).
+- **Time zone:** Preserves the panel's time zone across reboots as an ESPHome entity.
+- **Diagnostics:** Reports CPU, temperature, thermal status, memory, storage, Wi-Fi signal, battery, and uptime to Home Assistant ([details](docs/esphome.md#diagnostics)).
 
 Several features also include ready-made Home Assistant [blueprints](docs/blueprints.md) that you can import directly through Home Assistant's built-in blueprint dialog.
 
@@ -105,15 +130,16 @@ Kiln installs Glassworks straight from Chrome or Edge over WebUSB, backing up or
 
 ## Clarity performance grades
 
-**Clarity** is our standardized performance benchmark for wall panels ([docs/perf.md](docs/perf.md)). It loads real Home Assistant dashboards of increasing complexity on a device and assigns a letter grade from **A+** to **E**, showing the largest dashboard size where taps, scrolling, live updates, dialogs, and cameras still feel responsive.
+**Clarity** is our standardized performance benchmark for wall panels ([docs/clarity.md](docs/clarity.md), [methodology](docs/perf.md)). It loads real Home Assistant dashboards of increasing complexity on a device and assigns a letter grade from **A+** to **E**, showing the largest dashboard size where taps, scrolling, live updates, dialogs, and cameras still feel responsive.
 
 ## Documentation
 
-- **[Getting started](docs/getting-started.md)** — Quickstart guide from installation to your first dashboard.
-- **[Full docs index](docs/README.md)** — User guides, device instructions, developer references, and research notes.
-- **[Glassworks Principles](docs/principles.md)** — What Glassworks builds, what it avoids, and the design rules behind it.
-- **[How we got here](docs/research/README.md)** — Engineering and reverse-engineering notes, from the first UART boot log to the browser installer.
-- **[CHANGELOG.md](CHANGELOG.md)** — Release history and user-facing changes.
+- **[Getting started](docs/getting-started.md):** Quickstart guide from installation to your first dashboard.
+- **[Try Vitro](docs/vitro.md):** How the native Android dashboard renderer works, what draws natively, and how to turn it on in Labs.
+- **[Full docs index](docs/README.md):** User guides, device instructions, developer references, and research notes.
+- **[Glassworks Principles](docs/principles.md):** What Glassworks builds, what it avoids, and the design rules behind it.
+- **[How we got here](docs/research/README.md):** Engineering and reverse-engineering notes, from the first UART boot log to the browser installer.
+- **[CHANGELOG.md](CHANGELOG.md):** Release history and user-facing changes.
 
 ## Community & contributing
 
@@ -132,6 +158,10 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and [Glassworks Principles](docs/princip
 
 | Path | Description |
 |---|---|
+| `core/` & [`pane-api/`](pane-api/src/main/java/dev/glassworks/README.md) | Glassworks Core (kiosk shell, Manage UI, ESPHome server, settings) and the Pane API contract |
+| [`engines/engine-vitro/`](engines/engine-vitro/README.md) | **Vitro**, the native Android Lovelace dashboard renderer (plus `engine-geckoview` and `engine-webview` legacy) |
+| `panes/` | Modular panes (Assist, Timers, Sendspin/AirPlay, Video, Camera, Notifications, Bluetooth proxy, Zigbee/Thread, Diagnostics) |
+| `libs/` | Standalone MIT protocol libraries (`esphome-api`, `sendspin`, `improv`, `bluetooth-proxy`, `voice`, `raop`, `synced-audio`, `ha-webrtc`, `avtransport`, `urlcast`) |
 | [`kiln/`](kiln/apps/kiln/README.md) | Kiln, the browser-based WebUSB installer |
 | [`frame-agent/`](frame-agent/README.md) | Shared POSIX/mksh root-side agent core (bundle loader, silent updater, captive portal, overlays, ADB management) |
 | [`frames/`](frames/README.md) | Per-device definitions: README, Kiln recipe (`installer/`), design data (`design/frame.json`), and device research |
@@ -140,7 +170,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and [Glassworks Principles](docs/princip
 | [`frames/aqara-s1-plus/android`](frames/aqara-s1-plus/android/README.md) | Aqara S1 Plus Android kiosk app built on Glassworks Core (`dev.glassworks`) |
 | [`frames/generic-android/android`](frames/generic-android/README.md) | Glassworks for Generic Android (`dev.glassworks.generic_android`) and its Android 6–7 legacy build |
 | [`frames/aqara-s1-plus/tools/`](frames/aqara-s1-plus/tools/) | S1 Plus command-line installer, U-Boot/FEL tooling, boot patch scripts, and radio helper |
-| `tools/` | Shared Clarity benchmark suite, release scripts, APK size checks, and doc validators |
+| `tools/` | Shared Clarity benchmark suite, Vitro parity harness, release scripts, APK size checks, and doc validators |
 | [`branding/`](branding/glass-tile/README.md) | Boot splash, boot animation, and social preview assets |
 | [`docs/`](docs/README.md) | User guides, developer documentation, and [hardware research](docs/research/README.md) |
 | [`CHANGELOG.md`](CHANGELOG.md) | Release notes and change history |
@@ -171,4 +201,4 @@ Code in this repository is licensed under **MIT** ([LICENSE](LICENSE)), except f
 
 For scope, trademark, and firmware policies, see [docs/legal.md](docs/legal.md).
 
-**Not affiliated with Aqara, Lumi United, or lululemon.** Aqara, lululemon, and their product names are trademarks of their respective owners and are used here solely to identify compatible hardware. No Aqara software is included in this repository.
+**Not affiliated with Aqara, Lumi United, lululemon, or Shelly.** Aqara, lululemon, Shelly, and their product names are trademarks of their respective owners and are used here solely to identify compatible hardware. No vendor software is included in this repository.
