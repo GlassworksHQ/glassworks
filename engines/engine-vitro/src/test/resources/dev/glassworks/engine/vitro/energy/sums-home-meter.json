@@ -1,0 +1,264 @@
+{
+ "local_time_zone": "UTC",
+ "locale": {
+  "language": "en",
+  "number_format": "language",
+  "time_format": "language",
+  "date_format": "language",
+  "time_zone": "server",
+  "first_weekday": "language"
+ },
+ "prefs": {
+  "energy_sources": [
+   {
+    "type": "grid",
+    "stat_energy_from": "sensor.grid_in",
+    "stat_energy_to": "sensor.grid_out",
+    "stat_cost": null,
+    "entity_energy_price": null,
+    "number_energy_price": null,
+    "stat_compensation": null,
+    "entity_energy_price_export": null,
+    "number_energy_price_export": null
+   },
+   {
+    "type": "solar",
+    "stat_energy_from": "sensor.solar",
+    "config_entry_solar_forecast": null
+   },
+   {
+    "type": "home",
+    "stat_energy_to": "sensor.home",
+    "stat_rate": "sensor.home_power"
+   }
+  ],
+  "device_consumption": [],
+  "device_consumption_water": [],
+  "device_consumption_gas": []
+ },
+ "info": {
+  "cost_sensors": {},
+  "solar_forecast_domains": []
+ },
+ "stats": {
+  "sensor.grid_in": [
+   {
+    "start": 1794441600000,
+    "end": 1794445200000,
+    "change": 0.9
+   },
+   {
+    "start": 1794445200000,
+    "end": 1794448800000,
+    "change": 0.5
+   },
+   {
+    "start": 1794448800000,
+    "end": 1794452400000,
+    "change": 0.1
+   },
+   {
+    "start": 1794452400000,
+    "end": 1794456000000,
+    "change": 0.6
+   }
+  ],
+  "sensor.grid_out": [
+   {
+    "start": 1794441600000,
+    "end": 1794445200000,
+    "change": 0
+   },
+   {
+    "start": 1794445200000,
+    "end": 1794448800000,
+    "change": 0.1
+   },
+   {
+    "start": 1794448800000,
+    "end": 1794452400000,
+    "change": 0.9
+   },
+   {
+    "start": 1794452400000,
+    "end": 1794456000000,
+    "change": 0
+   }
+  ],
+  "sensor.solar": [
+   {
+    "start": 1794441600000,
+    "end": 1794445200000,
+    "change": 0
+   },
+   {
+    "start": 1794445200000,
+    "end": 1794448800000,
+    "change": 0.8
+   },
+   {
+    "start": 1794448800000,
+    "end": 1794452400000,
+    "change": 1.9
+   },
+   {
+    "start": 1794452400000,
+    "end": 1794456000000,
+    "change": 0.4
+   }
+  ],
+  "sensor.home": [
+   {
+    "start": 1794441600000,
+    "end": 1794445200000,
+    "change": 0.85
+   },
+   {
+    "start": 1794445200000,
+    "end": 1794448800000,
+    "change": -0.2
+   },
+   {
+    "start": 1794448800000,
+    "end": 1794452400000,
+    "change": null
+   },
+   {
+    "start": 1794452400000,
+    "end": 1794456000000,
+    "change": 1.05
+   }
+  ]
+ },
+ "expected": {
+  "referenced": [
+   "sensor.grid_in",
+   "sensor.grid_out",
+   "sensor.solar",
+   "sensor.home"
+  ],
+  "referenced_energy": [
+   "sensor.grid_in",
+   "sensor.grid_out",
+   "sensor.solar",
+   "sensor.home"
+  ],
+  "referenced_water": [],
+  "referenced_power": [
+   "sensor.home_power"
+  ],
+  "by_type": {
+   "grid": [
+    0
+   ],
+   "solar": [
+    1
+   ],
+   "home": [
+    2
+   ]
+  },
+  "batteries": [],
+  "summed": {
+   "total": {
+    "from_grid": 2.1,
+    "to_grid": 1,
+    "solar": 3.1,
+    "home": 1.7
+   },
+   "timestamps": [
+    1794441600000,
+    1794445200000,
+    1794448800000,
+    1794452400000
+   ],
+   "from_grid": {
+    "1794441600000": 0.9,
+    "1794445200000": 0.5,
+    "1794448800000": 0.1,
+    "1794452400000": 0.6
+   },
+   "to_grid": {
+    "1794441600000": 0,
+    "1794445200000": 0.1,
+    "1794448800000": 0.9,
+    "1794452400000": 0
+   },
+   "solar": {
+    "1794441600000": 0,
+    "1794445200000": 0.8,
+    "1794448800000": 1.9,
+    "1794452400000": 0.4
+   },
+   "home": {
+    "1794441600000": 0.85,
+    "1794445200000": -0.2,
+    "1794452400000": 1.05
+   }
+  },
+  "compare_summed": null,
+  "consumption": {
+   "used_total": {
+    "1794441600000": 0.85,
+    "1794445200000": 0,
+    "1794448800000": 1.1,
+    "1794452400000": 1.05
+   },
+   "grid_to_battery": {
+    "1794441600000": 0,
+    "1794445200000": 0,
+    "1794448800000": 0,
+    "1794452400000": 0
+   },
+   "battery_to_grid": {
+    "1794441600000": 0,
+    "1794445200000": 0,
+    "1794448800000": 0,
+    "1794452400000": 0
+   },
+   "solar_to_battery": {
+    "1794441600000": 0,
+    "1794445200000": 0,
+    "1794448800000": 0,
+    "1794452400000": 0
+   },
+   "solar_to_grid": {
+    "1794441600000": 0,
+    "1794445200000": 0.1,
+    "1794448800000": 0.9,
+    "1794452400000": 0
+   },
+   "used_solar": {
+    "1794441600000": 0,
+    "1794445200000": 0.7000000000000001,
+    "1794448800000": 0.9999999999999999,
+    "1794452400000": 0.4
+   },
+   "used_grid": {
+    "1794441600000": 0.9,
+    "1794445200000": 0.4999999999999999,
+    "1794448800000": 0.1,
+    "1794452400000": 0.6
+   },
+   "used_battery": {
+    "1794441600000": 0,
+    "1794445200000": 0,
+    "1794448800000": 0,
+    "1794452400000": 0
+   },
+   "total": {
+    "used_total": 3,
+    "grid_to_battery": 0,
+    "battery_to_grid": 0,
+    "solar_to_battery": 0,
+    "solar_to_grid": 1,
+    "used_solar": 2.1,
+    "used_grid": 2.1,
+    "used_battery": 0
+   }
+  },
+  "compare_consumption": null,
+  "formatted": "3 kWh"
+ },
+ "frontend": "20261125.1"
+}

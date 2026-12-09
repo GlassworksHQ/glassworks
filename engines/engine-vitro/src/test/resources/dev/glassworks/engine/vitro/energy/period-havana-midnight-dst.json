@@ -1,0 +1,102 @@
+{
+ "local_time_zone": "America/Havana",
+ "server_time_zone": "America/Havana",
+ "locale": {
+  "language": "en",
+  "number_format": "language",
+  "time_format": "language",
+  "date_format": "language",
+  "time_zone": "server",
+  "first_weekday": "language"
+ },
+ "cases": [
+  {
+   "now": "2026-03-08T05:30:00Z",
+   "current_start": "2026-03-07T05:00:00Z"
+  },
+  {
+   "now": "2026-03-08T04:30:00Z",
+   "current_start": "2026-03-07T05:00:00Z"
+  },
+  {
+   "now": "2026-03-07T12:00:00Z",
+   "current_start": "2026-03-07T05:00:00Z",
+   "range": {
+    "start": "2026-03-07T05:00:00Z",
+    "end": "2026-03-08T03:59:59.999Z"
+   }
+  },
+  {
+   "now": "2026-03-08T12:00:00Z",
+   "current_start": "2026-03-07T05:00:00Z",
+   "range": {
+    "start": "2026-03-08T05:00:00Z",
+    "end": "2026-03-09T03:59:59.999Z"
+   }
+  },
+  {
+   "now": "2026-03-08T12:00:00Z",
+   "time_zone": "local",
+   "current_start": "2026-03-08T05:00:00Z",
+   "shift": "2026-03-08T12:00:00Z"
+  }
+ ],
+ "frontend": "20261125.1",
+ "expected": [
+  {
+   "first_statistic_at": 1772949600000,
+   "fallback_to_yesterday": true,
+   "next_start": 1773032400000,
+   "live_day": {
+    "start": 1772859600000,
+    "end": 1772945999999
+   },
+   "next_start_from_period": 1772949600000
+  },
+  {
+   "first_statistic_at": 1772863200000,
+   "fallback_to_yesterday": false,
+   "next_start": 1772949600000,
+   "live_day": {
+    "start": 1772859600000,
+    "end": 1772945999999
+   },
+   "next_start_from_period": 1772949600000
+  },
+  {
+   "first_statistic_at": 1772863200000,
+   "fallback_to_yesterday": false,
+   "next_start": 1772949600000,
+   "live_day": {
+    "start": 1772859600000,
+    "end": 1772945999999
+   },
+   "next_start_from_period": 1772949600000,
+   "suggested": "hour",
+   "suggested_fine": "5minute"
+  },
+  {
+   "first_statistic_at": 1772949600000,
+   "fallback_to_yesterday": false,
+   "next_start": 1773032400000,
+   "live_day": {
+    "start": 1772946000000,
+    "end": 1773028799999
+   },
+   "next_start_from_period": 1773032400000,
+   "suggested": "hour",
+   "suggested_fine": "5minute"
+  },
+  {
+   "first_statistic_at": 1772949600000,
+   "fallback_to_yesterday": false,
+   "next_start": 1773032400000,
+   "live_day": {
+    "start": 1772946000000,
+    "end": 1773028799999
+   },
+   "next_start_from_period": 1773032400000,
+   "shifted": 1772971200000
+  }
+ ]
+}
