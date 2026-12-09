@@ -192,9 +192,8 @@ internal object ImageBody {
                     // Freed while the rest downloads: only the file holds it now.
                     head = ByteArray(0)
                     while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        written += n
+                        // Checked before each read, the first too: the read that crossed [max] can be past [spoolMax]
+                        // already. Past it, the SVG check hears its start and its size, and nothing is decoded.
                         if (written > spoolMax) {
                             out.flush()
                             svg?.let { f ->
@@ -203,6 +202,9 @@ internal object ImageBody {
                             }
                             return null
                         }
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        written += n
                         out.write(buf, 0, n)
                     }
                 }
