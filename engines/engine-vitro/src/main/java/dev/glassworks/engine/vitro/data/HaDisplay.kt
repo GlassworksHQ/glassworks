@@ -279,6 +279,15 @@ object HaDisplay {
     /** Whether [domain]'s `entity_component` words are in, or HA refused them: nothing more of them to wait for. */
     fun hasWords(domain: String): Boolean = domain in translatedDomains || "td:$domain" in refused
 
+    /** Whether [platform]'s `entity` words are in, or HA refused them: nothing more of them to wait for. */
+    fun hasPlatformWords(platform: String): Boolean = platform in translatedPlatforms || "tp:$platform" in refused
+
+    /**
+     * The integrations of the registry's entities that have a `translation_key` (#1793): their `entity` words name those
+     * entities' states, and the other integrations' words name nothing Vitro shows.
+     */
+    fun keyedPlatforms(): Set<String> = registry.values.mapNotNullTo(HashSet()) { e -> e.platform?.takeIf { e.translationKey != null } }
+
     /**
      * Whether some of [entityIds] still lack their state words: their domain's, or their integration's for one with a
      * translation key. Words only, not icons: HA's dialog draws its text with them and doesn't wait for an icon.
