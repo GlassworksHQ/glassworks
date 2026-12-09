@@ -676,7 +676,7 @@ internal class HaSpinner(private val ctx: VitroCardContext, private val sizeDp: 
  * `ha-alert alert-type="error"`: 8 px around, `--error-color` at 12 % behind (4 px corners), the 24 px
  * `mdi:alert-circle-outline` in `--error-color`, the text 8 px from it at a normal line height.
  */
-internal class HaAlert(private val ctx: VitroCardContext, type: String = "error", textSize: Float = 14f) : LinearLayout(ctx.context) {
+internal class HaAlert(private val ctx: VitroCardContext, type: String = "error") : LinearLayout(ctx.context) {
     // `ha-alert`'s icon and tint for its type: info, warning, error (and success).
     private val error = when (type) {
         "info" -> ThemeResolver.parseColor(ctx.theme.vars["info-color"]) ?: 0xFF039BE5.toInt()
@@ -690,7 +690,7 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         "success" -> "mdi:checkbox-marked-circle-outline"
         else -> "mdi:alert-circle-outline"
     }
-    private val text = cssText(ctx, textSize, ctx.theme.primaryTextColor)
+    private val text = cssText(ctx, 14f, ctx.theme.primaryTextColor)
 
     init {
         orientation = HORIZONTAL
@@ -710,7 +710,13 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
     }
 
     fun bind(message: String) {
-        text.text = message
+        // `.main-content { line-height: normal }`: each line as tall as GeckoView lays Roboto's normal line out
+        // ([CssLineBoxSpan.normalLine], about 1.33 em), not Android's own spacing.
+        val fm = text.paint.fontMetrics
+        val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, text.textSize)
+        text.text = android.text.SpannableString(message).apply {
+            setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        }
         contentDescription = message
     }
 

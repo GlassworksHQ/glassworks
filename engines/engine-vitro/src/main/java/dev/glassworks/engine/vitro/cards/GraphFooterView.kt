@@ -210,8 +210,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
                 error = HaText.ui("ui.components.history_charts.error").let { if (why.isEmpty()) it else "$it: $why" }
                 contentDescription = error
                 alert?.let { removeView(it) }
-                // The alert's text is the card's 16 px (the footer inherits ha-card's font), not More Info's 14.
-                alert = HaAlert(ctx, textSize = 16f).apply { bind(error.orEmpty()) }.also { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
+                alert = HaAlert(ctx).apply { bind(error.orEmpty()) }.also { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
                 requestLayout()
                 invalidate()
             }

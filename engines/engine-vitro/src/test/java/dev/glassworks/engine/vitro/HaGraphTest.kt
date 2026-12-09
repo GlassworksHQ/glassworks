@@ -385,17 +385,20 @@ class HaGraphTest {
         val w = android.view.View.MeasureSpec.makeMeasureSpec(500, android.view.View.MeasureSpec.EXACTLY)
         val any = android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED)
         footer.measure(w, any)
-        val alert = dev.glassworks.engine.vitro.cards.HaAlert(ctx, textSize = 16f).apply { bind(footer.contentDescription.toString()) }
+        val alert = dev.glassworks.engine.vitro.cards.HaAlert(ctx).apply { bind(footer.contentDescription.toString()) }
         alert.measure(w, any)
         assertTrue("the error named: ${footer.contentDescription}", footer.contentDescription.toString().endsWith(": Recorder not running"))
         assertTrue("not the graph's 100 px", footer.measuredHeight != 100)
         assertEquals("as tall as HA's alert", alert.measuredHeight, footer.measuredHeight)
-        // ha-alert's error icon, never MdiIconView's default glyph; and the card's 16 px text, which the footer inherits.
+        // ha-alert's error icon, never MdiIconView's default glyph; its 14 px text on `.main-content`'s `line-height:
+        // normal` lines, as GeckoView lays them out (Roboto's, about 1.33 em: HA's two lines are 18.75 px apart).
         fun all(v: android.view.View): List<android.view.View> =
             listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         assertEquals("mdi:alert-circle-outline", all(footer).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single().icon)
-        assertEquals(16f * activity.resources.displayMetrics.density,
-            all(footer).filterIsInstance<android.widget.TextView>().single().textSize, 0.5f)
+        val text = all(footer).filterIsInstance<android.widget.TextView>().single()
+        assertEquals(14f * activity.resources.displayMetrics.density, text.textSize, 0.5f)
+        val spans = (text.text as? android.text.Spanned)?.getSpans(0, text.text.length, dev.glassworks.engine.vitro.cards.CssLineBoxSpan::class.java)
+        assertTrue("normal line boxes", spans != null && spans.isNotEmpty())
     }
 
     @Test
