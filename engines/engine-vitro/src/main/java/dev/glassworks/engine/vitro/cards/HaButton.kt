@@ -87,6 +87,8 @@ internal class HaButton(
         contentDescription = text
     }
 
+    fun setStartIcon(icon: String) {}
+
     fun setState(enabled: Boolean, loading: Boolean) {
         isEnabled = enabled && !loading
         this.loading = loading
