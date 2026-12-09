@@ -791,6 +791,7 @@ class VitroEngine(
             haUser = { client?.currentUser ?: JSONObject() },
             callService = { domain, service, data, target -> callService(domain, service, data, target) {} },
             watchEntity = { id -> main.post { watchRuntimeEntity(id) } },
+            loadDisplay = { ids -> client?.loadDisplayFor(ids) ?: false },
             // The walk and the view are the build's: a walk reported after a new config, or for a view not on screen, is
             // the engine's to drop.
             watchAllEntities = { view -> main.post { followAllForIsland(view.viewIndex, view.walkGen) } },

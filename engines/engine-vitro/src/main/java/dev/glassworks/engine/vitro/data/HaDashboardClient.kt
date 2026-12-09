@@ -358,6 +358,18 @@ class HaDashboardClient(
         entities.followEntities(entityIds, first, additive)
 
     /**
+     * Asks now for the display data (state words, icons) of [entityIds] that isn't in yet, as their subscription's
+     * snapshot would ([HaBootstrapMetadata.loadDisplayFor]: each domain and integration once per connection), for More
+     * Info of an entity outside the dashboard's (#1744). True while some of it is on its way: the connection is up and
+     * a domain or integration of theirs still lacks its words or icons. Any thread.
+     */
+    fun loadDisplayFor(entityIds: Collection<String>): Boolean {
+        if (closed.get() || !transport.isAuthenticated) return false
+        metadata.loadDisplayFor(entityIds)
+        return HaDisplay.missingFor(entityIds).let { (domains, platforms) -> domains.isNotEmpty() || platforms.isNotEmpty() }
+    }
+
+    /**
      * Follows [entityIds] as [followEntities] does (additive, [first] first), only while nothing has picked what this
      * client follows yet: the first dashboard config of a cold start, on the socket's thread, as soon as it lands. The
      * view's states then arrive while the main thread is still busy with the start, and its first build doesn't wait

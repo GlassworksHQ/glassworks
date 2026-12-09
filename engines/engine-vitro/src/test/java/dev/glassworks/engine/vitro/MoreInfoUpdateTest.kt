@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.cards.DialogSurface
 import dev.glassworks.engine.vitro.cards.moreInfoBreadcrumbWeight
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.MarkedLite
+import dev.glassworks.engine.vitro.cards.MORE_INFO_WORDS_WAIT_MS
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoUpdateView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -44,22 +45,40 @@ class MoreInfoUpdateTest {
     private val ws = ArrayList<Pair<JSONObject, (Boolean, Any?, JSONObject?) -> Unit>>()
     private val store = EntityStore()
     private val watched = ArrayList<String>()
+    /** The display data the sheet asked for (VitroSession.loadDisplay), and whether the fake says it's on its way. */
+    private val asked = ArrayList<List<String>>()
+    private var wordsOnTheirWay = false
+    private var onAsk: () -> Unit = {}
 
-    private fun sheet(state: String, features: Int, vararg attrs: Pair<String, Any?>): MoreInfoSheet {
+    private fun ctx() = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> services += "$d.$s" to data },
+        navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        callWs = { msg, done -> ws += msg to done },
+        watchEntity = { watched += it },
+        loadDisplay = { ids -> asked += ids.toList(); onAsk(); wordsOnTheirWay },
+        now = { NOW },
+    )
+
+    private fun put(state: String, features: Int, vararg attrs: Pair<String, Any?>) {
         store.putLocal(EntityState(ID, state, mapOf(
             "supported_features" to features, "friendly_name" to "Firmware", "title" to "Hallway Display",
             "installed_version" to "1.0", "latest_version" to "1.1", "in_progress" to false,
         ) + attrs))
-        val ctx = VitroCardContext(
-            context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> services += "$d.$s" to data },
-            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            callWs = { msg, done -> ws += msg to done },
-            watchEntity = { watched += it },
-            now = { NOW },
-        )
-        return MoreInfoSheet(ctx) {}.also { it.show(ID) }
+    }
+
+    private fun sheet(state: String, features: Int, vararg attrs: Pair<String, Any?>): MoreInfoSheet {
+        put(state, features, *attrs)
+        return MoreInfoSheet(ctx()) {}.also { it.show(ID) }
+    }
+
+    /** HA's answer for the update domain's words and icons, as the client applies it, and the re-render it sends. */
+    private fun wordsArrive() {
+        HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject().put("component.update.entity_component._.state.on", "Update available")), true, listOf("update"))
+        HaDisplay.applyIcons(JSONObject().put("resources", JSONObject()), true, listOf("update"))
+        store.renotifyAll()
+        idle()
     }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -94,6 +113,57 @@ class MoreInfoUpdateTest {
         assertTrue("its icons are still out", s.wordsPending)
         HaDisplay.applyIcons(JSONObject().put("resources", JSONObject()), true, listOf("update"))
         assertFalse(s.wordsPending)
+    }
+
+    /** #1744: the tap asks for the entity's words before the sheet is built, not after the entity is followed. */
+    @Test
+    fun theTapAsksForTheEntitysWordsBeforeTheSheetOpens() {
+        HaDisplay.reset()
+        put("on", INSTALL)
+        val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, store, 0xFF000000.toInt())
+        var sheetThen: MoreInfoSheet? = null
+        var askedYet = false
+        onAsk = { if (!askedYet) { askedYet = true; sheetThen = vv.openSheet } }
+        vv.useTestSession(ctx().session)
+        vv.openMoreInfo(ID)
+        assertEquals(ID, asked.firstOrNull()?.single())
+        assertTrue(askedYet)
+        assertEquals("asked before the sheet was built", null, sheetThen)
+        assertTrue(vv.openSheet != null)
+    }
+
+    /** #1744: HA's dialog never shows the raw state: while the words are on their way, the sheet draws none of it. */
+    @Test
+    fun theSheetDrawsNoRawStateWhileItsWordsAreOnTheirWay() {
+        HaDisplay.reset()
+        wordsOnTheirWay = true
+        val s = sheet("on", INSTALL)
+        assertEquals(listOf(listOf(ID)), asked.take(1))
+        assertFalse("no raw state", s.shown("On"))
+        assertFalse("nor the footer under it", all(s).filterIsInstance<HaButton>().any { it.contentDescription == "Update" && it.visible() })
+        wordsArrive()
+        assertTrue(s.shown("Update available"))
+        assertTrue(all(s).filterIsInstance<HaButton>().any { it.contentDescription == "Update" && it.visible() })
+    }
+
+    /** #1744: words that never come leave the sheet its text after a short wait, not blank for good. */
+    @Test
+    fun wordsThatNeverComeLeaveTheSheetItsTextAfterAShortWait() {
+        HaDisplay.reset()
+        wordsOnTheirWay = true
+        val s = sheet("on", INSTALL)
+        ShadowLooper.idleMainLooper(MORE_INFO_WORDS_WAIT_MS - 50, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertFalse("still waiting", s.shown("On"))
+        ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue("the state as Vitro has it", s.shown("On"))
+    }
+
+    /** No words on their way (no connection, or nothing to ask): the sheet draws at once, as before. */
+    @Test
+    fun withNoWordsOnTheirWayTheSheetDrawsAtOnce() {
+        HaDisplay.reset()
+        wordsOnTheirWay = false
+        assertTrue(sheet("on", INSTALL).shown("On"))
     }
 
     @Test

@@ -707,6 +707,9 @@ class VitroView(
 
     /** [trace]: what Clarity's harness follows of the sheet ([MoreInfoSheet.Trace]). */
     internal fun openMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?) {
+        // The entity's words and icons, asked for as the tap lands: one outside the dashboard's has none yet, and the
+        // sheet draws its state once they're in (MoreInfoSheet.holdForWords, #1744).
+        session?.loadDisplay?.invoke(listOf(entityId))
         val inFrontend = onMoreInfoInFrontend
         val view = dashboard?.views?.getOrNull(currentViewIndex)
         // One card context for the decisions below, resolved (theme included) only when one of them needs it.
