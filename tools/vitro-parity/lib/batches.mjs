@@ -269,14 +269,12 @@ export const MAX_ISLANDS = 12;
  * what the device draws. 450,000 is provisional (#1721): two mini-media-player screens planned at 583,200 and 585,144
  * (ten and twelve islands, 1.12 and 1.06 million device px drawn) starved the window's buffer queue on two of the
  * three runs read (13 and 9 dequeue timeouts, the window's surface lost as often) and no island page settled within
- * the wait. Their islands were also flipping between two layouts (an overflow answer applied before its viewport, fixed
- * in island-overflow.js), which by itself kept the third run's screen from settling with no starvation: that may have
- * been most of the load. The heaviest screens that drew in time were planned at 455,000 with twelve islands (18 s) and
- * 598,752 with four chart islands; 450,000 splits both screens and costs six more over the corpus. Raise it again if the
- * mini-media-player screens settle at 600,000 with the layout fix. The size alone isn't what sets the run apart (the S1's whole screen is about a million px, and a tablet could
- * show three million of chart islands): the canvas shows every card of a tall view at once and composites it in
- * software, where a panel composites with its GPU and stops drawing islands scrolled off screen. A tablet's case is
- * untested.
+ * the wait. Their islands were also flipping between two layouts (an overflow answer applied before its viewport,
+ * addressed in island-overflow.js but not yet shown on a device), which by itself kept the third run's screen from
+ * settling with no starvation: that may have been most of the load. The heaviest screens that drew in time were
+ * planned at 455,000 with twelve islands (18 s) and 598,752 with four chart islands; 450,000 splits both screens and
+ * costs six more over the corpus. Raise it again if the mini-media-player screens settle at 600,000 with the layout
+ * fix.
  */
 export const MAX_ISLAND_AREA = 450_000;
 

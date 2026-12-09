@@ -82,3 +82,33 @@ test('a trim that comes while the card waits for its view waits with it', () => 
   p.viewport(165);
   assert.equal(p.mount.style.width, 'calc(100% - 15.2px)');
 });
+
+// The bridge's own `overflow` message (island-bridge.js connectBridge's onmessage) with island-overflow.js: what the
+// panel sends reaches vitroOverflowGiven with its `view` (#1760's review: dropped once, which left the wait inert).
+const BRIDGE = readFileSync(join(ROOT, 'engines', 'engine-vitro', 'src', 'main', 'resources', 'dev', 'glassworks', 'engine', 'vitro', 'island', 'island-bridge.js'), 'utf8');
+const bStart = BRIDGE.indexOf('function connectBridge() {');
+const bEnd = BRIDGE.indexOf('\n}\n', bStart) + 3;
+assert.ok(bStart > 0 && bEnd > bStart, 'connectBridge is where this test looks for it');
+
+test("the bridge's overflow message holds the card until the view it names comes (#1721)", () => {
+  const state = { width: 150 };
+  const resize = [];
+  const mount = { style: {}, getBoundingClientRect: () => ({ width: 150 }) };
+  const sockets = [];
+  const ctx = vm.createContext({
+    document: { documentElement: { getBoundingClientRect: () => ({ width: state.width }) }, getElementById: (id) => (id === 'mount' ? mount : null) },
+    window: { addEventListener: (type, fn) => { if (type === 'resize') resize.push(fn); } },
+    location: { protocol: 'http:', host: '127.0.0.1:1' },
+    VITRO_BASE: '', __VITRO_FILL_slotId__: 'slot',
+    WebSocket: class { constructor(url) { this.url = url; sockets.push(this); } send() {} },
+    setTimeout: () => 1, clearTimeout: () => {}, Number, Math, JSON, String,
+  });
+  vm.runInContext(SOURCE + '\nvar sock = null;\n' + BRIDGE.slice(bStart, bEnd), ctx);
+  ctx.connectBridge();
+  // The panel's answer as WebIslandBridge.overflowMessage writes it, on a page whose card no pin held.
+  sockets[0].onmessage({ data: JSON.stringify({ type: 'overflow', end: 15, view: 165 }) + '\n' });
+  assert.equal(mount.style.width, '150px', 'held at its width while the viewport is still 150');
+  state.width = 165;
+  resize.forEach((fn) => fn());
+  assert.equal(mount.style.width, 'calc(100% - 15px)');
+});

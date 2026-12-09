@@ -995,7 +995,9 @@ class WebIslandCardView(
 
     /**
      * The width of the page's view when it reaches [endPx] past the island, device px ([pageParams]: the island's inside,
-     * and that much past its end), or 0 before the island is laid out. Read on the bridge's thread too.
+     * and that much past its end), or 0 before the island is laid out. An estimate from this view's last layout, as the
+     * new one hasn't run yet: the page compares it within a CSS px, and applies the answer after a second whatever it
+     * sees. Read on the bridge's thread too.
      */
     private fun viewPxFor(endPx: Int): Int = width.let { w -> if (w > 0) w - paddingLeft - paddingRight + endPx else 0 }
 

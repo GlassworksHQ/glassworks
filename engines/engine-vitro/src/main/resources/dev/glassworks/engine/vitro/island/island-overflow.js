@@ -46,8 +46,12 @@ function vitroOverflowGiven(mount, end, view) {
   vitroMountEnd = Number.isFinite(e) && e > 0 ? e : 0;
   const v = Number(view);
   vitroMountView = Number.isFinite(v) && v > 0 ? v : 0;
+  // An answer no pin came before (the panel moved the view on its own: the dashboard's edge nearer or further) holds
+  // the card at the width it has too, until its view comes.
+  if (vitroMountView > 0 && !vitroMountPinned) vitroPinMount(mount);
   if (vitroMountWait) { clearTimeout(vitroMountWait); vitroMountWait = null; }
-  // A view that never comes (the panel laid the island out otherwise) doesn't hold the card for good.
+  // A view that never comes (the panel laid the island out otherwise) doesn't hold the card for good. Each answer starts
+  // the second again: a page that re-asks (still pinned) hears the same answer, and waits on from it.
   if (vitroMountView > 0) vitroMountWait = setTimeout(() => { vitroMountWait = null; vitroViewCame(mount, true); }, 1000);
   vitroViewCame(mount, false);
 }

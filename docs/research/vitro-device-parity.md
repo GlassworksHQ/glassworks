@@ -10250,13 +10250,16 @@ overflow changes with the layout, the page reports it, and the loop goes round. 
 
 ### Answer
 
-The overflow answer now names the view's width it's for (`view`, CSS px), and the page keeps its card's pinned width
-until its viewport has it (a `resize` event, within a CSS px), or a second has passed. Tests:
-`island-overflow-answer.test.mjs` (the page) and `IslandOverflowTest` (the answer's `view`).
+Proposed, not yet shown on a device: the overflow answer names the view's width it's for (`view`, CSS px), and the
+page keeps its card's pinned width until its viewport has it (a `resize` event, within a CSS px), or a second has
+passed. Tests: `island-overflow-answer.test.mjs` (the page's functions, and the bridge's `overflow` message) and
+`IslandOverflowTest` (the answer's `view`). The first CI run of it (48236101809) had the `view` dropped by the bridge,
+so it showed nothing about the fix; #1760's reruns decide.
 
 Provisional, alongside: `MAX_ISLAND_AREA` 600,000 to 450,000, which splits both screens (six more over the corpus).
 The flipping islands repaint continuously, which may be most of what starved runs 1 and 2; raise the cap again if the
 screens settle at 600,000 with the fix.
+
 ## A card's score and its place on the screen: Gecko picture tiles, and a painted color (2026-12-05)
 
 ### Question
