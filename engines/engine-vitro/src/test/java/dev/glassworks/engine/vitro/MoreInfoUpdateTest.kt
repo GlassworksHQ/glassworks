@@ -15,11 +15,14 @@ import dev.glassworks.engine.vitro.cards.DialogSurface
 import dev.glassworks.engine.vitro.cards.moreInfoBreadcrumbWeight
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.MarkedLite
+import dev.glassworks.engine.vitro.cards.MORE_INFO_WORDS_WAIT_MS
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.MoreInfoWords
 import dev.glassworks.engine.vitro.cards.MoreInfoUpdateView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.device.DialogPending
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -44,22 +47,39 @@ class MoreInfoUpdateTest {
     private val ws = ArrayList<Pair<JSONObject, (Boolean, Any?, JSONObject?) -> Unit>>()
     private val store = EntityStore()
     private val watched = ArrayList<String>()
+    /** The display data the sheet asked for (VitroSession.loadDisplay), and whether the fake says it's on its way. */
+    private val asked = ArrayList<List<String>>()
+    private var wordsOnTheirWay = false
 
-    private fun sheet(state: String, features: Int, vararg attrs: Pair<String, Any?>): MoreInfoSheet {
+    private fun ctx() = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> services += "$d.$s" to data },
+        navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        callWs = { msg, done -> ws += msg to done },
+        watchEntity = { watched += it },
+        loadDisplay = { ids -> asked += ids.toList(); wordsOnTheirWay },
+        now = { NOW },
+    )
+
+    private fun put(state: String, features: Int, vararg attrs: Pair<String, Any?>) {
         store.putLocal(EntityState(ID, state, mapOf(
             "supported_features" to features, "friendly_name" to "Firmware", "title" to "Hallway Display",
             "installed_version" to "1.0", "latest_version" to "1.1", "in_progress" to false,
         ) + attrs))
-        val ctx = VitroCardContext(
-            context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> services += "$d.$s" to data },
-            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            callWs = { msg, done -> ws += msg to done },
-            watchEntity = { watched += it },
-            now = { NOW },
-        )
-        return MoreInfoSheet(ctx) {}.also { it.show(ID) }
+    }
+
+    private fun sheet(state: String, features: Int, vararg attrs: Pair<String, Any?>): MoreInfoSheet {
+        put(state, features, *attrs)
+        return MoreInfoSheet(ctx()) {}.also { it.show(ID) }
+    }
+
+    /** HA's answer for the update domain's words and icons, as the client applies it, and the re-render it sends. */
+    private fun wordsArrive() {
+        HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject().put("component.update.entity_component._.state.on", "Update available")), true, listOf("update"))
+        HaDisplay.applyIcons(JSONObject().put("resources", JSONObject()), true, listOf("update"))
+        store.renotifyAll()
+        idle()
     }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -80,20 +100,151 @@ class MoreInfoUpdateTest {
     fun forgetWords() = HaDisplay.reset()
 
     /**
-     * An update outside the dashboard's entities opens before Vitro has its domain's words: the row reads "On" until
-     * they come, where HA's dialog reads "Update available" from the start. The sheet says so, and the device parity
-     * run waits for them as it waits for a spinner (#1723: captured on CI with "On").
+     * An update outside the dashboard's entities opens before Vitro has its domain's words: the sheet waits for them
+     * until a bind has drawn them, not merely until they land (their re-render follows), and the device parity run
+     * waits with it (DialogPending, #1723: captured on CI with "On").
      */
     @Test
-    fun theSheetSaysItsDomainsWordsAreStillOnTheirWay() {
+    fun theSheetSaysItsDomainsWordsAreStillOnTheirWayUntilItHasDrawnThem() {
         HaDisplay.reset()
+        wordsOnTheirWay = true
         val s = sheet("on", INSTALL)
-        assertTrue("the row reads On until the words come", s.shown("On"))
+        assertEquals("it follows the entity", listOf(ID), watched)
         assertTrue(s.wordsPending)
+        assertEquals(1, DialogPending.count(0, s))
+        assertEquals("with a spinner too", 2, DialogPending.count(1, s))
         HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject().put("component.update.entity_component._.state.on", "Update available")), true, listOf("update"))
         assertTrue("its icons are still out", s.wordsPending)
         HaDisplay.applyIcons(JSONObject().put("resources", JSONObject()), true, listOf("update"))
+        assertTrue("in, but not drawn yet", s.wordsPending)
+        store.renotifyAll()
+        idle()
+        assertTrue(s.shown("Update available"))
         assertFalse(s.wordsPending)
+        assertEquals(0, DialogPending.count(0, s))
+        assertEquals(0, DialogPending.count(0, null))
+    }
+
+    /** Words nothing asked for (no connection, an id with no domain) never come: nothing waits for them. */
+    @Test
+    fun wordsNotOnTheirWayAreNotWaitedFor() {
+        HaDisplay.reset()
+        wordsOnTheirWay = false
+        val s = sheet("on", INSTALL)
+        assertFalse(s.wordsPending)
+        assertEquals(0, DialogPending.count(0, s))
+    }
+
+    /**
+     * #1744: the sheet asks for the entity's words as it opens, in the tap's frame, before its body is built: not once
+     * the entity is followed (`watchEntity`, a resubscribe and its snapshot later).
+     */
+    @Test
+    fun theSheetAsksForItsWordsBeforeItsBodyIsBuilt() {
+        HaDisplay.reset()
+        put("on", INSTALL)
+        val s = MoreInfoSheet(ctx()) {}
+        var askedByThen: List<List<String>>? = null
+        s.afterBuildForTests = { askedByThen = asked.toList() }
+        s.show(ID)
+        assertEquals(listOf(listOf(ID)), askedByThen)
+    }
+
+    /** #1744: HA's dialog never shows the raw state: while the words are on their way, the sheet draws none of it. */
+    @Test
+    fun theSheetDrawsNoRawStateWhileItsWordsAreOnTheirWay() {
+        HaDisplay.reset()
+        wordsOnTheirWay = true
+        val s = sheet("on", INSTALL)
+        assertEquals(listOf(listOf(ID)), asked.take(1))
+        assertFalse("no raw state", s.shown("On"))
+        assertFalse("nor the footer under it", all(s).filterIsInstance<HaButton>().any { it.contentDescription == "Update" && it.visible() })
+        wordsArrive()
+        assertTrue(s.shown("Update available"))
+        assertTrue(all(s).filterIsInstance<HaButton>().any { it.contentDescription == "Update" && it.visible() })
+    }
+
+    /** #1744: words that never come leave the sheet its text after a short wait, not blank for good. */
+    @Test
+    fun wordsThatNeverComeLeaveTheSheetItsTextAfterAShortWait() {
+        HaDisplay.reset()
+        wordsOnTheirWay = true
+        val s = sheet("on", INSTALL)
+        ShadowLooper.idleMainLooper(MORE_INFO_WORDS_WAIT_MS - 50, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertFalse("still waiting", s.shown("On"))
+        ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue("the state as Vitro has it", s.shown("On"))
+    }
+
+    /** No words on their way (no connection, or nothing to ask): the sheet draws at once, as before. */
+    @Test
+    fun withNoWordsOnTheirWayTheSheetDrawsAtOnce() {
+        HaDisplay.reset()
+        wordsOnTheirWay = false
+        assertTrue(sheet("on", INSTALL).shown("On"))
+    }
+
+    /** The update domain's words and icons, as the client applies them, without their re-render. */
+    private fun wordsLand() {
+        HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject().put("component.update.entity_component._.state.on", "Update available")), true, listOf("update"))
+        HaDisplay.applyIcons(JSONObject().put("resources", JSONObject()), true, listOf("update"))
+    }
+
+    /**
+     * #1748 review: words that land while a bind is drawing don't lift the hold after it (it drew the raw state); the
+     * bind their re-render brings does.
+     */
+    @Test
+    fun wordsLandingMidBindKeepTheHoldUntilABindDrawsThem() {
+        HaDisplay.reset()
+        wordsOnTheirWay = true
+        val shown = ArrayList<Int>()
+        val words = MoreInfoWords(ctx()) { shown += it }
+        words.open(ID)
+        words.beforeBind()
+        wordsLand() // on the socket's thread, as the bind runs
+        words.afterBind()
+        assertEquals("still held", View.INVISIBLE, shown.last())
+        assertTrue(words.pending)
+        words.beforeBind()
+        words.afterBind()
+        assertEquals(View.VISIBLE, shown.last())
+        assertFalse(words.pending)
+    }
+
+    /** #1748 review: once its wait is over, the sheet shows what it has and nothing counts as on its way. */
+    @Test
+    fun theWaitOverEndsWaitingForTheWordsToo() {
+        HaDisplay.reset()
+        wordsOnTheirWay = true
+        val s = sheet("on", INSTALL)
+        ShadowLooper.idleMainLooper(MORE_INFO_WORDS_WAIT_MS + 50, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(s.shown("On"))
+        assertFalse("the device run doesn't wait for words that didn't come", s.wordsPending)
+    }
+
+    /**
+     * #1748 review: a sheet detached while it holds (released: no bind comes after) shows its body, waits no more, and
+     * leaves no timer behind.
+     */
+    @Test
+    fun aSheetDetachedWhileItHoldsShowsItsBodyAndLeavesNoTimer() {
+        HaDisplay.reset()
+        wordsOnTheirWay = true
+        val s = sheet("on", INSTALL)
+        activity.setContentView(s)
+        idle()
+        assertFalse(s.shown("On"))
+        (s.parent as ViewGroup).removeView(s)
+        assertTrue("shown on release", s.shown("On"))
+        assertFalse(s.wordsPending)
+        val shown = ArrayList<Int>()
+        val words = MoreInfoWords(ctx()) { shown += it }
+        words.open(ID)
+        words.release()
+        val calls = shown.size
+        ShadowLooper.idleMainLooper(MORE_INFO_WORDS_WAIT_MS * 2, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("no timer after release", calls, shown.size)
     }
 
     @Test
