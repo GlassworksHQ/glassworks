@@ -29,6 +29,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   views (each area, media players and other devices) still open in Home Assistant's frontend until Vitro draws them.
 
 ### Fixed
+- **Vitro shows duration sensors in minutes, hours or days the way Home Assistant does, like "2h 30m" or "1d 6h".** Before, it showed the raw number ("2.5"), in entity cards and everywhere else a sensor's state appears.
 - **A gauge card with a custom `unit: "%"` now spaces the percent sign as Home Assistant does in your language.** In German, French, Czech, Finnish, Slovak and Swedish, Vitro wrote "74%" where Home Assistant writes "74 %".
 - **In Vitro, a shortcut, alert or toggle-group card asked to be narrower is drawn at least 6 columns wide (3 when vertical), as in Home Assistant.** And a tile-like card (summary, shortcut, alert, toggle-group, updates, repairs, discovered-devices or empty-state) pinned with card-mod's `position: fixed` is as tall as the view, as Home Assistant's is.
 - **Compact area cards line up their icons in Vitro.** On Home Assistant 2026.8 and later, a compact vertical area card's icon now sits at the same height whether or not the card shows a sensor line.
