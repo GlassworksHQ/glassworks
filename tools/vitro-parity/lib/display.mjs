@@ -81,9 +81,11 @@ export function buildDisplay(ids, registry, devices, icons, translations, device
   }
   const componentLabels = {};
   for (const d of domains) {
-    // A state's labels, and its attributes' (a climate's hvac_action "Heating", as a tile's state_content shows it).
+    // A state's labels, and its attributes' (a climate's hvac_action "Heating", as a tile's state_content shows it),
+    // and the class's own name (a `device_class` attribute, as computeAttributeValueDisplay writes it: "Temperature").
     const prefixes = [...classes(d)].flatMap((c) => [`component.${d}.entity_component.${c}.state.`, `component.${d}.entity_component.${c}.state_attributes.`]);
-    for (const [k, v] of Object.entries(translations('entity_component', d) || {})) if (prefixes.some((p) => k.startsWith(p))) componentLabels[k] = v;
+    const names = new Set([...classes(d)].filter((c) => c !== '_').map((c) => `component.${d}.entity_component.${c}.name`));
+    for (const [k, v] of Object.entries(translations('entity_component', d) || {})) if (names.has(k) || prefixes.some((p) => k.startsWith(p))) componentLabels[k] = v;
   }
   const entityLabels = {};
   for (const e of keyed) {
