@@ -266,12 +266,14 @@ export const MAX_ISLANDS = 12;
  * million device px drawn) never all drew within the 57 s island wait on any run from 2026-12-03 to 12-05, and four
  * (1.9 million px drawn) took 55 s, while every island screen of 1.26 million px drawn or less drew within 25 s
  * (docs/research/vitro-device-parity.md, "A screen of twelve chart islands"). Planned heights run about a third over
- * what the device draws. 600,000 (about a million px drawn) wasn't low enough: two mini-media-player screens planned
- * at 583,200 and 585,144 (ten and twelve islands, 1.12 and 1.06 million device px drawn) starved the window's buffer
- * queue (9 and 13 dequeue timeouts, the window's surface lost as often) and no island page settled within the wait,
- * on every run from 2026-12-08 to 12-09, so the capture caught a stale frame (#1721). The heaviest screens that drew in
- * time were planned at 455,000 with twelve islands (18 s) and 598,752 with four chart islands; 450,000 splits both
- * failing screens and costs six more screens over the corpus. The size alone isn't what sets the run apart (the S1's whole screen is about a million px, and a tablet could
+ * what the device draws. 450,000 is provisional (#1721): two mini-media-player screens planned at 583,200 and 585,144
+ * (ten and twelve islands, 1.12 and 1.06 million device px drawn) starved the window's buffer queue on two of the
+ * three runs read (13 and 9 dequeue timeouts, the window's surface lost as often) and no island page settled within
+ * the wait. Their islands were also flipping between two layouts (an overflow answer applied before its viewport, fixed
+ * in island-overflow.js), which by itself kept the third run's screen from settling with no starvation: that may have
+ * been most of the load. The heaviest screens that drew in time were planned at 455,000 with twelve islands (18 s) and
+ * 598,752 with four chart islands; 450,000 splits both screens and costs six more over the corpus. Raise it again if the
+ * mini-media-player screens settle at 600,000 with the layout fix. The size alone isn't what sets the run apart (the S1's whole screen is about a million px, and a tablet could
  * show three million of chart islands): the canvas shows every card of a tall view at once and composites it in
  * software, where a panel composites with its GPU and stops drawing islands scrolled off screen. A tablet's case is
  * untested.

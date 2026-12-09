@@ -72,18 +72,20 @@ test('a screen holds a few island pages at most: each island is a browser page, 
   assert.equal(planBatches(Array.from({ length: 9 }, (_, i) => native(String(i))), { heightOf: () => 50, budget: 5000 }).length, 1);
 });
 
-test('the five mini-media-player island cases CI never drew in time on one screen take two (#1721)', () => {
+test('the five mini-media-player island cases of shard 6's b138 take two screens (#1721, provisional)', () => {
   // Shard 6's b138 (and shard 8's b140, four of them with two mushroom cards): ten islands, planned 180 px each (their
-  // S1 reference), 648 x 180 = 116,640 px² a card, 583,200 for the five. CI's emulator starved its window's buffer
-  // queue on that screen (13 dequeue timeouts), no island page settled within the 57 s wait, and the capture caught
-  // a stale frame of the 150 px islands, run after run.
+  // S1 reference), 648 x 180 = 116,640 px² a card, 583,200 for the five. On two of three runs CI's emulator starved
+  // its window's buffer queue on that screen (13 dequeue timeouts on b138, 9 on b140) and no island page settled
+  // within the wait. Three a screen at most (349,920 px²; four would be 466,560).
   const mmp = (id) => ({ id: `s-mini-media-player-${id}`, route: 'island', card: { type: 'custom:mini-media-player', entity: 'media_player.x' }, fixture: { states: { 'media_player.x': { state: 'playing' } } } });
   const five = ['background-empty', 'background-false', 'background-lounge', 'collapse-false', 'collapse-true'].map(mmp);
   const heightOf = (c) => 180 * rowsOf(c);
   assert.equal(five.reduce((a, c) => a + islandArea(c, 180), 0), 583_200);
   const screens = planBatches(five, { heightOf, budget: 5400 });
-  assert.ok(screens.length >= 2, `one screen: ${JSON.stringify(screens.map((x) => x.cases))}`);
-  for (const sc of screens) assert.ok(sc.cases.reduce((a, id) => a + islandArea(five.find((c) => c.id === id), 180), 0) <= MAX_ISLAND_AREA);
+  assert.deepEqual(screens.map((x) => x.cases), [
+    ['s-mini-media-player-background-empty', 's-mini-media-player-background-false', 's-mini-media-player-background-lounge'],
+    ['s-mini-media-player-collapse-false', 's-mini-media-player-collapse-true'],
+  ]);
 });
 
 test("a screen holds so much island surface at most: tall chart islands split where as many small ones don't", () => {
