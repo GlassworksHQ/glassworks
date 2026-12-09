@@ -414,8 +414,6 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                             switchView.isEnabled = s?.state != "unavailable"
                             if (dynamicSwitch) stopTickers()
                         } else {
-                            row.stateUnit = if (mode == EntityRowSupport.RowMode.PLAIN_STATE || mode == EntityRowSupport.RowMode.SIMPLE_ENTITY ||
-                                mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP) s?.unit else null
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
                             TimestampText.show(row, getState, setState, s, disp.text, ctx.now, { ctx.store[it] }, ctx.main, stateTicker)
                         }

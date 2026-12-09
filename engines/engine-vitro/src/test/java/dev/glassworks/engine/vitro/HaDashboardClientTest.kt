@@ -3017,7 +3017,7 @@ class HaDashboardClientTest {
         awaitCondition("alertsKnown set") { alertsKnownField.getBoolean(gen) }
         server.refuseConnections = true
         server.dropConnection()
-        awaitCondition("connectionEnded cleared followed alerts after failOutstanding") {
+        awaitCondition("onConnectionEnded cleared followed alerts") {
             !transportOf(c).isAuthenticated && !alertsKnownField.getBoolean(gen) && (alertIdsField.get(gen) as List<*>).isEmpty()
         }
     }
@@ -3083,7 +3083,7 @@ class HaDashboardClientTest {
         gen.javaClass.getDeclaredField("lastAreas").apply { isAccessible = true }.set(gen, null)
         server.refuseConnections = true
         server.dropConnection()
-        awaitCondition("transport unauthenticated after failOutstanding") { !transportOf(c).isAuthenticated }
+        awaitCondition("transport marked unauthenticated in failOutstanding") { !transportOf(c).isAuthenticated }
         listener.failedConfigs.clear()
         liveRun.invoke()
         awaitCondition("settled with error") { listener.failedConfigs.isNotEmpty() }
@@ -3144,7 +3144,7 @@ class HaDashboardClientTest {
         // Disconnect and attempt claimDashboard("home") while listener takes entitySubLock on delivery.
         server.refuseConnections = true
         server.dropConnection()
-        awaitCondition("transport unauthenticated after failOutstanding") { !transportOf(c).isAuthenticated }
+        awaitCondition("transport marked unauthenticated in failOutstanding") { !transportOf(c).isAuthenticated }
         val beforeConfigs = listener.configs.size
         listener.onConfigCallback = { _, _ -> c.subscribeViewEntities(setOf("light.lounge_lamp")) }
         c.claimDashboard("home")
