@@ -54,11 +54,6 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
         strokeJoin = Paint.Join.ROUND
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val errorPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ctx.theme.secondaryTextColor
-        textSize = 14f * dp
-        textAlign = Paint.Align.CENTER
-    }
 
     /** HA's `.info` line (secondary text) for a completed history with nothing to plot. */
     private val infoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -79,6 +74,12 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
 
     /** HA's footer error (`ui.components.history_charts.error`) while the stream is rejected; null otherwise. */
     private var error: String? = null
+
+    /**
+     * HA's `<ha-alert alert-type="error">` with [error], in place of hui-graph-base while the stream is rejected: the
+     * footer is as tall as the alert, not a fifth of its width (#1781). Measured, laid out and drawn by the footer.
+     */
+    private var alert: HaAlert? = null
 
     /** The stream; read and merged on [GraphWork]'s thread only, in the order its messages came. */
     private var stream: HaGraph.Stream? = null
@@ -111,10 +112,17 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
         }
     }
 
-    /** CSS px: the footer's height is a fifth of its width (`hui-graph-base`'s `width / 5`). */
+    /** CSS px: the footer's height is a fifth of its width (`hui-graph-base`'s `width / 5`), or its error alert's. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        setMeasuredDimension(w, Math.round(w / 5f))
+        val a = alert
+        if (a == null) {
+            setMeasuredDimension(w, Math.round(w / 5f))
+            return
+        }
+        a.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        a.layout(0, 0, w, a.measuredHeight)
+        setMeasuredDimension(w, a.measuredHeight)
     }
 
     override fun onAttachedToWindow() {
@@ -163,8 +171,10 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
             ctx.main.post {
                 if (stream !== s) return@post
                 if (error != null) {
-                    // Recovered: the error and its description go with it.
+                    // Recovered: the error, its alert and its description go with it.
                     error = null
+                    alert = null
+                    requestLayout()
                     contentDescription = null
                 }
                 val now = ctx.now()
@@ -196,6 +206,8 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
                 val why = err?.optString("message")?.takeIf { it.isNotEmpty() } ?: err?.optString("code").orEmpty()
                 error = HaText.ui("ui.components.history_charts.error").let { if (why.isEmpty()) it else "$it: $why" }
                 contentDescription = error
+                alert = HaAlert(ctx).apply { bind(error.orEmpty()) }
+                requestLayout()
                 invalidate()
             }
         })
@@ -258,10 +270,8 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
     }
 
     override fun onDraw(canvas: Canvas) {
-        error?.let {
-            // Cut to the footer's width (its start first, so "Unable to load history" stays); the description keeps it all.
-            val fit = android.text.TextUtils.ellipsize(it, errorPaint, (width - 16f * dp).coerceAtLeast(0f), android.text.TextUtils.TruncateAt.END)
-            canvas.drawText(fit, 0, fit.length, width / 2f, height / 2f - (errorPaint.ascent() + errorPaint.descent()) / 2f, errorPaint)
+        if (error != null) {
+            alert?.draw(canvas)
             return
         }
         // The path for another width is being built: nothing until it's there (a footer's width rarely changes).
