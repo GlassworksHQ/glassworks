@@ -205,14 +205,24 @@ class IslandMissTest {
 
     @Test
     fun aWaitEndedByThePixelsAloneAtItsDeadlineIsNotCalledInAndStill() {
-        // With no island page's report, the pixels decide after ISLAND_UNREPORTED_MS. When that is no earlier than the
-        // wait's deadline (less than a pass before it), the wait didn't see the islands in: it ran out (b226b: 10 s of
-        // both, "4 of 4 drawn ... in and still" while every page had errored).
-        assertEquals("deadline reached, no island report", IslandMiss.waitOutcome("in and still", reported = false, waitMs = 10_000, unreportedMs = 10_000, passMs = 3_000))
-        assertEquals("deadline reached, no island report", IslandMiss.waitOutcome("in, still changing after 5000 ms", reported = false, waitMs = 12_000, unreportedMs = 10_000, passMs = 3_000))
+        // With no island page's report, the pixels decide after ISLAND_UNREPORTED_MS ([fallback]). A wait that ended so,
+        // less than a pass before its deadline, didn't see the islands in: it ran out (b226b: 10 s of both, "4 of 4
+        // drawn ... in and still" while every page had errored).
+        assertEquals("deadline reached, no island report", IslandMiss.waitOutcome("in and still", reported = false, fallback = true, leftMs = 400, passMs = 3_000))
+        assertEquals("deadline reached, no island report", IslandMiss.waitOutcome("in, still changing after 5000 ms", reported = false, fallback = true, leftMs = 0, passMs = 3_000))
         // Earlier than that, the pixels alone decided: said so, beside what they showed.
-        assertEquals("in and still, no island report", IslandMiss.waitOutcome("in and still", reported = false, waitMs = 60_000, unreportedMs = 10_000, passMs = 3_000))
+        assertEquals("in and still, no island report", IslandMiss.waitOutcome("in and still", reported = false, fallback = true, leftMs = 48_000, passMs = 3_000))
         // With reports, as before.
-        assertEquals("in and still", IslandMiss.waitOutcome("in and still", reported = true, waitMs = 10_000, unreportedMs = 10_000, passMs = 3_000))
+        assertEquals("in and still", IslandMiss.waitOutcome("in and still", reported = true, fallback = false, leftMs = 400, passMs = 3_000))
+    }
+
+    @Test
+    fun aWaitThatEndedWithoutTheUnreportedFallbackIsLabelledAsBefore() {
+        // Slots with no island page are done by their pixels with no report at all, often early: the fallback never
+        // decided, so the wait's end is what it saw, even when its deadline was near (Codacy on #1799: an early exit
+        // called "deadline reached" from the deadline's distance alone).
+        assertEquals("in and still", IslandMiss.waitOutcome("in and still", reported = false, fallback = false, leftMs = 400, passMs = 3_000))
+        assertEquals("in and still", IslandMiss.waitOutcome("in and still", reported = false, fallback = false, leftMs = 55_000, passMs = 3_000))
+        assertEquals("in, still changing after 5000 ms", IslandMiss.waitOutcome("in, still changing after 5000 ms", reported = false, fallback = false, leftMs = 0, passMs = 3_000))
     }
 }
