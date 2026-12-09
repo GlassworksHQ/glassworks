@@ -223,6 +223,12 @@ class NativeCardsAndRowsTest {
         val chips = all(c).filter { it.isClickable && it.isShownIn(c) && it !is EntitiesCardView && topIn(it) < topIn(title) }
         assertEquals("the header's two chips above the title", 2, chips.size)
         assertTrue("the footer's chips below the rows", topIn(temperature) > topIn(lastRow) + lastRow.height)
+        // `.footer { margin-top: -16px }` takes back `#states`' bottom padding: the divider's 16 px, its 1 px line,
+        // 16 px more and buttons-base's 8 px lie between the last row and the chips (the device run's 41 px).
+        val chip = temperature.parent as View
+        val density = activity.resources.displayMetrics.density
+        assertEquals("16 + 1 + 16 + 8 px from the last row to the footer's chips", 41f * density,
+            (topIn(chip) - (topIn(lastRow) + lastRow.height)).toFloat(), density)
         chips[0].performClick()
         chips[1].performClick()
         assertEquals("a light toggles, a scene turns on", listOf("light" to "toggle", "scene" to "turn_on"), calls.map { it.first to it.second })

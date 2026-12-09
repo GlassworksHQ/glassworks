@@ -724,7 +724,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         val card = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         header?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         card.addView(col, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        footer?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        // `.footer { margin-top: -16px }`: its divider's 16 px margin stands in for `#states`' bottom padding.
+        footer?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -ctx.px(16f) }) }
         addView(card, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
