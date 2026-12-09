@@ -50,4 +50,25 @@ class AppVersionTest {
         // Monotonic with the version order inside the range.
         assertTrue(v("1.10.0").versionCode!! > v("1.9.99").versionCode!!)
     }
+
+    @Test fun betasTakeTheCodesJustBelowTheirRelease() {
+        assertEquals(10051, v("1.1.0-beta.1").versionCode)
+        assertEquals(10099, v("1.1.0-beta.49").versionCode)
+        assertEquals(19951, v("2.0.0-beta.1").versionCode)
+        assertEquals(51, v("0.1.0-beta.1").versionCode)
+        assertEquals(1, v("1.1.0-beta.1").betaNumber)
+        // Every code goes up with the version: the release before, its betas, then the release.
+        val order = listOf("1.0.9", "1.0.49", "1.1.0-beta.1", "1.1.0-beta.2", "1.1.0-beta.10", "1.1.0-beta.49", "1.1.0", "1.1.1")
+        for (i in 1 until order.size) {
+            assertTrue("${order[i - 1]} < ${order[i]}", v(order[i - 1]) < v(order[i]))
+            assertTrue("code ${order[i - 1]} < ${order[i]}", v(order[i - 1]).versionCode!! < v(order[i]).versionCode!!)
+        }
+    }
+
+    @Test fun otherPreReleasesHaveNoCode() {
+        for (s in listOf("1.1.1-beta.1", "1.1.0-beta.0", "1.1.0-beta.50", "1.1.0-beta", "1.1.0-rc.1", "1.1.0-alpha.1",
+            "1.1.0-beta.1.1", "0.0.0-beta.1", "1.1.0-beta.x")) {
+            assertNull(s, v(s).versionCode)
+        }
+    }
 }

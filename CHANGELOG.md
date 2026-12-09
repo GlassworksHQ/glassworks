@@ -16,6 +16,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   own browser view.
 
 ### Changed
+- **The Beta channel takes SemVer betas like 1.1.0-beta.1.** A panel on Beta installs them in order, and moves on to
+  1.1.0 when it's released, on either channel. Stable never takes one.
 - **Vitro draws Home Assistant's Home overview natively.** The Home panel's overview, with its areas by floor, favorites,
   summaries, shortcuts and administrator tiles, is generated the way Home Assistant generates it and drawn by Vitro. An
   overview with something Vitro doesn't draw yet (the Add new device button on an empty home's welcome, which opens

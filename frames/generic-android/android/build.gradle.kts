@@ -13,16 +13,11 @@ plugins {
     id("glassworks.android")
 }
 
-// Release version: -PgenericVersion=1.2.3 or GENERIC_VERSION=1.2.3. versionCode = major*10000 + minor*100 + patch,
+// Release version: -PgenericVersion=1.2.3 or GENERIC_VERSION=1.2.3. versionCode = major*10000 + minor*100 + patch, a beta X.Y.0-beta.N just below X.Y.0 (build-logic AppVersionCode.kt),
 // the rule the app compares releases with (update/AppVersion.kt), as for the S1 app.
 val genericVersion: String? = ((findProperty("genericVersion") as String?) ?: System.getenv("GENERIC_VERSION"))
     ?.trim()?.removePrefix("v")?.takeIf { it.isNotEmpty() }
-val genericVersionCode: Int? = genericVersion?.let { v ->
-    val m = Regex("""^(0|[1-9]\d{0,3})\.(0|[1-9]\d?)\.(0|[1-9]\d?)$""").matchEntire(v)
-        ?: throw GradleException("GENERIC_VERSION '$v' must be MAJOR.MINOR.PATCH with minor and patch below 100")
-    val (major, minor, patch) = m.destructured
-    major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt()
-}
+val genericVersionCode: Int? = genericVersion?.let { appVersionCode(it, "GENERIC_VERSION") }
 
 // A test build's commit (-Ps1TestBuild or S1_TEST_BUILD, as the S1 app's), shown next to the version.
 val testBuild: String = ((findProperty("s1TestBuild") as String?) ?: System.getenv("S1_TEST_BUILD")).orEmpty().trim()

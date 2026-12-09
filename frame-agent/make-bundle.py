@@ -168,10 +168,13 @@ def main():
         # Panels never accept a lower version than the highest they ever installed, so a typo like 3020000
         # instead of 30200 would block every later bundle. The version is the app's versionCode.
         if not a.force:
-            m = re.match(r"^(\d{1,4})\.(\d{1,2})\.(\d{1,2})$", a.app_version or "")
+            # The apps' versionCode rule (build-logic AppVersionCode.kt): a beta X.Y.0-beta.N is 50 - N below X.Y.0.
+            m = re.match(r"^(\d{1,4})\.(\d{1,2})\.(\d{1,2})(?:-beta\.([1-9]\d?))?$", a.app_version or "")
             if not m:
-                die("--app-version MAJOR.MINOR.PATCH is required (or --force)")
+                die("--app-version MAJOR.MINOR.PATCH or MAJOR.MINOR.0-beta.N is required (or --force)")
             code = int(m[1]) * 10000 + int(m[2]) * 100 + int(m[3])
+            if m[4]:
+                code = code - 50 + int(m[4])
             if a.version > code:
                 die(f"version {a.version} is above the app's versionCode {code}: panels would refuse every later bundle (--force to override)")
         version = a.version

@@ -14,6 +14,10 @@ line of each version is what Home Assistant shows on the update card. A change o
 ### Added
 - **1-tap Obtainium install for Android 8+ devices.** Added a pre-configured [Obtainium](https://obtainium.imranr.dev/) install link to `glassworks.dev/frames/generic-android` (and tested Android 8+ device pages) and `frames/generic-android/README.md` that tracks `generic-android-v*` releases and auto-selects `arm64-v8a` or `armeabi-v7a`.
 
+### Changed
+- **The Beta channel takes SemVer betas like 1.1.0-beta.1.** A panel on Beta installs them in order, and moves on to
+  1.1.0 when it's released, on either channel. Stable never takes one.
+
 ### Fixed
 - **Camera presence no longer triggers on lighting changes.** Switching lights on or off, smart dimmers fading, passing clouds, camera auto-exposure settling, and localized lamps or hallway lights no longer wake the panel or report false presence, while people walking up still trigger as before.
 
