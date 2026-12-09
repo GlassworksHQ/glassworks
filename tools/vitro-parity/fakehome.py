@@ -1156,6 +1156,37 @@ def fixture_file(rel):
     return full if full.startswith(base + os.sep) and os.path.isfile(full) else None
 
 
+# A fixture picture past Vitro's in-memory image cap (VitroCardContext.MAX_IMAGE_BYTES, 12 MiB), which HA's img shows as
+# any other (#1783): `<name>.oversized.png` is `<name>.png` made 13 MiB by a chunk of zeros decoders skip (`vtPd`, private
+# and ancillary), before its IEND. Made on request, so the corpus doesn't carry it; ParityRender makes the same bytes.
+OVERSIZED_SUFFIX = ".oversized.png"
+OVERSIZED_BYTES = 13 << 20
+
+
+def oversized_fixture(rel):
+    """`rel`'s padded picture when it names `<name>.oversized.png` and `<name>.png` is a fixture, else None."""
+    if not rel.endswith(OVERSIZED_SUFFIX):
+        return None
+    base = fixture_file(rel[:-len(OVERSIZED_SUFFIX)] + ".png")
+    if not base:
+        return None
+    with open(base, "rb") as f:
+        data = f.read()
+    return pad_png(data, OVERSIZED_BYTES)
+
+
+def pad_png(data, size):
+    """`data` (a PNG ending in its IEND chunk) at `size` bytes: a `vtPd` chunk of zeros before the IEND."""
+    import struct
+    import zlib
+    iend = len(data) - 12
+    if data[iend + 4:iend + 8] != b"IEND":
+        raise ValueError("not a PNG ending in IEND")
+    pad = bytes(size - len(data) - 12)
+    chunk = struct.pack(">I", len(pad)) + b"vtPd" + pad + struct.pack(">I", zlib.crc32(b"vtPd" + pad) & 0xFFFFFFFF)
+    return data[:iend] + chunk + data[iend:]
+
+
 # ---- cameras: one still each, on every path (#1275)
 #
 # A live camera's frame is never the same twice, so the device run could only call its card unsettled. Here a camera
@@ -1253,7 +1284,11 @@ def http_get(path, query):
         if still:
             return 200, still[0], still[1]
     if path.startswith(FIXTURE_PREFIX) and HOME.get("fixtures_dir"):
-        full = fixture_file(path[len(FIXTURE_PREFIX):])
+        rel = path[len(FIXTURE_PREFIX):]
+        full = fixture_file(rel)
+        big = None if full else oversized_fixture(rel)
+        if big is not None:
+            return 200, big, "image/png"
         if not full:
             return 404, b"", "text/plain"
         with open(full, "rb") as f:

@@ -1,0 +1,11 @@
+{
+ "title": "Picture: a 13 MiB png, past Vitro's 12 MiB in-memory image cap (#1783). HA's img shows it as any other; Vitro spools it to a file and draws it",
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/album.oversized.png"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

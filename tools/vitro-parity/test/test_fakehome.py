@@ -1029,6 +1029,10 @@ class OversizedFixtureTest(unittest.TestCase):
                 self.assertIsNone(H.oversized_fixture("images/b.oversized.png"), "no picture to make it from")
                 self.assertIsNone(H.oversized_fixture("images/a.png"))
                 self.assertIsNone(H.oversized_fixture("../a.oversized.png"), "never outside the fixtures")
+                H.HOME["fixtures_dir"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "engines", "engine-vitro", "src", "test", "parity", "fixtures")
+                import hashlib
+                # The same bytes as the capture's (lib/fixtures.mjs) and the host's (ParityFixtures.kt).
+                self.assertEqual(hashlib.sha256(H.oversized_fixture("images/banner.oversized.png")).hexdigest(), "731eb2ecca7d38c194bb85a6b1d0ea937e8753a9626d88bf67228d6fa3fd5f03")
             finally:
                 H.HOME.clear()
                 H.HOME.update(saved)
