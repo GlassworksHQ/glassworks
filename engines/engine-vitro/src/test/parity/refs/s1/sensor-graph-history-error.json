@@ -33,10 +33,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Attic",
+   "text": "Cellar",
    "x": 17,
    "y": 19,
-   "w": 33,
+   "w": 42,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -110,12 +110,12 @@
   }
  ],
  "states": {
-  "sensor.attic_temperature": {
+  "sensor.cellar_temperature": {
    "s": "22.8",
    "a": {
     "unit_of_measurement": "°C",
     "device_class": "temperature",
-    "friendly_name": "Attic Sensor Temperature"
+    "friendly_name": "Cellar Temperature"
    },
    "lc": 1794498480,
    "lu": 1794498480
@@ -125,7 +125,7 @@
  "display": {
   "entities": [
    {
-    "ei": "sensor.attic_temperature",
+    "ei": "sensor.cellar_temperature",
     "pl": "esphome",
     "dp": 1,
     "di": "device-1",
@@ -196,7 +196,7 @@
    "request": {
     "type": "history/stream",
     "entity_ids": [
-     "sensor.attic_temperature"
+     "sensor.cellar_temperature"
     ],
     "start_time": "2026-11-11T16:08:00.000Z",
     "minimal_response": true,

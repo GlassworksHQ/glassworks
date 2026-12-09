@@ -6,25 +6,25 @@
  ],
  "card": {
   "type": "sensor",
-  "entity": "sensor.attic_temperature",
-  "name": "Attic",
+  "entity": "sensor.cellar_temperature",
+  "name": "Cellar",
   "graph": "line"
  },
  "fixture": {
   "states": {
-   "sensor.attic_temperature": {
+   "sensor.cellar_temperature": {
     "state": "22.8",
     "last_changed": -1200,
     "attributes": {
      "unit_of_measurement": "°C",
      "device_class": "temperature",
-     "friendly_name": "Attic Sensor Temperature"
+     "friendly_name": "Cellar Temperature"
     }
    }
   },
   "entities": [
    {
-    "ei": "sensor.attic_temperature",
+    "ei": "sensor.cellar_temperature",
     "pl": "esphome",
     "dp": 1,
     "di": "dev-attic-sensor",
@@ -38,9 +38,13 @@
     "name": "Attic Sensor"
    }
   ],
-  "history_error": {
-   "code": "unknown_error",
-   "message": "Recorder not running"
+  "history": {
+   "sensor.cellar_temperature": {
+    "error": {
+     "code": "unknown_error",
+     "message": "Recorder not running"
+    }
+   }
   }
  }
 }

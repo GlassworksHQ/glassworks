@@ -21,7 +21,7 @@ HTTP on 127.0.0.1:
 
 What it answers, all from that fixture and the pinned data next to this file:
   - states (subscribe_entities, get_states), the entity, device and area registries, users (config/auth/list);
-  - history/stream (or its error, a fixture's `history_error`: {"code", "message"}), history/history_during_period and
+  - history/stream (or its error: an entity's history `{"error": {"code", "message"}}`), history/history_during_period and
     REST /api/history/period, recorder statistics and their metadata, todo/item/subscribe, logbook/event_stream,
     weather/subscribe_forecast, calendar/event/subscribe;
   - render_template, with jinja2 and the HA helpers the corpus uses (states, is_state, state_attr, ...);
@@ -537,7 +537,8 @@ class Series:
 
 def _series(eid):
     spec = (fixture().get("history") or {}).get(eid)
-    return Series(eid, spec) if spec else None
+    # An entity whose history the recorder refuses (`{"error": ...}`) has no series: its state is the fixture's own.
+    return Series(eid, spec) if spec and not spec.get("error") else None
 
 
 _ATTR_DOMAINS = {"climate", "humidifier", "water_heater"}     # HA's history keeps every state's attributes for these
@@ -890,9 +891,11 @@ def _render_template(c, m):
 
 
 def _history_stream(c, m):
-    # A case's `history_error` ({"code", "message"}): the recorder refuses the subscription, as HA answers when it
-    # isn't running, so a graph header or footer draws its ha-alert (#1781).
-    err = fixture().get("history_error")
+    # An entity's history `{"error": {"code", "message"}}`: the recorder refuses a subscription that names it, as HA
+    # answers when it isn't running, so a graph header or footer draws its ha-alert (#1781). Kept per entity, so a
+    # screen of cases with merged fixtures refuses only that entity's graph.
+    hist = fixture().get("history") or {}
+    err = next((hist[e]["error"] for e in m.get("entity_ids") or [] if isinstance(hist.get(e), dict) and hist[e].get("error")), None)
     if err:
         return c.result(m["id"], None, success=False,
                         error={"code": err.get("code", "unknown_error"), "message": err.get("message", "")})

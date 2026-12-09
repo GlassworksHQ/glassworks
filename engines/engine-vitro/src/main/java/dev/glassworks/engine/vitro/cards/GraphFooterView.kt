@@ -26,7 +26,7 @@ import org.json.JSONObject
  * The stream's messages are merged and the path built on [GraphWork]'s thread, when the history or the width changes
  * (and each minute, as the window moves), never while drawing: the view draws the last path built for its width.
  */
-class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : View(ctx.context) {
+class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : android.widget.FrameLayout(ctx.context) {
     private val entityId: String? = config.optString("entity").takeIf { it.isNotBlank() }
     private val hoursToShow: Double = config.optDouble("hours_to_show", 24.0).takeIf { !it.isNaN() && it != 0.0 } ?: 24.0
     private val detail: Int = config.optInt("detail", 1).takeIf { it == 1 || it == 2 } ?: 1
@@ -77,7 +77,8 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
 
     /**
      * HA's `<ha-alert alert-type="error">` with [error], in place of hui-graph-base while the stream is rejected: the
-     * footer is as tall as the alert, not a fifth of its width (#1781). Measured, laid out and drawn by the footer.
+     * footer is as tall as the alert, not a fifth of its width (#1781). A child, so its icon redraws when the icon
+     * catalog arrives after it.
      */
     private var alert: HaAlert? = null
 
@@ -94,6 +95,8 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
     private var buildToken = 0
 
     init {
+        // The graph is drawn in onDraw, under the alert (a child) while there's one.
+        setWillNotDraw(false)
         color = ctx.theme.accentColor
         setGuardedClickListener { entityId?.let(ctx.openMoreInfo) }
     }
@@ -121,7 +124,6 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
             return
         }
         a.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        a.layout(0, 0, w, a.measuredHeight)
         setMeasuredDimension(w, a.measuredHeight)
     }
 
@@ -173,6 +175,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
                 if (error != null) {
                     // Recovered: the error, its alert and its description go with it.
                     error = null
+                    alert?.let { removeView(it) }
                     alert = null
                     requestLayout()
                     contentDescription = null
@@ -206,7 +209,8 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
                 val why = err?.optString("message")?.takeIf { it.isNotEmpty() } ?: err?.optString("code").orEmpty()
                 error = HaText.ui("ui.components.history_charts.error").let { if (why.isEmpty()) it else "$it: $why" }
                 contentDescription = error
-                alert = HaAlert(ctx).apply { bind(error.orEmpty()) }
+                alert?.let { removeView(it) }
+                alert = HaAlert(ctx).apply { bind(error.orEmpty()) }.also { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
                 requestLayout()
                 invalidate()
             }
@@ -271,7 +275,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
 
     override fun onDraw(canvas: Canvas) {
         if (error != null) {
-            alert?.draw(canvas)
+            // The alert child draws itself (dispatchDraw), over nothing.
             return
         }
         // The path for another width is being built: nothing until it's there (a footer's width rarely changes).

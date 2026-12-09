@@ -93,16 +93,17 @@ class Home(unittest.TestCase):
         self.assertTrue(all(not r["s"].startswith("@") for r in rows), rows)
 
     def test_a_case_can_have_its_history_stream_rejected(self):
-        # `history_error` (#1781): HA's answer when the recorder refuses a history subscription, so HA's graph footer
-        # draws its ha-alert and Vitro's can be compared with it. Without it, the stream is answered as before.
-        self.case({"states": {"sensor.t": {"state": "21", "attributes": {}}},
-                   "history_error": {"code": "unknown_error", "message": "Recorder not running"}})
+        # An entity's history `{"error": ...}` (#1781): HA's answer when the recorder refuses a history subscription,
+        # so HA's graph footer draws its ha-alert and Vitro's can be compared with it. Only a subscription naming that
+        # entity is refused: a screen's merged fixtures keep the other cases' graphs.
+        self.case({"states": {"sensor.t": {"state": "21", "attributes": {}}, "sensor.u": {"state": "5", "attributes": {}}},
+                   "history": {"sensor.t": {"error": {"code": "unknown_error", "message": "Recorder not running"}}}})
         out = call({"type": "history/stream", "entity_ids": ["sensor.t"], "start_time": H.iso(H.NOW - 86400)})
         self.assertEqual(out, [{"id": 1, "type": "result", "success": False,
                                 "error": {"code": "unknown_error", "message": "Recorder not running"}}])
-        self.case({"states": {"sensor.t": {"state": "21", "attributes": {}}}})
-        out = call({"type": "history/stream", "entity_ids": ["sensor.t"], "start_time": H.iso(H.NOW - 86400)})
+        out = call({"type": "history/stream", "entity_ids": ["sensor.u"], "start_time": H.iso(H.NOW - 86400)})
         self.assertTrue(out[0]["success"], out)
+        self.assertEqual(H.states()["sensor.t"]["state"], "21")
 
     def test_history_starts_at_the_window_and_ends_in_the_current_state(self):
         self.case({"states": {"binary_sensor.m": {"state": "off", "last_changed": "-10m", "attributes": {}}},
