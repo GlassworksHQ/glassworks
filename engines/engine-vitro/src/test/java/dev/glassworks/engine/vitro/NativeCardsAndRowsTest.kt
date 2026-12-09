@@ -299,6 +299,23 @@ class NativeCardsAndRowsTest {
         assertEquals("the section's divider shows under a header", View.VISIBLE, section.getChildAt(0).visibility)
     }
 
+    @Test fun anEmptyTapOrHoldActionOnAButtonsChipRunsNothing() {
+        // HA's handleAction with `{}`: an action config with no `action` is no case, so nothing runs; and `hasAction({})`
+        // binds a hold, so a long press doesn't fall back to the tap either.
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        put("switch.heater", "off", "friendly_name" to "Patio Heater")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": ["light.lamp"],
+            "footer": {"type": "buttons", "entities": [{"entity": "light.lamp", "tap_action": {}}, {"entity": "switch.heater", "hold_action": {}}]}}"""))
+        layout(c, 400)
+        val chips = all(c).filter { it.isClickable && it.isShownIn(c) && (it.contentDescription == "Reading Lamp" || it.contentDescription == "Patio Heater") }.takeLast(2)
+        assertEquals(listOf("Reading Lamp", "Patio Heater"), chips.map { it.contentDescription })
+        chips[0].performClick()
+        assertTrue("an empty tap runs nothing: $calls $moreInfo", calls.isEmpty() && moreInfo.isEmpty())
+        assertTrue("an empty hold is a hold", chips[1].performLongClick())
+        idle()
+        assertTrue("an empty hold runs nothing: $calls $moreInfo", calls.isEmpty() && moreInfo.isEmpty())
+    }
+
     @Test fun aConditionalRowShowsWhileItsConditionsHoldAndLeavesNoGap() {
         put("light.a", "off", "friendly_name" to "Lamp")
         put("sensor.t", "21", "friendly_name" to "Temp", "unit_of_measurement" to "°C")
