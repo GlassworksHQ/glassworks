@@ -195,6 +195,15 @@ class ImageUrlLoadTest {
         assertEquals("/local/a%5Eb.png?q=^", ImageBody.browserUrl("/local/a^b.png?q=^"))
     }
 
+    @Test fun theReadThatCrossesTheCapIsSpooledToo() {
+        // With a 1 KiB cap the first 64 KiB read already crosses it, so the whole picture (its header and pixels) is in
+        // that read, which goes to the file after what was held in memory (none here), never dropped (#1805).
+        val bmp = ImageBody.decode(java.io.ByteArrayInputStream(oversized), expected = -1L, cacheDir = activity.cacheDir, max = 1 shl 10, fullColor = false)
+        assertNotNull("decoded from the spool", bmp)
+        assertEquals(40, bmp!!.width)
+        assertTrue(spooled().isEmpty())
+    }
+
     @Test fun aSpoolThatCantHaveThePermitInTimeGivesUp() {
         // One spool at a time: a second picture past the cap waits for the first, but not for ever (#1805).
         ImageBody.spoolPermitForTests.acquire()
