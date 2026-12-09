@@ -82,6 +82,30 @@ class SvgPictureTest {
         assertEquals("geometry set in CSS", SvgPicture.unsupported("""$svg<style>.tall { height: 36px; }</style></svg>"""))
     }
 
+    @Test fun theScanIsLinearWhateverIsLeftOpen() {
+        // A root tag, a <style>, a comment or a style attribute never closed: regexes that ran to the end of the text
+        // from every start (400 KB of `<svg ` took 41 s, 200 KB of `<style>` 19 s, #1811 review). Timed by hand.
+        val started = System.nanoTime()
+        SvgPicture.unsupported("<svg " + "<svg ".repeat(40_000))
+        SvgPicture.unsupported("<svg><style>" + "<style>".repeat(30_000))
+        SvgPicture.unsupported("""<svg xmlns="http://www.w3.org/2000/svg"><style>""" + "/* ".repeat(40_000) + "</style></svg>")
+        SvgPicture.unsupported("<svg>" + " style=\"".repeat(30_000))
+        val ms = (System.nanoTime() - started) / 1_000_000
+        assertTrue("four open-ended scans took $ms ms", ms < 5_000)
+    }
+
+    @Test fun usesThatReachTooManyElementsGoToHa() {
+        // Ten <use>s of a group of ten <use>s, nine deep, draw ten billion elements: the only SVG thread, for good.
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10"><defs>"""
+        val levels = (1..9).joinToString("") { l -> """<g id="l$l">""" + """<use xlink:href="#l${l - 1}"/>""".repeat(10) + "</g>" }
+        val reason = "more than ${SvgPicture.MAX_USE_REACH} elements drawn by <use>"
+        assertEquals(reason, SvgPicture.unsupported("""$svg<g id="l0"><rect width="1" height="1"/></g>$levels</defs><use href="#l9"/></svg>"""))
+        assertEquals("a loop is past any cap", reason,
+            SvgPicture.unsupported("""$svg<g id="a"><use href="#b"/></g><g id="b"><use href="#a"/></g></defs><use href="#a"/></svg>"""))
+        assertNull("a floor plan's furniture: a thousand <use>s of symbols", SvgPicture.unsupported(
+            """$svg<symbol id="chair" viewBox="0 0 2 2"><rect width="2" height="2"/></symbol></defs>""" + """<use href="#chair" x="1"/>""".repeat(1000) + "</svg>"))
+    }
+
     @Test fun aQuotedLocalReferenceIsLocal() {
         // The optional quote backtracked: url("#g") and url('#g') read as external (CodeRabbit on #1811).
         val svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10">"""

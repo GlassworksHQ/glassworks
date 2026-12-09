@@ -60,7 +60,7 @@ class ImageUrlLoadTest {
                 ex.responseBody.use { it.write(body) }
                 return@createContext
             }
-            svgs[path]?.let { body ->
+            (svgs[path] ?: svgs["/local/plan.svg"]?.takeIf { path.startsWith("/local/many/") })?.let { body ->
                 ex.responseHeaders.add("Content-Type", "image/svg+xml")
                 ex.sendResponseHeaders(200, body.size.toLong())
                 ex.responseBody.use { it.write(body) }
@@ -270,6 +270,27 @@ class ImageUrlLoadTest {
                 Thread.sleep(5)
             }
             assertNotNull("the picture came while three SVGs were still being drawn", picture)
+        } finally {
+            gate.countDown()
+            dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = null
+        }
+    }
+
+    @Test fun theSvgQueueHasAnEnd() {
+        // One SVG drawing for good (a <use> bomb the scan missed, a huge plan) mustn't queue every later one without end,
+        // each holding its markup: past the queue's room, a picture goes to HA's frontend, recorded (#1811 review).
+        val gate = java.util.concurrent.CountDownLatch(1)
+        dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = { gate.await(20, java.util.concurrent.TimeUnit.SECONDS) }
+        try {
+            val c = ctx()
+            for (n in 0..dev.glassworks.engine.vitro.ui.SvgPicture.MAX_SVG_QUEUE + 1) c.loadImage("/local/many/$n.svg") {}
+            val deadline = System.nanoTime() + 10_000_000_000L
+            while (svgFallbacks.isEmpty() && System.nanoTime() < deadline) {
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
+                Thread.sleep(5)
+            }
+            assertEquals("one drawing, the queue full, one past it", 1, svgFallbacks.size)
+            assertEquals("too many SVG pictures waiting to be drawn", svgFallbacks.single().second)
         } finally {
             gate.countDown()
             dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = null
