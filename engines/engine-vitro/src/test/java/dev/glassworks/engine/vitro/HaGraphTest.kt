@@ -409,6 +409,12 @@ class HaGraphTest {
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         assertEquals("subscribed once", 1, subscriptions)
         assertEquals(1, all(footer).filterIsInstance<dev.glassworks.engine.vitro.cards.HaAlert>().size)
+        // TalkBack reads the error once, as the footer's own description (a button that opens More Info): the alert's
+        // subtree is hidden, or its text would be read a second time.
+        val shownAlert = all(footer).filterIsInstance<dev.glassworks.engine.vitro.cards.HaAlert>().single()
+        assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, shownAlert.importantForAccessibility)
+        assertTrue(footer.contentDescription.toString().endsWith(": Recorder not running"))
+        assertTrue(footer.isClickable)
         // ha-alert's error icon, never MdiIconView's default glyph; its 14 px text on `.main-content`'s `line-height:
         // normal` lines, as GeckoView lays them out (Roboto's, about 1.33 em: HA's two lines are 18.75 px apart).
         assertEquals("mdi:alert-circle-outline", all(footer).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single().icon)
