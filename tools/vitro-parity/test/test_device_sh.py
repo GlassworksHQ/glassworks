@@ -1326,10 +1326,11 @@ class DeviceShTest(unittest.TestCase):
                     time.sleep(0.02)
                 if not ready:
                     size = os.path.getsize(log_file) if os.path.exists(log_file) else -1
-                    self.fail(
-                        f"timed out waiting for {log_file} to reach {min_bytes} bytes "
-                        f"(size={size}, rc={proc.poll()})"
-                    )
+                    if size < min_bytes:
+                        self.fail(
+                            f"timed out waiting for {log_file} to reach {min_bytes} bytes "
+                            f"(size={size}, rc={proc.poll()})"
+                        )
             if drain:
                 out_bytes = self._drain_fd(r_fd)
                 r_fd = None
@@ -1469,6 +1470,8 @@ class DeviceShTest(unittest.TestCase):
                 '            return\n'
                 '        time.sleep(0.01)\n'
                 '    sz = os.path.getsize(log) if os.path.exists(log) else -1\n'
+                '    if sz >= n:\n'
+                '        return\n'
                 '    sys.stderr.write(f"wait_log({n}) timed out (size={sz})\\n")\n'
                 '    sys.exit(2)\n'
                 'w = sys.stdout.buffer\n'
@@ -1497,7 +1500,12 @@ class DeviceShTest(unittest.TestCase):
             _write_private(prebuilt_apk, "fake\n")
 
             rc, _, err_text = self._run_with_stdout_pipe(repo, tools_dir, prebuilt_apk, env, drain=False, timeout=10)
-            self.assertEqual(rc, 0, err_text)
+            if rc != 0:
+                log_tail = ""
+                if os.path.exists(run_log):
+                    with open(run_log, encoding="utf-8", errors="replace") as f:
+                        log_tail = f.read()[-500:]
+                self.assertEqual(rc, 0, f"{err_text}\nrun_log tail: {log_tail}")
             self.assertIn("40960 dropped bytes undelivered", err_text)
             self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
 
@@ -1776,7 +1784,7 @@ class DeviceShTest(unittest.TestCase):
                 'if len(args) == 1 and os.path.isfile(args[0]):\n'
                 '    p = args[0]\n'
                 '    fm = stat.S_IMODE(os.stat(p).st_mode)\n'
-                '    dm = stat.S_IMODE(os.stat(os.path.dirname(p)).st_mode)\n'
+                '    dm = stat.S_IMODE(os.stat(os.path.dirname(p) or ".").st_mode)\n'
                 f'    with open({stat_log!r}, "a", encoding="utf-8") as f:\n'
                 '        f.write(f"{fm:o} {dm:o} {p}\\n")\n'
                 f'os.execv({real_cat!r}, [{real_cat!r}, *args])\n',
