@@ -729,8 +729,11 @@ internal class HaBootstrapMetadata(
         HaDisplay.connectionTo(origin)
         // 0. The user's language and formats (HA's translations-mixin subscribes to them on connect), first: the
         // translations asked for below are in that language. Its first event is the current value.
-        transport.subscribe(JSONObject().put("type", "frontend/subscribe_user_data").put("key", "language")) { ev ->
+        val languageGen = transport.generation // the startup's words wait for the language on this connection (#1793)
+        transport.subscribeWithId(JSONObject().put("type", "frontend/subscribe_user_data").put("key", "language"),
+            onError = { requests.languageKnown(languageGen) }) { _, ev ->
             applyLocale { HaLocale.applyUserData(ev.optJSONObject("value")) }
+            requests.languageKnown(languageGen)
         }
         // HA's frontend strings in the language in use now; a profile language arriving asks again. Every connection
         // reads HA's index again (it may have been upgraded since); an unchanged frontend reuses its cached files.
@@ -821,7 +824,8 @@ internal class HaBootstrapMetadata(
         }
         // 7. Display data, after everything the first paint needs: every loaded component's state words in one request
         // (HA's hassConnected), so More Info of any entity has its words, then the entity registry, and the view's icons.
-        requests.loadComponentWords()
+        // In the user's language: sent once it's known, not first in the device's and again in theirs (#1793).
+        requests.loadComponentWordsOnceLanguageKnown()
         // The registry counts as one display request: when it is the only one that succeeds, cards still re-render.
         // Sent as one batch: the first answer can't re-render before the other requests are counted.
         displayBatch { gen ->
