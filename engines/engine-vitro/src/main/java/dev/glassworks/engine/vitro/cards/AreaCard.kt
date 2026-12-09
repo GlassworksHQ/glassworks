@@ -13,7 +13,9 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -49,6 +51,10 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val areaId = raw.optString("area", "")
     private val displayType = AreaCardConfig.displayType(raw)
     private val vertical = displayType == "compact" && raw.optBoolean("vertical", false)
+    // hui-area-card.ts: only compact in a sections grid (rows !== "auto") reserves ha-tile-container's fixed info block.
+    private val fixedInfo = vertical && ctx.cardLayout == "grid" &&
+        HaRelease.has(HaChange.TILE_FIXED_INFO_HEIGHT, ctx.haConfig()) &&
+        raw.optJSONObject("grid_options")?.opt("rows") != "auto"
     private val sensorClasses = strings(raw.optJSONArray("sensor_classes"))
     private val alertClasses = strings(raw.optJSONArray("alert_classes"))
     private val excluded = strings(raw.optJSONArray("exclude_entities")).toSet()
@@ -163,7 +169,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         val row = LinearLayout(ctx.context).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
-            if (vertical) setPadding(pad, pad, pad, pad) else setPadding(pad, 0, pad, 0)
+            if (vertical) setPadding(ctx.px(8f), pad, ctx.px(8f), pad) else setPadding(pad, 0, pad, 0)
             minimumHeight = ctx.px(56f)
             clipChildren = false
             clipToPadding = false
@@ -179,21 +185,25 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             })
         }
         row.addView(iconFrame, LinearLayout.LayoutParams(ctx.px(36f), ctx.px(36f)).apply {
-            if (vertical) bottomMargin = ctx.px(8f) else marginEnd = ctx.px(10f)
+            if (vertical) bottomMargin = ctx.px(if (fixedInfo) 2f else 10f) else marginEnd = ctx.px(10f)
         })
         val info = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
+            gravity = if (fixedInfo) Gravity.CENTER else if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
+            if (fixedInfo) minimumHeight = ctx.px(48f)
             for (t in listOf(nameView, secondaryView)) {
                 t.maxLines = 1
                 t.ellipsize = TextUtils.TruncateAt.END
                 t.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
             }
+            if (fixedInfo) nameView.maxLines = 2
             nameView.setCssLetterSpacing(0.1f / 14f)
             secondaryView.setCssLetterSpacing(0.4f / 12f)
             val w = if (vertical) WRAP_CONTENT else MATCH_PARENT
-            addView(nameView, LinearLayout.LayoutParams(w, (22.4f * ctx.dp).roundToInt()))
-            addView(secondaryView, LinearLayout.LayoutParams(w, (14.4f * ctx.dp).roundToInt()))
+            addView(nameView, LinearLayout.LayoutParams(w, if (fixedInfo) ctx.px(32f) else (22.4f * ctx.dp).roundToInt()))
+            addView(secondaryView, LinearLayout.LayoutParams(w, (14.4f * ctx.dp).roundToInt()).apply {
+                if (fixedInfo) topMargin = ctx.px(2f)
+            })
         }
         row.addView(info, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else 0, WRAP_CONTENT, if (vertical) 0f else 1f))
         return row
@@ -211,7 +221,16 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         val members = if (area != null) HaDisplay.areaEntityIds(areaId).filter { it !in excluded } else emptyList()
         val sensors = sensorLine(area, members)
         secondaryView.text = sensors
-        secondaryView.visibility = if (sensors.isEmpty()) GONE else VISIBLE
+        if (fixedInfo) {
+            // ha-tile-info still keeps an empty secondary slot in its 2 px gap when sensors is empty, keeping the
+            // 32 px primary centered 7 px into the 48 px info block (same as TileCard's emptySecondary).
+            val lp = secondaryView.layoutParams as LinearLayout.LayoutParams
+            val wantH = if (sensors.isEmpty()) 0 else (14.4f * ctx.dp).roundToInt()
+            if (lp.height != wantH) { lp.height = wantH; secondaryView.requestLayout() }
+            secondaryView.visibility = VISIBLE
+        } else {
+            secondaryView.visibility = if (sensors.isEmpty()) GONE else VISIBLE
+        }
         val active = activeAlerts(members)
         if (displayType == "compact") {
             badge.visibility = if (active.isEmpty()) GONE else VISIBLE

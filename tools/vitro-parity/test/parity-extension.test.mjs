@@ -558,3 +558,69 @@ test("a wide island mini-media-player is not narrow, and one with no card drawn 
   assert.equal(posts.at(-1).state.mediaPending, 0);
   assert.equal(posts.at(-1).state.mediaNudged, 0);
 });
+
+test("an island's report says how each mini-media-player lays out, its fonts, its undefined elements and its clock (#1721)", async () => {
+  // CI's failing 150 px islands drew the info and power strip sharing their row unlike HA's page, with every measure
+  // settled: the report now carries what decides that row, so the next failing run says which part differed.
+  const box = (localName, width) => ({ localName, getBoundingClientRect: () => ({ left: 0, top: 0, width, height: 40, x: 85, y: 0 }) });
+  const info = box('div', 12.74);
+  const power = box('ha-icon-button', 48);
+  const strip = Object.assign(box('mmp-powerstrip', 48), { shadowRoot: { children: [{ localName: 'style' }, power], querySelector: (s) => (s === '.power-button' ? power : null), querySelectorAll: () => [] } });
+  const card = { localName: 'ha-card', offsetHeight: 233 };
+  const mmp = {
+    localName: 'mini-media-player', isConnected: true, break: true, cardHeight: 233, initial: false,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 150, height: 233 }),
+    shadowRoot: { querySelector: (s) => ({ 'ha-card': card, '.entity__info': info, 'mmp-powerstrip': strip })[s] || null, querySelectorAll: () => [card] },
+    measureCard() {},
+  };
+  const pending = { localName: 'mmp-sound-menu' };
+  const { context, timers } = boot({ pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123', elements: [mmp, pending], stored: { gw_control: 'http://127.0.0.1:18444' } });
+  await new Promise((r) => setTimeout(r, 0));
+  const posts = [];
+  context.fetch = (url, init) => { posts.push(JSON.parse(init.body)); return Promise.resolve({}); };
+  context.window.__vitroIsland = { settled: true };
+  context.customElements = { get: (n) => n !== 'mmp-sound-menu' };
+  context.document.fonts.check = (spec) => spec === '16px Roboto';
+  context.Date = { now: () => 1794499680999 };
+  timers.find((x) => x.ms === 400).fn();
+  await new Promise((r) => setTimeout(r, 0));
+  const st = posts.at(-1).state;
+  assert.deepEqual(st.media, [{ w: 150, info: 12.7, strip: 48, parts: ['ha-icon-button:48'], power: [85, 48], brk: true, cardHeight: 233, initial: false }]);
+  assert.equal(st.roboto, true);
+  // check() says true with no Roboto face declared at all: robotoLoaded says none is in.
+  assert.equal(st.robotoLoaded, false);
+  assert.deepEqual(st.undefinedNames, ['mmp-sound-menu']);
+  assert.equal(st.clock, 1794499680999);
+});
+
+test("an island page whose state holds still posts again only every 2 s, however its clock moves (#1726)", async () => {
+  // The page's clock goes with each report, but it isn't a change: compared with it, every 400 ms tick posted.
+  const { context, timers } = boot({ pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123', elements: [], stored: { gw_control: 'http://127.0.0.1:18444' } });
+  await new Promise((r) => setTimeout(r, 0));
+  const posts = [];
+  context.fetch = (url, init) => { posts.push(JSON.parse(init.body)); return Promise.resolve({}); };
+  context.window.__vitroIsland = { settled: true };
+  context.customElements = { get: () => true };
+  let clock = 1794499680000;
+  let t = 0;
+  context.Date = { now: () => clock };
+  context.performance = { now: () => t };
+  const report = timers.find((x) => x.ms === 400);
+  report.fn();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].state.clock, 1794499680000);
+  for (const step of [400, 800, 1200, 1600]) {
+    t = step;
+    clock += 400;
+    report.fn();
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  assert.equal(posts.length, 1, 'no post for the clock alone within 2 s');
+  t = 2100;
+  clock += 500;
+  report.fn();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].state.clock, clock, 'the post carries the clock as it is then');
+});

@@ -11,7 +11,7 @@
       "card": { "type": "vertical-stack", "cards": [{ "type": "updates", "hide_empty": true, "tap_action": { "action": "navigate", "navigation_path": "/config/updates?historyBack=1" } }, { "type": "repairs", "hide_empty": true }, { "type": "discovered-devices", "hide_empty": true }] } },
     { "what": "HA's Home welcome (empty-state, content only, plain and filled buttons)", "route": "native",
       "card": { "type": "empty-state", "icon": "mdi:home-assistant", "content_only": true, "title": "Welcome", "content": "Add a device", "buttons": [{ "text": "Areas", "appearance": "plain", "variant": "brand", "tap_action": { "action": "navigate", "navigation_path": "/config/areas/dashboard" } }, { "text": "Add device", "appearance": "filled", "variant": "brand", "tap_action": { "action": "navigate", "navigation_path": "/config/integrations/dashboard" } }] } },
-    { "what": "an empty-state button with an icon (HA's Home welcome for an administrator)", "route": "frontend",
+    { "what": "an empty-state button with an icon (HA's Home welcome for an administrator)", "route": "native",
       "card": { "type": "empty-state", "title": "Welcome", "buttons": [{ "text": "Add device", "icon": "mdi:plus", "appearance": "filled", "variant": "brand" }] } },
     { "what": "HA's starting card", "route": "native", "card": { "type": "starting" } },
     { "what": "HA's recovery-mode card (HA's error log in it)", "route": "frontend", "card": { "type": "recovery-mode" } },

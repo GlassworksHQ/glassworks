@@ -1,0 +1,39 @@
+{
+ "title": "HA's Home welcome for an administrator: its buttons with their icons (ha-button's start slot, 24 px, 4 px before the label, the pill 8 px inside its border on that side)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "empty-state",
+  "icon": "mdi:home-assistant",
+  "content_only": true,
+  "title": "No devices here yet",
+  "content": "Add lights, switches, sensors, or other smart home devices to get started.",
+  "buttons": [
+   {
+    "icon": "mdi:plus",
+    "text": "Add new device",
+    "appearance": "filled",
+    "variant": "brand",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/config/integrations/dashboard"
+    }
+   },
+   {
+    "icon": "mdi:home-edit",
+    "text": "Edit areas",
+    "appearance": "plain",
+    "variant": "brand",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/config/areas/dashboard"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

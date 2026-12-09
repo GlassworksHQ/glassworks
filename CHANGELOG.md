@@ -18,8 +18,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ### Changed
 - **Vitro draws Home Assistant's Home overview natively.** The Home panel's overview, with its areas by floor, favorites,
   summaries, shortcuts and administrator tiles, is generated the way Home Assistant generates it and drawn by Vitro. An
-  overview with something Vitro doesn't draw yet (the empty home's buttons) still opens in Home Assistant's frontend,
-  whole. A tile or heading badge showing its area's name is drawn natively too.
+  overview with something Vitro doesn't draw yet (the Add new device button on an empty home's welcome, which opens
+  Home Assistant's add-integration dialog) still opens in Home Assistant's frontend, whole. An empty-state card's button
+  icons are drawn natively. A tile or heading badge showing its area's name is drawn natively too.
 - **Vitro draws the Home overview's energy summary natively.** It shows today's energy use, read from Home Assistant's
   energy statistics the way Home Assistant's own summary reads them, and keeps it current through the day, so an
   overview with an energy summary no longer opens in Home Assistant's frontend.
@@ -28,6 +29,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   views (each area, media players and other devices) still open in Home Assistant's frontend until Vitro draws them.
 
 ### Fixed
+- **In Vitro, a shortcut, alert or toggle-group card asked to be narrower is drawn at least 6 columns wide (3 when vertical), as in Home Assistant.** And a tile-like card (summary, shortcut, alert, toggle-group, updates, repairs, discovered-devices or empty-state) pinned with card-mod's `position: fixed` is as tall as the view, as Home Assistant's is.
+- **Compact area cards line up their icons in Vitro.** On Home Assistant 2026.8 and later, a compact vertical area card's icon now sits at the same height whether or not the card shows a sensor line.
 - **A Vitro island card that loads before it's placed on a card's fill (in a stack-in-card) now paints that fill under its card.** Before, it could keep the view's color until it moved.
 - **Vitro's island cards show the right icons when Home Assistant's icon or entity registry data arrives after the card has drawn.** Before, they kept the fallback icon until something else changed.
 - **Vitro's More Info no longer flashes the raw state (like "On" for an update) for an entity that isn't on the dashboard.** It now asks for the entity's state words as you tap and shows the dialog's content once they arrive, as Home Assistant's dialog does, or after a second if they don't.
