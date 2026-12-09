@@ -29,6 +29,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   views (each area, media players and other devices) still open in Home Assistant's frontend until Vitro draws them.
 
 ### Fixed
+- **Vitro's Home Assistant sliders work right to left in an RTL language.** A brightness, position, volume, temperature or other tile slider now fills from the right and follows your finger the same way, and the arrow keys move it the way they look, as in Home Assistant. Mushroom's sliders stay left to right, as Mushroom draws them.
 - **A very wide picture in a Vitro picture-entity card keeps its own height in a masonry view,** with the card showing below it, as in Home Assistant. Before, it stretched to fill the card's 75 px least height.
 - **In Vitro, a shortcut, alert or toggle-group card asked to be narrower is drawn at least 6 columns wide (3 when vertical), as in Home Assistant.** And a tile-like card (summary, shortcut, alert, toggle-group, updates, repairs, discovered-devices or empty-state) pinned with card-mod's `position: fixed` is as tall as the view, as Home Assistant's is.
 - **Compact area cards line up their icons in Vitro.** On Home Assistant 2026.8 and later, a compact vertical area card's icon now sits at the same height whether or not the card shows a sensor line.
