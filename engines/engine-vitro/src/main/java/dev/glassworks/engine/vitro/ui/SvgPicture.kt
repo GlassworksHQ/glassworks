@@ -100,16 +100,21 @@ internal object SvgPicture {
         return null
     }
 
+    /** Tests: run on the SVG thread before each SVG is drawn. */
+    @Volatile internal var beforeRenderForTests: (() -> Unit)? = null
+
     /**
-     * The picture at [url] whose body (its first [length] bytes of [total]) the bitmap decoder couldn't read: drawn when
-     * it's an SVG AndroidSVG draws as a browser does; when it's one it doesn't (or one past [MAX_SVG_BYTES], or one it
-     * can't read, or one [declared] an SVG that isn't seen as one), recorded ([SvgFallback]) and [needsFrontend] told
-     * once, so its view goes to HA's frontend, and null. Null too when it's no SVG at all. The loader's pool thread.
+     * The picture at [url] whose body (its first [length] bytes of [total]) the bitmap decoder couldn't read, looked at
+     * on the loader's thread: when it's an SVG AndroidSVG draws as a browser does, the job that draws it, for the SVG
+     * thread (#1811: drawing a big plan takes a second or more, and the loader's threads keep fetching bitmaps
+     * meanwhile). When it's one it doesn't (or one past [MAX_SVG_BYTES], or one [declared] an SVG that isn't seen as
+     * one), recorded ([SvgFallback]) and [needsFrontend] told once, so its view goes to HA's frontend, and null; the
+     * job does the same for one AndroidSVG can't read. Null too when it's no SVG at all.
      */
-    fun picture(
+    fun prepare(
         url: String, bytes: ByteArray, length: Int, total: Long, maxDim: Int, declared: Boolean,
         needsFrontend: (String, String) -> Unit,
-    ): Bitmap? {
+    ): (() -> Bitmap?)? {
         val seen = looksLikeSvg(bytes, length)
         if (!seen && !declared) return null
         val why = when {
@@ -117,11 +122,19 @@ internal object SvgPicture {
             total > MAX_SVG_BYTES -> "more than ${MAX_SVG_BYTES shr 20} MB of markup"
             else -> unsupported(String(bytes, 0, length, Charsets.UTF_8))
         }
-        val drawn = if (why == null) render(bytes, length, maxDim) else null
-        if (drawn != null) return drawn
-        val reason = why ?: "markup AndroidSVG can't read"
+        if (why != null) {
+            fallBack(url, why, needsFrontend)
+            return null
+        }
+        val markup = bytes.copyOf(length)
+        return {
+            beforeRenderForTests?.invoke()
+            render(markup, markup.size, maxDim) ?: null.also { fallBack(url, "markup AndroidSVG can't read", needsFrontend) }
+        }
+    }
+
+    private fun fallBack(url: String, reason: String, needsFrontend: (String, String) -> Unit) {
         if (SvgFallback.record(url, reason)) needsFrontend(url, reason)
-        return null
     }
 
     /**

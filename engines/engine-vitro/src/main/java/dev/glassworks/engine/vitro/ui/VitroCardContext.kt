@@ -476,23 +476,28 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 return
             }
         }
+        val finish = { got: Bitmap? ->
+            if (cacheable) {
+                // The cache is filled under the same lock a new request checks it under: none starts a second fetch
+                // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
+                val waiters = synchronized(IMAGES_IN_FLIGHT) {
+                    if (got != null) VitroImageCache.putBitmap(cacheKey, got, generation, trimEpoch)
+                    IMAGES_IN_FLIGHT.finish(key)
+                }
+                waiters.forEach { it(got) }
+            } else {
+                deliver(got)
+            }
+        }
         IMAGE_POOL.execute {
             var bmp: Bitmap? = null
+            var svg: (() -> Bitmap?)? = null
             try {
-                bmp = fetchBitmap(fullUrl, public, fullColor)
+                bmp = fetchBitmap(fullUrl, public, fullColor) { svg = it }
             } finally {
-                if (cacheable) {
-                    // The cache is filled under the same lock a new request checks it under: none starts a second fetch
-                    // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
-                    val got = bmp
-                    val waiters = synchronized(IMAGES_IN_FLIGHT) {
-                        if (got != null) VitroImageCache.putBitmap(cacheKey, got, generation, trimEpoch)
-                        IMAGES_IN_FLIGHT.finish(key)
-                    }
-                    waiters.forEach { it(got) }
-                } else {
-                    deliver(bmp)
-                }
+                // An SVG is drawn on its own thread (#1811): this pool's threads go on fetching bitmaps meanwhile.
+                val draw = svg
+                if (bmp == null && draw != null) SVG_POOL.execute { var drawn: Bitmap? = null; try { drawn = draw() } finally { finish(drawn) } } else finish(bmp)
             }
         }
     }
@@ -507,7 +512,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     /** [fetchImage]'s request and decode, on the pool: the bitmap, or null on any failure. */
-    private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean): Bitmap? =
+    private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean, drawSvg: ((() -> Bitmap?)) -> Unit): Bitmap? =
         runCatching {
             val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5_000
@@ -522,7 +527,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                     val declared = SvgPicture.declaredSvg(fullUrl, conn.contentType)
                     conn.inputStream.use {
                         ImageBody.decode(it, conn.contentLength.toLong(), context.cacheDir, fullColor = fullColor) { bytes, length, total ->
-                            SvgPicture.picture(fullUrl, bytes, length, total, MAX_IMAGE_DIM, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                            // Looked at here; drawn, if it's an SVG Vitro draws, on the SVG thread ([drawSvg]).
+                            SvgPicture.prepare(fullUrl, bytes, length, total, MAX_IMAGE_DIM, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                                ?.let(drawSvg)
+                            null
                         }
                     }
                 } else {
@@ -671,6 +679,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         private const val MAX_JSON_BYTES = 4 shl 20
 
         private val IMAGE_POOL = Executors.newFixedThreadPool(3) { r -> Thread(r, "vitro-img").apply { isDaemon = true } }
+
+        /** SVG pictures are drawn here, one at a time (#1811), so a big plan never takes one of [IMAGE_POOL]'s threads. */
+        private val SVG_POOL = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-svg").apply { isDaemon = true } }
 
         /** Long-edge cap in px: plenty for a 1440x720 panel, 4x-8x less memory than full-size ARGB_8888. */
         internal const val MAX_IMAGE_DIM = 720
