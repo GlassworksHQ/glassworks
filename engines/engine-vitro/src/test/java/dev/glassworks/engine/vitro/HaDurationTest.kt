@@ -94,6 +94,7 @@ class HaDurationTest {
     fun negativeAndGroupedDurationsMatchLocaleSigns() {
         val sv = FrontendLocale(language = "sv")
         val fa = FrontendLocale(language = "fa")
+        assertEquals("grouped minutes use locale separator", "1,500m", HaDuration.format("1500", "min", null, en))
         assertEquals("Swedish uses Unicode minus U+2212", "\u22122h", HaDuration.format("-2", "h", null, sv))
         assertEquals("Persian uses LRM + U+2212 + Persian digits", "\u200E\u2212\u06F2h", HaDuration.format("-2", "h", null, fa))
     }

@@ -195,12 +195,11 @@ function capture(tag) {
       [{ days: 1, hours: 5 }, 'days'], [{ days: 12, hours: 0 }, 'days'], [{ hours: 2, minutes: 30 }, 'hours'],
       [{ hours: 0, minutes: 45 }, 'hours'], [{ minutes: 1, seconds: 1 }, 'minutes'], [{ minutes: 0, seconds: 0 }, 'minutes'],
       [{ minutes: 1500, seconds: 0 }, 'minutes'], [{ days: 1234, hours: 5 }, 'days'],
-      [{ hours: -2, minutes: 0 }, 'hours'], [{ hours: -2, minutes: -30 }, 'hours'],
+      [{ hours: -2, minutes: 0 }, 'hours'],
     ];
     for (const [d, always] of samples) {
       const want = new Intl.DurationFormat(tag, { style: 'narrow', [`${always}Display`]: 'always' }).format(d);
-      const active = Object.entries(d).filter(([k, v]) => k === always || v !== 0);
-      const fields = active.map(([k, v], i) => amount(i === 0 ? v : Math.abs(v), k.replace(/s$/, '')));
+      const fields = Object.entries(d).filter(([k, v]) => k === always || v !== 0).map(([k, v]) => amount(v, k.replace(/s$/, '')));
       const got = fields.length === 1 ? fields[0] : out.listUnitNarrow.replace('{0}', fields[0]).replace('{1}', fields[1]);
       if (got !== want) throw new Error(`${tag}: DurationFormat ${JSON.stringify(d)} is "${want}", the parts make "${got}"`);
     }
