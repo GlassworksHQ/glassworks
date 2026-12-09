@@ -338,7 +338,14 @@ class NativeCardsAndRowsTest {
         val title = all(c).first { v -> drawnWords(v).any { it.contains("Climate") } }
         val density = activity.resources.displayMetrics.density
         assertEquals("the graph at the card's top, inside its border", c.paddingTop, topIn(graph))
-        assertTrue("16 px under it, then the title's header", topIn(title) >= topIn(graph) + graph.height + (16 * density).toInt())
+        // The same card without the header: its title sits as far under the card's top as it does here under the
+        // graph's 16 px margin.
+        val bare = EntitiesCardView(ctx(), card("""{"type": "entities", "title": "Climate", "entities": [{"type": "section", "label": "Air"}, "sensor.humidity"]}"""))
+        layout(bare, 400)
+        fun bareTopIn(v: View): Int { var y = 0; var x: View? = v; while (x != null && x !== bare) { y += x.top; x = x.parent as? View }; return y }
+        val bareTitle = all(bare).first { v -> drawnWords(v).any { it.contains("Climate") } }
+        assertEquals("16 px under it, then the title's header", bareTopIn(bareTitle) - bare.paddingTop + (16 * density).toInt(),
+            topIn(title) - (topIn(graph) + graph.height))
         val section = all(c).filterIsInstance<TextView>().first { it.text == "Air" }.parent as ViewGroup
         assertEquals(View.VISIBLE, section.getChildAt(0).visibility)
     }
