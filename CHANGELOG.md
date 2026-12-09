@@ -40,8 +40,6 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Island card fixes in Vitro:** a card's fill and icons show even when they arrive after the card is drawn.
 - **Sliders follow right-to-left languages in Vitro.**
 - **mini-media-player's source menu no longer shows "null"** in Vitro.
-- **A picture whose address starts with a space or `//` shows in Vitro,** through Home Assistant's frontend, instead of
-  an empty card.
 - **The Home dashboard's updates tile counts every update** on a large install.
 - **lululemon Mirror: microphone, camera and location are allowed on fresh installs,** and set-up repairs missing
   grants.
