@@ -29,8 +29,6 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   views (each area, media players and other devices) still open in Home Assistant's frontend until Vitro draws them.
 
 ### Fixed
-- **Vitro shows duration sensors in minutes, hours or days the way Home Assistant does, like "2h 30m" or "1d 6h".** Before, it showed the raw number ("2.5"), in entity cards and everywhere else a sensor's state appears.
-- **A gauge card with a custom `unit: "%"` now spaces the percent sign as Home Assistant does in your language.** In German, French, Czech, Finnish, Slovak and Swedish, Vitro wrote "74%" where Home Assistant writes "74 %".
 - **Vitro's More Info sheet now shows an entity's full controls when it comes back from unavailable.** Before, a color light or fan opened while unavailable kept its plain toggle until the sheet was closed and opened again.
 - **A sections view follows the window in Vitro.** Rotating a panel, or a split screen or dock changing its width, now gives the view Home Assistant's column count for the new width: its columns, where its sidebar sits, and the cards and sections shown only at some column counts (its Home dashboard's phone-only summaries, for one), instead of keeping the layout the dashboard first opened with.
 - **A very wide picture in a Vitro picture-entity card keeps its own height in a masonry view,** with the card showing below it, as in Home Assistant. Before, it stretched to fill the card's 75 px least height.
