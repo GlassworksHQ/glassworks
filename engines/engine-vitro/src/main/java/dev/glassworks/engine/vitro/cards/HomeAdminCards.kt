@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -70,15 +69,7 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
             VitroAccess.role(this, A11yRole.BUTTON)
         }
         contentDescription = HaText.ui(kind.titleKey)
-        when (kind) {
-            Kind.UPDATES -> {
-                countUpdates()
-                renewing { ctx.store.subscribeAny { changed -> if (changed.any { it.startsWith("update.") }) ctx.main.post { countUpdates() } } }
-            }
-            // Repairs and discovered devices ask HA while attached, once the user is known to be an administrator
-            // ([askHa]).
-            Kind.REPAIRS, Kind.DISCOVERED -> Unit
-        }
+        // Each tile asks HA while attached, once the user is known to be an administrator ([askHa]).
         render()
         // HA's registries arrive after the dashboard: the card shows or hides again, and asks HA then. The user itself
         // ([VitroCardContext.watchToken], while attached) may arrive later still.
@@ -120,23 +111,19 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
                 ctx.subscribeWs(JSONObject().put("type", "config_entries/flow/subscribe"),
                     { ev -> val items = ev.optJSONArray("items"); ctx.main.post { if (asking != null) handleFlows(items) } }, {}),
             )
-            Kind.UPDATES -> {
-                followUpdates()
-                return
-            }
+            // HA's card counts every `update` entity in `hass.states`: Vitro has HA count them ([UPDATE_COUNT_TEMPLATE]),
+            // one template over the domain, so no entity is followed on its own and no install is too large for it.
+            // `render_template` is an administrator's command, as the card is an administrator's. Held across
+            // connections (subscribeWs): a reconnect asks again and its first render replaces the count. HA renders the
+            // first count at once and then at most about once a second, its last render the settled one; each render
+            // shows as it lands. A render error (`{"error", "level"}`) or HA turning it down is no count, shown as HA's
+            // card shows one it doesn't have (`_updateCount ?? 0`), never the last number.
+            Kind.UPDATES -> listOf(
+                ctx.subscribeWs(JSONObject().put("type", "render_template").put("template", UPDATE_COUNT_TEMPLATE),
+                    { ev -> val n = (ev.opt("result") as? Number)?.toInt(); ctx.main.post { if (asking != null) { count = n; render() } } },
+                    { ctx.main.post { if (asking != null) { count = null; render() } } }),
+            )
         }
-    }
-
-    /** The update entities the card has asked HA for ([followUpdates]). */
-    private val followedUpdates = HashSet<String>()
-
-    /**
-     * HA's card counts every `update.*` entity in `hass.states`. Vitro asks HA for those of HA's entity registry, each
-     * on its own ([VitroCardContext.watchEntity]), never for every entity, as the Mushroom person card does for zones:
-     * an administrator's card only (anyone else's is hidden and asks for nothing), again as the registry arrives.
-     */
-    private fun followUpdates() {
-        for (id in HaDisplay.registry.keys) if (id.startsWith("update.") && followedUpdates.add(id)) ctx.watchEntity(id)
     }
 
     override fun onAttachedToWindow() {
@@ -145,8 +132,8 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
         if (failure != null) return
         // `auth/current_user` may answer after the card is built: it shows (or hides) and asks HA (or stops) then.
         userWatch = ctx.watchToken { ctx.main.post { if (isAttachedToWindow) { render(); askHa() } } }
-        // Changes while detached weren't counted, and the user may have changed: count again, or show or hide again.
-        if (kind == Kind.UPDATES) countUpdates() else render()
+        // The user may have changed while detached: show or hide again, and ask HA again (a fresh count).
+        render()
         askHa()
     }
 
@@ -166,13 +153,6 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
         userWatch = null
     }
 
-    /** `filterUpdateEntities(...).filter(updateCanInstall)`: updates on (`updateAvailable`) that can install (feature 1). */
-    private fun countUpdates() {
-        count = ctx.store.ordered().count { s ->
-            s.entityId.startsWith("update.") && s.state == "on" && ((s.attributes["supported_features"] as? Number)?.toInt() ?: 0) and 1 != 0
-        }
-        render()
-    }
 
     /** `repairs/list_issues`, the ones not ignored (`subscribeRepairsIssueRegistry`'s list). */
     private fun fetchRepairs() {
@@ -236,9 +216,15 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
 
     companion object {
         /**
-         * The updates count, rendered by HA: hui-updates-card's `filterUpdateEntities(hass.states).filter(updateCanInstall)`,
-         * the `update` entities that are on (`updateAvailable`, skipped ones not shown) and can install
-         * (`UpdateEntityFeature.INSTALL`, 1). Over `states.update`, a domain listener: no entity list to follow.
+         * The updates count, rendered by HA, as hui-updates-card counts it (frontend 20261125.1, hui-updates-card.ts:56-66:
+         * `filterUpdateEntities(states).filter((entity) => updateCanInstall(entity, false)).length`):
+         * - `filterUpdateEntities` (data/update.ts:120-128) keeps the `update` domain and only sorts it;
+         * - `updateCanInstall(entity, false)` (data/update.ts:56-61) is `updateAvailable(entity, false)`, which is
+         *   `state === "on"` alone (:49-54: a skipped version counts only with showSkipped, false here; core turns a
+         *   skipped update's state off, and `in_progress` isn't read: an installing update stays on and counts);
+         * - and `supportsFeature(entity, UpdateEntityFeature.INSTALL)`, `(supported_features & 1) !== 0`
+         *   (common/entity/supports-feature.ts:8-13; INSTALL = 1, data/update.ts:21): a missing value is 0.
+         * Over `states.update`, a domain listener HA rate-limits to about one render a second: no entity list to follow.
          */
         const val UPDATE_COUNT_TEMPLATE = "{{ states.update | selectattr('state', 'eq', 'on') | map(attribute='attributes.supported_features') " +
             "| map('int', 0) | map('bitwise_and', 1) | select | list | count }}"
