@@ -1424,7 +1424,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             )
             styleSteppers()
             current.text = (attrs["current_temperature"] as? Number)?.toDouble()
-                ?.let { HaDisplay.formatFixed(it, 1) + " " + unit } ?: "–"
+                ?.let { HaDisplay.formatFixed(it, 1) + HaFormat.blankBeforeUnit(unit) + unit } ?: "–"
             modeBtn.icon.setIcon(ThermostatCardView.modeIcon(mode), theme.primaryTextColor)
             modeBtn.value.text = if (s == null) "Unknown" else humanize(mode).replace("Heat cool", "Heat/Cool")
             val presets = listAttr(s, "preset_modes")
