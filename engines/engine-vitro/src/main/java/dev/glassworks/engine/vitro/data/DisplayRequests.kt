@@ -39,6 +39,38 @@ internal class DisplayRequests(
     /** Domains whose words the per-domain path left to the connect request still out. Guarded by [lock]. */
     private val deferred = LinkedHashSet<String>()
 
+    /** The connection whose user's language is known ([languageKnown]), and the one the startup wants words on. */
+    private var languageGen = -1
+    private var wantedGen = -1
+
+    /**
+     * The startup's turn for every component's words ([loadComponentWords]), sent once the user's language is known
+     * ([languageKnown]): a request in the device's language would only be asked again in theirs (#1793).
+     */
+    fun loadComponentWordsOnceLanguageKnown() {
+        val gen = transport.generation
+        val now = synchronized(lock) {
+            wantedGen = gen
+            languageGen == gen && allWordsGen != gen
+        }
+        if (now) loadComponentWords()
+    }
+
+    /**
+     * The user's language is known on connection [gen]: its subscription's first event, applied, or the subscription
+     * refused (the language Vitro has stays). The startup's request goes out now if it was waiting, unless the language's
+     * change has sent one already. A connection that has ended since changes nothing.
+     */
+    fun languageKnown(gen: Int) {
+        val now = synchronized(lock) {
+            if (gen != transport.generation) return
+            if (languageGen == gen) return
+            languageGen = gen
+            wantedGen == gen && allWordsGen != gen
+        }
+        if (now) loadComponentWords()
+    }
+
     /** Every loaded component's `entity_component` words, in one request, on the current connection. */
     fun loadComponentWords() {
         val gen = transport.generation

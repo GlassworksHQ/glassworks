@@ -474,6 +474,28 @@ class HaDashboardClientTest {
         assertFalse("not light's, which it brought", "light" in after)
     }
 
+    /**
+     * #1793: a cold start whose user's language isn't the device's asks for every component's words once, in the user's
+     * language: the connect request waits for the language subscription's first event, rather than going out in the
+     * device's language and again once the user's arrives (its first answer dropped).
+     */
+    @Test
+    fun aColdStartAsksForEveryComponentsWordsOnceInTheUsersLanguage() {
+        try {
+            connected(connect = userDataConnect(JSONObject(), null))
+            awaitCondition("language subscribed") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "language" } }
+            awaitCondition("the display data asked for") { server.commands("config/entity_registry/list_for_display").isNotEmpty() }
+            assertTrue("none before the user's language is known", componentWordsAsks().none { !it.has("integration") })
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+            awaitCondition("every component's words in German") { componentWordsAsks().any { !it.has("integration") && it.optString("language") == "de" } }
+            Thread.sleep(300) // a second request, if one were coming, would be sent at once
+            assertEquals("one request, in German", listOf("de"), componentWordsAsks().filter { !it.has("integration") }.map { it.optString("language") })
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
     /** #1749: a language change asks for every component's words again, in the new language. */
     @Test
     fun aLanguageChangeAsksForEveryComponentsWordsAgain() {
