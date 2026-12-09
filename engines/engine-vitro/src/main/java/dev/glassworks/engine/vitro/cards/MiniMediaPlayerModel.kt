@@ -156,7 +156,8 @@ internal class MmpPlayer(val s: EntityState, private val c: MmpConfig) {
     val name: String get() = (a["friendly_name"] as? String) ?: ""
     val muted: Boolean get() = MmpConfig.truthy(a["is_volume_muted"])
     val vol: Double get() = (a["volume_level"] as? Number)?.toDouble()?.takeIf { !it.isNaN() } ?: 0.0
-    val sources: List<String> get() = (a["source_list"] as? List<*>)?.map { it.toString() } ?: emptyList()
+    /** `source_list`, a null entry kept null: dropdown.js draws it with no label, and picking it sends null. */
+    val sources: List<String?> get() = (a["source_list"] as? List<*>)?.map { if (it == null || it == org.json.JSONObject.NULL) null else it.toString() } ?: emptyList()
     val source: String get() = (a["source"] as? String) ?: ""
     val picture: String? get() = (a["entity_picture_local"] as? String)?.ifEmpty { null } ?: (a["entity_picture"] as? String)?.ifEmpty { null }
 
@@ -250,7 +251,8 @@ internal class MmpPlayer(val s: EntityState, private val c: MmpConfig) {
         return call("repeat_set", "repeat" to states[((i - 1 % n) + n) % n])
     }
 
-    fun setSource(source: String): Call = call("select_source", "source" to source)
+    // A null source goes as JSON null, as HA's callService sends sourceMenu.ts's null id (put(key, null) would drop it).
+    fun setSource(source: String?): Call = call("select_source", "source" to (source ?: org.json.JSONObject.NULL))
     fun play(): Call = call("media_play")
     fun pause(): Call = call("media_pause")
     fun playPause(): Call = call("media_play_pause")
