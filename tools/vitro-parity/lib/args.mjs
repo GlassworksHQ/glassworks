@@ -1,5 +1,5 @@
-import { realpathSync } from 'node:fs';
-import { dirname, resolve, sep } from 'node:path';
+import { existsSync, realpathSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 // capture.mjs's command line: the command, then only known options, each with its operand.
 //
 // Touches: the file system's real paths, read for the corpus checks (isCommittedCorpus). Writes nothing.
@@ -57,38 +57,55 @@ export function globRegex(glob) {
   return new RegExp(`^${glob.split('*').map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
 }
 
-// The corpus a capture writes to (--root), and whether it may: the committed corpus (engines/engine-vitro/src/test/parity,
-// in any checkout of the repo, however a path names it) takes data only from the fake HA, so no real home's entity ids,
-// values or answers ever reach a committed reference. A local corpus (--root elsewhere) takes a real HA.
+// The corpus a capture writes to, and whether it may: the committed corpus takes data only from the fake HA, so no real
+// home's entity ids, values or answers ever reach a committed reference. It's known by what it holds (its frames.json,
+// the panels every capture draws for, which no local corpus has, beside its corpus/), never by how a path spells it: in
+// any checkout, through symlinks, bind mounts, another case or a short name, and for anything under it. A local corpus
+// (--root elsewhere) takes a real HA, unless where it writes leads into the committed one.
 
-/** Where the committed corpus is in a checkout. */
-export const COMMITTED_CORPUS = ['engines', 'engine-vitro', 'src', 'test', 'parity'];
+/** What only the committed corpus has. */
+export const COMMITTED_MARKER = 'frames.json';
 
-/** [dir]'s real path: through symlinks, and through its nearest existing parent when it isn't made yet. */
-function real(dir) {
-  const abs = resolve(dir);
-  try {
-    return realpathSync(abs);
-  } catch {
-    const parent = dirname(abs);
-    return parent === abs ? abs : resolve(real(parent), abs.slice(parent.length + 1));
+/** [path] and each directory above it, up to the file system's root. */
+function* ancestors(path) {
+  let p = resolve(path);
+  for (;;) {
+    yield p;
+    const up = dirname(p);
+    if (up === p) return;
+    p = up;
   }
 }
 
-/** Whether [dir] is a committed corpus: a checkout's engines/engine-vitro/src/test/parity, by its real path. */
-export function isCommittedCorpus(dir) {
-  const parts = real(dir).split(sep).filter(Boolean);
-  const tail = parts.slice(-COMMITTED_CORPUS.length);
-  return tail.length === COMMITTED_CORPUS.length && tail.every((p, i) => p === COMMITTED_CORPUS[i]);
+/** [path] resolved (`realpath.native`), through its nearest existing directory when it isn't made yet. */
+function realOf(path) {
+  const abs = resolve(path);
+  for (const p of ancestors(abs)) {
+    try {
+      return join(realpathSync.native(p), relative(p, abs));
+    } catch {
+      // Not made yet: the directory above it.
+    }
+  }
+  return abs;
 }
 
-/**
- * Throws unless [root] may take what this run captured: anything for a local corpus, only the fake HA's ([fake]) for a
- * committed one.
- */
-export function checkCorpusWrite(root, { fake }) {
-  if (isCommittedCorpus(root) && !fake) {
-    throw new Error(`refusing to write ${root}: it's a committed corpus, which takes references only from the fake HA ` +
-      `(its synthetic fixtures). A real Home Assistant's capture goes into a local corpus (--root elsewhere).`);
+/** Whether [dir] holds the committed corpus. */
+const holdsCommitted = (dir) => existsSync(join(dir, COMMITTED_MARKER)) && existsSync(join(dir, 'corpus'));
+
+/** Whether [path] is in a committed corpus: it or a directory above it, as named or as resolved, holds one. */
+export function isCommittedCorpus(path) {
+  for (const base of new Set([resolve(path), realOf(path)])) {
+    for (const p of ancestors(base)) if (holdsCommitted(p)) return true;
+  }
+  return false;
+}
+
+/** Throws unless [destination] may take what this run captured: anything outside a committed corpus, only the fake HA's ([fake]) in one. */
+export function checkCorpusWrite(destination, { fake }) {
+  if (!fake && isCommittedCorpus(destination)) {
+    throw new Error(`refusing to write ${destination}: it leads into a committed corpus, which takes references only from ` +
+      `the fake HA (its synthetic fixtures). A real Home Assistant's capture goes into a local corpus (--root elsewhere), ` +
+      `with nothing in it leading into the committed one.`);
   }
 }

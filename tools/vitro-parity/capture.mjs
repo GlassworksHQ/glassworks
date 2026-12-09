@@ -96,6 +96,10 @@ const committed = isCommittedCorpus(corpusRoot);
 // The committed corpus is always drawn from the fake HA: its references must not depend on anyone's real home.
 if (committed && args['real-ha']) fail('--real-ha: the committed corpus is captured from the fake HA only (its fixtures); a real HA is for a local corpus (--root)');
 const fakeMode = committed || Boolean(args.fakeha);
+// Before anything of a real HA's is read: no place this capture writes may lead into the committed corpus.
+for (const dir of ['refs', 'assets', 'dashboards', 'fixtures']) {
+  try { checkCorpusWrite(join(corpusRoot, dir), { fake: fakeMode }); } catch (e) { fail(e.message); }
+}
 // The HA release the fake serves (frontend_pin.py): the corpus's default, or an older one for the cases that keep
 // its references (`"ha": "2026.11"`). The fake and the tools read it from GW_VITRO_PARITY_HA.
 const pinPy = join(dirname(fileURLToPath(import.meta.url)), 'frontend_pin.py');
