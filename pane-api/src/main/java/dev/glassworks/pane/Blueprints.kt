@@ -56,7 +56,7 @@ object BlueprintLinks {
     }
 
     private fun releaseCode(name: String): Int? {
-        val m = Regex("""^(\d{1,4})\.(\d{1,2})\.(\d{1,2})(?:-beta\.([1-9]\d?))?$""").matchEntire(name) ?: return null
+        val m = Regex("""^(0|[1-9]\d{0,3})\.(0|[1-9]\d?)\.(0|[1-9]\d?)(?:-beta\.([1-9]\d?))?$""").matchEntire(name) ?: return null
         val (a, b, c) = m.destructured.toList().take(3).map(String::toInt)
         val release = a * 10000 + b * 100 + c
         val beta = m.groupValues[4].toIntOrNull() ?: return release

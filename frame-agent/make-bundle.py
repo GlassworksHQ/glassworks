@@ -174,6 +174,8 @@ def main():
                 die("--app-version MAJOR.MINOR.PATCH or MAJOR.MINOR.0-beta.N is required (or --force)")
             code = int(m[1]) * 10000 + int(m[2]) * 100 + int(m[3])
             if m[4]:
+                if int(m[3]) != 0 or int(m[4]) > 49 or code < 50:
+                    die(f"--app-version {a.app_version}: a beta is MAJOR.MINOR.0-beta.N with N from 1 to 49, not of 0.0.0")
                 code = code - 50 + int(m[4])
             if a.version > code:
                 die(f"version {a.version} is above the app's versionCode {code}: panels would refuse every later bundle (--force to override)")
