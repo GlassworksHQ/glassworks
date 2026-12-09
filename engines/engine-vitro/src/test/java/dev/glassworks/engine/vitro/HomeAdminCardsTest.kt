@@ -397,6 +397,12 @@ class HomeAdminCardsTest {
         // `:host([loading])`: the start slot hides with the label behind the spinner.
         b.setState(enabled = true, loading = true)
         assertEquals("loading: hidden", View.INVISIBLE, glyph.visibility)
+        // webawesome's `.loading wa-spinner { position: absolute; left: calc(50% - 0.5em) }`: centered on the whole pill,
+        // not inside its uneven padding (8 px at the start, 16 at the end).
+        lay(b, 300)
+        val spinner = all(b).filterIsInstance<dev.glassworks.engine.vitro.cards.HaSpinner>().single()
+        assertEquals("the spinner on the pill's middle", b.width / 2f, (spinner.left + spinner.right) / 2f, 0.5f)
+        assertEquals("the spinner on the pill's middle, vertically", b.height / 2f, (spinner.top + spinner.bottom) / 2f, 0.5f)
         // The narrowest a wrapped button gets: its widest word, the icon and its gap, and its padding.
         assertEquals(kotlin.math.ceil(text.paint.measureText("device").toDouble()).toInt() + c.px(28f) + c.px(9f) + c.px(17f), b.minContentWidth())
     }
