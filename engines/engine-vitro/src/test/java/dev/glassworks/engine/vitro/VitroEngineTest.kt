@@ -1390,7 +1390,7 @@ class VitroEngineTest {
         // A new states object (a proxy over a copy) after every change, as HA's frontend hands cards (#885).
         assertTrue(html.contains("if (!statesView) statesView = new Proxy(Object.assign({}, rawStates), statesHandler);"))
         assertTrue(html.contains("const h = Object.assign({}, hassBase, { states: currentStates(), connected: haConnected });"))
-        assertEquals("snapshot and patch both start a new states object", 2, Regex("^\\s+statesView = null;", RegexOption.MULTILINE).findAll(html).count())
+        assertEquals("snapshot, patch and icons each start a new states object", 3, Regex("^\\s+statesView = null;", RegexOption.MULTILINE).findAll(html).count())
         assertTrue(html.contains("sendBridge({ type: 'watch', entity_id: prop })"))
         // hass.callService is HA's call_service over the same bridge, so its promise carries HA's answer.
         assertTrue(html.contains("const msg = { type: 'call_service', domain, service, service_data: data || {} };"))
@@ -1916,9 +1916,10 @@ class VitroEngineTest {
 
     @Test
     fun anIslandsIconsFollowHaDisplayDataThatArrivesAfterItsSnapshot() {
-        // #1131: HA's registry (or icon data) can land after an island's first snapshot. Vitro's own cards draw the
-        // new icon as the store re-renders them (renotifyAll), but the island heard nothing and kept the fallback.
-        val store = storeWith("switch.heater")
+        // #1131 / #1719: HA's registry (or icon data) can land after an island's first snapshot. An older page that
+        // never announced `caps.icons` still receives a minimal `patch` (only entities whose icon changed, not the
+        // whole store), and a second renotify with no icon change sends nothing.
+        val store = storeWith("switch.heater", "light.unchanged")
         val server = VitroIslandServer(haBase = { base }, accessToken = { null })
         try {
             val ctx = VitroCardContext(
@@ -1927,7 +1928,8 @@ class VitroEngineTest {
                 openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
                 islandServer = server, openIslandPage = { RecordingPage(activity) },
             )
-            WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:button-card", "entity": "switch.heater"}""")))
+            // Follow-all island (no entity in config) so unchanged entities would be flooded if the whole store went out.
+            WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:auto-entities", "filter": {"include": []}}""")))
             @Suppress("UNCHECKED_CAST")
             val handler = (server.javaClass.getDeclaredField("slots").apply { isAccessible = true }.get(server) as Map<String, VitroIslandServer.SlotHandler>).values.single()
             val page = CopyOnWriteArrayList<JSONObject>()
@@ -1935,12 +1937,73 @@ class VitroEngineTest {
             val seeded = page.first { it.getString("type") == "snapshot" }.getJSONObject("icons").getString("switch.heater")
             assertEquals("mdi:toggle-switch-variant", seeded)
             page.clear()
-            // HA's registry answers late, with a custom icon; the display data settles and the store re-renders.
+            // HA's registry answers late, with a custom icon on switch.heater only.
             dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray().put(JSONObject().put("ei", "switch.heater").put("ic", "mdi:radiator"))))
             store.renotifyAll()
-            val patch = page.lastOrNull { it.getString("type") == "patch" }
-            assertNotNull("the page heard of it: ${page.map { it.getString("type") }}", patch)
+            val patch = page.singleOrNull { it.getString("type") == "patch" }
+            assertNotNull("legacy page gets a backwards-safe patch: ${page.map { it.getString("type") }}", patch)
             assertEquals("mdi:radiator", patch!!.getJSONObject("icons").getString("switch.heater"))
+            assertEquals(setOf("switch.heater"), patch.getJSONObject("states").keys().asSequence().toSet())
+            assertEquals(setOf("switch.heater"), patch.getJSONObject("icons").keys().asSequence().toSet())
+            // A subsequent registry burst that changes no icon sends nothing at all.
+            page.clear()
+            store.renotifyAll()
+            assertTrue("unchanged icons send nothing: $page", page.isEmpty())
+        } finally {
+            server.stop()
+            dev.glassworks.engine.vitro.data.HaDisplay.reset()
+        }
+    }
+
+    @Test
+    fun anIconsCapableIslandGetsIconsOnlyPatchesWithoutStoreRenotifyingAnyListeners() {
+        // #1719: a page that announces `caps.icons` gets a tiny `icons`-only message (no `states` serialization) for
+        // only the entities whose icon changed, and `renotifyAll()` does not fire `subscribeAny` listeners twice.
+        val store = storeWith("switch.heater", "light.unchanged")
+        var anyCalls = 0
+        var displayCalls = 0
+        store.subscribeAny { anyCalls++ }
+        store.subscribe(EntityStore.DISPLAY_KEY) { displayCalls++ }
+        val server = VitroIslandServer(haBase = { base }, accessToken = { null })
+        try {
+            val ctx = VitroCardContext(
+                context = activity, haBase = base, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+                resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {},
+                openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                islandServer = server, openIslandPage = { RecordingPage(activity) },
+            )
+            WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:auto-entities", "filter": {"include": []}}""")))
+            @Suppress("UNCHECKED_CAST")
+            val handler = (server.javaClass.getDeclaredField("slots").apply { isAccessible = true }.get(server) as Map<String, VitroIslandServer.SlotHandler>).values.single()
+            val page = CopyOnWriteArrayList<JSONObject>()
+            val send: (JSONObject) -> Unit = { page += it }
+            handler.onConnected(send)
+            handler.onMessage(JSONObject().put("type", "caps").put("icons", true), send)
+            page.clear()
+            // Unchanged display burst: zero messages sent to the island, DISPLAY_KEY fires once, subscribeAny never fires.
+            store.renotifyAll()
+            assertTrue("no icon changed -> no message: $page", page.isEmpty())
+            assertEquals(1, displayCalls)
+            assertEquals(0, anyCalls)
+            // Registry gives switch.heater a custom icon: icons-only message, no `states`, unchanged entity omitted.
+            dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray().put(JSONObject().put("ei", "switch.heater").put("ic", "mdi:radiator"))))
+            store.renotifyAll()
+            val iconsMsg = page.singleOrNull()
+            assertNotNull("icons-only message sent", iconsMsg)
+            assertEquals("icons", iconsMsg!!.getString("type"))
+            assertFalse("icons-only patch has no states payload", iconsMsg.has("states"))
+            assertEquals(setOf("switch.heater"), iconsMsg.getJSONObject("icons").keys().asSequence().toSet())
+            assertEquals("mdi:radiator", iconsMsg.getJSONObject("icons").getString("switch.heater"))
+            assertEquals(2, displayCalls)
+            assertEquals(0, anyCalls)
+            // Clearing the custom icon sends the fallback icon in another icons-only message.
+            page.clear()
+            dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray()))
+            store.renotifyAll()
+            val reverted = page.singleOrNull()
+            assertNotNull(reverted)
+            assertEquals("icons", reverted!!.getString("type"))
+            assertEquals("mdi:toggle-switch-variant", reverted.getJSONObject("icons").getString("switch.heater"))
         } finally {
             server.stop()
             dev.glassworks.engine.vitro.data.HaDisplay.reset()

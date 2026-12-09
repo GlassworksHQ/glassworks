@@ -2744,6 +2744,7 @@ function vitroSay(obj) {
   sendIfOpen(obj);
 }
 function vitroReannounce() {
+  sendIfOpen({ type: 'caps', icons: true });
   for (const said of [vitroCardErrorSaid, vitroCardDefinedSaid ? { type: 'cardDefined' } : null, vitroBrokenSaid, vitroNeedsFrontendSaid, vitroCardSizeSaid]) {
     if (said) sendIfOpen(said);
   }
@@ -3209,6 +3210,32 @@ function connectBridge() {
         }
         statesView = null;
         if (cardEl) feedCard();
+      } else if (m.type === 'icons' && m.icons && typeof m.icons === 'object') {
+        // Late display-only icon updates (#1719): update __vitroStateIcons and replace only the affected entity's
+        // state reference so Lit re-renders its <ha-state-icon> without re-sending or cloning unchanged entities.
+        const stateIcons = globalThis.__vitroStateIcons || (globalThis.__vitroStateIcons = {});
+        let changed = false;
+        for (const id of Object.keys(m.icons)) {
+          const st = rawStates[id];
+          if (!st) continue;
+          const next = m.icons[id];
+          const prev = stateIcons[id];
+          if (next) {
+            if (!prev || prev.icon !== next || prev.state !== st.state) {
+              stateIcons[id] = { icon: next, state: st.state };
+              rawStates[id] = Object.assign({}, st);
+              changed = true;
+            }
+          } else if (prev) {
+            delete stateIcons[id];
+            rawStates[id] = Object.assign({}, st);
+            changed = true;
+          }
+        }
+        if (changed) {
+          statesView = null;
+          if (cardEl) feedCard();
+        }
       } else if (m.type === 'registries' && m.registries) {
         // New objects every time: Lit cards compare them by reference.
         for (const key of Object.keys(registries)) registries[key] = m.registries[key] || {};
