@@ -277,6 +277,14 @@ python3 "$R/frame-agent/make-bundle.py" --version 30200 --app-version 3.2.0 --ke
 check "...and accepts the versionCode itself" test $? = 0
 python3 "$R/frame-agent/make-bundle.py" --version 30200 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
 check "...and needs --app-version (or --force)" test $? != 0
+python3 "$R/frame-agent/make-bundle.py" --version 30151 --app-version 3.2.0-beta.1 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
+check "...and a beta's versionCode, 50 - N below its release's" test $? = 0
+python3 "$R/frame-agent/make-bundle.py" --version 30152 --app-version 3.2.0-beta.1 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
+check "...but not above it" test $? != 0
+for bad in 3.2.1-beta.1 3.2.0-beta.50 3.2.0-beta.0 3.2.0-rc.1 0.0.0-beta.1; do
+  python3 "$R/frame-agent/make-bundle.py" --version 1 --app-version "$bad" --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
+  check "...and refuses --app-version $bad" test $? != 0
+done
 
 # ------------------------------------------------------------------------------- bundle service
 echo "--- s1kiosk_bundle.sh (the old radio bundle, #528 transition)"
