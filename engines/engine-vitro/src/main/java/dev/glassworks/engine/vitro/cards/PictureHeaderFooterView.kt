@@ -9,13 +9,10 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.view.View
-import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
-import dev.glassworks.engine.vitro.ui.bindHoldAction
-import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.bindHaActions
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -31,15 +28,19 @@ class PictureHeaderFooterView(private val ctx: VitroCardContext, config: JSONObj
     private val dst = Rect()
 
     init {
+        // The img's `alt`: `alt_text`; an empty one is decorative and names nothing.
         config.optString("alt_text", "").takeIf { it.isNotEmpty() }?.let { contentDescription = it }
-        val tap = ActionConfig.parse(config.optJSONObject("tap_action"), "more-info")
-        // HA's `hasAnyAction`: no `tap_action` counts as one (More Info), as does any action but `none`.
-        val clickable = !config.has("tap_action") || tap.action != "none" ||
-            listOf("hold_action", "double_tap_action").any { k -> config.optJSONObject(k)?.optString("action").let { it != null && it != "none" } }
-        setGuardedClickListener { ctx.performAction(tap, null) }
-        bindHoldAction(ctx, ActionConfig.parse(config.optJSONObject("hold_action"), "none"), null)
-        bindDoubleTapAction(ctx, ActionConfig.doubleTap(config), null)
-        if (clickable) VitroAccess.role(this, A11yRole.BUTTON)
+        bindHaActions(ctx, config, null, defaultTap = "more-info", defaultHold = "none")
+        // HA's `hasAnyAction` (no `tap_action`, or any `tap_action`, `hold_action` or `double_tap_action` but `none`,
+        // `{}` included) gives the img its `tabindex`; without one it takes no press and no focus. An image either way.
+        fun has(k: String) = config.optJSONObject(k)?.let { it.optString("action") != "none" } ?: false
+        val clickable = config.optJSONObject("tap_action") == null || has("tap_action") || has("hold_action") || has("double_tap_action")
+        VitroAccess.role(this, A11yRole.IMAGE)
+        if (!clickable) {
+            isClickable = false
+            isLongClickable = false
+            isFocusable = false
+        }
         ctx.loadImage(config.optString("image"), this, fullColor = true) { bmp ->
             if (bmp != null) {
                 bitmap = bmp

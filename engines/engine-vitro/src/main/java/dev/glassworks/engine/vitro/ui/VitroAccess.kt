@@ -39,6 +39,9 @@ internal enum class A11yRole(val className: String) {
 
     /** A button that stays pressed (`aria-pressed`): the light's mode buttons, a calendar's view buttons. */
     TOGGLE_BUTTON("android.widget.ToggleButton"),
+
+    /** An `img`, pressable or not: a picture header or footer. */
+    IMAGE("android.widget.ImageView"),
 }
 
 /**
