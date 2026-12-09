@@ -1,8 +1,9 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 // capture.mjs's command line: the command, then only known options, each with its operand.
 //
-// Touches: the file system's real paths, read for the corpus checks (isCommittedCorpus). Writes nothing.
+// Touches: reads the file system for the corpus checks (isCommittedCorpus); writes only through writeCorpusFile(s).
 
 /** The options capture.mjs takes. Every one needs a value. */
 export const OPTIONS = { root: 'dir', frames: 'id,id', cases: 'id,id', templates: 'file', ha: 'release' };
@@ -93,19 +94,87 @@ function realOf(path) {
 /** Whether [dir] holds the committed corpus. */
 const holdsCommitted = (dir) => existsSync(join(dir, COMMITTED_MARKER)) && existsSync(join(dir, 'corpus'));
 
-/** Whether [path] is in a committed corpus: it or a directory above it, as named or as resolved, holds one. */
-export function isCommittedCorpus(path) {
+/** This checkout's committed corpus. */
+const OWN_CORPUS = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'engines', 'engine-vitro', 'src', 'test', 'parity');
+
+/** Where the committed corpus is in a checkout: a second sign, for a sparse or partial checkout without its marker. */
+const COMMITTED_PATH = ['engines', 'engine-vitro', 'src', 'test', 'parity'];
+const CASELESS = process.platform === 'darwin' || process.platform === 'win32';
+
+/** Whether [dir] is a checkout's committed corpus by its path (caseless where the file system is). */
+function namedCommitted(dir) {
+  const parts = dir.split(/[\\/]+/).filter(Boolean).map((p) => (CASELESS ? p.toLowerCase() : p));
+  const tail = parts.slice(-COMMITTED_PATH.length);
+  return tail.length === COMMITTED_PATH.length && tail.every((p, i) => p === COMMITTED_PATH[i]);
+}
+
+/** [path]'s device and inode, or null when it isn't there. */
+function identity(path) {
+  try {
+    const s = statSync(path);
+    return `${s.dev}:${s.ino}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether [path] is in a committed corpus: it or a directory above it, as named or as resolved, holds one (its marker),
+ * is named as one, or is [own]'s parity/, refs/ or assets/ by device and inode (a bind mount of one).
+ */
+export function isCommittedCorpus(path, { own = [OWN_CORPUS] } = {}) {
+  const ids = new Set(own.flatMap((d) => [d, join(d, 'refs'), join(d, 'assets')]).map(identity).filter(Boolean));
   for (const base of new Set([resolve(path), realOf(path)])) {
-    for (const p of ancestors(base)) if (holdsCommitted(p)) return true;
+    for (const p of ancestors(base)) {
+      if (holdsCommitted(p) || namedCommitted(p)) return true;
+      const id = identity(p);
+      if (id && ids.has(id)) return true;
+    }
   }
   return false;
 }
 
-/** Throws unless [destination] may take what this run captured: anything outside a committed corpus, only the fake HA's ([fake]) in one. */
-export function checkCorpusWrite(destination, { fake }) {
-  if (!fake && isCommittedCorpus(destination)) {
-    throw new Error(`refusing to write ${destination}: it leads into a committed corpus, which takes references only from ` +
-      `the fake HA (its synthetic fixtures). A real Home Assistant's capture goes into a local corpus (--root elsewhere), ` +
-      `with nothing in it leading into the committed one.`);
+/**
+ * Throws unless [destination] may take what this run captured: anything outside a committed corpus, only the fake HA's
+ * ([fake]) in one. A destination that is a symlink (dangling or not) needs its target to pass too, and an existing file
+ * with other hard links is never overwritten.
+ */
+export function checkCorpusWrite(destination, { fake, own } = {}, depth = 0) {
+  if (fake) return;
+  if (isCommittedCorpus(destination, { own })) {
+    throw new Error(`refusing to write ${destination}: it leads into a committed corpus (a directory with frames.json beside ` +
+      `corpus/, a checkout's engines/engine-vitro/src/test/parity, or this checkout's by inode), which takes references ` +
+      `only from the fake HA (its synthetic fixtures). A real Home Assistant's capture goes into a local corpus (--root ` +
+      `elsewhere), with nothing in it leading into the committed one.`);
+  }
+  let st = null;
+  try {
+    st = lstatSync(destination);
+  } catch {
+    return;
+  }
+  if (st.isSymbolicLink()) {
+    if (depth > 40) throw new Error(`refusing to write ${destination}: too many symlinks`);
+    return checkCorpusWrite(resolve(dirname(destination), readlinkSync(destination)), { fake, own }, depth + 1);
+  }
+  if (st.isFile() && st.nlink > 1) {
+    throw new Error(`refusing to overwrite ${destination}: it has other hard links (${st.nlink}), which may be in a committed corpus`);
+  }
+}
+
+/** [data] written to [path] once [checkCorpusWrite] lets it, its directory made. */
+export function writeCorpusFile(path, data, opts) {
+  checkCorpusWrite(path, opts);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, data);
+}
+
+/** Every [path, data] of [entries] written, once all of them pass [checkCorpusWrite]: none if one doesn't. */
+export function writeCorpusFiles(entries, opts) {
+  const all = [...entries];
+  for (const [path] of all) checkCorpusWrite(path, opts);
+  for (const [path, data] of all) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, data);
   }
 }

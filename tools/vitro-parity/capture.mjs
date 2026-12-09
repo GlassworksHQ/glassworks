@@ -33,7 +33,7 @@
 //   node tools/vitro-parity/capture.mjs capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>]
 //
 // tools/vitro-parity/run.sh runs both with the Gradle steps in between; see the README.
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -41,7 +41,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
-import { checkCorpusWrite, isCommittedCorpus, parseArgs, pick } from './lib/args.mjs';
+import { checkCorpusWrite, isCommittedCorpus, parseArgs, pick, writeCorpusFile, writeCorpusFiles } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { imageOutcomes, noteSaved } from './lib/images.mjs';
@@ -296,8 +296,7 @@ async function prepare() {
     const cfg = await ha.call({ type: 'lovelace/config', url_path: c.dashboard, force: true });
     mkdirSync(join(corpusRoot, 'dashboards'), { recursive: true });
     const dashboardFile = join(corpusRoot, 'dashboards', `${c.dashboard}.json`);
-    try { checkCorpusWrite(dashboardFile, { fake: fakeMode }); } catch (e) { fail(e.message); }
-    writeFileSync(dashboardFile, JSON.stringify(cfg, null, 1) + '\n');
+    try { writeCorpusFile(dashboardFile, JSON.stringify(cfg, null, 1) + '\n', { fake: fakeMode }); } catch (e) { fail(e.message); }
     log(`dashboard ${c.dashboard}`);
   }
   ha.close();
@@ -1340,18 +1339,13 @@ async function capture() {
   // One generation: the cases' files, their images and the shared inputs are written together, and only when every
   // selected capture succeeded. A failure leaves the corpus as it was (a retry then compares against the same inputs).
   if (failures) fail(`${failures} capture(s) failed: nothing was written`);
-  // Again where each file goes, as it resolves now: a committed corpus takes only the fake HA's captures.
+  // Each file checked where it goes, as it resolves now, before any is written: a committed corpus takes only the
+  // fake HA's captures.
   try {
-    for (const [path] of staged) checkCorpusWrite(path, { fake: fakeMode });
-    if (ownShared) checkCorpusWrite(sharedFile, { fake: fakeMode });
+    writeCorpusFiles([...staged, ...(ownShared ? [[sharedFile, sharedText + '\n']] : [])], { fake: fakeMode });
   } catch (e) {
     fail(e.message);
   }
-  for (const [path, data] of staged) {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, data);
-  }
-  if (ownShared) writeFileSync(sharedFile, sharedText + '\n');
   // Only a full refresh that captured everything knows what no reference uses anymore: an image HA stopped loading
   // or drawing must not stay in assets/, where the fixture server would keep handing it to Vitro. (An older
   // release's cases aren't captured by it, so it keeps every asset while the corpus has such a case.)
