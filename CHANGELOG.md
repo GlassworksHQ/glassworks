@@ -31,8 +31,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ### Fixed
 - **Values read as in Home Assistant in Vitro:** duration sensors ("2h 30m", with no stray unit), a thermostat's current
   temperature ("19 °C", not "19.0 °C"), and a percent sign spaced as your language spaces it.
-- **Options left empty in YAML read as Home Assistant reads them in Vitro.** An empty option (`color:`) no longer shows
-  "null", and an empty `show_header_toggle:`, `show_icon:` or `show_state:` hides what Home Assistant hides.
+- **Options left empty in YAML read as Home Assistant reads them in Vitro.** An empty option (`color:`, `name:`,
+  `icon:`, `title:`) no longer shows "null", an action's empty path no longer opens a "null" page, and an empty
+  `show_header_toggle:`, `show_icon:` or `show_state:` hides what Home Assistant hides.
 - **More Info fixes in Vitro:** states in words at once, an integration's own ones ("Running") included, also for
   integrations that load after the panel connects, full controls once an entity is available again, no stuck
   "Unknown", and the Activity section for an entity whose first state is unknown.
