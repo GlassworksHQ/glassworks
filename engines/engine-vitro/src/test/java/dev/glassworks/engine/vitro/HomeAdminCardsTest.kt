@@ -403,6 +403,11 @@ class HomeAdminCardsTest {
         val spinner = all(b).filterIsInstance<dev.glassworks.engine.vitro.cards.HaSpinner>().single()
         assertEquals("the spinner on the pill's middle", b.width / 2f, (spinner.left + spinner.right) / 2f, 0.5f)
         assertEquals("the spinner on the pill's middle, vertically", b.height / 2f, (spinner.top + spinner.bottom) / 2f, 0.5f)
+        // Right to left, the 8 px start is on the right: the spinner still on the pill's middle.
+        b.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        lay(b, 300)
+        assertEquals("RTL: the start padding on the right", c.px(9f), b.paddingRight)
+        assertEquals("RTL: the spinner on the pill's middle", b.width / 2f, (spinner.left + spinner.right) / 2f, 0.5f)
         // The narrowest a wrapped button gets: its widest word, the icon and its gap, and its padding.
         assertEquals(kotlin.math.ceil(text.paint.measureText("device").toDouble()).toInt() + c.px(28f) + c.px(9f) + c.px(17f), b.minContentWidth())
     }
