@@ -181,6 +181,48 @@ class PictureEntityRowsTest {
         )
     }
 
+    /** [view] (a masonry or sections view holding one picture-entity) laid out at 1280 x 800, its picture loaded at [w] x [h]. */
+    private fun loaded(view: String, w: Int, h: Int): PictureCardView {
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.porch", "12", mapOf("friendly_name" to "Porch")))
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        activity.setContentView(vv)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [$view]}""")), null)
+        fun pass() {
+            vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1280, 800)
+            ShadowLooper.idleMainLooper()
+        }
+        pass()
+        val card = all(vv).filterIsInstance<PictureCardView>().single()
+        // The picture arrives: its natural shape is the card's (no `aspect_ratio`).
+        PictureCardView::class.java.getDeclaredMethod("showBitmap", android.graphics.Bitmap::class.java).apply { isAccessible = true }
+            .invoke(card, android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888))
+        pass()
+        pass()
+        return card
+    }
+
+    @Test
+    fun aWidePictureKeepsItsNaturalHeightInAMasonryCardButFillsASectionsSlot() {
+        // #1740, captured from HA (picture-entity-wide-masonry / -wide-sections): with no `aspect_ratio`, hui-image and
+        // its img are `height: 100%`. In a masonry column the card's height is auto (only `min-height: 75px`), so the
+        // percentage is auto: a 15:1 picture keeps its natural height at the top and the card shows below it. A
+        // sections slot stretches the card (a grid item's height is definite), so there the picture fills the card.
+        val card = """{"type": "picture-entity", "entity": "sensor.porch", "image": "/local/banner.png"}"""
+        val masonry = loaded("""{"title": "Home", "cards": [$card]}""", 960, 64)
+        val inner = masonry.width - masonry.paddingLeft - masonry.paddingRight
+        val natural = Math.round(inner / 15f)
+        assertTrue("15:1 under 75 px at ${masonry.width} px: $natural", natural + masonry.paddingTop + masonry.paddingBottom < 75)
+        assertEquals("masonry: the card at its min-height", 75, masonry.height)
+        assertEquals("masonry: the picture at its natural height", natural, image(masonry).height)
+        assertEquals("masonry: at the card's top", masonry.paddingTop, image(masonry).top)
+        val sections = loaded("""{"title": "Home", "type": "sections", "sections": [{"type": "grid", "cards": [$card]}]}""", 960, 64)
+        assertEquals("sections: the card at its min-height", 75, sections.height)
+        assertEquals("sections: the picture fills the card", sections.height - sections.paddingTop - sections.paddingBottom, image(sections).height)
+    }
+
     @Test
     fun pictureEntityAlwaysKeepsMinimumHeightOf75PxOutsideFixedRows() {
         // 5:1 in a 6-column (~246 px) slot gives ~49 px content height, which HA clamps to min-height: 75px
