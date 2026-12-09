@@ -636,7 +636,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     private fun absoluteUrl(rawUrl: String): String {
         val raw = ImageBody.browserUrl(rawUrl)
         return when {
-            raw.startsWith("http://") || raw.startsWith("https://") -> raw
+            // The scheme in any case, as the browser reads it (`HTTP://host` is that host's, #1805).
+            raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true) -> raw
             raw.startsWith("/") -> haBase.trimEnd('/') + raw
             else -> haBase.trimEnd('/') + "/" + raw
         }
