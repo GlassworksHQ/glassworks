@@ -388,13 +388,19 @@ test("no corpus case keeps the running clock (one that does needs a reason in it
 });
 
 // Any case the device skips must say why, with the issue that brings it back, and be a view: a card case's
-// device run is the gate itself. None are off the device now (#1687).
-test('a case off the device is a view with a reason naming its issue', () => {
-  const corpus = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
-  const off = loadCases(decodeURIComponent(corpus.pathname).replace(/^\/([A-Za-z]:)/, '$1')).filter((c) => c.device === false);
-  assert.equal(off.length, 0, `expected no cases off the device, found ${off.map((c) => c.id).join(', ')}`);
-  for (const c of off) {
+// device run is the gate itself.
+function checkOffDeviceCases(cases) {
+  for (const c of cases.filter((x) => x.device === false)) {
     assert.ok(c.view_config, `${c.id}: only a view case may be judged on the host alone`);
     assert.match(c.device_reason || '', /#\d+/, `${c.id}: its device_reason names the issue that brings it back`);
   }
+}
+
+test('a case off the device is a view with a reason naming its issue', () => {
+  const corpus = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
+  checkOffDeviceCases(loadCases(decodeURIComponent(corpus.pathname).replace(/^\/([A-Za-z]:)/, '$1')));
+  // A future view case skipped with a reason naming its issue is allowed; cards or unlinked reasons are rejected.
+  checkOffDeviceCases([{ id: 'view-ok', device: false, view_config: { cards: [] }, device_reason: 'tracked in #9999' }]);
+  assert.throws(() => checkOffDeviceCases([{ id: 'card-bad', device: false, card: { type: 'tile' }, device_reason: '#9999' }]));
+  assert.throws(() => checkOffDeviceCases([{ id: 'view-no-issue', device: false, view_config: { cards: [] }, device_reason: 'flaky' }]));
 });

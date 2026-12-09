@@ -415,7 +415,8 @@ class DeviceParityReportTest {
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
                         pairs.flatMap { it.problems }, size, wt?.third ?: ParityGates.MAX_WEIGHT, unmeasured = leftOut.isNotEmpty())
                     gates = gates?.let { old -> worse(old, g) } ?: g
-                    val slotType = ws[wi].optString("type").ifBlank { vs[vi].optString("type").ifBlank { null } }
+                    fun JSONObject.nonNullType(): String? = if (isNull("type")) null else optString("type").ifBlank { null }
+                    val slotType = ws[wi].nonNullType() ?: vs[vi].nonNullType()
                     if (g.checks().isNotEmpty()) failingSlots += Triple(n, slotType, g)
                     val prevWorst = worstSlot
                     if (prevWorst == null || isWorseSlot(g, prevWorst.gates)) {

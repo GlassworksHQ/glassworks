@@ -13,6 +13,7 @@ import android.graphics.Paint
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -108,5 +109,73 @@ class DeviceViewPerCardTest {
             runDir.deleteRecursively()
             reportDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun nullSlotTypeFallsBackToVitroTypeAndNeverPrintsLiteralNull() {
+        fun runWithTypes(webType: Any?, vitroType: Any?): List<String> {
+            val runDir = Files.createTempDirectory("vitro-null-slot-type").toFile()
+            val reportDir = Files.createTempDirectory("vitro-null-slot-type-report").toFile()
+            try {
+                val batchDir = File(runDir, "b000").apply { mkdirs() }
+                val bg = Color.rgb(0x11, 0x11, 0x11)
+                val cardBg = Color.rgb(0x1c, 0x1c, 0x1c)
+                val blue = Color.rgb(0x44, 0x73, 0x9e)
+                savePng(File(batchDir, "web.png"), 300, 300) { c ->
+                    c.drawColor(bg)
+                    val p = Paint().apply { color = cardBg }
+                    c.drawRect(20f, 20f, 220f, 60f, p)
+                    c.drawRect(20f, 90f, 220f, 210f, p)
+                    p.color = blue
+                    c.drawRect(100f, 110f, 140f, 150f, p)
+                }
+                savePng(File(batchDir, "vitro.png"), 300, 300) { c ->
+                    c.drawColor(bg)
+                    val p = Paint().apply { color = cardBg }
+                    c.drawRect(20f, 20f, 220f, 60f, p)
+                    c.drawRect(20f, 90f, 220f, 210f, p)
+                    p.color = blue
+                    c.drawRect(100f, 126f, 140f, 166f, p)
+                }
+                fun slotsJson(slot1Type: Any?): JSONArray = JSONArray()
+                    .put(JSONObject().put("x", 20).put("y", 20).put("w", 200).put("h", 40).put("type", "hui-heading-card").put("section", 0))
+                    .put(JSONObject().put("x", 20).put("y", 90).put("w", 200).put("h", 120).put("type", slot1Type ?: JSONObject.NULL).put("section", 1))
+                val screen = JSONObject().put("density", 1.0)
+                val webDump = JSONObject().put("dpr", 1.0).put("viewX", 0).put("viewY", 0).put("slots", slotsJson(webType)).put("texts", JSONArray())
+                val vitroDump = JSONObject().put("dpr", 1.0).put("viewX", 0).put("viewY", 0).put("slots", slotsJson(vitroType)).put("texts", JSONArray())
+                File(batchDir, "web.json").writeText(JSONObject().put("ready", true).put("stable", true).put("screen", screen).put("dump", webDump).toString())
+                File(batchDir, "vitro.json").writeText(JSONObject().put("ready", true).put("stable", true).put("framed", true).put("screen", screen).put("dump", vitroDump).toString())
+                File(batchDir, "batch.json").writeText(JSONObject().put("cases", JSONArray().put("home-overview-single-floor")).toString())
+                File(runDir, "run-0-of-1.json").writeText(JSONObject().put("screenMs", JSONObject().put("b000", 100)).toString())
+
+                val prevDir = System.getProperty("vitro.device.dir")
+                val prevRep = System.getProperty("vitro.device.report")
+                try {
+                    System.setProperty("vitro.device.dir", runDir.path)
+                    System.setProperty("vitro.device.report", reportDir.path)
+                    runCatching { DeviceParityReportTest().report() }
+                } finally {
+                    if (prevDir == null) System.clearProperty("vitro.device.dir") else System.setProperty("vitro.device.dir", prevDir)
+                    if (prevRep == null) System.clearProperty("vitro.device.report") else System.setProperty("vitro.device.report", prevRep)
+                }
+                val card = JSONObject(File(reportDir, "report.json").readText()).getJSONArray("cards").getJSONObject(0)
+                return card.getJSONArray("notes").let { a -> (0 until a.length()).map { a.getString(it) } }
+            } finally {
+                runDir.deleteRecursively()
+                reportDir.deleteRecursively()
+            }
+        }
+
+        val fallbackNotes = runWithTypes(null, "AreaCardView")
+        assertTrue("expected null web type to fall back to AreaCardView, got $fallbackNotes",
+            fallbackNotes.any { "slot 2/2" in it && "AreaCardView" in it })
+        assertFalse("must never print literal 'null' for JSON null type, got $fallbackNotes",
+            fallbackNotes.any { "(null)" in it || " null" in it })
+
+        val bothNullNotes = runWithTypes(null, null)
+        assertTrue("expected failing slot 2/2 note when both types are null, got $bothNullNotes",
+            bothNullNotes.any { "slot 2/2" in it })
+        assertFalse("must never print literal 'null' when both types are JSON null, got $bothNullNotes",
+            bothNullNotes.any { "(null)" in it || " null" in it })
     }
 }
