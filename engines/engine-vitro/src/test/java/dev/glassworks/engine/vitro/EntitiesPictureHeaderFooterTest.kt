@@ -116,6 +116,20 @@ class EntitiesPictureHeaderFooterTest {
         assertEquals(listOf("light" to "turn_off"), calls)
     }
 
+    @Test fun aPictureFooterShorterThanTheRowsBottomPaddingStillEndsTheCard() {
+        // HA's `.footer { margin-top: -16px }` in ha-card's flex column: the card ends at the footer's bottom even when the
+        // image is shorter than those 16 px (a wide banner on a narrow card), with `#states`' empty padding under it.
+        put("light.lamp", "on", "friendly_name" to "Reading Lamp")
+        val c = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": ["light.lamp"], "footer": {"type": "picture", "image": "$WIDE"}}"""))
+        loaded(c)
+        val pic = all(c).filterIsInstance<PictureHeaderFooterView>().single()
+        val row = all(c).first { "Reading Lamp" in drawnWords(it) }
+        val density = activity.resources.displayMetrics.density
+        assertTrue("a short picture: ${pic.height} px", pic.height in 1 until (16 * density).toInt())
+        assertEquals("the picture starts where the rows' bottom padding does", (topIn(c, row) + row.height).toFloat(), topIn(c, pic).toFloat(), density)
+        assertEquals("the card ends with it", c.height - c.paddingBottom, topIn(c, pic) + pic.height)
+    }
+
     @Test fun aPictureWithoutActionsOpensNoMoreInfoForWantOfAnEntity() {
         // handleAction's More Info with no entity: HA's toast, nothing opened, nothing called.
         put("light.lamp", "on", "friendly_name" to "Reading Lamp")
@@ -137,6 +151,9 @@ class EntitiesPictureHeaderFooterTest {
 
     private companion object {
         /** A 20 x 4 px PNG: an image five times as wide as it's tall. */
+        /** A 100 x 2 px PNG: a banner fifty times as wide as it's tall, under 16 px tall on a 400 px card. */
+        const val WIDE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAAACCAIAAAAhLe5EAAAAFUlEQVR4nGPQiFowiohEDAPugiGEABeA4pGPtkP/AAAAAElFTkSuQmCC"
+
         const val PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAECAIAAAABPYjBAAAAEUlEQVR4nGPQiFpANmIYmpoBDjlaobtdwikAAAAASUVORK5CYII="
     }
 }
