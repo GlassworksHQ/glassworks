@@ -190,6 +190,8 @@ test('buildDisplay keeps only what Vitro reads, with synthetic device ids', asyn
     'component.sensor.entity_component._.state_attributes.mode.state.eco': 'Eco',
     'component.sensor.entity_component.humidity.state.x': 'X',
     'component.sensor.entity_component._.name': 'Sensor',
+    'component.sensor.entity_component.temperature.name': 'Temperature',
+    'component.sensor.entity_component.humidity.name': 'Humidity',
     'component.localthings.entity.sensor.instance_temperature.state.cold': 'Cold',
     'component.localthings.entity.sensor.instance_temperature.state_attributes.mode.state.deep': 'Deep',
     'component.localthings.entity.sensor.instance_temperature.name': 'Instance',
@@ -206,9 +208,11 @@ test('buildDisplay keeps only what Vitro reads, with synthetic device ids', asyn
   assert.deepEqual(d.requested, { domains: ['light', 'sensor'], platforms: ['localthings'] });
   assert.deepEqual(d.icons.entity_component.sensor, { _: { default: 'mdi:eye' }, temperature: { default: 'mdi:thermometer' } });
   assert.deepEqual(d.icons.entity, { localthings: { sensor: { instance_temperature: { default: 'mdi:fridge' } } } });
-  // States' labels and their attributes' (a tile's state_content), nothing else.
+  // States' labels and their attributes' (a tile's state_content), and the name of a class the case's entities have
+  // (a `device_class` attribute's words), nothing else.
   assert.deepEqual(Object.keys(d.translations.entity_component), [
     'component.sensor.entity_component._.state.on', 'component.sensor.entity_component._.state_attributes.mode.state.eco',
+    'component.sensor.entity_component.temperature.name',
   ]);
   assert.deepEqual(Object.keys(d.translations.entity), [
     'component.localthings.entity.sensor.instance_temperature.state.cold',
