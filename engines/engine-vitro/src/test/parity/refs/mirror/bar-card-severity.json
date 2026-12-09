@@ -1,6 +1,7 @@
 {
  "case": "bar-card-severity",
  "frame": "mirror",
+ "source": "fakeha",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

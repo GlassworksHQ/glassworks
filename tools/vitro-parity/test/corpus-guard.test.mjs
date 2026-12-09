@@ -230,3 +230,70 @@ test("every entry already under a local corpus's output folders is checked befor
     assert.match(run.stderr, /committed corpus/, run.stderr);
   });
 });
+
+// ---- Reference provenance (#1725): every committed reference must come from the fake HA ----
+
+test('capture.mjs stamps source provenance into refs/shared.json and every case reference', async () => {
+  const { REF_SOURCE_FAKEHA, REF_SOURCE_REAL_HA, refSource } = await import('../lib/args.mjs');
+  assert.equal(REF_SOURCE_FAKEHA, 'fakeha');
+  assert.equal(REF_SOURCE_REAL_HA, 'real-ha');
+  assert.equal(refSource(true), 'fakeha');
+  assert.equal(refSource(false), 'real-ha');
+  const source = readFileSync(join(HERE, '..', 'capture.mjs'), 'utf8');
+  assert.match(source, /const shared = \{[\s\S]*?source:\s*refSource\(fakeMode\)/, 'shared.json records source');
+  assert.match(source, /const ref = \{[\s\S]*?source:\s*refSource\(fakeMode\)/, 'case ref JSON records source');
+});
+
+test('every committed parity reference (refs/shared.json and refs/<frame>/<case>.json) has source "fakeha"', async () => {
+  const { checkRefProvenance } = await import('../lib/args.mjs');
+  assert.equal(existsSync(join(COMMITTED, 'refs', 'shared.json')), true, 'committed refs/shared.json exists');
+  assert.deepEqual(checkRefProvenance(COMMITTED), []);
+});
+
+test('checkRefProvenance rejects real-ha, invalid, or unstamped references in any committed corpus', async (t) => {
+  const { checkRefProvenance } = await import('../lib/args.mjs');
+  withTmp((tmp) => {
+    const committed = committedCopy(join(tmp, 'some-checkout-copy'));
+    mkdirSync(join(committed, 'refs', 's1'), { recursive: true });
+    writeFileSync(join(committed, 'refs', 'shared.json'), JSON.stringify({ source: 'fakeha' }) + '\n');
+    writeFileSync(join(committed, 'refs', 's1', 'ok.json'), JSON.stringify({ case: 'ok', source: 'fakeha' }) + '\n');
+    assert.deepEqual(checkRefProvenance(committed), []);
+
+    // Hand-copied reference from a real HA fails.
+    writeFileSync(join(committed, 'refs', 's1', 'copied.json'), JSON.stringify({ case: 'copied', source: 'real-ha' }) + '\n');
+    // Missing source fails unless explicitly listed in allowUnstamped.
+    writeFileSync(join(committed, 'refs', 's1', 'missing.json'), JSON.stringify({ case: 'missing' }) + '\n');
+    // Null/empty/invalid JSON also fails.
+    writeFileSync(join(committed, 'refs', 's1', 'empty.json'), JSON.stringify({ case: 'empty', source: '' }) + '\n');
+    writeFileSync(join(committed, 'refs', 's1', 'broken.json'), '{not-json\n');
+    // shared.json from a real HA fails too.
+    writeFileSync(join(committed, 'refs', 'shared.json'), JSON.stringify({ source: 'real-ha' }) + '\n');
+
+    const bad = checkRefProvenance(committed);
+    assert.ok(bad.some((m) => m.includes('shared.json') && m.includes('real-ha')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/copied.json') && m.includes('real-ha')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/missing.json') && m.includes('missing')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/empty.json')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/broken.json')), bad.join('\n'));
+
+    // allowUnstamped permits a missing source during migration, never a non-fakeha source, and flags stale entries.
+    const withAllow = checkRefProvenance(committed, { allowUnstamped: ['s1/missing.json', 's1/copied.json', 's1/ok.json'] });
+    assert.equal(withAllow.some((m) => m.includes('s1/missing.json')), false, 'allowed unstamped file passes');
+    assert.ok(withAllow.some((m) => m.includes('s1/copied.json') && m.includes('real-ha')), 'real-ha never allowed even if listed');
+    assert.ok(withAllow.some((m) => m.includes('s1/ok.json') && m.includes('stale')), 'stale allowUnstamped entry flagged');
+
+    // A non-committed local corpus is allowed to hold real-ha captures.
+    const local = join(tmp, 'local');
+    mkdirSync(join(local, 'corpus'), { recursive: true });
+    mkdirSync(join(local, 'refs', 's1'), { recursive: true });
+    writeFileSync(join(local, 'refs', 'shared.json'), JSON.stringify({ source: 'real-ha' }) + '\n');
+    writeFileSync(join(local, 'refs', 's1', 'mine.json'), JSON.stringify({ case: 'mine', source: 'real-ha' }) + '\n');
+    assert.deepEqual(checkRefProvenance(local), []);
+
+    // A committed corpus reached through a symlink is still checked.
+    const viaLink = join(tmp, 'linked-corpus');
+    if (link(t, committed, viaLink)) {
+      assert.ok(checkRefProvenance(viaLink).some((m) => m.includes('s1/copied.json')));
+    }
+  });
+});
