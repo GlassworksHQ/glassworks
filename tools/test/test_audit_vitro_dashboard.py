@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import time
 import unittest
 from pathlib import Path
 
@@ -209,6 +210,19 @@ class AuditVitroDashboardTest(unittest.TestCase):
                     auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "line_color": bad_rgb}),
                     ["mini-graph-card color that isn't a CSS color or the theme's accent or primary color"],
                 )
+        # Long invalid inputs must not backtrack quadratically.
+        long_digits = "1" * 32000
+        t0 = time.monotonic()
+        for bad_color in (f"rgb({long_digits}x)", f"hsl({long_digits}x)"):
+            self.assertEqual(
+                auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "line_color": bad_color}),
+                ["mini-graph-card color that isn't a CSS color or the theme's accent or primary color"],
+            )
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": f"{long_digits}x", "show": {"extrema": True}}),
+            [],
+        )
+        self.assertLess(time.monotonic() - t0, 0.5)
 
 
 if __name__ == "__main__":

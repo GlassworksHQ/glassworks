@@ -887,15 +887,17 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
           if (!isPlainCssColor(c)) reasons.add("mini-graph-card `color_thresholds` color that isn't a plain CSS color");
         }
       }
+      // JSON objects with a non-callable toString throw from String(); serialize objects directly as org.json does.
+      const coerce = (v: unknown): string => (typeof v === "string" ? v : v === null ? "null" : typeof v === "object" ? JSON.stringify(v) : String(v));
       const colors: string[] = [];
       if (typeof card.line_color === "string") colors.push(card.line_color);
       else if (Array.isArray(card.line_color)) {
-        for (const c of card.line_color) colors.push(typeof c === "string" ? c : c == null ? "" : String(c));
+        for (const c of card.line_color) colors.push(c == null ? "" : coerce(c));
       }
       if (entities) {
         for (const e of entities) {
           if (isObj(e) && "color" in e && e.color !== undefined) {
-            const c = e.color === null ? "null" : typeof e.color === "string" ? e.color : String(e.color);
+            const c = coerce(e.color);
             if (c.length > 0) colors.push(c);
           }
         }
@@ -929,12 +931,14 @@ const CSS_NAMED_COLORS = new Set(
     "slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent turquoise violet wheat " +
     "white whitesmoke yellow yellowgreen").split(" "),
 );
-const KOTLIN_DOUBLE = /^[+-]?(?:NaN|Infinity|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
+const KOTLIN_DOUBLE = /^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
 const KOTLIN_HEX_DOUBLE = /^([+-]?)0[xX]([0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP]([+-]?[0-9]+)[fFdD]?$/;
 const CSS_HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
 // Java Pattern's \s is ASCII-only ([ \t\n\v\f\r]), so NBSP and other Unicode spaces do not match ThemeResolver.parseColor.
-const CSS_RGB_COLOR = /^rgba?\([ \t\n\v\f\r]*(\d+\.?\d*|\.\d+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*(\d+\.?\d*|\.\d+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*(\d+\.?\d*|\.\d+)(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
-const CSS_HSL_COLOR = /^hsla?\([ \t\n\v\f\r]*(\d+\.?\d*|\.\d+)(?:deg)?[ \t\n\v\f\r]*,[ \t\n\v\f\r]*(\d+\.?\d*|\.\d+)%[ \t\n\v\f\r]*,[ \t\n\v\f\r]*(\d+\.?\d*|\.\d+)%(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
+// Capture one unambiguous [\d.]+ token per channel (matching ThemeResolver.RGBA_PATTERN / HSLA_PATTERN) and validate each with CSS_CHANNEL so invalid inputs never backtrack quadratically.
+const CSS_CHANNEL = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
+const CSS_RGB_COLOR = /^rgba?\([ \t\n\v\f\r]*([\d.]+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
+const CSS_HSL_COLOR = /^hsla?\([ \t\n\v\f\r]*([\d.]+)(?:deg)?[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)%[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)%(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
 
 /** Kotlin's Char.isWhitespace() (Character.isWhitespace || Character.isSpaceChar): includes NBSP, excludes BOM and NEL. */
 function isKotlinWhitespace(c: number): boolean {
@@ -1018,7 +1022,10 @@ function resolveVarFallback(raw: string): string {
 
 function isPlainCssColor(raw: string): boolean {
   const s = resolveVarFallback(raw).toLowerCase();
-  return s.length > 0 && (CSS_NAMED_COLORS.has(s) || CSS_HEX_COLOR.test(s) || CSS_RGB_COLOR.test(s) || CSS_HSL_COLOR.test(s));
+  if (!s) return false;
+  if (CSS_NAMED_COLORS.has(s) || CSS_HEX_COLOR.test(s)) return true;
+  const m = CSS_RGB_COLOR.exec(s) ?? CSS_HSL_COLOR.exec(s);
+  return m !== null && CSS_CHANNEL.test(m[1]) && CSS_CHANNEL.test(m[2]) && CSS_CHANNEL.test(m[3]);
 }
 
 const OPEN_TAG = /<([a-zA-Z][a-zA-Z0-9-]*)/g;

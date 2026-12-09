@@ -1003,5 +1003,19 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(trailing.triggers).toHaveLength(0);
     expect(run({ line_color: "rgb(., 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
     expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    // Object colors with non-callable toString must not throw.
+    expect(run({ entities: [{ entity: "sensor.a", color: { toString: null } }] })).toContain(
+      "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
+    );
+    expect(run({ line_color: [{ toString: null }] })).toContain(
+      "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
+    );
+    // Long invalid inputs must not backtrack quadratically.
+    const longDigits = "1".repeat(32000);
+    const t0 = performance.now();
+    expect(run({ line_color: `rgb(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ line_color: `hsl(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ hours_to_show: `${longDigits}x` })).not.toContain(extrema);
+    expect(performance.now() - t0).toBeLessThan(500);
   });
 });
