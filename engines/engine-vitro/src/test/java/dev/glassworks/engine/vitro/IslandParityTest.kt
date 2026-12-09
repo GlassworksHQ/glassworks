@@ -152,6 +152,29 @@ class IslandParityTest {
         }
     }
 
+    /**
+     * #1717: each write replaces the kept file. Its temp file was renamed over it, and a rename doesn't replace a file
+     * everywhere (Windows's JVM refuses): only the first write landed, holding whatever was answered by then, so the
+     * tests above read back a varying few of the twelve.
+     */
+    @Test fun aLaterWriteReplacesTheKeptFile() {
+        val cache = java.nio.file.Files.createTempDirectory("vitro-card-sizes").toFile()
+        try {
+            IslandCardSizes.useStore(cache, home)
+            IslandCardSizes.record(islandsView[1].raw, 2.0)
+            IslandCardSizes.awaitIo()
+            val file = java.io.File(cache, "vitro-card-sizes/sizes.json")
+            assertEquals(1, JSONObject(file.readText()).getJSONArray("sizes").length())
+            IslandCardSizes.record(islandsView[2].raw, 3.0)
+            IslandCardSizes.awaitIo()
+            assertEquals("the second write is the file now", 2, JSONObject(file.readText()).getJSONArray("sizes").length())
+            assertFalse("no temp file left behind", java.io.File(file.parentFile, "sizes.json.tmp").exists())
+        } finally {
+            IslandCardSizes.clear()
+            cache.deleteRecursively()
+        }
+    }
+
     @Test fun aCardReadAsUnknownStaysUnknownUntilItsIslandAnswersEvenWhenItsStoredSizeLandsMeanwhile() {
         val cache = java.nio.file.Files.createTempDirectory("vitro-card-sizes").toFile()
         try {
