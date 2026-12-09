@@ -286,7 +286,7 @@ class VitroPerfFollowupsTest {
             var got: Bitmap? = null
             val delivered = AtomicBoolean(false)
             c.loadImage("/local/stale-pending-${System.nanoTime()}.png") { got = it; delivered.set(true) }
-            awaitDelivery(delivered, timeoutMs = 2_000L)
+            awaitDelivery(delivered)
             assertNotNull("load completes even when an earlier test left pendingImageLoads > 0", got)
         } finally {
             VitroCardContext.pendingImageLoads.decrementAndGet()
