@@ -321,14 +321,12 @@ object VitroDump {
         val charts = JSONArray()
         val calendars = JSONArray()
         val sheet = if (dialog) vv?.openSheet?.surface?.takeIf { it.isShown && it.width > 0 && it.height > 0 } else null
-        // A sheet still loading what it shows (its spinner: an update's release notes), as the web probe counts HA's
-        // dialog's (lib/devicepage.mjs `dialogPending`): DeviceParityRun waits for none. And one whose entity's state
-        // words are still on their way (an update outside the screen's dashboard reads "On" until they come, where HA's
-        // dialog reads "Update available" from the start: MoreInfoSheet.wordsPending, #1723).
+        // A sheet still loading what it shows (its spinner, or its entity's state words: DialogPending), as the web
+        // probe counts HA's dialog's (lib/devicepage.mjs `dialogPending`): DeviceParityRun waits for none.
         var dialogPending = 0
         if (sheet != null) {
-            dialogPending = all(sheet).count { it.javaClass.simpleName == "HaSpinner" && it.width > 0 && it.height > 0 && it.alpha > 0f && shown(it, sheet) } +
-                (if (vv?.openSheet?.wordsPending == true) 1 else 0)
+            val spinners = all(sheet).count { it.javaClass.simpleName == "HaSpinner" && it.width > 0 && it.height > 0 && it.alpha > 0f && shown(it, sheet) }
+            dialogPending = DialogPending.count(spinners, vv?.openSheet)
             val at = screen(sheet)
             val wide = sheet.layoutParams.let { it != null && it.width != ViewGroup.LayoutParams.MATCH_PARENT }
             slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", sheet.width).put("h", sheet.height)

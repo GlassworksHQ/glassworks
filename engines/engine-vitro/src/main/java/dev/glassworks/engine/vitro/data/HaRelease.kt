@@ -46,7 +46,10 @@ object HaRelease {
  * README's "Home Assistant releases" table lists each row, what it changes and where it is handled.
  */
 enum class HaChange(val year: Int, val month: Int) {
-    /** A vertical tile (and a Mushroom 5 card) straight in a sections grid reserves its info block (`fixedInfoHeight`). */
+    /** A vertical tile container drops its 10 px side padding to 0 (2026.6–2026.7; 2026.8 restores 8 px with [TILE_FIXED_INFO_HEIGHT]). */
+    TILE_VERTICAL_ZERO_SIDE_PADDING(2026, 6),
+
+    /** A vertical tile (and a Mushroom 5 card) straight in a sections grid reserves its info block (`fixedInfoHeight`), and vertical tiles use 8 px side padding. */
     TILE_FIXED_INFO_HEIGHT(2026, 8),
 
     /** Line charts' down-sampling keeps a frame's last value, and the sensor card's graph holds a quiet stretch flat. */

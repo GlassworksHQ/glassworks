@@ -98,23 +98,6 @@ class GaugeCardTest {
         assertEquals("Printer Black ink", name(card("""{"type": "gauge", "entity": "sensor.ink"}""")))
     }
 
-    /**
-     * #1658: a custom "%" takes the language's blank before it, as ha-gauge writes `blankBeforePercent(locale) + "%"`
-     * (frontend 20261125.1): none in English, a no-break space in German.
-     */
-    @Test
-    fun aCustomPercentUnitTakesTheLanguagesBlank() {
-        val config = """{"type": "gauge", "entity": "sensor.ink", "unit": "%"}"""
-        assertEquals("74%", value(card(config, attrs = emptyMap())))
-        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "de"), notify = false)
-        try {
-            assertEquals("74\u00A0%", value(card(config, attrs = emptyMap())))
-            assertEquals("any other unit after a plain space", "74 ml", value(card("""{"type": "gauge", "entity": "sensor.ink", "unit": "ml"}""", attrs = emptyMap())))
-        } finally {
-            dev.glassworks.engine.vitro.data.HaLocale.reset()
-        }
-    }
-
     @Test
     fun aBlankNumericStateHonorsDisplayPrecision() {
         // #1671: a numeric sensor with state "", unit "W" and display_precision 1 shows "0.0 W" in HA (both in
@@ -126,5 +109,20 @@ class GaugeCardTest {
         // Control: a blank non-numeric sensor (no unit, state_class, or numeric device_class) still shows "0" on the gauge.
         HaDisplay.reset()
         assertEquals("0", value(card("""{"type": "gauge", "entity": "sensor.ink"}""", state = "", attrs = emptyMap())))
+    }
+
+    @Test
+    fun customPercentUnitFollowsBlankBeforePercent() {
+        val prev = dev.glassworks.engine.vitro.data.HaLocale.current
+        try {
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "fr"), notify = false)
+            assertEquals("74\u00A0%", value(card("""{"type": "gauge", "entity": "sensor.ink", "unit": "%"}""")))
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "de"), notify = false)
+            assertEquals("74\u00A0%", value(card("""{"type": "gauge", "entity": "sensor.ink", "unit": "%"}""")))
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "en"), notify = false)
+            assertEquals("74%", value(card("""{"type": "gauge", "entity": "sensor.ink", "unit": "%"}""")))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(prev, notify = false)
+        }
     }
 }

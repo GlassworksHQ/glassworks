@@ -377,8 +377,12 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val naturalHeight = content + paddingTop + paddingBottom
         val height = naturalHeight.coerceAtLeast(minHeight)
         // When `min-height: 75px` grows the card past hui-image's `.ratio` box, the image keeps its ratio box at the
-        // top and the card's background shows below it (a loaded natural-aspect image without `.ratio` fills the card).
-        val box = if (height > naturalHeight && (configuredAspect != null || imageAspect == null)) content else MATCH_PARENT
+        // top and the card's background shows below it. A loaded natural-aspect image has no `.ratio` box: its
+        // `height: 100%` resolves against the card only in a sections slot, a grid item whose stretched height is
+        // definite, where it fills the card. In a masonry column (or any card of auto height) the percentage is auto
+        // and the picture keeps its natural height at the top (#1740, picture-entity-wide-masonry / -wide-sections).
+        val fills = configuredAspect == null && imageAspect != null && ctx.cardLayout == "grid"
+        val box = if (height > naturalHeight && !fills) content else MATCH_PARENT
         for (v in listOf(img, streamHost)) v.layoutParams?.height = box
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
