@@ -19,10 +19,12 @@ import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoUpdateView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -73,6 +75,26 @@ class MoreInfoUpdateTest {
     }
     private fun MoreInfoSheet.shown(text: String) = all(this).filterIsInstance<TextView>().any { it.text.toString() == text && it.visible() }
     private fun idle() = ShadowLooper.idleMainLooper()
+
+    @After
+    fun forgetWords() = HaDisplay.reset()
+
+    /**
+     * An update outside the dashboard's entities opens before Vitro has its domain's words: the row reads "On" until
+     * they come, where HA's dialog reads "Update available" from the start. The sheet says so, and the device parity
+     * run waits for them as it waits for a spinner (#1723: captured on CI with "On").
+     */
+    @Test
+    fun theSheetSaysItsDomainsWordsAreStillOnTheirWay() {
+        HaDisplay.reset()
+        val s = sheet("on", INSTALL)
+        assertTrue("the row reads On until the words come", s.shown("On"))
+        assertTrue(s.wordsPending)
+        HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject().put("component.update.entity_component._.state.on", "Update available")), true, listOf("update"))
+        assertTrue("its icons are still out", s.wordsPending)
+        HaDisplay.applyIcons(JSONObject().put("resources", JSONObject()), true, listOf("update"))
+        assertFalse(s.wordsPending)
+    }
 
     @Test
     fun skipAndUpdateCallTheirServicesWithTheVersionWhenItInstallsOne() {
