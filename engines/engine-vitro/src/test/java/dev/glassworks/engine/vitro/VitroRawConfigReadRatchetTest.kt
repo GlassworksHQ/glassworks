@@ -44,6 +44,14 @@ class VitroRawConfigReadRatchetTest {
         assertEquals("comments and strings aside", 2, RawReads.count(
             "val a = o.optString(\"x\") // o.optString(\"y\")\n/* b.optString(\"z\") */ val s = \".optString(\"; val c = o.optString(\"w\", \"\")",
         ))
+        // A call on an implicit receiver counts as a dotted one does; a declaration of an optString isn't a read.
+        assertEquals("implicit receivers count", 2, RawReads.count(
+            "val t = config.run { optString(\"title\") }\nval n = with(raw) { optString(\"name\", \"\") }",
+        ))
+        assertEquals("declarations don't", 0, RawReads.count(
+            "fun optString(k: String) = k\noverride fun optString(key: String): String = \"\"\n" +
+                "private fun JSONObject.optString(k: String, d: String) = d\nval myoptString = 1; val x = notoptString(\"y\")",
+        ))
         val allowed = mapOf("cards/A.kt" to 2, "cards/B.kt" to 3, "cards/C.kt" to 1, "cards/Gone.kt" to 4)
         val problems = RawReads.check(mapOf("cards/A.kt" to 3, "cards/B.kt" to 1, "cards/C.kt" to 0, "cards/D.kt" to 1, "cards/E.kt" to 0), allowed)
         assertEquals(
