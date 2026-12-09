@@ -30,7 +30,7 @@ class HaStringCollationTest {
     private val names = fixture.getJSONArray("names").let { a -> (0 until a.length()).map { a.getString(it) } }
 
     @After fun forget() {
-        HaLocale.current = FrontendLocale()
+        HaLocale.set(FrontendLocale(), notify = false)
     }
 
     @Test fun namesSortAsHasIcuCollatorSortsThemInEachLanguage() {
@@ -46,7 +46,7 @@ class HaStringCollationTest {
         val device = Locale.getDefault()
         try {
             Locale.setDefault(Locale.US)
-            HaLocale.current = FrontendLocale(language = "sv")
+            HaLocale.set(FrontendLocale(language = "sv"), notify = false)
             val expected = fixture.getJSONObject("sorted").getJSONArray("sv").let { a -> (0 until a.length()).map { a.getString(it) } }
             assertEquals("Swedish order, on an English panel", expected, names.sortedWith(HaStringCompare.forHa()))
         } finally {
