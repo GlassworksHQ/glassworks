@@ -1,0 +1,70 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import dev.glassworks.engine.vitro.cards.EntityCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaDuration
+import dev.glassworks.engine.vitro.data.HaLocale
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/**
+ * #1658: a `duration` sensor in minutes, hours or days, as HA's `computeStateDisplay` writes it through `formatDuration`
+ * (frontend 20261125.1). The English expectations are what Node's `Intl.DurationFormat` gives for HA's own code; the
+ * German ones are Chromium 141's, which the locale tables come from (a newer CLDR writes "2h, 30 Min.").
+ */
+class HaDurationTest {
+    @After
+    fun forget() {
+        HaLocale.reset()
+        HaDisplay.reset()
+    }
+
+    private val en = FrontendLocale(language = "en")
+    private val de = FrontendLocale(language = "de")
+
+    @Test
+    fun itWritesTheTwoFieldsAsHaDoes() {
+        assertEquals("2h 30m", HaDuration.format("2.5", "h", null, en))
+        assertEquals("1d 6h", HaDuration.format("1.25", "d", null, en))
+        assertEquals("45m", HaDuration.format("45", "min", null, en))
+        assertEquals("the larger field always", "0h 30m", HaDuration.format("0.5", "h", null, en))
+        assertEquals("the smaller only when it isn't 0", "12d", HaDuration.format("12", "d", null, en))
+        assertEquals("90m 30s", HaDuration.format("90.5", "min", null, en))
+        assertEquals("grouped as a number", "1,500m", HaDuration.format("1500", "min", null, en))
+        assertEquals("2 Std., 30 Min.", HaDuration.format("2.5", "h", null, de))
+        assertEquals("1 T, 6 Std.", HaDuration.format("1.25", "d", null, de))
+    }
+
+    @Test
+    fun theDisplayPrecisionRoundsFirst() {
+        assertEquals("3h", HaDuration.format("2.999", "h", 2, en))
+        assertEquals("2h 59m", HaDuration.format("2.999", "h", null, en))
+    }
+
+    @Test
+    fun whereHasThrowsTheNumberShows() {
+        assertNull("not a duration unit", HaDuration.format("1.5", "s", null, en))
+        assertNull("fields of both signs", HaDuration.format("-1.5", "h", null, en))
+        assertNull("no number", HaDuration.format("", "h", null, en))
+        assertEquals("one sign is fine", "-2h", HaDuration.format("-2", "h", null, en))
+    }
+
+    @Test
+    fun aDurationSensorsStateAndItsEntityCard() {
+        val s = EntityState("sensor.run_time", "2.5", mapOf("device_class" to "duration", "unit_of_measurement" to "h", "friendly_name" to "Run time"))
+        assertEquals("2h 30m", s.formattedState())
+        assertEquals("2h 30m" to "", EntityCardView.valueAndUnit(JSONObject(), s))
+        assertEquals("a configured unit too: HA shows none for a duration", "2h 30m" to "", EntityCardView.valueAndUnit(JSONObject().put("unit", "hrs"), s))
+        val seconds = EntityState("sensor.lap", "42", mapOf("device_class" to "duration", "unit_of_measurement" to "s"))
+        assertEquals("seconds stay a number", "42 s", seconds.formattedState())
+    }
+}

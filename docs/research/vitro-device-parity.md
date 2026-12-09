@@ -10214,6 +10214,52 @@ grep 'islands: ' /tmp/run/s8/build/vitro-parity-device/logcat-*.txt
 gh run view <run> --repo GlassworksHQ/glassworks --log | grep 'vitro load over'
 ```
 
+## w150 mini-media-player islands that never went still (2026-12-09)
+
+### Question
+
+After #1730 (the island re-wait) and #1726 (the island report), `w150/s-mini-media-player-*` cards still failed on
+several PRs: `background-empty` and `collapse-true` (shard 6, run 48225899747), `sound_mode-full` and
+`speaker_group-expanded-false` (shard 8, run 48226792651), `collapse-false` (shard 6, run 48227557534). Was it the card's
+own layout (#1721's first guess: its narrow `break` layout, the strip, fonts), the screen's load, or the island?
+
+### How we got here
+
+**The island report showed a page laid out at 150 px** (**verified**, `islands.json` of the three runs). Every
+failing 150 px island reported what the passing ones beside it did: `w` 150, info 12.7 px, the strip's one 48 px
+button, power at x 85, `break` true, card height 233, Roboto in, nothing pending, the same held clock. The one
+exception, `sound_mode-full` on run 2, reported `w` 165.3: the card at the page view's whole width.
+
+**The captures showed the card at another width** (**verified**, the report's crops). Run 1: the island's card about
+133 CSS px wide in its 150 px slot, no title, the power button further left. Run 3: about 165 px, the wide layout
+("Eve ning Tide -" wrapping). Three widths, 150 minus, at and plus about 15 px: the volume slider's run past the card.
+
+**Two runs starved, one didn't** (**verified**, `vitro.json` and the logcat). On runs 1 and 2 the shard's
+mini-media-player island screen (`b138`, ten islands; `b140`, twelve) ended its island wait "out of time" (0 of 10
+pages done after 53.9 s; 2 of 12 after 59.8 s), with 13 and 9 HWUI dequeue timeouts and as many lost window surfaces.
+On run 3 the same `b138` had none: every island drawn and done in 18.5 s, then "in, still changing after 5000 ms". The
+islands never went still.
+
+**Why they don't** (**read**, `island-bridge.js` `wireResize`, `island-overflow.js`, `WebIslandCardView.applyOverflow`).
+A card that runs past its island's end (#1296) is pinned at its width while the page reports the overflow; the panel
+widens the page's view by that much and answers at once, and the page sets the card to `calc(100% - end)`. The answer
+goes over the bridge, the view's new width through Android's layout and GeckoView's resize: when the answer landed
+first, the card took the old viewport less the new reach (135 px), or, as the overflow went, the old wider viewport
+whole (165). mini-media-player switches its layout with its width (its ResizeObserver), its
+overflow changes with the layout, the page reports it, and the loop goes round. HA's page has no second channel.
+
+### Answer
+
+Proposed, not yet shown on a device: the overflow answer names the view's width it's for (`view`, CSS px), and the
+page keeps its card's pinned width until its viewport has it (a `resize` event, within a CSS px), or a second has
+passed. Tests: `island-overflow-answer.test.mjs` (the page's functions, and the bridge's `overflow` message) and
+`IslandOverflowTest` (the answer's `view`). The first CI run of it (48236101809) had the `view` dropped by the bridge,
+so it showed nothing about the fix; #1760's reruns decide.
+
+Provisional, alongside: `MAX_ISLAND_AREA` 600,000 to 450,000, which splits both screens (six more over the corpus).
+The flipping islands repaint continuously, which may be most of what starved runs 1 and 2; raise the cap again if the
+screens settle at 600,000 with the fix.
+
 ## A card's score and its place on the screen: Gecko picture tiles, and a painted color (2026-12-05)
 
 ### Question

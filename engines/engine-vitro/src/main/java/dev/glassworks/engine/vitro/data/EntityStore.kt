@@ -102,6 +102,8 @@ data class EntityState(
         // display precision, in the user's number format; the unit follows with HA's blankBeforeUnit.
         // A blank state too: `Number("")` is 0, so a sensor with state "" and display_precision: 1 shows "0.0 W".
         if (numericDisplay && HaFormat.jsNumber(state)?.isNaN() == false) {
+            // A duration in minutes, hours or days as HA's formatDuration writes it ("2h 30m"), as one value, no unit.
+            if (deviceClass == "duration" && u != null) HaDuration.format(state, u, HaDisplay.displayPrecision(entityId))?.let { return it }
             val n = HaDisplay.formatState(state, HaDisplay.displayPrecision(entityId), (attributes["step"] as? Number)?.toDouble())
             return if (u == null) n else "$n${HaFormat.blankBeforeUnit(u)}$u"
         }
