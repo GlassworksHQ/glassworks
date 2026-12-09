@@ -205,7 +205,12 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
                 error = HaText.ui("ui.components.history_charts.error").let { if (why.isEmpty()) it else "$it: $why" }
                 contentDescription = error
                 alert?.let { removeView(it) }
-                alert = HaAlert(ctx).apply { bind(error.orEmpty()) }.also { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
+                // The footer, a button that opens More Info, is described by the error (above): the alert's subtree is
+                // hidden from accessibility, so TalkBack reads the error once.
+                alert = HaAlert(ctx).apply {
+                    bind(error.orEmpty())
+                    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                }.also { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
                 requestLayout()
                 invalidate()
             }
