@@ -129,13 +129,13 @@ data class ParityFrame(
  * sizes and the texts it shows. How the card looks is the device run's to judge (DeviceParityReportTest), on Android:
  * desktop Chromium against Robolectric can't tell a Vitro bug from how two hosts rasterize.
  */
-data class Threshold(val bounds: Double = 2.0, val font: Double = 1.0, val missingText: Int = 0) {
+data class Threshold(val bounds: Double = 2.0, val font: Double = 1.0, val missingText: Int = 0, val extraText: Int = 0) {
     companion object {
         fun parse(o: JSONObject?): Threshold {
             val d = Threshold()
             if (o == null) return d
             require(!o.has("pixel") && !o.has("region")) { "a case's threshold can't set pixel or region: the host harness judges structure only" }
-            return Threshold(o.optDouble("bounds", d.bounds), o.optDouble("font", d.font), o.optInt("missingText", d.missingText))
+            return Threshold(o.optDouble("bounds", d.bounds), o.optDouble("font", d.font), o.optInt("missingText", d.missingText), o.optInt("extraText", d.extraText))
         }
     }
 }
