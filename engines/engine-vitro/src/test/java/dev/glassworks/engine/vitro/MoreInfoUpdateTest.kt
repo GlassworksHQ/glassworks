@@ -127,6 +127,25 @@ class MoreInfoUpdateTest {
         assertEquals(0, DialogPending.count(0, null))
     }
 
+    /**
+     * #1808 review: a held sheet shows its words as they land, before its wait is over and while its icons are still out:
+     * told by the client as the answer lands ([EntityStore.renotifyWordsIn]), not by the re-render once all are in.
+     */
+    @Test
+    fun aHeldSheetShowsItsWordsAsTheyLandWhileItsIconsAreStillOut() {
+        HaDisplay.reset()
+        wordsOnTheirWay = true
+        val s = sheet("on", INSTALL)
+        activity.setContentView(s)
+        idle()
+        assertFalse(s.shown("On"))
+        HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject().put("component.update.entity_component._.state.on", "Update available")), true, listOf("update"))
+        store.renotifyWordsIn()
+        idle() // no time passes: well before MORE_INFO_WORDS_WAIT_MS
+        assertTrue(s.shown("Update available"))
+        assertFalse(s.wordsPending)
+    }
+
     /** Words nothing asked for (no connection, an id with no domain) never come: nothing waits for them. */
     @Test
     fun wordsNotOnTheirWayAreNotWaitedFor() {

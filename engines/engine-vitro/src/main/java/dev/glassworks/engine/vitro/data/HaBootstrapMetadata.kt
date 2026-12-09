@@ -641,8 +641,9 @@ internal class HaBootstrapMetadata(
     fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen -> requests.load(gen, entityIds) }
 
     /** The display requests ([DisplayRequests]): every component's words at connect, the rest per domain. */
-    private val requests = DisplayRequests(transport, displayCount, { write -> applyDisplay(write) }, ::settleDisplay) {
-        if (!closed.get()) store.renotify(store.wordsWaiters.entities().filter { !HaDisplay.wordsMissing(listOf(it)) })
+    private val requests = DisplayRequests(transport, displayCount, { write -> applyDisplay(write) }, ::settleDisplay) { gen ->
+        // Not for the last answer out: its settle tells every listener, the waiting sheets' too, once (#1808 review).
+        if (!closed.get() && !displayCount.isLast(gen)) store.renotifyWordsIn()
     }
 
     /**

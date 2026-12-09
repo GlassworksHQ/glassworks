@@ -524,6 +524,9 @@ class EntityStore {
     /** The entities a More Info sheet waits for the state words of, told as they land ([WordsWaiters], #1793). */
     val wordsWaiters = WordsWaiters()
 
+    /** Some state words landed: the entities a sheet waits for ([wordsWaiters]) that have theirs now are told. */
+    fun renotifyWordsIn() = renotify(wordsWaiters.entities().filter { !HaDisplay.wordsMissing(listOf(it)) })
+
     /** Calls [entityIds]' listeners again with their current state (their words arrived: [wordsWaiters]). */
     fun renotify(entityIds: Collection<String>) {
         for (id in entityIds) {

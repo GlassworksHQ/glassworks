@@ -32,7 +32,7 @@ internal class DisplayRequests(
     private val displayCount: DisplayCount,
     private val apply: (write: () -> Unit) -> Unit,
     private val settle: (gen: Int) -> Unit,
-    private val wordsIn: () -> Unit,
+    private val wordsIn: (gen: Int) -> Unit,
 ) {
     private val lock = Any()
 
@@ -113,6 +113,8 @@ internal class DisplayRequests(
                 // A new connection's: what an ended one left waiting was asked for on it, and goes with it. A language
                 // change keeps them (they're asked in the new language once this answers).
                 if (allWordsGen != gen) deferred.clear()
+                // Every loaded component's words, those of the components a burst waits on too ([componentLoaded]).
+                loaded.clear()
                 allWordsGen = gen
                 allWordsIn = false
                 ++allWordsSeq
@@ -124,7 +126,7 @@ internal class DisplayRequests(
             if (gen != transport.generation) return@request
             // Words in a language the user has left since: that language's request is on its way.
             val result = if (res.optBoolean("success", false) && language == HaLocale.current.language) res.optJSONObject("result") else null
-            result?.let { r -> apply { HaDisplay.applyTranslations(r, true, domainsOf(r)) }; wordsIn() }
+            result?.let { r -> apply { HaDisplay.applyTranslations(r, true, domainsOf(r)) }; wordsIn(gen) }
             componentWordsIn(gen, seq)
             settle(gen)
         }
@@ -187,7 +189,7 @@ internal class DisplayRequests(
             // Refused: nothing more comes this connection, and a More Info sheet doesn't wait for it (#1744).
             if (res.optBoolean("success", false)) res.optJSONObject("result")?.let { r -> apply { write(r) } }
             else apply { HaDisplay.refused(category == "entity_component", type == "frontend/get_icons", names) }
-            if (type == "frontend/get_translations") wordsIn()
+            if (type == "frontend/get_translations") wordsIn(gen)
             settle(gen)
         }
         if (sent < 0) settle(gen) // not sent (the connection is going): nothing else will settle it
@@ -213,9 +215,19 @@ internal class DisplayRequests(
             if (gen != transport.generation || componentsFollowedGen == gen) return
             componentsFollowedGen = gen
         }
-        transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "component_loaded"), expectedGen = gen) { ev ->
+        val msg = JSONObject().put("type", "subscribe_events").put("event_type", "component_loaded")
+        transport.subscribeWithId(msg, expectedGen = gen, onStarted = { componentsFollowed(gen) }) { _, ev ->
             componentLoaded(gen, ev.optJSONObject("data")?.optString("component").orEmpty())
         }
+    }
+
+    /**
+     * HA follows `component_loaded` for connection [gen] from now on. A connect request already sent may have missed a
+     * component HA loaded before now, which no event will name: it's sent once more, from what HA has loaded by now
+     * (#1808 review). One not sent yet has those words when it goes.
+     */
+    private fun componentsFollowed(gen: Int) {
+        if (synchronized(lock) { allWordsGen == gen && gen == transport.generation }) loadComponentWords(gen)
     }
 
     /**
@@ -239,8 +251,9 @@ internal class DisplayRequests(
     /** The burst whose last event was [event] is over: its components' words, in one request of each category. */
     private fun componentsLoaded(gen: Int, event: Int) {
         val names = synchronized(lock) {
-            if (event != loadedEvents || loadedGen != gen || gen != transport.generation) return
-            // Before the connect request is out (the user's language not known yet), it asks for them with the rest.
+            if (event != loadedEvents) return
+            // Before this connection's connect request is out (the user's language not known yet), it asks for them with
+            // the rest; a connection that has ended since has another's (and [ask] sends nothing on it).
             loaded.toList().also { loaded.clear() }.takeIf { allWordsGen == gen } ?: return
         }
         // Asked again even if Vitro has them: an answer before the component loaded had none of its words.
