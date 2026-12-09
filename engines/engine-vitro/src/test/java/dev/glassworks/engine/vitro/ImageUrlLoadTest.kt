@@ -53,6 +53,13 @@ class ImageUrlLoadTest {
         createContext("/") { ex ->
             val path = ex.requestURI.path
             requests += path
+            if (path == "/local/utf16") {
+                val body = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 1\"/>".toByteArray(Charsets.UTF_16)
+                ex.responseHeaders.add("Content-Type", "image/svg+xml")
+                ex.sendResponseHeaders(200, body.size.toLong())
+                ex.responseBody.use { it.write(body) }
+                return@createContext
+            }
             svgs[path]?.let { body ->
                 ex.responseHeaders.add("Content-Type", "image/svg+xml")
                 ex.sendResponseHeaders(200, body.size.toLong())
@@ -75,6 +82,7 @@ class ImageUrlLoadTest {
             "/local/plan.svg" to "$open<rect width=\"200\" height=\"100\" fill=\"#a3be8c\"/></svg>",
             "/local/shadow.svg" to "$open<defs><filter id=\"s\"><feGaussianBlur stdDeviation=\"2\"/></filter></defs><rect width=\"9\" height=\"9\" filter=\"url(#s)\"/></svg>",
             "/local/broken.svg" to "<svg><g></svg>",
+            "/local/commented.svg" to "<!--${"x".repeat(5000)}-->$open<rect width=\"200\" height=\"100\"/></svg>",
             "/local/huge.svg" to "$open<!--${"x".repeat(dev.glassworks.engine.vitro.ui.SvgPicture.MAX_SVG_BYTES)}--><rect width=\"200\" height=\"100\"/></svg>",
         ).mapValues { it.value.toByteArray() }
     }
@@ -221,6 +229,16 @@ class ImageUrlLoadTest {
         assertNull("again: what the session learned", load("/local/shadow.svg"))
         assertEquals("not fetched again", 1, requests.count { it == "/local/shadow.svg" })
         assertEquals("nor said again", 1, svgFallbacks.size)
+    }
+
+    @Test fun aDeclaredSvgTheSniffOrTheParseRejectsGoesToHaNotBlank() {
+        // Served as an SVG (its name, or image/svg+xml) but not seen as one (a comment past the sniff's 4 KB, UTF-16):
+        // recorded, so its view goes to HA's frontend, as before #1804, never a blank picture fetched again each time.
+        assertNull(load("/local/commented.svg"))
+        assertNull(load("/local/utf16"))
+        assertEquals(listOf("/local/commented.svg", "/local/utf16"), svgFallbacks.map { it.first })
+        assertNull(load("/local/utf16"))
+        assertEquals("not fetched again", 1, requests.count { it == "/local/utf16" })
     }
 
     @Test fun anSvgPastItsCapOrOneItCantReadGoesToHaToo() {

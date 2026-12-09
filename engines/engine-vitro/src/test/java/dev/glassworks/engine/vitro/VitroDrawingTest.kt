@@ -281,6 +281,25 @@ class VitroDrawingTest {
         }
     }
 
+    @Test fun theEnginesSvgHookSendsTheViewOnScreenToHomeAssistantsFrontend() {
+        // The loader's report goes through the engine's session (VitroEngine's svgNeedsFrontend), which leaves the view
+        // on screen at once: no other view is opened to get there.
+        val plan = """{"title": "Plan", "path": "plan", "cards": [{"type": "picture", "image": "/local/plan.svg"}]}"""
+        server.dashboardConfig = views(living, plan)
+        val engine = engine()
+        val page = open(engine)
+        ready(page, "$base/wall-test/plan")
+        try {
+            assertNull(engine.drawing()!!.shown!!.frontend)
+            dev.glassworks.engine.vitro.ui.SvgFallback.record("/local/plan.svg", "a filter")
+            vitroView(page).session!!.svgNeedsFrontend("/local/plan.svg", "a filter")
+            awaitMain("the view on screen went to HA's frontend") { engine.drawing()?.shown?.frontend != null }
+            assertTrue(engine.drawing()!!.shown!!.frontend!!.contains("is an SVG with a filter"))
+        } finally {
+            dev.glassworks.engine.vitro.ui.SvgFallback.clear()
+        }
+    }
+
     @Test fun subviewsAndViewsHiddenFromThisUserAreNotListedUnlessOnScreen() {
         val secret = """{"title": "Secret", "path": "secret", "visible": false, "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
         val sub = """{"title": "Detail", "path": "detail", "subview": true, "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""

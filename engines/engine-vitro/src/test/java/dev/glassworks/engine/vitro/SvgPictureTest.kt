@@ -92,7 +92,48 @@ class SvgPictureTest {
         assertNull("a type alone", SvgPicture.unsupported("""$svg<style>rect { fill: grey; } .bars rect { fill: red; }</style></svg>"""))
     }
 
+    @Test(timeout = 20_000) fun aLongRuleBodyIsScannedInLinearTime() {
+        // A draw.io-style export's font in a data: URL inside an @font-face rule: 300 KB of one rule body. The selectors
+        // were found with a regex that went quadratic inside it (80 KB took 12.8 s on a Mac; minutes on the A133).
+        val font = "A".repeat(300_000)
+        val sheet = "@font-face { font-family: x; src: url(data:font/woff2;base64,$font) format('woff2'); } .room { fill: red; }"
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><style>$sheet</style></svg>"""
+        assertNull(SvgPicture.unsupported(svg))
+        assertEquals("the rules after it are still read", "a style rule on an element type with a class or state (`g.bars rect`)",
+            SvgPicture.unsupported(svg.replace(".room { fill: red; }", ".room { fill: red; } @media (min-width: 1px) { g.bars rect { fill: grey; } }")))
+    }
+
+    @Test fun anEntityDeclarationGoesToHaWhateverItHolds() {
+        // AndroidSVG expands internal entities with the platform's parser, whose Expat (Android 6, 10) has no limit:
+        // a file under 1 KB of nested entities runs the app out of memory, and entity text can hide markup from the scan.
+        assertEquals("an entity declaration", SvgPicture.unsupported(
+            """<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;">]><svg xmlns="http://www.w3.org/2000/svg">&b;</svg>"""))
+        assertNull("a DOCTYPE with no entity (an SVG 1.1 export) is drawn",
+            SvgPicture.unsupported("""<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg"/>"""))
+    }
+
+    @Test fun anSvgWithNoSizeTakesTheImgsDefaultObjectSize() {
+        // No width, height or viewBox: the img's 300 x 150 (CSS's default object size), scaled to the picture. Its
+        // content in user units lands where the img puts it: a rect at (150,75)-(300,150) fills the bottom-right quarter.
+        val quarter = """<rect x="150" y="75" width="150" height="75" fill="#ff0000"/>"""
+        val none = draw("""<svg xmlns="http://www.w3.org/2000/svg">$quarter</svg>""", maxDim = 600)
+        assertEquals(600, none.width)
+        assertEquals(300, none.height)
+        assertEquals("the bottom-right corner", "#FF0000", rgb(none.getPixel(590, 290)))
+        assertEquals("the quarter's top-left", "#FF0000", rgb(none.getPixel(305, 155)))
+        assertEquals("nothing above it", 0, Color.alpha(none.getPixel(305, 140)))
+        // A width alone: the img's default height, 150.
+        val wide = draw("""<svg xmlns="http://www.w3.org/2000/svg" width="200"><rect x="100" y="75" width="100" height="75" fill="#ff0000"/></svg>""", maxDim = 400)
+        assertEquals(300, wide.height)
+        assertEquals("#FF0000", rgb(wide.getPixel(395, 295)))
+        assertEquals(0, Color.alpha(wide.getPixel(195, 140)))
+    }
+
     @Test fun anSvgIsKnownByItsMarkupNotItsName() {
+        assertTrue("a namespaced root", SvgPicture.looksLikeSvg("""<svg:svg xmlns:svg="http://www.w3.org/2000/svg"/>""".toByteArray()))
+        assertTrue("declared by its type", SvgPicture.declaredSvg("/local/pic", "image/svg+xml; charset=utf-8"))
+        assertTrue("declared by its name", SvgPicture.declaredSvg("/local/Plan.SVG?v=2", null))
+        assertFalse(SvgPicture.declaredSvg("/local/plan.png?from=a.svg", "image/png"))
         assertTrue(SvgPicture.looksLikeSvg("""<?xml version="1.0"?><!-- Inkscape --><!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>""".toByteArray()))
         assertTrue(SvgPicture.looksLikeSvg("<SVG>".toByteArray()))
         assertFalse(SvgPicture.looksLikeSvg("<svgish/>".toByteArray()))
