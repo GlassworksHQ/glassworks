@@ -125,6 +125,30 @@ class MoreInfoPresentersTest {
         }
     }
 
+    /** more-info-climate's current temperature: `formatEntityAttributeValue(stateObj, "current_temperature")` (#1741). */
+    @Test
+    fun theClimateSheetsCurrentTemperatureIsTheAttributeAsHaFormatsIt() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        for ((current, shown) in listOf(19 to "19\u00A0°C", 18.25 to "18.25\u00A0°C")) {
+            store.putLocal(EntityState("climate.hall", "heat", mapOf("current_temperature" to current, "temperature" to 21.0,
+                "min_temp" to 7.0, "max_temp" to 35.0, "hvac_modes" to listOf("off", "heat"))))
+            val sheet = MoreInfoSheet(ctx) {}
+            sheet.show("climate.hall")
+            val texts = all(sheet.surface).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+            val caption = texts.indexOf("Current temperature")
+            assertTrue("the caption: $texts", caption >= 0)
+            assertEquals("$current", shown, texts[caption + 1])
+            sheet.dismiss()
+        }
+    }
+
     /**
      * HA's more-info-lock has an Open button for a lock that supports `LockEntityFeature.OPEN`, and more-info-fan a
      * preset mode menu, a direction and an oscillation switch for the features behind them. The sheet draws none of

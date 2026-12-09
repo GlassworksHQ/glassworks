@@ -341,12 +341,13 @@ internal class ThermostatDialView(
 
     // The texts the dial draws, built once per value (onDraw and the description share them).
     private fun offCurText(cur: Double) =
-        offCurMemo.of(cur) { v -> HaDisplay.formatFixed(v, 1) + HaFormat.blankBeforeUnit(unit) + unit }
+        offCurMemo.of(cur) { v -> HaFormat.formatNumberWithUnit(v, unit) }
     private fun curText(cur: Double) = curMemo.of(cur) { v ->
-        // A water heater's line: "Currently" and the temperature as HA formats the attribute.
+        // HA's `_renderCurrent(current, "normal")`: the attribute as formatEntityAttributeValue formats it (plain
+        // formatNumber, up to two decimals), a water heater's after "Currently".
         if (humidifier) HaFormat.formatNumberWithUnit(v, unit)
         else if (waterHeater) HaText.ui("ui.card.water_heater.currently") + " " + HaFormat.formatNumberWithUnit(v, unit)
-        else HaDisplay.formatFixed(v, 1) + HaFormat.blankBeforeUnit(unit) + unit
+        else HaFormat.formatNumberWithUnit(v, unit)
     }
 
     /**
