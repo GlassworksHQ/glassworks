@@ -33,7 +33,7 @@
 //   node tools/vitro-parity/capture.mjs capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>]
 //
 // tools/vitro-parity/run.sh runs both with the Gradle steps in between; see the README.
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -41,7 +41,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
-import { parseArgs, pick } from './lib/args.mjs';
+import { checkCorpusTree, checkCorpusWrite, isCommittedCorpus, parseArgs, pick, writeCorpusFile, writeCorpusFiles } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { imageOutcomes, noteSaved } from './lib/images.mjs';
@@ -91,10 +91,20 @@ try {
 if (!['prepare', 'capture'].includes(args.cmd)) fail(USAGE);
 
 const corpusRoot = resolve(args.root || DEFAULT_CORPUS);
-const committed = corpusRoot === DEFAULT_CORPUS;
+// Any checkout's, through any path or symlink: its rules below hold whatever names it.
+const committed = isCommittedCorpus(corpusRoot);
 // The committed corpus is always drawn from the fake HA: its references must not depend on anyone's real home.
 if (committed && args['real-ha']) fail('--real-ha: the committed corpus is captured from the fake HA only (its fixtures); a real HA is for a local corpus (--root)');
 const fakeMode = committed || Boolean(args.fakeha);
+// Before anything of a real HA's is read: no place this capture writes may lead into the committed corpus.
+for (const dir of ['refs', 'assets', 'dashboards', 'fixtures']) {
+  try {
+    checkCorpusWrite(join(corpusRoot, dir), { fake: fakeMode });
+    checkCorpusTree(join(corpusRoot, dir), { fake: fakeMode });
+  } catch (e) {
+    fail(e.message);
+  }
+}
 // The HA release the fake serves (frontend_pin.py): the corpus's default, or an older one for the cases that keep
 // its references (`"ha": "2026.11"`). The fake and the tools read it from GW_VITRO_PARITY_HA.
 const pinPy = join(dirname(fileURLToPath(import.meta.url)), 'frontend_pin.py');
@@ -290,7 +300,8 @@ async function prepare() {
     if (committed) fail(`${c.id}: real dashboards belong in a local corpus (--root), never in the committed one`);
     const cfg = await ha.call({ type: 'lovelace/config', url_path: c.dashboard, force: true });
     mkdirSync(join(corpusRoot, 'dashboards'), { recursive: true });
-    writeFileSync(join(corpusRoot, 'dashboards', `${c.dashboard}.json`), JSON.stringify(cfg, null, 1) + '\n');
+    const dashboardFile = join(corpusRoot, 'dashboards', `${c.dashboard}.json`);
+    try { writeCorpusFile(dashboardFile, JSON.stringify(cfg, null, 1) + '\n', { fake: fakeMode }); } catch (e) { fail(e.message); }
     log(`dashboard ${c.dashboard}`);
   }
   ha.close();
@@ -1333,11 +1344,13 @@ async function capture() {
   // One generation: the cases' files, their images and the shared inputs are written together, and only when every
   // selected capture succeeded. A failure leaves the corpus as it was (a retry then compares against the same inputs).
   if (failures) fail(`${failures} capture(s) failed: nothing was written`);
-  for (const [path, data] of staged) {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, data);
+  // Each file checked where it goes, as it resolves now, before any is written: a committed corpus takes only the
+  // fake HA's captures.
+  try {
+    writeCorpusFiles([...staged, ...(ownShared ? [[sharedFile, sharedText + '\n']] : [])], { fake: fakeMode });
+  } catch (e) {
+    fail(e.message);
   }
-  if (ownShared) writeFileSync(sharedFile, sharedText + '\n');
   // Only a full refresh that captured everything knows what no reference uses anymore: an image HA stopped loading
   // or drawing must not stay in assets/, where the fixture server would keep handing it to Vitro. (An older
   // release's cases aren't captured by it, so it keeps every asset while the corpus has such a case.)
