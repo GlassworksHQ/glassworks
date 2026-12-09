@@ -95,15 +95,17 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     /** Its camera's feed, or null. Tests. */
     internal val feedForTests: LiveCameraFeed? get() = feed
 
-    /** Width / height, from `aspect_ratio` (`16:9`, `4:3`, `50%` = height as % of width, or a decimal). */
-    private val aspect: Float = parseAspectRatio(config.raw.opt("aspect_ratio")?.toString())
+    /** Width / height from `aspect_ratio` when it is a string HA's `parseAspectRatio` accepts, else null. */
+    private val configuredAspect: Float? = parseAspectRatioOrNull(config.raw.opt("aspect_ratio"))
+    /** Width / height fallback before a natural-aspect image loads (HA's 56.25% / 16:9). */
+    private val aspect: Float = configuredAspect ?: DEFAULT_ASPECT
     /** `state_filter`: a CSS filter per state. */
     private val stateFilters: JSONObject? = config.raw.optJSONObject("state_filter")
     /**
-     * Without `aspect_ratio`, hui-image is the image at full width and its own shape once it has loaded: picture,
-     * picture-entity and picture-glance alike.
+     * Without a valid `aspect_ratio`, hui-image is the image at full width and its own shape once it has loaded:
+     * picture, picture-entity and picture-glance alike.
      */
-    private val naturalAspect = !config.raw.has("aspect_ratio")
+    private val naturalAspect = configuredAspect == null
     private var imageAspect: Float? = null
 
     /**
@@ -117,12 +119,13 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
 
     /**
-     * The image's shape in [fixedRowsSlot], or null to fill the card: the card's `aspect_ratio`, unless `grid_options.rows`
-     * is a number (`ignoreAspectRatio`). A legacy `layout_options.grid_rows` sizes only the slot (hui-card migrates it
-     * for the grid, not the card's config), so there hui-image keeps its `.ratio` box, from the top, clipped by the card.
+     * The image's shape in [fixedRowsSlot], or null to fill the card: the card's `aspect_ratio` (when HA's
+     * `parseAspectRatio` accepts it), unless `grid_options.rows` is a number (`ignoreAspectRatio`). A legacy
+     * `layout_options.grid_rows` sizes only the slot (hui-card migrates it for the grid, not the card's config), so
+     * there hui-image keeps its `.ratio` box, from the top, clipped by the card.
      */
-    private val slotAspect: Float? = aspect.takeIf {
-        fixedRowsSlot && !naturalAspect && config.raw.optJSONObject("grid_options")?.opt("rows") !is Number
+    private val slotAspect: Float? = configuredAspect?.takeIf {
+        fixedRowsSlot && config.raw.optJSONObject("grid_options")?.opt("rows") !is Number
     }
 
     /**
@@ -361,15 +364,16 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         }
         // hui-image takes the card's width inside its border: the picture's height comes from that, then the border.
         val inner = (width - paddingLeft - paddingRight).coerceAtLeast(1)
+        val minHeight = if (config.type == "picture-entity") ctx.px(75f) else 1
         if (fixedRowsSlot && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
             // The slot's height, at least `min-height: 75px` (one 56 px row: the card runs over the gap below).
-            val height = maxOf(MeasureSpec.getSize(heightMeasureSpec), ctx.px(75f))
+            val height = maxOf(MeasureSpec.getSize(heightMeasureSpec), minHeight)
             val box = slotAspect?.let { Math.round(inner / it).coerceAtLeast(1) } ?: MATCH_PARENT
             for (v in listOf(img, streamHost)) v.layoutParams?.height = box
             super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             return
         }
-        val height = (Math.round(inner / (imageAspect ?: aspect)) + paddingTop + paddingBottom).coerceAtLeast(1)
+        val height = (Math.round(inner / (imageAspect ?: aspect)) + paddingTop + paddingBottom).coerceAtLeast(minHeight)
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 
@@ -478,21 +482,27 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
          */
         internal val STATES_OFF = setOf("closed", "locked", "off")
 
-        fun parseAspectRatio(raw: String?): Float {
-            val s = raw?.trim()?.lowercase(Locale.ROOT).orEmpty()
-            if (s.isEmpty()) return DEFAULT_ASPECT
-            val ratio = when {
-                s.endsWith("%") -> s.dropLast(1).trim().toFloatOrNull()?.let { if (it > 0f) 100f / it else null }
-                ':' in s || 'x' in s -> {
-                    val parts = s.split(':', 'x')
-                    val w = parts.getOrNull(0)?.trim()?.toFloatOrNull()
-                    val h = parts.getOrNull(1)?.trim()?.toFloatOrNull()
-                    if (w != null && h != null && h > 0f) w / h else null
-                }
-                else -> s.toFloatOrNull()
+        private val ASPECT_PERCENT = Regex("""^\s*(\d+(?:\.\d*)?|\.\d+)\s*%\s*$""")
+        private val ASPECT_RATIO = Regex("""^\s*(\d+(?:\.\d*)?|\.\d+)\s*(?:[x:]\s*(\d+(?:\.\d*)?|\.\d+)\s*)?$""")
+
+        /**
+         * HA's `parseAspectRatio` (`src/common/util/parse-aspect-ratio.ts`), returning `w / h` or null when [raw] isn't
+         * a string matching HA's pattern (YAML loads an unquoted `16:9` as the base-60 number 969) or has a non-positive side.
+         */
+        fun parseAspectRatioOrNull(raw: Any?): Float? {
+            val s = raw as? String ?: return null
+            val pct = ASPECT_PERCENT.matchEntire(s)
+            if (pct != null) {
+                val h = pct.groupValues[1].toFloatOrNull() ?: return null
+                return (100f / h).takeIf { it.isFinite() && h > 0f }
             }
-            return ratio?.takeIf { it.isFinite() && it > 0f } ?: DEFAULT_ASPECT
+            val ratio = ASPECT_RATIO.matchEntire(s) ?: return null
+            val w = ratio.groupValues[1].toFloatOrNull() ?: return null
+            val h = ratio.groupValues[2].takeIf { it.isNotEmpty() }?.toFloatOrNull() ?: 1f
+            return (w / h).takeIf { it.isFinite() && w > 0f && h > 0f }
         }
+
+        fun parseAspectRatio(raw: String?): Float = parseAspectRatioOrNull(raw) ?: DEFAULT_ASPECT
     }
 }
 

@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -109,5 +110,83 @@ class PictureEntityRowsTest {
         val (card, _) = laidOut(""", "aspect_ratio": "2:1", "grid_options": {"columns": 6}""")
         val inner = card.width - card.paddingLeft - card.paddingRight
         assertEquals(Math.round(inner / 2f), card.height - card.paddingTop - card.paddingBottom)
+    }
+
+    @Test
+    fun unparseableOrNonStringAspectRatioFillsLegacyFixedRowsSlotAndUsesNaturalAspect() {
+        // YAML unquoted `16:9` arrives as the base-60 number 969: HA's parseAspectRatio returns null,
+        // so the legacy grid_rows path fills the slot instead of building a ~1 px box.
+        val (numeric, _) = laidOut(""", "aspect_ratio": 969, "layout_options": {"grid_rows": 3, "grid_columns": 2}""")
+        assertEquals(slot(3), numeric.height)
+        assertEquals(numeric.height - numeric.paddingTop - numeric.paddingBottom, image(numeric).height)
+
+        // Invalid string aspect_ratio also returns null and fills the slot instead of falling back to 16:9.
+        val (invalid, _) = laidOut(""", "aspect_ratio": "not-a-ratio", "layout_options": {"grid_rows": 3, "grid_columns": 2}""")
+        assertEquals(slot(3), invalid.height)
+        assertEquals(invalid.height - invalid.paddingTop - invalid.paddingBottom, image(invalid).height)
+
+        // Outside fixed rows, numeric 969 is ignored too (default 16:9 before load, not 1 px tall).
+        val (freeNumeric, _) = laidOut(""", "aspect_ratio": 969, "grid_options": {"columns": 6}""")
+        val inner = freeNumeric.width - freeNumeric.paddingLeft - freeNumeric.paddingRight
+        assertEquals(Math.round(inner / (16f / 9f)), freeNumeric.height - freeNumeric.paddingTop - freeNumeric.paddingBottom)
+
+        assertNull(PictureCardView.parseAspectRatioOrNull(969))
+        assertNull(PictureCardView.parseAspectRatioOrNull(""))
+        assertNull(PictureCardView.parseAspectRatioOrNull("0:0"))
+        assertNull(PictureCardView.parseAspectRatioOrNull("0%"))
+        assertNull(PictureCardView.parseAspectRatioOrNull("-2:1"))
+        assertNull(PictureCardView.parseAspectRatioOrNull("wide"))
+        assertNull(PictureCardView.parseAspectRatioOrNull("16:9:3"))
+        assertEquals(16f / 9f, PictureCardView.parseAspectRatioOrNull("16:9")!!, 1e-5f)
+        assertEquals(4f / 3f, PictureCardView.parseAspectRatioOrNull("4x3")!!, 1e-5f)
+        assertEquals(2f, PictureCardView.parseAspectRatioOrNull("50%")!!, 1e-5f)
+        assertEquals(1.5f, PictureCardView.parseAspectRatioOrNull("1.5")!!, 1e-5f)
+        assertEquals(0.5f, PictureCardView.parseAspectRatioOrNull(".5")!!, 1e-5f)
+    }
+
+    @Test
+    fun pictureEntityInsideSectionConditionalKeepsItsAspectRatio() {
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.porch", "12", mapOf("friendly_name" to "Porch")))
+        store.putLocal(EntityState("input_boolean.show", "on", mapOf("friendly_name" to "Show")))
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        activity.setContentView(vv)
+        vv.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{"views": [{"title": "Home", "type": "sections",
+                    "sections": [{"type": "grid", "cards": [
+                        {"type": "conditional",
+                         "conditions": [{"condition": "state", "entity": "input_boolean.show", "state": "on"}],
+                         "grid_options": {"rows": 2, "columns": 6},
+                         "card": {"type": "picture-entity", "entity": "sensor.porch", "image": "/local/porch.jpg",
+                             "aspect_ratio": "1:1", "grid_options": {"rows": 2, "columns": 6}}}]}]}]}""",
+                ),
+            ),
+            null,
+        )
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        ShadowLooper.idleMainLooper()
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        val card = all(vv).filterIsInstance<PictureCardView>().single()
+        val inner = card.width - card.paddingLeft - card.paddingRight
+        assertTrue("expected wide enough column for 1:1 > 2 rows", inner > slot(2))
+        assertEquals(
+            "conditional does not pass layout=grid, so picture-entity keeps its 1:1 aspect ratio",
+            inner,
+            card.height - card.paddingTop - card.paddingBottom,
+        )
+    }
+
+    @Test
+    fun pictureEntityAlwaysKeepsMinimumHeightOf75PxOutsideFixedRows() {
+        // 5:1 in a 6-column (~246 px) slot gives ~49 px content height, which HA clamps to min-height: 75px.
+        val (card, _) = laidOut(""", "aspect_ratio": "5:1", "grid_options": {"columns": 6}""")
+        val inner = card.width - card.paddingLeft - card.paddingRight
+        assertTrue("expected 5:1 content height under 75 px, got ${Math.round(inner / 5f)}", Math.round(inner / 5f) + card.paddingTop + card.paddingBottom < 75)
+        assertEquals(75, card.height)
     }
 }
