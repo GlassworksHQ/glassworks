@@ -11,6 +11,9 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CoverActionButton
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.RgbColorWheelView
+import dev.glassworks.engine.vitro.cards.VerticalSliderPillView
+import dev.glassworks.engine.vitro.cards.VerticalTogglePillView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -85,5 +88,24 @@ class MoreInfoSubscribeRaceTest {
         assertFalse(sheet.texts().toString(), "Unknown" in sheet.texts())
         // Its state, its duration in the fields and its Start: CI's showed "Unknown", empty fields and no button.
         assertTrue(sheet.texts().toString(), "Idle" in sheet.texts() && "10" in sheet.texts() && "Start" in sheet.texts())
+    }
+
+    @Test
+    fun aColourLightWhoseStateArrivesWhileTheSheetOpensGetsItsControls() {
+        val colourLight = EntityState(
+            "light.desk",
+            "on",
+            mapOf(
+                "friendly_name" to "Desk",
+                "brightness" to 128,
+                "color_mode" to "rgb",
+                "supported_color_modes" to listOf("rgb"),
+                "rgb_color" to listOf(255, 120, 0),
+            ),
+        )
+        val sheet = open("light.desk") { store.putLocal(colourLight) }
+        assertTrue("the brightness slider", all(sheet).any { it is VerticalSliderPillView })
+        assertTrue("the colour wheel", all(sheet).any { it is RgbColorWheelView })
+        assertTrue("no plain toggle left from the stateless open", all(sheet).none { it is VerticalTogglePillView })
     }
 }
