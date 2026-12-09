@@ -373,7 +373,13 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             return
         }
-        val height = (Math.round(inner / (imageAspect ?: aspect)) + paddingTop + paddingBottom).coerceAtLeast(minHeight)
+        val content = Math.round(inner / (imageAspect ?: aspect)).coerceAtLeast(1)
+        val naturalHeight = content + paddingTop + paddingBottom
+        val height = naturalHeight.coerceAtLeast(minHeight)
+        // When `min-height: 75px` grows the card past hui-image's `.ratio` box, the image keeps its ratio box at the
+        // top and the card's background shows below it (a loaded natural-aspect image without `.ratio` fills the card).
+        val box = if (height > naturalHeight && (configuredAspect != null || imageAspect == null)) content else MATCH_PARENT
+        for (v in listOf(img, streamHost)) v.layoutParams?.height = box
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 

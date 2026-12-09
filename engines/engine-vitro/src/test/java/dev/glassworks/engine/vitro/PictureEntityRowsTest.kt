@@ -183,10 +183,14 @@ class PictureEntityRowsTest {
 
     @Test
     fun pictureEntityAlwaysKeepsMinimumHeightOf75PxOutsideFixedRows() {
-        // 5:1 in a 6-column (~246 px) slot gives ~49 px content height, which HA clamps to min-height: 75px.
+        // 5:1 in a 6-column (~246 px) slot gives ~49 px content height, which HA clamps to min-height: 75px
+        // on ha-card while hui-image stays in its 49 px ratio box at the top of the card.
         val (card, _) = laidOut(""", "aspect_ratio": "5:1", "grid_options": {"columns": 6}""")
         val inner = card.width - card.paddingLeft - card.paddingRight
-        assertTrue("expected 5:1 content height under 75 px, got ${Math.round(inner / 5f)}", Math.round(inner / 5f) + card.paddingTop + card.paddingBottom < 75)
+        val expectedImgH = Math.round(inner / 5f)
+        assertTrue("expected 5:1 content height under 75 px, got $expectedImgH", expectedImgH + card.paddingTop + card.paddingBottom < 75)
         assertEquals(75, card.height)
+        assertEquals("hui-image stays in its ratio box instead of stretching to 75 px", expectedImgH, image(card).height)
+        assertEquals("hui-image sits at the top of the card", card.paddingTop, image(card).top)
     }
 }
