@@ -2,6 +2,7 @@
  "case": "s-feature-fan-speed-style-slider",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "53352b30c50940e71211d4b107678f352cdca4e347a5ef4b5e8dd93ffe7c72ff",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

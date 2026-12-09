@@ -2,6 +2,7 @@
  "case": "t-entity-filter-state-on-dimmed-to-on-low",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "fc67ed6f90feba6e348ec9d77e0345d6dfa51a4193d7effd39403b1ac8713f6f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

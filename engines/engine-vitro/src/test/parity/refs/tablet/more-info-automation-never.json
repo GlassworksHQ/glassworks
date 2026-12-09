@@ -2,6 +2,7 @@
  "case": "more-info-automation-never",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "b7742c085e169a8d8bce1faa8c4d7e8da9909933424d68d2528d101adc29f58f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

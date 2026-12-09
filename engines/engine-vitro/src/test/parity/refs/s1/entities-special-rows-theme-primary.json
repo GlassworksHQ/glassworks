@@ -2,6 +2,7 @@
  "case": "entities-special-rows-theme-primary",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "3a99c9b6af6bda8846f41ac65cbf7c699cc2ad652e934b14c6fc1a1a4b788d3d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-clock-clock_size-medium",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "3a29ddb3f595efda1ffa545ddd35496d2bd93a4821d9a83123be305bbe7106f3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

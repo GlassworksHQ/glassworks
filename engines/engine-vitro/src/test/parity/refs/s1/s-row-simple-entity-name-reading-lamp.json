@@ -2,6 +2,7 @@
  "case": "s-row-simple-entity-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "84d39cbf8e54e62938052c5533f138b54758bf09b96fe0e8c5589e6975a02a32",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

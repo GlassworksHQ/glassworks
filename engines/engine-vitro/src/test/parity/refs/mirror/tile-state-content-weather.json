@@ -2,6 +2,7 @@
  "case": "tile-state-content-weather",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "f4a5742c75b409a0bccc421a6bc0e452930d346d7bbe3f5a6bc47332645b4e4d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

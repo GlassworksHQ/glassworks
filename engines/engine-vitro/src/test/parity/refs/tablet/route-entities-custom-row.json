@@ -2,6 +2,7 @@
  "case": "route-entities-custom-row",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "f20318c9dbf78143adaafae403c85cb4f8d259361658fc712400f776787a5e1c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

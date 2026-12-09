@@ -2,6 +2,7 @@
  "case": "m-entity-sensor-battery-low",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "469361b983e4a8782440cdaa2b0c0d370a67bbf53421762659cd9dc087d298f1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

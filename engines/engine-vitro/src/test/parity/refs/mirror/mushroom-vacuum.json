@@ -2,6 +2,7 @@
  "case": "mushroom-vacuum",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "6bb0538fef1d02a45e9b668323cc9edfc936b3c9f8cb8d03e26a2c279fab6340",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "tile-state-content",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "36c812f8bf1c43c7a62c8b438c0001f9f555219112b6882654c5c7dd800e98bb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

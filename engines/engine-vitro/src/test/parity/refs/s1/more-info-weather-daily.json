@@ -2,6 +2,7 @@
  "case": "more-info-weather-daily",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "438396b1200be5c025f9e03b280bc46d7d197318fe956569e9da709a97fb6429",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

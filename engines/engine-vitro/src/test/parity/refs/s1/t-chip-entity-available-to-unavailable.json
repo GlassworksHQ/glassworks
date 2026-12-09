@@ -2,6 +2,7 @@
  "case": "t-chip-entity-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "8378530032efa05e079288edff5401f707c6a2bf6f021ad331499826b24081e8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

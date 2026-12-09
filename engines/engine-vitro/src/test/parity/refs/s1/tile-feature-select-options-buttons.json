@@ -2,6 +2,7 @@
  "case": "tile-feature-select-options-buttons",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "749ce18a6ada209bbffee0b602bae02f6413c2b78439537cb7870c8ed3450c03",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

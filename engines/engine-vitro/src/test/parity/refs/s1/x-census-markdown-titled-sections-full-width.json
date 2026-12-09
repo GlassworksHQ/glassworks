@@ -2,6 +2,7 @@
  "case": "x-census-markdown-titled-sections-full-width",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "d2081af96d24bfde3732e56ee20829d014cb19bf1d1a99193c52cdd07162d4dd",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "more-info-activity-sensor-quiet",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "c3fb69ad6ae80fb1edded65be4aa0e6f9afb9763493e1e0619a326f3a5c2f349",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

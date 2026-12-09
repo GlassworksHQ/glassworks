@@ -2,6 +2,7 @@
  "case": "t-feature-light-color-temp-unavailable-to-available",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "e1a554e38b17eb991362fdef4a5cab5bc874220014fd87f7e19a4438d3498bb8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

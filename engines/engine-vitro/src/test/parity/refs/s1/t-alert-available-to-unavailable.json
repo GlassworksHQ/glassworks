@@ -2,6 +2,7 @@
  "case": "t-alert-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "d3b6ca9a3d5874bc0db34922f7a4349ad0d1b97a894d23e77cbd882cc2afd5c9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

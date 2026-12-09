@@ -2,6 +2,7 @@
  "case": "s-gauge-unit-kwh",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "13c5ed1a0564336807b6131c6040255d2f583eccb6a0d2da5479ff7714e0d7e9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

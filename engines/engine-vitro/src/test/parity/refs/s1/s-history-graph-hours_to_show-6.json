@@ -2,6 +2,7 @@
  "case": "s-history-graph-hours_to_show-6",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "eadfc59713abf343d76adac32dae5288bd61ffeb559f3c3c438fab3f2b70b6b9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

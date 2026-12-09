@@ -2,6 +2,7 @@
  "case": "tile-cover-closing",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "97565d01dc527adb2250eb6c6e9c004e54774a66aef1b16ab4e2469c46250485",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "entity-filter",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "573ce998deda19ead48e731620ee61f889cc8f602ac0dd0c339c104630e84aef",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

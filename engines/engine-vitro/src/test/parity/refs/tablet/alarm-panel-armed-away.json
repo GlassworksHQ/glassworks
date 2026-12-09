@@ -2,6 +2,7 @@
  "case": "alarm-panel-armed-away",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "aad4e78b1203bef667dc2d0abf0fc59aafc359565f242be0763adccfcf53fd73",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

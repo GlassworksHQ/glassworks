@@ -2,6 +2,7 @@
  "case": "s-logbook-title-living-room",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "5788e2a6b9b8d60a26bdd63ac089377eb271107988d2f19042a396ace719f5f8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

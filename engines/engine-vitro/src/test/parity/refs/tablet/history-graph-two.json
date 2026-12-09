@@ -2,6 +2,7 @@
  "case": "history-graph-two",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "a0451541eb76090c252dd6a12e0c08b711efc87d314a862f7291f8dc6e81e04f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

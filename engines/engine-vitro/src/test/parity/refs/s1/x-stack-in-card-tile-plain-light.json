@@ -2,6 +2,7 @@
  "case": "x-stack-in-card-tile-plain-light",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "216d0cb2772e2cdef992971f421c00a81b81e644722e6b796332e27e3aaeb48a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

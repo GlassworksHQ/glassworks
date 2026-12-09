@@ -2,6 +2,7 @@
  "case": "m-mushroom-chip-spacer",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "a23f477c5eccf0af3a5a7c94981e3b3ce5982be2e1be1d33e45193ac2d45513f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

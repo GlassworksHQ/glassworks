@@ -2,6 +2,7 @@
  "case": "s-row-attribute-time_format-datetime",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "e7dac16e0971ff8e5adee0a1f0cb1a112383b31a821d9d67066f78d372263212",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

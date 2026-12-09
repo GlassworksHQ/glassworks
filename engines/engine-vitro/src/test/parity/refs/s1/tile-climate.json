@@ -2,6 +2,7 @@
  "case": "tile-climate",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "7361bd60980e06590c10ebc4f9f99832e42e7c7e2b653d9e1e3f1d16f10707e4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

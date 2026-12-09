@@ -2,6 +2,7 @@
  "case": "mini-graph-card-bare-line",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "dcd5fcec95ddbbd371db255e1fbd95a584d8aae099e145dd80a7fedf08778f4b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

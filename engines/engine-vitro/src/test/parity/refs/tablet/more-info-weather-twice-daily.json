@@ -2,6 +2,7 @@
  "case": "more-info-weather-twice-daily",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "41e6e9c9d19f6f8447432ebfd7e41785dc96a48f866e90346f05a4bf46606545",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

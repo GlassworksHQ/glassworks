@@ -2,6 +2,7 @@
  "case": "s-auto-entities-filter-exclude-entity-id-cover-patio",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "42335496c6ae15b87bcede9dab3829a9ee0769acb7c39d0371598578398a579a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

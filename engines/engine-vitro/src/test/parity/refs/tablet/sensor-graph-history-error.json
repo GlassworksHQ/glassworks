@@ -1,6 +1,8 @@
 {
  "case": "sensor-graph-history-error",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "fc1a778cf926dae3a059df75f8c0f05a9da93fd01264cb95617b270174e0fe26",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -59,7 +61,7 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "°C",
+   "text": "\u00b0C",
    "x": 76,
    "y": 56,
    "w": 16,
@@ -113,7 +115,7 @@
   "sensor.cellar_temperature": {
    "s": "22.8",
    "a": {
-    "unit_of_measurement": "°C",
+    "unit_of_measurement": "\u00b0C",
     "device_class": "temperature",
     "friendly_name": "Cellar Temperature"
    },

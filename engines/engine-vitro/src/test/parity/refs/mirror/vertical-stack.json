@@ -2,6 +2,7 @@
  "case": "vertical-stack",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "652923eae7c4f4a07546655ce045c3f08dec156e6fcc3e3684cfaf38f2a9be9a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

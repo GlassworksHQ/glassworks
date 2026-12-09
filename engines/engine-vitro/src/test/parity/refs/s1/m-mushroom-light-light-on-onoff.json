@@ -2,6 +2,7 @@
  "case": "m-mushroom-light-light-on-onoff",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "76c4748093c87493b0872697606ea4bca9817b7018bc92a6279d75fabf690cb0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

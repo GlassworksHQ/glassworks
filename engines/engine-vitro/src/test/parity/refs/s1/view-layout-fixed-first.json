@@ -2,6 +2,7 @@
  "case": "view-layout-fixed-first",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "a61a4fd0baa00975cc227b9560a3833f9937a016436be192211f43d3a657b6ab",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

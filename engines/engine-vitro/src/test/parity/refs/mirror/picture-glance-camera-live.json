@@ -2,6 +2,7 @@
  "case": "picture-glance-camera-live",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "fe19c9997a62eda21d0fbe2bd0ea66ef091345740f7082342d334f8928e18a0f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

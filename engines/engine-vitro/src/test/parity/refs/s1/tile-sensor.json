@@ -2,6 +2,7 @@
  "case": "tile-sensor",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "3c998a67570d6ac79b36a3b876028d9a91c1b26d86b3fc0c4bbcfaaabfad412f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

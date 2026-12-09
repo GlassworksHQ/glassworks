@@ -2,6 +2,7 @@
  "case": "m-tile-alarm-control-panel-triggered",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "afa2456d2adb22276beb2e5ac28037dee02be96d58f53f85c86ad4e3ee3c5f64",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

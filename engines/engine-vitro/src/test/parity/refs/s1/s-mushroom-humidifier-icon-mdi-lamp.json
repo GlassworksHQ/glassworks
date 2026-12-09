@@ -2,6 +2,7 @@
  "case": "s-mushroom-humidifier-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "6dc86e27e8fca1578308cb0859503e9abd7ba5d03647ec7aecffdca177965315",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

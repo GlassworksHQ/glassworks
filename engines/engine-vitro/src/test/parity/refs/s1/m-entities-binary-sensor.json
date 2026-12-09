@@ -2,6 +2,7 @@
  "case": "m-entities-binary-sensor",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "e4ae3cf80c8ff7987ebe52edbb3851f629f9e8603d6c9313dc6c785a253df899",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

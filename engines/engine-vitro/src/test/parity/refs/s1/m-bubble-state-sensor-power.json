@@ -2,6 +2,7 @@
  "case": "m-bubble-state-sensor-power",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "6dfdf84407c1470d969fd2d8c8154b4fd6700642c10307a0a956e19ed61fa675",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

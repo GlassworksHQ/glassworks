@@ -2,6 +2,7 @@
  "case": "m-mushroom-entity-sensor-temperature",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "09272960b72d007000784a2683e36ebdd155483c9b3b0e7c6388b36b933ac9f4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

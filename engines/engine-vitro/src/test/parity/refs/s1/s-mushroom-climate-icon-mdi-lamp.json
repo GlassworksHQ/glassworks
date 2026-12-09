@@ -2,6 +2,7 @@
  "case": "s-mushroom-climate-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "2abe5556f79e263a6575074c979dae747b17cc82fbfd23215223402c27299858",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

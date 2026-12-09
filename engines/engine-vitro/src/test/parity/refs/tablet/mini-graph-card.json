@@ -2,6 +2,7 @@
  "case": "mini-graph-card",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "c5b06181cdfaff7e8c77562e02eb776f96b9626b0ac4d4ffbc0e70e4a408a8bc",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

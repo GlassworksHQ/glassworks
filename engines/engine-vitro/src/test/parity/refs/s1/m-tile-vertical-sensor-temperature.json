@@ -2,6 +2,7 @@
  "case": "m-tile-vertical-sensor-temperature",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "e2ce0e244b3798131273a97f4569051decf7dac4245d448cd7ffff059103183e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

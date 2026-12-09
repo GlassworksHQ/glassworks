@@ -2,6 +2,7 @@
  "case": "view-layout-grid",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "9fb5cbe42507adc2c05f89f3a9923a2453b79fe9899f28daacc20bd91e9cad04",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

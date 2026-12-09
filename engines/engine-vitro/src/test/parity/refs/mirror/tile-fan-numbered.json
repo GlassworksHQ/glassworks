@@ -2,6 +2,7 @@
  "case": "tile-fan-numbered",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "b4e50ad24b09914e57ecbbb84ea99eae147bb456704ad84dfcc66f1554f3a24f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

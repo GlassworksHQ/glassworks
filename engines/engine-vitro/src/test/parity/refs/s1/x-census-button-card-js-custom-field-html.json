@@ -2,6 +2,7 @@
  "case": "x-census-button-card-js-custom-field-html",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "4c3b53e9bb229a9f48efe1b231f1f05e795832cf7fdd061f3d91956c65cc17d1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-date-title-living-room",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "39c687b6ab182673dd3c084592effc94c5f7acecd94f4f921adbd4532c399fff",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

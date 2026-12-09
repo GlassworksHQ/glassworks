@@ -2,6 +2,7 @@
  "case": "t-entities-unavailable-to-available",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "276a7466749b2f5b666a978589b5067108bb29550438ee9e28cd2a74a808e68a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

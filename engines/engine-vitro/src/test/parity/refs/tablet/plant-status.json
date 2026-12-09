@@ -2,6 +2,7 @@
  "case": "plant-status",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "90e7707b66e43894afd2e49ade154d86fde0dd7cf145ffa025cce82fbafb985c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

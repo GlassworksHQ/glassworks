@@ -2,6 +2,7 @@
  "case": "more-info-number-slider",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "287df0f60aac33d30a39def6157518754a9559e6e70a084249c4a01161ae2c4e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

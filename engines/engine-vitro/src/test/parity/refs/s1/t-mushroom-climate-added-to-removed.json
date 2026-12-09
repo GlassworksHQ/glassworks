@@ -2,6 +2,7 @@
  "case": "t-mushroom-climate-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "b88c4e551e3005c8f7212d202c38fe79e5dc378a6bf52786f6a1f0c9c65c9d43",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

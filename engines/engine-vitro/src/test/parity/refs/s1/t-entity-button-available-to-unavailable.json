@@ -2,6 +2,7 @@
  "case": "t-entity-button-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "d7a686044901c24a4fc4b3bc859e8605e31134d7703eaecb73d9d31cb4dbe2c4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

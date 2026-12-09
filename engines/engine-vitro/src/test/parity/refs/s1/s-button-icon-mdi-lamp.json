@@ -2,6 +2,7 @@
  "case": "s-button-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "4f7c563554fd77b2e105e7c3071163669a5cc6d1b5a455def8bb5ff078201f7e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "mushroom-entity-timestamp",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "3c7952460e8efe858be9dc30f5d5c5bb66c8270adb79c24f0a4a015c334bc7f7",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

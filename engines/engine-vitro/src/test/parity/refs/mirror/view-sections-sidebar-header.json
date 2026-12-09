@@ -2,6 +2,7 @@
  "case": "view-sections-sidebar-header",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "462bb22f3b0b925999dc47e20d7b0c1c443ba05b96466febf7836a2a7a20037f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

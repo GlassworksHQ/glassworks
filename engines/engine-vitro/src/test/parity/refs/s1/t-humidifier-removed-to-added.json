@@ -2,6 +2,7 @@
  "case": "t-humidifier-removed-to-added",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "d0da7dc1c4d1ba933ddd952f33874a44e9b34e67b409ba29bc0f36b6ead48dab",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

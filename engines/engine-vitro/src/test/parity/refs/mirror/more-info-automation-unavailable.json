@@ -2,6 +2,7 @@
  "case": "more-info-automation-unavailable",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "ba60d52d4502d8e38ff96f3f2e50e0fb631febca8a11b6317c858abf8a17cc0e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

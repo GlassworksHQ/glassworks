@@ -2,6 +2,7 @@
  "case": "tile-transition-missing-to-found",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "66a674e9de8a3bd7e09e5241cd347d2b04a80e55151c6717c428b0549fe027a9",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

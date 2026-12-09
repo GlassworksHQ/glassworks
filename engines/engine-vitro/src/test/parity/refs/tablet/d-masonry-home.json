@@ -2,6 +2,7 @@
  "case": "d-masonry-home",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "48c38d62ae84a0b544fb99eb1a5dc8ca716d5ac7ed3425f3b603142cd2682ced",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

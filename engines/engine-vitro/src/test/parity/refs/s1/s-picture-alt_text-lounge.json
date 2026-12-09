@@ -2,6 +2,7 @@
  "case": "s-picture-alt_text-lounge",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "607eae9fcb36175b8ccd470b216fff737559b5c7eedd236ac486ab16b4fa4902",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

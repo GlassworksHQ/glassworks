@@ -2,6 +2,7 @@
  "case": "heading-badges",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "d75628b4005ec014ecdd3377bbaabe9e1581f9e7fe5b9994704aa57daee8357e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-feature-media-player-playback-hide_disabled_controls-true",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "5bd6a84c0733d8339da3b4473d9be3a86523da8320e42a9fbcf1eaac9a2196bd",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

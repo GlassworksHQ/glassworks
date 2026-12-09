@@ -2,6 +2,7 @@
  "case": "s-auto-entities-else-unset",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "ee145129e5f696edf47a15d8036e4f7d329cf93ab984fe1079c9cb009b9b8eb6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

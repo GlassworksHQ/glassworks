@@ -2,6 +2,7 @@
  "case": "m-mushroom-light-light-on-full",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "315c0d50cd6f475f716f36cba96f1b72952939c215f7b454694327c8fd368d12",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

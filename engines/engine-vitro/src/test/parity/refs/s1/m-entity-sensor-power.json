@@ -2,6 +2,7 @@
  "case": "m-entity-sensor-power",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "7fb14e110e5966cc3d6bd8cbea12afc2633b21f544bcc547be19a3a671e564ea",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

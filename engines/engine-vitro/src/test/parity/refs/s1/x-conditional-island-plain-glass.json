@@ -2,6 +2,7 @@
  "case": "x-conditional-island-plain-glass",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "5871476ff8329dea09e0d85d439643298ce947aa5c6e1c36e787392cc71976fe",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

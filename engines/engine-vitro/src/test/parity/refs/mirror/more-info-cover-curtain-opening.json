@@ -2,6 +2,7 @@
  "case": "more-info-cover-curtain-opening",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "01260457c281bd905c36fae917405861f5960ee04608013b810fa3257b87ec74",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

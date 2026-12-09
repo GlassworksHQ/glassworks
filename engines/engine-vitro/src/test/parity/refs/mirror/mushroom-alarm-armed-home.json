@@ -2,6 +2,7 @@
  "case": "mushroom-alarm-armed-home",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "9d3a123661d92a28e261d4265a35dc6fd4c8fb02b66a539885f526b15724bdb8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

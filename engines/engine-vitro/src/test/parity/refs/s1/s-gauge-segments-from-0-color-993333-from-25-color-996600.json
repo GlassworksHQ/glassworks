@@ -2,6 +2,7 @@
  "case": "s-gauge-segments-from-0-color-993333-from-25-color-996600",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "203eb79e34330aca59563ecf0962cf4c02bdc9216d47844db8769344614c805a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

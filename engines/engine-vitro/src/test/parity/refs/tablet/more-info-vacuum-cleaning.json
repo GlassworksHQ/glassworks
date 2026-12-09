@@ -2,6 +2,7 @@
  "case": "more-info-vacuum-cleaning",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "52dfa1bf1567165805da84b64aa42e5f9392eaf38f42c3f17f714b343e1e8aad",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

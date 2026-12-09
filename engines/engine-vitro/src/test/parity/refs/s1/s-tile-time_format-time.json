@@ -2,6 +2,7 @@
  "case": "s-tile-time_format-time",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "72dade9e44d27c567a664cd4bf62b25f5e93632d3a4339e501eb10e72fb742ad",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

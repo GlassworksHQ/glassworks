@@ -2,6 +2,7 @@
  "case": "t-feature-media-player-playback-state-playing-to-paused",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "72898a3e9e4b7d885c358687bd4bbd9bec721c9327231a46b519810dd2cdea3b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

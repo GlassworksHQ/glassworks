@@ -2,6 +2,7 @@
  "case": "m-mushroom-chip-entity-cover-open-position",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "f1eb5fa2d2bb9234a03ddb3cd5a4b33d325ef1b1fe2084076c4098d2e1b64e2f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

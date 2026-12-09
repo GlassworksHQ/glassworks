@@ -2,6 +2,7 @@
  "case": "m-media-control-media-player-idle",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "234936a76f5567c0f078359753e2fbfefb70cd321f7a34b3124d31506942ddcf",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

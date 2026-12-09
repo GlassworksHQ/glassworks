@@ -2,6 +2,7 @@
  "case": "gauge-non-numeric",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "ce792e622a1b98fedd561430e0f6da62630c56e247701eb9422e23d5c96369f5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

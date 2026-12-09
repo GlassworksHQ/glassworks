@@ -2,6 +2,7 @@
  "case": "ha2611-todo-list",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "da81a650545ea5243947158e649f80588b1f1548fd88df5a74d66ae688b1e9eb",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

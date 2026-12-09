@@ -2,6 +2,7 @@
  "case": "m-mushroom-cover-cover-closed-position",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "d933f2ca96628bd81b2d61809c2d1c804757e3ffa0fca83dbeb2dfe47b9f15c7",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

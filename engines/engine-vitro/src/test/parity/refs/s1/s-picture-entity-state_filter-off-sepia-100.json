@@ -2,6 +2,7 @@
  "case": "s-picture-entity-state_filter-off-sepia-100",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "03548ae9393237f93b5fc88e2f761e998dc6b5a22628019f0d87432fb9ae9334",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

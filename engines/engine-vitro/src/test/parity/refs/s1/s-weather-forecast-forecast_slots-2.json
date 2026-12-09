@@ -2,6 +2,7 @@
  "case": "s-weather-forecast-forecast_slots-2",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "1ef2fad73233e9b15278c729f81d445fd321b093084631ebb41b89f5dbfa0b7c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

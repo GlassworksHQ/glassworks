@@ -2,6 +2,7 @@
  "case": "m-mushroom-fan-fan-off",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "89b3082ca17f25f753c1108e106511511a18cddd083cbc7decf8f6e5b88c8cce",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

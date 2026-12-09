@@ -2,6 +2,7 @@
  "case": "empty-state-icon-long-button",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "2b5d87fc3fee009a31ed9bfe256be18afdbc764c0bf2ada1ae0e1fc71d1195ae",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

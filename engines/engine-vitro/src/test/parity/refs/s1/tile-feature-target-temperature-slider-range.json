@@ -2,6 +2,7 @@
  "case": "tile-feature-target-temperature-slider-range",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "8ac034d9961536a90a1ebf5907067d80d1bc08782f38fa5a3b5d8d165aba9dc0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

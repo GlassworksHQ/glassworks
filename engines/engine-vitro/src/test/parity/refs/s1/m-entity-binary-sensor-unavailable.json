@@ -2,6 +2,7 @@
  "case": "m-entity-binary-sensor-unavailable",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "2b348733afa6bb591ce460727f8b06f3b43c1f7faca0a25f5789433af288e597",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

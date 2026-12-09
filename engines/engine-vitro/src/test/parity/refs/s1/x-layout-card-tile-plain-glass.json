@@ -2,6 +2,7 @@
  "case": "x-layout-card-tile-plain-glass",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "43f303a3a82737214579f2539c8ddbdcab8ab434420ac1ab368ce658a1eb201a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

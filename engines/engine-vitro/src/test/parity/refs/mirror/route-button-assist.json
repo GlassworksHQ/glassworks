@@ -2,6 +2,7 @@
  "case": "route-button-assist",
  "frame": "mirror",
  "source": "fakeha",
+ "pngSha256": "8093802375256f0fe832ce2d6fadeba1767a08febd75ea9ff8a4ec6aed2b0c8d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

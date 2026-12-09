@@ -2,6 +2,7 @@
  "case": "mushroom-light-vertical",
  "frame": "tablet",
  "source": "fakeha",
+ "pngSha256": "13f36eb9065e1b1e560a6c13e9a83b81fb086723101c38a08f3c2af6f1f78237",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

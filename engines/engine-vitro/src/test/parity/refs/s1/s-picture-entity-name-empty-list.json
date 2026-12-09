@@ -2,6 +2,7 @@
  "case": "s-picture-entity-name-empty-list",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "d1e7b577e776415fdd9af15e75fdd49dedf2d232cc74fa3207cc352d2128ac44",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

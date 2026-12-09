@@ -2,6 +2,7 @@
  "case": "s-home-summary-base",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "c6251619e6d1bd905fdd3da9cbecb969b3a0278dba363fdd0ee9638d9eb81ffa",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,7 @@
  "case": "s-mushroom-alarm-control-panel-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
+ "pngSha256": "e13c2a586aaa0f5d53811600f741e2eff93132710a3026c3608c0f950030343e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
