@@ -1036,5 +1036,8 @@ class ClockWeatherCardTest {
         assertNull(ClockWeatherCardModel.gradientKey("\uFEFF"))
         assertNull(ClockWeatherCardModel.gradientKey("\u00A0"))
         assertNull(ClockWeatherCardModel.gradientKey("\u000120"))
+        // U+001C..U+001F are whitespace to Kotlin's trim()/Character.isWhitespace, but not to JS Number()/trim().
+        assertNull(ClockWeatherCardModel.gradientKey("\u001C20"))
+        assertNull(ClockWeatherCardModel.gradientKey("\u001F20"))
     }
 }

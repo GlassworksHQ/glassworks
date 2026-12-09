@@ -1,0 +1,58 @@
+{
+ "local_time_zone": "UTC",
+ "locale": {
+  "language": "en",
+  "number_format": "language",
+  "time_format": "language",
+  "date_format": "language",
+  "time_zone": "server",
+  "first_weekday": "language"
+ },
+ "prefs": {
+  "energy_sources": [],
+  "device_consumption": [],
+  "device_consumption_water": [],
+  "device_consumption_gas": []
+ },
+ "info": {
+  "cost_sensors": {},
+  "solar_forecast_domains": []
+ },
+ "stats": {},
+ "expected": {
+  "referenced": [],
+  "referenced_energy": [],
+  "referenced_water": [],
+  "referenced_power": [],
+  "by_type": {},
+  "batteries": [],
+  "summed": {
+   "total": {},
+   "timestamps": []
+  },
+  "compare_summed": null,
+  "consumption": {
+   "used_total": {},
+   "grid_to_battery": {},
+   "battery_to_grid": {},
+   "solar_to_battery": {},
+   "solar_to_grid": {},
+   "used_solar": {},
+   "used_grid": {},
+   "used_battery": {},
+   "total": {
+    "used_total": 0,
+    "grid_to_battery": 0,
+    "battery_to_grid": 0,
+    "solar_to_battery": 0,
+    "solar_to_grid": 0,
+    "used_solar": 0,
+    "used_grid": 0,
+    "used_battery": 0
+   }
+  },
+  "compare_consumption": null,
+  "formatted": "0 Wh"
+ },
+ "frontend": "20261125.1"
+}

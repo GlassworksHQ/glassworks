@@ -593,6 +593,15 @@ class MiniMediaPlayerCardTest {
         assertTrue(reasons(""", "min_volume": 80, "max_volume": 20""").isNotEmpty())
         assertTrue(reasons(""", "min_volume": 20, "max_volume": 60""").isEmpty())
         assertTrue(reasons(""", "min_volume": 40, "max_volume": 40""").isEmpty())
+        // JS Number() semantics (matching vitroCompat.ts mmpNum & upstream config.ts): hex strings parse as numbers
+        // while Java float suffixes like "50f" are NaN.
+        val backwards = "mini-media-player `min_volume` above `max_volume`"
+        assertEquals(96.0, MmpConfig.number("0x60")!!, 1e-9)
+        assertTrue(MmpConfig.number("50f")!!.isNaN())
+        assertTrue(MmpConfig.number("\u001C10")!!.isNaN())
+        assertEquals(0.0, MmpConfig.number("  ")!!, 1e-9)
+        assertTrue(backwards in reasons(""", "min_volume": "0x60", "max_volume": 50"""))
+        assertFalse(backwards in reasons(""", "min_volume": "50f", "max_volume": 40"""))
     }
 
     // ---- Neon review of af5eb30 (#1638) ----

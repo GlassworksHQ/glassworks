@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaFormat
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
@@ -120,7 +121,7 @@ internal class MmpConfig(private val raw: JSONObject) {
             null, JSONObject.NULL -> null
             is Number -> v.toDouble()
             is Boolean -> if (v) 1.0 else 0.0
-            is String -> if (v.isBlank()) 0.0 else v.trim().toDoubleOrNull() ?: Double.NaN
+            is String -> HaFormat.jsNumber(v) ?: Double.NaN
             else -> null
         }
     }

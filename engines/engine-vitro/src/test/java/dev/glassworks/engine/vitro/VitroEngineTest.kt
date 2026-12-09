@@ -1898,6 +1898,39 @@ class VitroEngineTest {
     }
 
     @Test
+    fun anIslandsIconsFollowHaDisplayDataThatArrivesAfterItsSnapshot() {
+        // #1131: HA's registry (or icon data) can land after an island's first snapshot. Vitro's own cards draw the
+        // new icon as the store re-renders them (renotifyAll), but the island heard nothing and kept the fallback.
+        val store = storeWith("switch.heater")
+        val server = VitroIslandServer(haBase = { base }, accessToken = { null })
+        try {
+            val ctx = VitroCardContext(
+                context = activity, haBase = base, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+                resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {},
+                openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                islandServer = server, openIslandPage = { RecordingPage(activity) },
+            )
+            WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:button-card", "entity": "switch.heater"}""")))
+            @Suppress("UNCHECKED_CAST")
+            val handler = (server.javaClass.getDeclaredField("slots").apply { isAccessible = true }.get(server) as Map<String, VitroIslandServer.SlotHandler>).values.single()
+            val page = CopyOnWriteArrayList<JSONObject>()
+            handler.onConnected { page += it }
+            val seeded = page.first { it.getString("type") == "snapshot" }.getJSONObject("icons").getString("switch.heater")
+            assertEquals("mdi:toggle-switch-variant", seeded)
+            page.clear()
+            // HA's registry answers late, with a custom icon; the display data settles and the store re-renders.
+            dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray().put(JSONObject().put("ei", "switch.heater").put("ic", "mdi:radiator"))))
+            store.renotifyAll()
+            val patch = page.lastOrNull { it.getString("type") == "patch" }
+            assertNotNull("the page heard of it: ${page.map { it.getString("type") }}", patch)
+            assertEquals("mdi:radiator", patch!!.getJSONObject("icons").getString("switch.heater"))
+        } finally {
+            server.stop()
+            dev.glassworks.engine.vitro.data.HaDisplay.reset()
+        }
+    }
+
+    @Test
     fun aFilterIslandGetsEveryEntityAndFollowsThemAll() {
         val store = storeWith("light.kitchen", "light.porch", "sensor.studio_power")
         val island = islandWith(store, """{"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}""")
