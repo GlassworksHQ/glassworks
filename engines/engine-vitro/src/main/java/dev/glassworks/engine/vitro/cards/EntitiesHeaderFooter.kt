@@ -14,7 +14,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** An entities card's `header` and `footer` (#861): HA's buttons and graph header and footer, drawn natively. */
+/** An entities card's `header` and `footer` (#861): HA's buttons, graph and picture header and footer, drawn natively. */
 internal object EntitiesHeaderFooter {
     /**
      * [raw]'s `header` and `footer` as drawn, made before the rows: a drawn header puts its `.header-footer` before
@@ -40,25 +40,60 @@ internal object EntitiesHeaderFooter {
          */
         fun around(col: View): Pair<View, Int> {
             if (header == null && footer == null) return col to WRAP_CONTENT
-            val card = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-            // `.header:not(:has(> hui-buttons-header-footer)) { margin-bottom: 16px }`: a graph's; the buttons' divider has it.
-            header?.let { h -> card.addView(h, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (h is GraphFooterView) bottomMargin = ctx.px(16f) }) }
+            val card = Stack(ctx, col, footer)
+            // `.header:not(:has(> hui-buttons-header-footer)) { margin-bottom: 16px }`: a graph's or picture's; the
+            // buttons' divider has it.
+            header?.let { h ->
+                card.addView(h, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    if (h is GraphFooterView || h is PictureHeaderFooterView) bottomMargin = ctx.px(16f)
+                })
+            }
             card.addView(col, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             // `.footer { margin-top: -16px }`: over `#states`' bottom padding (the buttons' divider margin stands in for it).
-            footer?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -ctx.px(16f) }) }
+            footer?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -ctx.px(FOOTER_OVERLAP) }) }
             return card to MATCH_PARENT
         }
     }
 
+    /** `.footer`'s `margin-top: -16px`, in CSS px. */
+    private const val FOOTER_OVERLAP = 16f
+
     /**
-     * The header or footer [config] asks for: HA's buttons ([buttonsHeaderFooter]), or `hui-graph-header-footer`, the
-     * entity's history sparkline ([GraphFooterView]) across the card, a fifth of its width tall, with no divider. Its
-     * setConfig throws for an entity outside `counter`, `input_number`, `number` and `sensor`; native-options.json
-     * sends those, and any other type, to HA's frontend.
+     * ha-card's column. Android's LinearLayout counts a child's height and margins only when they lengthen the column
+     * (`max(total, total + child)`), so a footer shorter than its -16 px margin (a wide picture on a narrow card) would
+     * leave the card ending at `#states`' padding. HA's flex column ends at the footer, `#states`' empty padding under
+     * it: the column is that much shorter, unless its height was given.
+     */
+    private class Stack(private val ctx: VitroCardContext, private val col: View, private val footer: View?) : LinearLayout(ctx.context) {
+        init { orientation = VERTICAL }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            val f = footer?.takeIf { it.visibility != GONE } ?: return
+            val short = ctx.px(FOOTER_OVERLAP) - f.measuredHeight
+            if (short <= 0) return
+            if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
+                setMeasuredDimension(measuredWidthAndState, (measuredHeight - short).coerceAtLeast(0))
+            } else {
+                // A card given its height (a sections grid's rows): `#states { flex: 1 }` takes what's left, which ends
+                // the footer at the bottom; `#states`' empty padding reaches past it, clipped.
+                col.measure(MeasureSpec.makeMeasureSpec(col.measuredWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(col.measuredHeight + short, MeasureSpec.EXACTLY))
+            }
+        }
+    }
+
+    /**
+     * The header or footer [config] asks for: HA's buttons ([buttonsHeaderFooter]); `hui-graph-header-footer`, the
+     * entity's history sparkline ([GraphFooterView]) across the card, a fifth of its width tall, with no divider (its
+     * setConfig throws for an entity outside `counter`, `input_number`, `number` and `sensor`); or
+     * `hui-picture-header-footer`, the image ([PictureHeaderFooterView]; its setConfig throws without one).
+     * native-options.json sends what HA refuses, and any other type, to HA's frontend.
      */
     private fun headerFooter(ctx: VitroCardContext, config: JSONObject, footer: Boolean, observe: (String, (EntityState?) -> Unit) -> Unit): View? =
         when (config.optString("type")) {
             "graph" -> config.optString("entity").takeIf { it.isNotBlank() }?.let { GraphFooterView(ctx, config) }
+            "picture" -> config.optString("image").takeIf { it.isNotBlank() }?.let { PictureHeaderFooterView(ctx, config) }
             else -> buttonsHeaderFooter(ctx, config, footer, observe)
         }
 

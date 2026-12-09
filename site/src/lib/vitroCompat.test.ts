@@ -858,7 +858,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     frontend({ type: "tile", entity: "light.a", features: [{ type: "climate-preset-modes" }] }, "`features[0].type: climate-preset-modes`");
     frontend({ type: "entities", entities: [{ type: "custom:slider-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:slider-entity-row`");
     frontend({ type: "entities", entities: [{ type: "cast", dashboard: "lovelace" }] }, "`entities[0].type: cast`");
-    frontend({ type: "entities", entities: ["light.a"], footer: { type: "picture", image: "/local/a.png" } }, "`footer.type: picture`");
+    frontend({ type: "entities", entities: ["light.a"], footer: { type: "custom:banner" } }, "`footer.type: custom:banner`");
     frontend({ type: "picture-elements", image: "/local/p.png", elements: [{ type: "conditional", conditions: [], elements: [] }] }, "conditional elements aren't drawn");
     frontend({ type: "markdown", content: '<ha-alert alert-type="warning">Door open</ha-alert>' }, "`<ha-alert>`");
     frontend({ type: "markdown", content: "<details><summary>More</summary>x</details>" }, "`<details>`");

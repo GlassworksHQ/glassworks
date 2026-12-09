@@ -665,8 +665,9 @@ class EntityRows3aTest {
             val view = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": ["$domain"]}]}"""))
             assertNotNull("$domain stays out of scope (falls back)", WebFallback.viewReason(view))
         }
-        val headerView = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "header": {"type": "picture", "image": "/local/a.png"}, "entities": ["light.a"]}]}"""))
-        assertNotNull("header stays out of scope", WebFallback.viewReason(headerView))
+        val headerView = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "header": {"type": "custom:banner"}, "entities": ["light.a"]}]}"""))
+        // Buttons, graph and picture headers are drawn (#861); a type HA doesn't have isn't.
+        assertNotNull("a header of another type stays out of scope", WebFallback.viewReason(headerView))
         val customView = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": [{"type": "custom:slider-entity-row", "entity": "light.a"}]}]}"""))
         assertNotNull("custom row stays out of scope", WebFallback.viewReason(customView))
     }
