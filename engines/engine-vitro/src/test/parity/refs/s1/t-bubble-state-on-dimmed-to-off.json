@@ -1,6 +1,8 @@
 {
  "case": "t-bubble-state-on-dimmed-to-off",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "4559ff3e3720db9674cef8f756d84fd50879d6d2be0555b9d637d57ecc8d32f4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

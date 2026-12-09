@@ -1,6 +1,8 @@
 {
  "case": "more-info-alert-on",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "f904d6bdde5b5564df00ca912e9dc8c3c18db6d9b4f75ea019c48b98a400a67c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "x-census-horizontal-stack-button-card-template-name-state",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "551f7c90e64ac79ddf5d5630b1592c1072c34b4b58f1dc298023c822b90ac53a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

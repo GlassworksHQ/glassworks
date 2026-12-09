@@ -1,6 +1,8 @@
 {
  "case": "t-mod-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b6ada42e88003b11cf5658e68e2a402f588386bc64c1ae9bb80be32c1a00ac4b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -92,6 +92,19 @@ class Home(unittest.TestCase):
         rows = H.history(["sensor.next"], H.iso(H.NOW - 86400), None)["sensor.next"]
         self.assertTrue(all(not r["s"].startswith("@") for r in rows), rows)
 
+    def test_an_entitys_history_stream_can_be_rejected(self):
+        # An entity's history `{"error": ...}` (#1781): HA's answer when the recorder refuses a history subscription,
+        # so HA's graph footer draws its ha-alert and Vitro's can be compared with it. Only a subscription naming that
+        # entity is refused: a screen's merged fixtures keep the other cases' graphs.
+        self.case({"states": {"sensor.t": {"state": "21", "attributes": {}}, "sensor.u": {"state": "5", "attributes": {}}},
+                   "history": {"sensor.t": {"error": {"code": "unknown_error", "message": "Recorder not running"}}}})
+        out = call({"type": "history/stream", "entity_ids": ["sensor.t"], "start_time": H.iso(H.NOW - 86400)})
+        self.assertEqual(out, [{"id": 1, "type": "result", "success": False,
+                                "error": {"code": "unknown_error", "message": "Recorder not running"}}])
+        out = call({"type": "history/stream", "entity_ids": ["sensor.u"], "start_time": H.iso(H.NOW - 86400)})
+        self.assertTrue(out[0]["success"], out)
+        self.assertEqual(H.states()["sensor.t"]["state"], "21")
+
     def test_history_starts_at_the_window_and_ends_in_the_current_state(self):
         self.case({"states": {"binary_sensor.m": {"state": "off", "last_changed": "-10m", "attributes": {}}},
                    "history": {"binary_sensor.m": {"steps": [["-30h", "off"], ["-3h", "on"], ["-10m", "off"]]}}})

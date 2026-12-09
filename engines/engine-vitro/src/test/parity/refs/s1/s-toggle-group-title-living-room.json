@@ -1,6 +1,8 @@
 {
  "case": "s-toggle-group-title-living-room",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "17fe8623e8aa7c795b4ea9a9b467f39c75b3889d54d6df7fa79aaa2c6cc1fc55",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

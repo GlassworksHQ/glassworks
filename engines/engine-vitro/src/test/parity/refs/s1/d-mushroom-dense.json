@@ -1,6 +1,8 @@
 {
  "case": "d-mushroom-dense",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "487c3173a06883384799624e82ed4ba08c86da5ccab53ee8c683a72a2e303606",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

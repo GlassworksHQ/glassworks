@@ -1,6 +1,8 @@
 {
  "case": "x-census-apexcharts-card-all-series-columns",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "613c043d2fcc0269d46c4407fcee725195f5b570240a4b5f8c257e84e863fef9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

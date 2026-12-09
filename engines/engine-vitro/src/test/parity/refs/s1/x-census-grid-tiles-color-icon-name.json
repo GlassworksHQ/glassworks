@@ -1,6 +1,8 @@
 {
  "case": "x-census-grid-tiles-color-icon-name",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6da841017f00136f2594330c99ae9c400691cfeb427582d9ecfeee05219be616",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

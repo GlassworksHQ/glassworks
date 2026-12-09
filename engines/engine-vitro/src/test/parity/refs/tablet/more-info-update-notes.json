@@ -1,6 +1,8 @@
 {
  "case": "more-info-update-notes",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "88f99f6fcf74c06d8daa8732058cc6c56b8d6f2a9ee1257da7a63e0d3f8257cf",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

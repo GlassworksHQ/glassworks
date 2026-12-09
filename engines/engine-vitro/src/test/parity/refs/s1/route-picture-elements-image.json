@@ -1,6 +1,8 @@
 {
  "case": "route-picture-elements-image",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "ce5a46b6eb471bd9fc9deaec1ba6069aae387508af84a135f2bccfb9b7dbdbaa",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

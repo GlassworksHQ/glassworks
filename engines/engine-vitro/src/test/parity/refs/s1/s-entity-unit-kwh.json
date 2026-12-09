@@ -1,6 +1,8 @@
 {
  "case": "s-entity-unit-kwh",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "13c6714f93f578e1bf60d08941ec2d525099cba9c9c3edc4a2b649738780b316",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

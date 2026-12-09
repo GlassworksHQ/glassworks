@@ -1,6 +1,8 @@
 {
  "case": "x-vertical-stack-island-plain-glass",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3632e3b3d8f9191b4191599b98aea04123fc83066ecc62ca968f8f870781bc73",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

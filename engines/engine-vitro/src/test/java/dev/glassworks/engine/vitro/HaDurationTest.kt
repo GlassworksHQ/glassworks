@@ -66,5 +66,36 @@ class HaDurationTest {
         assertEquals("a configured unit too: HA shows none for a duration", "2h 30m" to "", EntityCardView.valueAndUnit(JSONObject().put("unit", "hrs"), s))
         val seconds = EntityState("sensor.lap", "42", mapOf("device_class" to "duration", "unit_of_measurement" to "s"))
         assertEquals("seconds stay a number", "42 s", seconds.formattedState())
+        // #1761 item 1: HA's hui-entity-card renders valueFromParts(formatEntityStateToParts) with the unit
+        // suppressed for device_class == "duration" (even on units HA doesn't format as a duration or fallback cases).
+        assertEquals("entity card suppresses unit on seconds duration", "42" to "", EntityCardView.valueAndUnit(JSONObject(), seconds))
+        assertEquals("entity card suppresses configured unit on seconds duration", "42" to "", EntityCardView.valueAndUnit(JSONObject().put("unit", "sec"), seconds))
+        val ping = EntityState("sensor.ping", "12", mapOf("device_class" to "duration", "unit_of_measurement" to "ms"))
+        assertEquals("entity card suppresses unit on ms ping sensor", "12" to "", EntityCardView.valueAndUnit(JSONObject(), ping))
+        val negFallback = EntityState("sensor.neg", "-1.5", mapOf("device_class" to "duration", "unit_of_measurement" to "h"))
+        assertEquals("fallback keeps number+unit in formattedState", "-1.5 h", negFallback.formattedState())
+        assertEquals("entity card drops unit on fallback duration", "-1.5" to "", EntityCardView.valueAndUnit(JSONObject(), negFallback))
+        val unavailable = EntityState("sensor.gone", "unavailable", mapOf("device_class" to "duration", "unit_of_measurement" to "s"))
+        assertEquals("Unavailable" to "", EntityCardView.valueAndUnit(JSONObject(), unavailable))
+    }
+
+    @Test
+    fun parseFloatStatesWithTrailingTextFormatAsDuration() {
+        // #1761 item 2: HA 20261125.1 enters formatDuration (which uses parseFloat) without a Number() pre-check.
+        val trailing = EntityState("sensor.run_time", "2.5abc", mapOf("device_class" to "duration", "unit_of_measurement" to "h"))
+        assertEquals("2h 30m", trailing.formattedState())
+        assertEquals("2h 30m" to "", EntityCardView.valueAndUnit(JSONObject(), trailing))
+        val nonNumeric = EntityState("sensor.run_time", "abc", mapOf("device_class" to "duration", "unit_of_measurement" to "h"))
+        assertEquals("abc h", nonNumeric.formattedState())
+        assertEquals("abc" to "", EntityCardView.valueAndUnit(JSONObject(), nonNumeric))
+    }
+
+    @Test
+    fun negativeAndGroupedDurationsMatchLocaleSigns() {
+        val sv = FrontendLocale(language = "sv")
+        val fa = FrontendLocale(language = "fa")
+        assertEquals("grouped minutes use locale separator", "1,500m", HaDuration.format("1500", "min", null, en))
+        assertEquals("Swedish uses Unicode minus U+2212", "\u22122h", HaDuration.format("-2", "h", null, sv))
+        assertEquals("Persian uses LRM + U+2212 + Persian digits", "\u200E\u2212\u06F2h", HaDuration.format("-2", "h", null, fa))
     }
 }

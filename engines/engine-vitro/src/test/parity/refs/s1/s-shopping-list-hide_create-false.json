@@ -1,6 +1,8 @@
 {
  "case": "s-shopping-list-hide_create-false",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "adb89bc8e4ebdaa8bbc56a2f30786440fd418ca8f5393abda72ba1670dbbbfc1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

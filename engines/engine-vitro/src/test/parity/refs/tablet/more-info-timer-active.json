@@ -1,6 +1,8 @@
 {
  "case": "more-info-timer-active",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "54825cc2422fde517f1db1ee3a6605143acf7eb26bf113c7e4ffb1cb64e1301b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

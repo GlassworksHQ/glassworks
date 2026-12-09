@@ -1,6 +1,8 @@
 {
  "case": "s-glance-columns-5",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "66c6e442d9437fc9cdb5bb54fdcac1a4cf8f1984e0b5afc2f448e02035692dd0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

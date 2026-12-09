@@ -1,6 +1,8 @@
 {
  "case": "t-mushroom-cover-added-to-removed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "7f7ff7f8b94d09f3b6e59dc77a7eddf3733e4bfb2a614ec9940e5db41058ba92",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

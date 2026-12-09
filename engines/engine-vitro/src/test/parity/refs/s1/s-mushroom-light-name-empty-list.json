@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-light-name-empty-list",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "7f91dad117c7efa4e1ad5ac6c0818a46ca042ef61251ad99fa37f90280420a62",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

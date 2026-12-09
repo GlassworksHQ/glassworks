@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-climate-name-empty",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "022480ad2baf71b4626dd0e0ca5532672d3073575e5ed0cc9b2de7873db22d28",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

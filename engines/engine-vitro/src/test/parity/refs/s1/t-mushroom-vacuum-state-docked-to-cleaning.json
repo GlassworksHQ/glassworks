@@ -1,6 +1,8 @@
 {
  "case": "t-mushroom-vacuum-state-docked-to-cleaning",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6df70671720e482d70a3cd8f250e1cf0cd6c74120620d51f5dae6746bbaeb8a6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

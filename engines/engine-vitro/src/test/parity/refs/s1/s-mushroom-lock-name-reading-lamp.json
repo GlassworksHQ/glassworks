@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-lock-name-reading-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b82f8a79e5a39686d422802e3d6d52a2632091b5eae8f3ad19ff35b838edde40",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

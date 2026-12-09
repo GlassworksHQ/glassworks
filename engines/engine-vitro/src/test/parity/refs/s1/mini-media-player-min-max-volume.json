@@ -1,6 +1,8 @@
 {
  "case": "mini-media-player-min-max-volume",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0a89cda869b38adc0b536ac1afab652daed749974c67a555220c32baac20c5d1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

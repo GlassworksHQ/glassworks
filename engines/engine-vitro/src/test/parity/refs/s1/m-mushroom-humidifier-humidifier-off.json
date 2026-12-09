@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-humidifier-humidifier-off",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a5f33f3ef6fb8723ca10b0a7fbb982014bc0a9ce9983b0073b92e36d27672463",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

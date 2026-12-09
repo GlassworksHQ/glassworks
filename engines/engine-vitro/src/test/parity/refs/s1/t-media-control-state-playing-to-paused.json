@@ -1,6 +1,8 @@
 {
  "case": "t-media-control-state-playing-to-paused",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "ec7960433992266a58d20107a5f9bce23676aca5447a98776690bfc99bc9bd15",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "original-states-view",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "7f3304d49d4ba0dabb5688c3d05e38aa8f788b540686af616ef92e168d748a9e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

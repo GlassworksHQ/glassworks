@@ -1,6 +1,8 @@
 {
  "case": "modern-circular-gauge-small",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "20aeb2c450c81f54f22014e9e0a56b04b3cc8d94873aa507e97bd344af9e7e4f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

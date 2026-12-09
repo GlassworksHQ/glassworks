@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-fan-horizontal-fan-on-speed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "e19c3aa7cf66b81c59a2d551ec6940e34432b3987d2daafcdacdebdc21bbbbfc",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

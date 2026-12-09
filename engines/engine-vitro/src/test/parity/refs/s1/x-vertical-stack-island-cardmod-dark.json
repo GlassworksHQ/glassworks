@@ -1,6 +1,8 @@
 {
  "case": "x-vertical-stack-island-cardmod-dark",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d29db85ebc2207057bc3c46bad9aac0a638344a0b9f6364a946eb92907efca3e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

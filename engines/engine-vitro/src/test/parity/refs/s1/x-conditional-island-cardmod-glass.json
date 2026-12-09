@@ -1,6 +1,8 @@
 {
  "case": "x-conditional-island-cardmod-glass",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "eedce6712a0556828ab4f17af0b9c174d2d06f26ed65809c938f6ad1d811db06",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

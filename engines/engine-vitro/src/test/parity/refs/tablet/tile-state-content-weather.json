@@ -1,6 +1,8 @@
 {
  "case": "tile-state-content-weather",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "3d653f1759c399c67cc0b800614604030a0119bd98739599a167bafcb16c8040",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

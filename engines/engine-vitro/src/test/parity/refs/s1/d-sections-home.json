@@ -1,6 +1,8 @@
 {
  "case": "d-sections-home",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "62b9ab2ef54e5f11018c3d5dc645a2649de9ed1fab3ae0d6f57ec25886154498",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

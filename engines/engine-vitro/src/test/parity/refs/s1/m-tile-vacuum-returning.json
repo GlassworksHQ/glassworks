@@ -1,6 +1,8 @@
 {
  "case": "m-tile-vacuum-returning",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "f1eef73fdfb437d58ef592e3b0de44a1bef59bc2254a48a6e82ac95d37432ded",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

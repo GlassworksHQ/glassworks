@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-entity-vertical-sensor-long-name",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "1b1708d0fac22961d561ef15f8f6782e903211445995091d11859b340d720df9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

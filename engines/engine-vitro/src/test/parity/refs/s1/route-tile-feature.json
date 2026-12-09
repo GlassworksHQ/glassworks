@@ -1,6 +1,8 @@
 {
  "case": "route-tile-feature",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "1263d9311189b27b564676626850b4633aeaca5061639d27bda54220b897d0ee",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

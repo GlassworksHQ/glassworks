@@ -1,6 +1,8 @@
 {
  "case": "bubble-card-button",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "4ad97017ac337ae99f8428678a67c13eaa95603fd284e6e541cb5710702fcc7d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

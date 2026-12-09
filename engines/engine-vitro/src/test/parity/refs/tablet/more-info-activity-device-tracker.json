@@ -1,6 +1,8 @@
 {
  "case": "more-info-activity-device-tracker",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "f7052141266518e2d59110858f3a33b0d9c27fc46efb1f0d02ecb4aaaa44295f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

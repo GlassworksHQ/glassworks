@@ -1,6 +1,8 @@
 {
  "case": "s-chip-weather-show_conditions-true",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0bf6155eb82a2bb9bafe2a11e6a1b0faf72ced1f8defdf8de0fc8e366f602885",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

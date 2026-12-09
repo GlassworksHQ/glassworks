@@ -1,6 +1,8 @@
 {
  "case": "s-discovered-devices-hide_empty-false",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0476d371928b2068164899b79913df63c12cc8802bbed507f238597367db9cb5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

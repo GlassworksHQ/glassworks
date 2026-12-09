@@ -1,6 +1,8 @@
 {
  "case": "t-media-control-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3a6cd70a952d2e25a38f23f56459350ca2a2e0048d0eea46bf024d73c3c65175",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

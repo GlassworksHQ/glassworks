@@ -1,6 +1,8 @@
 {
  "case": "sensor-graph",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c8807871287b6ddecde1718f555c08c9f2f7c92a9f721b4aac6e184fced5bab2",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

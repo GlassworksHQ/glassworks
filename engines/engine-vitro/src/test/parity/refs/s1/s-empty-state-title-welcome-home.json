@@ -1,6 +1,8 @@
 {
  "case": "s-empty-state-title-welcome-home",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6e0b14eb3510b84b72abc5b0f7917314fbaab63e913c149816c0a1bb33c61ceb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

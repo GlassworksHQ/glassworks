@@ -1,6 +1,8 @@
 {
  "case": "s-mini-media-player-replace_mute-play",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "86334f2e892dff76eb4e81cb46d39efc9080398dc11b2dbcd3bc7dbb1ad322a3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

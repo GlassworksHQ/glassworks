@@ -1,6 +1,8 @@
 {
  "case": "x-census-apexcharts-card-pie-energy",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "07bda1326b9d6433650a6b5efc37a9917adba0601ec104c022e16d653bccf00b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "more-info-update-installing",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b23682e8d3dd157248f06d58af67e0330a1d30684cb3bbd6b5f7cc401c7598c2",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

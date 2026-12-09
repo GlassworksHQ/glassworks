@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-number-number-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "18c89871d8480dea0da763e172d1211fce4c08b62af115da48c7978d36bccac8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

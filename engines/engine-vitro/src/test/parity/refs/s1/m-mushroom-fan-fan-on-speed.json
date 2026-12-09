@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-fan-fan-on-speed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "fb679983c00c9bb4a2b26f3ac170a18d13f3e32503fde710a3286eb9c64223d6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

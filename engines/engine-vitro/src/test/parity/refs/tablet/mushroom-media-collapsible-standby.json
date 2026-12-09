@@ -1,6 +1,8 @@
 {
  "case": "mushroom-media-collapsible-standby",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "fa2569ecddb02f2311b68d1c96281d04ff966a6610d0f1193e5b80199c767fd9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

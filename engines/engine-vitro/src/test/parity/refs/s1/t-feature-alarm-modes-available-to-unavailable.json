@@ -1,6 +1,8 @@
 {
  "case": "t-feature-alarm-modes-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "db550577f39156ab2821d3a940f3cf150a410e565bf2216fd667c8c755e9b87b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

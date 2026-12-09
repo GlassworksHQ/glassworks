@@ -1,6 +1,8 @@
 {
  "case": "tile-transition-unavailable-to-on",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "13593b81f5d8802619f40fa48ed9b7e467ef39d0c033a257341b578a502d1bac",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

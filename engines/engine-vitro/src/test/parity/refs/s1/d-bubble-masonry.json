@@ -1,6 +1,8 @@
 {
  "case": "d-bubble-masonry",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "04bc3e83aaecdf3b54b0ad7d792965b278a28139a3ffa6719c45e18463d958bb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

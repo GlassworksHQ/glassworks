@@ -1,6 +1,8 @@
 {
  "case": "t-glance-added-to-removed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a53bc9ee58dd5ae1f323497302e3b55a2b52be80e25ef867cdbe6127f45494a0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

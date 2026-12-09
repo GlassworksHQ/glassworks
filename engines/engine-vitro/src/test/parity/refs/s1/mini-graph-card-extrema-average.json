@@ -1,6 +1,8 @@
 {
  "case": "mini-graph-card-extrema-average",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0bc926e5c4850e7d3a167f2d576d023264c513add8d2df8559876894a0d4ed2e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

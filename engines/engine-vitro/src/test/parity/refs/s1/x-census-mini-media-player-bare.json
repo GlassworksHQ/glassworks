@@ -1,6 +1,8 @@
 {
  "case": "x-census-mini-media-player-bare",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "bc988022c7e33c2cf8b325f0578d1de985ad0aa22f18536484d8ccdf5e5654cd",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

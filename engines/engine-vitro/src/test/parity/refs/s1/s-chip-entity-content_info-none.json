@@ -1,6 +1,8 @@
 {
  "case": "s-chip-entity-content_info-none",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "38e2c92aa4376d7eca851d9f9b1583148a85e7ec0c52e725dc873fd75a0c2e1e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

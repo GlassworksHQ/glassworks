@@ -1,6 +1,8 @@
 {
  "case": "s-row-toggle-entity-time_format-datetime",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "81cf6e8785f2f88eefc35e88997aa6f86b8d843a4ebcd43fa8f9f08d6c9a7fd6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

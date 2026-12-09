@@ -1,6 +1,8 @@
 {
  "case": "t-feature-media-player-playback-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "847376bd5bd2834d099aabbabd2b02a6856b77be13f653c88ccf02c309fd00a3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

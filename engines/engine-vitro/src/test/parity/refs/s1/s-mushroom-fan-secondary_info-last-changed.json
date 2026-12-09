@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-fan-secondary_info-last-changed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "cb3b56a6e5c1082e67608e3a517183ba39ee49edb7036654070a5e636fc336ab",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

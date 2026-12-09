@@ -1,6 +1,8 @@
 {
  "case": "tile-no-entity",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "a70fe579c9e9c13d6a837f67ed9a5c96ae03756d8546d4756aa67d583f8e2cc7",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "r-tablet-home",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "e1cadb6754ca833b4599b1fae2ee8dbd65b6419f1370b6dff340e8fa4a637c7f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

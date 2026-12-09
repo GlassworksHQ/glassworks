@@ -1,6 +1,8 @@
 {
  "case": "tile-vertical-rows-auto",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "9afd85e46a4530db698752a68307d580f4efa0ad415c23c3a026c32741411618",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

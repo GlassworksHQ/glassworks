@@ -1,6 +1,8 @@
 {
  "case": "layout-card-masonry",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "fa84434af3c445aca708c73a34b6476d4c9bd28cfb8ba72f640b2e5ebda0593e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

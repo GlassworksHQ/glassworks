@@ -1,6 +1,8 @@
 {
  "case": "button",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "cbd607850f760da48cdd889eb5446849e099629c5d25eb0f8ab43d8da32440be",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

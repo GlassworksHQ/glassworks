@@ -1,6 +1,8 @@
 {
  "case": "t-mushroom-humidifier-state-on-to-off",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "620f4f6249d74e1540005276461970d22d8efde8d1d09e4816141d26b46ec51f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

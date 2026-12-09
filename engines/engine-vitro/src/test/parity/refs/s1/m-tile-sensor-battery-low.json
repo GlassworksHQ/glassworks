@@ -1,6 +1,8 @@
 {
  "case": "m-tile-sensor-battery-low",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6ca84246bd3af9299a8ec88008c2370129b02ef48e985b31955abc17fb66e47e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

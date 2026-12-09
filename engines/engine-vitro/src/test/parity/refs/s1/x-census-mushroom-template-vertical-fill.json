@@ -1,6 +1,8 @@
 {
  "case": "x-census-mushroom-template-vertical-fill",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "71d6d76a8fd4c39efd5876cac5135a5af85c6f3b03ec22479cbf4f8ec1d9e6b5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

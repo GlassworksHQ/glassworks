@@ -1,6 +1,8 @@
 {
  "case": "t-feature-target-temperature-state-heat-to-heat-cool",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "98f3d64b97d5130daba58c1e5a063d4a0c7f550a3aab49749476b45f1cc49ab8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "m-tile-sensor-power",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "55deb6bc46ec633f448420961a4e9c912d04ff311fbc9a44f82e5aea1137b149",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

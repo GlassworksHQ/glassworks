@@ -1,6 +1,8 @@
 {
  "case": "layout-card-vertical",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "6e14cd3bc17f64e0f540a5b215584c4d4c17b2ad38e134449b666bb67c7d5aa2",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

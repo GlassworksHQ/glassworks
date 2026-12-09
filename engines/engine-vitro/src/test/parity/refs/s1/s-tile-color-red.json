@@ -1,6 +1,8 @@
 {
  "case": "s-tile-color-red",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "ce64ee883f176c091d9dc3bea02879bc2e1f85e69ba086f6092d370c09bfe88e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

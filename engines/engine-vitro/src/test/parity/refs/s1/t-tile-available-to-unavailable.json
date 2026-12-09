@@ -1,6 +1,8 @@
 {
  "case": "t-tile-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d3322e3395327ddddd241a943bb0740185d662467a03ed42f3acc155313bf3b2",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

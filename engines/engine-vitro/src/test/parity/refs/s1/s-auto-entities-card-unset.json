@@ -1,6 +1,8 @@
 {
  "case": "s-auto-entities-card-unset",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "934ca5fbd8fb1f220f679d199741f8a03e2a4ade47c17c97b6a4a990ead46824",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

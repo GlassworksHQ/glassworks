@@ -1,6 +1,8 @@
 {
  "case": "x-census-bubble-button-switch-attribute",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "687cd8aa7e17b57010390ee3bed62ab746189a3ed4f2758f3d53620b2747a2b5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

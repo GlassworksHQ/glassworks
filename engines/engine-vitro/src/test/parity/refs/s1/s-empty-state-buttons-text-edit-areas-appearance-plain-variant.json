@@ -1,6 +1,8 @@
 {
  "case": "s-empty-state-buttons-text-edit-areas-appearance-plain-variant",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c9cdc5713b13e059d54ee17eaa6c934068df7e57a9c75c0ad54257c2e8931360",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

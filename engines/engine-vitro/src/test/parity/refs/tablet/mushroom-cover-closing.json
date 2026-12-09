@@ -1,6 +1,8 @@
 {
  "case": "mushroom-cover-closing",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "a19716fe9ace43daa70bbf66315cb29f7c7d8ad889b1470657ab80f65b646887",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

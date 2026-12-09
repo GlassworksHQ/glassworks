@@ -1,6 +1,8 @@
 {
  "case": "view-layout-fixed-first",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "e52c6582376a8815ec6eed185d3116f043a3afe4be8dbbad4836d3a5e191b741",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

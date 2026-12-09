@@ -1,6 +1,8 @@
 {
  "case": "tile-missing-entity",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "aefb7784b81b0a5511b2ebd1cd67e95b296ef3657e2a5bf08056cbeecd48baff",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
