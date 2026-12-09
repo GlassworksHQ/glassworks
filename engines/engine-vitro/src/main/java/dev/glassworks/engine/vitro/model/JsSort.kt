@@ -130,6 +130,6 @@ class HaStringCompare(locale: Locale = Locale.getDefault()) : Comparator<String>
         @android.annotation.TargetApi(24)
         private fun icuCollator(locale: Locale): Comparator<Any> =
             (android.icu.text.Collator.getInstance(android.icu.util.ULocale.forLocale(locale)) as android.icu.text.RuleBasedCollator)
-                .apply { isNumericCollation = true }
+                .apply { numericCollation = true }
     }
 }
