@@ -37,6 +37,7 @@ import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.runGuarded
+import dev.glassworks.engine.vitro.model.text
 
 /**
  * Native Tier 2 fast-path for `custom:mushroom-chips-card`: entity, template, weather, light, action, menu, back
@@ -297,7 +298,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     /** An icon-only chip's name: its entity's, else its type's ("Back", "Menu"). */
     private fun chipName(c: JSONObject, type: String): String =
         c.optString("entity", "").ifEmpty { null }?.let { ctx.store[it]?.displayName ?: it }
-            ?: c.optString("name", "").ifEmpty { null }
+            ?: c.text("name")
             ?: type.replaceFirstChar { it.titlecase(Locale.ROOT) }
 
     /**
@@ -509,7 +510,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 bindChipField(c, "content", eid) { setLabel(it) }
                 bindChipField(c, "icon", eid) { iconName = it; icon.visibility = if (it.isBlank()) GONE else VISIBLE; syncGap(); paintIcon() }
                 bindChipField(c, "icon_color", eid) { iconColor = MushroomColors.parse(it, ctx.theme); paintIcon() }
-                if (c.optString("icon").isBlank()) icon.visibility = GONE
+                if (c.text("icon").isNullOrBlank()) icon.visibility = GONE
                 syncGap()
                 paintIcon()
             }
@@ -519,7 +520,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                     "menu" -> "mdi:menu"
                     else -> "mdi:flash"
                 }
-                icon.setIcon(c.optString("icon", "").ifEmpty { fallback }, staticColor ?: st.textColor)
+                icon.setIcon(c.text("icon") ?: fallback, staticColor ?: st.textColor)
                 setLabel("")
             }
             else -> if (eid != null) {
@@ -544,10 +545,10 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                         // only its `icon_color`; otherwise the icon takes the chip's text color (--primary-text-color),
                         // whatever the state (a person at home, a light that is on: parity case mushroom-chips-person).
                         val tint = staticColor?.takeIf { s != null && mushroomActive(s) } ?: ctx.theme.primaryTextColor
-                        icon.setIcon(MdiIcons.resolveIconName(c.optString("icon", "").ifEmpty { null }, s), tint)
+                        icon.setIcon(MdiIcons.resolveIconName(c.text("icon"), s), tint)
                         setLabel(
                             when (c.optString("content_info", "state")) {
-                                "name" -> c.optString("name", "").ifEmpty { s?.friendlyName ?: eid }
+                                "name" -> c.text("name") ?: s?.friendlyName ?: eid
                                 "last-changed" -> s?.relativeLastChanged(ctx.now() / 1000.0).orEmpty()
                                 "last-updated" -> s?.let { it.copy(lastChanged = it.lastUpdated.takeIf { u -> u > 0.0 } ?: it.lastChanged) }
                                     ?.relativeLastChanged(ctx.now() / 1000.0).orEmpty()
@@ -573,7 +574,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 missingChips += chip
                 syncChipVisibility(chip)
             } else {
-                icon.setIcon(c.optString("icon", "mdi:home"), staticColor ?: ctx.theme.primaryColor)
+                icon.setIcon(if (c.isNull("icon")) "mdi:home" else c.optString("icon", "mdi:home"), staticColor ?: ctx.theme.primaryColor)
                 setLabel(c.optString("content", "").takeUnless(::isTemplate).orEmpty())
             }
         }
@@ -582,7 +583,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
     /** Applies a chip field now when static, or every time HA re-renders it when it is a template. */
     private fun bindChipField(c: JSONObject, key: String, entityId: String?, apply: (String) -> Unit) {
-        val raw = c.optString(key, "")
+        // A key left empty in YAML (JSON null) is no value, not the text "null" (#1659).
+        val raw = if (c.isNull(key)) "" else c.optString(key, "")
         if (isTemplate(raw)) {
             apply("")
             bind {

@@ -9,6 +9,7 @@ import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import dev.glassworks.engine.vitro.model.text
 
 /**
  * mini-graph-card 0.13.0's config as `buildConfig` (`src/buildConfig.js:104-183`) fills it in, for the options Vitro
@@ -52,8 +53,8 @@ internal class MiniGraphConfig(raw: JSONObject) {
         }
     }.orEmpty()
 
-    val name: String? = raw.optString("name").takeIf { raw.has("name") && it.isNotEmpty() }
-    val icon: String? = raw.optString("icon").takeIf { it.isNotEmpty() }
+    val name: String? = raw.text("name")
+    val icon: String? = raw.text("icon")
     val unit: String? = if (raw.has("unit") && !raw.isNull("unit")) raw.optString("unit") else null
     val decimals: Int? = raw.opt("decimals")?.let { num(it) }?.toInt()
 
