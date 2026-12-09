@@ -295,7 +295,9 @@ async function prepare() {
     if (committed) fail(`${c.id}: real dashboards belong in a local corpus (--root), never in the committed one`);
     const cfg = await ha.call({ type: 'lovelace/config', url_path: c.dashboard, force: true });
     mkdirSync(join(corpusRoot, 'dashboards'), { recursive: true });
-    writeFileSync(join(corpusRoot, 'dashboards', `${c.dashboard}.json`), JSON.stringify(cfg, null, 1) + '\n');
+    const dashboardFile = join(corpusRoot, 'dashboards', `${c.dashboard}.json`);
+    try { checkCorpusWrite(dashboardFile, { fake: fakeMode }); } catch (e) { fail(e.message); }
+    writeFileSync(dashboardFile, JSON.stringify(cfg, null, 1) + '\n');
     log(`dashboard ${c.dashboard}`);
   }
   ha.close();
@@ -1338,8 +1340,13 @@ async function capture() {
   // One generation: the cases' files, their images and the shared inputs are written together, and only when every
   // selected capture succeeded. A failure leaves the corpus as it was (a retry then compares against the same inputs).
   if (failures) fail(`${failures} capture(s) failed: nothing was written`);
-  // Again where it's written: a committed corpus takes only the fake HA's captures, whatever the checks above became.
-  try { checkCorpusWrite(corpusRoot, { fake: fakeMode }); } catch (e) { fail(e.message); }
+  // Again where each file goes, as it resolves now: a committed corpus takes only the fake HA's captures.
+  try {
+    for (const [path] of staged) checkCorpusWrite(path, { fake: fakeMode });
+    if (ownShared) checkCorpusWrite(sharedFile, { fake: fakeMode });
+  } catch (e) {
+    fail(e.message);
+  }
   for (const [path, data] of staged) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, data);
