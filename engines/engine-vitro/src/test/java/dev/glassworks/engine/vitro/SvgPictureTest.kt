@@ -175,6 +175,20 @@ class SvgPictureTest {
         assertEquals("the first of two with one id", reason, SvgPicture.unsupported(bomb({ """id="l$it"""" }).replace("</defs>", """<rect id="l9"/></defs>""")))
     }
 
+    @Test fun aUseDrawsTheFirstElementWithItsIdAndNestingHasAnEnd() {
+        // getElementById finds the first element with an id: a <use> of it draws that one, whatever comes after.
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs>"""
+        val big = """<g id="x">""" + "<rect/>".repeat(SvgPicture.MAX_USE_REACH.toInt()) + "</g>"
+        val small = """<rect id="x"/>"""
+        assertEquals("the big one first", "more than ${SvgPicture.MAX_USE_REACH} elements drawn by <use>",
+            SvgPicture.unsupported("$svg$big$small</defs><use href=\"#x\"/></svg>"))
+        assertNull("the small one first", SvgPicture.unsupported("$svg$small$big</defs><use href=\"#x\"/></svg>"))
+        // Elements nest at most MAX_DEPTH deep: AndroidSVG draws each level recursively.
+        fun nested(n: Int) = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">""" + "<g>".repeat(n) + "<rect/>" + "</g>".repeat(n) + "</svg>"
+        assertNull(SvgPicture.unsupported(nested(SvgCheck.MAX_DEPTH - 2)))
+        assertEquals("elements nested more than ${SvgCheck.MAX_DEPTH} deep", SvgPicture.unsupported(nested(SvgCheck.MAX_DEPTH + 1)))
+    }
+
     @Test fun whatMultipliesAndroidSvgsWorkGoesToHa() {
         // Patterns tile, markers repeat at every vertex, images decode at full size on every draw: none is on the list.
         val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">"""
