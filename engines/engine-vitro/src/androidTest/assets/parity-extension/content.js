@@ -448,6 +448,17 @@
     let sent = '';
     let sentAt = 0;
     let busy = false;
+    // Whether the page still makes frames (#1721: an island whose report held HA's layout while Vitro showed a wider
+    // one): each report tick asks for one animation frame, and counts those that came. A page that doesn't paint
+    // (hidden, or its surface gone) stops counting, and the time since its last frame grows.
+    let frames = 0;
+    let lastFrame = performance.now();
+    let frameAsked = false;
+    const askFrame = () => {
+      if (frameAsked || typeof requestAnimationFrame !== 'function') return;
+      frameAsked = true;
+      requestAnimationFrame(() => { frameAsked = false; frames++; lastFrame = performance.now(); });
+    };
     // mini-media-player (1.16.12, main.ts) keeps its own measure of the card: \`break\` (narrow, under 390 px) and
     // \`cardHeight\` (its ha-card's height), which its ResizeObserver takes on an animation frame, throttled to 250 ms.
     // \`break\` starts false, not unset, so a card whose observer hasn't run yet (an island page that wasn't painting)
@@ -543,19 +554,31 @@
         })(),
         undefinedNames: [...new Set(all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).map((e) => e.localName))].slice(0, 4),
         updating: all.filter((e) => e.isUpdatePending === true).length,
+        // The card's mount as the page lays it out (#1721): its width, the width style the overflow answer gave it (px:
+        // held at a width until the panel's view comes; calc(...): following the view, less its reach), and the
+        // viewport's width, CSS px.
+        mount: (() => {
+          try {
+            const m = document.getElementById('mount');
+            if (!m) return null;
+            const r = (el) => Math.round(el.getBoundingClientRect().width * 10) / 10;
+            return { w: r(m), style: (m.style && m.style.width) || '', view: r(document.documentElement) };
+          } catch (err) { return null; } // none in the contract test's sandbox
+        })(),
         undefinedElements: all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length,
       };
     };
     setInterval(async () => {
+      askFrame();
       if (busy) return;
       let now;
       try { now = JSON.stringify(state()); } catch (e) { return; }
       if (now === sent && performance.now() - sentAt < 2000) return;
       busy = true;
       try {
-        // The page's clock goes on the posted report only, not the compared state: a moving clock alone doesn't post
-        // again (a page whose progress bar stood elsewhere than HA's read another time, #1721).
-        await fetch(control + '/island/state', { method: 'POST', body: JSON.stringify({ id, state: { ...JSON.parse(now), clock: Date.now() } }), headers: { 'Content-Type': 'text/plain' } });
+        // The page's clock and its frames go on the posted report only, not the compared state: a moving clock alone
+        // doesn't post again (a page whose progress bar stood elsewhere than HA's read another time, #1721).
+        await fetch(control + '/island/state', { method: 'POST', body: JSON.stringify({ id, state: { ...JSON.parse(now), clock: Date.now(), frames, sinceFrame: Math.round(performance.now() - lastFrame) } }), headers: { 'Content-Type': 'text/plain' } });
         sent = now;
         sentAt = performance.now();
       } catch (e) { /* the run's server is between batches */ }
