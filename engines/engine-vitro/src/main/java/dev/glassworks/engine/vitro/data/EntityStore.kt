@@ -521,6 +521,17 @@ class EntityStore {
         }
     }
 
+    /** The entities a More Info sheet waits for the state words of, told as they land ([WordsWaiters], #1793). */
+    val wordsWaiters = WordsWaiters()
+
+    /** Calls [entityIds]' listeners again with their current state (their words arrived: [wordsWaiters]). */
+    fun renotify(entityIds: Collection<String>) {
+        for (id in entityIds) {
+            val st = states[id]
+            listeners[id]?.forEach { notify(it, st) }
+        }
+    }
+
     /** Subscribes to any batch of changed entity IDs (used for visibility / islands). */
     fun subscribeAny(listener: (Set<String>) -> Unit): () -> Unit {
         anyListeners += listener

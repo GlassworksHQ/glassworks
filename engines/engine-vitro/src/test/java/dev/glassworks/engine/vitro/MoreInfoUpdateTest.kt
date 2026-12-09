@@ -111,6 +111,7 @@ class MoreInfoUpdateTest {
         val s = sheet("on", INSTALL)
         assertEquals("it follows the entity", listOf(ID), watched)
         assertTrue(s.wordsPending)
+        assertEquals("told as its words land (#1793)", setOf(ID), store.wordsWaiters.entities())
         assertEquals(1, DialogPending.count(0, s))
         assertEquals("with a spinner too", 2, DialogPending.count(1, s))
         HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject().put("component.update.entity_component._.state.on", "Update available")), true, listOf("update"))
@@ -121,6 +122,7 @@ class MoreInfoUpdateTest {
         idle()
         assertTrue(s.shown("Update available"))
         assertFalse(s.wordsPending)
+        assertTrue("drawn: waits no more", store.wordsWaiters.entities().isEmpty())
         assertEquals(0, DialogPending.count(0, s))
         assertEquals(0, DialogPending.count(0, null))
     }
@@ -132,6 +134,7 @@ class MoreInfoUpdateTest {
         wordsOnTheirWay = false
         val s = sheet("on", INSTALL)
         assertFalse(s.wordsPending)
+        assertTrue(store.wordsWaiters.entities().isEmpty())
         assertEquals(0, DialogPending.count(0, s))
     }
 
@@ -232,6 +235,7 @@ class MoreInfoUpdateTest {
         ShadowLooper.idleMainLooper(MORE_INFO_WORDS_WAIT_MS + 50, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertTrue(s.shown("On"))
         assertFalse("the device run doesn't wait for words that didn't come", s.wordsPending)
+        assertTrue(store.wordsWaiters.entities().isEmpty())
     }
 
     /**
@@ -249,6 +253,7 @@ class MoreInfoUpdateTest {
         (s.parent as ViewGroup).removeView(s)
         assertTrue("shown on release", s.shown("On"))
         assertFalse(s.wordsPending)
+        assertTrue(store.wordsWaiters.entities().isEmpty())
         val shown = ArrayList<Int>()
         val words = MoreInfoWords(ctx()) { shown += it }
         words.open(ID)

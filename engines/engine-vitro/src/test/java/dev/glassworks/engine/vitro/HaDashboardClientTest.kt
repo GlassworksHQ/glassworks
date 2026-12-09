@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import dev.glassworks.auth.HaSocket
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.COMPONENT_LOADED_DEBOUNCE_MS
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.HistoryPoint
@@ -693,6 +694,81 @@ class HaDashboardClientTest {
         assertEquals("its words once", 1, entityWordsAsks().count { "home_connect" in it.integrations() })
         server.release("frontend/get_translations")
         awaitCondition("then in") { !c.loadDisplayFor(listOf("sensor.washer_operation")) }
+    }
+
+    /**
+     * #1793: a More Info sheet waiting for its entity's words ([EntityStore.wordsWaiters]) is told as they land, while
+     * an icon request is still out (held): not once every display request is in. Not before: told with them in.
+     */
+    @Test
+    fun aSheetWaitingForWordsIsToldAsTheyLandWhileAnIconIsHeld() {
+        keyedRegistry()
+        server.holdTypes += "frontend/get_icons"
+        server.holdTypes += "frontend/get_translations"
+        val c = connected()
+        val washer = "sensor.washer_operation"
+        awaitCondition("the integration's words asked for") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+        val told = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+        store.subscribe(washer) { told += !HaDisplay.wordsMissing(listOf(washer)) }
+        val unwait = store.wordsWaiters.waitFor(washer)
+        try {
+            assertTrue("its words on their way", c.loadDisplayFor(listOf(washer)))
+            awaitCondition("its icons asked for") { server.commands("frontend/get_icons").any { it.optString("category") == "entity" } }
+            assertTrue("nothing yet", told.isEmpty())
+            server.release("frontend/get_translations")
+            awaitCondition("told, its icons still out") { told.contains(true) }
+            assertFalse("not before its words were in", told.contains(false))
+        } finally {
+            unwait()
+            server.release("frontend/get_icons")
+        }
+    }
+
+    private fun componentLoaded(component: String) = server.pushEvent(server.eventSubscriptionId("component_loaded")!!,
+        JSONObject().put("event_type", "component_loaded").put("data", JSONObject().put("component", component)))
+
+    /**
+     * #1793: a panel connected while HA starts has the words of the components HA loads since asked for once their
+     * burst of `component_loaded` events pauses for 500 ms (HA's frontend's debounce, each event waiting it again):
+     * theirs only, in one request of each category, the `entity` words for the integrations with `translation_key`
+     * entities. A platform's event (`hue.light`) adds none. The client's timers run on [ManualClock].
+     */
+    @Test
+    fun componentsHaLoadsWhileStartingHaveTheirWordsAskedForOnceTheirBurstPauses() {
+        keyedRegistry()
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
+        val clock = ManualClock()
+        val c = newClient(clock = clock)
+        c.subscribeViewEntities(emptySet())
+        c.start(null)
+        awaitCondition("component_loaded followed") { server.eventSubscriptionId("component_loaded") != null }
+        awaitCondition("the integration's words at connect") { HaDisplay.hasPlatformWords("home_connect") }
+        c.roundTrip()
+        val before = server.commands("frontend/get_translations").size
+        fun asks() = server.commands("frontend/get_translations").drop(before).map { it.optString("category") to it.integrations() }
+        componentLoaded("miele")
+        componentLoaded("hue.light")
+        c.roundTrip() // the events are in
+        clock.advance(300)
+        componentLoaded("home_connect")
+        c.roundTrip()
+        clock.advance(300) // 500 ms after the first event, 300 after the last
+        c.roundTrip()
+        assertEquals("not while the burst goes on", emptyList<Pair<String, List<String>>>(), asks())
+        clock.advance(200)
+        awaitCondition("asked for") { asks().size == 2 }
+        c.roundTrip()
+        assertEquals(listOf("entity_component" to listOf("miele", "home_connect"), "entity" to listOf("home_connect")), asks())
+    }
+
+    /** #1793: a panel connected to HA running doesn't follow the components it loads (the startup's order stays). */
+    @Test
+    fun aPanelConnectedToHaRunningDoesntFollowComponents() {
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
+        val c = connected()
+        awaitCondition("HA's config in") { c.haConfig.optString("state") == "RUNNING" }
+        c.roundTrip()
+        assertNull(server.eventSubscriptionId("component_loaded"))
     }
 
     /** #1749: a language change asks for every component's words again, in the new language. */

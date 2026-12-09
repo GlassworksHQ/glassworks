@@ -641,7 +641,9 @@ internal class HaBootstrapMetadata(
     fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen -> requests.load(gen, entityIds) }
 
     /** The display requests ([DisplayRequests]): every component's words at connect, the rest per domain. */
-    private val requests = DisplayRequests(transport, displayCount, { write -> applyDisplay(write) }, ::settleDisplay)
+    private val requests = DisplayRequests(transport, displayCount, { write -> applyDisplay(write) }, ::settleDisplay) {
+        if (!closed.get()) store.renotify(store.wordsWaiters.entities().filter { !HaDisplay.wordsMissing(listOf(it)) })
+    }
 
     /**
      * Applies a locale update and, when the language changed, asks again for every translation in the new one (the
@@ -742,6 +744,7 @@ internal class HaBootstrapMetadata(
         // `time_zone: server`)
         // ... and again whenever it changes (Home Assistant has started: the Home panel's dashboard follows it).
         HaCoreConfig.follow(transport) {
+            requests.followComponentsWhileStarting(it)
             haConfig = it
             applyLocale { HaLocale.applyConfig(it) }
             listener.onConfig(it)
