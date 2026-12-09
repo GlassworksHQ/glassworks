@@ -508,22 +508,13 @@ class EntityStore {
     /** Calls every listener again with its entity's current state (HA's display data arrived: re-render). */
     fun renotifyAll() {
         displayGeneration++
-        // Listeners of [DISPLAY_KEY] (no entity has that id) hear only this: a card that reads HA's registries alone.
+        // Listeners of [DISPLAY_KEY] (no entity has that id) hear only this: cards that read HA's registries alone
+        // and islands that diff their icons ([WebIslandBridge.sendChangedIcons], #1719). Store-wide state listeners
+        // ([subscribeAny]) are not called here: display-only updates change no entity state and cards listening on
+        // both [DISPLAY_KEY] and [subscribeAny] (AreaCard, ShoppingListCard) would otherwise post twice.
         for ((id, list) in listeners) {
             val st = states[id]
             list.forEach { notify(it, st) }
-        }
-        // And the listeners of any change (islands, visibility), with every entity the store holds: an island draws
-        // each state's icon from the same display data (WebIslandBridge.islandIcon), and kept its fallback (#1131).
-        if (anyListeners.isEmpty()) return
-        val all = HashSet(states.keys)
-        if (all.isEmpty()) return
-        for (fn in anyListeners) {
-            try {
-                fn(all)
-            } catch (e: Exception) {
-                VitroFailures.report("update", null, e)
-            }
         }
     }
 
