@@ -1,0 +1,72 @@
+{
+ "title": "Entities with a buttons header and footer (hui-buttons-header-footer): the header's buttons over a divider, the rows, a divider, then the footer's buttons",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "entities",
+  "title": "Living room",
+  "header": {
+   "type": "buttons",
+   "entities": [
+    "light.reading_lamp",
+    "scene.movie_night"
+   ]
+  },
+  "entities": [
+   "light.reading_lamp",
+   "switch.patio_heater"
+  ],
+  "footer": {
+   "type": "buttons",
+   "entities": [
+    "light.reading_lamp",
+    "switch.patio_heater",
+    {
+     "entity": "sensor.living_temperature",
+     "name": "Temperature"
+    }
+   ]
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.reading_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": ["brightness"],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Reading Lamp"
+    }
+   },
+   "switch.patio_heater": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   },
+   "scene.movie_night": {
+    "state": "2026-12-08T19:00:00+00:00",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Movie Night"
+    }
+   },
+   "sensor.living_temperature": {
+    "state": "21.4",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "friendly_name": "Living Temperature"
+    }
+   }
+  }
+ }
+}

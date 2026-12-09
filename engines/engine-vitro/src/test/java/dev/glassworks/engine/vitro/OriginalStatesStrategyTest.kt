@@ -211,5 +211,10 @@ class OriginalStatesStrategyTest {
         assertEquals(listOf("Room 2", "Room 9", "Room 10"), listOf("Room 10", "Room 2", "Room 9").sortedWith(c))
         assertEquals(listOf("room a", "Room B"), listOf("Room B", "room a").sortedWith(c))
         assertTrue(c.compare("kitchen", "Kitchen") != 0)
+        // Android 6's approximation (this host JVM has no android.icu): digit runs equal by value are equal, as ICU's
+        // numeric collation has them, so a stable sort keeps them as given; the rest still breaks ties by accent and case.
+        assertEquals("Lamp 02 and Lamp 2 collate equal", 0, c.compare("Lamp 02", "Lamp 2"))
+        assertEquals(listOf("Lamp 2", "Lamp 02", "lamp 3"), listOf("Lamp 2", "Lamp 02", "lamp 3").sortedWith(c))
+        assertTrue("case still breaks a tie", c.compare("lamp 02", "Lamp 2") < 0)
     }
 }

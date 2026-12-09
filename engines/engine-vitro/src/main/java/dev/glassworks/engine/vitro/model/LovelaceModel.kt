@@ -1078,6 +1078,20 @@ object CardRouter {
             c.entities().forEach { it.referencedEntities(out) }
             actionTargets(c.raw)
             c.raw.optJSONArray("entities")?.let { rows -> for (i in 0 until rows.length()) rowTargets(rows.optJSONObject(i)) }
+            // An entities card's buttons `header` and `footer` (hui-buttons-header-footer): each chip's entity and actions.
+            if (c.type == "entities") for (key in listOf("header", "footer")) {
+                val hf = c.raw.optJSONObject(key)?.takeIf { it.optString("type") == "buttons" } ?: continue
+                val arr = hf.optJSONArray("entities") ?: continue
+                for (i in 0 until arr.length()) {
+                    when (val e = arr.opt(i)) {
+                        is String -> e.trim().takeIf { isEntityId(it) }?.let { out += it }
+                        is JSONObject -> {
+                            e.optString("entity", "").trim().takeIf { isEntityId(it) }?.let { out += it }
+                            actionTargets(e)
+                        }
+                    }
+                }
+            }
             // A logbook card's `target` names its entities (one id or a list, each an id or `{entity}`).
             if (c.type == "logbook") c.raw.optJSONObject("target")?.opt("entity_id")?.let { ids ->
                 val list = ids as? JSONArray ?: JSONArray().put(ids)
