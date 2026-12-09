@@ -358,6 +358,8 @@ object VitroDump {
                 slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", v.width).put("h", v.height)
                     .put("type", v.javaClass.simpleName).put("section", section).put("island", island).put("islandIds", islandIds)
                     .put("islandsShown", shownIslands.size)
+                    // Each shown island's card type, in the order of [islandIds]: a missed island's report line names it.
+                    .put("islandTypes", JSONArray().also { a -> shownIslands.filter { it.islandSlotId != null }.forEach { a.put(it.config.type) } })
                     .apply { columns[v]?.let { put("column", it) } })
                 val runs = drawnTexts(v).mapNotNull { d -> run(d, v, i, density)?.let { d.view to it } }
                 val under = covered(runs)

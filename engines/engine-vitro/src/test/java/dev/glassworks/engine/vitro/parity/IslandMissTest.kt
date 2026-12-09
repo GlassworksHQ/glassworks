@@ -184,4 +184,45 @@ class IslandMissTest {
         }
         assertFalse(once.contains("emulator"))
     }
+
+    @Test
+    fun aMissedIslandWhoseCardsSetConfigThrewSaysWhatAndWhich() {
+        // The island bridge's `cardError` (what setConfig threw), as the parity extension keeps it in the page's report:
+        // the report line names the card type and the message, so the next miss explains itself (#1599, b226b).
+        val reports = mapOf(
+            "a" to JSONObject().put("error", true).put("cardError", "Button-card template 'census_name_state_row' is missing!"),
+            "b" to JSONObject().put("error", true).put("cardError", "Button-card template 'census_name_state_row' is missing!"),
+            "c" to JSONObject().put("error", false).put("settled", true),
+            "d" to JSONObject().put("error", true),
+        )
+        assertEquals("custom:button-card's setConfig threw: Button-card template 'census_name_state_row' is missing!",
+            IslandMiss.pageErrors(listOf("a", "b"), listOf("custom:button-card", "custom:button-card")) { reports[it] })
+        assertEquals(null, IslandMiss.pageErrors(listOf("c"), listOf("custom:mushroom-light-card")) { reports[it] })
+        assertEquals(null, IslandMiss.pageErrors(listOf("x"), listOf("custom:button-card")) { reports[it] })
+        // An error with no message kept (an older page, or one the hook missed) still says which card threw.
+        assertEquals("custom:bubble-card's setConfig threw", IslandMiss.pageErrors(listOf("d"), listOf("custom:bubble-card")) { reports[it] })
+    }
+
+    @Test
+    fun aWaitEndedByThePixelsAloneAtItsDeadlineIsNotCalledInAndStill() {
+        // With no island page's report, the pixels decide after ISLAND_UNREPORTED_MS ([fallback]). A wait that ended so,
+        // less than a pass before its deadline, didn't see the islands in: it ran out (b226b: 10 s of both, "4 of 4
+        // drawn ... in and still" while every page had errored).
+        assertEquals("deadline reached, no island report", IslandMiss.waitOutcome("in and still", fallback = true, leftMs = 400, passMs = 3_000))
+        assertEquals("deadline reached, no island report", IslandMiss.waitOutcome("in, still changing after 5000 ms", fallback = true, leftMs = 0, passMs = 3_000))
+        // Earlier than that, the pixels alone decided: said so, beside what they showed.
+        assertEquals("in and still, no island report", IslandMiss.waitOutcome("in and still", fallback = true, leftMs = 48_000, passMs = 3_000))
+        // Pages that reported never took the fallback: as before.
+        assertEquals("in and still", IslandMiss.waitOutcome("in and still", fallback = false, leftMs = 400, passMs = 3_000))
+    }
+
+    @Test
+    fun aWaitThatEndedWithoutTheUnreportedFallbackIsLabelledAsBefore() {
+        // Slots with no island page are done by their pixels with no report at all, often early: the fallback never
+        // decided, so the wait's end is what it saw, even when its deadline was near (Codacy on #1799: an early exit
+        // called "deadline reached" from the deadline's distance alone).
+        assertEquals("in and still", IslandMiss.waitOutcome("in and still", fallback = false, leftMs = 400, passMs = 3_000))
+        assertEquals("in and still", IslandMiss.waitOutcome("in and still", fallback = false, leftMs = 55_000, passMs = 3_000))
+        assertEquals("in, still changing after 5000 ms", IslandMiss.waitOutcome("in, still changing after 5000 ms", fallback = false, leftMs = 0, passMs = 3_000))
+    }
 }
