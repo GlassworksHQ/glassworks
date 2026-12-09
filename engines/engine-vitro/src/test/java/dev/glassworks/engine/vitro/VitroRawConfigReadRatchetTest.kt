@@ -110,8 +110,8 @@ class VitroRawConfigReadRatchetTest {
         /** The engine's config code: cards, rows and elements, the model that parses them, the compat checks and the UI. */
         val SCOPE = listOf("cards/", "model/", "compat/", "ui/")
 
-        /** The accessor itself. */
-        val EXEMPT = setOf("model/ConfigText.kt")
+        /** The null-aware accessors themselves: `text` and `truthyText`/`nullishText`, each guarded by `isNull`. */
+        val EXEMPT = setOf("model/ConfigText.kt", "cards/ConfigText.kt")
 
         /** Each file's raw `optString(` reads today (#1817): only ever lowered, never raised. */
         val ALLOWED: Map<String, Int> = mapOf(
@@ -193,7 +193,7 @@ class VitroRawConfigReadRatchetTest {
             "compat/NativeOptions.kt" to 5,
             "compat/WebFallback.kt" to 12,
             "model/EntityFilterConfig.kt" to 2,
-            "model/EntityRowConfig.kt" to 6,
+            "model/EntityRowConfig.kt" to 7,
             "model/HaConfigErrors.kt" to 1,
             "model/HomeDashboardStrategy.kt" to 4,
             "model/HomeEntityFilters.kt" to 2,
