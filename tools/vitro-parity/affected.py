@@ -56,27 +56,11 @@ ISLAND_RES = "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitr
 # card's entry moves that card between native and island or HA's frontend, nothing else.
 NATIVE_OPTIONS = "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json"
 ISLAND = "(island)"  # the card type WebIslandCardView stands for: every case Vitro draws in islands
-# Code that runs only once a tap opens a sheet or a dialog (More Info, the alarm's code dialog, an action's confirmation,
-# a toast), and Clarity's hooks: the device run never taps. A change there reaches the device run only through a card
-# that uses it to draw, and, for the More Info sheet (MORE_INFO_FILES), through the More Info cases, whose screens open
-# it (batches.mjs).
-NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",
-               VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaCodeDialog.kt",
-               # The confirmation HA's handleAction asks before an action (#1565): opened by a tap, closed by the engine.
-               VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaConfirmDialog.kt",
-               VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt",
-               # Clarity's hooks: they time and count what Vitro draws for the perf harness, and draw nothing.
-               VITRO_SRC + "dev/glassworks/engine/vitro/clarity")
-
-
-def never_drawn(path):
-    return matches(path, NEVER_DRAWN)
-
-
-# The dialogs and the toast among them (#1565): each runs only when a tap opens it (`HaCodeDialog.ask`,
-# `HaConfirmDialog.ask` in an action's handler) or an error shows it, and the engine only closes it or clears its caches.
-# A change to one reaches nothing the device draws, whoever names it. (Clarity's hooks are named by code that draws,
-# so a change to them climbs on, as before.)
+# The dialogs and the toast (#1565): each runs only when a tap opens it (`HaCodeDialog.ask`, `HaConfirmDialog.ask` in an
+# action's handler) or an error shows it, and the engine only closes it or clears its caches. A change to one reaches
+# nothing the device draws, whoever names it: the climb stops at it. test_affected.py pins who names each declaration in
+# them today (TAP_ONLY_USERS there), so a card that starts drawing with one (HaCodeDialog's KeypadGrid, say) fails it.
+# (Clarity's hooks are named by code that draws, so a change to them climbs on.)
 TAP_ONLY = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaCodeDialog.kt",
             VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaConfirmDialog.kt",
             VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt")
@@ -84,6 +68,18 @@ TAP_ONLY = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaCodeDialog.kt",
 
 def tap_only(path):
     return matches(path, TAP_ONLY)
+
+
+# Code that runs only once a tap opens a sheet or a dialog (More Info, TAP_ONLY's dialogs and toast), and Clarity's
+# hooks: the device run never taps. A change there reaches the device run only through a card that uses it to draw,
+# and, for the More Info sheet (MORE_INFO_FILES), through the More Info cases, whose screens open it (batches.mjs).
+NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",) + TAP_ONLY + (
+               # Clarity's hooks: they time and count what Vitro draws for the perf harness, and draw nothing.
+               VITRO_SRC + "dev/glassworks/engine/vitro/clarity",)
+
+
+def never_drawn(path):
+    return matches(path, NEVER_DRAWN)
 
 
 # The More Info sheet's code: the device run opens it on a More Info case's screen (batches.mjs, `more_info`).
