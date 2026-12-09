@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.MarkedLite
 import dev.glassworks.engine.vitro.cards.MORE_INFO_WORDS_WAIT_MS
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.MoreInfoWords
 import dev.glassworks.engine.vitro.cards.MoreInfoUpdateView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -181,6 +182,69 @@ class MoreInfoUpdateTest {
         HaDisplay.reset()
         wordsOnTheirWay = false
         assertTrue(sheet("on", INSTALL).shown("On"))
+    }
+
+    /** The update domain's words and icons, as the client applies them, without their re-render. */
+    private fun wordsLand() {
+        HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject().put("component.update.entity_component._.state.on", "Update available")), true, listOf("update"))
+        HaDisplay.applyIcons(JSONObject().put("resources", JSONObject()), true, listOf("update"))
+    }
+
+    /**
+     * #1748 review: words that land while a bind is drawing don't lift the hold after it (it drew the raw state); the
+     * bind their re-render brings does.
+     */
+    @Test
+    fun wordsLandingMidBindKeepTheHoldUntilABindDrawsThem() {
+        HaDisplay.reset()
+        wordsOnTheirWay = true
+        val shown = ArrayList<Int>()
+        val words = MoreInfoWords(ctx()) { shown += it }
+        words.open(ID)
+        words.beforeBind()
+        wordsLand() // on the socket's thread, as the bind runs
+        words.afterBind()
+        assertEquals("still held", View.INVISIBLE, shown.last())
+        assertTrue(words.pending)
+        words.beforeBind()
+        words.afterBind()
+        assertEquals(View.VISIBLE, shown.last())
+        assertFalse(words.pending)
+    }
+
+    /** #1748 review: once its wait is over, the sheet shows what it has and nothing counts as on its way. */
+    @Test
+    fun theWaitOverEndsWaitingForTheWordsToo() {
+        HaDisplay.reset()
+        wordsOnTheirWay = true
+        val s = sheet("on", INSTALL)
+        ShadowLooper.idleMainLooper(MORE_INFO_WORDS_WAIT_MS + 50, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(s.shown("On"))
+        assertFalse("the device run doesn't wait for words that didn't come", s.wordsPending)
+    }
+
+    /**
+     * #1748 review: a sheet detached while it holds (released: no bind comes after) shows its body, waits no more, and
+     * leaves no timer behind.
+     */
+    @Test
+    fun aSheetDetachedWhileItHoldsShowsItsBodyAndLeavesNoTimer() {
+        HaDisplay.reset()
+        wordsOnTheirWay = true
+        val s = sheet("on", INSTALL)
+        activity.setContentView(s)
+        idle()
+        assertFalse(s.shown("On"))
+        (s.parent as ViewGroup).removeView(s)
+        assertTrue("shown on release", s.shown("On"))
+        assertFalse(s.wordsPending)
+        val shown = ArrayList<Int>()
+        val words = MoreInfoWords(ctx()) { shown += it }
+        words.open(ID)
+        words.release()
+        val calls = shown.size
+        ShadowLooper.idleMainLooper(MORE_INFO_WORDS_WAIT_MS * 2, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("no timer after release", calls, shown.size)
     }
 
     @Test

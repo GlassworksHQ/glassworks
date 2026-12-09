@@ -79,7 +79,7 @@ object HaDisplay {
     private val translatedPlatforms = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val iconDomains = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val iconPlatforms = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
-    /** Domains (`d:`) and integrations (`p:`) whose words or icons HA refused this connection: not waited for. */
+    /** Words (`t`) and icons (`i`) of domains (`d:`) and integrations (`p:`) HA refused this connection: not waited for. */
     private val refused = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     /** Held by [connectionTo] and [reset] (which it calls): a leaf ([OrderedLock.LEAF]). */
@@ -123,16 +123,17 @@ object HaDisplay {
      * so every label is replaced).
      */
     fun forgetTranslations() {
-        translatedDomains.clear(); translatedPlatforms.clear(); refused.clear()
+        translatedDomains.clear(); translatedPlatforms.clear(); refused.removeAll { it.startsWith("t") }
     }
 
     /**
-     * HA refused [names]' display data (`frontend/get_icons` or `get_translations` for `entity_component` or `entity`):
-     * nothing more comes for them on this connection, so [missingFor] no longer counts them (a More Info sheet waits
-     * for what's missing, MoreInfoWords). Their states keep Vitro's own words, as before HA's answer ([stateLabel]).
+     * HA refused [names]' [icons] (`frontend/get_icons`) or words (`get_translations`), for `entity_component`
+     * ([component]) or `entity`: nothing more of that kind comes for them on this connection, so [missingFor] no longer
+     * counts it (a More Info sheet waits for what's missing, MoreInfoWords); the other kind is still waited for. Their
+     * states keep Vitro's own words, as before HA's answer ([stateLabel]).
      */
-    fun refused(component: Boolean, names: Collection<String>) {
-        names.forEach { refused += (if (component) "d:" else "p:") + it }
+    fun refused(component: Boolean, icons: Boolean, names: Collection<String>) {
+        names.forEach { refused += (if (icons) "i" else "t") + (if (component) "d:" else "p:") + it }
     }
 
     /** Reads `list_for_display`'s result (`entities: [{ei, pl, tk, dp, ic}, ...]`). */
@@ -267,9 +268,9 @@ object HaDisplay {
         val platforms = HashSet<String>()
         for (id in entityIds) {
             val d = id.substringBefore('.', "")
-            if (d.isNotEmpty() && "d:$d" !in refused && (d !in translatedDomains || d !in iconDomains)) domains += d
+            if (d.isNotEmpty() && ((d !in translatedDomains && "td:$d" !in refused) || (d !in iconDomains && "id:$d" !in refused))) domains += d
             registry[id]?.takeIf { it.translationKey != null }?.platform?.let { p ->
-                if ("p:$p" !in refused && (p !in translatedPlatforms || p !in iconPlatforms)) platforms += p
+                if ((p !in translatedPlatforms && "tp:$p" !in refused) || (p !in iconPlatforms && "ip:$p" !in refused)) platforms += p
             }
         }
         return domains to platforms

@@ -611,6 +611,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             if (binding === bound) binding = null
         }
         updater = { st ->
+            words.beforeBind()
             setTitle(id, st)
             bound.bind(st)
             words.afterBind()

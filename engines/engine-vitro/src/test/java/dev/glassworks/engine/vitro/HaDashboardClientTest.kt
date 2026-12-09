@@ -406,6 +406,39 @@ class HaDashboardClientTest {
         assertFalse("nothing to ask for an id with no domain", c.loadDisplayFor(listOf("nodomain")))
     }
 
+    /**
+     * #1748 review: HA refusing a domain's icons doesn't end the wait for its words, still on their way; and words
+     * asked for already (reserved, the request out) count as on their way.
+     */
+    @Test
+    fun anIconRefusalDoesntEndTheWaitForWords() {
+        server.holdTypes += "frontend/get_translations"
+        val c = connected()
+        assertTrue(c.loadDisplayFor(listOf("update.hallway_display_firmware")))
+        awaitCondition("the update domain's icons refused") {
+            server.commands("frontend/get_icons").any { m -> m.optString("category") == "entity_component" && m.getJSONArray("integration").toString().contains("\"update\"") } &&
+                server.answered.count { it == "frontend/get_icons" } >= server.commands("frontend/get_icons").size
+        }
+        // One more round trip: its answer is read after the icons' refusal, so that refusal has been applied by then.
+        val after = java.util.concurrent.CompletableFuture<Boolean>()
+        c.callWs(JSONObject().put("type", "get_config")) { ok, _, _ -> after.complete(ok) }
+        after.get(10, TimeUnit.SECONDS)
+        assertTrue("its words are still on their way, asked for already", c.loadDisplayFor(listOf("update.hallway_display_firmware")))
+        server.release("frontend/get_translations")
+        awaitCondition("and refused too: nothing on its way") { !c.loadDisplayFor(listOf("update.hallway_display_firmware")) }
+    }
+
+    /** #1748 review: what HA refused is asked for again on the next connection, as what it answered is. */
+    @Test
+    fun refusalsAreForgottenOnANewConnection() {
+        HaDisplay.connectionTo("http://192.0.2.10:8123")
+        HaDisplay.refused(component = true, icons = false, names = listOf("update"))
+        HaDisplay.refused(component = true, icons = true, names = listOf("update"))
+        assertTrue(HaDisplay.missingFor(listOf("update.x")).first.isEmpty())
+        HaDisplay.connectionTo("http://192.0.2.10:8123")
+        assertEquals(setOf("update"), HaDisplay.missingFor(listOf("update.x")).first)
+    }
+
     @Test
     fun theUserRequestsComeAfterTheFirstTenStartupRequests() {
         connected(connect = userDataConnect(JSONObject(), null))
