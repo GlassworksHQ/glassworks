@@ -40,7 +40,7 @@ internal object EntitiesHeaderFooter {
          */
         fun around(col: View): Pair<View, Int> {
             if (header == null && footer == null) return col to WRAP_CONTENT
-            val card = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+            val card = Stack(ctx, footer)
             // `.header:not(:has(> hui-buttons-header-footer)) { margin-bottom: 16px }`: a graph's or picture's; the
             // buttons' divider has it.
             header?.let { h ->
@@ -50,8 +50,30 @@ internal object EntitiesHeaderFooter {
             }
             card.addView(col, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             // `.footer { margin-top: -16px }`: over `#states`' bottom padding (the buttons' divider margin stands in for it).
-            footer?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -ctx.px(16f) }) }
+            footer?.let { card.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -ctx.px(FOOTER_OVERLAP) }) }
             return card to MATCH_PARENT
+        }
+    }
+
+    /** `.footer`'s `margin-top: -16px`, in CSS px. */
+    private const val FOOTER_OVERLAP = 16f
+
+    /**
+     * ha-card's column. Android's LinearLayout counts a child's height and margins only when they lengthen the column
+     * (`max(total, total + child)`), so a footer shorter than its -16 px margin (a wide picture on a narrow card) would
+     * leave the card ending at `#states`' padding. HA's flex column ends at the footer, `#states`' empty padding under
+     * it: the column is that much shorter, unless its height was given.
+     */
+    private class Stack(private val ctx: VitroCardContext, private val footer: View?) : LinearLayout(ctx.context) {
+        init { orientation = VERTICAL }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            val f = footer?.takeIf { it.visibility != GONE } ?: return
+            val short = ctx.px(FOOTER_OVERLAP) - f.measuredHeight
+            if (short > 0 && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
+                setMeasuredDimension(measuredWidthAndState, (measuredHeight - short).coerceAtLeast(0))
+            }
         }
     }
 
