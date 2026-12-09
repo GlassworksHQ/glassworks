@@ -98,7 +98,7 @@ class NativeOptionsTest {
         assertEquals(emptyList<String>(), card("glance", """{"entities": ["sensor.a"], "column_width": "25%"}"""))
         assertEquals(emptyList<String>(), NativeOptions.viewReasons(JSONObject("""{"id": "home", "title": "Home", "cards": []}""")))
         // HA reads these, and Vitro doesn't draw them: they fall back as before.
-        assertEquals(listOf("`entities` `footer` isn't drawn natively"), card("entities", """{"entities": ["light.a"], "footer": {"type": "buttons", "entities": ["light.a"]}}"""))
+        assertEquals(listOf("`entities` `footer.type: graph` isn't drawn natively: Vitro draws only HA's buttons header and footer on an entities card (#861)"), card("entities", """{"entities": ["light.a"], "footer": {"type": "graph", "entity": "sensor.a"}}"""))
         assertEquals(listOf("`picture-entity` `state_image` isn't drawn natively"), card("picture-entity", """{"entity": "light.a", "state_image": {"on": "/local/on.png"}}"""))
         // Legacy card-mod read `style:`: it counts as read until that's decided.
         assertEquals(listOf("`tile` `style` isn't drawn natively"), card("tile", """{"entity": "light.a", "style": "ha-card { color: red; }"}"""))

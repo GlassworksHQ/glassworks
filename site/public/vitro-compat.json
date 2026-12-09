@@ -1562,6 +1562,62 @@
           "@rowConfig"
         ]
       },
+      "entitiesHeaderFooter": {
+        "by": "type",
+        "why": "Vitro draws only HA's buttons header and footer on an entities card (#861)",
+        "cases": {
+          "buttons": {
+            "keys": {
+              "type": "any",
+              "entities": {
+                "list": "@buttonsHeaderEntry",
+                "array": true,
+                "why": "HA's processConfigEntities throws on entities that aren't a list"
+              }
+            },
+            "required": [
+              "entities"
+            ]
+          }
+        }
+      },
+      "buttonsHeaderEntry": {
+        "anyOf": [
+          {
+            "pattern": "^[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$",
+            "why": "HA's processConfigEntities throws on an invalid entity id"
+          },
+          {
+            "keys": {
+              "entity": {
+                "pattern": "^[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$",
+                "why": "HA's processConfigEntities throws on an invalid entity id"
+              },
+              "name": "@name",
+              "icon": "@icon",
+              "show_name": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "show_icon": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "tap_action": "@action",
+              "hold_action": "@action",
+              "double_tap_action": "@action"
+            },
+            "required": [
+              "entity"
+            ]
+          }
+        ],
+        "note": "A buttons header or footer's entry: HA's processConfigEntities throws on an object without `entity`"
+      },
       "buttonsRowEntry": {
         "anyOf": [
           {
@@ -4656,6 +4712,8 @@
           "entities": {
             "list": "@entityRow"
           },
+          "header": "@entitiesHeaderFooter",
+          "footer": "@entitiesHeaderFooter",
           "show_header_toggle": {
             "values": [
               false
@@ -5725,8 +5783,28 @@
       },
       "empty-state": {
         "keys": {
-          "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
-          "icon_color": {"anyOf": ["@cssColor", {"values": [""]}], "why": "an empty color is none, the icon in --secondary-text-color"},
+          "icon": {
+            "anyOf": [
+              "@icon",
+              {
+                "values": [
+                  ""
+                ]
+              }
+            ],
+            "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+          },
+          "icon_color": {
+            "anyOf": [
+              "@cssColor",
+              {
+                "values": [
+                  ""
+                ]
+              }
+            ],
+            "why": "an empty color is none, the icon in --secondary-text-color"
+          },
           "title": "text",
           "content": "text",
           "content_only": "@bool",
@@ -5748,7 +5826,17 @@
                   ],
                   "why": "Vitro draws HA's brand buttons"
                 },
-                "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
+                "icon": {
+                  "anyOf": [
+                    "@icon",
+                    {
+                      "values": [
+                        ""
+                      ]
+                    }
+                  ],
+                  "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+                },
                 "tap_action": "@action"
               }
             }
