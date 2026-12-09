@@ -9,6 +9,7 @@ import android.app.Application
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.GaugeCardView
 import dev.glassworks.engine.vitro.cards.HeadingCardView
@@ -62,7 +63,7 @@ class NullConfigKeysTest {
 
     private fun deep(v: Any?): Any? = when (v) {
         is JSONObject -> AndroidJson().also { o -> v.keys().forEach { k -> o.put(k, deep(v.get(k))) } }
-        is JSONArray -> JSONArray().also { a -> (0 until v.length()).forEach { a.put(deep(v.get(it))) } }
+        is JSONArray -> JSONArray().also { a -> for (i in 0 until v.length()) a.put(deep(v.get(i))) }
         else -> v
     }
 
@@ -110,8 +111,23 @@ class NullConfigKeysTest {
             HaCardSize.of(card("""{"type": "entities", "title": null, "entities": ["light.a"]}""")), 0.0)
     }
 
+    @Test fun anEntitiesCardsEmptyHeaderToggleIsNoToggle() {
+        // hui-entities-card's computeShowHeaderToggle: `show_header_toggle === undefined` counts the rows; a null is
+        // defined, so it's `!!config.show_header_toggle`, false: no switch, drawn or sized, as with false.
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
+        store.putLocal(EntityState("light.b", "on", mapOf("friendly_name" to "B")))
+        fun entities(toggle: String) = card("""{"type": "entities", "title": "Lights"$toggle, "entities": ["light.a", "light.b"]}""")
+        fun switches(c: CardConfig) = all(lay(EntitiesCardView(ctx(), c))).count { it is dev.glassworks.engine.vitro.cards.HaSwitchView && it.visibility == View.VISIBLE }
+        val off = entities(""", "show_header_toggle": false""")
+        val empty = entities(""", "show_header_toggle": null""")
+        assertEquals("drawn as false", switches(off), switches(empty))
+        assertEquals("sized as false", HaCardSize.of(off), HaCardSize.of(empty), 0.0)
+        assertTrue("two lights and a title: a header switch by default", switches(entities("")) > switches(off))
+    }
+
     @Test fun aGaugeSegmentsEmptyColorAndLabelAreNone() {
-        // hui-gauge-card: `segment.label ?` replaces the value; an empty color is --info-color.
+        // hui-gauge-card: `segment.label ?` replaces the value. An empty color draws as a missing one: --info-color in
+        // Vitro, where HA gives a segment without a color no stroke at all (hui-gauge-card.ts:331), a known difference.
         store.putLocal(EntityState("sensor.ink", "74", mapOf("friendly_name" to "Ink", "unit_of_measurement" to "%")))
         fun gauge(seg: String) = lay(GaugeCardView(ctx(), card("""{"type": "gauge", "entity": "sensor.ink", "needle": true, "segments": [{"from": 0$seg}]}""")))
         val absent = gauge("")
@@ -124,10 +140,17 @@ class NullConfigKeysTest {
     @Test fun aHeadingAndItsEntitiesLeftEmptyDrawAsLeftOut() {
         store.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen")))
         fun heading(extra: String, badge: String) = lay(HeadingCardView(ctx(),
-            card("""{"type": "heading"$extra, "badges": [{"type": "entity", "entity": "light.kitchen"$badge}]}""")))
+            card("""{"type": "heading"$extra, "badges": [{"type": "entity", "entity": "light.kitchen", "state_content": ["name", "state"]$badge}]}""")))
+        // The badge shows its name (state_content has it), so an empty `name` must be the entity's, not "null".
         val absent = heading(""", "heading": "Kitchen"""", "")
-        val empty = heading(""", "heading": "Kitchen", "heading_style": null""", """, "icon": null, "color": null, "name": null""")
+        val empty = heading(""", "heading": "Kitchen", "subtitle": null""", """, "icon": null, "color": null, "name": null""")
         assertEquals(drawn(absent), drawn(empty))
+        // hui-entity-heading-badge: `{...DEFAULT_CONFIG, ...config}`, then `config.show_icon ?` and `config.show_state ?`:
+        // a null there replaces the default and hides the icon and the state, as false does.
+        val hidden = heading(""", "heading": "Kitchen"""", """, "show_icon": false, "show_state": false""")
+        val nulls = heading(""", "heading": "Kitchen"""", """, "show_icon": null, "show_state": null""")
+        assertEquals(drawn(hidden), drawn(nulls))
+        assertTrue("the icon and state hidden: ${drawn(nulls)}", drawn(nulls) != drawn(absent))
         // `this._config.heading ?`: no heading at all, never the text "null".
         val none = heading(""", "heading": null""", "")
         assertTrue(drawn(none).toString(), drawn(none).none { "null" in it })
@@ -146,7 +169,8 @@ class NullConfigKeysTest {
         val absent = lay(EntityCardView(ctx(), card("""{"type": "entity", "entity": "light.kitchen"}""")))
         val empty = lay(EntityCardView(ctx(), card("""{"type": "entity", "entity": "light.kitchen", "color": null, "state_color": null}""")))
         assertEquals(drawn(absent), drawn(empty))
-        // Anything but a light isn't colored by default: an empty color doesn't color it either.
+        // Anything but a light isn't colored by default: an empty color doesn't color it either. (This is the case
+        // that tells `colored` reading "null" as a color apart: on a light both are colored.)
         store.putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
         val plain = lay(EntityCardView(ctx(), card("""{"type": "entity", "entity": "switch.fan"}""")))
         val emptyColor = lay(EntityCardView(ctx(), card("""{"type": "entity", "entity": "switch.fan", "color": null}""")))
