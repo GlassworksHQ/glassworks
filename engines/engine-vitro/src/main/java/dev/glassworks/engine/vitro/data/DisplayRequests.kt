@@ -177,8 +177,11 @@ internal class DisplayRequests(
         ask(gen, "frontend/get_icons", "entity_component", newDomains) { HaDisplay.applyIcons(it, true, newDomains) }
         ask(gen, "frontend/get_translations", "entity_component", words) { HaDisplay.applyTranslations(it, true, words) }
         ask(gen, "frontend/get_icons", "entity", newPlatforms) { HaDisplay.applyIcons(it, false, newPlatforms) }
-        // An integration's words the connect's request is fetching come with it ([loadIntegrationWords]).
-        val platformWords = synchronized(lock) { if (integrationGen == gen) newPlatforms.filter { it !in integrationWordsOut } else newPlatforms }
+        // An integration's words already in (its icons may not be) aren't asked for again, nor those the connect's request
+        // is fetching, which come with it ([loadIntegrationWords]).
+        val platformWords = synchronized(lock) {
+            newPlatforms.filter { !HaDisplay.hasPlatformWords(it) && (integrationGen != gen || it !in integrationWordsOut) }
+        }
         ask(gen, "frontend/get_translations", "entity", platformWords) { HaDisplay.applyTranslations(it, false, platformWords) }
     }
 

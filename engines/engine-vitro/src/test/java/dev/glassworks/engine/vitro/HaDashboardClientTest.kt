@@ -528,6 +528,16 @@ class HaDashboardClientTest {
 
     private fun entityWordsAsks() = server.commands("frontend/get_translations").filter { it.optString("category") == "entity" }
 
+    /**
+     * One request sent and answered after everything the client sent before it: the fake reads one socket in order, so
+     * whatever went out before has been received by then. Counting after it waits on the requests, not on a clock.
+     */
+    private fun HaDashboardClient.roundTrip() {
+        val answered = java.util.concurrent.CompletableFuture<Boolean>()
+        callWs(JSONObject().put("type", "get_config")) { ok, _, _ -> answered.complete(ok) }
+        answered.get(10, TimeUnit.SECONDS)
+    }
+
     /** A washer of an integration whose entities have a `translation_key`, and a lamp of one whose don't; neither followed. */
     private fun keyedRegistry() {
         server.entityRegistryDisplay = JSONObject().put("entities", org.json.JSONArray()
@@ -550,6 +560,7 @@ class HaDashboardClientTest {
         awaitCondition("the washer's words in") { HaDisplay.hasPlatformWords("home_connect") }
         assertEquals("one request, for the keyed integration only", listOf(listOf("home_connect")), entityWordsAsks().map { it.integrations() })
         assertFalse("its More Info doesn't wait", c.loadDisplayFor(listOf("sensor.washer_operation")))
+        c.roundTrip() // what that sent (its icons, and its words if it asked again) is in
         assertEquals("not asked again for it", 1, entityWordsAsks().size)
     }
 
@@ -562,9 +573,9 @@ class HaDashboardClientTest {
         keyedRegistry()
         server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
             .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
-        connected()
+        val c = connected()
         awaitCondition("the washer's words in") { HaDisplay.hasPlatformWords("home_connect") }
-        Thread.sleep(300) // a second request, if one were coming, would be out by now
+        c.roundTrip() // everything the startup sent for it is in
         assertEquals(1, entityWordsAsks().count { "home_connect" in it.integrations() })
     }
 
@@ -620,6 +631,7 @@ class HaDashboardClientTest {
         awaitCondition("the integration's words asked for") { entityWordsAsks().any { "home_connect" in it.integrations() } }
         assertTrue("on their way", c.loadDisplayFor(listOf("sensor.washer_operation")))
         awaitCondition("its icons asked for") { server.commands("frontend/get_icons").any { it.optString("category") == "entity" } }
+        c.roundTrip() // and its words, had it asked for them again
         assertEquals("its words once", 1, entityWordsAsks().count { "home_connect" in it.integrations() })
         server.release("frontend/get_translations")
         awaitCondition("then in") { !c.loadDisplayFor(listOf("sensor.washer_operation")) }
