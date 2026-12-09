@@ -973,4 +973,49 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(javaFloat.ok).toBe(true);
     expect(javaFloat.triggers[0].reasons).not.toContain(backwards);
   });
+
+  it("matches Kotlin toDoubleOrNull() semantics for mini-graph-card numbers", () => {
+    const extrema = "mini-graph-card `show.extrema` over more than 24 hours";
+    const wholeHours = "mini-graph-card `hours_to_show` that isn't a whole number of hours";
+    const missingEndpoints = "mini-graph-card `color_thresholds` without a first and last `value`";
+    const run = (card: Record<string, unknown>) => {
+      const r = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", entities: ["sensor.a"], ...card }] }] }));
+      expect(r.ok).toBe(true);
+      return r.triggers[0].reasons;
+    };
+    expect(run({ hours_to_show: "48d", show: { extrema: true } })).toContain(extrema);
+    expect(run({ hours_to_show: "NaN" })).toContain(wholeHours);
+    expect(run({ hours_to_show: "Infinity", show: { extrema: true } })).toContain(extrema);
+    expect(run({ hours_to_show: "Infinity", show: { extrema: true } })).not.toContain(wholeHours);
+    expect(run({ hours_to_show: "0x30p0", show: { extrema: true } })).toContain(extrema);
+    expect(run({ hours_to_show: "0x30p0", show: { extrema: true } })).not.toContain(wholeHours);
+    expect(run({ hours_to_show: "48\u0001", show: { extrema: true } })).toContain(extrema);
+    expect(run({ hours_to_show: "48\ufeff", show: { extrema: true } })).not.toContain(extrema);
+    expect(run({ hours_to_show: "48\u0085", show: { extrema: true } })).not.toContain(extrema);
+    expect(run({ color_thresholds: [{ value: "1_0", color: "#00ff00" }, { value: 30, color: "#ff0000" }] })).toContain(missingEndpoints);
+    // Android's platform org.json returns "null" from optString("color") on JSON null (whereas JVM org.json returns "").
+    expect(run({ entities: [{ entity: "sensor.a", color: null }] })).toContain(
+      "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
+    );
+    // Trailing-decimal channels ("1.") are accepted by Kotlin's toDoubleOrNull() in ThemeResolver.parseColor; "." and "1.2.3" are not.
+    const trailing = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", entities: ["sensor.a"], line_color: ["rgb(1., 2, 3)", "hsl(180., 50.%, 50.%)"] }] }] }));
+    expect(trailing.ok).toBe(true);
+    expect(trailing.triggers).toHaveLength(0);
+    expect(run({ line_color: "rgb(., 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    // Object colors with non-callable toString must not throw.
+    expect(run({ entities: [{ entity: "sensor.a", color: { toString: null } }] })).toContain(
+      "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
+    );
+    expect(run({ line_color: [{ toString: null }] })).toContain(
+      "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
+    );
+    // Long invalid inputs must not backtrack quadratically.
+    const longDigits = "1".repeat(32000);
+    const t0 = performance.now();
+    expect(run({ line_color: `rgb(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ line_color: `hsl(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ hours_to_show: `${longDigits}x` })).not.toContain(extrema);
+    expect(performance.now() - t0).toBeLessThan(500);
+  });
 });
