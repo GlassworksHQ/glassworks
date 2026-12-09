@@ -20,14 +20,19 @@ import org.json.JSONObject
  * - **Per domain and integration** ([load]): the icons (HA loads those lazily, per domain), and the words of an
  *   integration's entities or a domain the connect request didn't cover. Each is asked once per connection.
  *
+ * - **The components HA loads later** ([componentLoaded]): their words again, once HA's burst of `component_loaded`
+ *   events pauses, as HA's frontend refetches (`translations-mixin.ts`, 500 ms), but only theirs.
+ *
  * Each request is counted on [displayCount] for its connection and settled by [settle], which re-renders once all of
- * them are in; [apply] writes what came, while the client is open.
+ * them are in; [apply] writes what came, while the client is open, and [wordsIn] tells a More Info sheet waiting for
+ * words as each answer of them lands, not when the last display request does.
  */
 internal class DisplayRequests(
     private val transport: HaWsTransport,
     private val displayCount: DisplayCount,
     private val apply: (write: () -> Unit) -> Unit,
     private val settle: (gen: Int) -> Unit,
+    private val wordsIn: (gen: Int) -> Unit,
 ) {
     private val lock = Any()
 
@@ -108,6 +113,8 @@ internal class DisplayRequests(
                 // A new connection's: what an ended one left waiting was asked for on it, and goes with it. A language
                 // change keeps them (they're asked in the new language once this answers).
                 if (allWordsGen != gen) deferred.clear()
+                // Every loaded component's words, those of the components a burst waits on too ([componentLoaded]).
+                loaded.clear()
                 allWordsGen = gen
                 allWordsIn = false
                 ++allWordsSeq
@@ -119,7 +126,7 @@ internal class DisplayRequests(
             if (gen != transport.generation) return@request
             // Words in a language the user has left since: that language's request is on its way.
             val result = if (res.optBoolean("success", false) && language == HaLocale.current.language) res.optJSONObject("result") else null
-            result?.let { r -> apply { HaDisplay.applyTranslations(r, true, domainsOf(r)) } }
+            result?.let { r -> apply { HaDisplay.applyTranslations(r, true, domainsOf(r)) }; wordsIn(gen) }
             componentWordsIn(gen, seq)
             settle(gen)
         }
@@ -182,9 +189,77 @@ internal class DisplayRequests(
             // Refused: nothing more comes this connection, and a More Info sheet doesn't wait for it (#1744).
             if (res.optBoolean("success", false)) res.optJSONObject("result")?.let { r -> apply { write(r) } }
             else apply { HaDisplay.refused(category == "entity_component", type == "frontend/get_icons", names) }
+            if (type == "frontend/get_translations") wordsIn(gen)
             settle(gen)
         }
         if (sent < 0) settle(gen) // not sent (the connection is going): nothing else will settle it
+    }
+
+    /** Components loaded on connection [loadedGen] whose words wait out the burst ([componentLoaded]). Guarded by [lock]. */
+    private val loaded = LinkedHashSet<String>()
+    private var loadedGen = -1
+    private var loadedEvents = 0
+
+    /** The connection whose `component_loaded` events are followed ([followComponentsWhileStarting]). Guarded by [lock]. */
+    private var componentsFollowedGen = -1
+
+    /**
+     * A panel that connects while HA is starting ([config]'s `state` isn't `RUNNING`) follows the components HA loads
+     * from then on ([componentLoaded]), on that connection. HA's frontend follows them always; once HA runs, a component
+     * that loads is a new integration, whose registry entries bring its words.
+     */
+    fun followComponentsWhileStarting(config: JSONObject) {
+        if (config.optString("state", "RUNNING") == "RUNNING") return
+        val gen = transport.generation
+        synchronized(lock) {
+            if (gen != transport.generation || componentsFollowedGen == gen) return
+            componentsFollowedGen = gen
+        }
+        val msg = JSONObject().put("type", "subscribe_events").put("event_type", "component_loaded")
+        transport.subscribeWithId(msg, expectedGen = gen, onStarted = { componentsFollowed(gen) }) { _, ev ->
+            componentLoaded(gen, ev.optJSONObject("data")?.optString("component").orEmpty())
+        }
+    }
+
+    /**
+     * HA follows `component_loaded` for connection [gen] from now on. A connect request already sent may have missed a
+     * component HA loaded before now, which no event will name: it's sent once more, from what HA has loaded by now
+     * (#1808 review). One not sent yet has those words when it goes.
+     */
+    private fun componentsFollowed(gen: Int) {
+        if (synchronized(lock) { allWordsGen == gen && gen == transport.generation }) loadComponentWords(gen)
+    }
+
+    /**
+     * HA loaded [component] on connection [gen] (its `component_loaded` event): a panel that connected while HA was
+     * starting has no words for it yet (the connect request had only what was loaded then). Its `entity_component`
+     * words, and its `entity` words for an integration with `translation_key` entities, are asked for once the burst of
+     * events pauses for [COMPONENT_LOADED_DEBOUNCE_MS], as HA's frontend does, though HA's asks again for every set-up
+     * category whole. A platform's event (`hue.light`, a dot) is skipped: its integration's own brings those words.
+     */
+    fun componentLoaded(gen: Int, component: String) {
+        if (component.isEmpty() || '.' in component) return
+        val event = synchronized(lock) {
+            if (gen != transport.generation) return
+            if (loadedGen != gen) { loaded.clear(); loadedGen = gen }
+            loaded += component
+            ++loadedEvents
+        }
+        transport.schedule(COMPONENT_LOADED_DEBOUNCE_MS) { componentsLoaded(gen, event) }
+    }
+
+    /** The burst whose last event was [event] is over: its components' words, in one request of each category. */
+    private fun componentsLoaded(gen: Int, event: Int) {
+        val names = synchronized(lock) {
+            if (event != loadedEvents) return
+            // Before this connection's connect request is out (the user's language not known yet), it asks for them with
+            // the rest; a connection that has ended since has another's (and [ask] sends nothing on it).
+            loaded.toList().also { loaded.clear() }.takeIf { allWordsGen == gen } ?: return
+        }
+        // Asked again even if Vitro has them: an answer before the component loaded had none of its words.
+        ask(gen, "frontend/get_translations", "entity_component", names) { HaDisplay.applyTranslations(it, true, names) }
+        val keyed = HaDisplay.keyedPlatforms().let { k -> names.filter { it in k } }
+        ask(gen, "frontend/get_translations", "entity", keyed) { HaDisplay.applyTranslations(it, false, keyed) }
     }
 
     /** The domains whose `entity_component` words [result] holds (`component.<domain>.entity_component.…`). */
@@ -200,3 +275,6 @@ internal class DisplayRequests(
         return out
     }
 }
+
+/** HA's frontend's wait after a `component_loaded` event before it asks for the words again (`translations-mixin.ts`). */
+internal const val COMPONENT_LOADED_DEBOUNCE_MS = 500L
