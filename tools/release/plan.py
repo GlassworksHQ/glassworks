@@ -405,9 +405,11 @@ def print_item(root, version, spec):
     if kind not in ('line', 'frame') or not re.match(r'^[a-z0-9][a-z0-9-]*$', name):
         print(f'::error::--item {spec}: line:<name> or frame:<id>', file=sys.stderr)
         return 1
+    # A -beta.N version only goes out on the beta channel, so its item is the beta channel's; the jobs don't pass one.
+    channel = 'beta' if appversion.is_prerelease(version) else 'stable'
     try:
         p = plan(root, version, f'{name}:app' if kind == 'line' and (pathlib.Path(root) / 'frames' / name).is_dir()
-                 else (f'{name}:frame' if kind == 'frame' else name), 'stable', (), dry_run=True)
+                 else (f'{name}:frame' if kind == 'frame' else name), channel, (), dry_run=True)
     except PlanError as e:
         print(f'::error::{e}', file=sys.stderr)
         return 1

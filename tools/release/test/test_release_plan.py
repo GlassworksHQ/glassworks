@@ -652,6 +652,16 @@ class Outputs(Fixture):
                                 '--item', bad], capture_output=True, text=True)
             self.assertEqual(1, r.returncode, bad)
 
+    def test_one_item_of_a_beta(self):
+        # The build jobs ask for their item with no channel: a -beta.N version is the beta channel's.
+        for line, task in (('aqara-s1-plus', None), ('generic-android', ':generic-android:assembleRelease')):
+            r = subprocess.run(['python3', str(ROOT / 'tools/release/plan.py'), '--root', str(self.root), '--version',
+                                '1.1.0-beta.1', '--item', f'line:{line}'], capture_output=True, text=True)
+            self.assertEqual(0, r.returncode, r.stderr)
+            item = json.loads(r.stdout)
+            self.assertEqual('1.1.0-beta.1', item['version'])
+            self.assertTrue(item['prerelease'])
+
 
 if __name__ == '__main__':
     unittest.main()
