@@ -1,0 +1,12 @@
+{
+ "title": "Picture: an SVG by URL (#1783). HA's img draws any SVG; Vitro's picture loader decodes bitmaps, so the card goes to HA's frontend",
+ "route": "frontend",
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/plan.svg"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

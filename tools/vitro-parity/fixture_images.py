@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The parity corpus's own pictures (MIT): drawn here, pixel by pixel, so they come from no one's media or photos.
 
-  python3 tools/vitro-parity/fixture_images.py     # writes engines/engine-vitro/src/test/parity/fixtures/images/*.png
+  python3 tools/vitro-parity/fixture_images.py     # writes engines/engine-vitro/src/test/parity/fixtures/images/*.png and plan.svg
 
 Touches: only those files. The fake HA serves them at /local/vitro-harness-fixtures/images/ (a fixture's
 entity_picture), and Vitro's fixture server hands them over from the same folder.
@@ -76,12 +76,31 @@ def banner(u, v):
     return px
 
 
+# A floor plan by URL (#1783): HA's img draws any SVG, which Vitro sends to HA's frontend. Shapes only, no text.
+PLAN_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 160" width="320" height="160">
+  <rect width="320" height="160" fill="#f4efe6"/>
+  <g fill="none" stroke="#3b4252" stroke-width="4">
+    <rect x="12" y="12" width="296" height="136"/>
+    <path d="M140 12 V96 M140 120 V148 M140 80 H308 M220 80 V148"/>
+  </g>
+  <rect x="16" y="16" width="120" height="128" fill="#a3be8c" fill-opacity="0.45"/>
+  <rect x="144" y="16" width="160" height="60" fill="#88c0d0" fill-opacity="0.45"/>
+  <rect x="144" y="84" width="72" height="60" fill="#ebcb8b" fill-opacity="0.55"/>
+  <rect x="224" y="84" width="80" height="60" fill="#b48ead" fill-opacity="0.45"/>
+  <circle cx="76" cy="80" r="14" fill="#d08770"/>
+</svg>
+"""
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name, (w, h, fn) in {"album.png": (300, 300, album), "person.png": (160, 160, person), "camera.png": (480, 270, camera), "banner.png": (960, 64, banner)}.items():
         with open(os.path.join(OUT, name), "wb") as f:
             f.write(png(w, h, fn))
         print(os.path.relpath(os.path.join(OUT, name)))
+    with open(os.path.join(OUT, "plan.svg"), "w") as f:
+        f.write(PLAN_SVG)
+    print(os.path.relpath(os.path.join(OUT, "plan.svg")))
 
 
 if __name__ == "__main__":

@@ -49,7 +49,7 @@ import { imageOutcomes, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, notOurs } from './lib/harness.mjs';
-import { FIXTURE_PREFIX, fixtureFile, fixtureResources } from './lib/fixtures.mjs';
+import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureResources } from './lib/fixtures.mjs';
 import { masonrySettle } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
 import { interBytes } from './lib/inter.mjs';
@@ -627,9 +627,9 @@ async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts) {
   // A case's fixture stylesheets and fonts: answered here, never by HA.
   const fixturesDir = join(corpusRoot, 'fixtures');
   await ctx.route((url) => url.origin === creds.origin && url.pathname.startsWith(FIXTURE_PREFIX), async (route) => {
-    const hit = fixtureFile(fixturesDir, new URL(route.request().url()).pathname);
-    if (!hit || !existsSync(hit.file)) return route.fulfill({ status: 404, body: '' });
-    return route.fulfill({ status: 200, contentType: hit.type, body: readFileSync(hit.file) });
+    const hit = fixtureBody(fixturesDir, new URL(route.request().url()).pathname);
+    if (!hit) return route.fulfill({ status: 404, body: '' });
+    return route.fulfill({ status: 200, contentType: hit.type, body: hit.body });
   });
   const page = await ctx.newPage();
   if (frame.input === 'touch') touchPages.add(page);

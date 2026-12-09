@@ -1,0 +1,31 @@
+{
+ "title": "An entities card whose picture header is a 13 MiB png (#1783): drawn at its own shape over the title, as a small one is",
+ "card": {
+  "type": "entities",
+  "title": "Living room",
+  "entities": [
+   "light.reading_lamp"
+  ],
+  "header": {
+   "type": "picture",
+   "image": "/local/vitro-harness-fixtures/images/banner.oversized.png"
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.reading_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Reading Lamp"
+    }
+   }
+  }
+ }
+}

@@ -390,6 +390,14 @@ class FixtureHttp(
             val dir = if (fixture) fixtures!! else assets
             val rel = if (fixture) path.removePrefix(ParityCase.FIXTURE_PREFIX) else path.removePrefix("/")
             val f = File(dir, rel).canonicalFile
+            // A `<name>.oversized.png` fixture, made from `<name>.png` as the fake HA makes it (fakehome.py).
+            val big = if (fixture && path !in haMissing && !f.isFile) ParityFixtures.oversized(dir, rel) else null
+            if (big != null) {
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, big.size.toLong())
+                ex.responseBody.use { it.write(big) }
+                return@createContext
+            }
             // Contained by path component, not by string prefix: `assets-other/x` isn't inside `assets`.
             if (path !in haMissing && f.isFile && f.toPath().startsWith(dir.canonicalFile.toPath())) {
                 val bytes = f.readBytes()
