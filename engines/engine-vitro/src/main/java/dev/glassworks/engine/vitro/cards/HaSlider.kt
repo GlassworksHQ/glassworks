@@ -167,10 +167,18 @@ internal class HaHorizontalSliderView(
         }
     }
 
+    /**
+     * ha-control-slider in a right-to-left language (frontend 20261125.1): `_isVisuallyInverted()` is `inverted` XOR
+     * `dir === "rtl"` and `.slider:dir(rtl) .slider-track-bar` sits at the right, its handle on its left, so the bar is
+     * the left-to-right one mirrored, its drag too; the colour-temperature and tilt gradients flip with it (their
+     * `:dir(rtl)` rules). Mushroom's slider (shared/slider.ts) has no RTL rule: it stays left to right.
+     */
+    private val mirrored: Boolean get() = !mushroom && layoutDirection == LAYOUT_DIRECTION_RTL
+
     private fun dragTo(x: Float, w: Float) {
         fractionAnimator?.cancel()
         fractionAnimator = null
-        fraction = (x / w).coerceIn(0f, 1f)
+        fraction = ((if (mirrored) w - x else x) / w).coerceIn(0f, 1f)
         targetFraction = fraction
         active = fraction > 0f || keepBar
         invalidate()
@@ -196,6 +204,7 @@ internal class HaHorizontalSliderView(
      */
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
         min = { 0 }, max = { 100 }, step = { 1 },
+        mirrored = { mirrored },
         value = { Math.round(shown(targetFraction) * 100f) },
         preview = { v ->
             fractionAnimator?.cancel()
@@ -296,6 +305,8 @@ internal class HaHorizontalSliderView(
         clipPath.addRoundRect(bounds, r, r, Path.Direction.CW)
         canvas.save()
         canvas.clipPath(clipPath)
+        // Right to left: everything below drawn mirrored ([mirrored]).
+        if (mirrored) canvas.scale(-1f, 1f, w / 2f, 0f)
         // ha-control-slider: the track is the slider's color at 20%; off, that's the state's inactive color.
         trackPaint.color = CardSurface.withAlpha(trackColor ?: if (active) accentColor else inactiveColor, 0.20f)
         canvas.drawRect(bounds, trackPaint)
