@@ -219,7 +219,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val cardMinHeight = maxOf(24f, modHeight ?: 0f)
         minimumHeight = (cardMinHeight * ctx.dp).roundToInt()
         val heading = (if (config.raw.has("heading")) config.raw.text("heading") else config.raw.text("title")) ?: config.name(null).orEmpty()
-        val subtitle = config.raw.optString("subtitle", "")
+        val subtitle = config.raw.text("subtitle").orEmpty()
         val isSubtitle = config.raw.text("heading_style") == "subtitle"
         // hui-heading-card: `0 4px` around a row with 8 px gaps and an 18 px icon; the title is 16 px / 400 on a
         // 25.6 px line, the subtitle 14 px / 500 on a 16.8 px one, 20 px badges beside them. The card is at least 24 px
@@ -315,8 +315,9 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
     private fun buildBadge(cfg: JSONObject): View {
         val eid = cfg.optString("entity")
         val explicitIcon = cfg.text("icon")
-        val showIcon = cfg.optBoolean("show_icon", true)
-        val showState = cfg.optBoolean("show_state", true)
+        // `{...DEFAULT_CONFIG, ...config}`, then `config.show_icon ?`: missing is the default (shown), a null hides it.
+        val showIcon = if (cfg.isNull("show_icon")) !cfg.has("show_icon") else cfg.optBoolean("show_icon", true)
+        val showState = if (cfg.isNull("show_state")) !cfg.has("show_state") else cfg.optBoolean("show_state", true)
         val colorSpec = cfg.text("color")
         val content = HaStateDisplay.contentOf(cfg.opt("state_content"))
         val configuredName = cfg.text("name")

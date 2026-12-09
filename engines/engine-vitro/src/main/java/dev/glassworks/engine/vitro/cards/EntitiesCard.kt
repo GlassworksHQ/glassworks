@@ -124,8 +124,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         // they change. `hui-entities-toggle` then switches the rows' toggle-domain entities that exist, and is on while
         // any of them is "on"; with none it draws nothing, in a header that stays.
         val toggleRows = ArrayList<Pair<String, () -> Boolean>>()
-        val explicitToggle = if (config.raw.has("show_header_toggle") && !config.raw.isNull("show_header_toggle")) {
-            config.raw.optBoolean("show_header_toggle", false)
+        // `show_header_toggle === undefined`: a null is defined, and `!!null` is no toggle (as the size reads it).
+        val explicitToggle = if (config.raw.has("show_header_toggle")) {
+            !config.raw.isNull("show_header_toggle") && config.raw.optBoolean("show_header_toggle", false)
         } else {
             null
         }
