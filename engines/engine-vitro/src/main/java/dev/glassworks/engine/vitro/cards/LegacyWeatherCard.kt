@@ -24,6 +24,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.model.text
 
 /**
  * bramkragten's `custom:weather-card` (v1.5.0): the current conditions (its animated icon, `name`, the temperature) and
@@ -101,12 +102,12 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
             val s = current
             val show = s != null
             icon.visibility = if (show && showCurrent) VISIBLE else GONE
-            title.visibility = if (show && showCurrent && raw.optString("name").isNotEmpty()) VISIBLE else GONE
+            title.visibility = if (show && showCurrent && raw.text("name") != null) VISIBLE else GONE
             temp.visibility = if (show && showCurrent) VISIBLE else GONE
             tempc.visibility = temp.visibility
             rows.forEach { (i, t) -> i.visibility = GONE; t.visibility = GONE }
             if (s == null) return
-            title.text = raw.optString("name")
+            title.text = raw.text("name").orEmpty()
             val t = s.attributes["temperature"]
             temp.text = if (unit("temperature") == "°F" && t is Number) t.toDouble().roundToInt().toString() else jsString(t ?: JSONObject.NULL).takeIf { t != null } ?: "undefined"
             tempc.text = unit("temperature")
