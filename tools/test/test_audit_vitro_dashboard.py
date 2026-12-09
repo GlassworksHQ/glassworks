@@ -58,6 +58,18 @@ class AuditVitroDashboardTest(unittest.TestCase):
         rc, out, _ = run_audit(card("/local/a.png"))
         self.assertEqual(rc, 0, out)
 
+    def test_an_svg_picture_by_url_goes_to_the_frontend(self):
+        # HA's img draws any SVG; Vitro's SVG renderer draws only a subset, and its picture loader none (#1783).
+        def card(image):
+            return {"views": [{"path": "home", "cards": [{"type": "picture", "image": image}]}]}
+        for image in ("/local/plan.svg", "/local/PLAN.SVG?v=2", "/local/plan.svg "):
+            rc, out, _ = run_audit(card(image))
+            self.assertEqual(rc, 1, f"{image!r}: {out}")
+            self.assertIn("TIER 3", out)
+        for image in ("/local/svg/plan.png", "/local/plan.png?from=a.svg", "/local/a.png "):
+            rc, out, _ = run_audit(card(image))
+            self.assertEqual(rc, 0, f"{image!r}: {out}")
+
     def test_original_states_view_reports_check_on_panel_not_pass_or_tier3(self):
         rc, out, err = run_audit({"views": [{"title": "Overview", "path": "overview", "strategy": {"type": "original-states"}}]})
         self.assertEqual(rc, 2)
