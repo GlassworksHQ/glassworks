@@ -10245,7 +10245,7 @@ A card that runs past its island's end (#1296) is pinned at its width while the 
 widens the page's view by that much and answers at once, and the page sets the card to `calc(100% - end)`. The answer
 goes over the bridge, the view's new width through Android's layout and GeckoView's resize: when the answer landed
 first, the card took the old viewport less the new reach (135 px), or, as the overflow went, the old wider viewport
-whole (165). mini-media-player switches its layout with its width (its ResizeObserver, `break` under ~ 165 px), its
+whole (165). mini-media-player switches its layout with its width (its ResizeObserver), its
 overflow changes with the layout, the page reports it, and the loop goes round. HA's page has no second channel.
 
 ### Answer
