@@ -272,6 +272,9 @@ internal object UpdatesCardSpec : CardSpec(
     masonry = MasonrySize.Static { if (raw.optBoolean("vertical", false)) 2 else 1 },
     gridDefaults = { HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1) },
     gridMinimums = { if (raw.optBoolean("vertical", false)) HaGridSize(3, 2) else HaGridSize(6, 1) },
+    // tileCardStyle: `ha-card { height: 100% }`, which a card pinned with card-mod's `position: fixed` resolves against
+    // the viewport (a grid cell already stretches every card).
+    fullHeight = true,
 )
 
 internal object RepairsCardSpec : CardSpec(
@@ -280,6 +283,9 @@ internal object RepairsCardSpec : CardSpec(
     masonry = MasonrySize.Static { if (raw.optBoolean("vertical", false)) 2 else 1 },
     gridDefaults = { HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1) },
     gridMinimums = { if (raw.optBoolean("vertical", false)) HaGridSize(3, 2) else HaGridSize(6, 1) },
+    // tileCardStyle: `ha-card { height: 100% }`, which a card pinned with card-mod's `position: fixed` resolves against
+    // the viewport (a grid cell already stretches every card).
+    fullHeight = true,
 )
 
 internal object DiscoveredDevicesCardSpec : CardSpec(
@@ -288,4 +294,7 @@ internal object DiscoveredDevicesCardSpec : CardSpec(
     masonry = MasonrySize.Static { if (raw.optBoolean("vertical", false)) 2 else 1 },
     gridDefaults = { HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1) },
     gridMinimums = { if (raw.optBoolean("vertical", false)) HaGridSize(3, 2) else HaGridSize(6, 1) },
+    // tileCardStyle: `ha-card { height: 100% }`, which a card pinned with card-mod's `position: fixed` resolves against
+    // the viewport (a grid cell already stretches every card).
+    fullHeight = true,
 )

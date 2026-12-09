@@ -112,6 +112,9 @@ internal object EmptyStateCardSpec : CardSpec(
     build = { EmptyStateCardView(ctx, card) },
     // `getCardSize`: 2.
     masonry = MasonrySize.Static { 2 },
+    // hui-empty-state-card: `ha-card { height: 100% }`, which a card pinned with card-mod's `position: fixed` resolves
+    // against the viewport (a grid cell already stretches every card).
+    fullHeight = true,
 )
 
 /**
