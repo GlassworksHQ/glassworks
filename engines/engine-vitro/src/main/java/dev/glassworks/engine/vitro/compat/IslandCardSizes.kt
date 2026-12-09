@@ -255,7 +255,9 @@ object IslandCardSizes {
             val tmp = File(file.parentFile, "${file.name}.tmp")
             file.parentFile?.mkdirs()
             tmp.writeText(JSONObject().put("origin", origin).put("sizes", list).toString())
-            if (!tmp.renameTo(file)) {
+            // Android's rename replaces the file; a JVM on Windows refuses to rename over one (only the first write
+            // landed there, #1717). Files.move's REPLACE_EXISTING is API 26: the old file goes first, then the rename.
+            if (!tmp.renameTo(file) && !(file.delete() && tmp.renameTo(file))) {
                 tmp.delete()
                 Log.w(TAG, "Island card sizes: couldn't keep them")
             }

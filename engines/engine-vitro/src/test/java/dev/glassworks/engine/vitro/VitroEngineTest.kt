@@ -273,6 +273,23 @@ class VitroEngineTest {
         )
     }
 
+    /**
+     * #1744: More Info of an entity outside the dashboard asks for its domain's words as it opens, through the page's
+     * session (VitroSession.loadDisplay), not once the entity is followed (a resubscribe and its snapshot later).
+     */
+    @Test
+    fun moreInfoOfAnEntityOutsideTheDashboardAsksForItsWordsAsItOpens() {
+        val page = readyPage()
+        awaitMain("entity subscription") { server.commands("subscribe_entities").any { it.has("entity_ids") } }
+        val follows = server.commands("subscribe_entities").size
+        vitroView(page).openMoreInfo("update.hallway_display_firmware")
+        // No main-thread idling: the runtime follow (150 ms later, on the main thread) hasn't run.
+        awaitCondition("the update domain's words asked for") {
+            server.commands("frontend/get_translations").any { it.optString("category") == "entity_component" && it.getJSONArray("integration").toString().contains("\"update\"") }
+        }
+        assertEquals("before the entity is followed", follows, server.commands("subscribe_entities").size)
+    }
+
     @Test
     fun anEntityAnIslandLooksUpAtRuntimeJoinsTheViewsSubscription() {
         val page = readyPage()

@@ -110,4 +110,19 @@ class GaugeCardTest {
         HaDisplay.reset()
         assertEquals("0", value(card("""{"type": "gauge", "entity": "sensor.ink"}""", state = "", attrs = emptyMap())))
     }
+
+    @Test
+    fun customPercentUnitFollowsBlankBeforePercent() {
+        val prev = dev.glassworks.engine.vitro.data.HaLocale.current
+        try {
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "fr"), notify = false)
+            assertEquals("74\u00A0%", value(card("""{"type": "gauge", "entity": "sensor.ink", "unit": "%"}""")))
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "de"), notify = false)
+            assertEquals("74\u00A0%", value(card("""{"type": "gauge", "entity": "sensor.ink", "unit": "%"}""")))
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "en"), notify = false)
+            assertEquals("74%", value(card("""{"type": "gauge", "entity": "sensor.ink", "unit": "%"}""")))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(prev, notify = false)
+        }
+    }
 }

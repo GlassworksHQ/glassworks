@@ -2459,8 +2459,8 @@ function vitroFormatNumber(num, l, options) {
 }
 function vitroBlankBeforeUnit(unit, l) {
   if (unit === '°') return '';
-  if (unit === '%') return ['cs', 'de', 'fi', 'fr', 'sk', 'sv'].includes((l || haLocale).language) ? ' ' : '';
-  return ' ';
+  if (unit === '%') return ['cs', 'de', 'fi', 'fr', 'sk', 'sv'].includes((l || haLocale).language) ? '\u00A0' : '';
+  return '\u00A0';
 }
 
 // HA's translated label for [state] of [stateObj] (the integration's, the device class's, the domain's), or "".

@@ -171,14 +171,14 @@ class ClimateRangeTest {
         val (dial, commits) = rangeDial()
         assertTrue(dial.isRange)
         // HA's label, the two targets, the current temperature.
-        assertEquals("Idle, 20.0 °C, 24.0 °C, 22.0 °C", dial.contentDescription.toString())
+        assertEquals("Idle, 20.0 °C, 24.0 °C, 22.0\u00A0°C", dial.contentDescription.toString())
         assertEquals(ClimateHandle.LOW, dial.selected) // HA selects the low end first
         dial.nudge(1)
         assertEquals(listOf(20.5 to 24.0), commits)
         dial.select(ClimateHandle.HIGH)
         dial.nudge(-1)
         assertEquals(20.5 to 23.5, commits.last())
-        assertEquals("Idle, 20.5 °C, 23.5 °C, 22.0 °C", dial.contentDescription.toString())
+        assertEquals("Idle, 20.5 °C, 23.5 °C, 22.0\u00A0°C", dial.contentDescription.toString())
         // HA's next state lands; a press never moves the high end under the low one.
         dial.bind(10.0, 30.0, 0.5, 22.0, null, "heat_cool", "idle", "Heat/Cool", low = 23.5, high = 23.5)
         val before = commits.size

@@ -245,14 +245,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
     }
 
-    /**
-     * Whether the entity's state words and icons are still on their way. HA's frontend holds every domain's from the
-     * start; Vitro asks for the domain of an entity outside the dashboard's once its sheet follows it ([show],
-     * `watchEntity`), and until they come an update's row reads "On", not "Update available". The device parity run
-     * waits for them, as for a spinner (VitroDump's `dialogPending`, #1723).
-     */
-    internal val wordsPending: Boolean
-        get() = entityId?.let { id -> HaDisplay.missingFor(listOf(id)).let { (domains, platforms) -> domains.isNotEmpty() || platforms.isNotEmpty() } } == true
+    /** Its entity's state words, which its body and footer wait for (#1744), and the device parity run (#1723). */
+    private val words = MoreInfoWords(ctx) { shown -> body.visibility = shown; if (footerSlot.childCount > 0) footerSlot.visibility = shown }
+    internal val wordsPending: Boolean get() = words.pending
 
     /** Tests: runs once [show] has read the entity's state and built the body from it. */
     internal var afterBuildForTests: (() -> Unit)? = null
@@ -268,6 +263,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // an entity its cards showed (#1701).
         unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) guarded("update") { onState(entityId, s) } } }
         routed = ctx.store[entityId] != null
+        words.open(entityId) // asked for now, in the tap's frame, not once the entity is followed
         showHistoryButton(entityId)
         buildBody()
         afterBuildForTests?.invoke()
@@ -566,6 +562,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun release() {
         clockTick.cancel()
+        words.release()
         unsub?.invoke()
         unsub = null
         unwatchUser?.invoke()
@@ -614,8 +611,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             if (binding === bound) binding = null
         }
         updater = { st ->
+            words.beforeBind()
             setTitle(id, st)
             bound.bind(st)
+            words.afterBind()
         }
         updater?.invoke(s)
     }
@@ -1424,7 +1423,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             )
             styleSteppers()
             current.text = (attrs["current_temperature"] as? Number)?.toDouble()
-                ?.let { HaDisplay.formatFixed(it, 1) + " " + unit } ?: "–"
+                ?.let { HaDisplay.formatFixed(it, 1) + HaFormat.blankBeforeUnit(unit) + unit } ?: "–"
             modeBtn.icon.setIcon(ThermostatCardView.modeIcon(mode), theme.primaryTextColor)
             modeBtn.value.text = if (s == null) "Unknown" else humanize(mode).replace("Heat cool", "Heat/Cool")
             val presets = listAttr(s, "preset_modes")
