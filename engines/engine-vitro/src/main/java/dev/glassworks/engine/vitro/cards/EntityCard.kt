@@ -278,7 +278,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
                 return stateValue(s) to unit
             }
             // formatEntityStateToParts: HA's formatEntityState, without the tile's extras ("On", not "65%"); a duration
-            // whole, its unit in it (HA writes it with formatDuration, which Vitro doesn't yet).
+            // whole, as HA's formatDuration writes one in minutes, hours or days ("2h 30m", HaDuration).
             return s.plainState() to ""
         }
     }

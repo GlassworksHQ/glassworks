@@ -382,13 +382,18 @@ internal fun VitroView.clearOverlay() {
 
 internal fun VitroView.applyBackdrop(theme: ResolvedTheme) {
     val generation = ++backdropGeneration
-    // A picture replaces the root's color, as it did when it was the root's own background.
+    // A picture replaces the root's color and gets a hardware layer so the GPU caches it; a flat color stays on the
+    // root with the backdrop view hidden and unlayered so no full-screen GPU texture is allocated (#1549).
     fun picture(d: android.graphics.drawable.Drawable) {
         background = null
         backdrop.background = d
+        backdrop.visibility = VISIBLE
+        backdrop.setLayerType(View.LAYER_TYPE_HARDWARE, null)
     }
     fun color(c: Int) {
         backdrop.background = null
+        backdrop.visibility = GONE
+        backdrop.setLayerType(View.LAYER_TYPE_NONE, null)
         setBackgroundColor(c)
     }
     when (val bg = theme.background) {

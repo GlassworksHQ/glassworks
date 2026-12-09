@@ -295,6 +295,17 @@
       }
     },
     "entityRow": {"anyOf": ["@rowEntity", "@rowConfig"]},
+    "entitiesHeaderFooter": {
+      "by": "type",
+      "why": "Vitro draws only HA's buttons header and footer on an entities card (#861)",
+      "cases": {
+        "buttons": {
+          "keys": {"type": "any", "entities": {"list": "@buttonsHeaderEntry", "array": true, "why": "HA's processConfigEntities throws on entities that aren't a list"}},
+          "required": ["entities"]
+        }
+      }
+    },
+    "buttonsHeaderEntry": {"anyOf": [{"pattern": "^[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$", "why": "HA's processConfigEntities throws on an invalid entity id"}, {"keys": {"entity": {"pattern": "^[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$", "why": "HA's processConfigEntities throws on an invalid entity id"}, "name": "@name", "icon": "@icon", "show_name": {"values": [true, false]}, "show_icon": {"values": [true, false]}, "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}, "required": ["entity"]}], "note": "A buttons header or footer's entry: HA's processConfigEntities throws on an object without `entity`"},
     "buttonsRowEntry": {
       "anyOf": [
         {"entity": ["*"]},
@@ -1623,6 +1634,8 @@
       "keys": {
         "title": "text",
         "entities": {"list": "@entityRow"},
+        "header": "@entitiesHeaderFooter",
+        "footer": "@entitiesHeaderFooter",
         "show_header_toggle": {"values": [false], "why": "Vitro shows the header toggle only under a title"},
         "state_color": {"values": [true], "why": "Vitro always colors an active row's icon"},
         "color": {"values": ["state"], "why": "Vitro always colors an active row's icon by its state"}

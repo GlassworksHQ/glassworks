@@ -118,7 +118,7 @@ NOT_WIDE = (
 HOST_ONLY = tuple("!tools/vitro-parity/" + p for p in (
     "test", "capture.mjs", "run.sh", "sweep.py", "combos.py", "matrix.py", "transitions.py", "branches.mjs",
     "branches.json", "summary.py", "report_issues.py", "layout-probe.mjs", "island-check.mjs", "island-probe.mjs",
-    "island-before.sh", "island-cases", "locale-data.mjs", "ha-root-vars.mjs", "fullcalendar-locales.mjs", "fixture_images.py", "hacore.py",
+    "island-before.sh", "island-cases", "locale-data.mjs", "ha-root-vars.mjs", "fullcalendar-locales.mjs", "fixture_images.py", "hacore.py", "collation-oracle.mjs",
     "lib/args.mjs", "lib/browser.mjs", "lib/harness.mjs", "lib/island.mjs", "lib/pointer.mjs", "lib/scrub.mjs",
     "lib/wsdata.mjs", "lib/assets.mjs", "lib/images.mjs", "lib/states.mjs", "lib/display.mjs", "lib/fixtures.mjs",
     "lib/ha.mjs",

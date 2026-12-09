@@ -196,6 +196,9 @@ internal fun VitroView.forEachCard(v: View, action: (CardSurface) -> Unit) {
     if (v is android.view.ViewGroup) for (i in 0 until v.childCount) forEachCard(v.getChildAt(i), action)
 }
 
+/** Clears island loss history and card/view give-ups so Reload can retry previously given-up views (#1549). */
+internal fun VitroView.clearIslandGiveUps() = islands.clearGiveUps()
+
 /**
  * The content of island [pages] went away (a crashed or killed content process): they draw nothing again. A dead
  * page waiting in the pool closes, so no build takes it. A card that holds one closes it, and its view is built

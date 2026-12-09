@@ -44,8 +44,8 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
     /**
      * Island cards given up for (their config's text) and why: each page died [MAX_ISLAND_LOSSES] times within
      * [ISLAND_LOSS_WINDOW_MS] (a card that crashes its content process, or a view whose islands the system keeps
-     * killing). Their views go to HA's frontend, one page for all of it, until another Home Assistant
-     * ([forgetServer]). A card edited since is another card, and gets its own chances.
+     * killing). Their views go to HA's frontend, one page for all of it, until Reload ([clearGiveUps]) or another
+     * Home Assistant ([forgetServer]). A card edited since is another card, and gets its own chances.
      */
     val gaveUpIslands = java.util.concurrent.ConcurrentHashMap<String, String>()
 
@@ -130,15 +130,20 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         return reason
     }
 
+    /** Clears island page-loss history and card/view give-ups (Reload, or another Home Assistant; #1549). */
+    fun clearGiveUps() {
+        VitroThreads.assertMain("IslandCoordinator.clearGiveUps")
+        islandLosses.clear()
+        gaveUpIslands.clear()
+        gaveUpViews.clear()
+    }
+
     /**
      * Another Home Assistant: no island of this one's carries over (the caller closes the pool first), nor what its
      * islands' losses decided, and a report made under this one is dropped from now on ([serverGeneration]).
      */
     fun forgetServer() {
-        VitroThreads.assertMain("IslandCoordinator.forgetServer")
-        islandLosses.clear()
-        gaveUpIslands.clear()
-        gaveUpViews.clear()
+        clearGiveUps()
         serverGeneration++
     }
 

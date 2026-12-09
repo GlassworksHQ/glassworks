@@ -598,11 +598,11 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     },
                     // An island page's own `hass.services` listeners (service_registered, service_removed) go to the
                     // recording like any subscription, which accepts them as HA's page's own (page-subscriptions.json).
-                    // An island card's own `render_template` (a Mushroom title's subtitle): what HA rendered for the
-                    // same template, as Vitro's own cards get it ([subscribeTemplate] below), and asked for in a
-                    // collect run alike. One that reads the card's variables isn't answered from there.
+                    // A card's own `render_template` (a Mushroom title's subtitle in an island, the updates tile's count):
+                    // what HA rendered for the same template, as Vitro's own cards get it ([subscribeTemplate] below),
+                    // and asked for in a collect run alike. One that reads the card's variables isn't answered from there.
                     subscribeWs = { msg, onEvent, onError ->
-                        val tpl = if (islands) ParityWs.islandTemplate(msg) else null
+                        val tpl = ParityWs.islandTemplate(msg)
                         when {
                             tpl != null -> {
                                 if (tpl !in asked) asked += tpl

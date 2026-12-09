@@ -410,6 +410,9 @@ class _Walk:
                 for i, item in enumerate(value):
                     if item is not None:
                         self.check(item, spec["list"], f"{path}[{i}]", None)
+            elif spec.get("array") is True:
+                # The card itself expects a list, so a single value isn't drawn (NativeOptions.kt).
+                self.fail(_join(path, "not a list"), why=spec.get("why"))
             else:
                 self.check(value, spec["list"], path, None)
         elif "anyOf" in spec:
