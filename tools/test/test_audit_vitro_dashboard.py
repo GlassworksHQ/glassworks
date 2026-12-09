@@ -66,7 +66,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
             rc, out, _ = run_audit(card(image))
             self.assertEqual(rc, 1, f"{image!r}: {out}")
             self.assertIn("TIER 3", out)
-        for image in ("/local/svg/plan.png", "/local/plan.png?from=a.svg", "/local/a.png "):
+        for image in ("/local/svg/plan.png", "/local/plan.png?from=a.svg", "/local/a.png ", "/local/a.svg\u2028", "/local/a.svg\u0085"):
             rc, out, _ = run_audit(card(image))
             self.assertEqual(rc, 0, f"{image!r}: {out}")
 
