@@ -302,9 +302,11 @@ class NativeCardsAndRowsTest {
         val lastRow = all(c).first { "Living Humidity" in drawnWords(it) }
         val density = activity.resources.displayMetrics.density
         assertEquals("the graph starts where the rows' bottom padding does", (topIn(lastRow) + lastRow.height).toFloat(), topIn(graph).toFloat(), density)
-        assertEquals("as wide as the card", c.width, graph.width)
-        assertEquals("a fifth of that high", c.width / 5f, graph.height.toFloat(), 1f)
-        assertEquals("the card ends with it", c.height, topIn(graph) + graph.height)
+        // Inside `ha-card`'s 1 px border, as HA's is.
+        val inner = c.width - c.paddingLeft - c.paddingRight
+        assertEquals("as wide as the card inside its border", inner, graph.width)
+        assertEquals("a fifth of that high", inner / 5f, graph.height.toFloat(), 1f)
+        assertEquals("the card ends with it", c.height - c.paddingBottom, topIn(graph) + graph.height)
         graph.performClick()
         assertEquals(listOf("sensor.temp"), moreInfo)
     }
@@ -319,7 +321,7 @@ class NativeCardsAndRowsTest {
         val graph = all(c).filterIsInstance<GraphFooterView>().single()
         val row = all(c).first { "Living Humidity" in drawnWords(it) }
         val density = activity.resources.displayMetrics.density
-        assertEquals("the graph at the card's top", 0, topIn(graph))
+        assertEquals("the graph at the card's top, inside its border", c.paddingTop, topIn(graph))
         assertEquals("16 + 16 px from the graph to the first row", 32f * density, (topIn(row) - (topIn(graph) + graph.height)).toFloat(), density)
     }
 

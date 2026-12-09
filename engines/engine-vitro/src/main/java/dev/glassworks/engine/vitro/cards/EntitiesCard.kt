@@ -58,6 +58,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val filter: JSONObject? = null) : CardSurface(ctx) {
     /** The rows whose conditions read the clock or the user: checked each second, and at once as the card resumes. */
     private val timedRows = ArrayList<() -> Unit>()
+    private var headerFooter: EntitiesHeaderFooter.Around? = null
     /** Nested group membership refreshes deferred while [paused]. */
     private val nestedStale = ArrayList<() -> Unit>()
     internal val nestedStaleCount: Int get() = nestedStale.size
@@ -77,6 +78,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
      */
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
+        headerFooter?.setPaused(paused)
         if (!paused && isAttachedToWindow && nestedStale.isNotEmpty()) {
             val due = nestedStale.toList()
             nestedStale.clear()
@@ -711,9 +713,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         if (masterSwitch != null) toggleRows.map { it.first }.distinct().forEach { id -> observe(id) { refreshMaster() } }
         building = false
         refreshFilter()
-        // HA's buttons `header` and `footer` around the column ([EntitiesHeaderFooter]).
-        val (card, height) = EntitiesHeaderFooter.around(ctx, config.raw, col) { id, cb -> observe(id, cb) }
-        addView(card, LayoutParams(MATCH_PARENT, height))
+        // HA's `header` and `footer` around the column ([EntitiesHeaderFooter]); a graph's redraw waits with the card.
+        headerFooter = EntitiesHeaderFooter.around(ctx, config.raw, col) { id, cb -> observe(id, cb) }.also { addView(it.view, LayoutParams(MATCH_PARENT, it.height)) }
     }
 
     private companion object {
