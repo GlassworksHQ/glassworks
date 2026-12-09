@@ -249,7 +249,7 @@ class MiniMediaPlayerCardTest {
         assertEquals(listOf("Radio", ""), (0 until menu.menu.size()).map { menu.menu.getItem(it).title.toString() })
         org.robolectric.Shadows.shadowOf(menu).onMenuItemClickListener.onMenuItemClick(menu.menu.getItem(1))
         assertEquals("media_player.select_source", calls.last().service)
-        assertTrue("source is null: ${calls.last().data}", calls.last().data.isNull("source"))
+        assertTrue("source is null: ${calls.last().data}", calls.last().data.has("source") && calls.last().data.isNull("source"))
     }
 
     @Test
