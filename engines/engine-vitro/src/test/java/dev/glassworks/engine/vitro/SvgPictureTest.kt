@@ -128,10 +128,18 @@ class SvgPictureTest {
         SvgPicture.unsupported("<svg><style>" + "<style>".repeat(30_000))
         SvgPicture.unsupported("""<svg xmlns="http://www.w3.org/2000/svg"><style>""" + "/* ".repeat(40_000) + "</style></svg>")
         SvgPicture.unsupported("<svg>" + " style=\"".repeat(30_000))
-        // A `<!` declaration over and over: the `[` of a DOCTYPE's subset was looked for to the end every time.
-        SvgPicture.unsupported("<!a>".repeat(400_000) + "<svg/>")
         val ms = (System.nanoTime() - started) / 1_000_000
-        assertTrue("five open-ended scans took $ms ms", ms < 5_000)
+        assertTrue("four open-ended scans took $ms ms", ms < 5_000)
+    }
+
+    @Test fun declarationsOverAndOverAreScannedInLinearTime() {
+        // A `<!` declaration over and over (3.2 MB): the `[` of a DOCTYPE's subset was looked for to the end of the text
+        // every time (#1811 review). String.indexOf is fast, so the quadratic scan took seconds where this takes
+        // milliseconds; timed by hand, as above.
+        val started = System.nanoTime()
+        SvgPicture.unsupported("<!a>".repeat(800_000) + "<svg/>")
+        val ms = (System.nanoTime() - started) / 1_000_000
+        assertTrue("took $ms ms", ms < 3_000)
     }
 
     @Test fun usesThatReachTooManyElementsGoToHa() {

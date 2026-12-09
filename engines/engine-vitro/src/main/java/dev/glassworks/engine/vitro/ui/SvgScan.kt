@@ -25,13 +25,37 @@ internal object SvgScan {
         svg.startsWith("<![CDATA[", lt) -> svg.indexOf("]]>", lt + 9).let { if (it < 0) -1 else it + 3 }
         svg.startsWith("<?", lt) -> svg.indexOf("?>", lt + 2).let { if (it < 0) -1 else it + 2 }
         svg.startsWith("<!", lt) -> {
-            // A DOCTYPE with an internal subset (`[ … ]`) ends at the `>` after its `]`.
+            // A DOCTYPE with an internal subset (`[ … ]`) ends at the `>` after its `]`. The `[` is looked for between the
+            // `<!` and its first `>` only: searched to the end, `<!a>` over and over was quadratic (#1811 review).
             val gt = svg.indexOf('>', lt)
-            val bracket = svg.indexOf('[', lt)
-            if (bracket in 0 until (if (gt < 0) svg.length else gt)) svg.indexOf("]", bracket).let { if (it < 0) -1 else svg.indexOf('>', it).let { e -> if (e < 0) -1 else e + 1 } }
-            else if (gt < 0) -1 else gt + 1
+            if (gt < 0) {
+                -1
+            } else {
+                var bracket = -1
+                for (j in lt until gt) if (svg[j] == '[') { bracket = j; break }
+                if (bracket < 0) gt + 1
+                else svg.indexOf(']', bracket).let { if (it < 0) -1 else svg.indexOf('>', it).let { e -> if (e < 0) -1 else e + 1 } }
+            }
         }
         else -> 0
+    }
+
+    /** The `>` that ends the tag at [lt], outside its quoted attribute values (`data-x="a>b"`); -1 when it never ends. */
+    private fun tagEnd(svg: String, lt: Int): Int {
+        var quote = 0.toChar()
+        var j = lt + 1
+        while (j < svg.length) {
+            val c = svg[j]
+            if (quote != 0.toChar()) {
+                if (c == quote) quote = 0.toChar()
+            } else if (c == '"' || c == '\'') {
+                quote = c
+            } else if (c == '>') {
+                return j
+            }
+            j++
+        }
+        return -1
     }
 
     /**
@@ -53,7 +77,7 @@ internal object SvgScan {
             var j = lt + 1
             while (j < svg.length && !svg[j].isWhitespace() && svg[j] != '>' && svg[j] != '/') j++
             if (!svg.substring(lt + 1, j).substringAfter(':').equals("svg", ignoreCase = true)) return null
-            val gt = svg.indexOf('>', lt)
+            val gt = tagEnd(svg, lt)
             return lt..(if (gt < 0) svg.length - 1 else gt)
         }
     }
@@ -123,15 +147,23 @@ internal object SvgScan {
     }
 
     /**
-     * How many elements [svg]'s `<use>`s draw, [cap] at most: each draws its target, and the `<use>`s inside it draw
-     * theirs again, so ten `<use>`s of a group of ten `<use>`s, nine deep, draw ten billion. A loop, or nesting past
-     * [MAX_DEPTH], counts as [cap]. Counted generously (a `<use>` inside a referenced group counts there and on its own).
+     * How many elements [svg]'s `<use>`s draw, [cap] at most. Each `<use>` draws its target: every element in it (a
+     * `<symbol>` of fifty thousand rects is fifty thousand, #1811 review), and again what the `<use>`s inside it draw, so
+     * ten `<use>`s of a group of ten `<use>`s, nine deep, draw ten billion. A loop, or nesting past [MAX_DEPTH], counts
+     * as [cap]. Counted generously: a `<use>` inside a referenced element counts there and on its own.
      */
     fun useReach(svg: String, cap: Long): Long {
         if (!svg.contains("<use", ignoreCase = true) && !svg.contains(":use", ignoreCase = true)) return 0
         val inside = HashMap<String, MutableList<String>>()
         val targets = ArrayList<String>()
-        val open = ArrayList<Pair<String, String?>>()
+        // Open elements: name, id, and how many start tags came before them; an id'd element's weight is the start tags
+        // from its own to its end tag (itself and everything in it).
+        val open = ArrayList<Triple<String, String?, Long>>()
+        val weight = HashMap<String, Long>()
+        var tags = 0L
+        fun close(entry: Triple<String, String?, Long>) {
+            entry.second?.let { weight[it] = tags - entry.third }
+        }
         var i = 0
         while (true) {
             val lt = svg.indexOf('<', i)
@@ -142,36 +174,41 @@ internal object SvgScan {
                 i = skipTo
                 continue
             }
-            val gt = svg.indexOf('>', lt)
+            val gt = tagEnd(svg, lt)
             if (gt < 0) break
             val tag = svg.substring(lt + 1, gt)
             i = gt + 1
             if (tag.startsWith("/")) {
                 val name = tag.substring(1).trim().substringAfter(':')
                 val at = open.indexOfLast { it.first == name }
-                if (at >= 0) while (open.size > at) open.removeAt(open.size - 1)
+                if (at >= 0) while (open.size > at) close(open.removeAt(open.size - 1))
                 continue
             }
             val name = tag.takeWhile { !it.isWhitespace() && it != '/' }.substringAfter(':')
             val id = ID.find(tag)?.groupValues?.get(1)
+            tags++
             if (name.equals("use", ignoreCase = true)) {
                 HREF.find(tag)?.groupValues?.get(1)?.let { target ->
                     targets += target
-                    for ((_, owner) in open) if (owner != null) inside.getOrPut(owner) { ArrayList() } += target
+                    for ((_, owner, _) in open) if (owner != null) inside.getOrPut(owner) { ArrayList() } += target
                     if (id != null) inside.getOrPut(id) { ArrayList() } += target
                 }
             }
             if (!tag.endsWith("/")) {
-                open += name to id
+                open += Triple(name, id, tags - 1)
                 if (open.size > MAX_DEPTH) return cap
+            } else if (id != null) {
+                weight[id] = 1
             }
         }
+        // Elements left open at the end weigh what came after them.
+        while (open.isNotEmpty()) close(open.removeAt(open.size - 1))
         val memo = HashMap<String, Long>()
         val visiting = HashSet<String>()
         fun reach(id: String, depth: Int): Long {
             memo[id]?.let { return it }
             if (depth > MAX_DEPTH || !visiting.add(id)) return cap
-            var n = 1L
+            var n = weight[id] ?: 1L
             for (t in inside[id].orEmpty()) {
                 n += reach(t, depth + 1)
                 if (n >= cap) break

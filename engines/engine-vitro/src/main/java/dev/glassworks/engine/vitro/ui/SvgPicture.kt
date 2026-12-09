@@ -43,14 +43,20 @@ internal object SvgPicture {
         SvgScan.rootTag(String(bytes, 0, minOf(length, 4096), Charsets.ISO_8859_1)) != null
 
     /**
-     * The encoding [bytes] declares when it isn't UTF-8 (or ASCII, its subset): Vitro reads the markup as UTF-8, so one in
-     * another encoding would draw its text wrong (CodeRabbit on #1811). A UTF-16 byte order mark counts as one.
+     * The encoding [bytes] declares when it isn't UTF-8 (or ASCII, its subset) and the markup holds a character that
+     * reads differently in it (a byte of 0x80 or more): Vitro reads the markup as UTF-8, so such text would draw wrong
+     * (CodeRabbit on #1811). A plain-ASCII file declared ISO-8859-1 (SVG Repo's icons, Illustrator 19's exports) reads
+     * the same either way and stays native (#1811 review). A UTF-16 byte order mark counts as one.
      */
     private fun otherEncoding(bytes: ByteArray, length: Int): String? {
         if (length >= 2 && ((bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) || (bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()))) return "UTF-16"
         val head = String(bytes, 0, minOf(length, 256), Charsets.ISO_8859_1)
         val declared = DECLARED_ENCODING.find(head)?.groupValues?.get(1) ?: return null
-        return declared.takeUnless { it.lowercase() in setOf("utf-8", "utf8", "us-ascii", "ascii") }
+        if (declared.lowercase() in setOf("utf-8", "utf8", "us-ascii", "ascii")) return null
+        // A UTF-8 byte order mark (EF BB BF) is the only high byte that may lead an ASCII file.
+        val from = if (length >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) 3 else 0
+        for (k in from until length) if (bytes[k].toInt() and 0x80 != 0) return declared
+        return null
     }
 
     /**
@@ -156,17 +162,17 @@ internal object SvgPicture {
     ) { r -> Thread(r, "vitro-svg").apply { isDaemon = true } }
 
     /**
-     * [draw] (the job [prepare] gave for the picture at [url]) on the SVG thread, its bitmap to [finish]. With the queue
-     * full, the picture goes to HA's frontend, recorded and [needsFrontend] told, and [finish] gets null.
+     * [draw] (the job [prepare] gave) on the SVG thread, its bitmap to [finish]. With the queue full, [finish] gets null
+     * and nothing is recorded: a busy moment isn't the picture's fault, so it's drawn again the next time its card is
+     * built (null isn't cached), never sent to HA's frontend for the session (#1811 review).
      */
-    fun draw(url: String, draw: () -> Bitmap?, finish: (Bitmap?) -> Unit, needsFrontend: (String, String) -> Unit) {
+    fun draw(draw: () -> Bitmap?, finish: (Bitmap?) -> Unit) {
         try {
             SVG_THREAD.execute {
                 var drawn: Bitmap? = null
                 try { drawn = draw() } finally { finish(drawn) }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-            fallBack(url, "too many SVG pictures waiting to be drawn", needsFrontend)
             finish(null)
         }
     }

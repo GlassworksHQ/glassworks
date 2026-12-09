@@ -497,7 +497,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             } finally {
                 // An SVG is drawn on its own thread (#1811): this pool's threads go on fetching bitmaps meanwhile.
                 val draw = svg
-                if (bmp == null && draw != null) SvgPicture.draw(fullUrl, draw, finish) { url, why -> main.post { session.svgNeedsFrontend(url, why) } } else finish(bmp)
+                if (bmp == null && draw != null) SvgPicture.draw(draw, finish) else finish(bmp)
             }
         }
     }
