@@ -53,7 +53,7 @@ internal class DisplayRequests(
             wantedGen = gen
             languageGen == gen && allWordsGen != gen
         }
-        if (now) loadComponentWords()
+        if (now) loadComponentWords(gen)
     }
 
     /**
@@ -68,7 +68,7 @@ internal class DisplayRequests(
             languageGen = gen
             wantedGen == gen && allWordsGen != gen
         }
-        if (now) loadComponentWords()
+        if (now) loadComponentWords(gen)
     }
 
     /**
@@ -106,18 +106,24 @@ internal class DisplayRequests(
         }
     }
 
-    /** Every loaded component's `entity_component` words, in one request, on the current connection. */
-    fun loadComponentWords() {
-        val gen = transport.generation
-        if (!displayCount.count(gen)) return
+    /**
+     * Every loaded component's `entity_component` words, in one request, on connection [gen]: the one its caller checked
+     * (the gate's, under [lock]), or the current one. A connection that has ended since sends nothing: a reconnect
+     * between the check and here must not send the new connection's request before its own language is known.
+     */
+    fun loadComponentWords(gen: Int = transport.generation) {
+        if (!displayCount.count(gen)) return // counts only on the current connection
         val seq = synchronized(lock) {
-            // A new connection's: what an ended one left waiting was asked for on it, and goes with it. A language
-            // change keeps them (they're asked in the new language once this answers).
-            if (allWordsGen != gen) deferred.clear()
-            allWordsGen = gen
-            allWordsIn = false
-            ++allWordsSeq
-        }
+            // Checked again under the lock that marks it sent: one that ended after the count settles it and sends nothing.
+            if (gen != transport.generation) null else run {
+                // A new connection's: what an ended one left waiting was asked for on it, and goes with it. A language
+                // change keeps them (they're asked in the new language once this answers).
+                if (allWordsGen != gen) deferred.clear()
+                allWordsGen = gen
+                allWordsIn = false
+                ++allWordsSeq
+            }
+        } ?: return settle(gen)
         val language = HaLocale.current.language
         val msg = JSONObject().put("type", "frontend/get_translations").put("category", "entity_component").put("language", language)
         val sent = transport.request(msg, expectedGen = gen) { res ->
