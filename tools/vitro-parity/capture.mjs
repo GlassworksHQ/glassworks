@@ -41,7 +41,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
-import { checkCorpusWrite, isCommittedCorpus, parseArgs, pick, writeCorpusFile, writeCorpusFiles } from './lib/args.mjs';
+import { checkCorpusTree, checkCorpusWrite, isCommittedCorpus, parseArgs, pick, writeCorpusFile, writeCorpusFiles } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { imageOutcomes, noteSaved } from './lib/images.mjs';
@@ -98,7 +98,12 @@ if (committed && args['real-ha']) fail('--real-ha: the committed corpus is captu
 const fakeMode = committed || Boolean(args.fakeha);
 // Before anything of a real HA's is read: no place this capture writes may lead into the committed corpus.
 for (const dir of ['refs', 'assets', 'dashboards', 'fixtures']) {
-  try { checkCorpusWrite(join(corpusRoot, dir), { fake: fakeMode }); } catch (e) { fail(e.message); }
+  try {
+    checkCorpusWrite(join(corpusRoot, dir), { fake: fakeMode });
+    checkCorpusTree(join(corpusRoot, dir), { fake: fakeMode });
+  } catch (e) {
+    fail(e.message);
+  }
 }
 // The HA release the fake serves (frontend_pin.py): the corpus's default, or an older one for the cases that keep
 // its references (`"ha": "2026.11"`). The fake and the tools read it from GW_VITRO_PARITY_HA.

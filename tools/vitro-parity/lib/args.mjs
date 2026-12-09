@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 // capture.mjs's command line: the command, then only known options, each with its operand.
@@ -122,8 +122,33 @@ function identity(path) {
  * Whether [path] is in a committed corpus: it or a directory above it, as named or as resolved, holds one (its marker),
  * is named as one, or is [own]'s parity/, refs/ or assets/ by device and inode (a bind mount of one).
  */
+/** [own]'s identities, by its directories' list: computed once a process. */
+const identityCache = new Map();
+
+/**
+ * The device and inode of every directory in [own] (this checkout's committed corpus), without following symlinks: a
+ * bind mount of any of them elsewhere is one of them. Computed once a process for each [own].
+ */
+export function ownIdentities(own = [OWN_CORPUS]) {
+  const key = own.join('\0');
+  let ids = identityCache.get(key);
+  if (ids) return ids;
+  ids = new Set();
+  const walk = (dir) => {
+    const id = identity(dir);
+    if (!id || ids.has(id)) return;
+    ids.add(id);
+    let entries = [];
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) if (e.isDirectory()) walk(join(dir, e.name));
+  };
+  for (const d of own) walk(d);
+  identityCache.set(key, ids);
+  return ids;
+}
+
 export function isCommittedCorpus(path, { own = [OWN_CORPUS] } = {}) {
-  const ids = new Set(own.flatMap((d) => [d, join(d, 'refs'), join(d, 'assets')]).map(identity).filter(Boolean));
+  const ids = ownIdentities(own);
   for (const base of new Set([resolve(path), realOf(path)])) {
     for (const p of ancestors(base)) {
       if (holdsCommitted(p) || namedCommitted(p)) return true;
@@ -155,10 +180,27 @@ export function checkCorpusWrite(destination, { fake, own } = {}, depth = 0) {
   }
   if (st.isSymbolicLink()) {
     if (depth > 40) throw new Error(`refusing to write ${destination}: too many symlinks`);
-    return checkCorpusWrite(resolve(dirname(destination), readlinkSync(destination)), { fake, own }, depth + 1);
+    // A relative target is the system's: against the link's real directory, which may itself be reached by a symlink.
+    return checkCorpusWrite(resolve(realOf(dirname(destination)), readlinkSync(destination)), { fake, own }, depth + 1);
   }
   if (st.isFile() && st.nlink > 1) {
     throw new Error(`refusing to overwrite ${destination}: it has other hard links (${st.nlink}), which may be in a committed corpus`);
+  }
+}
+
+/**
+ * Every entry under [dir] (each file and directory, a symlink as what it leads to) checked as a destination
+ * ([checkCorpusWrite]): a local corpus whose output folders already lead into the committed one is refused before
+ * anything of a real HA's is read. Symlinked directories are checked, not walked into.
+ */
+export function checkCorpusTree(dir, opts) {
+  if (opts?.fake) return;
+  let entries = [];
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of entries) {
+    const path = join(dir, e.name);
+    checkCorpusWrite(path, opts);
+    if (e.isDirectory()) checkCorpusTree(path, opts);
   }
 }
 
