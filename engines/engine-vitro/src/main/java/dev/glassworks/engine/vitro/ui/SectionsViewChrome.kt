@@ -36,8 +36,10 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     val colGap = if (widthDp <= 600) dim("ha-view-sections-narrow-column-gap", 8f) else dim("ha-view-sections-column-gap", 32f)
     val rowGap = dim("ha-view-sections-row-gap", 24f)
     val maxColumns = sectionsMaxColumns(view, ctx, widthDp)
-    // Before anything is built: the header, the sidebar and the sections all check `view_columns` against it.
-    ctx.scope.viewColumns = maxColumns
+    // Before anything is built: the header, the sidebar and the sections all check `view_columns` against it, and
+    // follow it as the window's width changes (a rotation, a split screen): HA re-evaluates them with `_maxColumns`.
+    val columns = LiveViewColumns(maxColumns)
+    ctx.scope.viewColumnsLive = columns
     val header = buildViewHeader(view, ctx, widthDp)
     // The sidebar's cards below the first screen wait for chunks as the sections' do ([SectionSlices]): planned as one
     // column of its sections, stacked, their chunks queued with the sections' by their tops. Planned where it is: beside
@@ -86,6 +88,11 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     content.onChildVisibilityChanged?.invoke(true)
     // The sidebar shown or hidden: the sections take its column or give it back.
     sidebar?.onShownChanged = { content.onChildVisibilityChanged?.invoke(true) }
+    // Each layout reads the window's width as the build did: a count that changed tells the conditions (only then, so
+    // a layout pass at the same width does nothing), and a view shown again from the cache catches up as it lays out.
+    built.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
+        if (r > l) columns.update(sectionsMaxColumns(view, ctx, (resources.displayMetrics.widthPixels / dp).toInt()))
+    }
     return built
 }
 

@@ -399,6 +399,15 @@ internal fun VitroView.conditionsHoldNow(conds: List<VisibilityCondition>, ctx: 
     return conds.all { VisibilityCondition.evaluateAt(it, nowMs, store::get, widthDp, userId, ctx.scope.viewColumns) }
 }
 
+/** Whether this condition, or one inside it, is a `view_columns` one. */
+internal fun VisibilityCondition.readsViewColumns(): Boolean = when (this) {
+    is VisibilityCondition.ViewColumns -> true
+    is VisibilityCondition.And -> conditions.any { it.readsViewColumns() }
+    is VisibilityCondition.Or -> conditions.any { it.readsViewColumns() }
+    is VisibilityCondition.Not -> conditions.any { it.readsViewColumns() }
+    else -> false
+}
+
 internal fun VitroView.wrapVisibility(
     card: CardConfig,
     view: View,
@@ -494,7 +503,10 @@ internal fun VitroView.wrapConditions(
     onRecheck?.invoke { snap -> check(snap) }
     val refs = LinkedHashSet<String>()
     conds.forEach { it.referencedEntities(refs) }
-    fun subscribe() = refs.map { eid -> store.subscribe(eid) { ctx.main.post(update) } }
+    // `view_columns` follows the view's column count as the window changes (#1646).
+    val columns = ctx.scope.viewColumnsLive?.takeIf { conds.any { it.readsViewColumns() } }
+    fun subscribe() = refs.map { eid -> store.subscribe(eid) { ctx.main.post(update) } } +
+        listOfNotNull(columns?.listen { ctx.main.post(update) })
     // Listening from the build, so a card follows its conditions before it's attached (a view built while the page
     // is out of the window). A detach ends it; a card dropped without ever being attached ends it as it's dropped.
     var unsubs = subscribe()
@@ -510,7 +522,7 @@ internal fun VitroView.wrapConditions(
             val first = !attachedBefore
             attachedBefore = true
             // Back after a detach: listen again.
-            val resubscribed = unsubs.isEmpty() && refs.isNotEmpty()
+            val resubscribed = unsubs.isEmpty() && (refs.isNotEmpty() || columns != null)
             if (resubscribed) unsubs = subscribe()
             // Catch up with what changed while detached, or (the clock) may have moved on. The first attach also
             // takes what changed since the build, whose check is still queued, and snaps to it with no fade: a card

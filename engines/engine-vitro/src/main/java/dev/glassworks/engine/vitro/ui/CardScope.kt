@@ -56,10 +56,13 @@ data class CardScope(
     var viewType: String? = null,
     /**
      * The sections view's column count (`hui-sections-view.ts` `_maxColumns`: as many as fit, at most `max_columns`),
-     * which HA gives its cards and sections for `view_columns` conditions; null outside a sections view.
+     * which HA gives its cards and sections for `view_columns` conditions, live as the window changes; null outside a
+     * sections view. One holder for the view's build, shared by every copy of this scope.
      */
-    var viewColumns: Int? = null,
+    var viewColumnsLive: LiveViewColumns? = null,
 ) {
+    /** The view's column count now ([viewColumnsLive]), null outside a sections view. */
+    val viewColumns: Int? get() = viewColumnsLive?.count
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density
 
