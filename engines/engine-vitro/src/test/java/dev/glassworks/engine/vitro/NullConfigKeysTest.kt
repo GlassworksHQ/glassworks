@@ -146,5 +146,10 @@ class NullConfigKeysTest {
         val absent = lay(EntityCardView(ctx(), card("""{"type": "entity", "entity": "light.kitchen"}""")))
         val empty = lay(EntityCardView(ctx(), card("""{"type": "entity", "entity": "light.kitchen", "color": null, "state_color": null}""")))
         assertEquals(drawn(absent), drawn(empty))
+        // Anything but a light isn't colored by default: an empty color doesn't color it either.
+        store.putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
+        val plain = lay(EntityCardView(ctx(), card("""{"type": "entity", "entity": "switch.fan"}""")))
+        val emptyColor = lay(EntityCardView(ctx(), card("""{"type": "entity", "entity": "switch.fan", "color": null}""")))
+        assertEquals(drawn(plain), drawn(emptyColor))
     }
 }
