@@ -518,6 +518,7 @@ class DeviceShTest(unittest.TestCase):
                 proc.stdout.close()
                 proc.stderr.close()
 
+    @unittest.skipUnless(os.path.isdir("/proc/self/fd"), "needs /proc/self/fd (Linux/WSL)")
     def test_health_check_adb_does_not_inherit_slot_lock_fds(self):
         with tempfile.TemporaryDirectory() as tmp:
             log_path = os.path.join(tmp, "calls.log")
@@ -584,6 +585,7 @@ class DeviceShTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertTrue(any("node:serial=emulator-5586:" in c for c in calls), calls)
 
+    @unittest.skipUnless(os.path.isdir("/proc/self/fd"), "needs /proc/self/fd (Linux/WSL)")
     def test_waiter_rechecks_bad_marker_after_acquiring_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo, tools_dir, lock_dir, log_path, env = self._setup_workspace(tmp)
@@ -1295,7 +1297,9 @@ class DeviceShTest(unittest.TestCase):
                 chunks.append(b)
         return b"".join(chunks)
 
-    def _run_with_stdout_pipe(self, repo, tools_dir, prebuilt_apk, env, *, nonblocking=False, pause_before_drain=None, timeout=15):
+    def _run_with_stdout_pipe(
+        self, repo, tools_dir, prebuilt_apk, env, *, nonblocking=False, wait_for_log=None, drain=True, timeout=15
+    ):
         r_fd, w_fd = os.pipe()
         proc = None
         try:
@@ -1308,8 +1312,16 @@ class DeviceShTest(unittest.TestCase):
             )
             os.close(w_fd)
             w_fd = None
-            if pause_before_drain is not None:
-                time.sleep(pause_before_drain)
+            if wait_for_log is not None:
+                log_file, min_bytes = wait_for_log
+                deadline = time.monotonic() + 10.0
+                while time.monotonic() < deadline:
+                    if os.path.exists(log_file) and os.path.getsize(log_file) >= min_bytes:
+                        break
+                    if proc.poll() is not None:
+                        break
+                    time.sleep(0.02)
+            if drain:
                 out_bytes = self._drain_fd(r_fd)
                 r_fd = None
                 _, err_bytes = proc.communicate(timeout=timeout)
@@ -1392,18 +1404,20 @@ class DeviceShTest(unittest.TestCase):
                     os.close(err_r)
 
     def test_nonblocking_stdout_eagain_retries_and_delivers_all_output(self):
-        # #1672 item 2: if fd 1 is already non-blocking and fills up (EAGAIN / BlockingIOError), the writer thread must
-        # wait via select and retry instead of treating EAGAIN as a broken pipe and silently dropping remaining output.
+        # #1672 item 2 / #1700 item 5: if fd 1 is already non-blocking and fills up (EAGAIN / BlockingIOError), the
+        # writer thread must wait via select and retry instead of treating EAGAIN as a broken pipe. Wait on run_log
+        # size (past kernel pipe capacity) before draining instead of a fixed sleep.
         with tempfile.TemporaryDirectory() as tmp:
             node_body = '#!/usr/bin/env python3\nfor i in range(6000):\n    print(f"NB_LINE_{i:05d}_" + "x" * 40)\n'
-            repo, tools_dir, _, _, env = self._setup_workspace(tmp, node_body=node_body)
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, node_body=node_body)
             env.pop("ANDROID_SERIAL", None)
             env["DEVPARITY_SLOTS"] = "emulator-5584"
             prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
             _write_private(prebuilt_apk, "fake\n")
 
+            run_log = os.path.join(lock_dir, "gw-devparity-5584.log")
             rc, out, err = self._run_with_stdout_pipe(
-                repo, tools_dir, prebuilt_apk, env, nonblocking=True, pause_before_drain=0.5,
+                repo, tools_dir, prebuilt_apk, env, nonblocking=True, wait_for_log=(run_log, 150_000),
             )
             self.assertEqual(rc, 0, err)
             lines = [l for l in out.splitlines() if l.startswith("NB_LINE_")]
@@ -1422,7 +1436,7 @@ class DeviceShTest(unittest.TestCase):
             prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
             _write_private(prebuilt_apk, "fake\n")
 
-            rc, _, err_text = self._run_with_stdout_pipe(repo, tools_dir, prebuilt_apk, env, timeout=10)
+            rc, _, err_text = self._run_with_stdout_pipe(repo, tools_dir, prebuilt_apk, env, drain=False, timeout=10)
             run_log = os.path.join(lock_dir, "gw-devparity-5584.log")
             self.assertEqual(rc, 0, err_text)
             self.assertRegex(err_text, r"stdout writer timed out; [1-9]\d* queued and [1-9]\d* dropped bytes undelivered;")
@@ -1430,25 +1444,35 @@ class DeviceShTest(unittest.TestCase):
             self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
 
     def test_writer_join_timeout_preserves_dropped_count_of_undelivered_marker(self):
-        # #1699 Codacy (PRRT_kwDOVnyXTs7BYArt): when dropped bytes are converted into a drop marker that stays queued
-        # or in-flight until writer_thread.join() times out, the dropped count must still be reported accurately.
+        # #1699 Codacy (PRRT_kwDOVnyXTs7BYArt) / #1700 item 8: when dropped bytes are converted into a drop marker that
+        # stays queued until writer_thread.join() times out, the dropped count must still be reported accurately.
+        # Synchronize each write against run_log size so each chunk is read separately even on a loaded runner.
         with tempfile.TemporaryDirectory() as tmp:
+            run_log = os.path.join(tmp, "locks", "gw-devparity-5584.log")
             node_body = (
                 '#!/usr/bin/env python3\n'
-                'import sys, time\n'
+                'import os, sys, time\n'
+                f'log = {run_log!r}\n'
+                'def wait_log(n):\n'
+                '    d = time.monotonic() + 5.0\n'
+                '    while time.monotonic() < d:\n'
+                '        if os.path.exists(log) and os.path.getsize(log) >= n:\n'
+                '            return\n'
+                '        time.sleep(0.01)\n'
                 'w = sys.stdout.buffer\n'
                 # Fill kernel pipe buffer (already holds ~80B slot banner) with 64 KiB so writer blocks mid-chunk 1
                 # while stdout_queue stays empty (stdout_queued_bytes == 0).
                 'w.write(b"A" * 65536)\n'
                 'w.flush()\n'
+                'wait_log(65536)\n'
                 'time.sleep(0.15)\n'
                 # Queue 40 KiB, then drop 40 KiB (> 64 KiB cap), then send 1 KiB which converts dropped->queued marker!
                 'w.write(b"B" * 40960)\n'
                 'w.flush()\n'
-                'time.sleep(0.05)\n'
+                'wait_log(65536 + 40960)\n'
                 'w.write(b"C" * 40960)\n'
                 'w.flush()\n'
-                'time.sleep(0.05)\n'
+                'wait_log(65536 + 81920)\n'
                 'w.write(b"D" * 1024)\n'
                 'w.flush()\n'
             )
@@ -1460,7 +1484,7 @@ class DeviceShTest(unittest.TestCase):
             prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
             _write_private(prebuilt_apk, "fake\n")
 
-            rc, _, err_text = self._run_with_stdout_pipe(repo, tools_dir, prebuilt_apk, env, timeout=10)
+            rc, _, err_text = self._run_with_stdout_pipe(repo, tools_dir, prebuilt_apk, env, drain=False, timeout=10)
             self.assertEqual(rc, 0, err_text)
             self.assertIn("40960 dropped bytes undelivered", err_text)
             self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
@@ -1570,8 +1594,10 @@ class DeviceShTest(unittest.TestCase):
             prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
             _write_private(prebuilt_apk, "fake\n")
 
-            rc, out, err = self._run_with_stdout_pipe(repo, tools_dir, prebuilt_apk, env, pause_before_drain=0.5)
             run_log = os.path.join(lock_dir, "gw-devparity-5584.log")
+            rc, out, err = self._run_with_stdout_pipe(
+                repo, tools_dir, prebuilt_apk, env, wait_for_log=(run_log, 200_000),
+            )
             self.assertEqual(rc, 0, err)
             self.assertRegex(out, r"\[device parity: dropped \d+ bytes from stdout; full output in ")
             self.assertIn(run_log, out)
@@ -1582,6 +1608,7 @@ class DeviceShTest(unittest.TestCase):
             self.assertIn("OVF_05999_", logged)
             self.assertIn("OVF_TAIL_SENTINEL", logged)
 
+    @unittest.skipUnless(os.path.isdir("/proc/self/fd"), "needs /proc/self/fd (Linux/WSL)")
     def test_health_check_wait_for_device_closes_lock_fds_and_respects_timeout(self):
         # #1672 item 4: wait-for-device inside the health-check poll loop must not inherit lock fds 8/9 and must be
         # bounded by step_t timeout when it hangs.
@@ -1673,6 +1700,148 @@ class DeviceShTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, f"should wait for busy x86_64 slot instead of exiting 2; stderr={proc.stderr}")
             self.assertTrue(any("node:serial=emulator-5584:" in c for c in calls), calls)
             self.assertFalse(any("node:serial=emulator-5586:" in c for c in calls), calls)
+
+    def test_prefilled_stdout_pipe_does_not_block_acquired_banner_under_slot_lock(self):
+        # #1700 item 10: a full unread stdout pipe must never block the "acquired slot" banner while slot/legacy locks
+        # (fds 8/9) are held; device.sh must run device.mjs, release the locks, and exit promptly.
+        with tempfile.TemporaryDirectory() as tmp:
+            node_body = '#!/usr/bin/env bash\necho "draw finished"\n'
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584"
+            env["DEVPARITY_WRITER_JOIN_TIMEOUT"] = "0.4"
+            legacy_lock = os.path.join(lock_dir, "gw-devparity.lock")
+            _write_private(legacy_lock, "")
+            env["DEVPARITY_LEGACY_LOCK"] = legacy_lock
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            out_r, out_w = self._prefill_pipe()
+            proc = None
+            try:
+                proc = subprocess.Popen(
+                    ["bash", os.path.join(tools_dir, "device.sh"),
+                     "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                    cwd=repo, env=env, stdout=out_w, stderr=subprocess.PIPE,
+                )
+                os.close(out_w)
+                out_w = None
+                _, err_bytes = proc.communicate(timeout=5)
+            finally:
+                if proc is not None and proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                for fd in (out_w, out_r):
+                    if fd is not None:
+                        os.close(fd)
+
+            err_text = err_bytes.decode("utf-8", errors="replace")
+            self.assertEqual(proc.returncode, 0, err_text)
+            self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
+            self.assertFalse(_is_locked(legacy_lock))
+
+    def test_note_and_reason_files_use_private_mode_and_unpredictable_dir(self):
+        # #1700 item 9: note_file and reason_file must be created with mode 0600 (even under permissive umask 000)
+        # inside a private 0700 mktemp dir using O_CREAT|O_EXCL|O_NOFOLLOW, never a predictable path directly in /tmp.
+        with tempfile.TemporaryDirectory() as tmp:
+            stat_log = os.path.join(tmp, "stat.log")
+            real_cat = shutil.which("cat")
+            node_body = '#!/usr/bin/env python3\nimport sys\nsys.stdout.buffer.write((b"Q" * 63 + b"\\n") * 4096)\nsys.stdout.buffer.flush()\n'
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584"
+            env["DEVPARITY_STDOUT_QUEUE_BYTES"] = str(64 * 1024)
+            env["DEVPARITY_WRITER_JOIN_TIMEOUT"] = "0.4"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            bin_dir = os.path.join(tmp, "bin")
+            _write_exec(
+                os.path.join(bin_dir, "cat"),
+                f'#!/usr/bin/env bash\n'
+                f'if [ $# -eq 1 ] && [ -f "$1" ]; then\n'
+                f'  printf "%s %s %s\\n" "$(stat -c %a "$1")" "$(stat -c %a "$(dirname "$1")")" "$1" >> "{stat_log}"\n'
+                f'fi\n'
+                f'exec "{real_cat}" "$@"\n',
+            )
+
+            old_umask = os.umask(0)
+            try:
+                rc, _, err_text = self._run_with_stdout_pipe(repo, tools_dir, prebuilt_apk, env, drain=False, timeout=10)
+            finally:
+                os.umask(old_umask)
+
+            self.assertEqual(rc, 0, err_text)
+            with open(stat_log, encoding="utf-8") as f:
+                entries = f.read().splitlines()
+            self.assertTrue(entries, "expected cat to read stdout_note_file")
+            fmode, dmode, fpath = entries[-1].split(" ", 2)
+            self.assertEqual(fmode, "600", f"note_file mode should be 600 under umask 000, got {fmode} ({fpath})")
+            self.assertEqual(dmode, "700", f"note_file parent dir should be private 700, got {dmode} ({fpath})")
+            self.assertNotEqual(os.path.dirname(fpath), lock_dir, f"note_file should live in private mktemp subdir, not directly in {lock_dir}")
+
+            # Also verify timeout_reason_file on an idle timeout under umask 000.
+            _write_exec(os.path.join(bin_dir, "node"), "#!/usr/bin/env bash\nsleep 10\n")
+            env["DEVPARITY_IDLE_TIMEOUT"] = "1"
+            env["DEVPARITY_WATCH_INTERVAL"] = "0.1"
+            old_umask = os.umask(0)
+            try:
+                proc = subprocess.run(
+                    ["bash", os.path.join(tools_dir, "device.sh"),
+                     "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                    cwd=repo, env=env, capture_output=True, text=True, timeout=10,
+                )
+            finally:
+                os.umask(old_umask)
+            self.assertEqual(proc.returncode, 124, proc.stderr)
+            with open(stat_log, encoding="utf-8") as f:
+                entries = f.read().splitlines()
+            self.assertGreaterEqual(len(entries), 2, "expected cat to read timeout_reason_file")
+            rmode, rdmode, rpath = entries[-1].split(" ", 2)
+            self.assertEqual(rmode, "600", f"reason_file mode should be 600 under umask 000, got {rmode} ({rpath})")
+            self.assertEqual(rdmode, "700", f"reason_file parent dir should be private 700, got {rdmode} ({rpath})")
+            self.assertNotEqual(os.path.dirname(rpath), lock_dir, f"reason_file should live in private mktemp subdir, not directly in {lock_dir}")
+
+    def test_failing_slot_reboot_hint_does_not_abort_under_set_e_or_drop_fail_notes(self):
+        # #1700 item 6: slot_reboot_hint substitution must keep `|| true` so a failure under `set -e` never aborts
+        # before releasing locks or drops the earlier fail_notes.
+        with tempfile.TemporaryDirectory() as tmp:
+            died_flag = os.path.join(tmp, "emu.died")
+            real_cat = shutil.which("cat")
+            node_body = f'#!/usr/bin/env bash\ntouch "{died_flag}"\nexit 7\n'
+            adb_body = (
+                f'#!/usr/bin/env bash\n'
+                f'case "$*" in\n'
+                f'  "devices"*) printf "List of devices attached\\nemulator-5584\\tdevice\\n" ;;\n'
+                f'  *"get-state"*) [ -f "{died_flag}" ] && exit 1 || echo device ;;\n'
+                f'  *"getprop sys.boot_completed"*) [ -f "{died_flag}" ] && exit 1 || echo 1 ;;\n'
+                f'  *"getprop ro.product.cpu.abi"*) echo x86_64 ;;\n'
+                f'esac\n'
+            )
+            repo, tools_dir, lock_dir, _, env = self._setup_workspace(tmp, adb_body=adb_body, node_body=node_body)
+            env.pop("ANDROID_SERIAL", None)
+            env["DEVPARITY_SLOTS"] = "emulator-5584"
+            env["DEVPARITY_HEALTH_WAIT"] = "0"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+
+            # Make `cat` with 0 args (used by `slot_reboot_hint`'s heredoc) fail!
+            bin_dir = os.path.join(tmp, "bin")
+            _write_exec(
+                os.path.join(bin_dir, "cat"),
+                f'#!/usr/bin/env bash\n'
+                f'if [ $# -eq 0 ]; then exit 42; fi\n'
+                f'exec "{real_cat}" "$@"\n',
+            )
+
+            proc = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"),
+                 "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(proc.returncode, 7, f"expected original draw_rc=7, got {proc.returncode}; stderr={proc.stderr}")
+            self.assertIn("marked slot emulator-5584 bad", proc.stderr)
+            self.assertFalse(_is_locked(os.path.join(lock_dir, "gw-devparity-5584.lock")))
 
 
 if __name__ == "__main__":
