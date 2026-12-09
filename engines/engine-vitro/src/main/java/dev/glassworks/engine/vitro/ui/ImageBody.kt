@@ -139,8 +139,9 @@ internal object ImageBody {
         spoolMax: Long = MAX_SPOOLED_IMAGE_BYTES,
         fullColor: Boolean,
         reserve: Long = SPOOL_RESERVE_BYTES,
-        svg: ((bytes: ByteArray, length: Int, total: Long) -> Bitmap?)? = null,
         permitWaitMs: Long = SPOOL_PERMIT_WAIT_MS,
+        // Last, for the caller's trailing lambda: what to do with a body the bitmap decoder can't read (an SVG, #1804).
+        svg: ((bytes: ByteArray, length: Int, total: Long) -> Bitmap?)? = null,
     ): Bitmap? {
         if (expected > spoolMax) return null
         if (expected in 1..max.toLong()) {
