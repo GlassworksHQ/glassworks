@@ -41,7 +41,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
-import { checkCorpusTree, checkCorpusWrite, isCommittedCorpus, parseArgs, pick, refSource, writeCorpusFile, writeCorpusFiles } from './lib/args.mjs';
+import { buildCaseRef, buildSharedRef, checkCorpusTree, checkCorpusWrite, isCommittedCorpus, parseArgs, pick, writeCorpusFile, writeCorpusFiles } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { imageOutcomes, noteSaved } from './lib/images.mjs';
@@ -1034,13 +1034,12 @@ async function capture() {
 
   const refs = join(corpusRoot, 'refs');
   mkdirSync(refs, { recursive: true });
-  const shared = {
-    _comment: 'What every reference shares: HA version, the config fields Vitro reads, and the themes (scrubbed). Written by tools/vitro-parity/capture.mjs.',
-    source: refSource(fakeMode),
+  const shared = buildSharedRef({
+    fake: fakeMode,
     haVersion: haConfig.version,
     haConfig: { time_zone: haConfig.time_zone, unit_system: haConfig.unit_system, language: haConfig.language, location_name: 'Home' },
     themes,
-  };
+  });
   const sharedText = scrubText(JSON.stringify(shared, null, 1), creds);
   if (committed) checkDenylist(sharedText, 'refs/shared.json');
   // Every reference is drawn with these inputs (themes, config): a partial refresh can't change them under the
@@ -1278,37 +1277,41 @@ async function capture() {
           // Whether HA's page drew for an administrator (`hass.user.is_admin`): HA's error and warning cards title
           // themselves for one only. Written only for a user who isn't, so every other reference stays as it is.
           const pageAdmin = await page.evaluate(() => document.querySelector('home-assistant')?.hass?.user?.is_admin === true);
-          const ref = {
-            case: c.id, frame: frame.id, source: refSource(fakeMode), haVersion: haConfig.version, now, stable,
-            viewport: { width: frame.width, height: frame.height, density: frame.density, ...(capturedWithTouch(mode) ? { touch: true } : {}) },
-            clip, docSize: { width: info.docW, height: info.docH }, slots: slots.map(roundRect), texts,
-            states: caseStates, templates, display,
-            // A view HA's `original-states` strategy generates: the answers Vitro's generator reads (GeneratedDashboards),
-            // from the same fake HA the page generated its view from, so Vitro's own generation is what's compared.
-            ...(usesOriginalStates(config) ? { strategy_inputs: {
-              // Scrubbed as the case's own states are: a real home's private attributes (coordinates, ids, keys)
-              // never enter a reference; the fake HA's made-up ones are kept whole.
-              states: strategyStates(await ha.call({ type: 'get_states' }), creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }),
-              entities: await ha.call({ type: 'config/entity_registry/list_for_display' }),
-              // Only the fields the generator reads: a device's serial number, connections and the like never enter a reference.
-              devices: (await ha.call({ type: 'config/device_registry/list' })).map((d) => pickKeys(d, STRATEGY_DEVICE_KEYS)),
-              areas: (await ha.call({ type: 'config/area_registry/list' })).map((a) => pickKeys(a, ['area_id', 'name'])),
-              titles: (await ha.call({ type: 'frontend/get_translations', language, category: 'title' })).resources,
-            } } : {}),
-            // A transition case: the states the card drew first, and the controls HA's card has after the change and
-            // how many of them it leaves enabled (a tap on one HA disables must not act in Vitro either).
-            ...(statesBefore ? { statesBefore: scrubStates(statesBefore, creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }), controls: await page.evaluate(CONTROLS_JS) } : {}),
-            // The user's language and formats HA's page drew with (its `language` user data), for Vitro's same
-            // settings. Only written when the case sets some, so an English reference doesn't change.
-            ...(userLocale ? { locale: userLocale } : {}),
-            ...(pageAdmin ? {} : { user: { is_admin: false } }),
-            // Image paths HA's page asked for and didn't get: Vitro missing them too is no capture gap. Only
-            // written when there are some, so a clean reference doesn't change.
-            ...(failedDrawn.length ? { imagesHaMissing: failedDrawn } : {}),
-            // The history and statistics calls the card's graphs made and what came back, for Vitro's same calls.
-            // Only written when there are some.
-            ...(drawnGraphs.length ? { ws: fakeMode ? drawnGraphs : scrubGraphCalls(drawnGraphs) } : {}),
-          };
+          const ref = buildCaseRef({
+            fake: fakeMode,
+            png,
+            fields: {
+              case: c.id, frame: frame.id, haVersion: haConfig.version, now, stable,
+              viewport: { width: frame.width, height: frame.height, density: frame.density, ...(capturedWithTouch(mode) ? { touch: true } : {}) },
+              clip, docSize: { width: info.docW, height: info.docH }, slots: slots.map(roundRect), texts,
+              states: caseStates, templates, display,
+              // A view HA's `original-states` strategy generates: the answers Vitro's generator reads (GeneratedDashboards),
+              // from the same fake HA the page generated its view from, so Vitro's own generation is what's compared.
+              ...(usesOriginalStates(config) ? { strategy_inputs: {
+                // Scrubbed as the case's own states are: a real home's private attributes (coordinates, ids, keys)
+                // never enter a reference; the fake HA's made-up ones are kept whole.
+                states: strategyStates(await ha.call({ type: 'get_states' }), creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }),
+                entities: await ha.call({ type: 'config/entity_registry/list_for_display' }),
+                // Only the fields the generator reads: a device's serial number, connections and the like never enter a reference.
+                devices: (await ha.call({ type: 'config/device_registry/list' })).map((d) => pickKeys(d, STRATEGY_DEVICE_KEYS)),
+                areas: (await ha.call({ type: 'config/area_registry/list' })).map((a) => pickKeys(a, ['area_id', 'name'])),
+                titles: (await ha.call({ type: 'frontend/get_translations', language, category: 'title' })).resources,
+              } } : {}),
+              // A transition case: the states the card drew first, and the controls HA's card has after the change and
+              // how many of them it leaves enabled (a tap on one HA disables must not act in Vitro either).
+              ...(statesBefore ? { statesBefore: scrubStates(statesBefore, creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }), controls: await page.evaluate(CONTROLS_JS) } : {}),
+              // The user's language and formats HA's page drew with (its `language` user data), for Vitro's same
+              // settings. Only written when the case sets some, so an English reference doesn't change.
+              ...(userLocale ? { locale: userLocale } : {}),
+              ...(pageAdmin ? {} : { user: { is_admin: false } }),
+              // Image paths HA's page asked for and didn't get: Vitro missing them too is no capture gap. Only
+              // written when there are some, so a clean reference doesn't change.
+              ...(failedDrawn.length ? { imagesHaMissing: failedDrawn } : {}),
+              // The history and statistics calls the card's graphs made and what came back, for Vitro's same calls.
+              // Only written when there are some.
+              ...(drawnGraphs.length ? { ws: fakeMode ? drawnGraphs : scrubGraphCalls(drawnGraphs) } : {}),
+            },
+          });
           if (!committed) {
             // Pictures that templates point at (a plant's image entity inside Markdown, say), unredacted from the raw text.
             const raw = JSON.stringify({ templates, states: shownStates });

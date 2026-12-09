@@ -231,64 +231,128 @@ test("every entry already under a local corpus's output folders is checked befor
   });
 });
 
-// ---- Reference provenance (#1725): every committed reference must come from the fake HA ----
+// ---- Reference provenance (#1725, #1770): every committed reference, PNG and asset must come from the fake HA ----
 
-test('capture.mjs stamps source provenance into refs/shared.json and every case reference', async () => {
-  const { REF_SOURCE_FAKEHA, REF_SOURCE_REAL_HA, refSource } = await import('../lib/args.mjs');
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('buildSharedRef and buildCaseRef stamp provenance and PNG hashes onto written files', async () => {
+  const {
+    REF_SOURCE_FAKEHA, REF_SOURCE_REAL_HA, refSource,
+    buildSharedRef, buildCaseRef, checkRefProvenance, pinnedFakeNow, pinnedHaVersions, writeCorpusFiles,
+  } = await import('../lib/args.mjs');
   assert.equal(REF_SOURCE_FAKEHA, 'fakeha');
   assert.equal(REF_SOURCE_REAL_HA, 'real-ha');
   assert.equal(refSource(true), 'fakeha');
   assert.equal(refSource(false), 'real-ha');
+
   const source = readFileSync(join(HERE, '..', 'capture.mjs'), 'utf8');
-  assert.match(source, /const shared = \{[\s\S]*?source:\s*refSource\(fakeMode\)/, 'shared.json records source');
-  assert.match(source, /const ref = \{[\s\S]*?source:\s*refSource\(fakeMode\)/, 'case ref JSON records source');
+  assert.match(source, /buildSharedRef\(/, 'capture.mjs writes shared.json via buildSharedRef');
+  assert.match(source, /buildCaseRef\(/, 'capture.mjs writes case refs via buildCaseRef');
+
+  const now = pinnedFakeNow(COMMITTED);
+  const version = [...pinnedHaVersions()][0];
+
+  withTmp((tmp) => {
+    // fakeMode = true writes files that pass checkRefProvenance verbatim.
+    const committed = committedCopy(join(tmp, 'fake-written'));
+    const shared = buildSharedRef({ fake: true, haVersion: version, haConfig: { time_zone: 'America/Chicago', unit_system: {}, language: 'en', location_name: 'Home' }, themes: {} });
+    const ref = buildCaseRef({ fake: true, png: TINY_PNG, fields: { case: 'ok', frame: 's1', haVersion: version, now, stable: true } });
+    writeCorpusFiles([
+      [join(committed, 'refs', 'shared.json'), JSON.stringify(shared, null, 1) + '\n'],
+      [join(committed, 'refs', 's1', 'ok.png'), TINY_PNG],
+      [join(committed, 'refs', 's1', 'ok.json'), JSON.stringify(ref, null, 1) + '\n'],
+    ], { fake: true });
+    assert.deepEqual(checkRefProvenance(committed), []);
+
+    // fakeMode = false writes real-ha files rejected under force: true.
+    const local = join(tmp, 'real-written');
+    mkdirSync(join(local, 'corpus'), { recursive: true });
+    const realShared = buildSharedRef({ fake: false, haVersion: version, haConfig: {}, themes: {} });
+    const realRef = buildCaseRef({ fake: false, png: TINY_PNG, fields: { case: 'ok', frame: 's1', haVersion: version, now, stable: true } });
+    writeCorpusFiles([
+      [join(local, 'refs', 'shared.json'), JSON.stringify(realShared, null, 1) + '\n'],
+      [join(local, 'refs', 's1', 'ok.png'), TINY_PNG],
+      [join(local, 'refs', 's1', 'ok.json'), JSON.stringify(realRef, null, 1) + '\n'],
+    ], { fake: false });
+    assert.deepEqual(checkRefProvenance(local), [], 'local corpus skipped without force');
+    const forced = checkRefProvenance(local, { force: true });
+    assert.ok(forced.some((m) => m.includes('shared.json') && m.includes('real-ha')), forced.join('\n'));
+    assert.ok(forced.some((m) => m.includes('s1/ok.json') && m.includes('real-ha')), forced.join('\n'));
+  });
 });
 
-test('every committed parity reference (refs/shared.json and refs/<frame>/<case>.json) has source "fakeha"', async () => {
+test('every committed parity reference, PNG, and asset passes provenance checks', async () => {
   const { checkRefProvenance } = await import('../lib/args.mjs');
   assert.equal(existsSync(join(COMMITTED, 'refs', 'shared.json')), true, 'committed refs/shared.json exists');
   assert.deepEqual(checkRefProvenance(COMMITTED), []);
 });
 
-test('checkRefProvenance rejects real-ha, invalid, or unstamped references in any committed corpus', async (t) => {
-  const { checkRefProvenance } = await import('../lib/args.mjs');
+test('checkRefProvenance verifies fakeha label against now/haVersion, PNG hashes/pairing, and assets/', async (t) => {
+  const { checkRefProvenance, pinnedFakeNow, pinnedHaVersions, sha256Hex } = await import('../lib/args.mjs');
+  const now = pinnedFakeNow(COMMITTED);
+  const versions = [...pinnedHaVersions()];
+  assert.equal(now, 1794499680000);
+  assert.ok(versions.length >= 2, `expected pinned versions from frontend_pin.py, got ${versions}`);
+  const hash = sha256Hex(TINY_PNG);
+
   withTmp((tmp) => {
     const committed = committedCopy(join(tmp, 'some-checkout-copy'));
     mkdirSync(join(committed, 'refs', 's1'), { recursive: true });
-    writeFileSync(join(committed, 'refs', 'shared.json'), JSON.stringify({ source: 'fakeha' }) + '\n');
-    writeFileSync(join(committed, 'refs', 's1', 'ok.json'), JSON.stringify({ case: 'ok', source: 'fakeha' }) + '\n');
+    mkdirSync(join(committed, 'assets', 'static', 'icons'), { recursive: true });
+    writeFileSync(join(committed, 'refs', 'shared.json'), JSON.stringify({ source: 'fakeha', haVersion: versions[0] }) + '\n');
+    writeFileSync(join(committed, 'refs', 's1', 'ok.png'), TINY_PNG);
+    writeFileSync(join(committed, 'refs', 's1', 'ok.json'), JSON.stringify({ case: 'ok', source: 'fakeha', haVersion: versions[0], now, pngSha256: hash }) + '\n');
+    writeFileSync(join(committed, 'refs', 's1', 'older.png'), TINY_PNG);
+    writeFileSync(join(committed, 'refs', 's1', 'older.json'), JSON.stringify({ case: 'older', source: 'fakeha', haVersion: versions[1], now, pngSha256: hash }) + '\n');
+    writeFileSync(join(committed, 'assets', 'static', 'icons', 'favicon.png'), TINY_PNG);
     assert.deepEqual(checkRefProvenance(committed), []);
 
-    // Hand-copied reference from a real HA fails.
-    writeFileSync(join(committed, 'refs', 's1', 'copied.json'), JSON.stringify({ case: 'copied', source: 'real-ha' }) + '\n');
-    // Missing source fails unless explicitly listed in allowUnstamped.
-    writeFileSync(join(committed, 'refs', 's1', 'missing.json'), JSON.stringify({ case: 'missing' }) + '\n');
-    // Null/empty/invalid JSON also fails.
-    writeFileSync(join(committed, 'refs', 's1', 'empty.json'), JSON.stringify({ case: 'empty', source: '' }) + '\n');
+    // Hand-copied real-HA ref with source "real-ha".
+    writeFileSync(join(committed, 'refs', 's1', 'copied.png'), TINY_PNG);
+    writeFileSync(join(committed, 'refs', 's1', 'copied.json'), JSON.stringify({ case: 'copied', source: 'real-ha', haVersion: versions[0], now, pngSha256: hash }) + '\n');
+    // Hand-forged "fakeha" label with wrong now or unpinned haVersion.
+    writeFileSync(join(committed, 'refs', 's1', 'wrong-now.png'), TINY_PNG);
+    writeFileSync(join(committed, 'refs', 's1', 'wrong-now.json'), JSON.stringify({ case: 'wrong-now', source: 'fakeha', haVersion: versions[0], now: 1700000000000, pngSha256: hash }) + '\n');
+    writeFileSync(join(committed, 'refs', 's1', 'wrong-ver.png'), TINY_PNG);
+    writeFileSync(join(committed, 'refs', 's1', 'wrong-ver.json'), JSON.stringify({ case: 'wrong-ver', source: 'fakeha', haVersion: '2026.9.1', now, pngSha256: hash }) + '\n');
+    // Real-HA PNG swapped next to a stamped JSON (hash mismatch).
+    const otherPng = Buffer.concat([TINY_PNG, Buffer.from([0x00])]);
+    writeFileSync(join(committed, 'refs', 's1', 'swapped.png'), otherPng);
+    writeFileSync(join(committed, 'refs', 's1', 'swapped.json'), JSON.stringify({ case: 'swapped', source: 'fakeha', haVersion: versions[0], now, pngSha256: hash }) + '\n');
+    // Non-PNG bytes even when hash matches.
+    const notPng = Buffer.from('not-a-png');
+    writeFileSync(join(committed, 'refs', 's1', 'not-png.png'), notPng);
+    writeFileSync(join(committed, 'refs', 's1', 'not-png.json'), JSON.stringify({ case: 'not-png', source: 'fakeha', haVersion: versions[0], now, pngSha256: sha256Hex(notPng) }) + '\n');
+    // Missing sibling PNG, orphan PNG, unexpected file, unstamped JSON, broken JSON.
+    writeFileSync(join(committed, 'refs', 's1', 'no-png.json'), JSON.stringify({ case: 'no-png', source: 'fakeha', haVersion: versions[0], now, pngSha256: hash }) + '\n');
+    writeFileSync(join(committed, 'refs', 's1', 'orphan.png'), TINY_PNG);
+    writeFileSync(join(committed, 'refs', 's1', 'stray.txt'), 'stray\n');
+    writeFileSync(join(committed, 'refs', 's1', 'missing.png'), TINY_PNG);
+    writeFileSync(join(committed, 'refs', 's1', 'missing.json'), JSON.stringify({ case: 'missing', haVersion: versions[0], now, pngSha256: hash }) + '\n');
     writeFileSync(join(committed, 'refs', 's1', 'broken.json'), '{not-json\n');
-    // shared.json from a real HA fails too.
-    writeFileSync(join(committed, 'refs', 'shared.json'), JSON.stringify({ source: 'real-ha' }) + '\n');
+    // Unpinned haVersion on shared.json.
+    writeFileSync(join(committed, 'refs', 'shared.json'), JSON.stringify({ source: 'fakeha', haVersion: '2025.1.0' }) + '\n');
+    // Non-/static asset copied from a real HA.
+    mkdirSync(join(committed, 'assets', 'local'), { recursive: true });
+    writeFileSync(join(committed, 'assets', 'local', 'family.png'), TINY_PNG);
 
-    const bad = checkRefProvenance(committed);
-    assert.ok(bad.some((m) => m.includes('shared.json') && m.includes('real-ha')), bad.join('\n'));
+    // Passing allowUnstamped does nothing now that the option is gone.
+    const bad = checkRefProvenance(committed, { allowUnstamped: ['s1/missing.json'] });
+    assert.ok(bad.some((m) => m.includes('shared.json') && m.includes('haVersion')), bad.join('\n'));
     assert.ok(bad.some((m) => m.includes('s1/copied.json') && m.includes('real-ha')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/wrong-now.json') && m.includes('now')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/wrong-ver.json') && m.includes('haVersion')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/swapped.png') && m.includes('SHA-256')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/not-png.png') && m.includes('PNG')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/no-png.json') && m.includes('PNG')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/orphan.png') && m.includes('without')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/stray.txt') && m.includes('unexpected')), bad.join('\n'));
     assert.ok(bad.some((m) => m.includes('s1/missing.json') && m.includes('missing')), bad.join('\n'));
-    assert.ok(bad.some((m) => m.includes('s1/empty.json')), bad.join('\n'));
     assert.ok(bad.some((m) => m.includes('s1/broken.json')), bad.join('\n'));
-
-    // allowUnstamped permits a missing source during migration, never a non-fakeha source, and flags stale entries.
-    const withAllow = checkRefProvenance(committed, { allowUnstamped: ['s1/missing.json', 's1/copied.json', 's1/ok.json'] });
-    assert.equal(withAllow.some((m) => m.includes('s1/missing.json')), false, 'allowed unstamped file passes');
-    assert.ok(withAllow.some((m) => m.includes('s1/copied.json') && m.includes('real-ha')), 'real-ha never allowed even if listed');
-    assert.ok(withAllow.some((m) => m.includes('s1/ok.json') && m.includes('stale')), 'stale allowUnstamped entry flagged');
-
-    // A non-committed local corpus is allowed to hold real-ha captures.
-    const local = join(tmp, 'local');
-    mkdirSync(join(local, 'corpus'), { recursive: true });
-    mkdirSync(join(local, 'refs', 's1'), { recursive: true });
-    writeFileSync(join(local, 'refs', 'shared.json'), JSON.stringify({ source: 'real-ha' }) + '\n');
-    writeFileSync(join(local, 'refs', 's1', 'mine.json'), JSON.stringify({ case: 'mine', source: 'real-ha' }) + '\n');
-    assert.deepEqual(checkRefProvenance(local), []);
+    assert.ok(bad.some((m) => m.includes('assets/local/family.png')), bad.join('\n'));
 
     // A committed corpus reached through a symlink is still checked.
     const viaLink = join(tmp, 'linked-corpus');
