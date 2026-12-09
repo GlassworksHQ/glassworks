@@ -30,6 +30,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Fixed
 - **A card option left empty in YAML (`color:` with nothing after it) no longer shows up as the word "null" in Vitro.** Vitro now draws it as if the option weren't there, as Home Assistant does: a heading's title or a badge's icon, a gauge segment's label, and a tile's or entity card's color, among others.
+- **In Vitro, a shortcut, alert or toggle-group card asked to be narrower is drawn at least 6 columns wide (3 when vertical), as in Home Assistant.** And a tile-like card (summary, shortcut, alert, toggle-group, updates, repairs, discovered-devices or empty-state) pinned with card-mod's `position: fixed` is as tall as the view, as Home Assistant's is.
 - **Compact area cards line up their icons in Vitro.** On Home Assistant 2026.8 and later, a compact vertical area card's icon now sits at the same height whether or not the card shows a sensor line.
 - **A Vitro island card that loads before it's placed on a card's fill (in a stack-in-card) now paints that fill under its card.** Before, it could keep the view's color until it moved.
 - **Vitro's island cards show the right icons when Home Assistant's icon or entity registry data arrives after the card has drawn.** Before, they kept the fallback icon until something else changed.
