@@ -72,6 +72,20 @@ test('a screen holds a few island pages at most: each island is a browser page, 
   assert.equal(planBatches(Array.from({ length: 9 }, (_, i) => native(String(i))), { heightOf: () => 50, budget: 5000 }).length, 1);
 });
 
+test('the five mini-media-player island cases CI never drew in time on one screen take two (#1721)', () => {
+  // Shard 6's b138 (and shard 8's b140, four of them with two mushroom cards): ten islands, planned 180 px each (their
+  // S1 reference), 648 x 180 = 116,640 px² a card, 583,200 for the five. CI's emulator starved its window's buffer
+  // queue on that screen (13 dequeue timeouts), no island page settled within the 57 s wait, and the capture caught
+  // a stale frame of the 150 px islands, run after run.
+  const mmp = (id) => ({ id: `s-mini-media-player-${id}`, route: 'island', card: { type: 'custom:mini-media-player', entity: 'media_player.x' }, fixture: { states: { 'media_player.x': { state: 'playing' } } } });
+  const five = ['background-empty', 'background-false', 'background-lounge', 'collapse-false', 'collapse-true'].map(mmp);
+  const heightOf = (c) => 180 * rowsOf(c);
+  assert.equal(five.reduce((a, c) => a + islandArea(c, 180), 0), 583_200);
+  const screens = planBatches(five, { heightOf, budget: 5400 });
+  assert.ok(screens.length >= 2, `one screen: ${JSON.stringify(screens.map((x) => x.cases))}`);
+  for (const sc of screens) assert.ok(sc.cases.reduce((a, id) => a + islandArea(five.find((c) => c.id === id), 180), 0) <= MAX_ISLAND_AREA);
+});
+
 test("a screen holds so much island surface at most: tall chart islands split where as many small ones don't", () => {
   const island = (id) => ({ id, route: 'island', card: { type: 'custom:apexcharts-card', entity: 'sensor.p' }, fixture: { states: { 'sensor.p': { state: '1' } } } });
   // Two widths, 150 and 498 px: a card 360 px tall puts (150 + 498) x 360 on the screen, nothing for a native one.
@@ -81,12 +95,12 @@ test("a screen holds so much island surface at most: tall chart islands split wh
   // A whole view: its islands at the canvas's width.
   assert.equal(islandArea({ ...island('v'), view_config: { cards: [] } }, 1000), 1080 * 1000);
   // Six charts, twelve island pages (MAX_ISLANDS), rows planned for a 360 px card: read back as 384 px (the row's gap
-  // with it), 648 x 384 = 248,832 px² a chart, 1.49 million for six, past MAX_ISLAND_AREA. Split by their surface, two a
-  // screen, where six short ones (twelve pages too, 404,352 px²) share one screen.
+  // with it), 648 x 384 = 248,832 px² a chart, 1.49 million for six, past MAX_ISLAND_AREA. Split by their surface, one a
+  // screen (two are past it, #1721), where six short ones (twelve pages too, 404,352 px²) share one screen.
   const row = (h) => Math.ceil(rowsOf(island('x')) * (h + 24));
   const charts = Array.from({ length: 6 }, (_, i) => island(`chart-${i}`));
   assert.equal(charts.reduce((n, c) => n + islandCards(c), 0), MAX_ISLANDS);
-  assert.deepEqual(planBatches(charts, { heightOf: () => row(360), budget: 5400 }).map((x) => x.cases.length), [2, 2, 2]);
+  assert.deepEqual(planBatches(charts, { heightOf: () => row(360), budget: 5400 }).map((x) => x.cases.length), [1, 1, 1, 1, 1, 1]);
   assert.deepEqual(planBatches(charts, { heightOf: () => row(80), budget: 5400 }).map((x) => x.cases.length), [6]);
   // The card's height read back from its row's (heightOf over rowsOf) is what's counted by default; [islandAreaOf] and
   // [maxIslandArea] can say otherwise.

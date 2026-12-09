@@ -10214,6 +10214,51 @@ grep 'islands: ' /tmp/run/s8/build/vitro-parity-device/logcat-*.txt
 gh run view <run> --repo GlassworksHQ/glassworks --log | grep 'vitro load over'
 ```
 
+## Two mini-media-player screens under the island cap: the cap, again (2026-12-09)
+
+### Question
+
+After #1730 (the island re-wait) and #1726 (the island report), `w150/s-mini-media-player-*` cards still failed on
+several PRs with the same numbers every time: `background-empty` and `collapse-true` on shard 6, `sound_mode-full`
+and `speaker_group-expanded-false` on shard 8 (SSIM 0.01, region color Δ0.16; `collapse-true` ink 17.3%). Was it the
+card's own layout (#1721's first guess: a narrow `break` layout, the info strip, fonts), or the screen?
+
+### How we got here
+
+**The island report showed a page laid out as HA lays it out** (**verified**, `islands.json` of run 48225899747's
+shard 6 and run 48226792651's shard 8). Every failing 150 px island reported what the passing ones beside it did:
+`w` 150, info 12.7 px, the strip's one 48 px button, power at x 85, `break` true, card height 233, Roboto in, nothing
+pending, the same held clock. `sound_mode-full` reports its own wider layout (165.3 px), as it does when it passes.
+
+**The capture showed an older, narrower frame** (**verified**, the report's crops). The failing Vitro crops show the
+island about 133 CSS px wide inside its 150 px slot, a black band beside it, no title or artist and the power button
+further left: a frame from before the page's last layout, not the layout it reported.
+
+**The screen never settled** (**verified**, `vitro.json` and the logcat). Both failing screens are the shard's
+mini-media-player island screen: `b138` (shard 6, ten islands) and `b140` (shard 8, twelve). Their island waits ended
+"out of time": 0 of 10 drawn and 0 pages done after 53.9 s, 7 of 12 drawn and 2 done after 59.8 s, every waiting page
+`settled false`. While they drew, HWUI's buffer queue timed out 13 and 9 times (`dequeueBuffer failed, error = -110`)
+and SurfaceRecovery asked for a new window surface as often ("drew nothing for 3 traversals"). Their screenshots took
+33.6 and 34.7 s of the wait (up to 3.4 s each, against 0.25 to 0.9 s on the other island screens). The Vitro side was
+`stable: false`, 107 and 119 s.
+
+**They're the heaviest island screens, just under the cap** (**verified**, the planner's own numbers,
+`lib/batches.mjs` `islandArea` over the corpus's references). Planned 583,200 and 585,144 CSS px² against
+`MAX_ISLAND_AREA` 600,000; drawn 497,040 and 470,208 CSS px² (1.12 and 1.06 million device px). The section above
+took 1.26 million px drawn as safe; these two say otherwise. The island screens that drew in time on the same runs
+were planned at up to 455,000 with twelve islands (18 s) and 598,752 with four chart islands (one stall).
+
+### Answer
+
+The cap was too high for CI's emulator: a screen planned near 600,000 CSS px² of islands starves the window's buffer
+queue, no island settles within the wait, and the capture takes a stale frame, the same one each run because the
+planner packs the same screen. `MAX_ISLAND_AREA` is now 450,000: both screens split (the five mini-media-player cases
+of `b138` take two screens), six more screens over the corpus (244 to 250), and two tall charts no longer share one.
+Test: `batches.test.mjs`, "the five mini-media-player island cases CI never drew in time on one screen take two".
+
+Not tried: a redraw of a screen whose island wait ran out while the window lost its surface (the adb-drop redraw's
+pattern), which would hide a screen that's too heavy rather than make it lighter.
+
 ## A card's score and its place on the screen: Gecko picture tiles, and a painted color (2026-12-05)
 
 ### Question
