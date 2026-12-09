@@ -518,9 +518,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
                 // spool's cap bounds): `contentLengthLong` is API 24, and the Mirror runs Android 6.
                 if (conn.responseCode in 200..299) {
+                    val declared = SvgPicture.declaredSvg(rawUrl, conn.contentType)
                     conn.inputStream.use {
                         ImageBody.decode(it, conn.contentLength.toLong(), context.cacheDir, fullColor = fullColor) { bytes, length, total ->
-                            SvgPicture.picture(rawUrl, bytes, length, total, MAX_IMAGE_DIM) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                            SvgPicture.picture(rawUrl, bytes, length, total, MAX_IMAGE_DIM, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
                         }
                     }
                 } else {
