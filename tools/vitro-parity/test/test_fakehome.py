@@ -1001,5 +1001,37 @@ class Corpus(unittest.TestCase):
         self.assertEqual(stale, [], "references out of date with their fixtures: recapture them (tools/vitro-parity/run.sh --refresh --cases ...)")
 
 
+
+class OversizedFixtureTest(unittest.TestCase):
+    """#1783: `<name>.oversized.png` is `<name>.png` padded past Vitro's in-memory image cap, made on request."""
+
+    def test_an_oversized_fixture_is_its_picture_padded_to_13_mib(self):
+        import struct
+        import tempfile
+        import zlib
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "images"))
+            ihdr = struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0)
+
+            def chunk(kind, data):
+                return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+            png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(b"\0\1\2\3\4\5\6")) + chunk(b"IEND", b"")
+            with open(os.path.join(d, "images", "a.png"), "wb") as f:
+                f.write(png)
+            saved = dict(H.HOME)
+            try:
+                H.HOME["fixtures_dir"] = d
+                big = H.oversized_fixture("images/a.oversized.png")
+                self.assertEqual(len(big), 13 << 20)
+                self.assertTrue(big.startswith(png[:-12]), "the picture's own chunks first")
+                self.assertTrue(big.endswith(png[-12:]), "its IEND last")
+                self.assertEqual(big[len(png) - 12 + 4:len(png) - 12 + 8], b"vtPd")
+                self.assertIsNone(H.oversized_fixture("images/b.oversized.png"), "no picture to make it from")
+                self.assertIsNone(H.oversized_fixture("images/a.png"))
+                self.assertIsNone(H.oversized_fixture("../a.oversized.png"), "never outside the fixtures")
+            finally:
+                H.HOME.clear()
+                H.HOME.update(saved)
+
 if __name__ == "__main__":
     unittest.main()
