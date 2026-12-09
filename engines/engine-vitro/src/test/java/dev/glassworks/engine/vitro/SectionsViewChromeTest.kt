@@ -162,7 +162,10 @@ class SectionsViewChromeTest {
             val vv = render(JSONObject().put("sections", JSONArray().put(section(
                 tile("light.a").put("visibility", viewColumns(max = 1)),
                 tile("light.b").put("visibility", viewColumns(min = 2)),
-                tile("light.c")))), w = 400, h = 800)
+                tile("light.c"),
+                // Inside an `and`: re-checked all the same.
+                tile("light.d").put("visibility", JSONArray().put(JSONObject().put("condition", "and").put("conditions", viewColumns(min = 2))))))),
+                w = 400, h = 800)
             fun tileOf(e: String) = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().single { it.config.entity == e }
             fun settle(w: Int, h: Int) {
                 metrics.widthPixels = w
@@ -174,6 +177,8 @@ class SectionsViewChromeTest {
             val a = tileOf("light.a")
             val b = tileOf("light.b")
             val c = tileOf("light.c")
+            val d = tileOf("light.d")
+            assertFalse("one column: and(min 2) hides", d.isShown)
             assertTrue("one column: max 1 shows", a.isShown)
             assertFalse("one column: min 2 hides", b.isShown)
             settle(1440, 720)
@@ -181,6 +186,7 @@ class SectionsViewChromeTest {
             assertFalse("four columns: max 1 hides", a.isShown)
             assertTrue("four columns: min 2 shows", b.isShown)
             assertTrue(c.isShown)
+            assertTrue("four columns: and(min 2) shows", d.isShown)
             settle(400, 800)
             assertTrue("back to one column: max 1 shows again", a.isShown)
             assertFalse("back to one column: min 2 hides again", b.isShown)
