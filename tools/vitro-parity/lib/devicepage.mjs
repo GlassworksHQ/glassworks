@@ -1114,13 +1114,15 @@ export async function graphSettle(opts) {
  * A change to a shadow root's style sheets makes Gecko match every element in it again: each such root adopts one
  * more, empty, sheet and then its own again, in the same task (no layout, no DOM change, nothing HA sees). Desktop
  * Firefox 161 then reads 0.5 for a checkbox disabled after its first style and 1 for one enabled again, where it
- * otherwise keeps the first. Other engines already match the rule again, so it changes nothing there. Each sheet is
- * read once (`__gwHostHas`).
+ * otherwise keeps the first. Other engines already match the rule again, so it changes nothing there. A root's sheets
+ * are its adopted ones, its `<style>`s and its `<link rel=stylesheet>`s (one from another origin, whose rules can't be
+ * read, is left out). Each sheet is read once a probe, not once a page: one changed since (`insertRule`,
+ * `replaceSync`) is read again, and Lit shares one sheet among a component's every instance.
  *
  * Returns `restyled`: the shadow roots matched again now. Runs inside HA's page: self-contained, as [pageProbe].
  */
 export function hasSettle() {
-  const memo = window.__gwHostHas || (window.__gwHostHas = new WeakMap());
+  const memo = new Map();
   const rulesHave = (rules) => {
     for (const rule of rules) {
       const sel = rule.selectorText;
@@ -1145,7 +1147,7 @@ export function hasSettle() {
   for (const r of roots) {
     // A copy: adoptedStyleSheets is a live array, which the write below would grow.
     const own = [...(r.adoptedStyleSheets || [])];
-    if (!own.some(sheetHas) && ![...r.querySelectorAll('style')].some((s) => sheetHas(s.sheet))) continue;
+    if (!own.some(sheetHas) && ![...r.querySelectorAll('style, link[rel~=stylesheet i]')].some((s) => sheetHas(s.sheet))) continue;
     if (!empty) empty = new CSSStyleSheet();
     r.adoptedStyleSheets = [...own, empty];
     r.adoptedStyleSheets = own;

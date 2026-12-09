@@ -10933,9 +10933,9 @@ A change to a shadow root's sheets makes Gecko match every element in it again.
 ### Fix
 
 `lib/devicepage.mjs` (`hasSettle`, in the device probe, before the page is read, on the settle loop's probes and the
-capture's): each shadow root whose sheets (adopted or `<style>`, a rule inside `@media` too) have a selector with both
+capture's): each shadow root whose sheets (adopted, `<style>` or `<link rel=stylesheet>`, a rule inside `@media` too) have a selector with both
 `:host` and `:has(` adopts one more, empty, sheet and then a copy of its own again (`adoptedStyleSheets` is a live array,
-which the first write would otherwise grow). Each sheet is read once. The web dump's `hasRestyled` counts the roots.
+which the first write would otherwise grow). Each sheet is read once a probe, so one changed since (`insertRule`, `replaceSync`) is read again. The web dump's `hasRestyled` counts the roots.
 On `b208` that's 77 every probe: 72 `ha-checkbox`, 4 `ha-button` and `hui-root`. It changes nothing an engine already
 matches again (Chromium), and nothing HA sees: no DOM, layout or state change.
 
@@ -10944,7 +10944,9 @@ matches again (Chromium), and nothing HA sees: no DOM, layout or state change.
 - `GW_VITRO_DEVICEPAGE_E2E=1 node --test tools/vitro-parity/test/hassettle.e2e.test.mjs` (Chromium, stand-in
   checkboxes styled as Web Awesome's, one through an adopted sheet with the rule in `@media`, one through a `<style>`,
   next to a root without the rule; **verified**): every probe restyles the two roots with the rule (two writes each) and
-  not the third; the page keeps its own sheets, and the checkboxes read the state they're in. Both failed before
+  not the third; the page keeps its own sheets, and the checkboxes read the state they're in. A sheet changed after a probe
+  (`insertRule`, then `replaceSync` keeping the rule count) is read again on the next, and a `<link rel=stylesheet>`
+  in a shadow root counts; both failed with the first version's page-long memo and `<style>`-only lookup. Both failed before
   `hasSettle` (`hasRestyled` undefined). Mutants, each killed: no call in the probe; no copy of the live array; adopted
   sheets only; no `@media`; every root; the root's own sheets not put back.
 - The same `hasSettle` in desktop Firefox 161 (**verified**): two stale checkboxes of each kind read the end state after

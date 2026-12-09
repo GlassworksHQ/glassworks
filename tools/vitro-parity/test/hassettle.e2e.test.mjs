@@ -69,6 +69,47 @@ test('hasSettle: each shadow root with a :host … :has() rule is restyled on ev
   }
 });
 
+test('hasSettle: a sheet changed after a probe is read again on the next one', { skip }, async () => {
+  const { browser, page } = await open();
+  try {
+    assert.equal((await probe(page, {})).hasRestyled, 2);
+    // The plain root's own sheet gains the rule after the first probe (insertRule, as a card's late style would).
+    await page.evaluate(() => document.getElementById('plain').shadowRoot.adoptedStyleSheets[0].insertRule(':host [part~=base]:has(input:disabled){opacity:.5}'));
+    assert.equal((await probe(page, {})).hasRestyled, 3);
+    // And one whose rules are replaced, two for two (a memo keyed on the rule count wouldn't see it), loses it.
+    await page.evaluate(() => {
+      const sheet = document.getElementById('plain').shadowRoot.adoptedStyleSheets[0];
+      if (sheet.cssRules.length !== 2) throw new Error(`expected 2 rules, got ${sheet.cssRules.length}`);
+      sheet.replaceSync('label{color:red} label{color:blue}');
+    });
+    assert.equal((await probe(page, {})).hasRestyled, 2);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('hasSettle: a shadow root\'s <link rel=stylesheet> counts as its sheets do', { skip }, async () => {
+  const { browser, page } = await open();
+  try {
+    await page.evaluate(() => new Promise((done) => {
+      const host = document.createElement('div');
+      host.id = 'linked';
+      const r = host.attachShadow({ mode: 'open' });
+      const url = URL.createObjectURL(new Blob([':host [part~=base]:has(input:disabled){opacity:.5}'], { type: 'text/css' }));
+      r.innerHTML = '<label part="base"><input type="checkbox"></label>';
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = url;
+      link.onload = () => done();
+      r.prepend(link);
+      document.body.append(host);
+    }));
+    assert.equal((await probe(page, {})).hasRestyled, 3);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('hasSettle: the page keeps its own sheets and draws the state its checkboxes are in after the probe', { skip }, async () => {
   const { browser, page } = await open();
   try {
