@@ -3,7 +3,7 @@ title: "Introducing Vitro: Your Home Assistant dashboard, minus the browser"
 date: 2026-12-10
 author: "Eduardo"
 summary: "Running Home Assistant's web frontend on modest wall panels eats a gigabyte of RAM and stalls on heavy views. Vitro replaces the browser with a native Android renderer for the dashboard you already built."
-cover_alt: "The Vitro app icon glowing sky to violet above the title Introducing Vitro and the line Drop the browser. Keep your dashboard., set over a dimmed dark mosaic of real Home Assistant dashboard cards."
+cover_alt: "The Vitro glass prism icon glowing sky to violet on a dark obsidian tile above the title Introducing Vitro and the line Drop the browser. Keep your dashboard., set over a tilted dark-mode mosaic of Home Assistant dashboard cards."
 draft: true
 ---
 
@@ -20,9 +20,8 @@ the web and drawn pictures on Vitro. On-screen scroll is SurfaceFlinger presents
 median of runs: web 22.9, Vitro 58.9 fps (S1 Plus). Still unmeasured: island-heavy RAM on the S1
 (Clarity's dashboards have no custom cards).
 Note: maintainer still deciding whether to publish the Shelly XL's web grade D, so don't feature it.
-headline-stats.webp, performance-comparison.webp, and architecture.webp are rendered from the HTML
-in src/ with `node src/render.mjs` (how to run it is in its header). Change the numbers or the text
-there and render again, never edit the images by hand.
+cover.webp, headline-stats.webp, performance-comparison.webp, and architecture.webp are editorial
+WebP renders (the HTML reference specs remain in src/ if you need to re-render programmatically).
 parity-cases.webp is rendered with `python3 src/build-parity-mosaic.py`.
 Text in [brackets] waits on release day.
 -->
@@ -39,7 +38,7 @@ In **Glassworks 1.1** [link to the release], we're introducing **Vitro** under *
 
 We ran Clarity again on the exact same Aqara S1 Plus and the same 120-card, four-camera WebRTC dashboard. It jumped from **D** to **A+ premium**:
 
-![Headline Vitro improvements on the Aqara S1 Plus: Clarity grade D to A+ premium, 17× faster to use (41.9 s to 2.4 s), 2.5× smoother scroll (58 fps page and screen vs. about 23 fps on screen and 3.6 fps page redraws), and 74% less RAM (1,039 MB to 269 MB at idle)](./headline-stats.webp)
+![Headline Vitro improvements on the Aqara S1 Plus: Clarity grade D to A+ premium, 17× faster to use (41.9 s to 2.4 s), 2.5× smoother scroll (58 fps page and screen vs. about 23 fps on screen and 3.6 fps page redraws), 74% less RAM (1,039 MB to 269 MB at idle), 24× faster live updates, 5.6× faster restart, and 46 built-in plus 31 HACS cards native across 2,500+ CI parity cases](./headline-stats.webp)
 
 Before getting into how it works, try a quick game. These are real screenshots captured on Android, side by side, one drawn by Home Assistant in GeckoView and one drawn natively by Vitro. See if you can tell which is which:
 
