@@ -240,6 +240,19 @@ class MiniMediaPlayerCardTest {
     }
 
     @Test
+    fun aNullSourceIsAnEmptyMenuItemThatSelectsNull() {
+        // A `source_list` entry that's null (#1666): dropdown.js draws an item with no label (its label span only when
+        // `item.name` is set), never the text "null"; picking it sends sourceMenu.ts's `id`, null, to select_source.
+        val v = card(store(entity("playing", *playing, "source_list" to listOf("Radio", null), "source" to "Radio")))
+        v.find("Source: Radio")!!.performClick()
+        val menu = ShadowPopupMenu.getLatestPopupMenu()
+        assertEquals(listOf("Radio", ""), (0 until menu.menu.size()).map { menu.menu.getItem(it).title.toString() })
+        org.robolectric.Shadows.shadowOf(menu).onMenuItemClickListener.onMenuItemClick(menu.menu.getItem(1))
+        assertEquals("media_player.select_source", calls.last().service)
+        assertTrue("source is null: ${calls.last().data}", calls.last().data.isNull("source"))
+    }
+
+    @Test
     fun theCardTapOpensMoreInfo() {
         val v = card(store(entity("playing", *playing)))
         assertTrue(v.performClick())
