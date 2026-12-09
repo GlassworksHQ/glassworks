@@ -305,7 +305,7 @@
         }
       }
     },
-    "buttonsHeaderEntry": {"anyOf": [{"entity": ["*"]}, {"keys": {"entity": {"entity": ["*"]}, "name": "@name", "icon": "@icon", "show_name": {"values": [true, false]}, "show_icon": {"values": [true, false]}, "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}, "required": ["entity"]}], "note": "A buttons header or footer's entry: HA's processConfigEntities throws on an object without `entity`"},
+    "buttonsHeaderEntry": {"anyOf": [{"pattern": "^[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$", "why": "HA's processConfigEntities throws on an invalid entity id"}, {"keys": {"entity": {"pattern": "^[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$", "why": "HA's processConfigEntities throws on an invalid entity id"}, "name": "@name", "icon": "@icon", "show_name": {"values": [true, false]}, "show_icon": {"values": [true, false]}, "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}, "required": ["entity"]}], "note": "A buttons header or footer's entry: HA's processConfigEntities throws on an object without `entity`"},
     "buttonsRowEntry": {
       "anyOf": [
         {"entity": ["*"]},
