@@ -199,7 +199,7 @@ class SectionsViewChromeTest {
 
     @Test fun aConfigurationChangeItselfRecountsTheColumns() {
         // The window changed (here with the view laid out at its old size, so no new bounds tell it): the configuration
-        // change alone asks the sections to lay out again, and the view is built for the window's new count.
+        // change, dispatched down the tree, has the sections lay out again, which recounts at the window's new width.
         org.robolectric.RuntimeEnvironment.setQualifiers("w400dp-h800dp-port-mdpi")
         try {
             val vv = render(JSONObject().put("sections", JSONArray().put(section(tile("light.a"))))

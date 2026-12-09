@@ -135,21 +135,6 @@ class VitroView(
     internal val viewCache = ViewCache()
 
     /**
-     * The window changed (a rotation, a split screen, a dock: the frames take these themselves, `configChanges`
-     * screenSize|smallestScreenSize|screenLayout): the shown view's sections lay out again, which recounts their columns
-     * at its new width and builds the view again when the count changed ([buildSectionsView]). A view kept aside does
-     * the same as it's shown and laid out.
-     */
-    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
-        super.onConfigurationChanged(newConfig)
-        fun relayout(v: View) {
-            if (v is SectionsViewLayout) v.requestLayout()
-            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) relayout(v.getChildAt(i))
-        }
-        viewCache[currentViewIndex]?.let(::relayout)
-    }
-
-    /**
      * Views the user came from, newest last; [goBack] pops it. Capped at [MAX_BACK_STACK].
      * Internal so VitroViewRouting.kt and VitroViewBuilders.kt can reach it; VitroView owns it.
      */
