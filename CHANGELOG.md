@@ -29,7 +29,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   views (each area, media players and other devices) still open in Home Assistant's frontend until Vitro draws them.
 
 ### Fixed
-- **Cards and sections that show only at some column counts follow the window in Vitro.** Rotating a panel, or a split screen or dock changing its width, now shows and hides them as Home Assistant does (its Home dashboard's phone-only summaries, for one), instead of keeping the layout the dashboard first opened with.
+- **A sections view follows the window in Vitro.** Rotating a panel, or a split screen or dock changing its width, now gives the view Home Assistant's column count for the new width: its columns, where its sidebar sits, and the cards and sections shown only at some column counts (its Home dashboard's phone-only summaries, for one), instead of keeping the layout the dashboard first opened with.
 - **In Vitro, a shortcut, alert or toggle-group card asked to be narrower is drawn at least 6 columns wide (3 when vertical), as in Home Assistant.** And a tile-like card (summary, shortcut, alert, toggle-group, updates, repairs, discovered-devices or empty-state) pinned with card-mod's `position: fixed` is as tall as the view, as Home Assistant's is.
 - **Compact area cards line up their icons in Vitro.** On Home Assistant 2026.8 and later, a compact vertical area card's icon now sits at the same height whether or not the card shows a sensor line.
 - **A Vitro island card that loads before it's placed on a card's fill (in a stack-in-card) now paints that fill under its card.** Before, it could keep the view's color until it moved.

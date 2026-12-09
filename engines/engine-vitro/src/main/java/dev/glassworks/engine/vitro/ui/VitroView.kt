@@ -135,6 +135,12 @@ class VitroView(
     internal val viewCache = ViewCache()
 
     /**
+     * The width (dp) a sections view last laid out at, which HA's `_maxColumns` counts from (the view's own width, not
+     * the screen's): set when a layout finds another column count there ([buildSectionsView]), and built from after.
+     */
+    internal var sectionsWidthDp: Int? = null
+
+    /**
      * Views the user came from, newest last; [goBack] pops it. Capped at [MAX_BACK_STACK].
      * Internal so VitroViewRouting.kt and VitroViewBuilders.kt can reach it; VitroView owns it.
      */
@@ -1084,7 +1090,8 @@ class VitroView(
 
         val layoutCard = view.layoutCardType
         val container: View = when {
-            view.isSectionsLayout -> buildSectionsView(view, ctx, widthDp)
+            // A sections view counts its columns from its own width once it has laid out ([sectionsWidthDp]).
+            view.isSectionsLayout -> buildSectionsView(view, ctx, sectionsWidthDp ?: widthDp)
             view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, widthDp)
             // layout-card as the view's own layout: the same layouts as the card, with the view's `layout:`.
             layoutCard != null -> LayoutCardView(ctx, layoutViewCard(view), { child ->

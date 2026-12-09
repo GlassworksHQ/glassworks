@@ -36,10 +36,8 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     val colGap = if (widthDp <= 600) dim("ha-view-sections-narrow-column-gap", 8f) else dim("ha-view-sections-column-gap", 32f)
     val rowGap = dim("ha-view-sections-row-gap", 24f)
     val maxColumns = sectionsMaxColumns(view, ctx, widthDp)
-    // Before anything is built: the header, the sidebar and the sections all check `view_columns` against it, and
-    // follow it as the window's width changes (a rotation, a split screen): HA re-evaluates them with `_maxColumns`.
-    val columns = LiveViewColumns(maxColumns)
-    ctx.scope.viewColumnsLive = columns
+    // Before anything is built: the header, the sidebar and the sections all check `view_columns` against it.
+    ctx.scope.viewColumns = maxColumns
     val header = buildViewHeader(view, ctx, widthDp)
     // The sidebar's cards below the first screen wait for chunks as the sections' do ([SectionSlices]): planned as one
     // column of its sections, stacked, their chunks queued with the sections' by their tops. Planned where it is: beside
@@ -88,12 +86,28 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     content.onChildVisibilityChanged?.invoke(true)
     // The sidebar shown or hidden: the sections take its column or give it back.
     sidebar?.onShownChanged = { content.onChildVisibilityChanged?.invoke(true) }
-    // Each layout reads the window's width as the build did: a count that changed tells the conditions (only then, so
-    // a layout pass at the same width does nothing), and a view shown again from the cache catches up as it lays out.
+    // HA's `_maxColumns` follows the view's own width (a rotation, a split screen, a dock), and its grid, its sidebar's
+    // place and its `view_columns` conditions with it. When the count at the width this tree lays out at isn't the one
+    // it was built for, the view is built again at that width (#1646): rare, and it keeps all of them, and every other
+    // reader of the count, agreeing. Asked once per tree, posted; a layout pass at the same count does nothing.
+    var asked = false
     built.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
-        if (r > l) columns.update(sectionsMaxColumns(view, ctx, (resources.displayMetrics.widthPixels / dp).toInt()))
+        val w = ((r - l) / dp).toInt()
+        if (asked || w <= 0 || sectionsMaxColumns(view, ctx, w) == maxColumns) return@addOnLayoutChangeListener
+        asked = true
+        sectionsWidthDp = w
+        post { rebuildForColumns(view.index) }
     }
     return built
+}
+
+/**
+ * The sections view [index] laid out at a width with another column count ([buildSectionsView]): built again, the one
+ * on screen now, one kept aside (the cache) when it's shown next.
+ */
+internal fun VitroView.rebuildForColumns(index: Int) {
+    if (index == currentViewIndex && webViewIndex == null) renderView(index, forceRebuild = true, pushHistory = false)
+    else viewCache.staleViews += index
 }
 
 /** `hui-sections-view.ts` `_maxColumns`: as many columns of `--column-min-width` as fit [widthDp], at most `max_columns`. */
