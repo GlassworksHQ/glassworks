@@ -441,7 +441,7 @@ class PlainConfigParityTest {
         val badge = dash.views.single().badges.single()
         assertEquals(true, badge.raw.optBoolean("show_name"))
         val temp = EntityState("sensor.outdoor", "7.4", mapOf("unit_of_measurement" to "°C", "friendly_name" to "Outdoor"))
-        assertEquals("Outdoor" to "7.4 °C", VitroView.badgeLines(badge, temp))
+        assertEquals("Outdoor" to "7.4\u00A0°C", VitroView.badgeLines(badge, temp))
     }
 
     private companion object {

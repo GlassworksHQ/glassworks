@@ -304,7 +304,7 @@ class EntityRowViewTest {
         assertEquals(3, ago.layout.lineCount)
         assertEquals(Math.round(3 * 22.4f * d), rows[1].height)
         assertEquals("a number and its unit stay together", 1, rows[2].drawnTexts().last().layout.lineCount)
-        assertEquals("21.4 °C", rows[2].stateText.toString())
+        assertEquals("21.4\u00A0°C", rows[2].stateText.toString())
         assertEquals("one word keeps its line", 1, rows[3].drawnTexts().last().layout.lineCount)
         assertEquals(Math.round(40 * d), rows[3].height)
         // The widest word is the new state's: one word now keeps its line, and two wrap again at the new widest one.
@@ -336,7 +336,7 @@ class EntityRowViewTest {
         val rows = all(card).filterIsInstance<EntityRowView>()
         val paint = EntityRowView.paint(ctx())
         val speed = rows[0].drawnTexts().last()
-        assertEquals("27.6 Mbit/s", speed.text.toString())
+        assertEquals("27.6\u00A0Mbit/s", speed.text.toString())
         assertEquals("27.6 Mbit/s wraps in two lines", 2, speed.layout.lineCount)
         assertEquals("…after its slash", "s", speed.layout.text.subSequence(speed.layout.getLineStart(1), speed.layout.getLineEnd(1)).toString())
         assertEquals("…at the run before it",
@@ -670,7 +670,7 @@ class EntityRowViewTest {
         val rows = all(card).filterIsInstance<EntityRowView>()
         assertEquals("Desk lamp", rows[0].contentDescription.toString())
         assertEquals("Toggle Desk lamp", rows[0].switch!!.contentDescription.toString())
-        assertEquals("Living room temperature, 21.456 °C", rows[1].contentDescription.toString())
+        assertEquals("Living room temperature, 21.456\u00A0°C", rows[1].contentDescription.toString())
         // A tap target as tall as HA's row.
         assertEquals((40 * activity.resources.displayMetrics.density).toInt(), rows[1].height)
     }
@@ -684,7 +684,7 @@ class EntityRowViewTest {
         put("sensor.temp", "1234.5", "friendly_name" to "Living room temperature", "unit_of_measurement" to "°C", "device_class" to "temperature", "state_class" to "measurement")
         put("light.desk", "off", "friendly_name" to "Desk lamp")
         idle()
-        assertEquals("1,234.5 °C", rows[1].stateText.toString())
+        assertEquals("1,234.5\u00A0°C", rows[1].stateText.toString())
         assertFalse("the card isn't laid out again for a new width", card.isLayoutRequested)
         assertFalse(rows[1].isLayoutRequested)
         assertEquals("the light's icon in the inactive color", ctx().theme.stateIconColor, rows[0].iconColor)
@@ -717,7 +717,7 @@ class EntityRowViewTest {
         val held = row.height
         assertTrue("the row is held shorter than its 60 px ($held)", held in 1 until (40 * activity.resources.displayMetrics.density).toInt())
         root.requests = 0
-        for ((v, shown) in listOf("12345" to "12,345 W", "7" to "7 W")) {
+        for ((v, shown) in listOf("12345" to "12,345\u00A0W", "7" to "7\u00A0W")) {
             put("sensor.power", v, "friendly_name" to "Desk power", "unit_of_measurement" to "W")
             idle()
             assertEquals(shown, row.stateText.toString())

@@ -39,7 +39,7 @@ class HaDisplayTest {
         HaDisplay.applyTranslations(JSONObject("""{"resources": {
             "component.esphome.entity.select.pipeline.state.preferred": "Preferred",
             "component.binary_sensor.entity_component.occupancy.state.on": "Detected"}}"""), true, listOf("select", "binary_sensor"))
-        assertEquals("0 lx", EntityState("sensor.lux", "0.0", mapOf("unit_of_measurement" to "lx")).formattedState())
+        assertEquals("0\u00A0lx", EntityState("sensor.lux", "0.0", mapOf("unit_of_measurement" to "lx")).formattedState())
         assertEquals("Preferred", EntityState("select.pipeline", "preferred", emptyMap()).formattedState())
         // An option with no translation shows as HA shows it: as is.
         assertEquals("presence", EntityState("select.mode", "presence", emptyMap()).formattedState())

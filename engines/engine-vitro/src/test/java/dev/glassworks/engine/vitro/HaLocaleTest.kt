@@ -191,9 +191,18 @@ class HaLocaleTest {
     @Test
     fun theUnitFollowsBlankBeforeUnit() {
         assertEquals("45%", HaFormat.formatNumberWithUnit("45", "%", locale()))
-        assertEquals("45 %", HaFormat.formatNumberWithUnit("45", "%", locale("de")))
-        assertEquals("21,5 °C", HaFormat.formatNumberWithUnit("21.5", "°C", locale("de")))
+        assertEquals("45\u00A0%", HaFormat.formatNumberWithUnit("45", "%", locale("de")))
+        assertEquals("21,5\u00A0°C", HaFormat.formatNumberWithUnit("21.5", "°C", locale("de")))
+        assertEquals("1.82\u00A0kWh", HaFormat.formatNumberWithUnit("1.82", "kWh", locale()))
         assertEquals("21°", HaFormat.formatNumberWithUnit("21", "°", locale("de")))
+        for (lang in listOf("cs", "de", "fi", "fr", "sk", "sv")) {
+            assertEquals("language $lang", "\u00A0", HaFormat.blankBeforePercent(locale(lang)))
+            assertEquals("language $lang", "\u00A0", HaFormat.blankBeforeUnit("%", locale(lang)))
+        }
+        assertEquals("", HaFormat.blankBeforePercent(locale("en")))
+        assertEquals("\u00A0", HaFormat.blankBeforeUnit("%", null))
+        assertEquals("", HaFormat.blankBeforeUnit("°", null))
+        assertEquals("\u00A0", HaFormat.blankBeforeUnit("kWh", locale("en")))
     }
 
     // ---- time formats
@@ -319,13 +328,13 @@ class HaLocaleTest {
         HaLocale.set(locale("de", number = "decimal_comma"), notify = false)
         installStrings("de")
         val temp = EntityState("sensor.t", "21.5", mapOf("unit_of_measurement" to "°C", "state_class" to "measurement"))
-        assertEquals("21,5 °C", temp.formattedState())
+        assertEquals("21,5\u00A0°C", temp.formattedState())
         val hum = EntityState("sensor.h", "45", mapOf("unit_of_measurement" to "%"))
-        assertEquals("45 %", hum.formattedState())
+        assertEquals("45\u00A0%", hum.formattedState())
         assertEquals("Nicht verfügbar", EntityState("sensor.t", "unavailable", emptyMap()).formattedState())
         assertEquals("Unbekannt", EntityState("sensor.t", "unknown", emptyMap()).formattedState())
         HaLocale.set(locale("fr", number = "space_comma"), notify = false)
-        assertEquals("1 012,5 hPa", EntityState("sensor.p", "1012.5", mapOf("unit_of_measurement" to "hPa")).formattedState())
+        assertEquals("1\u202F012,5\u00A0hPa", EntityState("sensor.p", "1012.5", mapOf("unit_of_measurement" to "hPa")).formattedState())
     }
 
     @Test
