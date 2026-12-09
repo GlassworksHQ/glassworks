@@ -196,6 +196,18 @@ class EntitiesPictureHeaderFooterTest {
         assertEquals("an empty alt names nothing", null, footer.contentDescription)
     }
 
+    @Test fun aPictureThatActsWithoutAnAltTextIsNamedByItsFile() {
+        // HA's img with no `alt` has no name of its own: a screen reader reads its file's name. A picture that takes a
+        // press (no `tap_action`: More Info) needs a name to be usable, so it's named by its image's file.
+        val pic = PictureHeaderFooterView(ctx(), JSONObject("""{"type": "picture", "image": "/local/vitro-harness-fixtures/images/album.png?v=2"}"""))
+        // Its picture's load (to nowhere here) settles in this test.
+        activity.setContentView(pic)
+        shadowOf(Looper.getMainLooper()).idle()
+        awaitImageLoads(pendingImagesBefore)
+        assertTrue(pic.isClickable)
+        assertEquals("album.png", pic.contentDescription)
+    }
+
     @Test fun aPicturesActionEntitiesAreSubscribed() {
         val json = """{"type": "entities", "entities": ["light.lamp"],
             "header": {"type": "picture", "image": "/local/a.png", "tap_action": {"action": "more-info", "entity": "sensor.temp"},
