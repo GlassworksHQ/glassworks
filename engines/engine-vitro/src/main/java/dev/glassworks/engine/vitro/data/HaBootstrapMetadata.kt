@@ -283,15 +283,14 @@ internal class HaBootstrapMetadata(
      * may have changed while the fallback showed, and a check waits for panels being asked for again.
      */
     fun claimDashboard(urlPath: String?) {
-        pathLock.locked {
-            requestedDashboardPath = urlPath
-            dashboardActive = true
-            deliveredDashboard = urlPath
-            hasDelivered = true
-            // A lovelace_updated or reconnect skipped while the fallback showed: the dashboard may have changed. So may a
-            // generated one whose generation stopped for another's, or whose result came while the page was away.
-            if (missedRefetch || generated.reclaim(urlPath)) fetchDashboard(urlPath)
+        val rerun = pathLock.locked {
+            requestedDashboardPath = urlPath; dashboardActive = true; deliveredDashboard = urlPath; hasDelivered = true
+            val r = if (missedRefetch) GeneratedDashboards.Reclaim.Refetch else generated.reclaim(urlPath)
+            if (r === GeneratedDashboards.Reclaim.Refetch) fetchDashboard(urlPath)
+            (r as? GeneratedDashboards.Reclaim.Rerun)?.run
         }
+        // Run outside pathLock (disconnected settlement nests entitySubLock under pathLock) and only while authenticated.
+        if (rerun != null && transport.isAuthenticated) rerun()
         recheckDelivered()
     }
 
@@ -591,10 +590,8 @@ internal class HaBootstrapMetadata(
      * one, so none can raise [displayCount] after it. The client calls it only for the generation that just ended.
      */
     fun connectionEnded() {
-        registryLock.locked {
-            displayCount.reset()
-            displayChanged.set(false)
-        }
+        registryLock.locked { displayCount.reset(); displayChanged.set(false) }
+        generated.connectionEnded()
     }
 
     /** Some display data arrived since the last re-render; without it (all refused) there is nothing to redraw. */

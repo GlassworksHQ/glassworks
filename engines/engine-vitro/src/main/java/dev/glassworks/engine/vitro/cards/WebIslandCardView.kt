@@ -319,7 +319,7 @@ class WebIslandCardView(
         }
 
     /**
-     * What the page paints under its card ([backdropHere]): what lies under the island on the panel. Written on the main
+     * What the page paints under its card ([WebIslandPage.backdropUnder]): what lies under the island on the panel. Written on the main
      * thread, read by the bridge's.
      */
     @Volatile private var backdrop: Backdrop = Backdrop(viewBackdrop(ctx), emptyList())
@@ -373,7 +373,10 @@ class WebIslandCardView(
                         // again in a view still wider than the island keeps its card at the island's width. Only for an
                         // island whose card ran past it: any other page's card is the viewport's width already.
                         if (overflowEndPx > 0 || overflowEndCss > 0f) send(overflowMessage(overflowEndPx, ctx.dp))
-                        send(themeMessage())
+                        // The theme as sent: one that changes before the socket is a sender below (the island attached
+                        // onto a card's fill meanwhile, or into a stack) is sent to it again once it is (#1329).
+                        val seededTheme = themeMessage().toString()
+                        send(JSONObject(seededTheme))
                         // The cell's exact width, before the card is made (on the snapshot): the card's first layout is
                         // HA's width. None too, to a page that may hold another ([trimTold]).
                         if (trimCss > 0f || trimTold) {
@@ -401,7 +404,12 @@ class WebIslandCardView(
                         // only now that this socket is one of the senders. Posted before, it could run while this
                         // thread was still seeding, reach only an older socket of the slot, and leave this page without
                         // it until the island moved.
-                        ctx.main.post { sendPlace(force = true) }
+                        ctx.main.post {
+                            // Read on the main thread, which writes it: a change it made while this socket was still
+                            // seeding reached only the senders before it (updateBackdrop), not this page.
+                            themeMessage().takeIf { it.toString() != seededTheme && send in senders }?.let(send)
+                            sendPlace(force = true)
+                        }
                         // What earlier cards spill onto the island, drawn now for this page, under its card
                         // ([IslandSpill]): rendered on the main thread, sent to every page of the slot.
                         ctx.main.post { spill.pageConnected() }
@@ -889,25 +897,6 @@ class WebIslandCardView(
     override val contentInsideBorder: Boolean get() = false
 
     /**
-     * What lies under the island where it sits now (main thread): the view's background, under the fills of the cards
-     * round the island. stack-in-card takes its cards' own backgrounds off, so HA shows the stack's `ha-card` under
-     * them, not the view. A fill that isn't one color (a gradient) ends the walk: what's under it stays the view's.
-     */
-    private fun backdropHere(): Backdrop {
-        val fills = ArrayList<Int>() // nearest first
-        var p = parent
-        while (p is android.view.View) {
-            if (p is CardSurface) {
-                val fill = p.surfaceFill() ?: break
-                fills += fill
-                if (android.graphics.Color.alpha(fill) == 0xFF) break
-            }
-            p = p.parent
-        }
-        return backdropOf(ctx, fills)
-    }
-
-    /**
      * Whether the island's page is to be given what earlier cards spill onto it ([IslandSpill]): an inline island whose
      * page is connected. A view-sized island is the view, and nothing lies under it. Main thread.
      */
@@ -1067,7 +1056,7 @@ class WebIslandCardView(
     /** Takes the island's backdrop where it sits now, and restyles a connected page when it changed. Main thread. */
     private fun updateBackdrop() {
         if (fillViewport) return
-        val now = backdropHere()
+        val now = WebIslandPage.backdropUnder(this, ctx)
         if (now == backdrop) return
         backdrop = now
         if (senders.isNotEmpty()) {

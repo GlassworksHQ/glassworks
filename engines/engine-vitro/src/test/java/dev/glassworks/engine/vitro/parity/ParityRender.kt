@@ -97,7 +97,7 @@ class VitroRender(
      */
     fun describedTexts(i: Int): List<String> = (ParityViews.describedViews(slotViews[i])
         .map { it.contentDescription.toString() } + islandTexts.filterKeys { isUnder(it, slotViews[i]) }.values)
-        .map { it.replace(Regex("\\s+"), " ").trim() }
+        .map { it.replace(Regex("[\\s\\u00A0]+"), " ").trim() }
 
     private fun isUnder(v: View, ancestor: View): Boolean {
         var cur: View? = v

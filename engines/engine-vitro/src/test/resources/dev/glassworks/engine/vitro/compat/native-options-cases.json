@@ -5,7 +5,7 @@
       "card": { "type": "home-summary", "summary": "light", "tap_action": { "action": "navigate", "navigation_path": "/light?historyBack=1" } } },
     { "what": "HA's alerts summary with its alert entities", "route": "native",
       "card": { "type": "home-summary", "summary": "alerts", "alert_entities": [{ "entity": "binary_sensor.smoke" }, { "entity": "lock.front", "severity": "warning" }], "grid_options": { "columns": 6 } } },
-    { "what": "the energy summary (HA's energy statistics)", "route": "frontend",
+    { "what": "the energy summary (HA's energy statistics)", "route": "native",
       "card": { "type": "home-summary", "summary": "energy" } },
     { "what": "HA's admin tiles: updates, repairs and discovered devices, hidden while empty", "route": "native",
       "card": { "type": "vertical-stack", "cards": [{ "type": "updates", "hide_empty": true, "tap_action": { "action": "navigate", "navigation_path": "/config/updates?historyBack=1" } }, { "type": "repairs", "hide_empty": true }, { "type": "discovered-devices", "hide_empty": true }] } },

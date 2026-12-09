@@ -260,7 +260,7 @@ class TileNativeOptionsTest {
         assertTrue(away.icons().any { "home-export-outline" in it.icon && it.isShown })
         val climate = EntityState("climate.hall", "heat", mapOf("friendly_name" to "Hall", "hvac_action" to "heating", "current_temperature" to 20.5))
         val c = tile("""{"type": "tile", "entity": "climate.hall"}""", climate)
-        assertTrue(c.texts().toString(), "Heat · 20.5 °C" in c.texts())
+        assertTrue(c.texts().toString(), "Heat · 20.5\u00A0°C" in c.texts())
         assertTrue(c.all().any { it.isShown && it.contentDescription != null && "heating" in it.contentDescription.toString().lowercase() })
     }
 

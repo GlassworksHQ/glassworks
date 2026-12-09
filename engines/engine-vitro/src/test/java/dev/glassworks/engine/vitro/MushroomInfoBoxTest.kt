@@ -90,7 +90,7 @@ class MushroomInfoBoxTest {
         val name = card.text("Upstairs Guest Bedroom Reading Nook Temperature Next To The Window")
         assertEquals(126, name.width)
         assertEquals(127f, name.box(), 0f)
-        assertEquals(127f, card.text("21.4 °C").box(), 0f)
+        assertEquals(127f, card.text("21.4\u00A0°C").box(), 0f)
     }
 
     @Test

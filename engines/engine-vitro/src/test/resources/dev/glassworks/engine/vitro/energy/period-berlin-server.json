@@ -135,6 +135,12 @@
     "start": "2026-11-03T17:00:00Z",
     "end": "2026-11-12T12:00:00Z"
    }
+  },
+  {
+   "now": "2026-11-12T12:00:00Z",
+   "range": {
+    "start": "2025-01-01T05:00:00Z"
+   }
   }
  ],
  "frontend": "20261125.1",
@@ -328,6 +334,13 @@
    "next_start": 1794528000000,
    "suggested": "day",
    "suggested_fine": "5minute"
+  },
+  {
+   "first_statistic_at": 1794441600000,
+   "fallback_to_yesterday": false,
+   "next_start": 1794528000000,
+   "suggested": "month",
+   "suggested_fine": "day"
   }
  ]
 }

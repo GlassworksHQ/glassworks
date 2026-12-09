@@ -346,6 +346,9 @@ class FakeHaServer {
     /** `usage_prediction/common_control`'s entities (the Home overview's predicted common controls). */
     @Volatile var commonControls: List<String> = emptyList()
 
+    /** `frontend/get_system_data` keys that fail (`home_assistant_error`) while set, or once per queued entry. */
+    @Volatile var failSystemDataKeys: Set<String> = emptySet()
+
     /** `config/area_registry/list` and `get_config` fail (`unknown_error`) while set. */
     @Volatile var failAreaRegistry: Boolean = false
     @Volatile var failGetConfig: Boolean = false
@@ -609,7 +612,11 @@ class FakeHaServer {
             }
             "config/area_registry/list" -> if (failAreaRegistry) fail(sock, id, "unknown_error") else ok(sock, id, areaRegistry)
             "usage_prediction/common_control" -> ok(sock, id, JSONObject().put("entities", org.json.JSONArray(commonControls)))
-            "frontend/get_system_data" -> ok(sock, id, JSONObject().put("value", systemData[m.optString("key")] ?: JSONObject.NULL))
+            "frontend/get_system_data" -> {
+                val key = m.optString("key")
+                if (key in failSystemDataKeys) fail(sock, id, "home_assistant_error")
+                else ok(sock, id, JSONObject().put("value", systemData[key] ?: JSONObject.NULL))
+            }
             "frontend/subscribe_system_data" -> {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("value", systemData[m.optString("key")] ?: JSONObject.NULL))
