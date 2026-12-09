@@ -39,18 +39,56 @@ internal class DisplayRequests(
     /** Domains whose words the per-domain path left to the connect request still out. Guarded by [lock]. */
     private val deferred = LinkedHashSet<String>()
 
-    /** Every loaded component's `entity_component` words, in one request, on the current connection. */
-    fun loadComponentWords() {
+    /** The connection whose user's language is known ([languageKnown]), and the one the startup wants words on. */
+    private var languageGen = -1
+    private var wantedGen = -1
+
+    /**
+     * The startup's turn for every component's words ([loadComponentWords]), sent once the user's language is known
+     * ([languageKnown]): a request in the device's language would only be asked again in theirs (#1793).
+     */
+    fun loadComponentWordsOnceLanguageKnown() {
         val gen = transport.generation
-        if (!displayCount.count(gen)) return
-        val seq = synchronized(lock) {
-            // A new connection's: what an ended one left waiting was asked for on it, and goes with it. A language
-            // change keeps them (they're asked in the new language once this answers).
-            if (allWordsGen != gen) deferred.clear()
-            allWordsGen = gen
-            allWordsIn = false
-            ++allWordsSeq
+        val now = synchronized(lock) {
+            wantedGen = gen
+            languageGen == gen && allWordsGen != gen
         }
+        if (now) loadComponentWords(gen)
+    }
+
+    /**
+     * The user's language is known on connection [gen]: its subscription's first event, applied, or the subscription
+     * refused (the language Vitro has stays). The startup's request goes out now if it was waiting, unless the language's
+     * change has sent one already. A connection that has ended since changes nothing.
+     */
+    fun languageKnown(gen: Int) {
+        val now = synchronized(lock) {
+            if (gen != transport.generation) return
+            if (languageGen == gen) return
+            languageGen = gen
+            wantedGen == gen && allWordsGen != gen
+        }
+        if (now) loadComponentWords(gen)
+    }
+
+    /**
+     * Every loaded component's `entity_component` words, in one request, on connection [gen]: the one its caller checked
+     * (the gate's, under [lock]), or the current one. A connection that has ended since sends nothing: a reconnect
+     * between the check and here must not send the new connection's request before its own language is known.
+     */
+    fun loadComponentWords(gen: Int = transport.generation) {
+        if (!displayCount.count(gen)) return // counts only on the current connection
+        val seq = synchronized(lock) {
+            // Checked again under the lock that marks it sent: one that ended after the count settles it and sends nothing.
+            if (gen != transport.generation) null else run {
+                // A new connection's: what an ended one left waiting was asked for on it, and goes with it. A language
+                // change keeps them (they're asked in the new language once this answers).
+                if (allWordsGen != gen) deferred.clear()
+                allWordsGen = gen
+                allWordsIn = false
+                ++allWordsSeq
+            }
+        } ?: return settle(gen)
         val language = HaLocale.current.language
         val msg = JSONObject().put("type", "frontend/get_translations").put("category", "entity_component").put("language", language)
         val sent = transport.request(msg, expectedGen = gen) { res ->
