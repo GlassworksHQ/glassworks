@@ -48,6 +48,12 @@ internal object IslandMiss {
         else -> "one flat fill, its page done too briefly to count as drawing nothing"
     }
 
+    /** Stub (failing tests first). */
+    fun pageErrors(ids: List<String>, types: List<String?>, report: (String) -> org.json.JSONObject?): String? = null
+
+    /** Stub (failing tests first). */
+    fun waitOutcome(base: String, reported: Boolean, waitMs: Long, unreportedMs: Long, passMs: Long): String = base
+
     enum class Outcome {
         /** Every island of the card drew, or drew what HA's card shows: judged. */
         DRAWN,

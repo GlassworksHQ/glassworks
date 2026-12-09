@@ -314,6 +314,29 @@ test("an island page (Vitro's own server, no query) asks for no instant: Vitro w
   assert.ok(injected.some((src) => /iterations === Infinity/.test(src)));
 });
 
+test("an island page keeps what its card said when it couldn't be made, for its report", () => {
+  // island-bridge.js tells the panel `cardError` (what the card's setConfig threw) over its socket; the island's report
+  // to the run carries it, so a missed island's report line says why (#1599, b226b's template button-cards).
+  const { injected } = boot({ held: AT, pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123' });
+  const hook = injected.find((s) => /__vitroParityCardError/.test(s) && /prototype\.send/.test(s));
+  assert.ok(hook, 'the hook is injected');
+  const sent = [];
+  class WebSocket { send(data) { sent.push(data); } }
+  const page = createContext({ window: {}, JSON, String });
+  page.window.WebSocket = WebSocket;
+  page.WebSocket = WebSocket;
+  runInContext(hook, page);
+  const ws = new page.window.WebSocket();
+  ws.send(JSON.stringify({ type: 'cardError', message: "Button-card template 'x' is missing!" }) + '\n');
+  assert.equal(page.window.__vitroParityCardError.message, "Button-card template 'x' is missing!");
+  // The socket still gets every line, and a card defined later clears it.
+  ws.send(JSON.stringify({ type: 'cardDefined' }) + '\n');
+  assert.equal(page.window.__vitroParityCardError, null);
+  assert.equal(sent.length, 2);
+  // And the report reads it.
+  assert.ok(injected.some((s) => /cardError: \(window\.__vitroParityCardError/.test(s)));
+});
+
 test("an island page stills its animations on a timer, never on animation frames", () => {
   // A frame loop kept every island page painting every frame: on CI's emulator a screen's islands drew seconds after
   // their pages were done, and two lock icons were captured missing (PR #1419, b120).

@@ -394,6 +394,9 @@
   })();`;
   }
 
+  /** Stub (failing tests first). */
+  const CARD_ERROR_HOOK = '';
+
   /** Runs [src] in the page's own world, where its elements' properties (Lit's, the island's) are readable. */
   function inject(src) {
     const s = document.createElement("script");
