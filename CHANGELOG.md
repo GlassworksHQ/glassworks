@@ -36,7 +36,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Layout fixes in Vitro:** a sections view follows the window's width, picture-entity cards keep their size in grids
   and masonry, and shortcut, alert, toggle-group and compact area cards match Home Assistant's sizes.
 - **Island card fixes in Vitro:** a card's fill and icons show even when they arrive after the card is drawn.
-- **Sliders work right to left in Vitro** in a right-to-left language.
+- **Sliders follow right-to-left languages in Vitro.**
 - **The Home dashboard's updates tile counts every update** on a large install.
 - **lululemon Mirror: microphone, camera and location are allowed on fresh installs,** and set-up repairs missing
   grants.
