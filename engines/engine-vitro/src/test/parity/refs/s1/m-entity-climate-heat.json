@@ -1,6 +1,8 @@
 {
  "case": "m-entity-climate-heat",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d78b996ba1664cccd5edd0e6832fb1a5678f0b92db40f5cd2791322821a1046d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

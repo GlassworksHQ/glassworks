@@ -1,6 +1,8 @@
 {
  "case": "s-row-attribute-prefix-lounge",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "1012605d8d777f2ed62ec6cdd130f32d5b2de15b1155cdac89fffa667e4aac2d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

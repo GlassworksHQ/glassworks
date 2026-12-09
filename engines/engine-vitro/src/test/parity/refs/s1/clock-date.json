@@ -1,6 +1,8 @@
 {
  "case": "clock-date",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6d75e8e2a7982a7d25d7537c3252c7d90d7209b31a6814f2bf3a43c67a72117a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

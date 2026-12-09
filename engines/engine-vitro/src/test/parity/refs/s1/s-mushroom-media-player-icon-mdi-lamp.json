@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-media-player-icon-mdi-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "e04ab67b376780cc7be60660b3f3771445841d32bd7551af7eb09c9107db3972",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

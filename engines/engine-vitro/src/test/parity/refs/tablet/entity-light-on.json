@@ -1,6 +1,8 @@
 {
  "case": "entity-light-on",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "bf8ea6db84a6b7064a39c9dba3b969e4dc8c9d35449ac80369148cde46500e5b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

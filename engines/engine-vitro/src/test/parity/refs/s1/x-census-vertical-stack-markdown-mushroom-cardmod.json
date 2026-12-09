@@ -1,6 +1,8 @@
 {
  "case": "x-census-vertical-stack-markdown-mushroom-cardmod",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "edaa702c67c4d9b92753349745811d523e9a88032558d332b224898a51b4b833",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

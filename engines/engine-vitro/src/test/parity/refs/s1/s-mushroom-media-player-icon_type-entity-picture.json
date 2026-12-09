@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-media-player-icon_type-entity-picture",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "f0f69a89be492d8b600306582c6fcc0b6a50b4c294372ab115486ce2cd55991e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

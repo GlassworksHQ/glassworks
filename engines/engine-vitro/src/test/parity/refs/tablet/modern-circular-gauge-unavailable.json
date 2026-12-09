@@ -1,6 +1,8 @@
 {
  "case": "modern-circular-gauge-unavailable",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "8f8581c042a65727d4980be8bb5c3e0048793b237f47e7a94035dabaad085012",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

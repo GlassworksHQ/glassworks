@@ -1,6 +1,8 @@
 {
  "case": "x-vertical-stack-in-card-tile-cardmod-light",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "03a4238c68ae55aeb68d4f5787ccd777768e193a523a524003b81549e5aa1a03",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

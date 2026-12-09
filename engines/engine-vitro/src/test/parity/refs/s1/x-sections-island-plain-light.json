@@ -1,6 +1,8 @@
 {
  "case": "x-sections-island-plain-light",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0c776ee16888ad4e88a1beba85a929e23fbdf2721df51d67b868f398d2d656a0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

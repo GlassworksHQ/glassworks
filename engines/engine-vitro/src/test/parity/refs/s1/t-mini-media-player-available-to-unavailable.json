@@ -1,6 +1,8 @@
 {
  "case": "t-mini-media-player-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "9e9b61949ce630ae93d0ef02b364d45f38e718b8784b3c14b01ddddf88a9d0f5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

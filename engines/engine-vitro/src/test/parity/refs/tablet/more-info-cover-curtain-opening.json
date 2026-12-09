@@ -1,6 +1,8 @@
 {
  "case": "more-info-cover-curtain-opening",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "6b40b16259486b8f6f9646edd276bbbcfcbd9d2a177fc8ff2836b37a29c75645",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

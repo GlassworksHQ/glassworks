@@ -1,6 +1,8 @@
 {
  "case": "tile-timer-paused",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a092495f066188d55e2076ae013c55fe500108884eea590ee57d59ac4eccaa81",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-person-primary_info-state",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "cea19e28bd17e9b1432883796adb8b986d7e5d2db33b3f0d6c89235838516049",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

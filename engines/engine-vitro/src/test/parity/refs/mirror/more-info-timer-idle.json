@@ -1,6 +1,8 @@
 {
  "case": "more-info-timer-idle",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "90c948bfe5f6b2dbb47ceb9d095a57b1b418c1ea2cede6cd71d2ebc62331d2a0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-climate-show_temperature_control-true",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "762a81505552bf749e05304386abb8fc2221a6698553321b9950993adeafa89d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

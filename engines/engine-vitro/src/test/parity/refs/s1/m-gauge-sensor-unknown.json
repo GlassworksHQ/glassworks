@@ -1,6 +1,8 @@
 {
  "case": "m-gauge-sensor-unknown",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8819a7df111f14e9ca1dc3766264a170cf457452145278b5db95834502f1d4c3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

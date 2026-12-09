@@ -1,6 +1,8 @@
 {
  "case": "m-entity-sensor-long-name",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "86f8ce5a7e087469036d17530c04ee76b5605a156bcd1d766146c736b56e6287",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

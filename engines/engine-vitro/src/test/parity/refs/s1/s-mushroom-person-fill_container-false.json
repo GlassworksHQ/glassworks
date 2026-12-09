@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-person-fill_container-false",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "32b5fa5fca0f4f07962652792a2e35ccbfea55f003bb7619230a068239da4694",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "s-row-entity-sensor-time_format-time",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "790f2348e21431526181efd6acab49b3902a02f2e3eef13ec1d17b909b030621",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

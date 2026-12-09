@@ -1,6 +1,8 @@
 {
  "case": "m-tile-number-value",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "f11ca2028a7ecbb0287ab6e21288c274360048d476eff074d8523ff45861745a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

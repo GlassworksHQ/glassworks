@@ -1,6 +1,8 @@
 {
  "case": "tile-vertical-hide-state",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "dc0ccd1539dc4ed405ffdc4e89a62c0c45570bea0551d5319dca9e041bc68db8",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

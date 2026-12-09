@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-chip-entity-person-zone",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "887c9c78ecd2dd008a3c8cda1feb4c5211572be9d6eb07f82b0feb9ae25a80ee",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

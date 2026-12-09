@@ -1,6 +1,8 @@
 {
  "case": "s-feature-vacuum-commands-commands-start-pause-clean-spot-locate",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0c81a077c11b0c5d3c9fa39150625540842395f77a40bf9cece8fc2c4f8a0b65",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

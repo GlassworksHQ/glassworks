@@ -1,6 +1,8 @@
 {
  "case": "t-entities-state-on-dimmed-to-off",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "46220e299db6c961a727b1525810a456eda614b548a4109495c74e61330c5d50",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

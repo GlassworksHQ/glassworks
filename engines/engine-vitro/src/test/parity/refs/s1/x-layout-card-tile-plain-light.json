@@ -1,6 +1,8 @@
 {
  "case": "x-layout-card-tile-plain-light",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c3590263278dc0615358cd54cbc5c30d371f32fb9548850a265c72e5ba2975f4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

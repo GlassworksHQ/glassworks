@@ -1,6 +1,8 @@
 {
  "case": "more-info-input-button",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "9f6d5fc201d6ac5662dc59b52633d231bb10806f85a3fcd5c3f6a32eb7aca491",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

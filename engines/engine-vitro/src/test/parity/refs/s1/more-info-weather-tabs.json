@@ -1,6 +1,8 @@
 {
  "case": "more-info-weather-tabs",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "925a6339a84ba8332d525026138d637bdca9265bc7844de0e6a871adc494fa17",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

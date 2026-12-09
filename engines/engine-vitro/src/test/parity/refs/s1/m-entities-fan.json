@@ -1,6 +1,8 @@
 {
  "case": "m-entities-fan",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "fc94d27e1b7156df5185102d3da318bc9e66186c68a310ba3d9d2771114a0769",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

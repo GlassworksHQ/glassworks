@@ -1,6 +1,8 @@
 {
  "case": "s-alarm-panel-states-arm-away-arm-night",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "67f9503ce8986b0ae90894dc0561ef98ec94c8a3260affab6721014492851ea6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

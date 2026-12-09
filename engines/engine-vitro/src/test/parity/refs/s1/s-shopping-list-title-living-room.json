@@ -1,6 +1,8 @@
 {
  "case": "s-shopping-list-title-living-room",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "aa0b7098a397a43c7de1eea00799eb10e5d89b96cc1944308f85740981abb67c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

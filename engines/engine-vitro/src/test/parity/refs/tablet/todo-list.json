@@ -1,6 +1,8 @@
 {
  "case": "todo-list",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "a57c8b2296221ab9ea983e7bcc4651d3dc4cb39978bf93f9c7981566dfaaac96",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "x-census-entities-sections-full-width",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "24856d71b3083b8b91816225c4460a428580004c3208b1fb1bb88c9ba337febd",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

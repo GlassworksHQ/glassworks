@@ -1,6 +1,8 @@
 {
  "case": "s-clock-title-living-room",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "959b1a537ea2f39a54626d1e4f0fab86b110022daaa1ce26721219713af9fd96",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

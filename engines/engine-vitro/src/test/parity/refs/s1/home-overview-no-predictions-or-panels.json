@@ -1,6 +1,8 @@
 {
  "case": "home-overview-no-predictions-or-panels",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "5f9922a550ce2fb32dde7cab16d3582e1da29fd882a4e27d75368aead17ef50e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

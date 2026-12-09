@@ -1,6 +1,8 @@
 {
  "case": "x-sections-tile-cardmod-light",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "68e728301662b8ef99679a2cfbc7a6a4adb006c63b91a8914db4b6170d95fe65",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

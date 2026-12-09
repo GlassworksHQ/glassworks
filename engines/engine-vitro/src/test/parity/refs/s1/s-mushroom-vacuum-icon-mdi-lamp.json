@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-vacuum-icon-mdi-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "02269b48249acc58697660b0d059bd33589749869ccf510da01ca77b0708822c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

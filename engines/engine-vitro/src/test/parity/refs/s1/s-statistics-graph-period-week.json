@@ -1,6 +1,8 @@
 {
  "case": "s-statistics-graph-period-week",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b15769aa8d0cadef167d814a7e54b56919e982d1f2b275eed6f9074ccfe54ec2",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

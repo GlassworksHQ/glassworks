@@ -1,6 +1,8 @@
 {
  "case": "history-graph-timeline",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "97c76c40695ffd4bedac436668d2ab8c86ff1b40ad41a77b2da200e34a2af15d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

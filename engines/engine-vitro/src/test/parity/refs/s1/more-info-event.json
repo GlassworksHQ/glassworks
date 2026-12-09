@@ -1,6 +1,8 @@
 {
  "case": "more-info-event",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8f36d0a712a6feef3f6c7df77330eb7badf4c4251070573ca50cc1e9f5987317",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

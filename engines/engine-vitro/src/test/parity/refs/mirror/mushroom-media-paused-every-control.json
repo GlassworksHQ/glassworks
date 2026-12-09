@@ -1,6 +1,8 @@
 {
  "case": "mushroom-media-paused-every-control",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "d69b4f23c2b73fd9175d75b46fa9ab838f62feede752157fdc4bd0ceccba05aa",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

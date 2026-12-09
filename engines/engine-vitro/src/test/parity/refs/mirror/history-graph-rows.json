@@ -1,6 +1,8 @@
 {
  "case": "history-graph-rows",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "9d14ee82c4deb1c7c6ac58bb4563f2828fe7699a896bcad4595291a5eb2f9e11",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

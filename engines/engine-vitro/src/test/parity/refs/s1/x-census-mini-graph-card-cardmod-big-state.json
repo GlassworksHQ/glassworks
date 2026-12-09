@@ -1,6 +1,8 @@
 {
  "case": "x-census-mini-graph-card-cardmod-big-state",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "15303863b388a3c757e89d2662425b1619242ce30b9ed679d3e3c31e0ed8a2b3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "view-subview-back-path",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "20608630b96a61c84cfaac1513211d8484e586af8ad3d02d36d76ff81e840e44",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

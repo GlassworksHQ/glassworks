@@ -1,6 +1,8 @@
 {
  "case": "s-media-control-name-empty",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "006165268c41ff34bf1d0fb4e33287364e50bc715829d2ff50218efb2b9660e5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

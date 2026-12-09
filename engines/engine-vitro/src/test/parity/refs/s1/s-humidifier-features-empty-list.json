@@ -1,6 +1,8 @@
 {
  "case": "s-humidifier-features-empty-list",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "37880234a6a4bac1c71e0d4a40a8a69b54be51e2cc9e8632acadf098b0b39229",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

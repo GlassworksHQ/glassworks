@@ -1,6 +1,8 @@
 {
  "case": "entities-timestamp",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "37c9dfcaedb44467b182f431c003bd9d0835a5d148e7384b1cca31fc1a8344cf",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

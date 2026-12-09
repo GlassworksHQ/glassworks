@@ -1,6 +1,8 @@
 {
  "case": "mushroom-humidifier-idle",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "234874e34cd9ebea7cfd2fa06c75307e388a2493ef463fe0c7209b6151ed3a53",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

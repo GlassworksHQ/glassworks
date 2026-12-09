@@ -1,6 +1,8 @@
 {
  "case": "more-info-cover-awning-unavailable",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "b97fda7490de5c8652b5f2d976d040f6812aa46338449f15dd36acdeb7085c59",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

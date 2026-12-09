@@ -1,6 +1,8 @@
 {
  "case": "t-stack-in-added-to-removed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "e76188691f51ec2358723f4200ba3c91d94122abc8f9afc62107105d02a51329",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "s-feature-media-player-volume-slider-show_mute_button-false",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "e6c8c3c9c4476b0926e96d4ccac9dc92969b30e2ab278f65cb0268ee5cdad135",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

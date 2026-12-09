@@ -1,6 +1,8 @@
 {
  "case": "more-info-automation-on",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "ce9758d1c3806bb6b1648910bf83948bb1a27f48aa94c8e1f958bec6ca3bc236",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

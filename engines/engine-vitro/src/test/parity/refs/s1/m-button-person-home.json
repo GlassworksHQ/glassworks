@@ -1,6 +1,8 @@
 {
  "case": "m-button-person-home",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "19a8911c415700463692718e21448f3ef3eaf3239c27feaeea6f28c8677a5e43",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

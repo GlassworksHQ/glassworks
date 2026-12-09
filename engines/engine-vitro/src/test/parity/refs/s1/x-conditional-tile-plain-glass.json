@@ -1,6 +1,8 @@
 {
  "case": "x-conditional-tile-plain-glass",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c50a97bdc4dd62934e9cef377626948a86ccc13b72ea54bc66a425da6b6bbb05",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

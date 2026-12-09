@@ -1,6 +1,8 @@
 {
  "case": "m-entity-person-zone",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8124e0bd3e02a06b2eb021b8013f905549e86ece7e6e81f303b7d99a3b8f0ac1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -190,9 +190,13 @@ function capture(tag) {
   out.listUnitNarrow = new Intl.ListFormat(tag, { type: 'unit', style: 'narrow' }).format(['{0}', '{1}']);
   if ('DurationFormat' in Intl) {
     const rules = new Intl.PluralRules(tag);
-    const amount = (n, unit) => out.unitNarrow[unit][letter[rules.select(n)]].replace('{0}', new Intl.NumberFormat(tag).format(n));
-    const samples = [[{ days: 1, hours: 5 }, 'days'], [{ days: 12, hours: 0 }, 'days'], [{ hours: 2, minutes: 30 }, 'hours'],
-      [{ hours: 0, minutes: 45 }, 'hours'], [{ minutes: 1, seconds: 1 }, 'minutes'], [{ minutes: 0, seconds: 0 }, 'minutes']];
+    const amount = (n, unit) => out.unitNarrow[unit][letter[rules.select(Math.abs(n))]].replace('{0}', new Intl.NumberFormat(tag).format(n));
+    const samples = [
+      [{ days: 1, hours: 5 }, 'days'], [{ days: 12, hours: 0 }, 'days'], [{ hours: 2, minutes: 30 }, 'hours'],
+      [{ hours: 0, minutes: 45 }, 'hours'], [{ minutes: 1, seconds: 1 }, 'minutes'], [{ minutes: 0, seconds: 0 }, 'minutes'],
+      [{ minutes: 1500, seconds: 0 }, 'minutes'], [{ days: 1234, hours: 5 }, 'days'],
+      [{ hours: -2, minutes: 0 }, 'hours'],
+    ];
     for (const [d, always] of samples) {
       const want = new Intl.DurationFormat(tag, { style: 'narrow', [`${always}Display`]: 'always' }).format(d);
       const fields = Object.entries(d).filter(([k, v]) => k === always || v !== 0).map(([k, v]) => amount(v, k.replace(/s$/, '')));

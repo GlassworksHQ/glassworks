@@ -1,6 +1,8 @@
 {
  "case": "ignored-keys-history-graph",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a01ca3dc530558caece6b3769a0cc749afce86e0e678ceba1868910ae3ec9747",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

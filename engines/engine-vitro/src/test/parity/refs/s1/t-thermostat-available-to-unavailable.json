@@ -1,6 +1,8 @@
 {
  "case": "t-thermostat-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "66b57b2376dc4a7ace61d1eb6512316e01b54307f145a70fcf7df2fcb52b6d43",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

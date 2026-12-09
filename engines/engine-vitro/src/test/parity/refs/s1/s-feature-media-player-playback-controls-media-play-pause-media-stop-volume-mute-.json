@@ -1,6 +1,8 @@
 {
  "case": "s-feature-media-player-playback-controls-media-play-pause-media-stop-volume-mute-",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "da005945883e4b415ddac17b6dd0b2a975d8919040e15223351e4c6cc7a315e1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

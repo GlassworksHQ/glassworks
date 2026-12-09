@@ -1,6 +1,8 @@
 {
  "case": "mini-graph-card-aggregates",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "e99439ed9854c4e0521d1b09f96ebf95c459f0154507b322dfb30442b402db90",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

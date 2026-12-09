@@ -1,6 +1,8 @@
 {
  "case": "picture-entity-wide-sections",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "e5bfaaa10ab2d591aa3cd7823e7be4d604b7424451a5d432f3951f0a54c7f4bb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

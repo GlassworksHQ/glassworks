@@ -1,6 +1,8 @@
 {
  "case": "x-census-history-graph-timeline-48h-sections-full-width",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "157a31b7bd4b1830b7fb1840b6cf6ac8db8bacb1cdeb68b42283a519102f5132",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

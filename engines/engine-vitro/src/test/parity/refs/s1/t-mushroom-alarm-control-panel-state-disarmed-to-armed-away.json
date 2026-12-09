@@ -1,6 +1,8 @@
 {
  "case": "t-mushroom-alarm-control-panel-state-disarmed-to-armed-away",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "00a391242ee6a571114c49171f9bd775612a94add50196bfb330d76cc2bacb36",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

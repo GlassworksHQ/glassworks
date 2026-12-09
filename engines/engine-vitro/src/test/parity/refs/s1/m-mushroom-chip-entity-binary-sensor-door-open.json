@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-chip-entity-binary-sensor-door-open",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "89ab63b3776b2b27733422a2c48fa8f0f16cf977f92e81df69da16945d3fe447",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

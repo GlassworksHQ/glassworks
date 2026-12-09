@@ -1,6 +1,8 @@
 {
  "case": "s-row-entity-sensor-icon-mdi-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "acbf80923af3e614a908efc7367780c56d9564e5b6946dd224d0f48670aeba3b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

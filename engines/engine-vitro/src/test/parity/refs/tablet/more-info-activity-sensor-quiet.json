@@ -1,6 +1,8 @@
 {
  "case": "more-info-activity-sensor-quiet",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "c75adadc680cea4274f6855736ee80ef1d540788d7f40bdebddc4308126d1f3e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

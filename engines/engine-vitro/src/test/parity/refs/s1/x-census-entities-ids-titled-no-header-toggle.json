@@ -1,6 +1,8 @@
 {
  "case": "x-census-entities-ids-titled-no-header-toggle",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "1dd27fcabb84e6bebd87d0ff2724b1f07caa6c1f627dac8df22e1198f71f0771",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

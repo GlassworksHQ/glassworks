@@ -1,6 +1,8 @@
 {
  "case": "more-info-alert-idle",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "96d1127d811cd514dae7c87563099e312d19b62684e0492034fcf10bb9e296d5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

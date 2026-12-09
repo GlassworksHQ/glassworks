@@ -1,6 +1,8 @@
 {
  "case": "x-census-auto-entities-include-sorted-titled",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "74e0d63fcc476a1cda1034dc955cbd596fd069752efaf3bc7d223a9c8d33f242",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

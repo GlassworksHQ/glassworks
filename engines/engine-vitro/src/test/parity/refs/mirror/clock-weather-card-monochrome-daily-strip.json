@@ -1,6 +1,8 @@
 {
  "case": "clock-weather-card-monochrome-daily-strip",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "d2b5d0805312604062763a4667c5c9206c4600ccf972dc7aadbceb9518a3fa8a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

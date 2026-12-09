@@ -362,6 +362,93 @@ class HaGraphTest {
     }
 
     @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aRejectedHistoryIsAnHaAlertAtItsOwnHeight() {
+        // hui-graph-header-footer with its history subscription refused (frontend 20261125.1): an `ha-alert
+        // alert-type="error"` with "Unable to load history: <message>" in place of hui-graph-base, as tall as the
+        // alert, not the graph's width / 5 (#1781).
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        var onError: ((JSONObject?) -> Unit)? = null
+        var subscriptions = 0
+        val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
+            context = activity, haBase = "http://192.0.2.1", store = dev.glassworks.engine.vitro.data.EntityStore(),
+            theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            subscribeWs = { _, _, err -> subscriptions++; onError = err; {} }, now = { 1_800_000_000_000L },
+        )
+        val footer = GraphFooterView(ctx, JSONObject().put("type", "graph").put("entity", "sensor.attic"))
+        val root = android.widget.FrameLayout(activity)
+        activity.setContentView(root)
+        root.addView(footer, android.widget.FrameLayout.LayoutParams(500, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        onError!!(JSONObject().put("code", "unknown_error").put("message", "Recorder not running"))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val w = android.view.View.MeasureSpec.makeMeasureSpec(500, android.view.View.MeasureSpec.EXACTLY)
+        val any = android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED)
+        footer.measure(w, any)
+        fun all(v: android.view.View): List<android.view.View> =
+            listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val alert = dev.glassworks.engine.vitro.cards.HaAlert(ctx).apply { bind(footer.contentDescription.toString()) }
+        alert.measure(w, any)
+        assertTrue("the error named: ${footer.contentDescription}", footer.contentDescription.toString().endsWith(": Recorder not running"))
+        assertTrue("not the graph's 100 px", footer.measuredHeight != 100)
+        assertEquals("as tall as HA's alert", alert.measuredHeight, footer.measuredHeight)
+        // On one line, the icon's 24 px and 8 px around it (HA's 40 px); at 150 px, HA's four 18.75 px lines and 16.
+        val density = activity.resources.displayMetrics.density
+        assertEquals(40f * density, footer.measuredHeight.toFloat(), density)
+        footer.measure(android.view.View.MeasureSpec.makeMeasureSpec((148 * density).toInt(), android.view.View.MeasureSpec.EXACTLY), any)
+        val narrowLines = all(footer).filterIsInstance<android.widget.TextView>().single().lineCount
+        assertTrue("wrapped: $narrowLines lines", narrowLines >= 3)
+        // A px a line either way: the host's font isn't the panel's Roboto, whose normal line GeckoView makes 18.75 px
+        // (the device run checks that one exactly).
+        assertEquals((16f + narrowLines * 18.75f) * density, footer.measuredHeight.toFloat(), narrowLines * density)
+        // HA never clears `_error`: after a detach and reattach the alert is still there, and nothing asks again.
+        root.removeView(footer)
+        root.addView(footer, android.widget.FrameLayout.LayoutParams(500, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals("subscribed once", 1, subscriptions)
+        assertEquals(1, all(footer).filterIsInstance<dev.glassworks.engine.vitro.cards.HaAlert>().size)
+        // TalkBack reads the error once, as the footer's own description (a button that opens More Info): the alert's
+        // subtree is hidden, or its text would be read a second time.
+        val shownAlert = all(footer).filterIsInstance<dev.glassworks.engine.vitro.cards.HaAlert>().single()
+        assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, shownAlert.importantForAccessibility)
+        assertTrue(footer.contentDescription.toString().endsWith(": Recorder not running"))
+        assertTrue(footer.isClickable)
+        // ha-alert's error icon, never MdiIconView's default glyph; its 14 px text on `.main-content`'s `line-height:
+        // normal` lines, as GeckoView lays them out (Roboto's, about 1.33 em: HA's two lines are 18.75 px apart).
+        assertEquals("mdi:alert-circle-outline", all(footer).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single().icon)
+        val text = all(footer).filterIsInstance<android.widget.TextView>().single()
+        assertEquals(14f * activity.resources.displayMetrics.density, text.textSize, 0.5f)
+        val spans = (text.text as? android.text.Spanned)?.getSpans(0, text.text.length, dev.glassworks.engine.vitro.cards.CssLineBoxSpan::class.java)
+        assertTrue("normal line boxes", spans != null && spans.isNotEmpty())
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun anAlertBreaksALongWordInsteadOfCuttingIt() {
+        // ha-alert's `.main-content { overflow-wrap: anywhere; word-break: break-word }`: an update's error with a URL
+        // in it, in a narrow box, wraps inside the URL and shows all of it, with no "…".
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
+            context = activity, haBase = "http://192.0.2.1", store = dev.glassworks.engine.vitro.data.EntityStore(),
+            theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        val url = "https://www.home-assistant.io/integrations/recorder/troubleshooting"
+        val alert = dev.glassworks.engine.vitro.cards.HaAlert(ctx).apply { bind("Install failed: $url") }
+        val density = activity.resources.displayMetrics.density
+        alert.measure(android.view.View.MeasureSpec.makeMeasureSpec((200 * density).toInt(), android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+        val text = (0 until alert.childCount).map { alert.getChildAt(it) }.filterIsInstance<android.widget.TextView>().single()
+        val shown = text.text.toString()
+        assertTrue("no ellipsis: $shown", !shown.contains("\u2026"))
+        // Every character shows, across the lines (a break takes the space it falls on).
+        assertEquals("all of it", "Install failed: $url".replace(" ", ""), shown.replace("\n", "").replace(" ", ""))
+    }
+
+    @Test
     fun aFooterWithHistoryButNoNumbersSaysSo() {
         val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         var onEvent: ((JSONObject) -> Unit)? = null

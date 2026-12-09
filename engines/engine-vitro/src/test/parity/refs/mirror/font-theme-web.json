@@ -1,6 +1,8 @@
 {
  "case": "font-theme-web",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "32ec273487cd7fdd582e77176b4343640c42dd898b1b3016eb05e8a6743130e8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

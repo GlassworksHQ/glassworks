@@ -1,6 +1,8 @@
 {
  "case": "mini-media-player-short-name-icon",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8e3af5164fe6cea59e3c89dfcf2ac8a1fc69c4f57f0b0271660674bb09fb08dc",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

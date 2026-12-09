@@ -1,6 +1,8 @@
 {
  "case": "stack-in-card",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "f739e2d58668aedd30e324b2c2a72619ddbe7a16d83ff492870f8fd6e78ccccd",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

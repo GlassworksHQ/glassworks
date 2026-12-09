@@ -1,6 +1,8 @@
 {
  "case": "more-info-vacuum-docked",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "b7a483fde46911b5e225fda818bb33b23dee54773ba371fe72c59ee94c2912b5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
