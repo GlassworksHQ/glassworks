@@ -212,7 +212,7 @@ class NativeCardsAndRowsTest {
         put("scene.movie", "2026-12-08T19:00:00+00:00", "friendly_name" to "Movie Night")
         put("sensor.temp", "21.4", "friendly_name" to "Living Temperature", "unit_of_measurement" to "°C")
         val c = EntitiesCardView(ctx(), card("""{"type": "entities", "title": "Living room",
-            "header": {"type": "buttons", "entities": ["light.lamp", "scene.movie"]},
+            "header": {"type": "buttons", "entities": ["light.lamp", {"entity": "scene.movie", "tap_action": {"action": "more-info"}}]},
             "entities": ["light.lamp", "switch.heater"],
             "footer": {"type": "buttons", "entities": ["light.lamp", "switch.heater", {"entity": "sensor.temp", "name": "Temperature"}]}}"""))
         layout(c, 400)
@@ -231,7 +231,10 @@ class NativeCardsAndRowsTest {
             (topIn(chip) - (topIn(lastRow) + lastRow.height)).toFloat(), density)
         chips[0].performClick()
         chips[1].performClick()
-        assertEquals("a light toggles, a scene turns on", listOf("light" to "toggle", "scene" to "turn_on"), calls.map { it.first to it.second })
+        chip.performClick()
+        // A scene's tap is `scene.turn_on` over the one it was given; a sensor's toggles too (the buttons row opens it).
+        assertEquals("a light toggles, a scene turns on, a sensor toggles",
+            listOf("light" to "toggle", "scene" to "turn_on", "homeassistant" to "toggle"), calls.map { it.first to it.second })
     }
 
     @Test fun aConditionalRowShowsWhileItsConditionsHoldAndLeavesNoGap() {
