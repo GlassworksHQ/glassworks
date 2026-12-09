@@ -35,8 +35,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   `icon:`, `title:`) no longer shows "null", an action's empty path no longer opens a "null" page, and an empty
   `show_header_toggle:`, `show_icon:` or `show_state:` hides what Home Assistant hides.
 - **More Info fixes in Vitro:** states in words at once, an integration's own ones ("Running") included, also for
-  integrations that load after the panel connects, full controls once an entity is available again, no stuck
-  "Unknown", and the Activity section for an entity whose first state is unknown.
+  integrations that load after the panel connects or are added while it's connected, full controls once an entity is
+  available again, no stuck "Unknown", and the Activity section for an entity whose first state is unknown.
 - **Layout fixes in Vitro:** a sections view follows the window's width, picture-entity cards keep their size in grids
   and masonry, and shortcut, alert, toggle-group and compact area cards match Home Assistant's sizes.
 - **Island card fixes in Vitro:** a card's fill and icons show even when they arrive after the card is drawn.
