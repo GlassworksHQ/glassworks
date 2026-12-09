@@ -297,9 +297,14 @@
     "entityRow": {"anyOf": ["@rowEntity", "@rowConfig"]},
     "entitiesHeaderFooter": {
       "by": "type",
-      "why": "Vitro draws only HA's buttons and graph header and footer on an entities card (#861)",
+      "why": "Vitro draws HA's buttons, graph and picture header and footer on an entities card (#861), and no other type",
       "cases": {
         "graph": "@graphHeaderFooter",
+        "picture": {
+          "keys": {"type": "any", "image": "@imageUrl", "alt_text": "text", "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"},
+          "required": ["image"],
+          "note": "hui-picture-header-footer: its setConfig throws without an image; its actions run with no entity of the card's"
+        },
         "buttons": {
           "keys": {"type": "any", "entities": {"list": "@buttonsHeaderEntry", "array": true, "why": "HA's processConfigEntities throws on entities that aren't a list"}},
           "required": ["entities"]

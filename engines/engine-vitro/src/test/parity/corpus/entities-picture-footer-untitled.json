@@ -17,8 +17,8 @@
     "entity": "light.reading_lamp"
    },
    "hold_action": {
-    "action": "toggle",
-    "entity": "light.reading_lamp"
+    "action": "navigate",
+    "navigation_path": "/lovelace/lights"
    }
   }
  },
