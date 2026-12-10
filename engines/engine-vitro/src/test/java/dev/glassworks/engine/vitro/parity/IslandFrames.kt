@@ -16,8 +16,9 @@ import kotlin.math.roundToInt
  * - **page**: the page's own report (the parity extension's island report, the screen's islands.json): the card's
  *   width and its info's (mini-media-player), the mount's width and the width style the overflow answer gave it (px: held
  *   until the panel's view comes; calc: following the view), the viewport's width, and how many animation frames the
- *   page made, the last how long before its report. A page whose frames stopped long before its report drew nothing
- *   after its layout changed.
+ *   page made, the last how long before its report, and how old the report was at the capture (device.mjs's `age`). A
+ *   page whose frames stopped long before its report drew nothing after its layout changed; a report much older than
+ *   the screen's reports come (every 2 s at most) is from a page that stopped reporting: it says nothing of the capture.
  * - **Vitro**: the island's view and its page's view at the capture (VitroDump's `islandViews`), CSS px, and how far
  *   the page's view reaches past the island.
  */
@@ -38,6 +39,7 @@ internal object IslandFrames {
                 st.optJSONArray("media")?.optJSONObject(0)?.let { m -> "card ${num(m, "w")}, info ${num(m, "info")}" },
                 st.optJSONObject("mount")?.let { m -> "mount ${num(m, "w")} (${m.optString("style").ifEmpty { "no width" }}) in ${num(m, "view")}" },
                 st.takeIf { it.has("frames") }?.let { "${it.optInt("frames")} frames, the last ${it.optLong("sinceFrame")} ms before its report" },
+                st.takeIf { it.has("age") }?.let { "the report ${it.optLong("age")} ms old at the capture" },
             ).joinToString(", ").ifEmpty { "no layout reported" }
         } ?: "no report"
         val vitro = view?.let { v ->
