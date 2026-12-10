@@ -134,6 +134,7 @@ internal fun VitroView.buildCard(
     }
 }
 
+@Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
 internal fun VitroView.makeCard(
     card: CardConfig,
     parentCtx: VitroCardContext,
@@ -179,14 +180,28 @@ internal fun VitroView.makeCard(
     val childBuilder: CardBuilder = { child ->
         wrapVisibility(child, buildCard(child, ctx, false, ignoreStackCardMod = card.type == "custom:mod-card"), ctx)
     }
-    return try {
+    // The cards built inside this one's build (its children, at any depth through them): a build that fails lets them
+    // go, and what they listen to from their build goes with them (#1829 review: an overflow passing up the levels).
+    val outer = buildFrames.get()
+    val inside = ArrayList<View>()
+    buildFrames.set(inside)
+    val built = try {
         buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod, islandGrid)
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
+        VitroFailures.containOrThrow(e)
+        inside.forEach { runCatching { releaseBuildListeners(it) } }
         // One card that can't be built is HA's error card in its slot: the rest of the view builds as before.
         VitroFailures.report("build", card.type, e)
         errorCard(card, parentCtx)
+    } finally {
+        buildFrames.set(outer)
     }
+    outer?.add(built)
+    return built
 }
+
+/** The cards each [makeCard] under way on this thread has built inside it, innermost last. */
+private val buildFrames = ThreadLocal<ArrayList<View>?>()
 
 /**
  * HA's stack host (`hui-stack-card`, the vertical and horizontal stacks' and the grid's): its `h1.card-header`
