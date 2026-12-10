@@ -465,13 +465,16 @@
     };
     const strategic = (c) => !!c && typeof c === 'object' && (!!c.strategy || (Array.isArray(c.views) && c.views.some((v) => v && v.strategy)));
     const KEY = 'ui.panel.lovelace.strategy.original-states.helpers';
-    // Why the last check couldn't run on a page that has \`home-assistant\` (a frontend that moved what it reads), else null.
+    // Why the last check couldn't run on a page whose \`home-assistant\` has its hass (a frontend that moved what it
+    // reads: hass.localize missing or throwing), else null.
     let broken = null;
     const ready = () => {
       const ha = document.querySelector('home-assistant');
       broken = null;
-      if (!ha) return false;
-      if (!ha.hass || typeof ha.hass.localize !== 'function') { broken = 'home-assistant has no hass.localize'; return false; }
+      // No element, or one with no hass yet: HA still booting (its index.html has a static home-assistant from the first
+      // paint, and core.ts preloads lovelace/config before app.js upgrades it and sets hass), not a broken check.
+      if (!ha || !ha.hass || typeof ha.hass !== 'object') return false;
+      if (typeof ha.hass.localize !== 'function') { broken = 'home-assistant has no hass.localize'; return false; }
       try { return !!ha.hass.localize(KEY); } catch (e) { broken = 'hass.localize threw: ' + String((e && e.message) || e).slice(0, 200); return false; }
     };
     const wrapped = new WeakMap();

@@ -214,6 +214,23 @@ test('config hold: no home-assistant on the page yet times out without calling t
   }
 });
 
+// HA's index.html has a static `<home-assistant>` from the first paint, and core.ts preloads `lovelace/config` before
+// app.js upgrades it and sets `hass`: on a slow emulator the held answer can time out with no `hass` yet. That's HA
+// still booting, not a broken hook.
+test('config hold: home-assistant with no hass yet (HA booting) times out without calling the hook broken', { skip, timeout: 30_000 }, async () => {
+  const { browser, page } = await open(STRATEGY);
+  try {
+    await page.evaluate(() => { document.querySelector('home-assistant').hass = undefined; });
+    await ask(page);
+    await until(page, 2, 8000);
+    const hold = await page.evaluate(() => window.__gwConfigHold);
+    assert.equal(hold.timedOut, true);
+    assert.equal(hold.broken, undefined);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('config hold: under the run\'s held clock (holdClock), a fragment that never loads still holds it 5 s at most', { skip, timeout: 30_000 }, async () => {
   const { browser, page } = await open(STRATEGY, { clock: true });
   try {

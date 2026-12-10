@@ -5,9 +5,10 @@
  * The hook holds HA's `lovelace/config` answer for a strategy dashboard until `hass.localize` has the `lovelace`
  * strings, at most 5 s, and then lets it go either way. A hold that ran out of time let HA generate the view without
  * them (`original-states`' helpers card with no title, #1871), so the screen's web side may not be the view a panel
- * draws: a warning. One that ran out of time because its check couldn't run at all (`broken`: `home-assistant` is on
- * the page, but its `hass.localize` is gone or throws) means a frontend moved what the hook reads, and every strategy
- * dashboard now waits 5 s and goes on without its strings: an error, so it's fixed rather than read past.
+ * draws: a warning. One that ran out of time because its check couldn't run at all (`broken`: `home-assistant` has its
+ * `hass`, but `hass.localize` is gone or throws; no `hass` yet is HA still booting, a timeout only) means a frontend
+ * moved what the hook reads, and every strategy dashboard now waits 5 s and goes on without its strings: an error, so
+ * it's fixed rather than read past.
  *
  * Returns `{ level, line }`, `line` a GitHub annotation, or null when there's nothing to say.
  */
