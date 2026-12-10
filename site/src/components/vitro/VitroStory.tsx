@@ -153,7 +153,7 @@ function Dashboard({ tierO }: { tierO: number }) {
                 <CardBody c={c} x={x} y={y} />
                 {c.tier === 3 && (
                   <text x={x + COL_W - 8} y={y + 16} textAnchor="end" className={s.islandTag} style={{ opacity: tierO }}>
-                    127.0.0.1
+                    web view
                   </text>
                 )}
               </g>
@@ -227,7 +227,7 @@ export function VitroStory(props: VitroStoryProps) {
   const ramMax = Math.max(web.ramMb, vitro.ramMb) * 1.06;
 
   return (
-    <section ref={ref} className={s.story} aria-label="Vitro, and why it's faster">
+    <section ref={ref} className={s.story} aria-label="How Vitro makes your dashboard faster">
       <div className={s.sticky}>
         <div className={s.text}>
           {/* 0. hero */}
@@ -240,9 +240,9 @@ export function VitroStory(props: VitroStoryProps) {
               </span>
               <span className={`${s.statusChip} ${s.labs}`}>Labs · off by default</span>
             </span>
-            <h1 className={s.h1}>Your Home Assistant dashboard, minus the browser</h1>
+            <h1 className={s.h1}>Your Home Assistant dashboard, without the browser</h1>
             <p className={s.lede}>
-              Vitro is an optional renderer built into Glassworks. It reads the dashboard you already have and draws it with native Android views: no browser process, nothing installed in Home Assistant, nothing to rebuild.
+              Vitro is an optional mode in Glassworks that draws your existing Home Assistant dashboard right on your wall panel or tablet, no web browser needed. Nothing to install in Home Assistant, nothing to rebuild.
             </p>
             <div className={s.ctas}>
               <a className={s.primary} href="#try">
@@ -260,15 +260,15 @@ export function VitroStory(props: VitroStoryProps) {
           {/* 1. the browser */}
           <div className={s.beat} style={{ opacity: o[1] }} inert={o[1] < 0.5}>
             <span className={s.label}>The usual way</span>
-            <h2 className={s.h2}>A whole browser, just to draw your cards</h2>
+            <h2 className={s.h2}>A whole browser, just to show your cards</h2>
             <p className={s.body}>
-              Nearly every Home Assistant wall panel runs the web frontend inside a browser. On the {frame}, that browser sits at <b>{MB(web.ramMb)}</b> at idle.
-              On a heavy dashboard the picture slides at about 23 fps, but the page underneath redraws only <b>{web.scrollFps} times a second</b>, so values and new cards
-              lag behind your finger.
+              Most wall panels and tablets show your dashboard inside a web browser. Even sitting still, that browser can use <b>{MB(web.ramMb)}</b> of memory. On
+              a busy dashboard, scrolling looks like about 23 frames a second, but the page only repaints <b>{web.scrollFps} times a second</b>, so cards lag
+              behind your finger.
             </p>
             <dl className={s.pair}>
               <div>
-                <dt>Heavy dashboard usable</dt>
+                <dt>Heavy dashboard ready</dt>
                 <dd>{web.usable}</dd>
               </div>
               <div>
@@ -283,12 +283,12 @@ export function VitroStory(props: VitroStoryProps) {
             <span className={`${s.label} ${s.labelLit}`}>Vitro</span>
             <h2 className={s.h2}>So we took the browser out</h2>
             <p className={s.body}>
-              Vitro talks to Home Assistant over the same WebSocket API, reads your Lovelace config, themes, fonts and templates, and draws every card with native
-              views. It holds <b>{FPS(vitro.scrollFps)}</b> page and screen alike, about 2.5× smoother on screen, at <b>{MB(vitro.ramMb)}</b> idle.
+              Vitro connects straight to Home Assistant, reads your existing dashboard, themes, fonts, and templates, and draws every card right on screen. It
+              holds <b>{FPS(vitro.scrollFps)}</b> while scrolling, roughly 2.5× smoother on screen, using just <b>{MB(vitro.ramMb)}</b> of memory.
             </p>
             <dl className={s.pair}>
               <div>
-                <dt>Heavy dashboard usable</dt>
+                <dt>Heavy dashboard ready</dt>
                 <dd className={s.lit}>{vitro.usable}</dd>
               </div>
               <div>
@@ -300,30 +300,30 @@ export function VitroStory(props: VitroStoryProps) {
 
           {/* 3. tiers */}
           <div className={s.beat} style={{ opacity: o[3] }} inert={o[3] < 0.5}>
-            <span className={s.label}>Three tiers, picked per card</span>
-            <h2 className={s.h2}>Every card takes the fastest faithful path</h2>
+            <span className={s.label}>Picked automatically, card by card</span>
+            <h2 className={s.h2}>Fast by default, with a safety net</h2>
             <ol className={s.tiers}>
               <li>
                 <i className={s.k1} aria-hidden="true" />
                 <div>
-                  <b>Native core</b>
+                  <b>Built-in Home Assistant cards</b>
                   <span>
-                    {coreCards} built-in cards, the Home overview, 15 tile features and 7,447 icons, in native views.
+                    {coreCards} built-in cards, the Home overview, 15 tile features, and 7,447 icons, drawn right on screen.
                   </span>
                 </div>
               </li>
               <li>
                 <i className={s.k2} aria-hidden="true" />
                 <div>
-                  <b>Native HACS</b>
-                  <span>{hacsCards} popular HACS cards, from Mushroom to button-card, redrawn in Kotlin.</span>
+                  <b>Popular HACS cards</b>
+                  <span>{hacsCards} favorite HACS custom cards, from Mushroom to button-card, also drawn natively.</span>
                 </div>
               </li>
               <li>
                 <i className={s.k3} aria-hidden="true" />
                 <div>
-                  <b>Micro-islands</b>
-                  <span>Anything else gets a tiny GeckoView island on 127.0.0.1, for that card alone. No islands, no browser at all.</span>
+                  <b>Everything else</b>
+                  <span>Any other custom card still works in a small built-in web view just for that card. If your screen doesn&rsquo;t need one, no browser starts at all.</span>
                 </div>
               </li>
             </ol>
@@ -331,14 +331,14 @@ export function VitroStory(props: VitroStoryProps) {
 
           {/* 4. graded */}
           <div className={s.beat} style={{ opacity: o[4] }} inert={o[4] < 0.5}>
-            <span className={s.label}>Clarity, same panel, same dashboards</span>
+            <span className={s.label}>Same panel, same dashboards</span>
             <h2 className={s.h2}>
-              From {web.grade} to {vitro.grade}, on a 2 GB light switch
+              From {web.grade} to {vitro.grade}, on the same hardware
             </h2>
             <div className={s.seals}>
               <figure>
                 {seals.web}
-                <figcaption>Web engine</figcaption>
+                <figcaption>Web browser</figcaption>
               </figure>
               <span className={s.arrow} aria-hidden="true">
                 →
@@ -350,19 +350,19 @@ export function VitroStory(props: VitroStoryProps) {
             </div>
             <dl className={s.grid}>
               <div>
-                <dt>Heavy dashboard usable</dt>
+                <dt>Heavy dashboard ready</dt>
                 <dd>
                   {web.usable} → <b>{vitro.usable}</b> <em>{usableFactor} faster</em>
                 </dd>
               </div>
               <div>
-                <dt>Idle RAM</dt>
+                <dt>Memory used</dt>
                 <dd>
                   {MB(web.ramMb)} → <b>{MB(vitro.ramMb)}</b> <em>{ramSaved} less</em>
                 </dd>
               </div>
               <div>
-                <dt>Live update (p95)</dt>
+                <dt>Live updates</dt>
                 <dd>
                   {web.updates} → <b>{vitro.updates}</b>
                 </dd>
@@ -375,13 +375,13 @@ export function VitroStory(props: VitroStoryProps) {
               </div>
             </dl>
             <a className={s.more} href={frameHref}>
-              The full {frame} report →
+              Measured on an {frame}, one of the panels we test on: full report →
             </a>
           </div>
         </div>
 
         <div className={s.stage}>
-          <svg viewBox="0 0 480 560" className={s.svg} role="img" aria-label={`A wall panel scrolling a dashboard: first through a browser engine, then drawn natively by Vitro`}>
+          <svg viewBox="0 0 480 560" className={s.svg} role="img" aria-label={`A wall panel scrolling a dashboard: first inside a web browser, then drawn directly by Vitro`}>
             <defs>
               <linearGradient id="vs-lit" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0" stopColor="var(--sky)" />
@@ -428,17 +428,17 @@ export function VitroStory(props: VitroStoryProps) {
               <g style={{ opacity: 1 - dropO, transform: `translateY(${dropO * 46}px)` }}>
                 <rect x="70" y="318" width="340" height="40" rx="11" className={s.plate} />
                 <text x="88" y="343" className={s.plateText}>
-                  HA web frontend
+                  HA web page
                 </text>
                 <text x="392" y="343" textAnchor="end" className={s.plateSub}>
-                  JavaScript
+                  HTML &amp; scripts
                 </text>
                 <rect x="70" y="368" width="340" height="40" rx="11" className={s.plate} />
                 <text x="88" y="393" className={s.plateText}>
-                  Browser engine
+                  Web browser
                 </text>
                 <text x="392" y="393" textAnchor="end" className={s.plateSub}>
-                  GeckoView or WebView
+                  loads the page
                 </text>
               </g>
 
@@ -449,7 +449,7 @@ export function VitroStory(props: VitroStoryProps) {
                   Vitro
                 </text>
                 <text x="392" y="369" textAnchor="end" className={s.plateSub}>
-                  native Android views
+                  drawn right on screen
                 </text>
               </g>
 
@@ -465,7 +465,7 @@ export function VitroStory(props: VitroStoryProps) {
             {/* the meters */}
             <g style={{ opacity: stackO }} className={s.meters}>
               <text x="70" y="496" className={s.meterLabel}>
-                Idle RAM
+                Memory used
               </text>
               <text x="410" y="496" textAnchor="end" className={`${s.meterValue} ${dropO > 0.5 ? s.meterLit : ""}`}>
                 {MB(ram)}
@@ -474,7 +474,7 @@ export function VitroStory(props: VitroStoryProps) {
               <rect x="70" y="503" width={(340 * ram) / ramMax} height="6" rx="3" className={dropO > 0.5 ? s.meterVitro : s.meterWeb} />
 
               <text x="70" y="532" className={s.meterLabel}>
-                Page redraws, heavy scroll
+                Page repaints, busy scroll
               </text>
               <text x="410" y="532" textAnchor="end" className={`${s.meterValue} ${dropO > 0.5 ? s.meterLit : ""}`}>
                 {FPS(fps)}

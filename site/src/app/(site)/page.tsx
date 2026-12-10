@@ -80,10 +80,10 @@ export default async function Home() {
   const mb = (v: number) => `${v.toLocaleString("en-US")} MB`;
   const vitroRows = [
     { label: `${CLARITY} grade`, web: vitroFacts.web.grade, vitro: vitroFacts.vitro.grade },
-    { label: "Heavy dashboard usable", web: timeText(vitroFacts.web.usableMs), vitro: timeText(vitroFacts.vitro.usableMs) },
-    { label: "Live update (p95)", web: timeText(vitroFacts.web.updatesMs), vitro: timeText(vitroFacts.vitro.updatesMs) },
+    { label: "Heavy dashboard ready", web: timeText(vitroFacts.web.usableMs), vitro: timeText(vitroFacts.vitro.usableMs) },
+    { label: "Live updates", web: timeText(vitroFacts.web.updatesMs), vitro: timeText(vitroFacts.vitro.updatesMs) },
     { label: "App restart", web: timeText(vitroFacts.web.restartMs), vitro: timeText(vitroFacts.vitro.restartMs) },
-    { label: "Idle RAM", web: mb(vitroFacts.web.ramMb), vitro: mb(vitroFacts.vitro.ramMb) },
+    { label: "Memory used", web: mb(vitroFacts.web.ramMb), vitro: mb(vitroFacts.vitro.ramMb) },
   ];
 
   return (
@@ -106,7 +106,7 @@ export default async function Home() {
               Unlocked wall panels, plus the tablet already in your drawer
             </h2>
             <p className={s.sectionLede}>
-              Repurpose locked-down wall switches and smart mirrors, or drop the zero-root APK onto any Android 6+ tablet you already own. Glassworks boots as a full-screen kiosk launcher with its own bundled browser engine, even where stock WebView is years out of date, and can draw your dashboard natively with Vitro, in Labs.
+              Repurpose locked-down wall switches and smart mirrors, or drop the zero-root APK onto any Android 6+ tablet you already own. Glassworks boots straight into a full-screen dashboard with its own built-in browser (even on older tablets), or draws your dashboard directly with Vitro, now in Labs.
             </p>
           </div>
           <FrameGrid
@@ -225,11 +225,11 @@ export default async function Home() {
 
         {/* 4. Vitro (Labs): the native renderer, with the story frame's two runs */}
         <section className={`${s.split} ${s.splitFlip}`} aria-labelledby="vitro-heading">
-          <div className={`glass ${s.esphomeCard}`} aria-label={`${vitroFacts.frame}, web engine against Vitro`}>
+          <div className={`glass ${s.esphomeCard}`} aria-label="Browser vs. Vitro speed comparison">
             <div className={s.esphomeHead}>
               <div>
-                <b>{vitroFacts.frame}</b>
-                <span>Same panel, same dashboards, {CLARITY} 3 runs each</span>
+                <b>Same panel, same dashboard</b>
+                <span>Measured on an {vitroFacts.frame}, one of the panels we test on</span>
               </div>
               <span className={s.statusChip}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- the brand's own SVG, drawn as is */}
@@ -240,7 +240,7 @@ export default async function Home() {
             <div className={s.esphomeRows}>
               <div className={`${s.esphomeRow} ${s.vitroRow} ${s.vitroRowHead}`}>
                 <span />
-                <span>Web engine</span>
+                <span>Browser</span>
                 <span>Vitro</span>
               </div>
               {vitroRows.map((r) => (
@@ -256,12 +256,13 @@ export default async function Home() {
           <div className={s.splitCopy}>
             <span className={`${s.eyebrow} ${s.eyebrowLit}`}>VITRO · LABS</span>
             <h2 id="vitro-heading" className={s.sectionH2}>
-              Your dashboard, minus the browser
+              Your dashboard, without the browser
             </h2>
             <p className={s.sectionLede}>
-              Vitro is an optional renderer that reads the Home Assistant dashboard you already have and draws it with native Android views. It covers the Home
-              overview, {NATIVE_CORE_CARDS.length} built-in cards and {NATIVE_HACS_CARDS.length} popular HACS cards like Mushroom, and runs anything else in a tiny
-              isolated island. Nothing to install in Home Assistant, nothing to rebuild. Turn it on under <em>Settings → Labs → Vitro renderer</em>.
+              Vitro is an optional Labs mode that draws your existing Home Assistant dashboard straight on any wall panel or tablet, making it faster, smoother,
+              and lighter on memory. It draws the Home overview, {NATIVE_CORE_CARDS.length} built-in cards, and {NATIVE_HACS_CARDS.length} popular HACS cards
+              like Mushroom, and runs anything else in a small built-in web view. Nothing to install in Home Assistant. Turn it on under{" "}
+              <em>Settings → Labs → Vitro renderer</em>.
             </p>
             <div className={s.actions}>
               <Link href="/vitro" className={s.vitroBtn}>
@@ -286,7 +287,7 @@ export default async function Home() {
             </p>
             {showEngines && (
               <p className={s.sectionLede}>
-                Each panel is graded twice: the hollow dot is the default web engine, and the lit dot is <Link href="/vitro">Vitro</Link>, our native renderer in Labs.
+                Each panel is graded twice: the hollow dot is the default browser, and the glowing dot is <Link href="/vitro">Vitro</Link>, our browser-free mode in Labs.
               </p>
             )}
             <div className={s.actions}>
@@ -295,7 +296,7 @@ export default async function Home() {
               </Link>
               {showEngines ? (
                 <Link href="/vitro" className={s.textLink}>
-                  What Vitro is →
+                  See how Vitro works →
                 </Link>
               ) : (
                 <Link href="/frames" className={s.textLink}>
