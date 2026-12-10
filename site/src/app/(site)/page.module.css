@@ -279,7 +279,62 @@
   background: var(--lit-gradient);
 }
 
-/* Section 4: Clarity Grade Card */
+/* Section 4: Vitro spotlight */
+.eyebrowLit {
+  color: var(--ink-sky);
+}
+
+.vitroBtn {
+  display: inline-flex;
+  align-items: center;
+  padding: 12px 20px;
+  border-radius: 999px;
+  background: var(--lit-gradient);
+  color: var(--night);
+  font-size: 14.5px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: opacity 0.18s ease;
+}
+
+.vitroBtn:hover {
+  opacity: 0.9;
+}
+
+.esphomeRow.vitroRow {
+  grid-template-columns: minmax(0, 1fr) minmax(64px, auto) minmax(64px, auto);
+}
+
+.esphomeRow.vitroRow > :not(:first-child) {
+  text-align: right;
+}
+
+.vitroRowHead {
+  padding-block: 10px;
+  font-family: var(--f-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.esphomeRow.vitroRowHead > span {
+  color: var(--faint);
+}
+
+.vitroWeb {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.esphomeRow .vitroLit {
+  background: var(--lit-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Section 5: Clarity Grade Card */
 .clarityCard {
   border-radius: var(--r-tile);
   overflow: hidden;

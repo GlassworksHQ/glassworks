@@ -32,6 +32,7 @@ const pages: RouteSource = () => [
   { path: "/" },
   { path: "/frames" },
   { path: "/panes" },
+  { path: "/vitro" },
   { path: "/blueprints" },
   { path: "/developers" },
   { path: "/brand" },

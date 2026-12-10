@@ -1,0 +1,161 @@
+/* /vitro below its story: the home page's sections (../page.module.css), plus these. */
+
+.videoCard {
+  border-radius: var(--r-tile);
+  overflow: hidden;
+  padding: 0;
+}
+
+.videoCard video {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--night);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.stat {
+  display: grid;
+  gap: 6px;
+  padding: 22px 22px 20px;
+  border-radius: var(--r-tile);
+}
+
+.stat b {
+  font-size: clamp(30px, 3.4vw, 44px);
+  line-height: 1;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  background: var(--lit-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat span {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.tiers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.tier {
+  display: grid;
+  gap: 10px;
+  padding: 22px 24px;
+  border-radius: var(--r-tile);
+}
+
+.tier h3 {
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--fg);
+}
+
+.tier p {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.tierKey {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 11px/1.2 var(--f-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.tierKey::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+
+.k1::before {
+  background: var(--sky);
+}
+
+.k2::before {
+  background: var(--violet);
+}
+
+.k3::before {
+  border: 1.5px dashed var(--amber);
+}
+
+.chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chips li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--violet) 28%, var(--edge));
+  background: color-mix(in srgb, var(--violet) 6%, var(--glass));
+  font: 500 12px/1.4 var(--f-mono);
+  color: var(--fg);
+}
+
+.chips small {
+  font: 400 11px/1.4 var(--f-sans);
+  color: var(--faint);
+}
+
+.tier .fine {
+  font-size: 12.5px;
+  color: var(--faint);
+}
+
+.stepNum {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--ink-sky);
+  padding-top: 2px;
+}
+
+@media (max-width: 900px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .stat {
+    padding: 16px;
+  }
+
+  .tiers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tier {
+    padding: 18px;
+  }
+}
