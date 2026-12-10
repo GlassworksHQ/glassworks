@@ -504,7 +504,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 // its waiters waiting on for that load, or gives up at its deadline (#1826).
                 requeued = true
                 val until = deadline ?: (System.nanoTime() + ImageBody.SPOOL_WAIT_MS * 1_000_000L)
-                ImageBody.whenSpoolFree(until, giveUp = { finish(null) }) { IMAGE_POOL.execute { fetch(until) } }
+                ImageBody.whenSpoolFree(until, giveUp = { finish(null) }) { fetch(until) }
             } finally {
                 // A waiter's turn ends with its retry, whatever came of it: the next one's starts.
                 if (deadline != null) ImageBody.endTurn()

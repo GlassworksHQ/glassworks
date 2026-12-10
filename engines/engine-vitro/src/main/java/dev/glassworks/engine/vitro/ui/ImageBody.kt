@@ -50,6 +50,15 @@ internal object ImageBody {
     /** How long a picture waits for the spool, all its turns together, before it gives up (as it did on a thread before #1826). */
     const val SPOOL_WAIT_MS = 30_000L
 
+    /**
+     * Runs the waiters' retries, one turn at a time ([advance]): a turn starts when its retry does, not when it's queued
+     * behind the loader's other pictures (#1846: on a cold dashboard the next waiter's turn sat in the loader's queue
+     * while the waiters after it ran out their deadlines). A daemon thread, made on first use.
+     */
+    private val retries by lazy {
+        java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-spool-retry").apply { isDaemon = true } }
+    }
+
     /** Gives a waiter up at its deadline: a daemon thread, made on first use. */
     private val deadlines by lazy {
         java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "vitro-spool-wait").apply { isDaemon = true } }
@@ -65,9 +74,9 @@ internal object ImageBody {
     }
 
     /**
-     * Queues a load that found the spool taken: [retry] runs in its turn, one waiter's at a time (each retry of a body
-     * with no declared length reads its first [MAX_IMAGE_BYTES] again, so they don't all go at once, only to lose the
-     * race to one), and its caller calls [endTurn] when that retry is over, whatever came of it. A load still waiting at
+     * Queues a load that found the spool taken: [retry] runs in its turn on the waiters' own thread, one waiter's at a
+     * time (each retry of a body with no declared length reads its first [MAX_IMAGE_BYTES] again, so they don't all go at
+     * once, only to lose the race to one), and its caller calls [endTurn] when that retry is over, whatever came of it. A load still waiting at
      * [deadline] ([System.nanoTime]) is given up ([giveUp]) instead: a download dripping into the spool for minutes
      * doesn't hold the pictures behind it for as long.
      */
@@ -91,7 +100,8 @@ internal object ImageBody {
             if (turn || spooling.availablePermits() == 0) return
             spoolWaiters.pollFirst()?.also { turn = true }
         } ?: return
-        next.retry()
+        // Only turns run here, one at a time: the retry starts at once, or once the last turn's thread returns.
+        retries.execute(next.retry)
     }
 
     /** The spool is free again: the next waiter's turn, unless one's retry is still running ([endTurn] moves on then). */
@@ -104,6 +114,19 @@ internal object ImageBody {
     internal fun holdSpoolForTests(): () -> Unit {
         spooling.acquire()
         return ::releaseSpool
+    }
+
+    /**
+     * Tests: the spool as a new process has it, free, no waiters and no turn running: a test that stopped between a
+     * waiter's retry and its [endTurn] doesn't leave the next test's waiters stuck until their deadline (#1846).
+     */
+    internal fun resetSpoolForTests() {
+        synchronized(spoolLock) {
+            spoolWaiters.clear()
+            turn = false
+        }
+        spooling.drainPermits()
+        spooling.release()
     }
 
     /** Whether this process has emptied [SPOOL_DIR] yet: a process killed mid-write (low memory) leaves its file. */
