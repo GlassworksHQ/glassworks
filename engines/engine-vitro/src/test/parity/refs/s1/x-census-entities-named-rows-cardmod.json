@@ -2,7 +2,7 @@
  "case": "x-census-entities-named-rows-cardmod",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "389281a5241d5eddb3bce08ebaef0539076922bd9f2a8add686dca6af774d146",
+ "pngSha256": "1ba0b0270579b1cbb47687f1a7f9ee8b5c735b5245b61725bbc45651b3d64a12",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +38,7 @@
    "text": "Guests",
    "x": 76,
    "y": 28.8,
-   "w": 43.69,
+   "w": 44,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -51,7 +51,7 @@
    "text": "Target humidity",
    "x": 76,
    "y": 76.8,
-   "w": 96.7,
+   "w": 97,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "45%",
-   "x": 457.02,
+   "x": 457,
    "y": 76.8,
-   "w": 25.98,
+   "w": 26,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -77,7 +77,7 @@
    "text": "Quiet",
    "x": 76,
    "y": 124.8,
-   "w": 32.73,
+   "w": 33,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -90,7 +90,20 @@
    "text": "Boost for",
    "x": 76,
    "y": 184.8,
-   "w": 57.53,
+   "w": 58,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "20",
+   "x": 428,
+   "y": 181,
+   "w": 16,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -101,9 +114,9 @@
    "slot": 0,
    "clipped": false,
    "text": "min",
-   "x": 443.59,
+   "x": 444,
    "y": 180.59,
-   "w": 23.41,
+   "w": 23,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -240,5 +253,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

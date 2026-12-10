@@ -2,7 +2,7 @@
  "case": "more-info-input-number-box",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b7d2a66d4fc5cc538ba7a55a31fc66f016a207b317d4a729c2f144a403c80cf9",
+ "pngSha256": "c1868961467101adc2eb8eb22668e1821f4f628a00ab90fc6649a1552a766762",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -39,7 +39,7 @@
    "text": "Guest Room Target",
    "x": 56,
    "y": 22,
-   "w": 171.36,
+   "w": 170,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -52,7 +52,7 @@
    "text": "Guest Room Target",
    "x": 72,
    "y": 107.59,
-   "w": 119.64,
+   "w": 120,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -65,7 +65,7 @@
    "text": "Yesterday",
    "x": 72,
    "y": 124.39,
-   "w": 61.23,
+   "w": 62,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,10 +75,23 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "21.5",
+   "x": 868,
+   "y": 112,
+   "w": 28,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "°C",
-   "x": 905.66,
+   "x": 896,
    "y": 111.59,
-   "w": 14.34,
+   "w": 14,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -91,7 +104,7 @@
    "text": "History",
    "x": 24,
    "y": 176,
-   "w": 64.33,
+   "w": 64,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -102,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Show more",
-   "x": 865.72,
+   "x": 856,
    "y": 179.8,
-   "w": 70.28,
+   "w": 70,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -160,6 +173,34 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "input_number.guest_room_target"
+   },
+   "events": [],
+   "error": {
+    "code": "not_found",
+    "message": "Entity not found"
+   }
+  },
   {
    "request": {
     "type": "history/stream",

@@ -308,6 +308,19 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "5 minutes ago",
+   "x": 395,
+   "y": 500,
+   "w": 88,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "Ring",
    "x": 455,
    "y": 522.39,
@@ -612,6 +625,7 @@
     "component.device_tracker.entity_component._.state_attributes.tracking_type.state.position": "Position",
     "component.event.entity_component._.state_attributes.event_type.name": "Event type",
     "component.event.entity_component._.state_attributes.event_types.name": "Event types",
+    "component.event.entity_component.doorbell.name": "Doorbell",
     "component.event.entity_component.doorbell.state_attributes.event_type.state.ring": "Ring",
     "component.person.entity_component._.state.home": "Home",
     "component.person.entity_component._.state.not_home": "Away",
@@ -649,9 +663,29 @@
     "component.update.entity_component._.state_attributes.release_summary.name": "Release summary",
     "component.update.entity_component._.state_attributes.release_url.name": "Release URL",
     "component.update.entity_component._.state_attributes.skipped_version.name": "Skipped version",
-    "component.update.entity_component._.state_attributes.title.name": "Title"
+    "component.update.entity_component._.state_attributes.title.name": "Title",
+    "component.update.entity_component.firmware.name": "Firmware"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
