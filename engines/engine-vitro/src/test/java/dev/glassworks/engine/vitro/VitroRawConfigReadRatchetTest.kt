@@ -28,8 +28,9 @@ import org.junit.Test
  *   rather than config: a chain with a name from [PAYLOAD] in it (`stateObj.attributes`, `msg`, `error`,
  *   `ctx.haConfig()`, `unitSystem`, statistics `meta`…). A receiver the scan can't place (`o`, `c`, `it`) counts as
  *   config: in a card that is what it usually is, and a payload read can say so by its name.
- * - **Not:** a read the same line has already guarded with `isNull(` (the helpers themselves, and
- *   `if (c.isNull(k)) … else c.optString(k)`), and anything in a comment or a string.
+ * - **Not:** a read its line has already null-checked, the same receiver and the same key
+ *   (`if (c.isNull("x")) … else c.optString("x")`, and the helpers themselves): `c.isNull("a") && c.optString("b")`
+ *   still counts. Nor a declaration (`fun JSONObject.optString(…)`, an override), or anything in a comment or a string.
  */
 class VitroRawConfigReadRatchetTest {
     private val engine = RepoFiles.modules.single { RepoFiles.rel(it) == "engines/engine-vitro" }
@@ -39,7 +40,7 @@ class VitroRawConfigReadRatchetTest {
         RepoFiles.sources(atLeast = 200, inModules = listOf(engine)) { it.extension == "kt" }
             .map { f -> RepoFiles.packagePath(f).removePrefix(PKG_PATH) to f }
             .filter { (path, _) -> SCOPE.any { path.startsWith(it) } }
-            .associate { (path, f) -> path to RawReads.count(KotlinComments.code(f.readText())) }
+            .associate { (path, f) -> path to RawReads.count(f.readText()) }
             .filterValues { it > 0 }
     }
 
@@ -74,21 +75,47 @@ class VitroRawConfigReadRatchetTest {
             """fun JSONObject.k() = optString("bare")""",
             """val e = o.optString("entity", "").ifEmpty { null }""",
         )
-        for (src in config) assertEquals(src, 1, RawReads.count(KotlinComments.code(src)))
+        for (src in config) assertEquals(src, 1, RawReads.count(src))
         val notConfig = listOf(
             """val d = stateObj.attributes.optString("friendly_name")""",
             """val e = msg.optJSONObject("result")?.optString("id")""",
             "val e = msg\n    .optJSONObject(\"result\")\n    ?.optString(\"id\")",
             """val f = ctx.haConfig().optJSONObject("unit_system")?.optString("temperature")""",
             """val g = error?.optString("code")""",
-            """val h = if (raw.isNull("x")) null else raw.optString("x")""",
             """val i = raw.text("x")""",
             """// raw.optString("in a comment")""",
             """val j = "raw.optString(in a string)"""",
             """val k = raw.myoptString("x")""",
         )
-        for (src in notConfig) assertEquals(src, 0, RawReads.count(KotlinComments.code(src)))
-        assertEquals(2, RawReads.count(KotlinComments.code("""raw.optString("a") + card.raw.optString("b")""")))
+        for (src in notConfig) assertEquals(src, 0, RawReads.count(src))
+        assertEquals(2, RawReads.count("""raw.optString("a") + card.raw.optString("b")"""))
+    }
+
+    @Test
+    fun aNullCheckGuardsOnlyTheReadOfItsOwnReceiverAndKey() {
+        val guarded = listOf(
+            """val h = if (raw.isNull("x")) null else raw.optString("x")""",
+            """val h = if (raw.optJSONObject("a")?.isNull("x") == true) null else raw.optJSONObject("a")?.optString("x")""",
+            """fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key, "").ifEmpty { null }""",
+        )
+        for (src in guarded) assertEquals(src, 0, RawReads.count(src))
+        val unguarded = listOf(
+            """val f = c.isNull("a") && c.optString("b") == "x"""",
+            """val g = if (other.isNull("x")) null else raw.optString("x")""",
+            """val h = if (raw.isNull(key)) null else raw.optString(other)""",
+            """val i = if (raw.optJSONObject("a")?.isNull("x") == true) null else raw.optJSONObject("b")?.optString("x")""",
+        )
+        for (src in unguarded) assertEquals(src, 1, RawReads.count(src))
+    }
+
+    @Test
+    fun anOptStringDeclarationReadsNothing() {
+        val declarations = listOf(
+            """override fun optString(name: String): String = fallback""",
+            """fun JSONObject.optString(key: String, fallback: Int): String = fallback.toString()""",
+            """private fun <T> T.optString(key: String) = key""",
+        )
+        for (src in declarations) assertEquals(src, 0, RawReads.count(src))
     }
 
     private object Ratchet {
@@ -111,11 +138,14 @@ class VitroRawConfigReadRatchetTest {
             "for it (attributes, msg, error, haConfig(), …: PAYLOAD in this test)"
     }
 
-    /** Raw `optString` reads of config in code that [KotlinComments.code] has blanked the comments and strings of. */
+    /** Raw `optString` reads of config in Kotlin source [src]. */
     private object RawReads {
         private val READ = Regex("""(?<![\w$])optString\(""")
 
-        fun count(code: String): Int = READ.findAll(code).count { m -> isConfigRead(code, m.range.first) }
+        fun count(src: String): Int {
+            val code = KotlinComments.code(src)
+            return READ.findAll(code).count { m -> isConfigRead(code, m.range.first) }
+        }
 
         private fun isConfigRead(code: String, at: Int): Boolean {
             val lineStart = code.lastIndexOf('\n', at - 1) + 1
