@@ -15,6 +15,15 @@ it("includes live frames, panes, libraries, and technical overview links", () =>
   expect(txt).toContain("https://github.com/GlassworksHQ/glassworks/issues/790");
 });
 
+it("points agents at the Vitro page and its checker, with the card counts the checker uses", () => {
+  const txt = buildLlmsTxt();
+  expect(txt).toContain("(https://www.glassworks.dev/vitro)");
+  expect(txt).toContain("https://www.glassworks.dev/vitro#vitro-check");
+  expect(txt).toContain("Settings → Labs → Vitro renderer");
+  expect(txt).toMatch(/draws 46 built-in Home Assistant cards/);
+  expect(txt).toMatch(/draws 31 popular HACS cards/);
+});
+
 it("links a library only to a docs page that exists, and still lists it", () => {
   const txt = buildLlmsTxt();
   const pages = new Set(SOURCES.map((s) => s.url));

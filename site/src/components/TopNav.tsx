@@ -13,6 +13,7 @@ const NAV_ITEMS = [
   { href: "/", label: "Overview" },
   { href: "/frames", label: "Devices" },
   { href: "/panes", label: "Features" },
+  { href: "/vitro", label: "Vitro" },
   { href: "/docs", label: "Docs" },
   { href: "/developers", label: "Developers" },
   { href: "/blog", label: "Blog" },

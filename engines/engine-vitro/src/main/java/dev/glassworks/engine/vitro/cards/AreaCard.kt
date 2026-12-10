@@ -290,8 +290,9 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             if (url != null) pictureUrl = null
             return
         }
+        val gen = PictureFallback.started()
         ctx.loadImage(url, this) { bmp ->
-            if (bmp == null) PictureFallback.failed(url) else PictureFallback.loaded(url)
+            PictureFallback.ended(url, gen, bmp)
             if (pictureUrl != url) return@loadImage
             if (bmp != null) {
                 picture.setImageBitmap(bmp)

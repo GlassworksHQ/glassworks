@@ -47,12 +47,30 @@ class ImageUrlLoadTest {
 
     /** A real 40 x 20 PNG, and the same picture padded past the in-memory cap with a chunk decoders skip. */
     private val small = png(40, 20)
+    private val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>""".toByteArray()
     private val oversized = padded(small, ImageBody.MAX_IMAGE_BYTES + (1 shl 20))
+
+    /** A `stall` picture's body stops past the in-memory cap until this opens (its load holds the spool meanwhile). */
+    private val stallGate = java.util.concurrent.CountDownLatch(1)
 
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             val path = ex.requestURI.path
             requests += path
+            haAuth += path to (ex.requestHeaders.getFirst("Authorization") ?: "")
+            // HA (or its proxy) sending a picture elsewhere: to the CDN, to another of its own paths, or round in a loop.
+            val redirect = when {
+                path.contains("to-cdn") -> "http://$cdnHost/cdn/" + path.substringAfterLast('/')
+                path.contains("to-self") -> "/local/banner.png"
+                path.contains("loop") -> path
+                else -> null
+            }
+            if (redirect != null) {
+                ex.responseHeaders.add("Location", redirect)
+                ex.sendResponseHeaders(if (path.contains("307")) 307 else 302, -1)
+                ex.close()
+                return@createContext
+            }
             if (path == "/local/utf16") {
                 val body = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 1\"/>".toByteArray(Charsets.UTF_16)
                 ex.responseHeaders.add("Content-Type", "image/svg+xml")
@@ -66,14 +84,43 @@ class ImageUrlLoadTest {
                 ex.responseBody.use { it.write(body) }
                 return@createContext
             }
-            val body = if (path.contains("oversized")) oversized else small
-            // `chunked` answers with no Content-Length (0 in HttpServer), as a streamed file does.
-            ex.sendResponseHeaders(200, if (path.contains("chunked")) 0 else body.size.toLong())
+            val body = if (path.contains("oversized") || path.contains("stall")) oversized else small
+            // `chunked` (and `stall`) answer with no Content-Length (0 in HttpServer), as a streamed file does.
+            ex.sendResponseHeaders(200, if (path.contains("chunked") || path.contains("stall")) 0 else body.size.toLong())
+            ex.responseBody.use { out ->
+                if (path.contains("stall")) {
+                    val first = ImageBody.MAX_IMAGE_BYTES + (512 shl 10)
+                    out.write(body, 0, first)
+                    out.flush()
+                    stallGate.await(60, java.util.concurrent.TimeUnit.SECONDS)
+                    out.write(body, first, body.size - first)
+                } else {
+                    out.write(body)
+                }
+            }
+        }
+        // One thread per request: a stalled body doesn't hold the others' answers.
+        executor = java.util.concurrent.Executors.newCachedThreadPool()
+        start()
+    }
+    private val base = "http://127.0.0.1:${server.address.port}"
+
+    /** Each request HA's server had, and the `Authorization` it came with ("" for none). */
+    private val haAuth = CopyOnWriteArrayList<Pair<String, String>>()
+    private val bearer = "Bearer ${FakeHaServer.TOKEN}"
+
+    /** Another host's pictures (a CDN's), and the `Authorization` each request came with ("" for none). */
+    private val cdnRequests = CopyOnWriteArrayList<Pair<String, String>>()
+    private val cdn = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        createContext("/") { ex ->
+            cdnRequests += ex.requestURI.path to (ex.requestHeaders.getFirst("Authorization") ?: "")
+            val body = if (ex.requestURI.path.endsWith(".svg")) svg else small
+            ex.sendResponseHeaders(200, body.size.toLong())
             ex.responseBody.use { it.write(body) }
         }
         start()
     }
-    private val base = "http://127.0.0.1:${server.address.port}"
+    private val cdnHost = "127.0.0.1:${cdn.address.port}"
 
     /** The SVG pictures the server has (#1804), and what the loader said about the ones it can't draw. */
     private val svgs: Map<String, ByteArray> by lazy {
@@ -96,16 +143,18 @@ class ImageUrlLoadTest {
     }
 
     @After fun stop() {
+        stallGate.countDown()
         dev.glassworks.engine.vitro.ui.SvgFallback.clear()
         dev.glassworks.engine.vitro.ui.SvgPicture.resetForTests()
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
         server.stop(0)
+        cdn.stop(0)
     }
 
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
-    private fun ctx() = VitroCardContext(
-        context = activity, haBase = base, store = EntityStore(),
+    private fun ctx(haBase: String = base) = VitroCardContext(
+        context = activity, haBase = haBase, store = EntityStore(),
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, showToast = {},
@@ -113,10 +162,10 @@ class ImageUrlLoadTest {
         svgNeedsFrontend = { url, why -> svgFallbacks += url to why },
     )
 
-    private fun load(url: String): Bitmap? {
+    private fun load(url: String, haBase: String = base): Bitmap? {
         var got: Bitmap? = null
         var done = false
-        ctx().loadImage(url) { got = it; done = true }
+        ctx(haBase).loadImage(url) { got = it; done = true }
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
         assertTrue("the load finished", done)
         return got
@@ -513,17 +562,207 @@ class ImageUrlLoadTest {
         assertTrue(spooled().isEmpty())
     }
 
-    @Test fun aSpoolThatCantHaveThePermitInTimeGivesUp() {
-        // One spool at a time: a second picture past the cap waits for the first, but not for ever (#1805).
-        ImageBody.spoolPermitForTests.acquire()
+    @Test fun aSpoolThatCantHaveThePermitGivesItsThreadBack() {
+        // One spool at a time (#1805): a second picture past the cap doesn't wait on its thread for the first (#1826), it
+        // says so at once, and its load asks again once the spool is free.
+        val release = ImageBody.holdSpoolForTests()
+        val asked = java.util.concurrent.atomic.AtomicInteger()
         try {
             val t0 = System.nanoTime()
-            assertNull(ImageBody.decode(java.io.ByteArrayInputStream(oversized), expected = -1L, cacheDir = activity.cacheDir,
-                max = 1 shl 10, fullColor = false, permitWaitMs = 200))
-            assertTrue("it gave up at its wait", (System.nanoTime() - t0) / 1_000_000 in 150..5_000)
+            val thrown = runCatching {
+                ImageBody.decode(java.io.ByteArrayInputStream(oversized), expected = -1L, cacheDir = activity.cacheDir, max = 1 shl 10, fullColor = false)
+            }.exceptionOrNull()
+            assertTrue("busy, not a picture: $thrown", thrown is ImageBody.SpoolBusy)
+            assertTrue("at once", (System.nanoTime() - t0) / 1_000_000 < 5_000)
+            ImageBody.whenSpoolFree(System.nanoTime() + 60_000_000_000L, giveUp = {}) { asked.incrementAndGet(); ImageBody.endTurn() }
+            assertEquals("not while the spool is taken", 0, asked.get())
         } finally {
-            ImageBody.spoolPermitForTests.release()
+            release()
         }
+        assertEquals("asked again once it's free", 1, asked.get())
+        assertTrue(spooled().isEmpty())
+    }
+
+    /**
+     * #1844 review: the loads waiting for the spool ask again one at a time, each when the last one's retry is over
+     * (each retry of a body with no declared length reads its first 12 MiB again: not all of them at once, only to
+     * lose the race to one), whatever came of it.
+     */
+    @Test fun spoolWaitersAskAgainOneAtATime() {
+        val release = ImageBody.holdSpoolForTests()
+        val ran = CopyOnWriteArrayList<Int>()
+        val far = System.nanoTime() + 60_000_000_000L
+        for (n in 1..3) ImageBody.whenSpoolFree(far, giveUp = { ran += -n }) { ran += n }
+        assertEquals("none while the spool is taken", emptyList<Int>(), ran.toList())
+        release()
+        assertEquals("the first one's turn", listOf(1), ran.toList())
+        ImageBody.endTurn()
+        assertEquals("the next one's once that retry is over", listOf(1, 2), ran.toList())
+        ImageBody.endTurn()
+        assertEquals(listOf(1, 2, 3), ran.toList())
+        ImageBody.endTurn()
+    }
+
+    /**
+     * #1844 review: a load still waiting at its deadline gives up (no picture, its count settled) rather than waiting
+     * for as long as the spool's download drips in, and doesn't ask again after.
+     */
+    @Test fun aSpoolWaiterGivesUpAtItsDeadline() {
+        val release = ImageBody.holdSpoolForTests()
+        val gaveUp = java.util.concurrent.CountDownLatch(1)
+        val retried = java.util.concurrent.atomic.AtomicBoolean()
+        try {
+            ImageBody.whenSpoolFree(System.nanoTime() + 200_000_000L, giveUp = { gaveUp.countDown() }) { retried.set(true); ImageBody.endTurn() }
+            assertTrue("given up at its deadline, the spool still taken", gaveUp.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        } finally {
+            release()
+        }
+        assertTrue("and not asked again after", !retried.get())
+    }
+
+    /** #1826: [ImageBody.resolve], each input against HA's page as the browser resolves an `img`'s `src`. */
+    @Test fun anImageUrlIsResolvedAgainstHasPageAsTheBrowserResolvesIt() {
+        val http = "http://192.0.2.10:8123"
+        val https = "https://192.0.2.10"
+        assertEquals("http://cdn.example/a.png", ImageBody.resolve("//cdn.example/a.png", http))
+        assertEquals("https://cdn.example/a.png", ImageBody.resolve("//cdn.example/a.png", https))
+        assertEquals("http://cdn.example/a.png", ImageBody.resolve("/\\cdn.example/a.png", http))
+        assertEquals("http://cdn.example/a.png", ImageBody.resolve("///cdn.example/a.png", http))
+        assertEquals("https://cdn.example/a.png", ImageBody.resolve("https:/cdn.example/a.png", http))
+        assertEquals("https://cdn.example/a.png", ImageBody.resolve("https:cdn.example/a.png", http))
+        assertEquals("https://192.0.2.10/local/a.png", ImageBody.resolve("https:/local/a.png", https))
+        assertEquals("https://192.0.2.10/local/a.png", ImageBody.resolve("https:local/a.png", https))
+        assertEquals("http://cdn.example/a.png", ImageBody.resolve("HTTP://cdn.example/a.png", https))
+        assertEquals("http://192.0.2.10:8123/local/a.png", ImageBody.resolve(" /local/a.png ", "$http/"))
+        assertEquals("http://192.0.2.10:8123/local/a.png", ImageBody.resolve("local/a.png", http))
+        assertNull(ImageBody.resolve("ftp://cdn.example/a.png", http))
+        assertNull(ImageBody.resolve(" 	 ", http))
+    }
+
+    /**
+     * #1826: a scheme-relative URL (`//host/…`, and `/\host/…` as the browser reads it) is that host's, as the browser
+     * loads it, not a path on HA; and it gets no HA token, which only HA's own origin does.
+     */
+    @Test fun aSchemeRelativeUrlIsItsHostsWithoutHasToken() {
+        assertNotNull(load("//$cdnHost/cdn/a.png"))
+        assertNotNull(load("/\\$cdnHost/cdn/b.png"))
+        assertNotNull(load("///$cdnHost/cdn/c.png"))
+        assertEquals(listOf("/cdn/a.png" to "", "/cdn/b.png" to "", "/cdn/c.png" to ""), cdnRequests.toList())
+        assertEquals("nothing asked of HA", emptyList<String>(), requests.toList())
+    }
+
+    /**
+     * #1826: `http:/host/…` (one slash) on a page of another scheme is that host's, as WHATWG's parser reads it; on a page
+     * of the same scheme it's a path on HA's.
+     */
+    @Test fun anHttpUrlWithOneSlashIsReadAsTheBrowserReadsIt() {
+        // HA's page on https (an address no test reaches): the picture is the CDN's, over http, with no token.
+        assertNotNull(load("http:/$cdnHost/cdn/a.png", haBase = "https://192.0.2.10"))
+        assertEquals(listOf("/cdn/a.png" to ""), cdnRequests.toList())
+        // HA's page on http: a path on HA.
+        assertNotNull(load("http:/local/banner.png"))
+        assertEquals(listOf("/local/banner.png"), requests.toList())
+    }
+
+    /** #1826: a `data:` picture with whitespace before it is one, as the browser trims `src`: never a path on HA. */
+    @Test fun aDataPictureWithLeadingWhitespaceIsDecodedInPlace() {
+        val bmp = load(" \n data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(small))
+        assertNotNull("drawn", bmp)
+        assertEquals(40, bmp!!.width)
+        assertEquals("nothing asked of HA", emptyList<String>(), requests.toList())
+    }
+
+    /** #1826: a scheme the browser loads no picture from here draws nothing and asks HA for nothing. */
+    @Test fun anotherSchemeIsNoPictureAndNoRequest() {
+        assertNull(load("ftp://$cdnHost/a.png"))
+        assertNull(load("javascript:alert(1)"))
+        assertEquals(emptyList<String>(), requests.toList())
+        assertEquals(emptyList<Pair<String, String>>(), cdnRequests.toList())
+    }
+
+    /** Control: HA's own picture gets the panel's token, as HA's page's authenticated requests do. */
+    @Test fun hasOwnPictureGetsTheToken() {
+        assertNotNull(load("/local/banner.png"))
+        assertEquals(listOf("/local/banner.png" to bearer), haAuth.toList())
+    }
+
+    /**
+     * #1826: the token goes to HA's origin only: not to another port on the same host, another host name for the same
+     * server, nor the same host and port on another scheme.
+     */
+    @Test fun noTokenForAnotherPortHostOrScheme() {
+        assertNotNull("another port", load("http://$cdnHost/cdn/port.png"))
+        assertEquals(listOf("/cdn/port.png" to ""), cdnRequests.toList())
+        val port = server.address.port
+        assertNotNull("another host name", load("http://127.0.0.1:$port/local/host.png", haBase = "http://localhost:$port"))
+        assertNotNull("another scheme", load("http://127.0.0.1:$port/local/scheme.png", haBase = "https://127.0.0.1:$port"))
+        assertEquals(listOf("/local/host.png" to "", "/local/scheme.png" to ""), haAuth.toList())
+    }
+
+    /**
+     * #1826: HA redirecting a picture to another origin: the first request, HA's, has the token; the one the redirect
+     * leads to has none, whether a 302 or a 307 (which keeps the request as it was), and the picture still loads.
+     */
+    @Test fun aRedirectToAnotherOriginCarriesNoToken() {
+        assertNotNull(load("/local/to-cdn.png"))
+        assertNotNull(load("/local/to-cdn-307.png"))
+        assertEquals(listOf("/local/to-cdn.png" to bearer, "/local/to-cdn-307.png" to bearer), haAuth.toList())
+        assertEquals(listOf("/cdn/to-cdn.png" to "", "/cdn/to-cdn-307.png" to ""), cdnRequests.toList())
+    }
+
+    /** #1826: a redirect within HA's origin (a relative `Location`) keeps the token for HA's own path. */
+    @Test fun aRedirectWithinHaKeepsTheToken() {
+        assertNotNull(load("/local/to-self.png"))
+        assertEquals(listOf("/local/to-self.png" to bearer, "/local/banner.png" to bearer), haAuth.toList())
+    }
+
+    /** #1826: a redirect loop ends: no picture, a few requests, no hang. */
+    @Test fun aRedirectLoopEndsWithNoPicture() {
+        assertNull(load("/local/loop.png"))
+        assertTrue("a bounded number of hops: ${requests.size}", requests.size in 2..21)
+    }
+
+    /** #1826: an SVG icon and a REST answer follow redirects the same way: no token past HA's origin. */
+    @Test fun anSvgAndARestAnswerRedirectedElsewhereCarryNoToken() {
+        var svgDone = false
+        ctx().loadSvg("/local/icons/to-cdn.svg") { svgDone = true }
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        assertTrue(svgDone)
+        var jsonDone = false
+        ctx().fetchJson("/api/to-cdn.json") { jsonDone = true }
+        awaitCondition("the REST answer", tick = { shadowOf(Looper.getMainLooper()).idle() }) { jsonDone }
+        assertEquals(listOf("/local/icons/to-cdn.svg" to bearer, "/api/to-cdn.json" to bearer), haAuth.toList())
+        assertEquals(listOf("/cdn/to-cdn.svg" to "", "/cdn/to-cdn.json" to ""), cdnRequests.toList())
+    }
+
+    private class Load {
+        @Volatile var done = false
+        @Volatile var bitmap: Bitmap? = null
+    }
+
+    private fun startLoad(c: VitroCardContext, url: String) = Load().also { l -> c.loadImage(url) { l.bitmap = it; l.done = true } }
+
+    /**
+     * #1826: pictures past the in-memory cap that find another one spooling hold none of the loader's three threads while
+     * they wait (they held them for up to 30 s): a small picture behind them loads at once, and each of them loads once
+     * the spool is free.
+     */
+    @Test fun picturesWaitingForTheSpoolLeaveTheLoaderItsThreads() {
+        val c = ctx()
+        val stalled = startLoad(c, "/local/plan.stall.png")
+        awaitCondition("the stalled picture spooling") { spooled().isNotEmpty() }
+        val waiting = listOf(startLoad(c, "/local/a.oversized.png"), startLoad(c, "/local/b.oversized.png"))
+        awaitCondition("both asked for") { requests.containsAll(listOf("/local/a.oversized.png", "/local/b.oversized.png")) }
+        Thread.sleep(200) // their headers read: each is at the spool now
+        val behind = startLoad(c, "/local/banner.png")
+        awaitCondition("the small picture loaded, the spool still taken", timeoutMs = 5_000,
+            tick = { shadowOf(Looper.getMainLooper()).idle() }) { behind.done }
+        assertNotNull(behind.bitmap)
+        assertTrue("the spool still taken", !stalled.done && waiting.none { it.done })
+        stallGate.countDown()
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        assertNotNull("the stalled one", stalled.bitmap)
+        waiting.forEach { assertNotNull("each waiting one, once the spool was free", it.bitmap) }
         assertTrue(spooled().isEmpty())
     }
 
