@@ -47,7 +47,7 @@ internal object MoreInfoTimerPresenter : MoreInfoPresenter {
     override val padding = MoreInfoPadding.CONTENT
 
     override fun handOff(entityId: String, state: EntityState?): String? =
-        MoreInfoRoute.entityGap("timer", state)
+        MoreInfoRoute.entityGap(state)
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val view = MoreInfoTimerView(host.ctx, entityId) { host.inFrontend(entityId, "info", "a timer's presets (edit mode)") }

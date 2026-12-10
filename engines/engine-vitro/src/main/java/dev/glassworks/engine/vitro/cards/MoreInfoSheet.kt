@@ -605,11 +605,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // other domain keeps its control layout's.
         if (showingHistory) body.setPadding(0, ctx.px(8f), 0, ctx.px(24f))
         else pad(presenter.padding)
+        members = null
         val bound: MoreInfoBinding = if (showingHistory) {
             MoreInfoBinding(buildSensor(id, stateRow = false))
         } else {
             controlShape = MoreInfoControlShape.of(id.substringBefore('.'), s)
-            presenter.mount(host, id, s)
+            withMembers(id, presenter.mount(host, id, s))
         }
         binding = bound
         releasers += {
@@ -627,6 +628,38 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** The dialog showing ([buildBody]), for [reconnected]. */
     private var binding: MoreInfoBinding? = null
+
+    /** The members section under the dialog's control ([withMembers]), while the info view shows. */
+    private var members: MoreInfoMembersView? = null
+
+    /**
+     * [mounted] with more-info-content's members section after it (#1894): a group's or a scene's members as tiles
+     * ([MoreInfoMembers]), inside HA's `.content` (24 px sides, whatever the dialog's own padding), shown while it has
+     * members.
+     */
+    private fun withMembers(id: String, mounted: MoreInfoBinding): MoreInfoBinding {
+        val section = MoreInfoMembersView(ctx, id)
+        members = section
+        body.addView(section, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            topMargin = ctx.px(16f)
+            val side = (ctx.px(24f) - body.paddingLeft).coerceAtLeast(0)
+            marginStart = side
+            marginEnd = side
+        })
+        return object : MoreInfoBinding {
+            override fun bind(state: EntityState?) {
+                mounted.bind(state)
+                section.bind(state)
+            }
+
+            override fun onReconnected() = mounted.onReconnected()
+
+            override fun release() {
+                mounted.release()
+                if (members === section) members = null
+            }
+        }
+    }
 
     /** What the sheet gives a [MoreInfoPresenter]. */
     private inner class SheetHost : MoreInfoHost {
@@ -706,7 +739,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         /** more-info-siren: the toggle; the tones, volume and duration open a view of their own ("More controls"). */
         val SIREN: MoreInfoPresenter = object : Adapter(setOf("siren"), build = { id, domain, _ -> buildToggle(id, domain) }) {
             override fun handOff(entityId: String, state: EntityState?): String? =
-                MoreInfoRoute.entityGap("siren", state)
+                MoreInfoRoute.entityGap(state)
                     ?: if (state.supports(SIREN_TONES or SIREN_VOLUME or SIREN_DURATION)) "siren's advanced controls" else null
         }
 
@@ -723,7 +756,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** more-info-fan's speed; its preset menu, direction and oscillation are HA's ([MoreInfoGaps.fan]). */
         val FAN: MoreInfoPresenter = object : Adapter(setOf("fan"), build = { id, _, s -> buildFan(id, s) }) {
-            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap("fan", state) ?: MoreInfoGaps.fan(state)
+            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap(state) ?: MoreInfoGaps.fan(state)
         }
 
         /** A camera's dialog has no history (HA's `_shouldShowHistory`). */
@@ -739,7 +772,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** more-info-lock's lock and unlock; a lock that opens has HA's Open button ([MoreInfoGaps.lock]). */
         val LOCK: MoreInfoPresenter = object : Adapter(setOf("lock"), build = { id, _, _ -> buildLock(id) }) {
-            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap("lock", state) ?: MoreInfoGaps.lock(state)
+            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap(state) ?: MoreInfoGaps.lock(state)
         }
 
         val MEDIA_PLAYER: MoreInfoPresenter = Adapter(setOf("media_player")) { id, _, _ -> buildMedia(id) }
@@ -751,7 +784,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /**
          * HA's default dialog with the domain's state row: a select's menu, a button's Press ([MoreInfoStateCard]). Its
-         * own presenter, as these are dialogs the sheet draws (a group's member list goes to HA's).
+         * own presenter, as these are dialogs the sheet draws.
          */
         val STATE_ROW: MoreInfoPresenter = Adapter(setOf("select", "input_select", "button", "input_button"),
             MoreInfoPadding.SENSOR, hasHistoryTab = false) { id, _, _ -> buildSensor(id, stateRow = true) }
@@ -927,6 +960,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             wheel?.visibility = if (m == LightMode.COLOR) VISIBLE else GONE
             temp?.visibility = if (m == LightMode.TEMP) VISIBLE else GONE
             modeButtons.forEach { (k, b) -> b.chosen = k == m }
+            // `light-main-control-changed`: the members' tiles take the matching feature (more-info-content).
+            members?.mainControl = when (m) {
+                LightMode.BRIGHTNESS -> MoreInfoMembers.BRIGHTNESS
+                LightMode.COLOR -> MoreInfoMembers.COLOR
+                LightMode.TEMP -> MoreInfoMembers.COLOR_TEMP
+            }
             if (changed) {
                 when (m) {
                     LightMode.BRIGHTNESS -> slider

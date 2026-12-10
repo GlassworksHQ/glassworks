@@ -167,7 +167,9 @@ class MoreInfoPresentersTest {
         assertEquals("preset modes", fan, reason("fan.ceiling", "supported_features" to 8, "preset_modes" to listOf("auto", "sleep")))
         assertEquals("preset modes without a list: HA shows no menu", null, reason("fan.ceiling", "supported_features" to 8))
         // What every dialog of the sheet's leaves to HA comes first, as for the siren.
-        assertEquals("a group's member list in lock's dialog", reason("lock.door", "supported_features" to 1, "entity_id" to listOf("lock.a")))
+        // A group's members are the sheet's own (#1894): only the lock's Open button goes.
+        assertEquals("lock's Open button", reason("lock.door", "supported_features" to 1, "entity_id" to listOf("lock.a")))
+        assertEquals(null, reason("lock.door", "entity_id" to listOf("lock.a")))
         assertEquals("a custom more-info element (custom_ui_more_info)", reason("fan.ceiling", "supported_features" to 2, "custom_ui_more_info" to "x"))
         // No state yet: nothing to decide on (the first state routes the sheet again).
         assertEquals(null, MoreInfoRoute.handOff("lock.door", null))
@@ -243,12 +245,7 @@ class MoreInfoPresentersTest {
         fun oldHandOff(entityId: String, s: EntityState?): String? {
             val domain = entityId.substringBefore('.')
             if (s?.attributes?.containsKey("custom_ui_more_info") == true) return "a custom more-info element (custom_ui_more_info)"
-            val members = when (val v = s?.attributes?.get("entity_id")) {
-                is List<*> -> v.size
-                is JSONArray -> v.length()
-                else -> 0
-            }
-            if (domain in OLD_NATIVE && members > 0) return "a group's member list in $domain's dialog"
+            // Since #1894, a group's members (`entity_id`) are the sheet's own (MoreInfoMembers): no hand-off for them.
             val features = (s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
             return when (domain) {
                 "siren" -> if (features and (4 or 8 or 16) != 0) "siren's advanced controls" else null
