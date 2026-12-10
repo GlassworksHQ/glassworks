@@ -538,7 +538,9 @@ internal object EntityRowSupport {
         url.trim().substringBefore('#').substringBefore('?').lowercase().let { it.endsWith(".svg") || it.endsWith(".svgz") }
 
     /** Draws a 40×40 cover-scaled `state-badge` image (circular or square) directly on a row's Canvas. */
-    class RowBadgePicture(private val owner: View) {
+    class RowBadgePicture(private val owner: View, private val onChanged: () -> Unit = {}) {
+        /** Whether the row's icon gives way to the picture: one is loading or shown ([onChanged] says when it changes). */
+        val hidesIcon: Boolean get() = url != null && !failed
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         var url: String? = null
             private set
@@ -565,10 +567,12 @@ internal object EntityRowSupport {
                         paint.shader = null
                         shaderSize = -1
                         owner.invalidate()
+                        onChanged()
                     }
                 }
             }
             owner.invalidate()
+            onChanged()
         }
 
         /** Draws the picture at ([left], [top]) of side [size]. True while a picture is loading or shown (hiding the icon). */
