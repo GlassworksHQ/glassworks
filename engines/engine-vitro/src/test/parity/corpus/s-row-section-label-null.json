@@ -1,0 +1,26 @@
+{
+ "title": "row:section: label = null (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "label",
+   "arm": "null"
+  }
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "section",
+    "label": null
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

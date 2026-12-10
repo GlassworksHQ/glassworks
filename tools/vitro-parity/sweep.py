@@ -570,6 +570,8 @@ def slug(v):
         return "unset"
     if v == "":
         return "empty"
+    if v is None:
+        return "null"
     if v == []:
         return "empty-list"
     if v is True:
@@ -588,6 +590,20 @@ def target_slug(target):
 
 
 BEHAVIOR = re.compile(r"(^|_)(tap|hold|double_tap)_action$")
+
+# The null axis (#1866): a YAML key left empty (`name:`) reaches a card as JSON null, which no branch in the source
+# names, and which a card can read three ways: as left out (`config.x ? …`), as set (`config.x !== undefined`), or, on
+# Android's org.json, as the text "null" (`optString`). So each string field Vitro claims gets one more arm, `null`
+# (`s-<target>-<field>-null`), and HA's drawing of it is the spec. The targets it runs on, by glob: the families whose
+# references have been captured so far. Widen it a family at a time (each new case needs its HA reference).
+NULL_AXIS = ("card:tile", "card:entity", "card:button", "card:heading", "row:*")
+NULL_ARM = {"value": None, "from": ["#1866: a YAML key left empty reaches the card as JSON null"]}
+
+
+def null_arm(target, field, spec, claimed):
+    """Whether [field] of [target] gets the null axis's arm: a string field Vitro claims, on a target NULL_AXIS names."""
+    return ("string" in spec["kind"].split("|") and field in claimed and not BEHAVIOR.search(field)
+            and any(fnmatch.fnmatchcase(target, g) for g in NULL_AXIS))
 
 # Cases whose HA render the capture couldn't take, by id, with why: their arms have no case.
 UNCAPTURED = {
@@ -683,7 +699,7 @@ def plan(native=None):
             continue
         base_case[target] = add(target, f"{target}: minimal config (branch sweep)", card, fx, expect, [{"field": None, "arm": "base"}])
         for f, spec in sorted(fields.items()):
-            for a in spec["arms"]:
+            for a in spec["arms"] + ([NULL_ARM] if null_arm(target, f, spec, claimed) else []):
                 rec = {"target": target, "field": f, "arm": a["value"], "claimed": f in claimed}
                 if BEHAVIOR.search(f) or spec["kind"] == "action" or ((target, f) in BEHAVIOR_FIELDS and a["value"] != "$unset"):
                     rec["skip"] = "behavior: changes what a tap does, not the drawing"
@@ -965,6 +981,16 @@ def coverage(report_path, out_md=None, out_json=None):
     rows = {}
     for a in arms:
         t = rows.setdefault(a["target"], {"found": 0, "visual": 0, "case": 0, "pass": 0, "away": 0, "open": 0, "fail": 0})
+        t.setdefault("null", 0)
+        t.setdefault("nullMatch", 0)
+        if a["arm"] is None:
+            # the null axis's arms (#1866) are the sweep's own, not the source's: counted apart, so "Arms found" stays
+            # what branches.json has
+            t["null"] += 1
+            cid = a.get("case")
+            if cid and status.get(cid) == "match" and cases.get(cid, {}).get("route", "native") == "native":
+                t["nullMatch"] += 1
+            continue
         t["found"] += 1
         if a.get("skip", "").startswith(("behavior", "covered")):
             continue
@@ -983,19 +1009,21 @@ def coverage(report_path, out_md=None, out_json=None):
             t["open"] += 1
         elif st in ("regression", "drift", "error", "no_reference"):
             t["fail"] += 1
-    total = {k: sum(r[k] for r in rows.values()) for k in ("found", "visual", "case", "pass", "away", "open", "fail")}
+    total = {k: sum(r[k] for r in rows.values()) for k in ("found", "visual", "case", "pass", "away", "open", "fail", "null", "nullMatch")}
     lines = ["# Vitro branch coverage", "",
              "Arms of every branch on a config field the upstream render path reads (branches.json), per target. "
              "*Drawn arms* leave out the ones that only change what a tap does. *Passes*: the case's route is native and it "
-             "matches HA. *Handed off*: the arm's config goes to an island or HA's frontend (nothing of Vitro's to compare).", "",
-             "| Target | Arms found | Drawn arms | With a case | Passes | Handed off | Open | Failing | Pass % of drawn |",
-             "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+             "matches HA. *Handed off*: the arm's config goes to an island or HA's frontend (nothing of Vitro's to compare). "
+             "*Null arms*: the sweep's own null axis (a string option left empty, #1866), not in the source's counts; "
+             "*null matches*: those whose native case matches HA.", "",
+             "| Target | Arms found | Drawn arms | With a case | Passes | Handed off | Open | Failing | Pass % of drawn | Null arms | Null matches |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for t in sorted(rows):
         r = rows[t]
         pct = f"{100 * r['pass'] / r['visual']:.0f}%" if r["visual"] else "-"
-        lines.append(f"| {t} | {r['found']} | {r['visual']} | {r['case']} | {r['pass']} | {r['away']} | {r['open']} | {r['fail']} | {pct} |")
+        lines.append(f"| {t} | {r['found']} | {r['visual']} | {r['case']} | {r['pass']} | {r['away']} | {r['open']} | {r['fail']} | {pct} | {r['null']} | {r['nullMatch']} |")
     pct = f"{100 * total['pass'] / total['visual']:.0f}%" if total["visual"] else "-"
-    lines.append(f"| **all** | {total['found']} | {total['visual']} | {total['case']} | {total['pass']} | {total['away']} | {total['open']} | {total['fail']} | {pct} |")
+    lines.append(f"| **all** | {total['found']} | {total['visual']} | {total['case']} | {total['pass']} | {total['away']} | {total['open']} | {total['fail']} | {pct} | {total['null']} | {total['nullMatch']} |")
     md = "\n".join(lines) + "\n"
     if out_md:
         with open(out_md, "w", encoding="utf-8") as fh:
