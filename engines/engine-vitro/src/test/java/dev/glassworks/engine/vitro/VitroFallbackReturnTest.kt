@@ -760,6 +760,12 @@ class VitroFallbackReturnTest {
         fb.fallbackOpen().host.onLocationChange("$base/light?historyBack=1")
         idle()
         assertFallback(page, fp)
+        // HA's page going to a view of the Home panel (an area) is no way back: it stays HA's page.
+        fb.fallbackOpen().host.onLocationChange("$base/home/areas-lounge?historyBack=1")
+        Thread.sleep(150)
+        idle()
+        assertFallback(page, fp)
+        assertEquals("$base/home/areas-lounge?historyBack=1", host.locations.last())
         val readies = host.messages("ready").size
         fb.fallbackOpen().host.onLocationChange("$base/home")
         awaitMain("the Home panel") { host.messages("ready").size > readies }

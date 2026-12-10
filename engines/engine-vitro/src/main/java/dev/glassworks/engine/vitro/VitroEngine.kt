@@ -487,15 +487,14 @@ class VitroEngine(
          * True when HA's page, opened from the Home panel Vitro draws (a summary's `/light?historyBack=1`), went to that
          * panel's root (`/home`): HA's back arrow there (`goBack()`) has no history in the fallback's fresh page, so it
          * navigates to `/` and HA's router to the Home panel. That's Back, to the Home panel natively ([backToNative]),
-         * not HA's Home panel in the fallback. Not when the fallback's own page is on the Home panel (a view Vitro
-         * doesn't draw), nor when the page came from anywhere else (HA's router replacing a route: a loop, see [handsBack]).
+         * not HA's Home panel in the fallback. Only the panel's root: a view of it (an area HA's page opened) stays HA's.
+         * Not when the page came from anywhere else (HA's router replacing a route: a loop, see [handsBack]).
          */
         private fun backToHomePanel(url: String): Boolean {
             val origin = OAuth.origin(url) ?: return false
             if (!VitroCardContext.sameOrigin(origin, proxyOrigin)) return false
             val (dash, view) = LovelaceParser.parseRoute(url)
             if (dash != HomeDashboardStrategy.PANEL || !view.isNullOrEmpty()) return false
-            if (currentUrl?.let { LovelaceParser.parseRoute(it).first } == HomeDashboardStrategy.PANEL) return false
             val prev = history.lastOrNull() ?: return false
             return VitroCardContext.sameOrigin(OAuth.origin(prev), origin) && LovelaceParser.parseRoute(prev).first == HomeDashboardStrategy.PANEL &&
                 drawsNatively(prev)
