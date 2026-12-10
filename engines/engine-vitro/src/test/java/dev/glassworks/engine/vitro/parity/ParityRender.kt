@@ -162,11 +162,13 @@ class VitroRender(
             var child: View = vt.view
             while (child !== clipTo) {
                 val p = child.parent as? android.view.ViewGroup ?: break
+                // offsetIn leaves a ScrollView's scroll in its content (the page is drawn whole), but its viewport
+                // stays put: what's inside moves up by its scrollY for the views around it.
+                if (p is android.widget.ScrollView) { t -= p.scrollY / d; b -= p.scrollY / d }
                 if (p.clipChildren) {
                     val (px, py) = ParityViews.offsetIn(root, p)
-                    val sy = if (p is android.widget.ScrollView) p.scrollY else 0
                     l = maxOf(l, px / d); r = minOf(r, (px + p.width) / d)
-                    t = maxOf(t, (py + sy) / d); b = minOf(b, (py + sy + p.height) / d)
+                    t = maxOf(t, py / d); b = minOf(b, (py + p.height) / d)
                 }
                 child = p
             }

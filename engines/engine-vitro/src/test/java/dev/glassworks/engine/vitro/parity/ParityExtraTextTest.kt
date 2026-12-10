@@ -138,9 +138,9 @@ class ParityExtraTextTest {
     }
 
     /**
-     * A vertical scroller's viewport, in the harness's coordinates: [ParityViews.offsetIn] doesn't take a ScrollView's
-     * scroll off its children (they sit where its content lays them out), so what it shows is its content from scrollY
-     * down, its height tall. A text below the fold shows once scrolled to, and one at the top no longer does.
+     * A vertical scroller inside the slot (a More Info dialog's body): [ParityViews.offsetIn] leaves a ScrollView's
+     * scroll in its content, but the viewport stays where it is laid out, and the views around it (here a 40 px box)
+     * see the content moved up by scrollY. A text below the fold shows once scrolled to, and one at the top no longer does.
      */
     @Test
     fun aVerticalScrollersViewportFollowsItsScroll() {
