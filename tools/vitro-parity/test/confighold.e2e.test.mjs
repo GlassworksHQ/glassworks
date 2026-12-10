@@ -1,0 +1,134 @@
+// The device run's parity extension holds HA's `lovelace/config` answer for a strategy dashboard until HA has its
+// `lovelace` strings (engine-vitro's androidTest parity-extension/content.js, holdStrategyConfig; #1871). In headless
+// Chromium: the hook as content.js injects it, a stand-in `home-assistant` with HA's fragment bookkeeping, and a
+// WebSocket answered by Playwright in HA's message shapes (one object, or a coalesced array). Needs Chromium, so it
+// runs only with GW_VITRO_DEVICEPAGE_E2E=1 (CI's Node step skips it).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const run = process.env.GW_VITRO_DEVICEPAGE_E2E === '1';
+const skip = !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it';
+
+const CONTENT = fileURLToPath(new URL('../../../engines/engine-vitro/src/androidTest/assets/parity-extension/content.js', import.meta.url));
+
+/** The page-world script content.js injects: holdStrategyConfig's template, as it is. */
+function hookSource() {
+  const m = readFileSync(CONTENT, 'utf8').match(/function holdStrategyConfig\(\) \{\n {4}return `([\s\S]*?)`;\n {2}\}/);
+  assert.ok(m, 'content.js has holdStrategyConfig');
+  // The template has no ${} of its own; a backslash-escaped backtick would be unescaped by the template.
+  return m[1].replace(/\\`/g, '`');
+}
+
+const STRATEGY = { views: [{ strategy: { type: 'original-states' } }] };
+const PLAIN = { views: [{ cards: [] }] };
+
+async function open(config, { coalesce = false } = {}) {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  const page = await browser.newPage();
+  await page.routeWebSocket('ws://127.0.0.1:8123/api/websocket', (ws) => {
+    ws.onMessage((raw) => {
+      const m = JSON.parse(raw);
+      if (m.type !== 'lovelace/config') return;
+      const answer = { id: m.id, type: 'result', success: true, result: config };
+      const other = { id: 99, type: 'event', event: { a: 1 } };
+      ws.send(JSON.stringify(coalesce ? [answer, other] : answer));
+      if (!coalesce) ws.send(JSON.stringify(other));
+    });
+  });
+  await page.setContent('<p>page</p>');
+  await page.addScriptTag({ content: hookSource() });
+  await page.evaluate(() => {
+    customElements.define('home-assistant', class extends HTMLElement {
+      constructor() { super(); this.__loadedFragmentTranslations = new Set(); this.__inflightFragmentTranslations = new Map(); }
+    });
+    document.body.appendChild(document.createElement('home-assistant'));
+    window.gwGot = [];
+    window.gwFragment = () => {
+      const ha = document.querySelector('home-assistant');
+      ha.__inflightFragmentTranslations.delete('lovelace');
+      ha.__loadedFragmentTranslations.add('lovelace');
+    };
+    window.gwFragment.loading = () => document.querySelector('home-assistant').__inflightFragmentTranslations.set('lovelace', 1);
+    return new Promise((ok) => {
+      const ws = new WebSocket('ws://127.0.0.1:8123/api/websocket');
+      // HA's own handler (home-assistant-js-websocket): addEventListener, reads `data`, one object or an array.
+      ws.addEventListener('message', (ev) => {
+        const m = JSON.parse(ev.data);
+        for (const x of Array.isArray(m) ? m : [m]) window.gwGot.push(x.type === 'result' ? 'config' : 'event');
+      });
+      ws.addEventListener('open', () => { window.gwSocket = ws; ok(); });
+    });
+  });
+  return { browser, page };
+}
+
+const ask = (page) => page.evaluate(() => window.gwSocket.send(JSON.stringify({ id: 7, type: 'lovelace/config', url_path: null, force: false })));
+const got = (page) => page.evaluate(() => window.gwGot.slice());
+
+test('config hold: a strategy dashboard waits for the lovelace fragment; the socket\'s other messages don\'t', { skip }, async () => {
+  const { browser, page } = await open(STRATEGY);
+  try {
+    await page.evaluate(() => window.gwFragment.loading());
+    await ask(page);
+    await page.waitForTimeout(400);
+    assert.deepEqual(await got(page), ['event'], 'the event went on, the config waits');
+    await page.evaluate(() => window.gwFragment());
+    await page.waitForTimeout(200);
+    assert.deepEqual(await got(page), ['event', 'config']);
+    const hold = await page.evaluate(() => window.__gwConfigHold);
+    assert.equal(hold.timedOut, false);
+    assert.ok(hold.ms >= 300, `waited ${hold.ms} ms`);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('config hold: a coalesced answer is split, the config held', { skip }, async () => {
+  const { browser, page } = await open(STRATEGY, { coalesce: true });
+  try {
+    await ask(page);
+    await page.waitForTimeout(300);
+    assert.deepEqual(await got(page), ['event']);
+    await page.evaluate(() => window.gwFragment());
+    await page.waitForTimeout(200);
+    assert.deepEqual(await got(page), ['event', 'config']);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('config hold: a dashboard with no strategy, or a fragment already in, goes on at once', { skip }, async () => {
+  let { browser, page } = await open(PLAIN);
+  try {
+    await ask(page);
+    await page.waitForTimeout(200);
+    assert.deepEqual(await got(page), ['config', 'event']);
+    assert.equal(await page.evaluate(() => window.__gwConfigHold), undefined);
+  } finally {
+    await browser.close();
+  }
+  ({ browser, page } = await open(STRATEGY));
+  try {
+    await page.evaluate(() => window.gwFragment());
+    await ask(page);
+    await page.waitForTimeout(200);
+    assert.deepEqual(await got(page), ['config', 'event']);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('config hold: a fragment that never loads holds it 5 s at most', { skip, timeout: 30_000 }, async () => {
+  const { browser, page } = await open(STRATEGY);
+  try {
+    await ask(page);
+    await page.waitForTimeout(5600);
+    assert.deepEqual(await got(page), ['event', 'config']);
+    assert.equal((await page.evaluate(() => window.__gwConfigHold)).timedOut, true);
+  } finally {
+    await browser.close();
+  }
+});
