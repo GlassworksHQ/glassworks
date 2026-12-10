@@ -673,6 +673,8 @@ internal class HaBootstrapMetadata(
             HaDisplay.forgetTranslations()
             displayCount.requested.removeAll { it.startsWith("d:") || it.startsWith("p:") || it.startsWith("pw:") }
         }
+        // Before this connection's startup follows component_loaded, it asks for all of it itself, in this language (#1824).
+        if (startedGen != transport.generation) return
         requests.loadComponentWords()
         loadDisplayFor(displayIds())
         ensureStrings()
@@ -741,6 +743,7 @@ internal class HaBootstrapMetadata(
         }
         // The components HA loads from now on, before any request for every component's words goes (#1809).
         requests.followComponents()
+        startedGen = transport.generation
         // HA's frontend strings in the language in use now; a profile language arriving asks again. Every connection
         // reads HA's index again (it may have been upgraded since); an unchanged frontend reuses its cached files.
         ensureStrings(revalidate = true)
@@ -927,6 +930,9 @@ internal class HaBootstrapMetadata(
     }
 
     private val bubbleProbeExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-bubble-probe").apply { isDaemon = true } }
+
+    /** The connection whose startup follows `component_loaded` ([onAuthenticatedBeforeEntities]). */
+    @Volatile private var startedGen = -1
 
     /** Tests: runs as a connection's startup begins, `auth_ok` in ([onAuthenticatedBeforeEntities]). */
     @Volatile internal var onStartupForTests: (() -> Unit)? = null
