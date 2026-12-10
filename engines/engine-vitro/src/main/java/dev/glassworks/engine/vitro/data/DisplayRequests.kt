@@ -61,6 +61,19 @@ internal class DisplayRequests(
     fun following(gen: Int): Boolean = synchronized(lock) { followingGen == gen }
 
     /**
+     * A language change's clear ([forget], the words in the old language), as one step with reading the connection it's
+     * for: under [lock], which [followComponents] takes too, so no connection's startup asks for words in between (a
+     * reconnect between reading the generation and the clear forgot the new connection's words, then asked for them
+     * on the old one, which sends nothing: #1834 review). The connection to ask for them again on, or null when its
+     * startup hasn't followed its components yet and asks for them all itself, after this.
+     */
+    fun languageChanged(forget: () -> Unit): Int? = synchronized(lock) {
+        val gen = transport.generation
+        forget()
+        gen.takeIf { followingGen == it }
+    }
+
+    /**
      * The startup's turn for every component's words ([loadComponentWords]), sent once the user's language is known
      * ([languageKnown]): a request in the device's language would only be asked again in theirs (#1793).
      */
