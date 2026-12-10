@@ -43,9 +43,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Custom cards in a browser view show their background and icons even when those arrive late.**
 - **Pictures in Vitro:** SVG pictures by URL are drawn natively (picture cards, entities card headers, rows, tiles and
   areas); one Vitro can't draw safely opens its view in Home Assistant's frontend, or shows the icon in a row, tile or
-  area card. A picture over 12 MB, and an image URL with a line break or tab in it, draw as in Home Assistant; an image
-  URL starting with a space or `//` opens in Home Assistant's frontend; and a tile, row or area card asks again for a
-  failing picture at most once a minute.
+  area card. A picture over 12 MB, and an image URL with a line break or tab in it, draw as in Home Assistant, and a
+  tile, row or area card asks again for a failing picture at most once a minute.
+- **Pictures given as `//host/…`, `https:/host/…` or a `data:` URL with leading spaces now load, as in HA's
+  dashboard.** Very large pictures no longer hold up the others while they wait.
 - **Home Assistant's sliders follow right-to-left languages in Vitro.**
 - **A custom card's island could flip between widths and show at the wrong width on a busy panel.**
 - **mini-media-player's overlay colour variables (`--mini-media-player-overlay-color`, its stop, and the overlay base
