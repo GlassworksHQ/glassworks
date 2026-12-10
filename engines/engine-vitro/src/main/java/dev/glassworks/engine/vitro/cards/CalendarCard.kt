@@ -60,7 +60,8 @@ data class CalendarEvent(
  * view's title with previous and next, a Today button and the month / day / list toggle, then FullCalendar's view
  * (`initial_view`, the month grid by default; the list is 7 days from the shown day). Events come from
  * `calendar/event/subscribe` over the shown range, as HA asks for them; each calendar takes its color from HA's
- * graph palette by its place among the calendars.
+ * graph palette by its place among the calendars. A card 870 px or wider gets HA's desktop calendar ([desktop]): the
+ * header on one row and each timed event its time and title; narrower ones the narrow calendar.
  */
 class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val ids: List<String> = calendarIds(config)
@@ -72,8 +73,17 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private var generation = 0
 
     private val titleView = label(24f, ctx.theme.primaryTextColor)
-    /** ha-full-calendar's header as HA draws it on any card under 870 px (`narrow`). */
-    private var toolbar: NarrowHeader? = null
+    /** ha-full-calendar's header, narrow or wide as HA draws it at the card's width ([desktop]). */
+    private var toolbar: CalendarHeader? = null
+    private lateinit var todayButton: TextView
+
+    /**
+     * Whether HA draws this card's calendar wide, `narrow` false: a card 870 px or wider (`_measureCard`,
+     * hui-calendar-card.ts:300-302). Its one-row header ([CalendarHeader.wide]) and its desktop month
+     * ([MonthGrid]'s `desktop`) follow; under 870 px everything stays the narrow calendar.
+     */
+    internal var desktop = false
+        private set
 
     /** The month grid's scroll at its last layout, CSS px (tests). */
     internal var monthScrollCss = 0f
@@ -152,6 +162,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             applyHaRipple(this, ctx.px(16f).toFloat(), ctx.theme.dark)
             setGuardedClickListener { anchor = ctx.now(); refresh() }
         }
+        todayButton = today
         val group = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(
             MONTH to ("mdi:view-module" to HaText.ui("ui.components.calendar.views.dayGridMonth")),
@@ -171,7 +182,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 toggles += v to b
                 group.addView(b, LinearLayout.LayoutParams(ctx.px(46f), ctx.px(32f)).apply { if (i > 0) marginStart = ctx.px(1f) })
             }
-        val bar = NarrowHeader(titleView, iconButton("mdi:chevron-left", "Previous") { step(-1) },
+        val bar = CalendarHeader(ctx, titleView, iconButton("mdi:chevron-left", "Previous") { step(-1) },
             iconButton("mdi:chevron-right", "Next") { step(1) }, today, group)
         toolbar = bar
         header.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -192,7 +203,32 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val h = if (grid) 0 else (MeasureSpec.getSize(widthMeasureSpec) / 1.35f).roundToInt()
         val w = if (grid) 1f else 0f
         if (lp.height != h || lp.weight != w) { lp.height = h; lp.weight = w }
+        val wide = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED &&
+            MeasureSpec.getSize(widthMeasureSpec) / ctx.dp >= DESKTOP_WIDTH
+        if (wide != desktop) {
+            desktop = wide
+            applyDesktop()
+            renderBody()
+        }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * The header for [desktop]: wide, no padding beside it (`--calendar-header-padding` is unset; narrow's 8 px is
+     * `:host([narrow]) .header`, ha-full-calendar.ts:712-727) and Today a filled `ha-button` (`appearance="filled"`
+     * `size="s"`: the primary fill, a pill, 12 px of padding and a 1 px border each side, Gecko's border one device px),
+     * where narrow's is plain (ha-full-calendar.ts:236-243 and 307-315).
+     */
+    private fun applyDesktop() {
+        toolbar?.wide = desktop
+        val side = if (desktop) 0 else ctx.px(8f)
+        header.setPadding(side, header.paddingTop, side, header.paddingBottom)
+        val pad = if (desktop) ctx.px(12f) + CardSurface.borderPx(1f, ctx.dp).toInt() else ctx.px(12f)
+        todayButton.setPadding(pad, 0, pad, 0)
+        todayButton.background = if (!desktop) null else GradientDrawable().apply {
+            setColor(toggleFill)
+            cornerRadius = 16f * ctx.dp
+        }
     }
 
     override fun onAttachedToWindow() {
@@ -283,7 +319,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     /**
      * How far the month grid's exact top (device px) sits from where its view starts: what's above it laid out as HA's
-     * page lays it out, unrounded (the card's title, 16 + 28.8 px; the header, [NarrowHeader.exactHeight] and its 8 px of
+     * page lays it out, unrounded (the card's title, 16 + 28.8 px; the header, [CalendarHeader.exactHeight] and its 8 px of
      * padding), less the whole px the views take. HA's grid starts 159.95 device px into the card at 324 px (Vitro's
      * view 160) and 258.65 at 150 px (Vitro's 259) (the device run's web probe, 2026-12-02). The header is measured at
      * the grid's [innerCss] width first, as [MonthGrid]'s scroll measures it, since the grid can be measured before it.
@@ -291,7 +327,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun gridShift(innerCss: Float): Float {
         val bar = toolbar ?: return 0f
         val dp = ctx.dp
-        // The header at the grid's width first ([NarrowHeader.heightCssAt]), as the scroll reads it.
+        // The header at the grid's width first ([CalendarHeader.heightCssAt]), as the scroll reads it.
         bar.heightCssAt(innerCss)
         val line = titleLine
         val exact = (if (line != null) 16f * dp + 24f * 1.2f * dp * ctx.theme.fontScale else 0f) + bar.exactHeight + 8f * dp
@@ -313,7 +349,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val tz = HaLocale.timeZone()
         when (view) {
             LIST -> body.addView(listView(tz), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            else -> body.addView(MonthGrid(if (view == DAY) 1 else 7, if (view == DAY) 1 else 6, tz), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            else -> body.addView(MonthGrid(if (view == DAY) 1 else 7, if (view == DAY) 1 else 6, tz, desktop), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
     }
 
@@ -408,166 +444,6 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     }
 
     /**
-     * `ha-full-calendar`'s header on a card under 870 px (`narrow`, ha-full-calendar.ts 297-353, styles 712-760): a
-     * flex row of the title (`h1`, 24 px on 28.8 px lines, 16.08 px margins) and previous / next (two 32 px buttons a
-     * space apart), then a wrapping row of Today (20 px after it) and the view toggle, each 5 px over what follows.
-     * The title shrinks to the longest word and wraps; past that the buttons stack in their 32 px column and run on
-     * past the card. A toggle that doesn't fit beside Today goes to a line of its own. Measured in HA's page at 150,
-     * 324, 498 and 672 px.
-     */
-    private inner class NarrowHeader(
-        private val title: TextView,
-        private val prev: View,
-        private val next: View,
-        private val today: TextView,
-        private val group: View,
-    ) : ViewGroup(ctx.context) {
-        private val dp = ctx.dp
-        private val btn = ctx.px(32f)
-        private var titleW = 0f
-        private var buttonsX = 0f
-        private var stacked = false
-        private var wrapped = false
-        private var controlsH = 0f
-
-        /**
-         * The header's height as HA's page lays it out, device px, unrounded: the title's row (its lines, 28.8 px each,
-         * and the h1's margins, or the buttons when they're taller), then Today's row or two, 37 px each.
-         */
-        var exactHeight = 0f
-            private set
-
-        /** The header's height at the last measure, its 8 px padding below included (CSS px, unrounded): [exactHeight]'s. */
-        val heightCss get() = exactHeight / dp + 8f
-        private var measuredAt = -1
-
-        /**
-         * [heightCss] for a card [innerCss] wide inside its padding. The month grid can be measured before the header
-         * in a pass (a layout the window starts at its own size, then the card's), so it measures the header at that
-         * width first when its last measure was at another: the same measure the header's own parent gives it. Forced:
-         * `View.measure` answers a spec it has seen before from its cache without [onMeasure], which would leave
-         * [exactHeight] at the last width [onMeasure] ran at (a 150 px card's header read as a 324 px one's).
-         */
-        fun heightCssAt(innerCss: Float): Float {
-            val a = ((innerCss - 16f) * dp).roundToInt()
-            if (a != measuredAt) {
-                forceLayout()
-                measure(MeasureSpec.makeMeasureSpec(a, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            }
-            return heightCss
-        }
-
-        /** The title's line, device px: 24 px on `--ha-line-height-condensed` (1.2). */
-        private val titleLine get() = 24f * 1.2f * dp * ctx.theme.fontScale
-
-        /**
-         * How many lines the title wraps to at its last measure, read from its measured height (whole lines of [titleLine],
-         * [lineBox]'s): its `layout` can be one from an earlier width, as `View.measure` takes a spec it saw before from
-         * its cache without laying the text out again ("November 2026" read as one line in a 166 px title, two lines
-         * tall).
-         */
-        private fun titleLines(): Int = (title.measuredHeight / titleLine).roundToInt().coerceAtLeast(1)
-
-        init {
-            listOf(title, prev, next, today, group).forEach { addView(it) }
-            clipChildren = false
-        }
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val a = MeasureSpec.getSize(widthMeasureSpec).toFloat()
-            val text = title.text.toString()
-            val maxContent = title.paint.measureText(text)
-            val minContent = text.split(' ').maxOfOrNull { title.paint.measureText(it) } ?: 0f
-            // Previous and next side by side: two 32 px buttons and the space between them.
-            val pair = 2 * btn + BUTTON_SPACE * dp
-            // Flexbox's shrink (by base size) with min-content floors: the title's longest word, one button.
-            var tw = maxContent
-            var bw = pair
-            if (tw + bw > a) {
-                val over = tw + bw - a
-                tw = maxContent - over * maxContent / (maxContent + pair)
-                bw = pair - over * pair / (maxContent + pair)
-                if (tw < minContent) { tw = minContent; bw = kotlin.math.max(btn.toFloat(), a - tw) }
-                else if (bw < btn) { bw = btn.toFloat(); tw = kotlin.math.max(minContent, a - bw) }
-            }
-            titleW = tw
-            stacked = bw < pair - 0.5f
-            // `justify-content: space-between`: the buttons at the end, or right after a title that leaves no room.
-            buttonsX = if (tw + bw <= a + 0.5f) a - bw else tw
-            val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-            title.measure(MeasureSpec.makeMeasureSpec(kotlin.math.ceil(tw).toInt(), MeasureSpec.EXACTLY), unspecified)
-            val b = MeasureSpec.makeMeasureSpec(btn, MeasureSpec.EXACTLY)
-            prev.measure(b, b)
-            next.measure(b, b)
-            today.measure(unspecified, b)
-            group.measure(unspecified, b)
-            // The title's lines as GeckoView stacks them, 28.8 px each, unrounded; the buttons 32 px (64 stacked).
-            val titleH = titleLines() * titleLine
-            controlsH = kotlin.math.max(titleH + 2 * H1_MARGIN * dp, (if (stacked) 2 * 32f else 32f) * dp)
-            wrapped = today.measuredWidth + 20f * dp + group.measuredWidth > a
-            val rowH = 37f * dp
-            exactHeight = controlsH + (if (wrapped) 2 * rowH else rowH)
-            measuredAt = MeasureSpec.getSize(widthMeasureSpec)
-            setMeasuredDimension(a.toInt(), exactHeight.roundToInt())
-        }
-
-        /**
-         * The header's height while the card still draws it wide, CSS px, [innerCss] being the card's width inside
-         * its border and 8 px padding (the grid's): HA's card starts
-         * with `narrow` false and measures itself through a 250 ms debounced ResizeObserver (hui-calendar-card.ts:
-         * 298-311), so FullCalendar first lays out under the wide header (ha-full-calendar.ts: the navigation, the h1
-         * and the view toggles in one flex row). The row is as wide as its content, between its min-content and its
-         * max-content (measured in GeckoView: 454.72 px at 498 and 672, 394.83 at 150 and 324 for "November 2026"),
-         * with no padding (`--calendar-header-padding` is unset): Today (its text, 12 px of padding and a 1 px border
-         * each side, Gecko's border one device px) and 20 px after it, two 32 px buttons, the h1 and the 138 px group.
-         * The h1 wraps at its spaces in what's left; it's 28.8 px a line between 16.08 px margins, and 8 px under all.
-         */
-        fun wideHeightCss(innerCss: Float): Float {
-            val text = title.text.toString()
-            val words = text.split(' ').filter { it.isNotEmpty() }
-            val paint = title.paint
-            val border = kotlin.math.max(1f, kotlin.math.floor(dp)) / dp
-            val nav = today.paint.measureText(today.text.toString()) / dp + 2 * (12f + border) + 20f + 2 * 32f
-            val maxContent = paint.measureText(text) / dp
-            val minContent = words.maxOfOrNull { paint.measureText(it) / dp } ?: 0f
-            val rowW = innerCss.coerceIn(nav + minContent + WIDE_GROUP, nav + maxContent + WIDE_GROUP)
-            val h1 = rowW - nav - WIDE_GROUP
-            val space = paint.measureText(" ") / dp
-            var lines = 1
-            var line = 0f
-            for ((i, word) in words.withIndex()) {
-                val ww = paint.measureText(word) / dp
-                if (i > 0 && line + space + ww > h1 + 0.01f) { lines++; line = ww } else line += (if (i > 0) space else 0f) + ww
-            }
-            return lines * 28.8f + 2 * H1_MARGIN + 8f
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val w = r - l
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
-            fun place(v: View, x: Float, y: Float) {
-                val left = (if (rtl) w - x - v.measuredWidth else x).roundToInt()
-                val top = y.roundToInt()
-                v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
-            }
-            // The title's first line at its exact top (the h1's margin, when the title is the row's tallest): its baseline
-            // goes where GeckoView snaps it ([lineBox]'s `gecko`).
-            place(title, 0f, (controlsH - titleLines() * titleLine) / 2f)
-            if (stacked) {
-                val y = (controlsH - 2 * btn) / 2f
-                place(prev, buttonsX, y)
-                place(next, buttonsX, y + btn)
-            } else {
-                val y = (controlsH - btn) / 2f
-                place(prev, buttonsX, y)
-                place(next, buttonsX + btn + BUTTON_SPACE * dp, y)
-            }
-            place(today, 0f, controlsH)
-            if (wrapped) place(group, 0f, controlsH + 37f * dp) else place(group, w - group.measuredWidth.toFloat(), controlsH)
-        }
-    }
-
-    /**
      * FullCalendar 7's day grid (the `fullcalendar` 7.1.5 HA 2026.12 bundles, with its classic theme and HA's styles,
      * ha-full-calendar.ts 778-1050): a 1 px bordered box (radius 4), a row of 10 px bold weekday names, then week rows
      * split by 1 px lines. A column 80 px wide or less is narrow (`dayNarrowWidth`), 60 or less micro
@@ -578,7 +454,9 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      * but in the first week; other months' are dimmed. A week's events start under its tallest day top (4 px under the
      * numbers): all-day and multi-day ones as bars across their days, a level each (an event goes under every one
      * before it on its days, HA's strict narrow-month order), and timed ones within a day as 8 px dots after the bars
-     * (HA's narrow month hides their text and centers them). A day shows all of its events when they fit in its row
+     * (HA's narrow month hides their text and centers them). On a desktop card (`desktop`), every event takes a level
+     * in FullCalendar's own order, the first free one ([placeLevel]), a timed one as its time and title after its dot
+     * ([CalendarTimedEvent]), and the "+N more" link loses the narrow month's 6 px over it. A day shows all of its events when they fit in its row
      * (each bar level its height and 1 px, the dots 3 px each and 6 more, the row's last pixel left over); else as many bar levels as
      * fit with the "+N more" link under them: 22 px narrow (11 px on a 12 px line, a cell wide, centered), 26 px wide
      * (12 px on 16, its text's width), its text 8 px down. A bar on days that hide it is cut into pieces with flat
@@ -592,7 +470,17 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      * weeks scroll under the names and start a px under today's week's top, as FullCalendar's scroller does. Measured
      * in HA's page at 150, 324, 498 and 672 px, and the rows from the device run's web probe (`calendars`).
      */
-    private inner class MonthGrid(private val cols: Int, private val rows: Int, private val tz: TimeZone) : ViewGroup(ctx.context) {
+    private inner class MonthGrid(
+        private val cols: Int,
+        private val rows: Int,
+        private val tz: TimeZone,
+        /**
+         * HA's desktop calendar ([desktop]): FullCalendar's own order (`start,-duration,allDay,title`, not strict: an
+         * event takes the first level free on all its days, ha-full-calendar.ts:463-471), and each timed event within
+         * a day a row of its own, a level like a bar's ([CalendarTimedEvent]) instead of a dot after the bars.
+         */
+        private val desktop: Boolean,
+    ) : ViewGroup(ctx.context) {
         private val line = Paint().apply { color = divider }
 
         /**
@@ -632,6 +520,14 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
         private val bars = ArrayList<Bar>()
         private val dots = ArrayList<Dot>()
+
+        /** A desktop timed event ([CalendarTimedEvent]): its week, column and level, and whether it shows. */
+        private inner class Timed(val event: CalendarEvent, val row: Int, val col: Int, val view: CalendarTimedEvent) {
+            var level = 0
+            var shown = false
+        }
+
+        private val timed = ArrayList<Timed>()
 
         /** The last measure's geometry, CSS px: the header row, each week's top, height and day top, the scroll. */
         private var micro = false
@@ -704,12 +600,13 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 }
             }
             // HA's narrow month: the bars first, then the dots (narrowMonthEventOrder), each by FullCalendar's order.
-            val all = sortEvents(allEvents()).sortedBy { if (isDot(it)) 1 else 0 }
+            // Its desktop one: FullCalendar's order alone.
+            val all = sortEvents(allEvents()).let { s -> if (desktop) s else s.sortedBy { if (isDot(it)) 1 else 0 } }
             for (r in 0 until rows) {
                 val rowStart = days[r * cols]
                 val rowEnd = addDays(days[r * cols + cols - 1], 1, tz)
-                // Strict order: an event goes under everything before it on its days.
-                val top = IntArray(cols)
+                // Each day's levels in use. Narrow, strict order: an event goes under everything before it on its days.
+                val taken = List(cols) { HashSet<Int>() }
                 val dotCount = IntArray(cols)
                 for (e in all) {
                     if (!overlaps(e, rowStart, rowEnd)) continue
@@ -718,12 +615,16 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     if (isDot(e)) {
                         val c = cs.first()
                         val past = addDays(days[r * cols + c], 1, tz) <= today
+                        if (desktop) {
+                            val v = timedView(e).also { if (past) it.alpha = 0.5f }
+                            timed += Timed(e, r, c, v).apply { level = placeLevel(taken, c, c, strict = false) }
+                            continue
+                        }
                         val v = dotView(e).also { if (past) it.alpha = 0.5f }
                         dots += Dot(e, r, c, v).apply { index = dotCount[c]++ }
                     } else {
                         val bar = Bar(e, r, cs.first(), cs.last(), e.startMs >= rowStart, e.endMs <= rowEnd)
-                        bar.level = cs.maxOf { top[it] }
-                        cs.forEach { top[it] = bar.level + 1 }
+                        bar.level = placeLevel(taken, cs.first(), cs.last(), strict = !desktop)
                         // At most one piece every other day in a week.
                         repeat((cs.size + 1) / 2) { bar.pieces += barView(e) }
                         bars += bar
@@ -733,7 +634,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             for (i in 0 until cols * rows) {
                 val day = days[i]
                 val next = addDays(day, 1, tz)
-                val any = bars.any { it.row == i / cols && i % cols in it.from..it.to } || dots.any { it.row == i / cols && it.col == i % cols }
+                val any = bars.any { it.row == i / cols && i % cols in it.from..it.to } || dots.any { it.row == i / cols && it.col == i % cols } ||
+                    timed.any { it.row == i / cols && it.col == i % cols }
                 moreLinks += if (!any) null else label(11f, ctx.theme.primaryTextColor, link = true).apply {
                     tag = MORE
                     maxLines = 1
@@ -751,6 +653,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 for (c in 0 until cols) weeks.addView(numbers[r * cols + c])
                 bars.filter { it.row == r }.forEach { b -> b.pieces.forEach { weeks.addView(it) } }
                 dots.filter { it.row == r }.forEach { weeks.addView(it.view) }
+                timed.filter { it.row == r }.forEach { weeks.addView(it.view) }
                 for (c in 0 until cols) moreLinks[r * cols + c]?.let { weeks.addView(it) }
             }
         }
@@ -772,6 +675,17 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             contentDescription = e.summary
         }
+
+        /**
+         * A desktop timed event: its start time ([timeText]; HA formats it with the browser's `Intl`, whose English
+         * puts a plain space before AM / PM, ha-full-calendar.ts:614-640, where Vitro's tables hold U+202F) and its
+         * title, bold, each 12 px and clipped at its box.
+         */
+        private fun timedView(e: CalendarEvent) = CalendarTimedEvent(
+            ctx, colorOf(e.calendarId),
+            label(12f, ctx.theme.primaryTextColor, clip = true).apply { text = timeText(e.startMs, tz).replace('\u202F', ' '); maxLines = 1 },
+            label(12f, ctx.theme.primaryTextColor, 700, clip = true).apply { text = e.summary; maxLines = 1 },
+        ).apply { contentDescription = e.summary }
 
         /** `.ha-fc-dot`: an 8 px disc in the calendar's color (`--fc-classic-small-dot-width`). */
         private fun dotView(e: CalendarEvent): View = View(ctx.context).apply {
@@ -818,6 +732,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 if (n.background != null) n.measure(exact(24f), exact(26f)) else n.measure(any, exact(NUMBER))
             }
             dots.forEach { it.view.measure(exact(8f), exact(8f)) }
+            // A desktop timed event: the day less its 2 px margins, a bar's height.
+            timed.forEach { it.view.measure(exact(cell - 4f), exact(barCss)) }
             val textSize = ctx.scaledSp(if (narrow) 11f else 12f)
             for (b in bars) {
                 b.pieces.forEachIndexed { k, p ->
@@ -898,7 +814,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val dayBars = bars.filter { it.row == r && c in it.from..it.to }
             val dayDots = dots.count { it.row == r && it.col == c }
             if (fits[i]) return 0
-            return dayBars.count { it.level >= shownLevels[i] } + dayDots
+            return dayBars.count { it.level >= shownLevels[i] } + dayDots + timed.count { it.row == r && it.col == c && it.level >= shownLevels[i] }
         }
 
         /** Which bar levels and dots show on each day, and the pieces each bar is cut into. */
@@ -906,7 +822,10 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             for (i in 0 until cols * rows) {
                 val r = i / cols
                 val c = i % cols
-                val levels = bars.filter { it.row == r && c in it.from..it.to }.maxOfOrNull { it.level + 1 } ?: 0
+                val levels = maxOf(
+                    bars.filter { it.row == r && c in it.from..it.to }.maxOfOrNull { it.level + 1 } ?: 0,
+                    timed.filter { it.row == r && it.col == c }.maxOfOrNull { it.level + 1 } ?: 0,
+                )
                 val dotN = dots.count { it.row == r && it.col == c }
                 val room = rowHs[r] - rowDayTops[r] - 1f
                 // FullCalendar fits what it measures (buildPixelLimitedLayout, a7fc0962.js:1330): each event's harness.
@@ -914,10 +833,12 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 // `:has(> .ha-fc-dot-event)` rules), so a day's dots take 3 px each and 6 more, however they wrap.
                 val need = levels * (barCss + 1f) + (if (dotN > 0) DOT_HARNESS * dotN + DOT_LAST_EXTRA else 0f)
                 fits[i] = need <= room + 0.01f
-                val link = if (narrow) NARROW_LINK else LINK
+                // The desktop link has no 6 px over it: that padding is HA's narrow month's (ha-full-calendar.ts:1046-1048).
+                val link = if (narrow) NARROW_LINK else if (desktop) LINK - NARROW_LINK_PAD else LINK
                 shownLevels[i] = if (fits[i]) levels else (0..levels).last { k -> k * (barCss + 1f) + link <= room + 0.01f || k == 0 }
             }
             dots.forEach { d -> d.shown = fits[d.row * cols + d.col] }
+            timed.forEach { t -> t.shown = t.level < shownLevels[t.row * cols + t.col]; t.view.visibility = if (t.shown) VISIBLE else GONE }
             for (b in bars) {
                 b.runs.clear()
                 var c = b.from
@@ -986,7 +907,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
         /**
          * Where FullCalendar can leave a grid of [content] px scrolled in a [visible] px window ([MonthScroll]), from the
-         * windows HA's card passes through on its way there: its wide header's first ([NarrowHeader.wideHeightCss]),
+         * windows HA's card passes through on its way there: its wide header's first ([CalendarHeader.wideHeightCss]),
          * and, where the weekday names end wide, the window under FullCalendar's narrow names (`HEADER_BOX` less
          * `NARROW_HEADER_BOX`). Read in GeckoView on the emulator (2026-12-02 and run 47303335908,
          * docs/research/vitro-device-parity.md): a titled month at 324 px stays at 3.17 (the wide window's limit) or
@@ -997,6 +918,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             if (content <= visible + 0.5f) return MonthScroll.outcomes(content, visible, null, null, null)
             val todayRow = (0 until rows).firstOrNull { r -> (0 until cols).any { c -> days[r * cols + c] == today } }
             val target = todayRow?.let { r -> rowTops[r].let { if (it > 0f) it + 1f else 0f } }
+            // A desktop card's header is wide from its first layout on: no earlier window to end in.
+            if (desktop) return MonthScroll.outcomes(content, visible, target, null, null)
             val bar = toolbar
             val wide = bar?.let { visible + it.heightCssAt(innerCss) - it.wideHeightCss(innerCss) }
             val names = if (narrow) null else visible + HEADER_BOX - NARROW_HEADER_BOX
@@ -1071,6 +994,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val x = cellX(d.col) + (cw - inLine * slot) / 2f + (d.index % 4 + 0.5f) * slot - 4f * dp
                 put(d.view, x, y + (1f + (d.index / 4) * 12f) * dp)
             }
+            for (t in timed) if (t.shown) put(t.view, cellX(t.col) + 2f * dp, rowY(t.row) + (rowDayTops[t.row] + t.level * (barCss + 1f)) * dp)
             moreLinks.forEachIndexed { i, link ->
                 if (link == null || fits[i]) return@forEachIndexed
                 val row = i / cols
@@ -1082,7 +1006,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 // From its start: [textAt] puts the text at its exact x (centered in the day when narrow).
                 link.gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 val x = if (narrow) cellX(i % cols) + 1f * dp else cellX(i % cols) + 3f * dp + border
-                val lineTop = rowY(row) + (rowDayTops[row] + shownLevels[i] * (barCss + 1f) + 7f) * dp + border
+                val pad = if (desktop) 1f else 1f + NARROW_LINK_PAD
+                val lineTop = rowY(row) + (rowDayTops[row] + shownLevels[i] * (barCss + 1f) + pad) * dp + border
                 val left = x.roundToInt()
                 val lineHeight = (if (narrow) NARROW_LINK_LINE else LINK_LINE) * dp
                 (link as? MoreLink)?.cssLineHeightPx = lineHeight
@@ -1221,19 +1146,29 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private const val NARROW_LINK = 22f
         private const val LINK = 26f
 
+        /** The 6 px over a "+N" link in HA's narrow month, which [LINK] and [NARROW_LINK] count (ha-full-calendar.ts:1046-1048). */
+        private const val NARROW_LINK_PAD = 6f
+
+        /** `hui-calendar-card`'s breakpoint: a card this wide (CSS px) or wider draws the calendar `narrow` false. */
+        private const val DESKTOP_WIDTH = 870f
+
+        /**
+         * The level a day-row segment over days [from]..[to] takes, [taken] holding each day's levels in use (and
+         * getting this one): FullCalendar's placement (fullcalendar 7.1.5, SegHierarchy). `eventOrderStrict` (HA's
+         * narrow month, ha-full-calendar.ts:465-471) puts it under every segment before it on its days; otherwise it
+         * takes the first level that's free on all of them, filling a gap an earlier, longer one left.
+         */
+        internal fun placeLevel(taken: List<MutableSet<Int>>, from: Int, to: Int, strict: Boolean): Int {
+            val level = if (strict) (from..to).maxOf { c -> (taken[c].maxOrNull() ?: -1) + 1 }
+            else generateSequence(0) { it + 1 }.first { k -> (from..to).none { k in taken[it] } }
+            for (c in from..to) taken[c] += level
+            return level
+        }
+
         /** The more link's line, CSS px: 12 narrow (11 px text), 16 wide (12 px). */
         private const val NARROW_LINK_LINE = 12f
         private const val LINK_LINE = 16f
 
-        /**
-         * The header's h1 margin (0.67em of 24 px, 16.08, which Gecko keeps in its 1/60 px app units: 965) and the space
-         * between previous and next (CSS px). HA's title line starts 24.125 device px under the header's top at 1.5x.
-         */
-        private const val H1_MARGIN = 965f / 60f
-
-        /** The wide header's view toggles (`ha-button-toggle-group`, three buttons), measured in GeckoView. */
-        private const val WIDE_GROUP = 138f
-        private const val BUTTON_SPACE = 3.47f
         private val DATE_ONLY = Regex("""^\d{4}-\d{2}-\d{2}$""")
 
         /** The calendar entities the card names: `entities` (strings or objects), else `entity`. */
