@@ -3004,6 +3004,44 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun aDashboardListHomeAssistantRefusedIsNoProofThereIsNoLovelaceDashboard() {
+        // #1858 review: HA's error for the list isn't an empty list. Overview isn't sent to the Home panel on it; it
+        // fails with HA's code, which the engine tries again on the next connection or Reload.
+        server.missingDashboards = setOf("lovelace")
+        val c = connected(dashboardPath = "wall-test")
+        server.failDashboardList = true
+        c.fetchDashboard("lovelace")
+        awaitCondition("HA's answer") { listener.failedConfigs.isNotEmpty() || listener.sentHome.isNotEmpty() }
+        Thread.sleep(200)
+        assertTrue("not sent to the Home panel: ${listener.sentHome}", listener.sentHome.isEmpty())
+        assertEquals(listOf<Pair<String?, String>>("lovelace" to "unknown_error"), listener.failedConfigs.toList())
+        // A list that answers, with no `lovelace` dashboard on it: the Home panel.
+        server.failDashboardList = false
+        c.fetchDashboard("lovelace")
+        awaitCondition("sent to the Home panel") { listener.sentHome.isNotEmpty() }
+        assertEquals(listOf<String?>("lovelace"), listener.sentHome.toList())
+    }
+
+    @Test
+    fun anOlderFetchsDashboardListAnswerDoesntSendANewerConfigToTheHomePanel() {
+        // #1858 review: Overview had no config; its list answer comes late, after someone saved a config for it in HA
+        // and `lovelace_updated` fetched it again. That answer is the older fetch's: the saved config stays.
+        server.missingDashboards = setOf("lovelace")
+        val c = connected(dashboardPath = "wall-test")
+        server.holdTypes += "lovelace/dashboards/list"
+        val listed = server.commands("lovelace/dashboards/list").size
+        c.fetchDashboard("lovelace")
+        awaitCondition("asked for the dashboards") { server.commands("lovelace/dashboards/list").size > listed }
+        server.missingDashboards = emptySet()
+        c.fetchDashboard("lovelace")
+        awaitCondition("the saved config") { listener.configs.any { it.first == "lovelace" } }
+        server.release("lovelace/dashboards/list")
+        Thread.sleep(300)
+        assertTrue("the older fetch's answer went nowhere: ${listener.sentHome}", listener.sentHome.isEmpty())
+        assertTrue(listener.failedConfigs.isEmpty())
+    }
+
+    @Test
     fun anEventThatIsAListReachesItsSubscriberAsItems() {
         // `config_entries/flow/subscribe` sends its flow messages as a list (HA's discovered-devices card reads them).
         val c = connected(dashboardPath = "wall-test")
