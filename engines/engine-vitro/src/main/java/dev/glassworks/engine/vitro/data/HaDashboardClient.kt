@@ -151,6 +151,7 @@ class HaDashboardClient(
          * YAML dashboard that doesn't load) once the client's retries are spent. Only for the dashboard still requested.
          */
         fun onDashboardConfigFailed(urlPath: String?, code: String) {}
+        fun onSentToHomePanel(urlPath: String?) {}
 
         /**
          * HA's frontend wouldn't open the dashboard at [urlPath] for the signed-in user: its panel isn't among the

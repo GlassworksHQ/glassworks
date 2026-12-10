@@ -150,6 +150,8 @@ object HomeDashboardStrategy {
             dash == PANEL && (handBack || editing || !drawsView(view, haConfig))
         }
 
+    fun sentHome(url: String): String? = null
+
     /** A sections view of one section holding one card of [type] (HA's starting and recovery-mode dashboards). */
     private fun oneCardView(type: String): JSONObject {
         val section = JSONObject().put("cards", JSONArray().put(JSONObject().put("type", type)))
