@@ -396,6 +396,35 @@ class MoreInfoWeatherTest {
         }
     }
 
+    /** #1826: the relative time's minute tick runs on the card's guarded handler: one that throws is contained. */
+    @Test
+    fun aMinuteTickThatThrowsIsContained() {
+        var boom = false
+        val contained = ArrayList<String>()
+        VitroFailures.listener = { where, _, _ -> contained += where }
+        try {
+            val ctx = VitroCardContext(
+                context = activity, haBase = FakeHaServer.BASE, store = store,
+                theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+                navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                now = { if (boom) throw IllegalStateException("clock boom") else 1_700_000_000_000L },
+                subscribeForecast = { _, _, _ -> {} },
+            )
+            val host = FrameLayout(activity)
+            activity.setContentView(host)
+            val v = MoreInfoWeatherView(ctx, ID)
+            host.addView(v)
+            v.update(EntityState(ID, "sunny", mapOf("friendly_name" to "Home", "supported_features" to 1), lastChanged = 1_699_999_700.0, lastUpdated = 1_699_999_700.0))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            boom = true
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(61))
+            assertEquals(listOf("update"), contained)
+        } finally {
+            VitroFailures.listener = null
+        }
+    }
+
     @Test
     fun detachedWeatherViewDoesNotLeakForecastSubscriptionOnStoreUpdateOrClockTick() {
         val prev = HaLocale.current

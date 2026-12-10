@@ -123,7 +123,7 @@ DEVICE_WIDE = (
 NOT_WIDE = (
     "!" + VITRO_SRC + "**/*.kt", "!" + PARITY, "!" + VITRO_RES,
     "!engines/*/src/test/{java,kotlin,resources,js}/**", "!engines/conformance", "!**/*.md",
-    "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff}.kt",
+    "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff,IslandFrames}.kt",
 )
 # The harness's host-only parts: drawn by no device screen, so a change runs the smoke set alone (it still exercises
 # the device job's summary and the reporter's dry run). Everything else in tools/vitro-parity is device-wide.
