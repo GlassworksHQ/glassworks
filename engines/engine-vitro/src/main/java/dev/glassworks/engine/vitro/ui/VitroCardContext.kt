@@ -436,8 +436,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     private fun fetchImage(rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit) {
-        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(rawUrl)) return fetchDataImage(rawUrl, fullColor, done)
-        val fullUrl = absoluteUrl(rawUrl)
+        // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
+        val trimmed = rawUrl.trim { it <= ' ' }
+        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, done)
+        // What the browser loads no picture from (another scheme, an empty src) is none, never a path on HA.
+        val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(null) }; return }
         // An SVG this session found Vitro doesn't draw (#1804), by its full URL whatever spelling named it: its view is
         // going to HA's frontend, nothing to fetch.
         if (SvgFallback.reason(fullUrl) != null) {
@@ -489,17 +492,32 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 deliver(got)
             }
         }
-        IMAGE_POOL.execute {
+        // [deadline]: set when the spool first turns it away, and kept across its turns ([ImageBody.whenSpoolFree]).
+        fun fetch(deadline: Long?) {
             var bmp: Bitmap? = null
             var svg: (() -> Bitmap?)? = null
+            var requeued = false
             try {
                 bmp = fetchBitmap(fullUrl, public, fullColor) { svg = it }
+            } catch (_: ImageBody.SpoolBusy) {
+                // Another picture past the cap is spooling: this one gives its thread back and asks again in its turn,
+                // its waiters waiting on for that load, or gives up at its deadline (#1826).
+                requeued = true
+                val until = deadline ?: (System.nanoTime() + ImageBody.SPOOL_WAIT_MS * 1_000_000L)
+                ImageBody.whenSpoolFree(until, giveUp = { finish(null) }) { IMAGE_POOL.execute { fetch(until) } }
             } finally {
+                // A waiter's turn ends with its retry, whatever came of it: the next one's starts.
+                if (deadline != null) ImageBody.endTurn()
                 // An SVG is drawn on its own thread (#1811): this pool's threads go on fetching bitmaps meanwhile.
                 val draw = svg
-                if (bmp == null && draw != null) SvgPicture.draw(fullUrl, draw, finish) { url, why -> main.post { session.svgNeedsFrontend(url, why) } } else finish(bmp)
+                when {
+                    requeued -> Unit
+                    bmp == null && draw != null -> SvgPicture.draw(fullUrl, draw, finish) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                    else -> finish(bmp)
+                }
             }
         }
+        IMAGE_POOL.execute { fetch(null) }
     }
 
     /** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
@@ -511,14 +529,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         }
     }
 
-    /** [fetchImage]'s request and decode, on the pool: the bitmap, or null on any failure. */
+    /** [fetchImage]'s request and decode, on the pool: the bitmap, or null on any failure but [ImageBody.SpoolBusy]. */
     private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean, drawSvg: ((() -> Bitmap?)) -> Unit): Bitmap? =
         runCatching {
-            val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5_000
-                readTimeout = 8_000
-                if (!public) haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
-            }
+            val conn = session.http.open(fullUrl, withToken = !public) ?: return@runCatching null
             try {
                 // Bounded before decoding: a picture past [ImageBody.MAX_IMAGE_BYTES] is spooled to a file and decoded
                 // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
@@ -539,7 +553,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             } finally {
                 conn.disconnect()
             }
-        }.getOrNull()
+        }.getOrElse { if (it is ImageBody.SpoolBusy) throw it else null }
 
     /**
      * Loads an SVG image (weather-card's icons, from its `icons:` folder or its CDN, as the browser would) and parses it
@@ -548,7 +562,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * Only Home Assistant's own origin gets the panel's token.
      */
     fun loadSvg(rawUrl: String, done: (dev.glassworks.engine.vitro.cards.MdSvg?) -> Unit) {
-        val fullUrl = absoluteUrl(rawUrl)
+        val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(null) }; return }
         // A clear while it's in flight (another sign-in) keeps its image out of the cache and off the card.
         val generation = VitroImageCache.generation
         val trimEpoch = VitroImageCache.trimEpoch
@@ -586,11 +600,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     /** [loadSvg]'s request and parse, on the pool: the image, or null on any failure. */
     private fun fetchSvg(fullUrl: String): dev.glassworks.engine.vitro.cards.MdSvg? =
         runCatching {
-            val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5_000
-                readTimeout = 8_000
-                haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
-            }
+            val conn = session.http.open(fullUrl, withToken = true) ?: return@runCatching null
             try {
                 if (conn.responseCode in 200..299) {
                     dev.glassworks.engine.vitro.cards.MdSvg.parse(String(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_SVG_BYTES) }, Charsets.UTF_8))
@@ -624,15 +634,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * failure (network, non-2xx, bad JSON).
      */
     fun fetchJson(path: String, done: (Any?) -> Unit) {
-        val fullUrl = absoluteUrl(path)
+        val fullUrl = absoluteUrl(path) ?: run { main.post { done(null) }; return }
         IMAGE_POOL.execute {
             val parsed = runCatching {
-                val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5_000
-                    readTimeout = 8_000
-                    setRequestProperty("Accept", "application/json")
-                    haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
-                }
+                val conn = session.http.open(fullUrl, withToken = true) { setRequestProperty("Accept", "application/json") }
+                    ?: return@runCatching null
                 try {
                     if (conn.responseCode in 200..299) {
                         val body = conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_JSON_BYTES) }
@@ -648,13 +654,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         }
     }
 
-    /** The panel's token for [url] on Home Assistant's own origin; an image on any other host gets no credentials. */
-    private fun haToken(url: String): String? {
-        if (!sameOrigin(url, haBase)) return null
-        return accessToken()?.takeIf { it.isNotEmpty() }
-    }
-
-    private fun absoluteUrl(rawUrl: String): String = ImageBody.absolute(rawUrl, haBase)
+    /** [rawUrl] as the browser resolves it on HA's page ([ImageBody.resolve]); null for none it would load. */
+    private fun absoluteUrl(rawUrl: String): String? = ImageBody.resolve(rawUrl, haBase)
 
     companion object {
         /**

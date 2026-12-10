@@ -34,11 +34,77 @@ internal object ImageBody {
     /** One spool at a time: three loader threads at the cap at once would be three times its disk. */
     private val spooling = Semaphore(1)
 
-    /** How long a spool waits for [spooling] before its picture fails, so a stuck download can't hold the others. */
-    const val SPOOL_PERMIT_WAIT_MS = 30_000L
+    /**
+     * A load waiting for the spool ([whenSpoolFree]): [retry] when its turn comes, or [giveUp] at [deadline]
+     * ([System.nanoTime]) if it hasn't by then.
+     */
+    private class Waiter(val deadline: Long, val retry: () -> Unit, val giveUp: () -> Unit)
 
-    /** Tests: the spool's one permit. */
-    internal val spoolPermitForTests: Semaphore get() = spooling
+    /** The loads that found [spooling] taken ([SpoolBusy]), in order. Guarded by [spoolLock]. */
+    private val spoolWaiters = java.util.ArrayDeque<Waiter>()
+    private val spoolLock = Any()
+
+    /** A waiter's retry is running ([advance] gave it its turn, [endTurn] ends it). Guarded by [spoolLock]. */
+    private var turn = false
+
+    /** How long a picture waits for the spool, all its turns together, before it gives up (as it did on a thread before #1826). */
+    const val SPOOL_WAIT_MS = 30_000L
+
+    /** Gives a waiter up at its deadline: a daemon thread, made on first use. */
+    private val deadlines by lazy {
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "vitro-spool-wait").apply { isDaemon = true } }
+    }
+
+    /**
+     * A picture past the cap found another one spooling ([decode]): it holds no thread while it waits (#1826: two or
+     * three at once held the loader's threads for up to 30 s), its load asks again in its turn ([whenSpoolFree]). What
+     * it had read is dropped: a body with no declared length is read again from the start.
+     */
+    class SpoolBusy : RuntimeException("another picture is spooling") {
+        override fun fillInStackTrace(): Throwable = this
+    }
+
+    /**
+     * Queues a load that found the spool taken: [retry] runs in its turn, one waiter's at a time (each retry of a body
+     * with no declared length reads its first [MAX_IMAGE_BYTES] again, so they don't all go at once, only to lose the
+     * race to one), and its caller calls [endTurn] when that retry is over, whatever came of it. A load still waiting at
+     * [deadline] ([System.nanoTime]) is given up ([giveUp]) instead: a download dripping into the spool for minutes
+     * doesn't hold the pictures behind it for as long.
+     */
+    fun whenSpoolFree(deadline: Long, giveUp: () -> Unit, retry: () -> Unit) {
+        val waiter = Waiter(deadline, retry, giveUp)
+        synchronized(spoolLock) { spoolWaiters.addLast(waiter) }
+        val left = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()).coerceAtLeast(0)
+        deadlines.schedule({ if (synchronized(spoolLock) { spoolWaiters.remove(waiter) }) waiter.giveUp() }, left, java.util.concurrent.TimeUnit.MILLISECONDS)
+        advance()
+    }
+
+    /** A waiter's retry ([whenSpoolFree]) is over: the next one may have its turn. */
+    fun endTurn() {
+        synchronized(spoolLock) { turn = false }
+        advance()
+    }
+
+    /** The first waiter's turn, when the spool is free and no other waiter's retry is running. */
+    private fun advance() {
+        val next = synchronized(spoolLock) {
+            if (turn || spooling.availablePermits() == 0) return
+            spoolWaiters.pollFirst()?.also { turn = true }
+        } ?: return
+        next.retry()
+    }
+
+    /** The spool is free again: the next waiter's turn, unless one's retry is still running ([endTurn] moves on then). */
+    private fun releaseSpool() {
+        spooling.release()
+        advance()
+    }
+
+    /** Tests: takes the spool, as a picture spooling would; the function returned releases it. */
+    internal fun holdSpoolForTests(): () -> Unit {
+        spooling.acquire()
+        return ::releaseSpool
+    }
 
     /** Whether this process has emptied [SPOOL_DIR] yet: a process killed mid-write (low memory) leaves its file. */
     private val swept = AtomicBoolean(false)
@@ -83,16 +149,11 @@ internal object ImageBody {
         return out.toString()
     }
 
-    /** [raw] as the loader fetches it: [browserUrl], then an http(s) URL as it is and any other on [haBase]. */
-    fun absolute(raw: String, haBase: String): String {
-        val url = browserUrl(raw)
-        return when {
-            // The scheme in any case, as the browser reads it (`HTTP://host` is that host's, #1805).
-            url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true) -> url
-            url.startsWith("/") -> haBase.trimEnd('/') + url
-            else -> haBase.trimEnd('/') + "/" + url
-        }
-    }
+    /**
+     * [raw] as the loader fetches it ([resolve]), as a key for what's known about a picture by its address
+     * ([SvgFallback]); one the loader fetches nothing from keeps its [browserUrl] spelling.
+     */
+    fun absolute(raw: String, haBase: String): String = resolve(raw, haBase) ?: browserUrl(raw)
 
     /** The options that decode the image [bounds] measured within [VitroCardContext.MAX_IMAGE_DIM] on its long edge. */
     private fun options(bounds: BitmapFactory.Options, fullColor: Boolean): BitmapFactory.Options? {
@@ -129,7 +190,8 @@ internal object ImageBody {
      * An image response's body ([expected] its declared length, or -1) decoded as [decodeBytes] does: held in memory up
      * to [max] bytes, else written to a file in [cacheDir]'s [SPOOL_DIR] up to [spoolMax] and decoded from it, one at a
      * time and only with [SPOOL_RESERVE_BYTES] left free after it, the file deleted after. Null when it's past
-     * [spoolMax], the disk hasn't the room, it can't be read or it isn't an image.
+     * [spoolMax], the disk hasn't the room, it can't be read or it isn't an image. Throws [SpoolBusy], never waiting,
+     * when another picture is spooling.
      */
     fun decode(
         input: InputStream,
@@ -139,7 +201,6 @@ internal object ImageBody {
         spoolMax: Long = MAX_SPOOLED_IMAGE_BYTES,
         fullColor: Boolean,
         reserve: Long = SPOOL_RESERVE_BYTES,
-        permitWaitMs: Long = SPOOL_PERMIT_WAIT_MS,
         // Last, for the caller's trailing lambda: what to do with a body the bitmap decoder can't read (an SVG, #1804).
         svg: ((bytes: ByteArray, length: Int, total: Long) -> Bitmap?)? = null,
     ): Bitmap? {
@@ -175,8 +236,8 @@ internal object ImageBody {
             }
         }
         val dir = File(cacheDir, SPOOL_DIR)
-        // The permit before the file, never for ever: a download stuck in another spool fails this picture, not the pool.
-        if (!spooling.tryAcquire(permitWaitMs, java.util.concurrent.TimeUnit.MILLISECONDS)) return null
+        // The permit before the file, never waited for on a loader thread: the load asks again once it's free.
+        if (!spooling.tryAcquire()) throw SpoolBusy()
         try {
             if (swept.compareAndSet(false, true)) dir.listFiles()?.forEach { it.delete() }
             dir.mkdirs()
@@ -218,7 +279,42 @@ internal object ImageBody {
                 file.delete()
             }
         } finally {
-            spooling.release()
+            releaseSpool()
+        }
+    }
+
+    private val SCHEME = Regex("^([A-Za-z][A-Za-z0-9+.-]*):")
+
+    /**
+     * [raw] resolved against HA's page at [base] (its origin, `http(s)://host:port`) as the browser resolves an `img`'s
+     * `src`, after [browserUrl] (#1826, where these landed on an HA path and 404ed):
+     * - a scheme-relative `//host/…` (and `/\host`, `///host`) is that host's, on the page's scheme;
+     * - an http(s) URL with one slash or none after its scheme (`https:/host`, `https:host`) is that host's, unless the
+     *   scheme is the page's own, where it's a path on HA (WHATWG's "special relative or authority" state);
+     * - a path is HA's.
+     * Null for what the browser loads no picture from here: an empty `src`, or a scheme other than http(s) (a `data:`
+     * one is the caller's, read before this).
+     */
+    fun resolve(raw: String, base: String): String? {
+        val url = browserUrl(raw)
+        if (url.isEmpty()) return null
+        val root = base.trimEnd('/')
+        val baseScheme = SCHEME.find(root)?.groupValues?.get(1)?.lowercase() ?: "http"
+        val scheme = SCHEME.find(url)?.groupValues?.get(1)?.lowercase()
+        return when {
+            scheme == null -> when {
+                url.startsWith("//") -> "$baseScheme://" + url.trimStart('/')
+                url.startsWith("/") -> root + url
+                else -> "$root/$url"
+            }
+            scheme == "http" || scheme == "https" -> {
+                val rest = url.substring(scheme.length + 1)
+                when {
+                    scheme == baseScheme && !rest.startsWith("//") -> if (rest.startsWith("/")) root + rest else "$root/$rest"
+                    else -> "$scheme://" + rest.trimStart('/')
+                }
+            }
+            else -> null
         }
     }
 }
