@@ -23,6 +23,21 @@ object EntityFilterConfig {
         return LovelaceParser.parseCard(inner)
     }
 
+    /**
+     * Each `conditions` list's conditions aimed at each entity, parsed once: [settledCard] (the card's masonry size) runs
+     * again whenever a state it reads changes, as the entities card's row filter does once per row. Keyed by the list
+     * itself (org.json's JSONArray has no equals, so by identity: one config's), held weakly, so a config that goes
+     * takes its entries with it. The conditions are immutable, and every run evaluates them against its own states.
+     */
+    private val aimed = java.util.WeakHashMap<JSONArray, HashMap<String, List<VisibilityCondition>>>()
+
+    /** How many times [settledCard] has parsed an entity's conditions (for tests). */
+    @Volatile internal var conditionParsesForTests = 0
+
+    private fun aimedOnce(conditions: JSONArray, id: String): List<VisibilityCondition> = synchronized(aimed) {
+        aimed.getOrPut(conditions) { HashMap() }.getOrPut(id) { conditionParsesForTests++; conditionsFor(conditions, id) }
+    }
+
     /** The card's `conditions`, each entity-less state or numeric_state one aimed at [id] (`addEntityToCondition`). */
     fun conditionsFor(conditions: JSONArray, id: String): List<VisibilityCondition> =
         VisibilityCondition.parseList(JSONArray((0 until conditions.length()).mapNotNull { conditions.optJSONObject(it)?.let { c -> aimAt(c, id) } }))
@@ -54,7 +69,7 @@ object EntityFilterConfig {
             val conditions = conf.optJSONArray("conditions") ?: raw.optJSONArray("conditions")
             val filters = conf.optJSONArray("state_filter") ?: raw.optJSONArray("state_filter")
             val pass = when {
-                conditions != null && !conf.has("state_filter") -> conditionsFor(conditions, id).all { it.evaluate(lookup) }
+                conditions != null && !conf.has("state_filter") -> aimedOnce(conditions, id).all { it.evaluate(lookup) }
                 filters != null -> (0 until filters.length()).any { meets(obj, filters.opt(it)) }
                 else -> true
             }
