@@ -136,7 +136,7 @@ class Finding:
 def ratio(source, check, badness):
     """How far over its threshold a check is (1 = at it)."""
     if source == "host":
-        if check in ("cards", "texts") or check.startswith("text"):
+        if check in ("cards", "texts"):
             return badness
         return badness / HOST_THRESHOLD[check]
     if check.startswith("text") or check == "cards":
