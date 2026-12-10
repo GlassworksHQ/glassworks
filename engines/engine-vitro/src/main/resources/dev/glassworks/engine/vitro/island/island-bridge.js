@@ -1,7 +1,7 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-/* global vitroWatchFrontend, vitroFrontendOwner */
+/* global vitroWatchFrontend, vitroFrontendOwner, vitroOverflowGiven */
 
 // The island server's capability: the proxy and the bridge answer only under it (or a request this page's address is
 // the Referer of). The page's address, kept: a card's history.pushState must not take it away (see wireEvents).

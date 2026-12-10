@@ -10260,6 +10260,80 @@ Provisional, alongside: `MAX_ISLAND_AREA` 600,000 to 450,000, which splits both 
 The flipping islands repaint continuously, which may be most of what starved runs 1 and 2; raise the cap again if the
 screens settle at 600,000 with the fix.
 
+## The island width loop on a loaded panel: the card takes the island's width (#1721, 2026-12-09)
+
+### Question
+
+After #1760, w150 mini-media-player islands still failed now and then on CI, three times on 2026-12-09
+(`background-false`, `info-scroll`, `collapse-true`), each passing on its rerun. #1822's diagnostics showed the page
+reporting HA's layout while the capture showed the card laid out at its page view's whole 165 px. Why, and is it only
+CI?
+
+### How we got here
+
+**The capture is a real relayout at the view's width** (**verified**, the failing first attempts' artifacts,
+16353382959 and 16340995602, from the issue's forensics). The card's left edge is exact, it fills the island and its
+reach (225 + 23 device px), and its info column rewraps: not an offset, not a stretched frame.
+
+**Two paths answer `end 0` while the viewport is still the wider view** (**read**, `island-overflow.js`,
+`WebIslandCardView.applyOverflow`, `IslandGeometry.roomPastEnd`):
+
+- #1760's wait for the viewport gave up after a second (`vitroMountWait`) and applied the answer to whatever viewport
+  the page had. On a loaded panel the view's new width takes longer than that to reach the page.
+- `applyOverflow` runs on every global layout. While the island was out of its window or had no width,
+  `roomPastEnd()` read 0, so the view shrank to the island and the page heard `end 0` with no width to wait for.
+
+Either way the card took `100%` of a 165 px viewport. At 165 px mini-media-player's slider fits, so the page reported
+no overflow, the panel shrank the view, the card came back to 150, the slider ran 15 px past again, and so on. That's
+the screens' "in, still changing after 5000 ms".
+
+**A loop in a test** (**verified**, `island-width-loop.test.mjs`). The page's own `island-overflow.js` and bridge, a
+page that reports its overflow as `wireResize` does, a panel that widens the view as `applyOverflow` does, and a card
+whose overflow follows its width (30 px past a card of 140 px or less, 15 px past one under 160, none at 160 and over).
+On main, with the viewport 1.5 s or 3 s late, the card's widths cycle 150, 135, 150, 165, … for the whole 20 s; with
+it 0 or 0.3 s late it settles. `IslandOverflowTest`'s three zero-width and out-of-window tests fail on main with the
+stray `{"type":"overflow","end":0}`.
+
+**Dead end: waiting for the viewport.** #1760 kept the card pinned until the viewport matched the answer's `view`, with a
+1 s fallback so a view that never came didn't hold the card for good. Any timeout puts the viewport back in charge of
+the card's width, and a loaded panel is exactly when the viewport is late.
+
+### Answer
+
+The card's width doesn't come from the viewport any more:
+
+- The overflow answer carries `card`, the island's inside width in CSS px (`WebIslandBridge.overflowMessage`), and the
+  page sets `#mount` to it in px, less a sections cell's trim (`vitroMountWidth`). `vitroMountView`, the page's
+  `resize` listener and the 1 s fallback are gone. An answer without `card` (a full-screen island's, or one sent before
+  the island was laid out) still sizes the card from the viewport, as before.
+- `applyOverflow` returns early while the island isn't attached or has no width. A pin it owes is answered on the
+  island's next layout (`answerOwed`).
+- Once told a width, a page is kept told (`cardToldPx`): `layoutWatch` sends the island's new width when it changes,
+  a page that connects again hears it first, and a new build of the card that adopts the page carries it
+  (`Island.cardPx`).
+- Harness: a screen whose island wait ended still changing or out of time is drawn once more (`redraw.mjs`,
+  `unsettled`), and the parity extension counts each island's mount width changes, which a failing island card's line
+  shows ("its width changed N times").
+
+### Proof
+
+PROOF_PLACEHOLDER
+
+### How to reproduce
+
+```sh
+node --test tools/vitro-parity/test/island-width-loop.test.mjs            # fails on main at 1500 and 3000 ms
+./gradlew :engine-vitro:testDebugUnitTest --tests '*IslandOverflowTest'    # 3 fail on main with end 0
+# On the device, under load: two busy loops in the emulator while it draws (remove them after)
+adb -s emulator-5584 shell 'echo "while :; do :; done" > /data/local/tmp/hog.sh; for i in 1 2; do nohup sh /data/local/tmp/hog.sh >/dev/null 2>&1 & done'
+c=s-mini-media-player-background-false,s-mini-media-player-info-scroll,s-mini-media-player-collapse-true
+c=$c,s-mini-media-player-sound_mode-full,s-mini-media-player-sound_mode-icon,s-mini-media-player-sound_mode-default
+c=$c,s-mini-media-player-speaker_group-entities,s-mini-media-player-adaptive_color-true
+c=$c,s-mini-media-player-adaptive_color-false,s-mini-media-player-artwork-material
+tools/vitro-parity/device.sh --serial emulator-5584 --cases "$c" --out ~/mmp-run
+adb -s emulator-5584 shell 'pkill -f hog.sh; rm -f /data/local/tmp/hog.sh'
+```
+
 ## A card's score and its place on the screen: Gecko picture tiles, and a painted color (2026-12-05)
 
 ### Question

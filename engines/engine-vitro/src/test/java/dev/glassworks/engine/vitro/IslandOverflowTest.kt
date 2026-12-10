@@ -348,6 +348,31 @@ class IslandOverflowTest {
         island.release()
     }
 
+    @Test fun anAnswerOwedWhenThePageIsHandedOnIsSentByTheNextBuild() {
+        // Codacy on #1837: a page that pinned while its island had no width, handed to a new build of the card before
+        // the island was laid out, with no reach and no width told: nothing changes when the new island lays out, and
+        // the page, still pinned, heard nothing.
+        val old = island()
+        show(old)
+        connect()
+        (old.layoutParams as FrameLayout.LayoutParams).width = 0
+        old.requestLayout()
+        relayout()
+        resize(old, 240, 0.0, pinned = true)
+        val handed = old.handOff()!!
+        val next = island(adopted = handed)
+        val sent = connect()
+        assertTrue("nothing told before it's laid out: ${overflows(sent)}", overflows(sent).isEmpty())
+        root = FrameLayout(activity)
+        root.addView(next, FrameLayout.LayoutParams(150, ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(root)
+        idle()
+        relayout()
+        assertEquals("the owed answer, once laid out", 0.0, overflows(sent).single().getDouble("end"), 0.0)
+        assertEquals(150.0, overflows(sent).single().getDouble("card"), 0.0)
+        next.release()
+    }
+
     @Test fun aCardToldAWidthHearsTheIslandsNewOne() {
         // The card takes the island's width in px (#1721), so once told one it no longer follows its viewport: the island
         // laid out wider (a rotation, another column) tells it the new width, though its card fits by then.

@@ -113,6 +113,8 @@ class WebIslandCardView(
         internal val watchedEntities: Set<String> = emptySet(),
         /** The card's width the page was last told, device px ([cardToldPx]; 0: none, its card follows its viewport). */
         internal val cardPx: Int = 0,
+        /** The page pinned its card for an answer it hasn't had ([answerOwed]): the next card owes it. */
+        internal val answerOwed: Boolean = false,
     ) {
         fun close() {
             server.unregisterSlot(slotId)
@@ -483,6 +485,8 @@ class WebIslandCardView(
                     overflowBottomCss = kept.overflowBottomCss
                     // And the width its card was told: kept current from this island's first layout ([layoutWatch]).
                     cardToldPx = kept.cardPx
+                    // A pin the card before it owed an answer to: answered once this island is laid out ([layoutWatch]).
+                    answerOwed = kept.answerOwed
                     applyOverflow()
                     // The page asked for these once, from the card before this one.
                     if (kept.walksAllStates) walksAllStates = true
@@ -761,7 +765,7 @@ class WebIslandCardView(
         // What the page asked for once, and won't ask again: the next card keeps it up.
         return Island(
             keyOf(config, fillViewport, ctx.viewType, grid), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
-            islandUrl, documentRan, minContentCss, overflowEndCss, overflowBottomCss, watched, cardToldPx,
+            islandUrl, documentRan, minContentCss, overflowEndCss, overflowBottomCss, watched, cardToldPx, answerOwed,
         )
     }
 
