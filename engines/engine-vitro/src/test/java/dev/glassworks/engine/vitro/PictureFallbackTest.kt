@@ -118,6 +118,26 @@ class PictureFallbackTest {
         assertEquals("never fetched", emptyList<String>(), requests.toList())
     }
 
+    private fun all(v: View): List<View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    @Test fun anEntitiesCardsRowsWithAnSvgPictureDrawTheirIcons() {
+        // A plain row draws as one view (EntityRowView); one with secondary info lays out its own icon (EntityRowLayout).
+        store.putLocal(EntityState("sensor.boiler", "21.5", mapOf("friendly_name" to "Boiler", "unit_of_measurement" to "°C",
+            "device_class" to "temperature", "entity_picture" to "/local/icons/boiler.svg")))
+        val card = dev.glassworks.engine.vitro.cards.EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject(
+            """{"type": "entities", "entities": ["sensor.boiler", {"entity": "sensor.boiler", "secondary_info": "last-changed"}]}""")))
+        activity.setContentView(card)
+        settle()
+        val flat = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.EntityRowView>().single()
+        assertEquals("the flat row's icon", "mdi:thermometer", flat.icon)
+        assertTrue("drawn in a color, not left transparent", flat.iconColor != 0)
+        val layout = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.EntityRowLayout>().single()
+        val icon = layout.getChildAt(0) as dev.glassworks.engine.vitro.ui.MdiIconView
+        assertEquals("the laid-out row's icon shows", View.VISIBLE, icon.visibility)
+        assertEquals("mdi:thermometer", icon.icon)
+        assertEquals("never fetched", emptyList<String>(), requests.toList())
+    }
+
     @Test fun aRowWhosePictureDoesntLoadShowsItsIcon() {
         assertFalse("the row's icon shows", rowHidesItsIcon("/local/icons/boiler.png"))
     }
