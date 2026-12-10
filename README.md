@@ -37,6 +37,7 @@
   <a href="https://www.glassworks.dev">Website</a> ·
   <a href="https://kiln.glassworks.dev">Install with Kiln</a> ·
   <a href="frames/generic-android/README.md">Android Tablet Guide &amp; Obtainium</a> ·
+  <a href="https://www.glassworks.dev/vitro">Vitro</a> ·
   <a href="https://www.glassworks.dev/blueprints#vitro-check">Vitro YAML Checker</a> ·
   <a href="docs/README.md">Docs</a>
 </p>
@@ -80,7 +81,7 @@ Aqara S1 Plus quick links:
 - **Real Lovelace coverage, verified by 2,500+ CI parity cases:** Draws Home Assistant's built-in **Home overview (`/home`)**, **46 built-in HA cards** (plus `iframe` in an island), **15 tile features** (including inline), and **31 popular HACS cards** natively (every Mushroom card but the update card, `custom:button-card`, `bar-card`, `clock-weather-card` (with still icons), `mini-media-player`, `mini-graph-card`, `modern-circular-gauge`, Bubble Card's separator & buttons, `custom:mod-card`, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, `vertical-stack-in-card`, and `layout-card`), alongside native WebRTC/HLS/MJPEG cameras, HA themes, custom fonts, and More-Info dialogs.
 - **Automatic fallback when needed:** Unrecognized custom cards run in tiny isolated loopback (`127.0.0.1`) GeckoView islands, and views or custom wrappers that need Home Assistant's full frontend hand off cleanly so nothing breaks.
 - **Measured on real hardware ([Clarity](docs/clarity.md)):** On the 32-bit Aqara S1 Plus (120-card, 4-camera WebRTC heavy dashboard), Vitro jumps **D → A+ premium** (`41.9 s → 2.4 s` ready to use, `57.9 fps` scroll page & screen vs. `~23 fps` on screen / `3.6 fps` page redraws, `1,039 MB → 269 MB` typical idle RAM). Google Pixel Tablet jumps **B → A+** (`2.24 s → 0.22 s`), Shelly Wall Display XL earns **A** (`32.4 s → 2.6 s`), and the 930 MB Android 6 lululemon Studio Mirror jumps **E → B** (`230 MB` peak RAM).
-- **Check your dashboard first:** [Vitro compatibility checker (runs 100% locally in your browser)](https://www.glassworks.dev/blueprints#vitro-check) · [Try Vitro guide](docs/vitro.md) · [Engine README & architecture](engines/engine-vitro/README.md) · [`vitro-native-dashboard` agent skill](.agents/skills/vitro-native-dashboard/SKILL.md).
+- **Check your dashboard first:** [Vitro overview](https://www.glassworks.dev/vitro) · [Vitro compatibility checker (runs 100% locally in your browser)](https://www.glassworks.dev/blueprints#vitro-check) · [Try Vitro guide](docs/vitro.md) · [Engine README & architecture](engines/engine-vitro/README.md) · [`vitro-native-dashboard` agent skill](.agents/skills/vitro-native-dashboard/SKILL.md).
 
 ## How Glassworks is organized
 
@@ -110,8 +111,8 @@ Panes are optional features that a panel can enable or turn off at any time:
 
 - **Assist:** Home Assistant voice assistant with an on-device wake word ([guide](docs/voice-and-timers.md)).
 - **Timers:** On-screen countdown orbs and completion chimes for Home Assistant voice timers ([guide](docs/voice-and-timers.md#voice-timers)).
-- **Music (Sendspin & AirPlay):** Native Music Assistant playback in sync with your other Sendspin speakers ([Sendspin guide](docs/sendspin.md)), plus AirPlay audio ([AirPlay guide](docs/airplay.md)).
-- **Video:** Cast video to your panel over DLNA, FCast, AirPlay 2 (on supported frames), or native ESPHome play actions ([guide](docs/video.md)).
+- **Music (Sendspin & AirPlay):** Native Music Assistant playback in sync with your other Sendspin speakers ([Sendspin guide](docs/sendspin.md)), plus AirPlay 1 audio and an opt-in What's playing audio halo ([AirPlay guide](docs/airplay.md)).
+- **Video (alpha):** Play video or audio links from Home Assistant (`play_media` ESPHome actions) or cast from a phone over FCast ([guide](docs/video.md)).
 - **Notifications:** Rich Home Assistant alerts over your dashboard with camera snapshots, action buttons, chimes, and full-screen or half-screen views ([guide](docs/notifications.md)).
 - **Radio:** Exposes the Aqara S1 Plus Zigbee/Thread radio as a Zigbee coordinator, Thread border router, or network repeater ([guide](frames/aqara-s1-plus/docs/radio-guide.md)).
 - **Wall base:** Direct local control of the Aqara S1 Plus mains relay base ([entities](docs/esphome.md#wall-base-entities)).
