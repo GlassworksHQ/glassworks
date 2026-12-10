@@ -687,6 +687,36 @@ class MiniMediaPlayerCardTest {
         }
     }
 
+    /**
+     * #1666: over the art, the theme's `--mini-media-player-overlay-*` variables (style.ts:11-15, 42-48, 196-215), as
+     * HA's page draws them with a theme that sets them (probed: green text and icons, a blue slider fill and progress,
+     * the red overlay over the whole cover and as the slider's track, the full-cover gradient held to its 60 % stop).
+     */
+    @Test
+    fun theThemesOverlayVariablesColorTheCardOverItsArt() {
+        val catalog = dev.glassworks.engine.vitro.theme.ThemeCatalog.parse(JSONObject("""{"default_theme": "o", "themes": {"o": {
+            "mini-media-player-overlay-color": "rgba(200, 0, 0, 0.5)", "mini-media-player-overlay-color-stop": "60%",
+            "mini-media-player-overlay-base-color": "rgb(0, 255, 0)", "mini-media-player-overlay-accent-color": "rgb(0, 0, 255)"}}}"""))
+        val red = android.graphics.Color.argb(128, 200, 0, 0)
+        for (artwork in listOf("cover", "full-cover")) {
+            val st = store(entity("playing", *playing, "entity_picture" to "/local/a.png"))
+            val v = MiniMediaPlayerCardView(context(st).withTheme(ThemeResolver.resolve(catalog, true)),
+                LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den", "artwork": "$artwork"}""")))
+            ShadowLooper.idleMainLooper()
+            v.onArtLoaded("/local/a.png", android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888))
+            laidOut(v, 324f)
+            val name = v.all().filterIsInstance<TextView>().single { it.text.toString() == "Den Speaker" }
+            assertEquals("$artwork: the overlay base color", android.graphics.Color.rgb(0, 255, 0), name.currentTextColor)
+            val slider = v.all().filterIsInstance<MmpSlider>().single()
+            assertEquals("$artwork: the overlay accent", android.graphics.Color.rgb(0, 0, 255), slider.indicator)
+            assertEquals("$artwork: the overlay color as its track (--disabled-color)", red, slider.track)
+            val art = v.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpArtView>().single()
+            fun field(n: String) = art.javaClass.getDeclaredField(n).apply { isAccessible = true }.get(art)
+            assertEquals("$artwork: the overlay", red, field("overlay"))
+            assertEquals("$artwork: its stop", 0.6f, field("overlayStop") as Float, 0.001f)
+        }
+    }
+
     @Test
     fun aThumbNoLongerShownLetsItsBitmapGo() {
         val st = store(entity("playing", *playing, "entity_picture" to "/local/a.png"))

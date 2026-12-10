@@ -270,6 +270,22 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
         set(v) { if (field !== v) { field = v; invalidate() } }
     var mode = "cover"
     var radiusPx = 0f
+    /** `--mmp-overlay-color` (the cover's veil, the full-cover gradient's color) and `--mmp-overlay-color-stop`. */
+    private var overlay = OVERLAY
+    private var overlayStop = 0.25f
+
+    /**
+     * The theme's `--mini-media-player-overlay-color` ([color], null: unset) and `-overlay-color-stop` ([stop], a
+     * percentage; anything else keeps the card's 25 %), as style.ts:11-15 takes them (#1666).
+     */
+    fun setOverlay(color: Int?, stop: String?) {
+        val c = color ?: OVERLAY
+        val s = stop?.trim()?.takeIf { it.endsWith("%") }?.removeSuffix("%")?.trim()?.toFloatOrNull()?.div(100f)?.coerceIn(0f, 1f) ?: 0.25f
+        if (c == overlay && s == overlayStop) return
+        overlay = c
+        overlayStop = s
+        invalidate()
+    }
     /** The player's box in this view, device px (the full-cover gradient's), top and bottom. */
     var playerTop = 0f
     var playerBottom = 0f
@@ -300,13 +316,13 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
         canvas.drawBitmap(bmp, matrix, paint)
         if (mode == "cover") {
             fillPaint.shader = null
-            fillPaint.color = OVERLAY
+            fillPaint.color = overlay
             canvas.drawRect(rect, fillPaint)
         }
         if (mode == "full-cover" || mode == "full-cover-fit") {
             // The player's box has the card's radius too (style.ts:98-102).
             val ph = playerBottom - playerTop
-            fillPaint.shader = LinearGradient(0f, playerBottom, 0f, playerTop, intArrayOf(OVERLAY, OVERLAY, Color.TRANSPARENT), floatArrayOf(0f, 0.25f, 1f), Shader.TileMode.CLAMP)
+            fillPaint.shader = LinearGradient(0f, playerBottom, 0f, playerTop, intArrayOf(overlay, overlay, Color.TRANSPARENT), floatArrayOf(0f, overlayStop, 1f), Shader.TileMode.CLAMP)
             rect.set(0f, playerTop, w, playerBottom)
             if (ph > 0f) canvas.drawRoundRect(rect, radiusPx, radiusPx, fillPaint)
             fillPaint.shader = null
