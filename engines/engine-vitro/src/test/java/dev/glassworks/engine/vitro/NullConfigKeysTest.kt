@@ -119,6 +119,38 @@ class NullConfigKeysTest : NullConfigFixture() {
         assertTrue(drawn(none).toString(), drawn(none).none { "null" in it })
     }
 
+    @Test fun aButtonRowsActionNameLeftEmptyIsRun() {
+        // hui-button-row: `this._config.action_name ? this._config.action_name : localize(…run)`, a truthy check, so a
+        // null is "Run" as if left out, never "null" (s-row-button-action_name-null, s-row-call-service-…, #1866).
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Lamp")))
+        for (row in listOf(""""type": "button", "entity": "light.a", "name": "Go"""",
+            """"type": "call-service", "name": "Wake", "action": "homeassistant.update_entity"""",
+            """"type": "perform-action", "name": "Wake", "action": "homeassistant.update_entity"""")) {
+            fun rows(extra: String) = drawn(lay(EntitiesCardView(ctx(), card("""{"type": "entities", "entities": [{$row$extra}]}"""))))
+            assertEquals(row, rows(""), rows(""", "action_name": null"""))
+            assertTrue(rows("").toString(), "text Run" in rows(""))
+        }
+    }
+
+    @Test fun aWeblinksNameAndIconLeftEmptyAreNoneAsInHa() {
+        // hui-weblink-row: `{icon: "mdi:link", name: config.url, ...config}`, so a key left empty replaces the default:
+        // no name (not the url, nor "null") and an empty ha-icon, its 8 px padding alone (s-row-weblink-name-null,
+        // s-row-weblink-icon-null, #1866). A key left out keeps the default.
+        fun weblink(extra: String) = lay(EntitiesCardView(ctx(), card("""{"type": "entities", "entities": [{"type": "weblink", "url": "/config"$extra}]}""")))
+        val absent = weblink("")
+        assertTrue(drawn(absent).toString(), "text /config" in drawn(absent) && drawn(absent).any { it.startsWith("icon mdi:link") })
+        val noName = drawn(weblink(""", "name": null"""))
+        assertTrue(noName.toString(), noName.none { it.startsWith("text") && ("/config" in it || "null" in it) })
+        assertEquals(drawn(weblink(""", "name": """"")), noName)
+        val noIcon = weblink(""", "name": "Help", "icon": null""")
+        assertTrue(drawn(noIcon).toString(), drawn(noIcon).none { it.startsWith("icon") } && "text Help" in drawn(noIcon))
+        // the row is its text's line box, as hui-text-row's without an icon (HA's reference: the card 18 px shorter)
+        val withIcon = weblink(""", "name": "Help"""")
+        val textRow = lay(EntitiesCardView(ctx(), card("""{"type": "entities", "entities": [{"type": "text", "name": "Help", "text": "On"}]}""")))
+        assertEquals(textRow.height, noIcon.height)
+        assertTrue("${withIcon.height} vs ${noIcon.height}", withIcon.height > noIcon.height)
+    }
+
     @Test fun aTilesEmptyColorIsTheStatesColor() {
         store.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen")))
         val absent = lay(TileCardView(ctx(), card("""{"type": "tile", "entity": "light.kitchen"}""")))
