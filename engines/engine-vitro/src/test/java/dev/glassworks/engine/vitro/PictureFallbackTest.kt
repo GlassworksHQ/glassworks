@@ -1,0 +1,131 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.EntityRowSupport
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ImageBody
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * An entity picture Vitro can't decode (an SVG by URL, which HA's img draws whole, or a file that isn't an image): the
+ * card shows what it shows with no picture (the row's and the tile's icon), and the picture isn't fetched again for the
+ * rest of the session. Vitro draws an SVG picture by URL in 1.1.1 (#1811); until then, the icon.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PictureFallbackTest {
+    private val pendingBefore = VitroCardContext.pendingImageLoads.get()
+    private val requests = CopyOnWriteArrayList<String>()
+    private val store = EntityStore()
+
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        createContext("/") { ex ->
+            val path = ex.requestURI.path
+            requests += path
+            val (type, body) = if (path.endsWith(".svg")) {
+                "image/svg+xml" to """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>""".toByteArray()
+            } else {
+                "image/png" to "not a picture".toByteArray()
+            }
+            ex.responseHeaders.add("Content-Type", type)
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        start()
+    }
+    private val base = "http://127.0.0.1:${server.address.port}"
+
+    @Before fun forget() = ImageBody.forgetUndecodableForTests()
+
+    @After fun stop() {
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        server.stop(0)
+        ImageBody.forgetUndecodableForTests()
+    }
+
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    private fun ctx() = VitroCardContext(
+        context = activity, haBase = base, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN },
+        callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, showToast = {},
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
+    private fun settle() {
+        shadowOf(Looper.getMainLooper()).idle()
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** Whether a row's badge with [url] hides its icon once the picture's load has ended. */
+    private fun rowHidesItsIcon(url: String): Boolean {
+        val owner = View(activity)
+        activity.setContentView(owner)
+        val badge = EntityRowSupport.RowBadgePicture(owner)
+        badge.bind(ctx(), url, isSquare = false)
+        settle()
+        return badge.draw(Canvas(Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888)), 0, 0, 40)
+    }
+
+    @Test fun aRowWithAnSvgEntityPictureShowsItsIcon() {
+        // `entity_picture: /local/icons/boiler.svg` (customize): HA's img draws it; Vitro shows the row's icon.
+        assertFalse("the row's icon shows", rowHidesItsIcon("/local/icons/boiler.svg"))
+    }
+
+    @Test fun aRowWhosePictureIsntAnImageShowsItsIcon() {
+        assertFalse("the row's icon shows", rowHidesItsIcon("/local/icons/boiler.png"))
+    }
+
+    private fun tileRenders(picture: String): Int {
+        store.putLocal(EntityState("sensor.boiler", "21", mapOf("friendly_name" to "Boiler", "entity_picture" to picture)))
+        val tile = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "sensor.boiler", "show_entity_picture": true}""")))
+        activity.setContentView(tile)
+        settle()
+        // Three more renders of the same picture, as the boiler's state changes.
+        for (v in listOf("22", "23", "24")) {
+            store.putLocal(EntityState("sensor.boiler", v, mapOf("friendly_name" to "Boiler", "entity_picture" to picture)))
+            settle()
+        }
+        return requests.count { it == picture }
+    }
+
+    @Test fun aTileDoesntFetchAPictureItCantDrawOnEveryRender() {
+        assertEquals("a file that isn't a picture: fetched once", 1, tileRenders("/local/icons/boiler.png"))
+    }
+
+    @Test fun aTileDoesntFetchAnSvgPictureAtAll() {
+        assertEquals("an SVG by its extension: never fetched", 0, tileRenders("/local/icons/boiler.svg"))
+    }
+}
