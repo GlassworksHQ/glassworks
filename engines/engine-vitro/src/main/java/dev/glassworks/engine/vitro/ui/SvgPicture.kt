@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * An SVG picture by URL (a picture card's `image`, an entities card's picture header), drawn with AndroidSVG
  * (Apache-2.0) as HA's `img` shows it (#1804). [SvgCheck] decides, from the same bytes AndroidSVG gets, whether it draws
  * it as a browser does and in bounded time; one it doesn't is recorded ([SvgFallback]) and its view goes to HA's
- * frontend. The draw itself runs on a thread of its own with a watchdog: a picture that twice takes more than
+ * frontend. The draw itself runs on a thread of its own with a watchdog: a picture that takes more than
  * [DRAW_TIMEOUT_MS] (or twice fails) goes to HA's frontend too, and after [MAX_ABANDONED] draws that never finished,
  * every SVG does. No outcome leaves a picture blank: each is drawn, tried once more, or sent to HA's frontend.
  */
@@ -60,10 +60,11 @@ internal object SvgPicture {
     private const val DONE = 0
 
     /**
-     * How long one SVG may take to draw. A 1.2 MB floor plan took about a second on the parity emulator; the S1 wasn't
-     * measured, and is slower, so the watchdog leaves room for it, and a picture past it is drawn once more.
+     * How long one SVG may take to draw, in all. A 1.2 MB floor plan took about a second on the parity emulator; the S1
+     * wasn't measured, and is slower (a 1.5 to 2 MB plan may need 6 to 10 s), so one draw is waited for this long, its
+     * bitmap delivered whenever it comes within it, and never a second draw started beside it (#1811 review).
      */
-    const val DRAW_TIMEOUT_MS = 5_000L
+    const val DRAW_TIMEOUT_MS = 15_000L
 
     /** How many draws the watchdog may leave running (AndroidSVG can't be stopped) before SVGs stop being drawn here. */
     const val MAX_ABANDONED = 2
@@ -241,24 +242,20 @@ internal object SvgPicture {
     }
 
     /**
-     * The watchdog: [job]'s try [token] passed [timeout] ms on [runningOn]. AndroidSVG can't be stopped, so the SVG thread
-     * is replaced by a fresh one that takes the pictures waiting behind it, and the stuck thread is left to finish or
-     * not, a daemon. On its first try, the picture is drawn once more on the fresh thread at once (the S1 is slower than
-     * the emulator the timeout was measured on); on its second, it's recorded and its view goes to HA's frontend. Once
+     * The watchdog: [job]'s try [token] passed its whole budget, [timeout] ms, on [runningOn]. The picture is recorded
+     * and its view goes to HA's frontend. AndroidSVG can't be stopped, so the SVG thread is replaced by a fresh one that
+     * takes the pictures waiting behind it, and the stuck thread is left to finish or not, a daemon. Once
      * [MAX_ABANDONED] draws are left running, SVGs aren't drawn here for the session: each goes to HA's frontend.
      */
     private fun stuck(job: Job, token: Int, runningOn: ThreadPoolExecutor, timeout: Long) {
-        val again = token == 1
-        if (!job.attempt.compareAndSet(token, if (again) 2 else DONE)) return
+        if (!job.attempt.compareAndSet(token, DONE)) return
         val left = abandoned.incrementAndGet()
         if (left >= MAX_ABANDONED && !off) {
             off = true
             Log.w(TAG, "$left SVG draws haven't finished: SVG pictures go to HA's frontend for the rest of the session")
         }
-        if (!again) {
-            fallBack(job.url, "a draw that took more than $timeout ms", job.needsFrontend)
-            job.finish(null)
-        }
+        fallBack(job.url, "a draw that took more than $timeout ms", job.needsFrontend)
+        job.finish(null)
         synchronized(replacing) {
             if (svgThread === runningOn) {
                 // The old executor takes nothing more (a picture sent now is turned away and asks again), then what
@@ -271,8 +268,6 @@ internal object SvgPicture {
                 for (r in waiting) if (r is Job) submit(r, 0)
             }
         }
-        // Its second try (which records it instead, should SVG drawing have been turned off meanwhile).
-        if (again) submit(job, 0)
     }
 
     private fun fallBack(url: String, reason: String, needsFrontend: (String, String) -> Unit) {

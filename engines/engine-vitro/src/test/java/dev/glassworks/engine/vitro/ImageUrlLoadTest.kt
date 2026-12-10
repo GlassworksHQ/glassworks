@@ -391,9 +391,11 @@ class ImageUrlLoadTest {
             }
             assertEquals("each came, none drawn: $came", mapOf("/local/plan.svg" to false, "/local/plan2.svg" to false, "/local/plan3.svg" to false), came.toMap())
             assertEquals("two draws, no third", 2, renders.get())
-            assertEquals(setOf("$base/local/plan.svg" to "a draw that took more than 400 ms", "$base/local/plan2.svg" to "a draw that took more than 400 ms",
-                "$base/local/plan3.svg" to "SVG drawing turned off after 2 draws that didn't finish"), svgFallbacks.toSet())
-            assertEquals("and one loaded later", true to null, loadNow(c, "/local/plan4.svg"))
+            // Which two were drawn first is the loader's threads' to say.
+            assertEquals(setOf("$base/local/plan.svg", "$base/local/plan2.svg", "$base/local/plan3.svg"), svgFallbacks.map { it.first }.toSet())
+            assertEquals(listOf("SVG drawing turned off after 2 draws that didn't finish", "a draw that took more than 400 ms", "a draw that took more than 400 ms"),
+                svgFallbacks.map { it.second }.sorted())
+            assertEquals("and one loaded later", true to null, loadNow(c, "/local/many/9.svg"))
         } finally {
             stuck.countDown()
             dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = null
