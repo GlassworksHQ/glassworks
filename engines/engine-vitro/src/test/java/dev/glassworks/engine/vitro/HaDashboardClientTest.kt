@@ -507,9 +507,9 @@ class HaDashboardClientTest {
     }
 
     /**
-     * #1794 review: a language event that never comes holds back only the connect request, not the words. While that
-     * request is merely wanted (not sent), each domain's words are asked for one by one as before #1785: they wait for it
-     * only once it's out (DisplayRequests.load).
+     * #1794 review: a language event that never comes holds back the connect request (for LANGUAGE_WAIT_MS, #1826), not
+     * the domains' words. While that request is merely wanted (not sent), each domain's words are asked for one by one as
+     * before #1785: they wait for it only once it's out (DisplayRequests.load).
      */
     @Test
     fun noLanguageEventLeavesEachDomainsWordsAskedForAsBefore() {
