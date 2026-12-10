@@ -107,5 +107,12 @@ class ParityExtraTextTest {
         assertEquals(1, extra.size)
         assertEquals("the second line isn't there: $extra", false, extra.single().contains("Up next"))
         assertEquals("the first line is", true, extra.single().startsWith("Now playing"))
+        // MarkdownLineText shows the clamped text cut ("Now playing: Track one…", a TransformationMethod): its layout
+        // holds 23 chars of the view's 41, and none of the rest is drawn.
+        val full = clamped.text.toString()
+        val cut = "Now playing: Track one…"
+        val layout = android.text.StaticLayout.Builder.obtain(cut, 0, cut.length, clamped.paint, 300).build()
+        val shown = VitroText(clamped, full, layout, 0f, 0f, clamped.paint, full.replace('\n', ' '), IntArray(full.length) { it })
+        assertEquals(listOf("Now playing: Track one"), ParityCompare.extraTexts(render, 0, listOf(shown), emptyMap()))
     }
 }

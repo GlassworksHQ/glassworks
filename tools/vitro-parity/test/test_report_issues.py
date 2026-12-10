@@ -41,9 +41,9 @@ CARDS = {
 }
 
 
-def host(case, pixel=0.01, region=0.05, bounds=0.0, font=0.0, missing=(), status="regression", frame="s1", corpus="committed", slots=(1, 1)):
+def host(case, pixel=0.01, region=0.05, bounds=0.0, font=0.0, missing=(), status="regression", frame="s1", corpus="committed", slots=(1, 1), extra=()):
     return {"corpus": corpus, "frame": frame, "case": case, "status": status, "pixelTolerant": pixel, "pixelStrict": pixel,
-            "region": region, "bounds": bounds, "fontDelta": font, "missingTexts": list(missing),
+            "region": region, "bounds": bounds, "fontDelta": font, "missingTexts": list(missing), "extraTexts": list(extra),
             "slotsHa": [[0, 0, 10, 10]] * slots[0], "slotsVitro": [[0, 0, 10, 10]] * slots[1],
             "reasons": [], "image": f"img/committed/{frame}/{case}.png"}
 
@@ -338,6 +338,24 @@ class DedupeTest(unittest.TestCase):
         self.assertTrue(R.worse_than(b, R.open_record(opened["s1/tile-b"])))
         e2 = dict(opened["s1/tile-b"], slotDelta=1)
         self.assertFalse(R.worse_than(b, R.open_record(e2)))
+
+    def test_a_host_text_only_vitro_shows_is_its_own_family_and_a_known_count_holds_it(self):
+        # #1814: the host's extraTexts, as the device run's text-extra. A case threshold or an open.json entry that
+        # records extraText allows that many; the reporter reads both as the harness does (ParityBaseline.worseThan).
+        checks, shown = R.host_checks(host("sensor-ping", extra=["ms"]), {})
+        self.assertEqual(checks["text-extra"], 1)
+        self.assertIn("“ms”", shown["text-extra"])
+        self.assertNotIn("text-extra", R.host_checks(host("sensor-ping", extra=["ms"]), {"extraText": 1})[0])
+        self.assertNotIn("text-extra", R.host_checks(host("sensor-ping"), {})[0])
+        fx = Fixture(self.tmp.name)
+        _, md = fx.run(fx.host_report([host("tile-a", extra=["ms"])]))
+        self.assertIn("| file | `host · native · tile · text-extra · one` | 1 |", md)
+        self.assertEqual(R.threshold("host", "text-extra"), "none extra")
+        e = dict(entry("#1001"), extraText=1)
+        fs, _ = R.load([fx.host_report([host("tile-a", extra=["ms", "Hz"])])], fx.corpus)
+        self.assertEqual(R.open_record(e)["text-extra"], 1)
+        self.assertTrue(R.worse_than(fs[0], R.open_record(e)))
+        self.assertFalse(R.worse_than(fs[0], R.open_record(dict(e, extraText=2))))
 
     def test_a_changed_slot_delta_is_commented_once(self):
         # open.json records one card fewer (-1); the run shows one more (+1): a comment. The next, unchanged run
@@ -1235,9 +1253,9 @@ class KotlinConstantsTest(unittest.TestCase):
 
     def test_host_thresholds_and_slack(self):
         model = self.src("ParityModel.kt")
-        m = re.search(r"data class Threshold\(val bounds: Double = ([\d.]+), val font: Double = ([\d.]+), val missingText: Int = (\d+)\)", model)
-        self.assertEqual([float(x) for x in m.groups()], [R.HOST_THRESHOLD[k] for k in ("bounds", "font", "texts")])
-        self.assertEqual(sorted(R.HOST_THRESHOLD), ["bounds", "font", "texts"])  # structure only
+        m = re.search(r"data class Threshold\(val bounds: Double = ([\d.]+), val font: Double = ([\d.]+), val missingText: Int = (\d+), val extraText: Int = (\d+)\)", model)
+        self.assertEqual([float(x) for x in m.groups()], [R.HOST_THRESHOLD[k] for k in ("bounds", "font", "texts", "text-extra")])
+        self.assertEqual(sorted(R.HOST_THRESHOLD), ["bounds", "font", "text-extra", "texts"])  # structure only
         report = self.src("ParityReport.kt")
         for name, check in (("BOUNDS_SLACK", "bounds"), ("FONT_SLACK", "font")):
             self.assertEqual(float(re.search(rf"const val {name} = ([\d.]+)", report).group(1)), R.SLACK[check], name)
