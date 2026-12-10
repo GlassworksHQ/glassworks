@@ -146,11 +146,13 @@ class HaDashboardClient(
         fun onDashboardConfig(urlPath: String?, config: DashboardConfig) {}
 
         /**
-         * Home Assistant answered `lovelace/config` for [urlPath] with an error ([code]): [CONFIG_NOT_FOUND] for a
-         * dashboard with no saved config, which HA's frontend auto-generates, at once; any other (HA still starting, a
-         * YAML dashboard that doesn't load) once the client's retries are spent. Only for the dashboard still requested.
+         * Home Assistant answered `lovelace/config` for [urlPath] with an error ([code]): [CONFIG_NOT_FOUND] for a path
+         * that is no panel, at once; any other (HA still starting, a YAML dashboard that doesn't load) once the client's
+         * retries are spent. Only for the dashboard still requested.
          */
         fun onDashboardConfigFailed(urlPath: String?, code: String) {}
+
+        /** Overview ([urlPath]) has no config and HA no `lovelace` dashboard: HA's frontend goes to `/home` instead. */
         fun onSentToHomePanel(urlPath: String?) {}
 
         /**
@@ -733,10 +735,7 @@ class HaDashboardClient(
         /** `lovelace/config`'s answer for a dashboard with no saved config: HA's frontend generates one. */
         const val CONFIG_NOT_FOUND = "config_not_found"
 
-        /**
-         * The waits between the retries of a `lovelace/config` that failed with another error (about 30 s in all),
-         * before it goes to the listener.
-         */
+        /** The waits between the retries of a `lovelace/config` that failed with another error (about 30 s in all). */
         internal val CONFIG_RETRY_MS = longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L)
 
         /** The default dashboard's panel (`lovelace`), the one a request with no url path opens. */

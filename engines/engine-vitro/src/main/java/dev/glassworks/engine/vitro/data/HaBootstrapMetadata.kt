@@ -326,7 +326,7 @@ internal class HaBootstrapMetadata(
 
     /**
      * [urlPath] has no saved config: HA's frontend shows its default view, except for the default dashboard when HA
-     * has no `lovelace` dashboard (`ha-panel-lovelace.ts` `_fetchConfig`): that goes to the Home panel, HA's own. A
+     * has no `lovelace` dashboard (`ha-panel-lovelace.ts` `_fetchConfig`): that goes to the Home panel (#1855). A
      * path that is no panel (a dashboard deleted since, or panels HA refused) is HA's router's to answer, not a view.
      */
     private fun noConfig(urlPath: String?) {
@@ -342,7 +342,7 @@ internal class HaBootstrapMetadata(
             val has = (0 until list.length()).any { list.optJSONObject(it)?.optString("url_path") == DEFAULT_DASHBOARD_PANEL }
             if (!stillShown(urlPath)) return@request
             if (has) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig())
-            else listener.onDashboardConfigFailed(urlPath, CONFIG_NOT_FOUND)
+            else listener.onSentToHomePanel(urlPath)
         }
     }
 

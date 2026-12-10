@@ -464,15 +464,15 @@ class VitroEngine(
 
         /**
          * True when [url], where Home Assistant's frontend went, is a dashboard of the page's Home Assistant that Vitro
-         * draws itself. Not one HA's frontend had to draw (no saved config), and not a sign-in's return or edit mode.
+         * draws itself. Not one HA's frontend had to draw, not a sign-in's return or edit mode, and not HA's Home panel:
+         * HA's router replaces routes with it, and Back to the route it replaced would loop ([HomeDashboardStrategy.webOnly]).
          */
         private fun handsBack(url: String): Boolean {
             val origin = OAuth.origin(url) ?: return false
-            if (!VitroCardContext.sameOrigin(origin, proxyOrigin)) return false
-            if (!LovelaceParser.isDashboardUrl(url)) return false
+            if (!VitroCardContext.sameOrigin(origin, proxyOrigin) || !LovelaceParser.isDashboardUrl(url)) return false
             val query = runCatching { java.net.URI(url).rawQuery }.getOrNull().orEmpty()
             // HA's own More Info dialog over the view (a script's fields): it stays HA's until the dialog closes.
-            if (inFrontendWorkflow(query)) return false
+            if (inFrontendWorkflow(query) || HomeDashboardStrategy.webOnly(url, null, handBack = true)) return false
             return !isWebDashboard(url)
         }
 
@@ -486,7 +486,7 @@ class VitroEngine(
         /** True when [url] is a dashboard HA had no config for, or a Home panel view Vitro doesn't draw: no way back to Vitro. */
         private fun isWebDashboard(url: String): Boolean =
             (OAuth.origin(url) to LovelaceParser.parseRoute(url).first).let { it in webDashboards || it in failedDashboards } ||
-                isWebView(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig, handBack = true)
+                isWebView(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig)
 
         /**
          * True when [url] opens a view of the dashboard on screen that Vitro sends to HA's frontend (a strategy, a card
@@ -1796,11 +1796,10 @@ class VitroEngine(
                     if (urlPath != currentDashboardPath) return@post
                     // Only an answer from Home Assistant: a dropped connection reconnects and asks again.
                     if (code == HaDashboardClient.DISCONNECTED || code == HaDashboardClient.SEND_FAILED) return@post
-                    // HA's own frontend decides what such a dashboard shows: it generates one HA has no config for
-                    // (`config_not_found`), and shows its error for any other failure (the client has retried those).
+                    // HA's own frontend decides what such a dashboard shows: its router answers a path that is no panel
+                    // (`config_not_found`), and it shows its error for any other failure (the client has retried those).
                     // The fallback owns the page now: a reconnect or lovelace_updated doesn't fetch this dashboard again.
-                    // A dashboard with no config stays HA's for the session; one that failed is Vitro's again on the
-                    // next connection or Reload dashboard.
+                    // No panel stays HA's for the session; one that failed is Vitro's again on the next connection or Reload.
                     val url = currentUrl
                     if (code == HaDashboardClient.CONFIG_NOT_FOUND) webDashboards += currentOrigin to urlPath
                     else failedDashboards += currentOrigin to urlPath
@@ -1810,6 +1809,12 @@ class VitroEngine(
                     forgetDisplayed(urlPath)
                     url?.let { openInFallback(it, wholeDashboard(why)) }
                 }
+            }
+
+            override fun onSentToHomePanel(urlPath: String?) {
+                warm.forgetDashboard(urlPath)
+                // As HA's frontend: Overview's route replaced with the Home panel's, which Vitro draws (#1855).
+                post { if (urlPath == currentDashboardPath) currentUrl?.let(HomeDashboardStrategy::sentHome)?.let { navigateInPlace(it, replace = true) } }
             }
 
             override fun onDisconnected(reason: String) {
