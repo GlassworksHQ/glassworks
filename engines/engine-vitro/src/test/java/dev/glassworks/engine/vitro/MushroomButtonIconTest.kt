@@ -48,7 +48,16 @@ class MushroomButtonIconTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
 
-    @Before fun icons() = MdiIcons.init(activity)
+    /**
+     * The official catalog, loaded before the card is built. [MdiIcons.init] parses it on a background thread, and until
+     * it's in, an icon gets the built-in stand-in (a different lock: 39 px apart at this size) and is redrawn later
+     * from a main-looper post. When the catalog landed after the card's stand-in and its idle, but before the
+     * expected glyph was looked up, the two locks differed: 1 CI run in 7 (#1882). [MdiIcons.catalogSize] waits for it.
+     */
+    @Before fun icons() {
+        MdiIcons.init(activity)
+        assertTrue("the official MDI catalog loaded", MdiIcons.catalogSize() > 0)
+    }
 
     private fun ctx() = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
