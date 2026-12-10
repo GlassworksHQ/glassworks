@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { redrawNote, redrawReason, unsettledWait, vitroStep } from '../lib/redraw.mjs';
+import { mountChanges, mountChangesNote, redrawNote, redrawReason, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures } from '../lib/redraw.mjs';
 
 const missed = { ready: true, missedIslands: [3, 7], islands: { drawn: 10, total: 12, outcome: 'out of time' } };
 
@@ -81,4 +81,67 @@ test('a still screen, or one drawn once more already, is kept', () => {
 test("device.mjs redraws an unsettled screen as it does one with a missed island", () => {
   const src = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
   assert.match(src, /if \(step === 'islands' \|\| step === 'unsettled'\) return redraw\(step\);/);
+});
+
+// #1840: an unsettled redraw costs a draw and keeps the second draw's result, so a width loop on the first draw only
+// would pass. The parity extension counts each island's mount width changes (content.js `mount.changes`): a settled
+// w150 island counts 0, a 498 px one 1 (its sections trim), and the loop 150, 135, 150, 165, ... 4 each cycle.
+const report = (changes) => ({ mount: { w: 150, style: '150px', view: 165, changes } });
+const states = new Map([['sA', report(0)], ['sB', report(14)], ['sC', report(1)], ['sD', { media: [] }]]);
+
+test("the mount width changes are read from each island page's report, most first (#1840)", () => {
+  assert.deepEqual(mountChanges(states), [{ id: 'sB', changes: 14 }, { id: 'sC', changes: 1 }, { id: 'sA', changes: 0 }]);
+  assert.deepEqual(mountChanges({ sA: report(2) }), [{ id: 'sA', changes: 2 }], "islands.json's object too");
+  assert.deepEqual(mountChanges(new Map([['sA', report('3')], ['sB', null]])), [], 'no count, no entry');
+  assert.deepEqual(mountChanges(undefined), []);
+  assert.equal(mountChangesNote(mountChanges(states)), 'mount width changes: sB 14, sC 1, sA 0');
+  assert.equal(mountChangesNote([]), 'no island reported its mount width changes');
+  const many = new Map(Array.from({ length: 7 }, (_, i) => [`s${i}`, report(i)]));
+  assert.equal(mountChangesNote(mountChanges(many)), 'mount width changes: s6 6, s5 5, s4 4, s3 3, s2 2 and 2 more');
+});
+
+test('an unsettled redraw logs the mount width changes it saw (#1840)', () => {
+  assert.equal(
+    redrawNote('b142a', 'unsettled', moving, mountChanges(states)),
+    "b142a: its islands hadn't gone still when the island wait ended (in, still changing after 5000 ms), mount width changes: sB 14, sC 1, sA 0: drawing it once more",
+  );
+});
+
+// A screen with two sections, one card each; Vitro's dump names each slot's island pages (VitroDump's islandIds).
+const loopScreen = { id: 'b142', cases: ['mmp-a', 'mmp-b'] };
+const sections = [{ case: 'mmp-a', width: 150 }, { case: 'mmp-b', width: 150 }];
+const dumped = (extra = {}) => ({ ...vitro(moving), dump: { native: true, slots: [{ section: 0, islandIds: ['sA'] }, { section: 1, islandIds: ['sB', 'sC'] }] }, ...extra });
+
+test('a width loop on an unsettled screen fails its card, though the redraw passes (#1840)', () => {
+  assert.equal(WIDTH_LOOP, 4);
+  const first = widthLoopFailures({ batch: loopScreen, step: 'unsettled', r: dumped(), counts: mountChanges(states), sections });
+  assert.deepEqual(Object.keys(first), ['mmp-b'], 'only the card whose island looped');
+  assert.equal(first['mmp-b'], "island sB's mount width changed 14 times on its screen's first draw: a width loop (#1721), whatever the redraw shows");
+  // The redraw's own count is checked too, and a loop there fails its card as well.
+  const second = widthLoopFailures({ batch: { ...loopScreen, redrawn: 'unsettled' }, step: 'keep', r: dumped(), counts: mountChanges(states), sections });
+  assert.equal(second['mmp-b'], "island sB's mount width changed 14 times on its screen's second draw: a width loop (#1721), whatever the redraw shows");
+});
+
+test("a count under a loop, or a screen not redrawn for its islands' motion, fails nothing (#1840)", () => {
+  const settled = mountChanges(new Map([['sA', report(WIDTH_LOOP - 1)], ['sB', report(1)]]));
+  assert.deepEqual(widthLoopFailures({ batch: loopScreen, step: 'unsettled', r: dumped(), counts: settled, sections }), {});
+  assert.deepEqual(widthLoopFailures({ batch: loopScreen, step: 'unsettled', r: dumped(), counts: mountChanges(new Map([['sA', report(WIDTH_LOOP)]])), sections }), { 'mmp-a': "island sA's mount width changed 4 times on its screen's first draw: a width loop (#1721), whatever the redraw shows" });
+  for (const step of ['keep', 'islands', 'blank', 'overflow']) {
+    assert.deepEqual(widthLoopFailures({ batch: loopScreen, step, r: dumped(), counts: mountChanges(states), sections }), {}, step);
+  }
+  assert.deepEqual(widthLoopFailures({ batch: { ...loopScreen, redrawn: 'islands' }, step: 'keep', r: dumped(), counts: mountChanges(states), sections }), {});
+});
+
+test("a loop whose island no slot names fails every card on the screen, and a whole view's is its one case (#1840)", () => {
+  const lost = widthLoopFailures({ batch: loopScreen, step: 'unsettled', r: dumped({ dump: { native: true, slots: [] } }), counts: mountChanges(states), sections });
+  assert.deepEqual(Object.keys(lost), ['mmp-a', 'mmp-b']);
+  const view = widthLoopFailures({ batch: { id: 'v1', cases: ['view-x'] }, step: 'unsettled', r: dumped(), counts: mountChanges(states), sections: null });
+  assert.deepEqual(Object.keys(view), ['view-x']);
+});
+
+test("device.mjs fails a width loop's cards and logs the count (#1840)", () => {
+  const src = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const counts = mountChanges\(islandStates\);/);
+  assert.match(src, /widthLoopFailures\(\{ batch, step, r, counts, sections: batchSections\(/);
+  assert.match(src, /redrawNote\(r\.batch, why, r, counts\)/);
 });
