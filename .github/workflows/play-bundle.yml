@@ -4,7 +4,7 @@
 #
 #   gh workflow run play-bundle.yml --ref main                    # the latest generic-android release's version
 #   gh workflow run play-bundle.yml --ref main -f version=1.1.1
-#   git push origin HEAD:test-build/play/<name>                   # the same from a branch, the latest release's version
+#   git push origin HEAD:test-build/play-<name>                   # the same from a branch, the latest release's version
 #   gh run download <run-id> -n glassworks-play-<version>-<sha>
 #
 # What it is:
@@ -17,12 +17,12 @@
 #     key; Play App Signing signs what Play serves with Google's own key.
 #   - Checked as PR CI checks it (tools/release/check-play-bundle.sh), plus its version and signing certificate.
 #   - Kept for 7 days. Only manual runs and pushes (write access) trigger it, and the environment admits only main
-#     and test-build/**, so pull requests from forks never get the key.
+#     and test-build/<name> (one level), so pull requests from forks never get the key.
 name: Google Play bundle
 
 on:
   push:
-    branches: ['test-build/play/**']
+    branches: ['test-build/play-*']   # one level: the environment's test-build/** admits no deeper name
   workflow_dispatch:
     inputs:
       version:

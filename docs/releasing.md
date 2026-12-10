@@ -575,7 +575,7 @@ stable `generic-android-v<version>` release (the latest unless `version` says an
 API, upload it by hand: Play Console → Test and release → a track → Create new release.
 
 ```sh
-gh workflow run play-bundle.yml --ref main                  # or: git push origin HEAD:test-build/play/<name>
+gh workflow run play-bundle.yml --ref main                  # or: git push origin HEAD:test-build/play-<name>
 gh run download <run-id> -n glassworks-play-<version>-<sha>
 ```
 
