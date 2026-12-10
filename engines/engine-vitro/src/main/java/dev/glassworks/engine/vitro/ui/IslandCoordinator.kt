@@ -140,6 +140,9 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         gaveUpViews.clear()
     }
 
+    /** Reload (#1826): for now, as [clearGiveUps]. */
+    fun retryGiveUps() = clearGiveUps()
+
     /**
      * Another Home Assistant: no island of this one's carries over (the caller closes the pool first), nor what its
      * islands' losses decided, and a report made under this one is dropped from now on ([serverGeneration]).
