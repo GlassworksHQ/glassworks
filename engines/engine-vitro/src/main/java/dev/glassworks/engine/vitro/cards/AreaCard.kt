@@ -35,6 +35,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.model.text
 
 /**
  * Native HA `area` card, as HA 2026's `hui-area-card` draws it. The default (`display_type: picture`) is a header
@@ -109,7 +110,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
         // HA: `tap_action` defaults to none (`navigation_path` makes it navigate); the header has its own
         // `image_tap_action` (more-info on the camera for display_type camera), else the card's.
-        val nav = raw.optString("navigation_path", "").ifEmpty { null }
+        val nav = raw.text("navigation_path")
         val tap = when {
             raw.has("tap_action") -> ActionConfig.parse(raw.optJSONObject("tap_action"), "none")
             nav != null -> ActionConfig("navigate", navigationPath = nav)
@@ -280,13 +281,18 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private fun showPicture(url: String?) {
         if (url == pictureUrl) return
         pictureUrl = url
-        if (url == null) {
+        // The look with no picture for one not fetched now ([PictureFallback]): one that failed (or an SVG Vitro doesn't
+        // draw) within the minute, which a later render asks for again.
+        if (url == null || PictureFallback.skip(url)) {
             picture.setImageDrawable(null)
             picture.visibility = GONE
             header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
+            if (url != null) pictureUrl = null
             return
         }
+        val gen = PictureFallback.started()
         ctx.loadImage(url, this) { bmp ->
+            PictureFallback.ended(url, gen, bmp)
             if (pictureUrl != url) return@loadImage
             if (bmp != null) {
                 picture.setImageBitmap(bmp)

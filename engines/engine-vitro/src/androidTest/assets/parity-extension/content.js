@@ -448,6 +448,38 @@
     let sent = '';
     let sentAt = 0;
     let busy = false;
+    // Whether the page still makes frames (#1721: an island whose report held HA's layout while Vitro showed a wider
+    // one): each report tick asks for one animation frame, and counts those that came. A page that doesn't paint
+    // (hidden, or its surface gone) stops counting, and the time since its last frame grows.
+    let frames = 0;
+    let lastFrame = performance.now();
+    let frameAsked = false;
+    const askFrame = () => {
+      if (frameAsked || typeof requestAnimationFrame !== 'function') return;
+      frameAsked = true;
+      requestAnimationFrame(() => { frameAsked = false; frames++; lastFrame = performance.now(); });
+    };
+    // How many times the card's mount changed width since the page loaded (#1721): a card that the island width loop
+    // relaid (its mount between the island's width and its page view's, over and over) counts every change, where a
+    // settled one counts its first answer at most. A resize observer, so a change between two reports counts too; each
+    // report tick looks for a mount made since (a page builds it with its card).
+    let mountChanges = 0;
+    let mountWatched = null;
+    let mountWidth = null;
+    const watchMount = () => {
+      try {
+        const m = document.getElementById('mount');
+        if (!m || m === mountWatched || typeof ResizeObserver !== 'function') return;
+        mountWatched = m;
+        new ResizeObserver((entries) => {
+          for (const e of entries) {
+            const w = Math.round(e.contentRect.width * 10) / 10;
+            if (mountWidth !== null && w !== mountWidth) mountChanges++;
+            mountWidth = w;
+          }
+        }).observe(m);
+      } catch (err) { /* none in the contract test's sandbox */ }
+    };
     // mini-media-player (1.16.12, main.ts) keeps its own measure of the card: \`break\` (narrow, under 390 px) and
     // \`cardHeight\` (its ha-card's height), which its ResizeObserver takes on an animation frame, throttled to 250 ms.
     // \`break\` starts false, not unset, so a card whose observer hasn't run yet (an island page that wasn't painting)
@@ -543,19 +575,32 @@
         })(),
         undefinedNames: [...new Set(all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).map((e) => e.localName))].slice(0, 4),
         updating: all.filter((e) => e.isUpdatePending === true).length,
+        // The card's mount as the page lays it out (#1721): its width, the width style the overflow answer gave it (px:
+        // the island's width, or held for the answer; calc(...): following the view, less its reach), the viewport's
+        // width, CSS px, and how many times its width changed (mountChanges).
+        mount: (() => {
+          try {
+            const m = document.getElementById('mount');
+            if (!m) return null;
+            const r = (el) => Math.round(el.getBoundingClientRect().width * 10) / 10;
+            return { w: r(m), style: (m.style && m.style.width) || '', view: r(document.documentElement), changes: mountChanges };
+          } catch (err) { return null; } // none in the contract test's sandbox
+        })(),
         undefinedElements: all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length,
       };
     };
     setInterval(async () => {
+      askFrame();
+      watchMount();
       if (busy) return;
       let now;
       try { now = JSON.stringify(state()); } catch (e) { return; }
       if (now === sent && performance.now() - sentAt < 2000) return;
       busy = true;
       try {
-        // The page's clock goes on the posted report only, not the compared state: a moving clock alone doesn't post
-        // again (a page whose progress bar stood elsewhere than HA's read another time, #1721).
-        await fetch(control + '/island/state', { method: 'POST', body: JSON.stringify({ id, state: { ...JSON.parse(now), clock: Date.now() } }), headers: { 'Content-Type': 'text/plain' } });
+        // The page's clock and its frames go on the posted report only, not the compared state: a moving clock alone
+        // doesn't post again (a page whose progress bar stood elsewhere than HA's read another time, #1721).
+        await fetch(control + '/island/state', { method: 'POST', body: JSON.stringify({ id, state: { ...JSON.parse(now), clock: Date.now(), frames, sinceFrame: Math.round(performance.now() - lastFrame) } }), headers: { 'Content-Type': 'text/plain' } });
         sent = now;
         sentAt = performance.now();
       } catch (e) { /* the run's server is between batches */ }

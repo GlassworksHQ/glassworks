@@ -46,7 +46,7 @@ export const IMAGE_KIOSK = { package: 'com.nimrod.mirrorkiosk', dir: '/priv-app/
  * frame release at any other version (`versionFile` in frames/lululemon-mirror/design/frame.json), so keep this
  * declaration's shape. 1.0.0 came out with Glassworks 1.0.0.
  */
-export const MIRROR_FRAME = { id: 'lululemon-mirror', version: '1.0.0' } as const;
+export const MIRROR_FRAME = { id: 'lululemon-mirror', version: '1.1.0' } as const;
 
 export const LABELS = {
   system: 'u:object_r:system_file:s0',

@@ -365,6 +365,31 @@ class MediaControlCardTest {
         assertEquals(36, (all(tiny).single { it.contentDescription == "Join" } as ViewGroup).getChildAt(0).width)
     }
 
+    /**
+     * #1613: the color gradient over the artwork is made once for its ends and color, not on every draw: two draws at the
+     * same size draw with the same shader, and a new color makes a new one.
+     */
+    @Test
+    fun theArtworksColorGradientIsMadeOnceForItsSizeAndColor() {
+        val c = card(player("playing", 0))
+        measureAt(c, 400)
+        val bg = all(c).single { it.javaClass.simpleName == "MediaBackgroundView" }
+        val apply = bg.javaClass.getDeclaredMethod("apply", Int::class.javaPrimitiveType, android.graphics.Bitmap::class.java,
+            Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        val shader = bg.javaClass.getDeclaredField("gradientShader").apply { isAccessible = true }
+        val art = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(android.graphics.Bitmap.createBitmap(bg.width, bg.height, android.graphics.Bitmap.Config.ARGB_8888))
+        apply.invoke(bg, Color.rgb(40, 60, 80), art, false, false)
+        bg.draw(canvas)
+        val first = shader.get(bg)
+        assertTrue("a gradient", first != null)
+        bg.draw(canvas)
+        assertTrue("the same one, drawn again at the same size", first === shader.get(bg))
+        apply.invoke(bg, Color.rgb(200, 30, 30), art, false, false)
+        bg.draw(canvas)
+        assertFalse("a new one for a new color", first === shader.get(bg))
+    }
+
     private fun measureAt(c: View, cssWidth: Int) {
         val dp = activity.resources.displayMetrics.density
         c.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))

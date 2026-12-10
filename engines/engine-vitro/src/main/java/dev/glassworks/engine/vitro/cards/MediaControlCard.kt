@@ -446,6 +446,11 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         private val matrix = android.graphics.Matrix()
         private var artShader: BitmapShader? = null
         private var shaderBitmap: Bitmap? = null
+        /** The color gradient over the picture, made again only when its ends or its color change (#1613). */
+        private var gradientShader: LinearGradient? = null
+        private var gradientLeft = Float.NaN
+        private var gradientRight = Float.NaN
+        private var gradientColor = 0
 
         fun apply(color: Int, artwork: Bitmap?, showPlaceholder: Boolean, gray: Boolean) {
             if (color == this.color && artwork === this.artwork && showPlaceholder == this.showPlaceholder && gray == this.gray) return
@@ -502,7 +507,14 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             canvas.clipRect(dst)
             canvas.drawPath(shape, artPaint)
             // `.color-gradient`: the background color fading out to the right, over the picture.
-            gradient.shader = LinearGradient(dst.left, 0f, dst.right, 0f, c, c and 0x00FFFFFF, Shader.TileMode.CLAMP)
+            // Its key in three fields, not an object: nothing allocated on a draw that reuses it (#1829 review).
+            if (gradientShader == null || dst.left != gradientLeft || dst.right != gradientRight || c != gradientColor) {
+                gradientShader = LinearGradient(dst.left, 0f, dst.right, 0f, c, c and 0x00FFFFFF, Shader.TileMode.CLAMP)
+                gradientLeft = dst.left
+                gradientRight = dst.right
+                gradientColor = c
+            }
+            gradient.shader = gradientShader
             canvas.drawPath(shape, gradient)
             canvas.restore()
         }

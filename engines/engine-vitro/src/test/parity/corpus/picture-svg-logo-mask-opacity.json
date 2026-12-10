@@ -1,0 +1,14 @@
+{
+ "title": "Picture: an SVG by URL that Vitro draws with AndroidSVG (#1804): A logo with a gradient mask, group opacity and a transformed group",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/svg/logo-mask-opacity.svg"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

@@ -26,6 +26,7 @@ export function SiteFooter({ layout = "sidebar" }: { layout?: "sidebar" | "quiet
         <nav className={f.links} aria-label="Footer">
           <Link href="/frames">Devices</Link>
           <Link href="/panes">Features</Link>
+          <Link href="/vitro">Vitro</Link>
           <Link href="/blueprints">Blueprints</Link>
           <Link href="/developers">Developers</Link>
           <Link href="/docs">Docs</Link>

@@ -35,7 +35,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version, MAJOR.MINOR.PATCH (e.g. 1.0.0). Every line and frame whose changelog has a [version] section is due'
+        description: 'Version, MAJOR.MINOR.PATCH (e.g. 1.0.0), or a beta MAJOR.MINOR.0-beta.N on the beta channel. Every line and frame whose changelog has a [version] section is due'
         required: true
         type: string
       what:
@@ -258,10 +258,8 @@ jobs:
       - name: Sign the radio bundle
         if: env.KIOSK_DUE == 'true'
         run: |
-          # The S1 app's rule: MAJOR.MINOR.PATCH, minor and patch below 100.
-          [[ "$VERSION" =~ ^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]] || { echo "::error::$VERSION is not an app version"; exit 1; }
-          IFS=. read -r major minor patch <<< "$VERSION"
-          code=$((major * 10000 + minor * 100 + patch))   # = the APK's versionCode: only ever goes up
+          # The apps' rule: MAJOR.MINOR.PATCH, minor and patch below 100, or a beta MAJOR.MINOR.0-beta.N just below it.
+          code="$(python3 tools/release/appversion.py code "$VERSION")"   # = the APK's versionCode: only ever goes up
           # The boot writer (#139, route 2): a 0.4.3 boot image gets the frame loader from this bundle, over the air
           frames/aqara-s1-plus/tools/root/bootwriter-files.sh "$RUNNER_TEMP/bootwriter" \
             $([ -e "$RUNNER_TEMP/radio-in/glassworks_verify" ] && echo "$RUNNER_TEMP/radio-in/glassworks_verify")
@@ -465,11 +463,11 @@ jobs:
           item="$(python3 tools/release/plan.py --version "$VERSION" --item "line:$LINE")"
           printf '%s\n' "$item" > "$RUNNER_TEMP/item.json"
           [ "$(jq -r .build <<< "$item")" = gradle ] || { echo "::error::$LINE is not a gradle line"; exit 1; }
-          IFS=. read -r major minor patch <<< "$VERSION"
+          code="$(python3 tools/release/appversion.py code "$VERSION")"   # build-logic AppVersionCode.kt's rule
           {
             echo "TASK=$(jq -r .task <<< "$item")"; echo "OUT=$(jq -r .apk <<< "$item")"; echo "PKG=$(jq -r .package <<< "$item")"
             echo "MIN_SDK=$(jq -r .minSdk <<< "$item")"; echo "ASKS_WRITE_SETTINGS=$(jq -r 'if .writeSettings then "yes" else "no" end' <<< "$item")"
-            echo "ABIS=$(jq -r '.abis | join(" ")' <<< "$item")"; echo "VERSION_CODE=$((major * 10000 + minor * 100 + patch))"
+            echo "ABIS=$(jq -r '.abis | join(" ")' <<< "$item")"; echo "VERSION_CODE=$code"
           } | tee -a "$GITHUB_ENV"
 
       # AGP 9.3 / Gradle 9.8 / Kotlin 2.4 need JDK 17+; the app is developed on Temurin 21.

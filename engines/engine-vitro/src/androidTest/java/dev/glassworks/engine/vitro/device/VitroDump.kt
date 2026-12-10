@@ -360,6 +360,15 @@ object VitroDump {
                     .put("islandsShown", shownIslands.size)
                     // Each shown island's card type, in the order of [islandIds]: a missed island's report line names it.
                     .put("islandTypes", JSONArray().also { a -> shownIslands.filter { it.islandSlotId != null }.forEach { a.put(it.config.type) } })
+                    // Each shown island's views at the capture, device px, in the order of [islandIds] (#1721): the island's
+                    // width, its page's view (the widest child: the page reaches past the island by its overflow), and that
+                    // reach, to set against the page's own report of its layout (islands.json).
+                    .put("islandViews", JSONArray().also { a ->
+                        shownIslands.filter { it.islandSlotId != null }.forEach { isl ->
+                            val page = (0 until isl.childCount).map(isl::getChildAt).maxByOrNull { it.width }
+                            a.put(JSONObject().put("w", isl.width).put("page", page?.width ?: -1).put("reach", isl.overflowEndPx))
+                        }
+                    })
                     .apply { columns[v]?.let { put("column", it) } })
                 val runs = drawnTexts(v).mapNotNull { d -> run(d, v, i, density)?.let { d.view to it } }
                 val under = covered(runs)

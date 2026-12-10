@@ -484,6 +484,29 @@ class Channel(Fixture):
     def test_a_named_frame_on_beta_fails(self):
         self.assertTrue(self.plan('1.1.0', channel='beta', what='aqara-s1-plus:frame')['errors'])
 
+    def test_a_semver_beta(self):
+        self.sections(app=['1.1.0-beta.1'], generic=['1.1.0-beta.1'], s1_frame=['1.1.0'])
+        p = self.plan('1.1.0-beta.1', channel='beta')
+        self.assertEqual([], p['errors'])
+        self.assertEqual({('line', 'aqara-s1-plus'), ('line', 'generic-android'), ('line', 'generic-android-legacy')}, due(p))
+        s1 = by(p, 'line', 'aqara-s1-plus')
+        self.assertEqual('aqara-s1-plus-v1.1.0-beta.1', s1['tag'])
+        self.assertEqual('Glassworks for the Aqara S1 Plus 1.1.0-beta.1', s1['title'])
+        self.assertTrue(s1['prerelease'])
+        self.assertFalse(s1['latest'])
+        self.assertIn('s1-kiosk-1.1.0-beta.1.apk', s1['assets'])
+
+    def test_a_semver_beta_needs_the_beta_channel(self):
+        self.sections(app=['1.1.0-beta.1'])
+        p = self.plan('1.1.0-beta.1', what='aqara-s1-plus:app')
+        self.assertTrue(any('release it on the beta channel' in e for e in p['errors']), p['errors'])
+
+    def test_a_beta_without_a_version_code_fails(self):
+        self.sections(app=['1.1.1-beta.1', '1.1.0-rc.1'])
+        for v in ('1.1.1-beta.1', '1.1.0-rc.1'):
+            p = self.plan(v, channel='beta', what='aqara-s1-plus:app')
+            self.assertTrue(any('is not an app version' in e for e in p['errors']), p['errors'])
+
     def test_only_two_channels(self):
         with self.assertRaises(PlanError):
             self.plan('1.1.0', channel='nightly')
@@ -628,6 +651,16 @@ class Outputs(Fixture):
             r = subprocess.run(['python3', str(ROOT / 'tools/release/plan.py'), '--root', str(self.root), '--version', '1.0.0',
                                 '--item', bad], capture_output=True, text=True)
             self.assertEqual(1, r.returncode, bad)
+
+    def test_one_item_of_a_beta(self):
+        # The build jobs ask for their item with no channel: a -beta.N version is the beta channel's.
+        for line, task in (('aqara-s1-plus', None), ('generic-android', ':generic-android:assembleRelease')):
+            r = subprocess.run(['python3', str(ROOT / 'tools/release/plan.py'), '--root', str(self.root), '--version',
+                                '1.1.0-beta.1', '--item', f'line:{line}'], capture_output=True, text=True)
+            self.assertEqual(0, r.returncode, r.stderr)
+            item = json.loads(r.stdout)
+            self.assertEqual('1.1.0-beta.1', item['version'])
+            self.assertTrue(item['prerelease'])
 
 
 if __name__ == '__main__':

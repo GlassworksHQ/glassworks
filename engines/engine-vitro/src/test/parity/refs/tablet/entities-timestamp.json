@@ -2,7 +2,7 @@
  "case": "entities-timestamp",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "915337e41a3f8b023b70c9ff88be7b5c8c55d973bf9b9d5c0d161e3ebf4acd8b",
+ "pngSha256": "037a8c187f678a894f0dcbc4eb75594f924c56873e9d557d16014bd4c8c09432",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +38,20 @@
    "text": "Next sunrise",
    "x": 73,
    "y": 28.8,
-   "w": 77.81,
+   "w": 77,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "In 3 hours",
+   "x": 421,
+   "y": 28.8,
+   "w": 62,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -51,7 +64,20 @@
    "text": "Last boot",
    "x": 73,
    "y": 76.8,
-   "w": 58.81,
+   "w": 60,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2 days ago",
+   "x": 415,
+   "y": 76.8,
+   "w": 68,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +90,20 @@
    "text": "Router uptime",
    "x": 73,
    "y": 124.8,
-   "w": 87.75,
+   "w": 88,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3 days",
+   "x": 442,
+   "y": 124.8,
+   "w": 41,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -137,9 +176,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.timestamp.name": "Timestamp",
+    "component.sensor.entity_component.uptime.name": "Uptime"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

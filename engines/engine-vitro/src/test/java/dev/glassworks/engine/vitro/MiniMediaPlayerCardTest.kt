@@ -13,6 +13,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
 import dev.glassworks.engine.vitro.cards.MmpConfig
 import dev.glassworks.engine.vitro.cards.MmpPlayer
+import dev.glassworks.engine.vitro.cards.MmpProgressBar
 import dev.glassworks.engine.vitro.cards.MmpSlider
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.data.EntityState
@@ -298,6 +299,24 @@ class MiniMediaPlayerCardTest {
         v.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         v.layout(0, 0, v.measuredWidth, v.measuredHeight)
         return v
+    }
+
+    /**
+     * #1666: the entity icon is `--mdc-icon-size: calc(var(--mmp-unit) * 0.6)`, as the strip's buttons are, centered in
+     * its circle. HA's page (tools/vitro-parity/debug/mini-media-probe.mjs, w324, `artwork: none`): the glyph 24 px at
+     * x 25 at scale 1, 30 px at x 27 at scale 1.25 (its circle 40 and 50 px at x 17), from the card's edge.
+     */
+    @Test
+    fun theEntityIconIsSixTenthsOfAUnitAtEveryScale() {
+        val dp = activity.resources.displayMetrics.density
+        for ((scale, size, x) in listOf(Triple("", 24f, 25f), Triple(""", "scale": 1.25""", 30f, 27f))) {
+            // With a picture too, as the corpus's player has: `artwork: none` draws the icon all the same.
+            val v = laidOut(card(store(entity("playing", *playing, "entity_picture" to "/local/album.png")), """, "artwork": "none"$scale"""), 324f) as ViewGroup
+            val icon = (0 until v.childCount).map(v::getChildAt).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single()
+            assertEquals("scale '$scale': its width", size * dp, icon.width.toFloat(), 1f)
+            assertEquals("scale '$scale': its height", size * dp, icon.height.toFloat(), 1f)
+            assertEquals("scale '$scale': its left", x * dp, icon.left.toFloat(), 1f)
+        }
     }
 
     @Test
@@ -667,6 +686,123 @@ class MiniMediaPlayerCardTest {
                 assertEquals("\"${t.text}\" box", Math.ceil(t.paint.measureText(t.text.toString()).toDouble()).toInt(), t.width)
             }
         }
+    }
+
+    /**
+     * #1666: over the art, the theme's `--mini-media-player-overlay-*` variables (style.ts:11-15, 42-48, 196-215), as
+     * HA's page draws them with a theme that sets them (probed: green text and icons, a blue slider fill and progress,
+     * the red overlay over the whole cover and as the slider's track, the full-cover gradient held to its 60 % stop).
+     */
+    @Test
+    fun theThemesOverlayVariablesColorTheCardOverItsArt() {
+        val catalog = dev.glassworks.engine.vitro.theme.ThemeCatalog.parse(JSONObject("""{"default_theme": "o", "themes": {"o": {
+            "mini-media-player-overlay-color": "rgba(200, 0, 0, 0.5)", "mini-media-player-overlay-color-stop": "60%",
+            "mini-media-player-overlay-base-color": "rgb(0, 255, 0)", "mini-media-player-overlay-accent-color": "rgb(0, 0, 255)"}}}"""))
+        val red = android.graphics.Color.argb(128, 200, 0, 0)
+        val green = android.graphics.Color.rgb(0, 255, 0)
+        val blue = android.graphics.Color.rgb(0, 0, 255)
+        for (artwork in listOf("cover", "full-cover")) {
+            val st = store(entity("playing", *playing, "entity_picture" to "/local/a.png"))
+            val v = MiniMediaPlayerCardView(context(st).withTheme(ThemeResolver.resolve(catalog, true)),
+                LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den", "artwork": "$artwork", "hide": {"runtime": false}}""")))
+            ShadowLooper.idleMainLooper()
+            v.onArtLoaded("/local/a.png", whiteArt())
+            laidOut(v, 324f)
+            val name = v.all().filterIsInstance<TextView>().single { it.text.toString() == "Den Speaker" }
+            assertEquals("$artwork: the overlay base color", android.graphics.Color.rgb(0, 255, 0), name.currentTextColor)
+            val slider = v.all().filterIsInstance<MmpSlider>().single()
+            assertEquals("$artwork: the overlay accent", android.graphics.Color.rgb(0, 0, 255), slider.indicator)
+            assertEquals("$artwork: the overlay color as its track (--disabled-color)", red, slider.track)
+            val art = v.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpArtView>().single()
+            // Drawn over the white art: the red overlay, half opaque (#1841 review: the pixels, not its fields).
+            val tinted = over(red)
+            if (artwork == "cover") assertPixel("cover: the overlay over the whole art", tinted, art, art.width / 2, art.height / 2)
+            else assertPixel("full-cover: the overlay up to its 60 % stop", tinted, art, art.width / 2, below(art, 0.5f))
+            // #1841 review: everything else that takes --mmp-text-color over the art, and the accent's other use.
+            val icons = v.all().filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().filter { it.visibility == View.VISIBLE }
+            val entityIcon = icons.single { it.parent === v }
+            assertEquals("$artwork: the entity icon", green, entityIcon.tintColor)
+            val next = (v.find("Next track") as ViewGroup).getChildAt(0) as dev.glassworks.engine.vitro.ui.MdiIconView
+            assertEquals("$artwork: a control's icon", green, next.tintColor)
+            val media = v.all().filterIsInstance<TextView>().single { it.text.startsWith("Evening") }
+            assertEquals("$artwork: the media line, no cover info color set", green, media.currentTextColor)
+            assertEquals("$artwork: the progress bar", blue, v.all().filterIsInstance<MmpProgressBar>().single().fill)
+            val times = v.all().filterIsInstance<TextView>().filter { it.text.contains(":") && it.visibility == View.VISIBLE }
+            assertEquals("$artwork: the three times", 3, times.size)
+            for (t in times) assertEquals("$artwork: \"${t.text}\"", green, t.currentTextColor)
+        }
+        // --mini-media-player-media-cover-info-color, set: the media line over the art takes it (style.ts:369-371).
+        val withInfo = dev.glassworks.engine.vitro.theme.ThemeCatalog.parse(JSONObject("""{"default_theme": "o", "themes": {"o": {
+            "mini-media-player-overlay-base-color": "rgb(0, 255, 0)", "mini-media-player-media-cover-info-color": "rgb(255, 0, 255)",
+            "mini-media-player-overlay-color-stop": "var(--stop)", "stop": "40%"}}}"""))
+        val st = store(entity("playing", *playing, "entity_picture" to "/local/a.png"))
+        val v = MiniMediaPlayerCardView(context(st).withTheme(ThemeResolver.resolve(withInfo, true)),
+            LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den", "artwork": "full-cover"}""")))
+        ShadowLooper.idleMainLooper()
+        v.onArtLoaded("/local/a.png", whiteArt())
+        laidOut(v, 324f)
+        assertEquals(android.graphics.Color.rgb(255, 0, 255), v.all().filterIsInstance<TextView>().single { it.text.startsWith("Evening") }.currentTextColor)
+        assertEquals("the title keeps the overlay base color", green, v.all().filterIsInstance<TextView>().single { it.text.toString() == "Den Speaker" }.currentTextColor)
+        // The stop through a var(), as the colors are resolved (#1841 review): the default black overlay, whole up to 40 %
+        // of the player's height, fading past it.
+        val art = v.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpArtView>().single()
+        val black = over(android.graphics.Color.argb(128, 0, 0, 0))
+        assertPixel("inside the 40 % stop", black, art, art.width / 2, below(art, 0.3f))
+        assertTrue("past it, fading", android.graphics.Color.red(pixel(art, art.width / 2, below(art, 0.6f))) > android.graphics.Color.red(black) + 10)
+    }
+
+    /**
+     * #1841 review: the full-cover gradient fades to its own color at no opacity, as CSS interpolates `transparent`
+     * (premultiplied): a colored overlay doesn't darken on its way out. And a stop in CSS px is that far up the player.
+     */
+    @Test
+    fun theFullCoverGradientFadesWithoutDarkeningAndTakesAStopInPixels() {
+        val art = dev.glassworks.engine.vitro.cards.MmpArtView(context(store(entity("playing"))))
+        art.bitmap = whiteArt()
+        art.mode = "full-cover"
+        val dp = activity.resources.displayMetrics.density
+        val h = Math.round(200 * dp)
+        art.layout(0, 0, h, h)
+        art.playerTop = 0f
+        art.playerBottom = h.toFloat()
+        val red = android.graphics.Color.argb(128, 200, 0, 0)
+        art.setOverlay(red, "40%")
+        // 70 % up from the bottom: halfway between the 40 % stop and the top, the overlay at half its alpha (64).
+        val mid = pixel(art, h / 2, Math.round(h * 0.3f))
+        assertEquals("premultiplied: still red, half as opaque", over(android.graphics.Color.argb(64, 200, 0, 0)), mid, 3)
+        // A stop in CSS px: 120 px up a 200 px player is 60 %: halfway up is still inside it (the card's 25 %, which a
+        // length used to fall back to, would have it fading there).
+        art.setOverlay(red, "120px")
+        assertPixel("inside 120 px", over(red), art, h / 2, Math.round(h - 100 * dp))
+        assertTrue("past it, fading", android.graphics.Color.green(pixel(art, h / 2, Math.round(h - 170 * dp))) > android.graphics.Color.green(over(red)) + 5)
+    }
+
+    /** An opaque white picture: what an overlay drawn over it reads plainly in the pixels. */
+    private fun whiteArt() = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) }
+
+    /** [c] composited over white. */
+    private fun over(c: Int): Int {
+        val a = android.graphics.Color.alpha(c) / 255f
+        fun ch(x: Int) = Math.round(255 * (1 - a) + x * a)
+        return android.graphics.Color.rgb(ch(android.graphics.Color.red(c)), ch(android.graphics.Color.green(c)), ch(android.graphics.Color.blue(c)))
+    }
+
+    /** The y [fraction] of the player's height up from its bottom, in [art]. */
+    private fun below(art: dev.glassworks.engine.vitro.cards.MmpArtView, fraction: Float) =
+        Math.round(art.playerBottom - (art.playerBottom - art.playerTop) * fraction)
+
+    private fun pixel(v: View, x: Int, y: Int): Int {
+        val bmp = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+        v.draw(android.graphics.Canvas(bmp))
+        return bmp.getPixel(x, y)
+    }
+
+    private fun assertPixel(what: String, expected: Int, v: View, x: Int, y: Int) = assertEquals(what, expected, pixel(v, x, y), 3)
+
+    private fun assertEquals(what: String, expected: Int, actual: Int, tolerance: Int) {
+        val ok = listOf(android.graphics.Color::red, android.graphics.Color::green, android.graphics.Color::blue)
+            .all { kotlin.math.abs(it(expected) - it(actual)) <= tolerance }
+        assertTrue("$what: #${Integer.toHexString(expected)} against #${Integer.toHexString(actual)}", ok)
     }
 
     @Test

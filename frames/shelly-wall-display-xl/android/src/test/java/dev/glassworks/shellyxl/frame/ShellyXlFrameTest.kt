@@ -4,6 +4,7 @@ import android.app.Application
 import dev.glassworks.frame.Capability
 import dev.glassworks.frame.FrameRelease
 import dev.glassworks.frame.GenericAndroid
+import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.shellyxl.ShellyXlApp
 import dev.glassworks.shellyxl.ShellyXlParts
@@ -11,6 +12,8 @@ import dev.glassworks.shellyxl.relay.RelayDefinition
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.update.AppVersion
 import dev.glassworks.update.FrameUpdateModel
+import dev.glassworks.update.SilentUpdates
+import dev.glassworks.update.UpdateChannelRow
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,6 +61,39 @@ class ShellyXlFrameTest {
         assertEquals("shelly-wall-display-xl-v0.2.0", ShellyXlApp.RELEASES.tag("0.2.0"))
         assertEquals(null, ShellyXlApp.RELEASES.tagVersion("generic-android-v0.2.0"))
         assertEquals(null, ShellyXlApp.RELEASES.tagVersion("v0.2.0"))
+    }
+
+    @Test fun itsDevicePageHasEveryFramesRows() {
+        val stateFile = File(File(app.cacheDir, "xl-device-page-test").apply { mkdirs() }, "frame-bundle").apply { writeText("none - 0 -\n") }
+        fun page(updateService: Boolean): List<SettingsItem> {
+            val map = mutableMapOf(FrameRelease.ID_PROP to ShellyXlFrame.ID, FrameRelease.VERSION_PROP to "0.2.0")
+            if (updateService) map[ShellyXlAgent.Names.UPDATE_VERSION] = "1"
+            val props = object : XlProps {
+                override fun get(name: String) = map[name].orEmpty()
+                override fun set(name: String, value: String) { map[name] = value }
+            }
+            val frame = ShellyXlFrame(app, agent = ShellyXlAgent(props = props, bundleState = stateFile, ownerUid = { 0 }), prop = props::get)
+            val section = frame.deviceSection(app)!!
+            assertEquals(GenericAndroid.DEVICE, section.id)
+            assertEquals(ShellyXlFrame.DISPLAY_NAME, section.title)
+            return section.items
+        }
+        fun title(i: SettingsItem) = when (i) {
+            is SettingsItem.Info -> i.title()
+            is SettingsItem.Choice -> i.title
+            is SettingsItem.Action -> i.title
+            else -> null
+        }
+        fun silent(items: List<SettingsItem>) = items.filterIsInstance<SettingsItem.Info>().single { it.title() == GenericAndroid.SILENT_UPDATES_TITLE }.detail()
+
+        val items = page(updateService = true)
+        val titles = items.map(::title)
+        assertEquals("the update channel sits under silent updates, as on every frame",
+            titles.indexOf(GenericAndroid.SILENT_UPDATES_TITLE) + 1, titles.indexOf(UpdateChannelRow.TITLE))
+        assertTrue(GenericAndroid.FRAME_VERSION_TITLE in titles)
+        assertTrue("a 0.2.0 boot image installs frame updates from here", GenericAndroid.FRAME_UPDATE_TITLE in titles)
+        assertEquals(SilentUpdates.RootService.detail, silent(items))
+        assertEquals("no root update service in the boot image: it says so", SilentUpdates.NoRootService.detail, silent(page(updateService = false)))
     }
 
     @Test fun frameReleaseDistinguishesPreVerifierBootImagesFromOtaCapableOnes() {

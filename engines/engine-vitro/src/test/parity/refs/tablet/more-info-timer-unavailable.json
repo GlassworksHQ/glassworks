@@ -75,6 +75,19 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "0",
+   "x": 221.5,
+   "y": 214.78,
+   "w": 8,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "hh*",
    "x": 205.5,
    "y": 200.78,
@@ -101,6 +114,19 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "15",
+   "x": 275.5,
+   "y": 214.78,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "mm*",
    "x": 269.5,
    "y": 200.78,
@@ -122,6 +148,19 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(204, 204, 204)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "00",
+   "x": 333.5,
+   "y": 214.78,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
    "transform": "none"
   },
   {
@@ -198,6 +237,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

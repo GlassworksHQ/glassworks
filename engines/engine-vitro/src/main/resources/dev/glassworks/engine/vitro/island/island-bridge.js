@@ -1,7 +1,7 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-/* global vitroWatchFrontend, vitroFrontendOwner */
+/* global vitroWatchFrontend, vitroFrontendOwner, vitroOverflowGiven */
 
 // The island server's capability: the proxy and the bridge answer only under it (or a request this page's address is
 // the Referer of). The page's address, kept: a card's history.pushState must not take it away (see wireEvents).
@@ -1087,10 +1087,10 @@ function connectBridge() {
           el.style.height = ok ? h + 'px' : '0';
         }
       } else if (m.type === 'overflow') {
-        // How far the panel's view of this page reaches past the card's end (vitroOverflowGiven): the card is the
-        // viewport's width less it, once the viewport is the view's width the answer names (`view`, #1721).
+        // How far the panel's view of this page reaches past the card's end, and the island's width, which the card
+        // takes (vitroOverflowGiven, #1721).
         const mount = document.getElementById('mount');
-        if (mount) vitroOverflowGiven(mount, m.end, m.view);
+        if (mount) vitroOverflowGiven(mount, m.end, m.card);
       } else if (m.type === 'trim') {
         // How much narrower than the island's whole device px the card's cell is on HA's page (vitroTrimGiven).
         const mount = document.getElementById('mount');

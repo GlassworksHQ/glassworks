@@ -39,17 +39,35 @@ object VitroFailures {
      * card, or in code no card owns (null). Logged once per kind: the same card type failing the same way at the same
      * place on every state update writes one line, not one per update. Never throws.
      */
+    @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: containOrThrow rethrows any other Error
     fun report(where: String, cardType: String?, error: Throwable) {
-        count.incrementAndGet()
-        runCatching { listener?.invoke(where, cardType, error) }
-        val site = error.stackTrace.firstOrNull { it.className.startsWith("dev.glassworks") } ?: error.stackTrace.firstOrNull()
-        val key = "$where|$cardType|${error.javaClass.name}|$site"
-        if (logged.size >= MAX_LOGGED || logged.putIfAbsent(key, true) != null) return
-        runCatching {
-            val what = cardType?.let { "The $it card" } ?: "A card update"
-            Log.w(TAG, "$what failed in $where and was contained (${error.javaClass.simpleName} at $site); " +
-                "later failures like it aren't logged", error)
+        // Whole: a report made with little stack left (a real overflow's) can overflow itself, and is dropped then.
+        try {
+            count.incrementAndGet()
+            runCatching { listener?.invoke(where, cardType, error) }
+            val site = error.stackTrace.firstOrNull { it.className.startsWith("dev.glassworks") } ?: error.stackTrace.firstOrNull()
+            val key = "$where|$cardType|${error.javaClass.name}|$site"
+            if (logged.size >= MAX_LOGGED || logged.putIfAbsent(key, true) != null) return
+            runCatching {
+                val what = cardType?.let { "The $it card" } ?: "A card update"
+                Log.w(TAG, "$what failed in $where and was contained (${error.javaClass.simpleName} at $site); " +
+                    "later failures like it aren't logged", error)
+            }
+        } catch (e: Throwable) {
+            containOrThrow(e)
         }
+    }
+
+    /**
+     * Whether a card's guard contains [error] ([containOrThrow]): any [Exception], and a [StackOverflowError] (a config
+     * nested deep enough to overflow a card's build, measure or draw fails that card, not the app, #1826). Any other
+     * [Error] (out of memory, a missing class) is the app's, and goes on.
+     */
+    fun containable(error: Throwable): Boolean = error is Exception || error is StackOverflowError
+
+    /** In a guard's `catch (e: Throwable)`: [error] goes on unless the guard contains it ([containable]). */
+    fun containOrThrow(error: Throwable) {
+        if (!containable(error)) throw error
     }
 
     /** Tests: forget what was logged and counted. */
@@ -66,10 +84,12 @@ object VitroFailures {
  * card instead.
  */
 class GuardedHandler(looper: Looper = Looper.getMainLooper()) : Handler(looper) {
+    @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
     override fun dispatchMessage(msg: Message) {
         try {
             super.dispatchMessage(msg)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            VitroFailures.containOrThrow(e)
             VitroFailures.report("update", null, e)
         }
     }

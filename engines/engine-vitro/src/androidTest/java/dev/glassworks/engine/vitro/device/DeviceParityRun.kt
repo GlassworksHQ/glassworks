@@ -286,6 +286,11 @@ class DeviceParityRun {
                     // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
                     // history) has no flag to wait on.
                     if (engine == "web" && waited < WEB_SETTLE_MS) continue
+                    // Vitro still loading a picture (VitroCardContext.pendingImageLoads, as the host harness waits for it,
+                    // #793): a screen can hold still while one is on its way, and is captured blank. A 13 MiB picture on a
+                    // screen with two large SVG floor plans (#1804: about a second each on the loader's three threads)
+                    // arrived after two still screenshots. Up to half the budget, as HA's pending flags above.
+                    if (engine == "vitro" && dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get() > 0 && waited < timeoutMs / 2) continue
                     // A More Info dialog still loading what it shows (a spinner in it: an update's release notes, fetched
                     // after it opens) can hold still meanwhile: not ready while either side shows one, up to half the
                     // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691).

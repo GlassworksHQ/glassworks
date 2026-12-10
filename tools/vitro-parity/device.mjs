@@ -560,7 +560,7 @@ async function main() {
           }
           // What to do with the result, in lib/redraw.mjs's order: drawn once more (at most once a screen) for a capture
           // that stayed blank, at once; split for an overflow, no frame or HA's frontend; drawn once more for an island
-          // not drawn, once the screen isn't split for another reason; else kept.
+          // not drawn, or islands that hadn't gone still (#1721), once the screen isn't split for another reason; else kept.
           const unframedSpent = unframedSplits >= UNFRAMED_SPLITS;
           const step = vitroStep(batch, r, { unframedSpent });
           const redraw = (why) => {
@@ -621,7 +621,7 @@ async function main() {
             current = null;
             return send(res, 200, {});
           }
-          if (step === 'islands') return redraw('islands');
+          if (step === 'islands' || step === 'unsettled') return redraw(step);
           writeFileSync(join(dir, 'batch.json'), JSON.stringify({
             id: batch.id, cases: batch.cases, sections: batchSections(batch.cases.map((id) => byId.get(id))), view: batch.view, canvas: CANVAS,
             // A More Info screen: its slots are the dialog's surface, compared as the case's one `dialog` (DeviceParityReportTest).
@@ -635,8 +635,14 @@ async function main() {
             ...(adbRecord(batch) ? { adb: adbRecord(batch) } : {}),
           }, null, 1));
           if (adbRecord(batch)) adbScreens[batch.id] = adbRecord(batch);
-          // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport).
-          if (islandStates.size) writeFileSync(join(dir, 'islands.json'), JSON.stringify(Object.fromEntries(islandStates), null, 1));
+          // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport), and
+          // how old that report was at the capture (`age`, ms, as /island/states says it): a page that stopped reporting
+          // long before tells nothing of what the capture shows (#1721).
+          if (islandStates.size) {
+            const now = Date.now();
+            // eslint-disable-next-line security/detect-non-literal-fs-filename -- the run's own output dir, not user input
+            writeFileSync(join(dir, 'islands.json'), JSON.stringify(Object.fromEntries([...islandStates].map(([k, v]) => [k, { ...v, age: now - v.at }])), null, 1));
+          }
           done[r.batch] = Date.now() - currentStart;
           if (r.dump && r.dump.native === false) frontend[batch.cases[0]] = batch.id;
           current = null;

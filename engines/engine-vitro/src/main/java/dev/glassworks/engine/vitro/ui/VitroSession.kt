@@ -162,6 +162,12 @@ class VitroSession(
      */
     val matchedNeedFrontend: (card: CardConfig, reason: String) -> Unit = { _, _ -> },
     /**
+     * The SVG picture at [url] (as a card's config gives it) is one Vitro doesn't draw as HA does ([reason]; #1804,
+     * [dev.glassworks.engine.vitro.ui.SvgFallback]): the views holding it go to HA's frontend. Main thread. The
+     * default (tests, no engine) does nothing.
+     */
+    val svgNeedsFrontend: (url: String, reason: String) -> Unit = { _, _ -> },
+    /**
      * Whether the page's connection to Home Assistant is up now: what a web island's `hass.connected` says. The
      * default (tests, no engine) is up.
      */
@@ -209,6 +215,9 @@ class VitroSession(
 ) {
     /** The main thread, for the cards' own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler = GuardedHandler(Looper.getMainLooper())
+
+    /** The image loader's GETs: redirects followed hop by hop, the panel's token on HA's own origin only ([HaFetch]). */
+    internal val http: HaFetch by lazy { HaFetch({ haBase }, accessToken) }
 
     /** HA's energy collections on this page's connection, by key (HA's `connection._energy_<key>`). Main thread. */
     private val energyCollections = HashMap<String, EnergyCollection>()

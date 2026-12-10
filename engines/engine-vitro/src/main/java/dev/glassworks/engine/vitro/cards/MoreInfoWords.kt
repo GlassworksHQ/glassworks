@@ -50,14 +50,25 @@ internal class MoreInfoWords(private val ctx: VitroCardContext, private val setS
      */
     val pending: Boolean get() = asked && !drawn
 
+    /** The store tells the sheet as its words land, ahead of the other display data ([EntityStore.wordsWaiters]). */
+    private var unwait: (() -> Unit)? = null
+
     /** The sheet opens for [id]: its words are asked for now, in the tap's own frame, before its body is built. */
     fun open(id: String) {
         ctx.main.removeCallbacks(wait)
+        unwait?.invoke()
         entityId = id
+        // Waited for before they're asked: an answer landing as [VitroCardContext.loadDisplay] returns is told too.
+        unwait = ctx.store.wordsWaiters.waitFor(id)
         asked = ctx.loadDisplay(listOf(id)) && missing()
         drawn = false
         holding = asked
-        if (holding) ctx.main.postDelayed(wait, MORE_INFO_WORDS_WAIT_MS)
+        if (holding) ctx.main.postDelayed(wait, MORE_INFO_WORDS_WAIT_MS) else stopWaiting()
+    }
+
+    private fun stopWaiting() {
+        unwait?.invoke()
+        unwait = null
     }
 
     /** The sheet is about to bind a state. */
@@ -71,6 +82,7 @@ internal class MoreInfoWords(private val ctx: VitroCardContext, private val setS
             drawn = true
             holding = false
             ctx.main.removeCallbacks(wait)
+            stopWaiting()
         }
         setShown(if (holding) View.INVISIBLE else View.VISIBLE)
     }
@@ -78,12 +90,14 @@ internal class MoreInfoWords(private val ctx: VitroCardContext, private val setS
     /** The sheet is released (dismissed, or detached, after which no bind comes): it waits no more, and shows. */
     fun release() {
         ctx.main.removeCallbacks(wait)
+        stopWaiting()
         if (holding) giveUp()
     }
 
     /** Waits no more: the body shows what it has, and nothing counts as on its way. */
     private fun giveUp() {
         ctx.main.removeCallbacks(wait)
+        stopWaiting()
         holding = false
         asked = false
         setShown(View.VISIBLE)
