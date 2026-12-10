@@ -598,7 +598,8 @@
 @media (max-width: 900px) {
   .sticky {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 38svh minmax(0, 1fr);
+    /* the text takes what its tallest beat needs, and the panel drawing gets the rest */
+    grid-template-rows: minmax(0, 1fr) auto;
     gap: 10px;
     align-items: start;
     top: 81px;
@@ -620,9 +621,12 @@
     max-height: none;
   }
 
+  .stage {
+    min-height: 0;
+  }
+
   .text {
     grid-row: 2;
-    overflow: hidden;
   }
 
   .beat {
@@ -672,12 +676,48 @@
   }
 
   .dots {
-    right: 8px;
-    top: 19svh;
+    right: 12px;
+    top: 14px;
+    transform: none;
   }
 
   .scrollHint {
     display: none;
+  }
+}
+
+/* short phones: tighter type, and the tier list keeps its names only, so every beat fits with the panel still in view */
+@media (max-width: 900px) and (max-height: 760px) and (min-height: 501px) {
+  .beat {
+    gap: 8px;
+  }
+
+  .h1 {
+    font-size: 23px;
+  }
+
+  .h2 {
+    font-size: 19px;
+  }
+
+  .lede,
+  .body {
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+
+  .pair dd {
+    font-size: 17px;
+  }
+
+  .tiers span {
+    display: none;
+  }
+
+  .primary,
+  .secondary {
+    padding-block: 8px;
+    font-size: 13.5px;
   }
 }
 

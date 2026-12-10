@@ -289,7 +289,7 @@ export function VitroStory(props: VitroStoryProps) {
             <span className={`${s.label} ${s.labelLit}`}>Vitro</span>
             <h2 className={s.h2}>So we took the browser out</h2>
             <p className={s.body}>
-              Vitro connects straight to Home Assistant, reads your existing dashboard, themes, fonts, and templates, and draws every card right on screen. It
+              Vitro connects straight to Home Assistant, reads your existing dashboard, themes, fonts, and templates, and draws your cards right on screen. It
               holds <b>{FPS(vitro.scrollFps)}</b> while scrolling, roughly 2.5× smoother on screen, using just <b>{MB(vitro.ramMb)}</b> of memory.
             </p>
             <dl className={s.pair}>
@@ -493,7 +493,16 @@ export function VitroStory(props: VitroStoryProps) {
 
         <nav className={s.dots} aria-label="Story steps">
           {BEATS.map((_, i) => (
-            <button key={i} type="button" className={`${s.dot} ${active === i ? s.dotOn : ""}`} onClick={() => goTo(i)} aria-label={`Step ${i + 1} of ${BEATS.length}`} aria-current={active === i} />
+            <button
+              key={i}
+              type="button"
+              className={`${s.dot} ${active === i ? s.dotOn : ""}`}
+              onClick={() => {
+                goTo(i);
+              }}
+              aria-label={`Step ${i + 1} of ${BEATS.length}`}
+              aria-current={active === i}
+            />
           ))}
         </nav>
       </div>

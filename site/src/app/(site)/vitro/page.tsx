@@ -260,7 +260,7 @@ export default async function VitroPage() {
                 <h3>Install Glassworks</h3>
                 <p>
                   Any Android 6+ tablet works with no rooting required: start from <Link href="/frames/generic-android">Generic Android</Link>. Supported wall
-                  panels install right from <a href={androidInstall?.href ?? KILN}>Kiln</a>. Already running Glassworks? Update under Settings → Updates in Home
+                  panels install right from <a href={KILN}>Kiln</a>. Already running Glassworks? Update under Settings → Updates in Home
                   Assistant.
                 </p>
               </div>
