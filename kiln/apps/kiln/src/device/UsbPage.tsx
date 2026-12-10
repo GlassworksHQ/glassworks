@@ -158,10 +158,16 @@ function ApkField({ s, session }: { s: UsbState; session: UsbSession }) {
   );
 }
 
+/** The frame's page that downloads its APK from the device's own browser, no USB (installer.json `onDevice`), if it has one. */
+function onDeviceHref(dev: UsbFrame, base?: string): string | undefined {
+  return dev.onDevice && base !== undefined ? `${base}/${dev.onDevice.route}` : undefined;
+}
+
 const WHAT_KILN_DOES = 'Kiln installs Glassworks, grants the permissions it needs, and sets it as the home screen. Your existing apps and data stay untouched, and Undo removes Glassworks anytime.';
 
-function Find({ s, session }: { s: UsbState; session: UsbSession }) {
+function Find({ s, session, base }: { s: UsbState; session: UsbSession; base?: string }) {
   const dev = useDevice();
+  const apk = onDeviceHref(dev, base);
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{s.flow === 'undo' ? `Plug in ${dev.the} to undo` : `Plug in ${dev.the}`}</h2>
@@ -170,6 +176,7 @@ function Find({ s, session }: { s: UsbState; session: UsbSession }) {
         : `Plug it in with its USB cable (USB debugging can stay off for now). Kiln only identifies ${dev.the} here — nothing on it changes.`}</p>
       <ApkField s={s} session={session} />
       {s.flow === 'install' && <p className="small">Needs {s.release ? dev.needs.release : dev.needs.local} or newer. {WHAT_KILN_DOES}</p>}
+      {s.flow === 'install' && apk && <p className="small">No USB cable? <Link className="link" href={apk}>Download the APK instead</Link>, from the tablet&apos;s own browser.</p>}
       {s.changed && <p className="small">{`An earlier attempt already changed ${dev.the}.`}</p>}
       {s.finding && <p className="status work" role="status">{`Pick ${dev.the} in the browser list…`}</p>}
       {s.findError && <p className="status err" role="alert">{s.findError}</p>}
@@ -538,9 +545,9 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
   return (
     <UsbFrameContext.Provider value={dev}>
       <Shell steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip}>
-        {chip?.kind === 'bad' ? <Browser />
+        {chip?.kind === 'bad' ? <Browser>{onDeviceHref(dev, base) && <Link className="btn ghost" href={onDeviceHref(dev, base)!}>Download the APK instead</Link>}</Browser>
           : s.screen === 'off' ? <Off />
-          : s.screen === 'find' ? <Find {...p} />
+          : s.screen === 'find' ? <Find {...p} base={base} />
           : s.screen === 'named' ? <Named {...p} />
           : s.screen === 'brand' ? <Brand {...p} />
           : s.screen === 'debug' ? <Debug {...p} />
