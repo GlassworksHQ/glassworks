@@ -97,6 +97,8 @@ class VitroRawConfigReadRatchetTest {
             """val h = if (raw.isNull("x")) null else raw.optString("x")""",
             """val h = if (raw.optJSONObject("a")?.isNull("x") == true) null else raw.optJSONObject("a")?.optString("x")""",
             """fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key, "").ifEmpty { null }""",
+            """val alt = if (config.has("alt") && !config.isNull("alt")) config.optString("alt") else null""",
+            """val p = raw?.takeIf { it.has("prefix") && !it.isNull("prefix") }?.optString("prefix", "")""",
         )
         for (src in guarded) assertEquals(src, 0, RawReads.count(src))
         val unguarded = listOf(
@@ -104,6 +106,9 @@ class VitroRawConfigReadRatchetTest {
             """val g = if (other.isNull("x")) null else raw.optString("x")""",
             """val h = if (raw.isNull(key)) null else raw.optString(other)""",
             """val i = if (raw.optJSONObject("a")?.isNull("x") == true) null else raw.optJSONObject("b")?.optString("x")""",
+            """val v = if (!raw.isNull("vertical")) raw.optBoolean("vertical") else raw.optString("layout") == "vertical"""",
+            """val p = raw?.takeIf { !it.isNull("prefix") }?.optString("suffix", "")""",
+            """val p = if (it.isNull("prefix")) null else raw.optString("prefix")""",
         )
         for (src in unguarded) assertEquals(src, 1, RawReads.count(src))
     }
@@ -141,25 +146,70 @@ class VitroRawConfigReadRatchetTest {
     /** Raw `optString` reads of config in Kotlin source [src]. */
     private object RawReads {
         private val READ = Regex("""(?<![\w$])optString\(""")
+        private val NULL_CHECK = Regex("""(?<![\w$])isNull\(""")
+
+        /** What leads up to a declared name on its line: `fun `, `fun JSONObject.`, `override fun <T> T.`. */
+        private val DECLARATION = Regex("""\bfun\s+(?:<[^>]*>\s*)?(?:[\w.<>?, ]+\.)?$""")
 
         fun count(src: String): Int {
+            // The same source twice, at the same columns: [code] to find calls in (strings blanked, so a string holds
+            // no call), [text] to compare what a call reads (its strings kept).
             val code = KotlinComments.code(src)
-            return READ.findAll(code).count { m -> isConfigRead(code, m.range.first) }
+            val text = KotlinComments.strip(src)
+            return READ.findAll(code).count { m -> isConfigRead(code, text, m.range.first) }
         }
 
-        private fun isConfigRead(code: String, at: Int): Boolean {
+        private fun isConfigRead(code: String, text: String, at: Int): Boolean {
             val lineStart = code.lastIndexOf('\n', at - 1) + 1
-            if ("isNull(" in code.substring(lineStart, at)) return false
+            if (DECLARATION.containsMatchIn(code.substring(lineStart, at))) return false
+            if (guarded(code, text, lineStart, at)) return false
             return names(receiver(code, at)).none { it in PAYLOAD }
         }
 
         /**
-         * The expression `optString` at [at] is called on: `card.raw.optJSONObject("x")` for
-         * `card.raw.optJSONObject("x")?.optString(…)`, across a chain's line breaks; "" for a bare call.
+         * Is the read at [at] behind a null check of the same receiver and key, earlier on its line
+         * (`if (c.isNull("x")) … else c.optString("x")`, or `c.takeIf { !it.isNull("x") }?.optString("x")`)? A check of
+         * another key or object guards nothing.
          */
-        fun receiver(code: String, at: Int): String {
+        private fun guarded(code: String, text: String, lineStart: Int, at: Int): Boolean {
+            val read = call(code, text, at)
+            val readReceiver = receiverRange(code, at)
+            return NULL_CHECK.findAll(code.substring(lineStart, at)).any { m ->
+                val at2 = lineStart + m.range.first
+                val check = call(code, text, at2)
+                check == read ||
+                    // `it` inside the read's own `takeIf { … }`: the object the read is called on.
+                    check.first == "it" && check.second == read.second && at2 in readReceiver && ".takeIf{" in read.first
+            }
+        }
+
+        /** The receiver and first argument of the call whose name starts at [at], as [text] spells them, without whitespace. */
+        private fun call(code: String, text: String, at: Int): Pair<String, String> {
+            val open = code.indexOf('(', at)
+            var end = open + 1
+            var depth = 0
+            while (end < code.length) {
+                val c = code[end]
+                if (c == '(' || c == '[' || c == '{') depth++
+                else if (c == ')' || c == ']' || c == '}') { if (depth == 0) break; depth-- }
+                else if (c == ',' && depth == 0) break
+                end++
+            }
+            fun squash(s: String) = s.filterNot { it.isWhitespace() }
+            return squash(receiver(code, at, text)) to squash(text.substring(open + 1, end))
+        }
+
+        /**
+         * The expression `optString` at [at] is called on: `card.raw.optJSONObject("x")` for
+         * `card.raw.optJSONObject("x")?.optString(…)`, across a chain's line breaks; "" for a bare call. It's found in
+         * [code] and read from [text], the same source at the same columns.
+         */
+        fun receiver(code: String, at: Int, text: String = code): String = text.substring(receiverRange(code, at))
+
+        /** Where [receiver] is in [code]: from its first name (a `!` before it is the condition's, not the chain's) to its dot. */
+        fun receiverRange(code: String, at: Int): IntRange {
             var i = at
-            if (code.getOrNull(i - 1) != '.') return ""
+            if (code.getOrNull(i - 1) != '.') return at until at
             i--
             if (code.getOrNull(i - 1) == '?') i--
             val end = i
@@ -168,24 +218,31 @@ class VitroRawConfigReadRatchetTest {
             while (k >= 0) {
                 val c = code[k]
                 when {
-                    c == ')' || c == ']' -> depth++
-                    c == '(' || c == '[' -> if (depth == 0) break else depth--
+                    c == ')' || c == ']' || c == '}' -> depth++
+                    c == '(' || c == '[' || c == '{' -> if (depth == 0) break else depth--
                     depth > 0 -> Unit
                     c.isLetterOrDigit() || c == '_' || c == '.' || c == '?' || c == '!' -> Unit
                     c.isWhitespace() -> {
                         // A chain broken over lines (`msg\n  .optJSONObject(…)`, or `.optString(` itself on the next
                         // line) goes on; anything else ends it.
+                        // So does a call's trailing lambda after its name (`raw.takeIf { … }`).
                         val next = code.substring(k, end).trimStart()
-                        if (!(next.isEmpty() || next.startsWith(".") || next.startsWith("?."))) break
+                        var b = k
+                        while (b >= 0 && code[b].isWhitespace()) b--
+                        val before = code.getOrNull(b)
+                        val lambda = next.startsWith("{") && before != null && (before.isLetterOrDigit() || before == '_')
+                        if (!(next.isEmpty() || next.startsWith(".") || next.startsWith("?.") || lambda)) break
                     }
                     else -> break
                 }
                 k--
             }
-            return code.substring(k + 1, end)
+            var start = k + 1
+            while (start < end && code[start] == '!') start++
+            return start until end
         }
 
-        /** The names a receiver chain is made of, at its top level: `ctx`, `haConfig`, `optJSONObject` for `ctx.haConfig().optJSONObject(…)`. */
+        /** The names a receiver chain is made of, at its top level (not inside a call's parentheses or a lambda): `ctx`, `haConfig`, `optJSONObject` for `ctx.haConfig().optJSONObject(…)`. */
         fun names(chain: String): List<String> {
             val out = ArrayList<String>()
             val cur = StringBuilder()
@@ -193,8 +250,8 @@ class VitroRawConfigReadRatchetTest {
             fun flush() { if (cur.isNotEmpty()) { out += cur.toString(); cur.clear() } }
             for (c in chain) {
                 when {
-                    c == '(' || c == '[' -> { if (depth == 0) flush(); depth++ }
-                    c == ')' || c == ']' -> depth--
+                    c == '(' || c == '[' || c == '{' -> { if (depth == 0) flush(); depth++ }
+                    c == ')' || c == ']' || c == '}' -> depth--
                     depth > 0 -> Unit
                     c.isLetterOrDigit() || c == '_' -> cur.append(c)
                     else -> flush()
@@ -272,6 +329,7 @@ class VitroRawConfigReadRatchetTest {
             "cards/MushroomNumberCard.kt" to 2,
             "cards/MushroomParts.kt" to 1,
             "cards/MushroomSelectCard.kt" to 1,
+            "cards/MushroomTileLayout.kt" to 1,
             "cards/MushroomTitleCard.kt" to 3,
             "cards/PictureCard.kt" to 6,
             "cards/PictureElementsCard.kt" to 14,
@@ -284,7 +342,7 @@ class VitroRawConfigReadRatchetTest {
             "cards/SwipeCard.kt" to 2,
             "cards/TemplateVariables.kt" to 3,
             "cards/ThermostatCard.kt" to 1,
-            "cards/TileCard.kt" to 2,
+            "cards/TileCard.kt" to 3,
             "cards/TileCardFeatures.kt" to 4,
             "cards/TileCardModeFeatures.kt" to 5,
             "cards/TileCardNumericFeatures.kt" to 2,
@@ -304,7 +362,7 @@ class VitroRawConfigReadRatchetTest {
             "model/HaConfigErrors.kt" to 1,
             "model/HomeDashboardStrategy.kt" to 3,
             "model/HomeEntityFilters.kt" to 1,
-            "model/LovelaceModel.kt" to 27,
+            "model/LovelaceModel.kt" to 28,
             "model/OriginalStatesStrategy.kt" to 7,
             "model/ViewChrome.kt" to 3,
             "ui/ActionGestures.kt" to 1,
