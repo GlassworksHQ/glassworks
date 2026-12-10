@@ -32,16 +32,16 @@ export function unsettledWait(w) {
   return /still changing|out of time|deadline reached/.test(outcome);
 }
 
-/** The log line for a screen drawn once more for [why] ([redrawReason]), with an unsettled one's [counts] ([mountChanges]). */
+/** The log line for a screen drawn once more for [why] ([redrawReason]), with its islands' [counts] ([mountChanges]). */
 export function redrawNote(id, why, r, counts) {
   if (why === 'blank') return `${id}: drawing it once more for a capture that isn't blank`;
+  const changes = counts ? `, ${mountChangesNote(counts)}` : '';
   if (why === 'unsettled') {
-    const changes = counts ? `, ${mountChangesNote(counts)}` : '';
     return `${id}: its islands hadn't gone still when the island wait ended (${r.islands.outcome})${changes}: drawing it once more`;
   }
   const w = r?.islands;
   const count = w ? ` (${w.drawn} of ${w.total} drawn when the island wait ended: ${w.outcome})` : '';
-  return `${id}: ${r.missedIslands.length} island(s) not drawn at the capture${count}: drawing it once more`;
+  return `${id}: ${r.missedIslands.length} island(s) not drawn at the capture${count}${changes}: drawing it once more`;
 }
 
 /**
@@ -97,14 +97,17 @@ export function mountChangesNote(counts) {
 
 /**
  * The cards to fail for a width loop on screen [batch], by case id, each with why (#1840). Only on a screen drawn once
- * more because its islands hadn't gone still ([redrawReason]'s `unsettled`): on its first draw ([step] `unsettled`) and
- * on the redraw ([batch].redrawn `unsettled`). The redraw's result is kept whatever its wait says, so a loop on the first
- * draw alone would otherwise pass. [counts] is [mountChanges] of the draw; [r] Vitro's result, whose dump's slots name
+ * more ([redrawReason], whatever the reason): on its first draw ([step] `blank`, `islands` or `unsettled`) and on the
+ * redraw ([batch].redrawn). The redraw's result is kept whatever it shows, so a loop on the first draw alone would
+ * otherwise pass, and `islands` comes before `unsettled`: one island missed while another looped is redrawn for the
+ * missed one (Codacy on #1859). [counts] is [mountChanges] of the draw; [r] Vitro's result, whose dump's slots name
  * their islands (`islandIds`) and section; [sections] the screen's ({case}, by section: batches.mjs's batchSections), or
  * null for a whole view, whose one case is the screen's. A looping island no slot names fails every card on the screen.
  */
+const REDRAWS = ['blank', 'islands', 'unsettled'];
+
 export function widthLoopFailures({ batch, step, r, counts, sections }) {
-  const draw = step === 'unsettled' ? 'first' : batch.redrawn === 'unsettled' ? 'second' : null;
+  const draw = REDRAWS.includes(step) ? 'first' : batch.redrawn ? 'second' : null;
   if (!draw) return {};
   const slots = (r && r.dump && Array.isArray(r.dump.slots)) ? r.dump.slots : [];
   const failed = {};

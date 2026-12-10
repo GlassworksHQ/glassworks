@@ -564,11 +564,11 @@ async function main() {
           const unframedSpent = unframedSplits >= UNFRAMED_SPLITS;
           const step = vitroStep(batch, r, { unframedSpent });
           // How many times each island's mount changed width on this draw (the parity extension's count, #1840). A screen
-          // drawn once more for islands that hadn't gone still logs it on each draw, and a card whose island ran a width
-          // loop (#1721) on either draw fails: the redraw's result is kept whatever it shows, so a loop on the first draw
-          // alone would otherwise pass.
+          // drawn once more (a blank capture, an island missed, islands not gone still) logs it on each draw, and a card
+          // whose island ran a width loop (#1721) on either draw fails: the redraw's result is kept whatever it shows, so
+          // a loop on the first draw alone would otherwise pass.
           const counts = mountChanges(islandStates);
-          if (batch.redrawn === 'unsettled') console.log(`  ${batch.id}: drawn once more, ${mountChangesNote(counts)}`);
+          if (batch.redrawn) console.log(`  ${batch.id}: drawn once more, ${mountChangesNote(counts)}`);
           for (const [id, why] of Object.entries(widthLoopFailures({ batch, step, r, counts, sections: batchSections(batch.cases.map((c) => byId.get(c))) }))) {
             if (failures[id]) continue;
             failures[id] = { why, batch: batch.id, log: '' };
