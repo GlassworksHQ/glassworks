@@ -375,6 +375,37 @@ class ImageUrlLoadTest {
         }
     }
 
+    @Test fun aPictureWaitingWhenDrawingTurnsOffGoesToHa() {
+        // One queued behind a draw that never ends, when that draw's second try turns SVG drawing off: it goes to HA's
+        // frontend from the fresh thread, never blank (#1811 review).
+        val stuck = java.util.concurrent.CountDownLatch(1)
+        val renders = java.util.concurrent.atomic.AtomicInteger()
+        dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = 600
+        dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = { if (renders.incrementAndGet() <= 2) stuck.await(60, java.util.concurrent.TimeUnit.SECONDS) }
+        try {
+            val c = ctx()
+            var planCame = false
+            var waitingCame = false
+            var waiting: Bitmap? = null
+            c.loadImage("/local/plan.svg") { planCame = true }
+            Thread.sleep(800)
+            c.loadImage("/local/plan2.svg") { waiting = it; waitingCame = true }
+            val deadline = System.nanoTime() + 10_000_000_000L
+            while (!(planCame && waitingCame) && System.nanoTime() < deadline) {
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
+                Thread.sleep(5)
+            }
+            assertTrue(waitingCame)
+            assertNull(waiting)
+            assertEquals("never drawn", 2, renders.get())
+            assertTrue(svgFallbacks.toList().toString(), "$base/local/plan2.svg" to "SVG drawing turned off after 2 draws that didn't finish" in svgFallbacks)
+        } finally {
+            stuck.countDown()
+            dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = null
+            dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = dev.glassworks.engine.vitro.ui.SvgPicture.DRAW_TIMEOUT_MS
+        }
+    }
+
     @Test fun aDrawLeftRunningThatFinishesNoLongerCounts() {
         // Only draws still running count toward turning SVG drawing off: one that finished late, after the watchdog gave
         // up on it, leaves room for the next.
@@ -406,10 +437,12 @@ class ImageUrlLoadTest {
     }
 
     @Test fun aStackOverflowWhileDrawingIsTheFiles() {
-        // AndroidSVG recursing with no end does so on every draw: recorded at once (#1811 review).
-        dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = { throw StackOverflowError("test") }
+        // AndroidSVG recursing with no end does so on every draw: recorded at once, not tried again (#1811 review).
+        val renders = java.util.concurrent.atomic.AtomicInteger()
+        dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = { renders.incrementAndGet(); throw StackOverflowError("test") }
         try {
             assertNull(load("/local/plan.svg"))
+            assertEquals("drawn once", 1, renders.get())
             assertEquals(listOf("$base/local/plan.svg" to "a draw that overflowed AndroidSVG's stack"), svgFallbacks.toList())
         } finally {
             dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = null

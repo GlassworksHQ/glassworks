@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.CardConfig
 
 /**
@@ -43,7 +44,7 @@ object SvgFallback {
             ?.let { "`${card.type}` `$where` is an SVG with $it, which Vitro doesn't draw as HA does" }
         of(card.raw.opt("image"), "image")?.let { return it }
         for (key in listOf("header", "footer")) {
-            val part = card.raw.optJSONObject(key)?.takeIf { it.optString("type") == "picture" } ?: continue
+            val part = card.raw.optJSONObject(key)?.takeIf { it.text("type") == "picture" } ?: continue
             of(part.opt("image"), "$key.image")?.let { return it }
         }
         return null
