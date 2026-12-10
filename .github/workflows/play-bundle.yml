@@ -1,0 +1,123 @@
+# The Google Play bundle (#1499, docs/releasing.md "Google Play"): dev.glassworks.play as one signed app bundle with
+# every ABI the frame runs, to upload to the Play Console by hand until release.yml uploads it through the Play
+# Developer API.
+#
+#   gh workflow run play-bundle.yml --ref main                    # the latest generic-android release's version
+#   gh workflow run play-bundle.yml --ref main -f version=1.1.1
+#   git push origin HEAD:test-build/play/<name>                   # the same from a branch, the latest release's version
+#   gh run download <run-id> -n glassworks-play-<version>-<sha>
+#
+# What it is:
+#   - The `play` build type of frames/generic-android/android at this commit, versionName <version> and its
+#     versionCode (build-logic AppVersionCode.kt). <version> must be a published, stable generic-android-v<version>
+#     release: the Play app offers an update only once the GitHub release says Play serves it (google-play-<version>.txt),
+#     so Play shouldn't serve a version GitHub doesn't have. A version Play has taken can't be uploaded again, so a
+#     second upload of one version needs the next release.
+#   - Signed with Glassworks' release key (`release-signing` environment, GENERIC_* secrets), which is Play's upload
+#     key; Play App Signing signs what Play serves with Google's own key.
+#   - Checked as PR CI checks it (tools/release/check-play-bundle.sh), plus its version and signing certificate.
+#   - Kept for 7 days. Only manual runs and pushes (write access) trigger it, and the environment admits only main
+#     and test-build/**, so pull requests from forks never get the key.
+name: Google Play bundle
+
+on:
+  push:
+    branches: ['test-build/play/**']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'MAJOR.MINOR.PATCH, a published generic-android release (default: the latest)'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-bundle-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: release-signing   # the upload key; this environment allows only main and test-build/**
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: The version, a published stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select((.draft or .prerelease) | not) | .tag_name') \
+            || { echo "::error::couldn't list the releases"; exit 1; }
+          if [ -n "$INPUT_VERSION" ]; then
+            v="$INPUT_VERSION"
+          else
+            t=$(grep -E '^generic-android-v[0-9]+[.][0-9]+[.][0-9]+$' <<< "$tags" | head -n 1 || true)
+            [ -n "$t" ] || { echo "::error::generic-android has no stable release"; exit 1; }
+            v="${t#generic-android-v}"
+          fi
+          [[ "$v" =~ ^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]] ||
+            { echo "::error::'$v' is not MAJOR.MINOR.PATCH (major < 10000, minor/patch < 100)"; exit 1; }
+          grep -qxF "generic-android-v$v" <<< "$tags" ||
+            { echo "::error::generic-android-v$v is not a published stable release"; exit 1; }
+          code="$(python3 tools/release/appversion.py code "$v")"
+          { echo "VERSION=$v"; echo "VERSION_CODE=$code"; echo "SHORT_SHA=${GITHUB_SHA::7}"; } >> "$GITHUB_ENV"
+          echo "dev.glassworks.play $v (versionCode $code) from $GITHUB_REF at ${GITHUB_SHA::7}" >> "$GITHUB_STEP_SUMMARY"
+
+      # AGP 9.3 / Gradle 9.8 / Kotlin 2.4 need JDK 17+; the app is developed on Temurin 21.
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+
+      - name: Release keystore
+        env:
+          GENERIC_KEYSTORE_B64: ${{ secrets.GENERIC_KEYSTORE_B64 }}
+        run: |
+          [ -n "$GENERIC_KEYSTORE_B64" ] || { echo "::error::secret GENERIC_KEYSTORE_B64 is not set (frames/generic-android/README.md)"; exit 1; }
+          umask 077
+          printf '%s' "$GENERIC_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/glassworks-release.jks"
+          echo "GENERIC_KEYSTORE_FILE=$RUNNER_TEMP/glassworks-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build the bundle
+        env:
+          GENERIC_REQUIRE_RELEASE_SIGNING: 'true'
+          GENERIC_KEYSTORE_PASSWORD: ${{ secrets.GENERIC_KEYSTORE_PASSWORD }}
+          GENERIC_KEY_ALIAS: glassworks   # not a secret; as a secret, GitHub would mask every "glassworks" in the log
+          GENERIC_KEY_PASSWORD: ${{ secrets.GENERIC_KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon :generic-android:bundlePlay -PgenericVersion="$VERSION"
+          mkdir dist
+          cp frames/generic-android/android/build/outputs/bundle/play/generic-android-play.aab \
+            "dist/glassworks-play-$VERSION.aab"
+
+      - name: Remove the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/glassworks-release.jks"
+
+      - name: Check and checksum
+        run: |
+          tools/release/check-play-bundle.sh --version "$VERSION" --signed "dist/glassworks-play-$VERSION.aab"
+          cd dist
+          sha256sum "glassworks-play-$VERSION.aab" > "glassworks-play-$VERSION.aab.sha256" && cat ./*.sha256
+          echo "- \`glassworks-play-$VERSION.aab\` ($(stat -c %s "glassworks-play-$VERSION.aab") bytes)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: glassworks-play-${{ env.VERSION }}-${{ env.SHORT_SHA }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7

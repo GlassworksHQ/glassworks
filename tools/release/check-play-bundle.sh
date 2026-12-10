@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Checks the Google Play build's app bundle (#1499, docs/releasing.md "Google Play"): dev.glassworks.play, targetSdk
+# 36 with the onBackPressed opt-out, none of the permissions Play's policies refuse, no update receiver, and GeckoView
+# for exactly the frame's ABIs. PR CI checks the unsigned bundle; play-bundle.yml the signed one it hands over.
+#   tools/release/check-play-bundle.sh <aab>
+#   tools/release/check-play-bundle.sh --version 1.1.1 --signed <aab>   also its version and Glassworks' release key
+# Needs java (bundletool, keytool, jarsigner), unzip and jq. bundletool is downloaded once, pinned by its digest.
+set -euo pipefail
+usage="usage: check-play-bundle.sh [--version X.Y.Z] [--signed] <aab>"
+version='' signed=false
+while [ $# -gt 1 ]; do
+  case "$1" in
+    --version) version="${2:?$usage}"; shift 2 ;;
+    --signed) signed=true; shift ;;
+    *) echo "$usage" >&2; exit 2 ;;
+  esac
+done
+aab="${1:?$usage}"
+[ -f "$aab" ] || { echo "::error::no bundle at $aab"; exit 1; }
+here="$(cd "$(dirname "$0")" && pwd)" root="$(cd "$here/../.." && pwd)"
+fail() { echo "::error::$aab: $*"; exit 1; }
+
+BUNDLETOOL_URL=https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
+bundletool="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/bundletool-1.18.3.jar"
+if ! echo "$BUNDLETOOL_SHA256  $bundletool" | sha256sum -c - >/dev/null 2>&1; then
+  curl -fsSL --retry 3 -o "$bundletool" "$BUNDLETOOL_URL"
+  echo "$BUNDLETOOL_SHA256  $bundletool" | sha256sum -c -
+fi
+
+manifest="$(java -jar "$bundletool" dump manifest --bundle "$aab")"
+grep -q 'package="dev.glassworks.play"' <<< "$manifest" || fail "isn't dev.glassworks.play"
+grep -q 'android:targetSdkVersion="36"' <<< "$manifest" || fail "doesn't target API 36"
+# At API 36 Android stops calling onBackPressed unless the app opts out; MainActivity's back needs it.
+grep -q 'android:enableOnBackInvokedCallback="false"' <<< "$manifest" || fail "lost its onBackPressed opt-out"
+permissions="$(grep 'uses-permission' <<< "$manifest" || true)"
+for perm in REQUEST_INSTALL_PACKAGES UPDATE_PACKAGES_WITHOUT_USER_ACTION INSTALL_PACKAGES REBOOT WRITE_SECURE_SETTINGS MANAGE_USB READ_LOGS OVERRIDE_WIFI_CONFIG WRITE_SETTINGS; do
+  if grep -q "android:name=\"android.permission.$perm\"" <<< "$permissions"; then fail "asks for $perm"; fi
+done
+if grep -q 'dev.glassworks.update.UpdateInstallReceiver' <<< "$manifest"; then fail "still has the update receiver"; fi
+
+# Listed once: grep -q on unzip's pipe can stop reading early, and pipefail turns unzip's SIGPIPE into a failure.
+listing="$(unzip -l "$aab")"
+abis="$(jq -r '.abis[]' "$root/frames/generic-android/design/frame.json")"
+for a in $abis; do
+  grep -q "base/lib/$a/libxul.so" <<< "$listing" || fail "has no $a GeckoView"
+done
+others="$(sed -n 's|.*base/lib/\([^/]*\)/.*|\1|p' <<< "$listing" | sort -u | grep -vxF -f <(printf '%s\n' "$abis") || true)"
+[ -z "$others" ] || fail "carries other ABIs: $others"
+
+if [ -n "$version" ]; then
+  code="$(python3 "$here/appversion.py" code "$version")"
+  grep -q "android:versionCode=\"$code\"" <<< "$manifest" || fail "isn't versionCode $code"
+  grep -q "android:versionName=\"$version\"" <<< "$manifest" || fail "isn't versionName $version"
+fi
+
+if $signed; then
+  # Signed whole (jarsigner, as Play reads an app bundle), with Glassworks' release key: Play's upload key.
+  # Not -strict: the release key's certificate is self-signed, as Android's are, which -strict counts as an error.
+  verified="$(jarsigner -verify "$aab")" || fail "jarsigner couldn't read it"
+  grep -qx 'jar verified.' <<< "$verified" || fail "isn't signed, or a file in it doesn't match its signature"
+  want="$(tr -d '[:space:]' < "$here/generic-release-cert.sha256")"
+  got="$(keytool -printcert -jarfile "$aab" | sed -n -E 's/^[[:space:]]*SHA256: ([0-9A-F:]{95})$/\1/p' | tr -d ':' | tr 'A-F' 'a-f' | sort -u | tr '\n' ' ' | sed 's/ $//')"
+  [ "$got" = "$want" ] || fail "signed with certificate ${got:-<none>}, not the release key $want"
+fi
+echo "ok: $aab, dev.glassworks.play${version:+ $version}, targetSdk 36, ABIs $(tr '\n' ' ' <<< "$abis")$($signed && echo '(release key)')"
