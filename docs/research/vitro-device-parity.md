@@ -10317,7 +10317,24 @@ The card's width doesn't come from the viewport any more:
 
 ### Proof
 
-PROOF_PLACEHOLDER
+- **Host, red on main and green with the fix** (**verified**, WSL Ubuntu 24.04, 2026-12-09):
+  - `island-width-loop.test.mjs` fails 2 of its 4 cases on main (the viewport 1.5 s and 3 s late) and passes 4 of 4 with the fix.
+  - `IslandOverflowTest`'s zero-width, out-of-window and owed-answer tests fail on main, each on the stray `end 0`.
+  - The hand-off test (`anAnswerOwedWhenThePageIsHandedOnIsSentByTheNextBuild`) fails without `Island.answerOwed`, 1 of 29.
+  - At `16d359aeb`, the `*Island*`, `*WebIsland*` and `*Ratchet*` tests pass: 347 tests in 48 classes, 0 failed.
+  - At `caef5939b`, host parity for all 268 `islands: true` cases with `GW_VITRO_ISLAND_E2E=1` is 268 of 268 match.
+- **Mutants** (**verified**): 5 of 5 JS mutants and 6 of 6 Kotlin mutants killed. They covered: the card ignores `card`; the bridge passes `view`; no unsettled redraw; `device.mjs` ignores it; no width count; no attached-or-width guard; no `card` in the message; `layoutWatch` forgets a told width; a hand-over drops it; no owed answer; the failure line drops the count.
+- **Device, under load** (**verified**, 2026-12-09, METIS slot A, the API 29 `gw_devparity_api29` AVD, the APK built from `caef5939b`):
+  - **Setup.** Two busy shell loops ran inside the emulator only while the run's own `device.sh` held the slot. The run's island reports confirm the fix's page script: w150 mounts at `150px`, with width counts.
+  - **Cases.** Each run drew 10 cases, at the 150 and 498 px island widths, on 4 screens: `s-mini-media-player-background-false`, `-info-scroll`, `-collapse-true`, `-sound_mode-full`, `-sound_mode-icon`, `-sound_mode-default`, `-speaker_group-entities`, `-adaptive_color-true`, `-adaptive_color-false`, `-artwork-material`.
+  - **Results.** 15 runs (`run1`, `run3` to `run16` in the lane's local `dev/` output, each with `report.json`, `islands.json` and `batch.json` per screen):
+    - 300 of 300 cards match, with no redraws.
+    - 60 of 60 island waits ended "in and still", in 3.1–5.5 s.
+    - The share of time tasks stalled on the CPU during the draws was 8–60% (`batch.json`'s `load`).
+    - All 150 w150 islands report **0 mount width changes**. Each 498 px island changes once, taking its sections trim (`calc(100% - 0.2px)`).
+  - **Excluded.** `run2` is left out: another lane had installed its own APK on the slot between runs, so its pages ran main's script (`calc(100% - 15.33px)`, no width count). It matched 20 of 20 anyway.
+  - **Lighter load than CI.** The CI runner that failed waited 22.9 s on one of these screens. This load is lighter than that, so it doesn't stand in for that runner. The loop is reproduced and killed on the host whatever the load.
+- **Untested on the device:** `16d359aeb`'s hand-off carry. It changes only the case where a page is handed on while its pin is owed, and the host test covers that.
 
 ### How to reproduce
 
