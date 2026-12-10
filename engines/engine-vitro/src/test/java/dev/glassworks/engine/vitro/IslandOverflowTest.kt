@@ -326,6 +326,28 @@ class IslandOverflowTest {
         island.release()
     }
 
+    @Test fun aPinOfTheSameReachOwedWhileTheIslandHadNoWidthIsStillAnswered() {
+        // A page that pins for the reach it already has (it loaded again) while the island has no width: nothing moves
+        // when the island is back, and the page still hears its answer, or its card stays held at its own width.
+        val island = island()
+        show(island)
+        val sent = connect()
+        resize(island, 240, 17.0)
+        (island.layoutParams as FrameLayout.LayoutParams).width = 0
+        island.requestLayout()
+        relayout()
+        sent.clear()
+        resize(island, 240, 17.0, pinned = true)
+        assertTrue(overflows(sent).isEmpty())
+        (island.layoutParams as FrameLayout.LayoutParams).width = 150
+        island.requestLayout()
+        relayout()
+        relayout()
+        assertEquals(17.0, overflows(sent).single().getDouble("end"), 0.0)
+        assertEquals(150.0, overflows(sent).single().getDouble("card"), 0.0)
+        island.release()
+    }
+
     @Test fun aCardToldAWidthHearsTheIslandsNewOne() {
         // The card takes the island's width in px (#1721), so once told one it no longer follows its viewport: the island
         // laid out wider (a rotation, another column) tells it the new width, though its card fits by then.
