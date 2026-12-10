@@ -692,9 +692,9 @@ class VitroFallbackReturnTest {
         .also { assertTrue("the Light summary is on screen", it.isNotEmpty()) }
         .first()
 
-    /** The Home panel, natively, its Light summary on screen ([summaryPanels]). */
-    private fun homePanel(fb: RecordingEngine): Page {
-        server.otherPanels = summaryPanels
+    /** The Home panel, natively, its Light summary on screen, with HA's [panels] ([summaryPanels]). */
+    private fun homePanel(fb: RecordingEngine, panels: Map<String, String> = summaryPanels): Page {
+        server.otherPanels = panels
         val page = page(engine(fb, settings.copy(dashboard = overview)))
         page.load(overview)
         awaitMain("the Home panel") { host.messages("ready").isNotEmpty() }
@@ -748,8 +748,7 @@ class VitroFallbackReturnTest {
     /** A Lights panel HA doesn't list for this user (`get_panels`) is HA's page to answer, as before Vitro drew it. */
     @Test fun aLightsPanelHomeAssistantDoesntListIsHomeAssistantsPage() {
         val fb = RecordingEngine()
-        val page = homePanel(fb)
-        server.otherPanels = summaryPanels - "light"
+        val page = homePanel(fb, summaryPanels - "light")
         page.load("$base/light?historyBack=1")
         awaitMain("HA's page") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
         assertFallback(page, fb.fallbackPage())
