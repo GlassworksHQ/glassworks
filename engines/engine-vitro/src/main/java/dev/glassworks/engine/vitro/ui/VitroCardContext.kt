@@ -532,7 +532,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     /** [fetchImage]'s request and decode, on the pool: the bitmap, or null on any failure but [ImageBody.SpoolBusy]. */
     private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean, drawSvg: ((() -> Bitmap?)) -> Unit): Bitmap? =
         runCatching {
-            val conn = http.open(fullUrl, withToken = !public) ?: return@runCatching null
+            val conn = session.http.open(fullUrl, withToken = !public) ?: return@runCatching null
             try {
                 // Bounded before decoding: a picture past [ImageBody.MAX_IMAGE_BYTES] is spooled to a file and decoded
                 // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
@@ -600,7 +600,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     /** [loadSvg]'s request and parse, on the pool: the image, or null on any failure. */
     private fun fetchSvg(fullUrl: String): dev.glassworks.engine.vitro.cards.MdSvg? =
         runCatching {
-            val conn = http.open(fullUrl, withToken = true) ?: return@runCatching null
+            val conn = session.http.open(fullUrl, withToken = true) ?: return@runCatching null
             try {
                 if (conn.responseCode in 200..299) {
                     dev.glassworks.engine.vitro.cards.MdSvg.parse(String(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_SVG_BYTES) }, Charsets.UTF_8))
@@ -637,7 +637,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val fullUrl = absoluteUrl(path) ?: run { main.post { done(null) }; return }
         IMAGE_POOL.execute {
             val parsed = runCatching {
-                val conn = http.open(fullUrl, withToken = true) { setRequestProperty("Accept", "application/json") }
+                val conn = session.http.open(fullUrl, withToken = true) { setRequestProperty("Accept", "application/json") }
                     ?: return@runCatching null
                 try {
                     if (conn.responseCode in 200..299) {
@@ -653,9 +653,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             main.post { done(parsed) }
         }
     }
-
-    /** The loader's GETs: redirects followed hop by hop, the panel's token on HA's own origin only ([HaFetch]). */
-    private val http by lazy { HaFetch({ haBase }, { accessToken() }) }
 
     /** [rawUrl] as the browser resolves it on HA's page ([ImageBody.resolve]); null for none it would load. */
     private fun absoluteUrl(rawUrl: String): String? = ImageBody.resolve(rawUrl, haBase)
