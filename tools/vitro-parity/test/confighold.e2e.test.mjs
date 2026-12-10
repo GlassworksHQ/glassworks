@@ -13,19 +13,23 @@ const skip = !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it';
 
 const CONTENT = fileURLToPath(new URL('../../../engines/engine-vitro/src/androidTest/assets/parity-extension/content.js', import.meta.url));
 
-/** The page-world script content.js injects: holdStrategyConfig's template, as it is. */
-function hookSource() {
-  const m = readFileSync(CONTENT, 'utf8').match(/function holdStrategyConfig\(\) \{\n {4}return `([\s\S]*?)`;\n {2}\}/);
-  assert.ok(m, 'content.js has holdStrategyConfig');
-  // The template has no ${} of its own; a backslash-escaped backtick would be unescaped by the template.
+/** A page-world script content.js injects: [name]'s template, as it is. */
+function pageScript(name) {
+  const m = readFileSync(CONTENT, 'utf8').match(new RegExp(`function ${name}\\(\\) \\{\\n {4}return \`([\\s\\S]*?)\`;\\n {2}\\}`));
+  assert.ok(m, `content.js has ${name}`);
+  // The templates have no ${} of their own; a backslash-escaped backtick would be unescaped by the template.
   return m[1].replace(/\\`/g, '`');
 }
 
 const STRATEGY = { views: [{ strategy: { type: 'original-states' } }] };
 const PLAIN = { views: [{ cards: [] }] };
 
-async function open(config, { coalesce = false } = {}) {
-  const hook = hookSource();
+// The instant the fake names for the screen, as `/api/vitro-parity/held` gives it to holdClock.
+const HELD_AT = Date.UTC(2026, 11, 10, 12, 0, 0);
+
+async function open(config, { coalesce = false, clock = false } = {}) {
+  // As content.js injects them on HA's page: the held clock first (the run's screens hold it), then the hold.
+  const scripts = [...(clock ? [pageScript('holdClock')] : []), pageScript('holdStrategyConfig')];
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
   const page = await browser.newPage();
@@ -43,8 +47,9 @@ async function open(config, { coalesce = false } = {}) {
   });
   // HA's own origin (routed): a socket from about:blank isn't routed.
   await page.route('http://127.0.0.1:8123/', (r) => r.fulfill({ contentType: 'text/html', body: '<p>page</p>' }));
+  await page.route('http://127.0.0.1:8123/api/vitro-parity/held', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ now: HELD_AT }) }));
   await page.goto('http://127.0.0.1:8123/');
-  await page.addScriptTag({ content: hook });
+  for (const content of scripts) await page.addScriptTag({ content });
   await page.evaluate(() => {
     customElements.define('home-assistant', class extends HTMLElement {
       constructor() {
@@ -88,20 +93,25 @@ async function open(config, { coalesce = false } = {}) {
 
 const ask = (page) => page.evaluate(() => window.gwSocket.send(JSON.stringify({ id: 7, type: 'lovelace/config', url_path: null, force: false })));
 const got = (page) => page.evaluate(() => window.gwGot.slice());
+/** Until the page's handler has had [n] messages, at most [ms]. */
+const until = (page, n, ms = 3000) => page.waitForFunction((k) => window.gwGot.length >= k, n, { timeout: ms });
+
+// The fake sends the config's answer before the event (or both in one coalesced message): once the event is in, an
+// answer that wasn't held would be in too. So "the event, and no config" says the config is held.
 
 test('config hold: a strategy dashboard waits for the lovelace fragment; the socket\'s other messages don\'t', { skip, timeout: 20_000 }, async () => {
   const { browser, page } = await open(STRATEGY);
   try {
     await page.evaluate(() => window.gwFragment.loading());
     await ask(page);
-    await page.waitForTimeout(400);
+    await until(page, 1);
     assert.deepEqual(await got(page), ['event'], 'the event went on, the config waits');
     await page.evaluate(() => window.gwFragment());
-    await page.waitForTimeout(200);
+    await until(page, 2);
     assert.deepEqual(await got(page), ['event', 'config']);
     const hold = await page.evaluate(() => window.__gwConfigHold);
     assert.equal(hold.timedOut, false);
-    assert.ok(hold.ms >= 300, `waited ${hold.ms} ms`);
+    assert.ok(hold.ms >= 0 && hold.ms < 3000, `waited ${hold.ms} ms`);
   } finally {
     await browser.close();
   }
@@ -111,10 +121,10 @@ test('config hold: a coalesced answer is split, the config held', { skip, timeou
   const { browser, page } = await open(STRATEGY, { coalesce: true });
   try {
     await ask(page);
-    await page.waitForTimeout(300);
+    await until(page, 1);
     assert.deepEqual(await got(page), ['event']);
     await page.evaluate(() => window.gwFragment());
-    await page.waitForTimeout(200);
+    await until(page, 2);
     assert.deepEqual(await got(page), ['event', 'config']);
   } finally {
     await browser.close();
@@ -125,7 +135,7 @@ test('config hold: a dashboard with no strategy, or a fragment already in, goes 
   let { browser, page } = await open(PLAIN);
   try {
     await ask(page);
-    await page.waitForTimeout(200);
+    await until(page, 2);
     assert.deepEqual(await got(page), ['config', 'event']);
     assert.equal(await page.evaluate(() => window.__gwConfigHold), undefined);
   } finally {
@@ -135,7 +145,7 @@ test('config hold: a dashboard with no strategy, or a fragment already in, goes 
   try {
     await page.evaluate(() => window.gwFragment());
     await ask(page);
-    await page.waitForTimeout(200);
+    await until(page, 2);
     assert.deepEqual(await got(page), ['config', 'event']);
   } finally {
     await browser.close();
@@ -146,9 +156,30 @@ test('config hold: a fragment that never loads holds it 5 s at most', { skip, ti
   const { browser, page } = await open(STRATEGY);
   try {
     await ask(page);
-    await page.waitForTimeout(5600);
+    await until(page, 1);
+    assert.deepEqual(await got(page), ['event']);
+    await until(page, 2, 8000);
     assert.deepEqual(await got(page), ['event', 'config']);
-    assert.equal((await page.evaluate(() => window.__gwConfigHold)).timedOut, true);
+    const hold = await page.evaluate(() => window.__gwConfigHold);
+    assert.equal(hold.timedOut, true);
+    assert.ok(hold.ms >= 5000 && hold.ms < 7000, `waited ${hold.ms} ms`);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('config hold: under the run\'s held clock (holdClock), a fragment that never loads still holds it 5 s at most', { skip, timeout: 30_000 }, async () => {
+  const { browser, page } = await open(STRATEGY, { clock: true });
+  try {
+    assert.ok(await page.evaluate((at) => Date.now() - at < 1000, HELD_AT), 'the page\'s Date is held');
+    await ask(page);
+    await until(page, 1);
+    assert.deepEqual(await got(page), ['event']);
+    await until(page, 2, 8000);
+    assert.deepEqual(await got(page), ['event', 'config']);
+    const hold = await page.evaluate(() => window.__gwConfigHold);
+    assert.equal(hold.timedOut, true);
+    assert.ok(hold.ms >= 5000 && hold.ms < 7000, `waited ${hold.ms} ms`);
   } finally {
     await browser.close();
   }
@@ -159,10 +190,10 @@ test("config hold: HA's bookkeeping saying loaded isn't enough; it waits for the
   try {
     await page.evaluate(() => window.gwFragment.bookedOnly());
     await ask(page);
-    await page.waitForTimeout(400);
+    await until(page, 1);
     assert.deepEqual(await got(page), ['event'], 'held while hass.localize has no lovelace strings');
     await page.evaluate(() => window.gwFragment());
-    await page.waitForTimeout(200);
+    await until(page, 2);
     assert.deepEqual(await got(page), ['event', 'config']);
   } finally {
     await browser.close();
@@ -174,13 +205,14 @@ test('config hold: a request is forgotten once its answer came; a later message 
   try {
     await page.evaluate(() => window.gwFragment());
     await ask(page);
-    await page.waitForTimeout(200);
+    await until(page, 2);
     assert.deepEqual(await got(page), ['config', 'event']);
     // Strings gone again (a language change): a message reusing the answered id isn't an answer the hook waits for.
     await page.evaluate(() => window.gwFragment.gone());
     server().send(JSON.stringify({ id: 7, type: 'result', success: true, result: STRATEGY }));
-    await page.waitForTimeout(300);
-    assert.deepEqual(await got(page), ['config', 'event', 'config']);
+    server().send(JSON.stringify({ id: 98, type: 'event', event: { b: 2 } }));
+    await until(page, 4);
+    assert.deepEqual(await got(page), ['config', 'event', 'config', 'event']);
   } finally {
     await browser.close();
   }
