@@ -51,6 +51,15 @@ class IslandFramesTest {
         assertEquals("s12345678: page no layout reported; Vitro no views", IslandFrames.line(listOf(bare), JSONObject().put("s1234567890", JSONObject()), 1.5f))
     }
 
+    /** #1721: the mount's width changes, which the parity extension counts: a width loop that ran shows as many. */
+    @Test
+    fun aMountsWidthChangesAreCounted() {
+        val looped = JSONObject(state.toString())
+        looped.put("mount", JSONObject().put("w", 165.3).put("style", "").put("view", 165.3).put("changes", 14))
+        val line = IslandFrames.line(listOf(slot), JSONObject().put("sc8a318c160dcf1775be5887aebc6ee48", looped), 1.5f)!!
+        assertTrue(line, "mount 165.3 (no width) in 165.3, its width changed 14 times, 812 frames" in line)
+    }
+
     @Test
     fun aCardWithoutIslandsHasNoLine() {
         assertNull(IslandFrames.line(listOf(JSONObject().put("island", false)), null, 1.5f))

@@ -15,7 +15,8 @@ import kotlin.math.roundToInt
  *
  * - **page**: the page's own report (the parity extension's island report, the screen's islands.json): the card's
  *   width and its info's (mini-media-player), the mount's width and the width style the overflow answer gave it (px: held
- *   until the panel's view comes; calc: following the view), the viewport's width, and how many animation frames the
+ *   from the panel's answer; calc: following the view), the viewport's width, how many times the mount's width
+ *   changed (a width loop that ran relaid it over and over), and how many animation frames the
  *   page made, the last how long before its report, and how old the report was at the capture (device.mjs's `age`). A
  *   page whose frames stopped long before its report drew nothing after its layout changed; a report much older than
  *   the screen's reports come (every 2 s at most) is from a page that stopped reporting: it says nothing of the capture.
@@ -37,7 +38,10 @@ internal object IslandFrames {
         val page = state?.let { st ->
             listOfNotNull(
                 st.optJSONArray("media")?.optJSONObject(0)?.let { m -> "card ${num(m, "w")}, info ${num(m, "info")}" },
-                st.optJSONObject("mount")?.let { m -> "mount ${num(m, "w")} (${m.optString("style").ifEmpty { "no width" }}) in ${num(m, "view")}" },
+                st.optJSONObject("mount")?.let { m ->
+                    "mount ${num(m, "w")} (${m.optString("style").ifEmpty { "no width" }}) in ${num(m, "view")}" +
+                        (if (m.has("changes")) ", its width changed ${m.optInt("changes")} times" else "")
+                },
                 st.takeIf { it.has("frames") }?.let { "${it.optInt("frames")} frames, the last ${it.optLong("sinceFrame")} ms before its report" },
                 st.takeIf { it.has("age") }?.let { "the report ${it.optLong("age")} ms old at the capture" },
             ).joinToString(", ").ifEmpty { "no layout reported" }
