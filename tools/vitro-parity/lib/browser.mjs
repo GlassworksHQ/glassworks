@@ -2,14 +2,81 @@
 // set, else Playwright's own Chromium, else the installed Google Chrome. One choice, so every tool runs wherever the
 // capture does.
 //
+// The reference capture (capture.mjs) launches it with launchForCapture and checks it with checkCaptureEnv: a panel
+// draws HA's page in GeckoView on Android, and a host's Chromium has to draw it the same way where the host differs
+// (#1869). Two differences found on Linux (METIS's WSL Chromium, 2026-12-10):
+//   - Scrollbars. Android's are overlays and take no room; so are a Mac's. Linux Chromium's are classic ones, and
+//     reserves 10 px for an element with `scrollbar-gutter: stable` (HA's More Info `.content`), even headless with
+//     Playwright's --hide-scrollbars: the dialog's content and its history chart came out 10 px narrower. Chromium's
+//     FluentOverlayScrollbar feature makes them overlays there (OverlayScrollbar alone doesn't, as of Chromium 141).
+//   - A CJK font. Android has Noto Sans CJK; Ubuntu's minimal images have none. zrender (ECharts) takes a label's
+//     line height from the width of "国", which without one is the fallback's 7.2 px at 12 px instead of 12, so HA's
+//     charts placed their axis names as if the labels were a third shorter.
+// The check measures both in the launched browser and the capture stops if either is off, rather than write wrong
+// references.
+//
 // Touches: launches a browser with a throwaway profile; nothing else.
 import { chromium } from 'playwright-core';
 
-export async function launch() {
-  if (process.env.CHROME) return chromium.launch({ headless: true, executablePath: process.env.CHROME });
+/** The flags a reference capture adds: overlay scrollbars, as a panel's (#1869). */
+export const CAPTURE_ARGS = ['--enable-features=FluentOverlayScrollbar'];
+
+export async function launch({ args = [] } = {}) {
+  if (process.env.CHROME) return chromium.launch({ headless: true, executablePath: process.env.CHROME, args });
   try {
-    return await chromium.launch({ headless: true });
+    return await chromium.launch({ headless: true, args });
   } catch {
-    return chromium.launch({ headless: true, channel: 'chrome' });
+    return chromium.launch({ headless: true, channel: 'chrome', args });
+  }
+}
+
+/** The browser a reference capture draws HA's page in: launch's, with a panel's overlay scrollbars. */
+export function launchForCapture() {
+  return launch({ args: CAPTURE_ARGS });
+}
+
+/**
+ * What decides whether the browser [page] belongs to draws as a panel: the room a `scrollbar-gutter: stable` box
+ * gives its scrollbar (CSS px), and the advance of "国" at 12 px in the generic sans (zrender's line height).
+ */
+export async function measureCaptureEnv(page) {
+  return page.evaluate(() => {
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute;left:0;top:0;width:200px;height:100px;overflow:auto;'
+      + 'scrollbar-gutter:stable;scrollbar-width:thin';
+    box.appendChild(document.createElement('div')).style.height = '50px';
+    document.body.appendChild(box);
+    const gutter = box.offsetWidth - box.clientWidth;
+    box.remove();
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = '12px sans-serif';
+    return { gutter, cjkAdvance: ctx.measureText('国').width };
+  });
+}
+
+/** Why a browser measured as [env] (measureCaptureEnv) would capture references unlike a panel's; empty if it won't. */
+export function captureEnvProblems(env) {
+  const problems = [];
+  if (!(env.gutter === 0)) {
+    problems.push(`its scrollbars take ${env.gutter} px (a panel's take none): HA's More Info content would come out `
+      + `${env.gutter} px narrower. Use a Chromium with the FluentOverlayScrollbar feature (Playwright's does)`);
+  }
+  if (!(Math.abs(env.cjkAdvance - 12) <= 0.5)) {
+    problems.push(`"国" is ${Number(env.cjkAdvance).toFixed(2)} px wide at 12 px, not 12: no CJK font, so ECharts `
+      + 'would lay out its labels unlike a panel. Install one (Ubuntu: sudo apt-get install fonts-noto-cjk)');
+  }
+  return problems;
+}
+
+/** Throws, naming each problem, unless [browser] draws as a panel does (captureEnvProblems). */
+export async function checkCaptureEnv(browser) {
+  const page = await browser.newPage();
+  try {
+    const problems = captureEnvProblems(await measureCaptureEnv(page));
+    if (problems.length) {
+      throw new Error(`this browser can't capture references as a panel draws them (#1869):\n  - ${problems.join('\n  - ')}`);
+    }
+  } finally {
+    await page.close();
   }
 }

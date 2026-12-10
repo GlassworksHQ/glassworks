@@ -25,7 +25,8 @@
 //     and .json, refs/shared.json, and assets/ (HA's own /static images a case shows). For --root pointing
 //     at a local corpus, also dashboards/<url_path>.json (the real dashboards' configs).
 //   - Chromium with a throwaway profile (playwright-core; Playwright's own Chromium if installed, else
-//     Google Chrome, or CHROME=<path>).
+//     Google Chrome, or CHROME=<path>), with a panel's overlay scrollbars. It must have a CJK font (Ubuntu:
+//     fonts-noto-cjk): the capture checks both first and stops if either is off (#1869, lib/browser.mjs).
 // The token and the HA origin are never printed or written: logs go through redact(), and the files hold
 // only scrubbed entity states, rendered templates and themes (see scrub.mjs).
 //
@@ -53,7 +54,7 @@ import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureResources } from './li
 import { masonrySettle } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
 import { interBytes } from './lib/inter.mjs';
-import { launch } from './lib/browser.mjs';
+import { checkCaptureEnv, launchForCapture } from './lib/browser.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { slotTexts } from './lib/texts.mjs';
 
@@ -1048,7 +1049,15 @@ async function capture() {
   }
 
   const fonts = [...await robotoFaces(), interFace()];
-  const browser = await launch();
+  // A panel's overlay scrollbars and a CJK font, checked before anything is captured (#1869): a host whose Chromium
+  // draws HA's page unlike a panel stops here rather than write wrong references.
+  const browser = await launchForCapture();
+  try {
+    await checkCaptureEnv(browser);
+  } catch (e) {
+    await browser.close();
+    fail(`capture.mjs capture: ${e.message}`);
+  }
   // The fake HA's fixed now (home.json); a real HA's pinned 10:08.
   const now = fakeNow ?? pinnedNow(haConfig.time_zone);
   let failures = 0;
