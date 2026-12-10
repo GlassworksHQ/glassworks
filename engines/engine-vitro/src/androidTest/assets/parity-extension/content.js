@@ -442,8 +442,8 @@
    *
    * Nothing else waits: another answer on the socket goes on at once, and a dashboard with no strategy isn't held. The
    * page keeps how long it waited in `window.__gwConfigHold` (the probe's `configHold`). The `lovelace` fragment is
-   * loaded once `home-assistant`'s own bookkeeping (`__loadedFragmentTranslations`, `__inflightFragmentTranslations`:
-   * names the built frontend keeps) says so, and HA has applied it to `hass` by then.
+   * in once `home-assistant`'s own `__loadedFragmentTranslations` (a name the built frontend keeps) holds it: HA adds
+   * it there after it has applied the fragment to `hass` (`_loadFragmentTranslations`).
    */
   function holdStrategyConfig() {
     return `(() => {
@@ -465,8 +465,7 @@
     const strategic = (c) => !!c && typeof c === 'object' && (!!c.strategy || (Array.isArray(c.views) && c.views.some((v) => v && v.strategy)));
     const ready = () => {
       const ha = document.querySelector('home-assistant');
-      return !!(ha && ha.__loadedFragmentTranslations && ha.__loadedFragmentTranslations.has('lovelace')
-        && !(ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size));
+      return !!(ha && ha.__loadedFragmentTranslations && ha.__loadedFragmentTranslations.has('lovelace'));
     };
     const wrapped = new WeakMap();
     // HA's handler is one function per connection, kept across a reconnect's new socket: the socket is the one calling.
