@@ -216,8 +216,10 @@ object ParityCompare {
             val slotAt = render.slots[t.slot]
             texts += TextCheck(t.text, t.size, size, (x - slotAt.x) - t.box.x, (center - slotAt.y) - (t.box.y + t.box.h / 2))
         }
-        val extra = vitroTexts.flatMap { (i, runs) -> extraTexts(render, i, runs, claimed) }
-        return ParityMeasure(emptyPixelDiff, bounds, haSlots, render.slots, texts, extra)
+        // A reference at the capture's cap may lack texts HA shows: Vitro's beyond it can't be told from those.
+        val capped = ref.textsCapped
+        val extra = if (capped) emptyList() else vitroTexts.flatMap { (i, runs) -> extraTexts(render, i, runs, claimed) }
+        return ParityMeasure(emptyPixelDiff, bounds, haSlots, render.slots, texts, extra, extraUnjudged = capped)
     }
 
     /**
@@ -248,11 +250,26 @@ object ParityCompare {
                 while (a < b && vt.normalized[a] == ' ') a++
                 while (b > a && vt.normalized[b - 1] == ' ') b--
                 val piece = vt.normalized.substring(a, b)
-                if (piece.count { it.isLetterOrDigit() } >= 2 && render.showsIn(vt, vt.offsets[a], vt.offsets[b - 1] + 1, slot, slotView)) extra += piece
+                if (piece.count { it.isLetterOrDigit() } >= 2 && shows(render, vt, vt.offsets[a], vt.offsets[b - 1] + 1, slot, slotView)) extra += piece
                 k = end
             }
         }
         return extra
+    }
+
+    /**
+     * Whether any laid-out line of [vt]'s chars [start, end) shows ([VitroRender.showsIn] reads one line: a wrapped
+     * text's first line can be clipped while a later one shows).
+     */
+    private fun shows(render: VitroRender, vt: VitroText, start: Int, end: Int, slot: CssRect, clipTo: android.view.View?): Boolean {
+        val layout = vt.layout ?: return render.showsIn(vt, start, end, slot, clipTo)
+        val first = layout.getLineForOffset(start)
+        val last = layout.getLineForOffset(end - 1)
+        return (first..last).any { line ->
+            val s = maxOf(start, layout.getLineStart(line))
+            val e = minOf(end, layout.getLineEnd(line))
+            e > s && render.showsIn(vt, s, e, slot, clipTo)
+        }
     }
 
     /** Visual diff and HA | Vitro | diff strip for the report. */
