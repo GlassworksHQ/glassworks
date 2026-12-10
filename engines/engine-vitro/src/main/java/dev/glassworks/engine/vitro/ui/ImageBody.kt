@@ -83,6 +83,17 @@ internal object ImageBody {
         return out.toString()
     }
 
+    /** [raw] as the loader fetches it: [browserUrl], then an http(s) URL as it is and any other on [haBase]. */
+    fun absolute(raw: String, haBase: String): String {
+        val url = browserUrl(raw)
+        return when {
+            // The scheme in any case, as the browser reads it (`HTTP://host` is that host's, #1805).
+            url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true) -> url
+            url.startsWith("/") -> haBase.trimEnd('/') + url
+            else -> haBase.trimEnd('/') + "/" + url
+        }
+    }
+
     /** The options that decode the image [bounds] measured within [VitroCardContext.MAX_IMAGE_DIM] on its long edge. */
     private fun options(bounds: BitmapFactory.Options, fullColor: Boolean): BitmapFactory.Options? {
         val longest = max(bounds.outWidth, bounds.outHeight)
@@ -129,10 +140,18 @@ internal object ImageBody {
         fullColor: Boolean,
         reserve: Long = SPOOL_RESERVE_BYTES,
         permitWaitMs: Long = SPOOL_PERMIT_WAIT_MS,
+        // Last, for the caller's trailing lambda: what to do with a body the bitmap decoder can't read (an SVG, #1804).
+        svg: ((bytes: ByteArray, length: Int, total: Long) -> Bitmap?)? = null,
     ): Bitmap? {
-        if (expected > spoolMax) return null
+        // Past every cap before a byte is read: the SVG check still hears its size, so a picture served as an SVG that
+        // big goes to HA's frontend instead of being left empty (CodeRabbit on #1811).
+        if (expected > spoolMax) {
+            svg?.invoke(ByteArray(0), 0, expected)
+            return null
+        }
         if (expected in 1..max.toLong()) {
-            return runCatching { decodeBytes(VitroIslandServer.readCapped(input, max, expected = expected), fullColor) }.getOrNull()
+            val bytes = runCatching { VitroIslandServer.readCapped(input, max, expected = expected) }.getOrNull() ?: return null
+            return decodeBytes(bytes, fullColor) ?: svg?.invoke(bytes, bytes.size, bytes.size.toLong())
         }
         val buf = ByteArray(64 shl 10)
         // What came before the spool, grown to [max] at most (#1805): a body that ends within it is decoded from memory,
@@ -145,7 +164,7 @@ internal object ImageBody {
             head = ByteArray(64 shl 10)
             while (true) {
                 val n = input.read(buf)
-                if (n < 0) return decodeBytes(head, fullColor, len)
+                if (n < 0) return decodeBytes(head, fullColor, len) ?: svg?.invoke(head, len, len.toLong())
                 if (len + n > max) {
                     pending = n
                     break
@@ -173,14 +192,28 @@ internal object ImageBody {
                     // Freed while the rest downloads: only the file holds it now.
                     head = ByteArray(0)
                     while (true) {
+                        // Checked before each read, the first too: the read that crossed [max] can be past [spoolMax]
+                        // already. Past it, the SVG check hears its start and its size, and nothing is decoded.
+                        if (written > spoolMax) {
+                            out.flush()
+                            svg?.let { f ->
+                                val start = ByteArray(4096)
+                                f(start, file.inputStream().use { it.read(start) }.coerceAtLeast(0), written)
+                            }
+                            return null
+                        }
                         val n = input.read(buf)
                         if (n < 0) break
                         written += n
-                        if (written > spoolMax) return null
                         out.write(buf, 0, n)
                     }
                 }
-                return decodeFile(file, fullColor)
+                // Not a bitmap: an SVG this big is one Vitro doesn't draw, and [svg] says so from its start alone.
+                return decodeFile(file, fullColor) ?: svg?.let { f ->
+                    val start = ByteArray(4096)
+                    val n = file.inputStream().use { it.read(start) }.coerceAtLeast(0)
+                    f(start, n, written)
+                }
             } finally {
                 file.delete()
             }

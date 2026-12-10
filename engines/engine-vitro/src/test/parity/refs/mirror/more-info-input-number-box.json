@@ -2,7 +2,7 @@
  "case": "more-info-input-number-box",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "138912813fce469f2cc2ad405681d5aa434c146f7b05fd8f9df33e3303be7881",
+ "pngSha256": "af33441e290ddeb56c74ece103343929c0e16afb068739a4e1026c00bb76ee4d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +38,7 @@
    "text": "Guest Room Target",
    "x": 60,
    "y": 22,
-   "w": 171.36,
+   "w": 170,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -51,7 +51,7 @@
    "text": "Guest Room Target",
    "x": 72,
    "y": 107.59,
-   "w": 119.64,
+   "w": 120,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +64,7 @@
    "text": "Yesterday",
    "x": 72,
    "y": 124.39,
-   "w": 61.23,
+   "w": 62,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -74,10 +74,23 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "21.5",
+   "x": 613,
+   "y": 112,
+   "w": 28,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "°C",
-   "x": 665.66,
+   "x": 656,
    "y": 111.59,
-   "w": 14.34,
+   "w": 14,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -90,7 +103,7 @@
    "text": "History",
    "x": 24,
    "y": 176,
-   "w": 64.33,
+   "w": 64,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -101,9 +114,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Show more",
-   "x": 625.72,
+   "x": 616,
    "y": 179.8,
-   "w": 70.28,
+   "w": 70,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -115,8 +128,8 @@
    "clipped": false,
    "text": "Activity",
    "x": 24,
-   "y": 576,
-   "w": 66.94,
+   "y": 571,
+   "w": 67,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -127,9 +140,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Show more",
-   "x": 625.72,
-   "y": 579.8,
-   "w": 70.28,
+   "x": 616,
+   "y": 574.8,
+   "w": 70,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -140,9 +153,9 @@
    "slot": 0,
    "clipped": false,
    "text": "No activity found.",
-   "x": 305.47,
-   "y": 631,
-   "w": 109.06,
+   "x": 300,
+   "y": 626,
+   "w": 110,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -198,6 +211,34 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "input_number.guest_room_target"
+   },
+   "events": [],
+   "error": {
+    "code": "not_found",
+    "message": "Entity not found"
+   }
+  },
   {
    "request": {
     "type": "history/stream",

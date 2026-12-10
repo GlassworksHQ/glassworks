@@ -397,6 +397,13 @@ jobs:
           npm ci --prefix tools/vitro-parity
           node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
           python3 tools/vitro-parity/cards.py fetch
+      # The capture's text reader in that Chromium (#1814): what it records of a page, input values included, against
+      # what the page draws. Seconds; the scripts job's Node step has no browser and skips it.
+      - name: The capture's text reader, end to end
+        if: matrix.shard == 'engine-vitro-parity'
+        env:
+          GW_VITRO_TEXTS_E2E: '1'
+        run: node --test tools/vitro-parity/test/texts.e2e.test.mjs
 
       - name: Unit tests
         env:

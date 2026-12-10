@@ -2,7 +2,7 @@
  "case": "tile-timestamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "215ef39a5b15ed6fd510ead940b4881ed11b96c8fceff07212209864318d52af",
+ "pngSha256": "5bbbe3838fb7eeeb7f5fc6c75920f53e943a3377db596688e3a854ca24fde24f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,10 +38,23 @@
    "text": "Next sunrise",
    "x": 56,
    "y": 12.61,
-   "w": 79.88,
+   "w": 81.2,
    "h": 16,
    "size": 14,
    "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "In 3 hours",
+   "x": 56,
+   "y": 32,
+   "w": 58,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }
@@ -90,9 +103,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.timestamp.name": "Timestamp"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

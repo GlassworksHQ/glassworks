@@ -66,9 +66,15 @@ class HaDashboardClientTest {
         val users = CopyOnWriteArrayList<JSONObject>()
         val refused = CopyOnWriteArrayList<String?>()
 
+        /**
+         * Runs inside onConnected (with the connection's number), on the reader thread: the connection is authenticated
+         * and its startup hasn't run yet.
+         */
+        @Volatile var duringConnect: ((Int) -> Unit)? = null
         override fun onConnected(haVersion: String) {
             connected += haVersion
             mark("client connected (${connected.size})")
+            duringConnect?.invoke(connected.size)
         }
         override fun onAuthRequired() { authRequired.incrementAndGet() }
         override fun onDashboards(dashboards: List<DashboardSummary>) { this.dashboards += dashboards }
@@ -977,6 +983,161 @@ class HaDashboardClientTest {
             c.roundTrip()
             c.roundTrip()
             assertEquals(listOf(true), told.toList())
+        } finally {
+            unwait()
+        }
+    }
+
+    /**
+     * HA's frontend strings, whose read for the first connection waits until the gate this returns opens. Installing them
+     * changes the language (as a profile or browser language matched again would), so their callback, on HaFrontend's
+     * thread (`vitro-frontend`), asks for every word again in it: a language change off the reader thread, at the moment
+     * the test opens the gate. The language it changes to.
+     */
+    private fun aLanguageChangeFromHasStrings(gate: java.util.concurrent.CountDownLatch): String {
+        val origin = FakeHaServer.BASE
+        val served = mapOf(
+            "$origin/" to """<html><script type="module" crossorigin src="/frontend_latest/app.abc123.js"></script></html>""",
+            "$origin/frontend_latest/app.abc123.js" to
+                """const r=JSON.parse('{"fragments":[],"translations":{"en":{"nativeName":"English","hash":"e1"}}}');""",
+            "$origin/static/translations/en-e1.json" to """{"state":{"default":{"unavailable":"Unavailable"}}}""",
+        )
+        dev.glassworks.engine.vitro.data.HaFrontend.fetch = { url -> gate.await(10, TimeUnit.SECONDS); served[url]?.toByteArray() }
+        val language = if (dev.glassworks.engine.vitro.data.HaLocale.current.language == "de") "fr" else "de"
+        dev.glassworks.engine.vitro.data.HaFrontend.beforeInstall = {
+            dev.glassworks.engine.vitro.data.HaLocale.applyUserData(JSONObject().put("language", language))
+        }
+        return language
+    }
+
+    /** The every-component words requests (no `integration`) the client sent on connection [n]. */
+    private fun everyComponentsWordsOn(n: Int) = server.sockets[n - 1].received
+        .filter { it.optString("type") == "frontend/get_translations" && it.optString("category") == "entity_component" && !it.has("integration") }
+
+    /**
+     * #1824: a language change on HaFrontend's thread just after a reconnect's `auth_ok`, before its startup has run, asks
+     * for nothing on that connection then: not every component's words before `component_loaded` is followed, nor any
+     * domain's. The startup asks for them, after the subscription, in the new language, once.
+     */
+    @Test
+    fun aLanguageChangeBeforeAReconnectsStartupWaitsForIt() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        try {
+            val language = aLanguageChangeFromHasStrings(gate)
+            listener.duringConnect = { n ->
+                if (n == 2) {
+                    gate.countDown()
+                    assertTrue("the strings' callback ran", dev.glassworks.engine.vitro.data.HaFrontend.awaitIdle())
+                }
+            }
+            connected()
+            awaitCondition("every component's words on connection 1") { everyComponentsWordsOn(1).isNotEmpty() }
+            server.dropConnection()
+            awaitConnection(2, "every component's words in the new language") { everyComponentsWordsOn(2).any { it.optString("language") == language } }
+            val sock = server.sockets[1]
+            awaitCondition("component_loaded followed") { server.eventSubscriptionId("component_loaded") != null }
+            val followed = server.eventSubscriptionId("component_loaded")!!
+            val display = sock.received.filter { it.optString("type") == "frontend/get_translations" || it.optString("type") == "frontend/get_icons" }
+            assertTrue("none before the subscription ($followed): ${display.map { it.getInt("id") }}", display.all { it.getInt("id") > followed })
+            assertEquals("once, in the new language", listOf(language), everyComponentsWordsOn(2).map { it.optString("language") })
+        } finally {
+            gate.countDown()
+            listener.duringConnect = null
+            dev.glassworks.engine.vitro.data.HaFrontend.beforeInstall = null
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1826: a language change on HaFrontend's thread between connections (the last one dropped, the next not signed in
+     * yet) doesn't mark the next connection as having asked for every component's words: its startup asks for them.
+     */
+    @Test
+    fun aLanguageChangeBetweenConnectionsLeavesTheNextOneItsRequest() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        try {
+            val language = aLanguageChangeFromHasStrings(gate)
+            val c = newClient(tokens = { _, done ->
+                tokenCalls += false
+                if (tokenCalls.size == 2) {
+                    gate.countDown()
+                    dev.glassworks.engine.vitro.data.HaFrontend.awaitIdle()
+                }
+                done(HaToken.Ok(FakeHaServer.TOKEN))
+            })
+            c.subscribeViewEntities(emptySet())
+            c.start(null)
+            awaitCondition("every component's words on connection 1") { everyComponentsWordsOn(1).isNotEmpty() }
+            server.dropConnection()
+            awaitConnection(2, "every component's words in the new language") { everyComponentsWordsOn(2).any { it.optString("language") == language } }
+        } finally {
+            gate.countDown()
+            dev.glassworks.engine.vitro.data.HaFrontend.beforeInstall = null
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1834 review: a reconnect while a language change starts (on HaFrontend's thread, before it forgets the words in
+     * the old language): the new connection's words, asked for and in, are forgotten only to be asked for again on it,
+     * every component's included, never left missing until another refresh.
+     */
+    @Test
+    fun aReconnectAsALanguageChangeStartsLeavesNoWordsMissing() {
+        server.componentTranslations = JSONObject()
+            .put("component.update.entity_component._.state.on", "Update available")
+            .put("component.light.entity_component._.state.on", "On")
+        val gate = java.util.concurrent.CountDownLatch(1)
+        try {
+            val language = aLanguageChangeFromHasStrings(gate)
+            val c = connected()
+            awaitCondition("every component's words on connection 1") { HaDisplay.hasWords("update") }
+            dev.glassworks.engine.vitro.data.languageChangeSeamForTests = {
+                dev.glassworks.engine.vitro.data.languageChangeSeamForTests = null
+                server.dropConnection()
+                awaitConnection(2, "every component's words asked for in the new language") {
+                    everyComponentsWordsOn(2).any { it.optString("language") == language }
+                }
+                c.roundTrip() // and in
+            }
+            gate.countDown()
+            assertTrue("the strings' callback ran", dev.glassworks.engine.vitro.data.HaFrontend.awaitIdle(20_000))
+            awaitCondition("every component's words again, after the change forgot them", timeoutMs = 5_000) { HaDisplay.hasWords("update") }
+            assertEquals("asked for again on connection 2", 2, everyComponentsWordsOn(2).size)
+        } finally {
+            gate.countDown()
+            dev.glassworks.engine.vitro.data.languageChangeSeamForTests = null
+            dev.glassworks.engine.vitro.data.HaFrontend.beforeInstall = null
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1826: the connect request's answer, the last display request out, brings a waiting sheet's words and leaves a
+     * domain it lacked to ask for: the sheet is told then, not once that domain's words are in a round trip later.
+     */
+    @Test
+    fun aSheetIsToldWhenTheLastAnswerOutBringsItsWordsAndAsksForMore() {
+        server.componentTranslations = JSONObject().put("component.light.entity_component._.state.on", "On")
+        server.holdTypes += "frontend/get_translations"
+        // The domains it lacked: their words take long enough to tell a sheet told then from one told now.
+        server.answerDelayOf = { m ->
+            val lacked = m.optString("type") == "frontend/get_translations" && m.optString("category") == "entity_component" && m.has("integration")
+            if (lacked) 10_000L else 0L
+        }
+        val c = connected()
+        val lamp = "light.lounge_lamp"
+        awaitCondition("the connect request out") { componentWordsAsks().any { !it.has("integration") } }
+        c.roundTrip() // every other display request is in: the held words are what's out
+        val told = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+        store.subscribe(lamp) { told += !HaDisplay.wordsMissing(listOf(lamp)) }
+        val unwait = store.wordsWaiters.waitFor(lamp)
+        try {
+            assertTrue("its words on their way", HaDisplay.wordsMissing(listOf(lamp)))
+            server.release("frontend/get_translations")
+            awaitCondition("the sensor domain's words asked for after it") { componentWordsAsks().any { "sensor" in it.integrations() } }
+            awaitCondition("told, the sensor domain's words still out", timeoutMs = 5_000) { told.contains(true) }
+            assertFalse("not before its words were in", told.contains(false))
         } finally {
             unwait()
         }

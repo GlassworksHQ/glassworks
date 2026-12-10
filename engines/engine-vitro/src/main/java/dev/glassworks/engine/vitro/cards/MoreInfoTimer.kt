@@ -424,8 +424,8 @@ internal class TimerFlowRow(private val ctx: VitroCardContext, gapCss: Float, ro
 
 /**
  * `ha-duration-input` (`ha-base-time-input`, 24 h, seconds, required): three `ha-input`s 60 px wide (hours, minutes,
- * seconds; labels "hh*", "mm*", "ss*" at 10 px, 16 px in and 12 px down; values 16 px, centred, minutes and seconds
- * on two digits) with ":" between them, on `--ha-color-form-background` with 4 px top corners and a 1 px
+ * seconds; labels "hh*", "mm*", "ss*" at 10 px, 16 px in and 12 px down; values 14 px, the `<input>`'s computed size
+ * in frontend 20261125.1 (#1814), centred, minutes and seconds on two digits) with ":" between them, on `--ha-color-form-background` with 4 px top corners and a 1 px
  * `--ha-color-border-neutral-loud` line along the bottom (2 px in the primary color while a field has focus). A
  * change reports HA's normalized duration ([onChange]).
  */
@@ -482,8 +482,8 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
     private fun input(index: Int) = EditText(ctx.context).apply {
         background = null
         setPadding(0, 0, 0, 0)
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f * ctx.theme.fontScale)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 16f)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
         includeFontPadding = false
         setTextColor(ctx.theme.primaryTextColor)
         gravity = Gravity.CENTER

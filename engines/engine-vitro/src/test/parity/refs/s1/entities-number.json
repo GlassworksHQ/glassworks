@@ -2,7 +2,7 @@
  "case": "entities-number",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f36c4100d2209a269c231af220129ee3eb791ea70dd2d837c2380a8f9590a004",
+ "pngSha256": "7911bb2c6d42f0bb1926c1319de2ea20f2feaa832cb8978fab86c57ecf7d1a55",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +38,7 @@
    "text": "Speaker volume",
    "x": 73,
    "y": 28.8,
-   "w": 99.25,
+   "w": 98,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +49,9 @@
    "slot": 0,
    "clipped": false,
    "text": "35",
-   "x": 467.27,
+   "x": 467,
    "y": 28.8,
-   "w": 15.73,
+   "w": 16,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +64,7 @@
    "text": "Ceiling fan Speed",
    "x": 73,
    "y": 76.8,
-   "w": 108.33,
+   "w": 106,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +75,9 @@
    "slot": 0,
    "clipped": false,
    "text": "3",
-   "x": 475.13,
+   "x": 475,
    "y": 76.8,
-   "w": 7.88,
+   "w": 8,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -90,7 +90,20 @@
    "text": "Away target",
    "x": 73,
    "y": 136.8,
-   "w": 73.67,
+   "w": 76,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "16.5",
+   "x": 410,
+   "y": 133,
+   "w": 28,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -101,9 +114,9 @@
    "slot": 0,
    "clipped": false,
    "text": "°C",
-   "x": 452.66,
+   "x": 453,
    "y": 132.59,
-   "w": 14.34,
+   "w": 14,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -116,7 +129,20 @@
    "text": "Boiler Offset",
    "x": 73,
    "y": 208.8,
-   "w": 77.67,
+   "w": 77,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "15",
+   "x": 413,
+   "y": 205,
+   "w": 16,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -127,9 +153,9 @@
    "slot": 0,
    "clipped": false,
    "text": "min",
-   "x": 443.59,
+   "x": 444,
    "y": 204.59,
-   "w": 23.41,
+   "w": 23,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -142,7 +168,20 @@
    "text": "Counter limit",
    "x": 73,
    "y": 280.8,
-   "w": 79.78,
+   "w": 79,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "250",
+   "x": 428,
+   "y": 277,
+   "w": 24,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -165,10 +204,23 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "-1.25",
+   "x": 406,
+   "y": 349,
+   "w": 32,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "°C",
-   "x": 452.66,
+   "x": 453,
    "y": 348.59,
-   "w": 14.34,
+   "w": 14,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -337,5 +389,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

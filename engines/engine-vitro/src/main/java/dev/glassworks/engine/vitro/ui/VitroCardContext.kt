@@ -97,6 +97,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         },
         islandFailed: (card: CardConfig, reason: String) -> Unit = { _, _ -> },
         matchedNeedFrontend: (card: CardConfig, reason: String) -> Unit = { _, _ -> },
+        svgNeedsFrontend: (url: String, reason: String) -> Unit = { _, _ -> },
         haConnected: () -> Boolean = { true },
         haConnectionEpoch: () -> Long = { 0L },
         watchConnection: (onChange: (connected: Boolean) -> Unit) -> () -> Unit = { { } },
@@ -138,6 +139,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             islandCardSize = { _, card, size -> islandCardSize(card, size) },
             islandFailed = { _, card, reason -> islandFailed(card, reason) },
             matchedNeedFrontend = matchedNeedFrontend,
+            svgNeedsFrontend = svgNeedsFrontend,
             haConnected = haConnected,
             haConnectionEpoch = haConnectionEpoch,
             watchConnection = watchConnection,
@@ -436,6 +438,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     private fun fetchImage(rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit) {
         if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(rawUrl)) return fetchDataImage(rawUrl, fullColor, done)
         val fullUrl = absoluteUrl(rawUrl)
+        // An SVG this session found Vitro doesn't draw (#1804), by its full URL whatever spelling named it: its view is
+        // going to HA's frontend, nothing to fetch.
+        if (SvgFallback.reason(fullUrl) != null) {
+            main.post { done(null) }
+            return
+        }
         val cacheable = !LIVE_PARAM.containsMatchIn(fullUrl)
         // The same picture at the two depths is two cache entries.
         val cacheKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
@@ -468,23 +476,28 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 return
             }
         }
+        val finish = { got: Bitmap? ->
+            if (cacheable) {
+                // The cache is filled under the same lock a new request checks it under: none starts a second fetch
+                // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
+                val waiters = synchronized(IMAGES_IN_FLIGHT) {
+                    if (got != null) VitroImageCache.putBitmap(cacheKey, got, generation, trimEpoch)
+                    IMAGES_IN_FLIGHT.finish(key)
+                }
+                waiters.forEach { it(got) }
+            } else {
+                deliver(got)
+            }
+        }
         IMAGE_POOL.execute {
             var bmp: Bitmap? = null
+            var svg: (() -> Bitmap?)? = null
             try {
-                bmp = fetchBitmap(fullUrl, public, fullColor)
+                bmp = fetchBitmap(fullUrl, public, fullColor) { svg = it }
             } finally {
-                if (cacheable) {
-                    // The cache is filled under the same lock a new request checks it under: none starts a second fetch
-                    // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
-                    val got = bmp
-                    val waiters = synchronized(IMAGES_IN_FLIGHT) {
-                        if (got != null) VitroImageCache.putBitmap(cacheKey, got, generation, trimEpoch)
-                        IMAGES_IN_FLIGHT.finish(key)
-                    }
-                    waiters.forEach { it(got) }
-                } else {
-                    deliver(bmp)
-                }
+                // An SVG is drawn on its own thread (#1811): this pool's threads go on fetching bitmaps meanwhile.
+                val draw = svg
+                if (bmp == null && draw != null) SvgPicture.draw(fullUrl, draw, finish) { url, why -> main.post { session.svgNeedsFrontend(url, why) } } else finish(bmp)
             }
         }
     }
@@ -499,7 +512,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     /** [fetchImage]'s request and decode, on the pool: the bitmap, or null on any failure. */
-    private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean): Bitmap? =
+    private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean, drawSvg: ((() -> Bitmap?)) -> Unit): Bitmap? =
         runCatching {
             val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5_000
@@ -511,7 +524,15 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
                 // spool's cap bounds): `contentLengthLong` is API 24, and the Mirror runs Android 6.
                 if (conn.responseCode in 200..299) {
-                    conn.inputStream.use { ImageBody.decode(it, conn.contentLength.toLong(), context.cacheDir, fullColor = fullColor) }
+                    val declared = SvgPicture.declaredSvg(fullUrl, conn.contentType)
+                    conn.inputStream.use {
+                        ImageBody.decode(it, conn.contentLength.toLong(), context.cacheDir, fullColor = fullColor) { bytes, length, total ->
+                            // Looked at here; drawn, if it's an SVG Vitro draws, on the SVG thread ([drawSvg]).
+                            SvgPicture.prepare(fullUrl, bytes, length, total, MAX_IMAGE_DIM, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                                ?.let(drawSvg)
+                            null
+                        }
+                    }
                 } else {
                     null
                 }
@@ -633,15 +654,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         return accessToken()?.takeIf { it.isNotEmpty() }
     }
 
-    private fun absoluteUrl(rawUrl: String): String {
-        val raw = ImageBody.browserUrl(rawUrl)
-        return when {
-            // The scheme in any case, as the browser reads it (`HTTP://host` is that host's, #1805).
-            raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true) -> raw
-            raw.startsWith("/") -> haBase.trimEnd('/') + raw
-            else -> haBase.trimEnd('/') + "/" + raw
-        }
-    }
+    private fun absoluteUrl(rawUrl: String): String = ImageBody.absolute(rawUrl, haBase)
 
     companion object {
         /**
