@@ -1231,6 +1231,7 @@ export function probeSource(topLevelViewCards) {
       const cards = (${topLevelViewCards})(document).filter((c) => { const b = c.getBoundingClientRect(); return b.width >= 1 && b.height >= 1; });
       if (cards.length === r.slots.length) cards.forEach((c, i) => { if (m.columnOf.has(c)) r.slots[i].column = m.columnOf.get(c); });
     }
+    r.configHold = window.__gwConfigHold || null;
     r.masonryPending = m.pending;
     r.masonryRelayouts = m.relayouts;
     r.masonry = m.views;
