@@ -301,3 +301,9 @@ internal class DisplayRequests(
 
 /** HA's frontend's wait after a `component_loaded` event before it asks for the words again (`translations-mixin.ts`). */
 internal const val COMPONENT_LOADED_DEBOUNCE_MS = 500L
+
+/**
+ * How long a connection's startup waits for the user's language ([DisplayRequests.languageKnown]) before the language
+ * Vitro has stays, as when HA refuses the subscription: HA answers it at once, so only a misbehaving HA takes this long.
+ */
+internal const val LANGUAGE_WAIT_MS = 5_000L
