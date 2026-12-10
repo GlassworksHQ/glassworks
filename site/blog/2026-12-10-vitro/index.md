@@ -4,11 +4,10 @@ date: 2026-12-10
 author: "Eduardo"
 summary: "Running Home Assistant's web frontend on modest wall panels eats a gigabyte of RAM and stalls on heavy views. Vitro replaces the browser with a native Android renderer for the dashboard you already built."
 cover_alt: "The Vitro glass prism icon glowing sky to violet on a dark obsidian tile above the title Introducing Vitro and the line Drop the browser. Keep your dashboard., set over a tilted dark-mode mosaic of Home Assistant dashboard cards."
-draft: true
+draft: false
 ---
 
 <!--
-Draft. Goes out with Glassworks 1.1, the release Vitro lands in (not 1.0).
 Comparisons are like for like (same compiled build, 2026-12-06/07): official compiled Clarity runs
 from app `1.0.1-33a683a` (`33a683af8`, and `1.0.0-33a683a` on Mirror), Clarity 1, protocol 1,
 rubric 2, the same four reference dashboards, cameras over WebRTC, 3 runs each, committed in
@@ -23,7 +22,6 @@ Note: maintainer still deciding whether to publish the Shelly XL's web grade D, 
 cover.webp, headline-stats.webp, performance-comparison.webp, and architecture.webp are editorial
 WebP renders (the HTML reference specs remain in src/ if you need to re-render programmatically).
 parity-cases.webp is rendered with `python3 src/build-parity-mosaic.py`.
-Text in [brackets] waits on release day.
 -->
 
 Last week, we launched [Clarity](https://www.glassworks.dev/blog/clarity) to grade Home Assistant wall panels honestly, and put the off-the-shelf Aqara Panel Hub S1 Plus on the chopping block first.
@@ -34,7 +32,7 @@ At that point you only have two choices: tell everyone to buy a $500 tablet, or 
 
 **So we deleted the browser.**
 
-In **Glassworks 1.1** [link to the release], we're introducing **Vitro** under **Settings → Labs**: a native Android rendering engine for the Home Assistant dashboard you already have. No browser process, no custom HACS integration, and no rebuilding your rooms in a separate editor. It works on **any Android 6+ tablet** (Fire Tablets, Pixel Tablets, Galaxy Tabs, Lenovo tabs, NSPanel Pro, and more) with zero root, right alongside our unlocked wall panels.
+In **[Glassworks 1.1](https://github.com/GlassworksHQ/glassworks/releases)**, we're introducing **[Vitro](https://www.glassworks.dev/vitro)** under **Settings → Labs**: a native Android rendering engine for the Home Assistant dashboard you already have. No browser process, no custom HACS integration, and no rebuilding your rooms in a separate editor. It works on **any Android 6+ tablet** (Fire Tablets, Pixel Tablets, Galaxy Tabs, Lenovo tabs, NSPanel Pro, and more) with zero root, right alongside our unlocked wall panels.
 
 We ran Clarity again on the exact same Aqara S1 Plus and the same 120-card, four-camera WebRTC dashboard. It jumped from **D** to **A+ premium**:
 
@@ -62,7 +60,7 @@ Almost nobody runs a 100% stock dashboard. Real setups mix built-in cards, Mushr
 | Tier | What lives here | How Vitro draws it |
 |---|---|---|
 | **Tier 1: Native core** | `sections`, `masonry`, `panel`, `grid`, stacks, `visibility`, Home Assistant's built-in **Home overview** (`/home`), **46 built-in HA cards** (plus `iframe`, whose page runs in a GeckoView island), native More-Info dialogs, native **WebRTC / HLS / MJPEG** cameras, **15 tile features** (including inline), themes, custom fonts, and all **7,447 MDI icons** | Native Android views and Canvas (zero JS, zero browser) |
-| **Tier 2: Native HACS** | **31 popular HACS cards** drawing natively: the full Mushroom suite (including media player), `bar-card`, `clock-weather-card`, `mini-media-player`, `mini-graph-card`, `modern-circular-gauge`, standard `custom:button-card`, Bubble Card's separator and buttons, `custom:mod-card`, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, `vertical-stack-in-card`, and `layout-card` | Native Kotlin renderers, backed by HA's `render_template` subscriptions for Jinja2 |
+| **Tier 2: Native HACS** | **31 popular HACS cards** drawing natively: every Mushroom card but the update card, `bar-card`, `clock-weather-card` (with still icons), `mini-media-player`, `mini-graph-card`, `modern-circular-gauge`, standard `custom:button-card`, Bubble Card's separator and buttons, `custom:mod-card`, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, `vertical-stack-in-card`, and `layout-card` | Native Kotlin renderers, backed by HA's `render_template` subscriptions for Jinja2 |
 | **Tier 3: Micro-Islands** | Any other `custom:*` card, JS templates, or CSS Vitro can't match faithfully (and if an island card wraps built-in HA cards, its view hands off cleanly to HA's web frontend instead of showing a broken stub) | One tiny, isolated GeckoView island on `127.0.0.1` with a `hass` proxy and your resolved theme variables |
 
 If every card on your view draws natively, **GeckoView never even starts**. If you do have one exotic chart card in the corner, only that card spins up an island while the rest of the screen stays native. Vitro never touches Android's outdated system WebView.
@@ -159,17 +157,15 @@ Next up:
 
 ## Also in Glassworks 1.1
 
-<!-- Confirm the AirPlay audio and Video pane bullets below land on main before publishing 1.1. -->
-
 Shipping alongside Vitro in 1.1:
 
-- **AirPlay audio** in the Music pane alongside Sendspin, backed by standalone MIT `raop` and `synced-audio` libraries.
-- **New Video pane** for casting via **DLNA**, **FCast**, **AirPlay 2** (on supported frames), and native **ESPHome** play actions.
+- **AirPlay audio** (AirPlay 1) in the Music pane alongside Sendspin, plus an opt-in **What's playing** audio halo with track progress and controls, backed by standalone MIT `raop` and `synced-audio` libraries.
+- **New Video pane (alpha)** for playing video or audio links from Home Assistant via native **ESPHome** actions or casting from a phone over **FCast**, backed by our standalone MIT `urlcast` library.
 - **Post-quantum hybrid frame updates** dual-signed with **Ed25519 + SLH-DSA** for new Kiln installs.
-- **Live screen rotation, manual brightness, and thermal status** right from the panel, Manage, or Home Assistant.
+- **Live screen rotation, manual brightness, battery sensors, and thermal status** right from the panel, Manage, or Home Assistant.
 - **S1 Plus radio modes out of beta:** Zigbee/Thread repeaters and Zigbee2MQTT (`EZSP 18`) graduate from experimental.
 - **Sharper camera presence and Mirror polish:** Lighting-invariant camera presence now rejects auto-exposure shifts and localized light changes, and lululemon Studio Mirror installs grant microphone, camera, and location permissions automatically on first boot.
-- **Kiln upgrades:** Redesigned 3D device picker with Clarity grades and search, plus factory-reset right inside Undo.
+- **Kiln upgrades and 1-tap Obtainium:** Redesigned 3D device picker with Clarity grades and search, factory-reset right inside Undo, and 1-tap Obtainium updates for Android 8+ tablets.
 
 ## Give it a spin
 
