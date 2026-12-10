@@ -531,47 +531,52 @@ internal object EntityRowSupport {
 
     /** Draws a 40×40 cover-scaled `state-badge` image (circular or square) directly on a row's Canvas. */
     class RowBadgePicture(private val owner: View, private val onChanged: () -> Unit = {}) {
-        /** Whether the row's icon gives way to the picture: one is loading or shown ([onChanged] says when it changes). */
-        val hidesIcon: Boolean get() = url != null && !failed
+        /** Whether the row's icon gives way to the picture: only once one has come ([onChanged] says when it changes). */
+        val hidesIcon: Boolean get() = bitmap != null
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         var url: String? = null
             private set
         private var square = false
         private var bitmap: Bitmap? = null
-        /** No picture to draw (an SVG, or a load that failed): the row's icon shows, as with none. */
-        private var failed = false
+        /** The picture being fetched, if one is. */
+        private var loading: String? = null
         private var shaderSize = -1
 
+        /**
+         * [newUrl] as the row's picture. Until one has come the row shows its icon, never a blank badge: while it loads,
+         * and when there's none to draw ([PictureFallback]: an SVG, or one that failed within the minute, which a later
+         * bind of the same picture asks for again).
+         */
         fun bind(ctx: VitroCardContext, newUrl: String?, isSquare: Boolean) {
             square = isSquare
-            // The same picture again: kept, unless its last load failed (a timeout, a cut body), which is tried again.
-            if (newUrl == url && !(failed && newUrl != null && !PictureFallback.isSvg(newUrl))) return
-            url = newUrl
-            bitmap = null
-            failed = newUrl != null && PictureFallback.isSvg(newUrl)
-            paint.shader = null
-            shaderSize = -1
-            if (newUrl != null && !failed) {
-                ctx.loadImage(newUrl, owner = owner) { bmp ->
-                    if (url == newUrl) {
-                        bitmap = bmp
-                        failed = bmp == null
-                        paint.shader = null
-                        shaderSize = -1
-                        owner.invalidate()
-                        onChanged()
-                    }
-                }
+            if (newUrl != url) {
+                url = newUrl
+                bitmap = null
+                paint.shader = null
+                shaderSize = -1
+                owner.invalidate()
+                onChanged()
             }
-            owner.invalidate()
-            onChanged()
+            val u = url ?: return
+            if (bitmap != null || loading == u || PictureFallback.skip(u)) return
+            loading = u
+            ctx.loadImage(u, owner = owner) { bmp ->
+                if (loading == u) loading = null
+                if (bmp == null) PictureFallback.failed(u) else PictureFallback.loaded(u)
+                if (url != u || bmp == null) return@loadImage
+                bitmap = bmp
+                paint.shader = null
+                shaderSize = -1
+                owner.invalidate()
+                onChanged()
+            }
         }
 
-        /** Draws the picture at ([left], [top]) of side [size]. True while a picture is loading or shown (hiding the icon). */
+        /** Draws the picture at ([left], [top]) of side [size]. True when it did (hiding the icon). */
         fun draw(canvas: Canvas, left: Int, top: Int, size: Int): Boolean {
-            if (url == null || failed) return false
-            val b = bitmap ?: return true
-            if (b.width <= 0 || b.height <= 0 || size <= 0) return true
+            if (url == null) return false
+            val b = bitmap ?: return false
+            if (b.width <= 0 || b.height <= 0 || size <= 0) return false
             if (paint.shader == null || shaderSize != size) {
                 val shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
                 val scale = maxOf(size / b.width.toFloat(), size / b.height.toFloat())
