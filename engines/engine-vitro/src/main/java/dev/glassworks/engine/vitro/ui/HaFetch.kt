@@ -12,7 +12,9 @@ import java.net.URL
  * and the hosts its pictures name. Redirects are followed here rather than in the platform's HTTP stack, so each hop
  * decides its own credentials: the panel's token ([accessToken]) goes only to HA's own origin ([token]), never to a
  * host, port or scheme a redirect leads to (#1826: whether the platform's own following forwards an `Authorization`
- * header to another host is its implementation's choice).
+ * header to another host is its implementation's choice). Once a chain has left HA's origin it carries the token no more,
+ * even on a hop back to HA (#1846): the browser sends an `img` no bearer token at all, so a third-party host shouldn't be
+ * able to make the panel send a signed-in request to HA by redirecting there.
  */
 internal class HaFetch(private val haBase: () -> String, private val accessToken: () -> String?) {
     /** The panel's token for [url] on Home Assistant's own origin (scheme, host and effective port); none elsewhere. */
@@ -22,13 +24,16 @@ internal class HaFetch(private val haBase: () -> String, private val accessToken
     }
 
     /**
-     * `GET`s [url] ([configure] sets its headers), with the token at each hop on HA's origin when [withToken]. Up to
+     * `GET`s [url] ([configure] sets its headers), with the token when [withToken] on each hop while every hop so far,
+     * this one included, is on HA's origin. Up to
      * [MAX_REDIRECTS] redirects, http(s) only, as the browser follows them (across schemes too). The connection whose
      * response isn't a redirect, its code read; null when the chain ends nowhere (too many hops, another scheme, no
      * `Location`).
      */
     fun open(url: String, withToken: Boolean, configure: HttpURLConnection.() -> Unit = {}): HttpURLConnection? {
         var target = URL(url)
+        // Every hop so far on HA's origin: the token's, until the chain leaves it.
+        var stillOnHa = withToken
         repeat(MAX_REDIRECTS + 1) {
             if (target.protocol != "http" && target.protocol != "https") return null
             val conn = (target.openConnection() as HttpURLConnection).apply {
@@ -36,7 +41,8 @@ internal class HaFetch(private val haBase: () -> String, private val accessToken
                 connectTimeout = 5_000
                 readTimeout = 8_000
                 configure()
-                if (withToken) token(target.toString())?.let { setRequestProperty("Authorization", "Bearer $it") }
+                stillOnHa = stillOnHa && VitroCardContext.sameOrigin(target.toString(), haBase())
+                if (stillOnHa) token(target.toString())?.let { setRequestProperty("Authorization", "Bearer $it") }
             }
             // The caller's to close once it's the answer; this hop's, here, if it's a redirect or reading it failed.
             var answer = false
