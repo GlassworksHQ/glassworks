@@ -11,7 +11,7 @@
 
 <p align="center">
   <b>The open core for Home Assistant wall panels and Android tablets</b><br>
-  Turn any Android 6+ tablet or locked wall panel into a local ESPHome device running your real Home Assistant dashboard, voice assistant, music &amp; video player, sensors, and radios.
+  Turn any Android 6+ tablet or supported locked wall panel into a local ESPHome device running your real Home Assistant dashboard, voice assistant, music &amp; video player, sensors, and radios.
 </p>
 
 <p align="center">
@@ -52,7 +52,7 @@ New here? Read the **[Getting started guide](docs/getting-started.md)** or brows
 Pick your hardware:
 
 - **Any Android 6+ tablet (no root, 60 seconds):** Open **[Kiln for Android →](https://kiln.glassworks.dev/android)** to install over USB or download the right APK straight from your browser, or use 1-tap Obtainium from **[Glassworks for Generic Android](frames/generic-android/README.md)** (Android 8+ standard build, plus a dedicated Android 6–7 legacy build for older tablets). Sign into Home Assistant and optionally turn on **Settings → Labs → Vitro renderer**.
-- **Locked wall panels (browser installer, no CLI):** Plug in over USB and open **[Kiln →](https://kiln.glassworks.dev)** in Chrome or Edge. Kiln backs up stock firmware first wherever supported, verifies every write, and keeps a built-in way back. *(This repository began as **S1 Unleashed** on the [Aqara Panel Hub S1 Plus](frames/aqara-s1-plus/README.md); see [Supported frames](#supported-frames) for every panel.)*
+- **Supported locked wall panels (browser installer, no CLI):** Plug in over USB and open **[Kiln →](https://kiln.glassworks.dev)** in Chrome or Edge. Kiln backs up stock firmware first, verifies writes, and keeps a built-in way back where the bootloader allows read-back (on the lululemon Studio Mirror, the full-image install permanently replaces stock software; use [Glassworks on the stock software](frames/lululemon-mirror/README.md#keeping-lululemons-system) for a restore point). *(This repository began as **S1 Unleashed** on the [Aqara Panel Hub S1 Plus](frames/aqara-s1-plus/README.md); see [Supported frames](#supported-frames) for every panel.)*
 
 Already running Glassworks? New releases appear automatically in Home Assistant under *Settings → Updates*.
 
@@ -77,7 +77,7 @@ Aqara S1 Plus quick links:
 
 **Vitro** (available under *Settings → Labs*) is a native Android rendering engine for the **Home Assistant dashboard you already built**. It connects straight to Home Assistant's WebSocket API in Kotlin and draws your real Lovelace dashboard with Android Views and Canvas. Zero rebuilding, zero second dashboard editor, and if every card on a view draws natively, GeckoView never even starts.
 
-- **Real Lovelace coverage, verified by 2,500+ CI parity cases:** Draws Home Assistant's built-in **Home overview (`/home`)**, **46 built-in HA cards** (plus `iframe` in an island), **15 tile features** (including inline), and **31 popular HACS cards** natively (full Mushroom suite, `custom:button-card`, `bar-card`, `clock-weather-card`, `mini-media-player`, `mini-graph-card`, `modern-circular-gauge`, Bubble Card's separator & buttons, `custom:mod-card`, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, `vertical-stack-in-card`, and `layout-card`), alongside native WebRTC/HLS/MJPEG cameras, HA themes, custom fonts, and More-Info dialogs.
+- **Real Lovelace coverage, verified by 2,500+ CI parity cases:** Draws Home Assistant's built-in **Home overview (`/home`)**, **46 built-in HA cards** (plus `iframe` in an island), **15 tile features** (including inline), and **31 popular HACS cards** natively (every Mushroom card but the update card, `custom:button-card`, `bar-card`, `clock-weather-card` (with still icons), `mini-media-player`, `mini-graph-card`, `modern-circular-gauge`, Bubble Card's separator & buttons, `custom:mod-card`, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, `vertical-stack-in-card`, and `layout-card`), alongside native WebRTC/HLS/MJPEG cameras, HA themes, custom fonts, and More-Info dialogs.
 - **Automatic fallback when needed:** Unrecognized custom cards run in tiny isolated loopback (`127.0.0.1`) GeckoView islands, and views or custom wrappers that need Home Assistant's full frontend hand off cleanly so nothing breaks.
 - **Measured on real hardware ([Clarity](docs/clarity.md)):** On the 32-bit Aqara S1 Plus (120-card, 4-camera WebRTC heavy dashboard), Vitro jumps **D → A+ premium** (`41.9 s → 2.4 s` ready to use, `57.9 fps` scroll page & screen vs. `~23 fps` on screen / `3.6 fps` page redraws, `1,039 MB → 269 MB` typical idle RAM). Google Pixel Tablet jumps **B → A+** (`2.24 s → 0.22 s`), Shelly Wall Display XL earns **A** (`32.4 s → 2.6 s`), and the 930 MB Android 6 lululemon Studio Mirror jumps **E → B** (`230 MB` peak RAM).
 - **Check your dashboard first:** [Vitro compatibility checker (runs 100% locally in your browser)](https://www.glassworks.dev/blueprints#vitro-check) · [Try Vitro guide](docs/vitro.md) · [Engine README & architecture](engines/engine-vitro/README.md) · [`vitro-native-dashboard` agent skill](.agents/skills/vitro-native-dashboard/SKILL.md).
