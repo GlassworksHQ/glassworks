@@ -58,6 +58,8 @@ internal object SvgPicture {
     /** Why an SVG goes to HA's frontend once [MAX_ABANDONED] draws are left running. */
     const val TURNED_OFF = "SVG drawing turned off after $MAX_ABANDONED draws that didn't finish"
 
+    @Volatile internal var queueRetries = 40
+
     /** Tests: the watchdog's time. */
     @Volatile internal var drawTimeoutMs = DRAW_TIMEOUT_MS
 
