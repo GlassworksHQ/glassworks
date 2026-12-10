@@ -29,7 +29,9 @@ async function open(config, { coalesce = false } = {}) {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
   const page = await browser.newPage();
+  let server = null;
   await page.routeWebSocket('ws://127.0.0.1:8123/api/websocket', (ws) => {
+    server = ws;
     ws.onMessage((raw) => {
       const m = JSON.parse(raw);
       if (m.type !== 'lovelace/config') return;
@@ -45,16 +47,32 @@ async function open(config, { coalesce = false } = {}) {
   await page.addScriptTag({ content: hook });
   await page.evaluate(() => {
     customElements.define('home-assistant', class extends HTMLElement {
-      constructor() { super(); this.__loadedFragmentTranslations = new Set(); this.__inflightFragmentTranslations = new Map(); }
+      constructor() {
+        super();
+        this.__loadedFragmentTranslations = new Set();
+        this.__inflightFragmentTranslations = new Map();
+        this.hass = { localize: () => '' };
+      }
     });
     document.body.appendChild(document.createElement('home-assistant'));
     window.gwGot = [];
+    const KEY = 'ui.panel.lovelace.strategy.original-states.helpers';
+    // The fragment in, as HA has it: in its bookkeeping, and its strings in hass.localize.
     window.gwFragment = () => {
       const ha = document.querySelector('home-assistant');
       ha.__inflightFragmentTranslations.delete('lovelace');
       ha.__loadedFragmentTranslations.add('lovelace');
+      ha.hass = { localize: (k) => (k === KEY ? 'Helpers' : '') };
     };
     window.gwFragment.loading = () => document.querySelector('home-assistant').__inflightFragmentTranslations.set('lovelace', 1);
+    // HA's bookkeeping says loaded, but hass.localize has none of its strings: `_loadFragmentTranslations` adds the
+    // fragment in a `.finally` even when `_updateResources` gave up for a newer load (frontend 20261125.1).
+    window.gwFragment.bookedOnly = () => {
+      const ha = document.querySelector('home-assistant');
+      ha.__loadedFragmentTranslations.add('lovelace');
+      ha.hass = { localize: () => '' };
+    };
+    window.gwFragment.gone = () => { document.querySelector('home-assistant').hass = { localize: () => '' }; };
     return new Promise((ok) => {
       const ws = new WebSocket('ws://127.0.0.1:8123/api/websocket');
       // HA's own handler (home-assistant-js-websocket): addEventListener, reads `data`, one object or an array.
@@ -65,7 +83,7 @@ async function open(config, { coalesce = false } = {}) {
       ws.addEventListener('open', () => { window.gwSocket = ws; ok(); });
     });
   });
-  return { browser, page };
+  return { browser, page, server: () => server };
 }
 
 const ask = (page) => page.evaluate(() => window.gwSocket.send(JSON.stringify({ id: 7, type: 'lovelace/config', url_path: null, force: false })));
@@ -131,6 +149,38 @@ test('config hold: a fragment that never loads holds it 5 s at most', { skip, ti
     await page.waitForTimeout(5600);
     assert.deepEqual(await got(page), ['event', 'config']);
     assert.equal((await page.evaluate(() => window.__gwConfigHold)).timedOut, true);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('config hold: HA's bookkeeping saying loaded isn't enough; it waits for the strings in hass.localize', { skip, timeout: 20_000 }, async () => {
+  const { browser, page } = await open(STRATEGY);
+  try {
+    await page.evaluate(() => window.gwFragment.bookedOnly());
+    await ask(page);
+    await page.waitForTimeout(400);
+    assert.deepEqual(await got(page), ['event'], 'held while hass.localize has no lovelace strings');
+    await page.evaluate(() => window.gwFragment());
+    await page.waitForTimeout(200);
+    assert.deepEqual(await got(page), ['event', 'config']);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('config hold: a request is forgotten once its answer came; a later message with its id goes on at once', { skip, timeout: 20_000 }, async () => {
+  const { browser, page, server } = await open(STRATEGY);
+  try {
+    await page.evaluate(() => window.gwFragment());
+    await ask(page);
+    await page.waitForTimeout(200);
+    assert.deepEqual(await got(page), ['config', 'event']);
+    // Strings gone again (a language change): a message reusing the answered id isn't an answer the hook waits for.
+    await page.evaluate(() => window.gwFragment.gone());
+    server().send(JSON.stringify({ id: 7, type: 'result', success: true, result: STRATEGY }));
+    await page.waitForTimeout(300);
+    assert.deepEqual(await got(page), ['config', 'event', 'config']);
   } finally {
     await browser.close();
   }
