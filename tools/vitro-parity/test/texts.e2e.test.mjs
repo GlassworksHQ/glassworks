@@ -135,3 +135,20 @@ test('texts: a value wider than its box is cut', { skip }, async () => {
   const [c] = await texts(html, [{ x: 0, y: 0, w: 300, h: 56 }]);
   assert.deepEqual(c.map((t) => [t.text, t.clipped, t.x]), [['A long value its box cuts', true, 100]]);
 });
+
+test('texts: a box with a text-transform is measured as it draws, and keeps its own text and transform', { skip }, async () => {
+  // "wwww" drawn as "WWWW" is far wider: the recorded box must be the drawn one.
+  const html = box(0, 'text', 'left', 'wwww', 'text-transform:uppercase;');
+  const { runs, ink } = await inked(html, { x: 0, y: 0, w: 500, h: 200 }, [[0, 24]]);
+  assert.deepEqual(runs.map((t) => [t.text, t.transform]), [['wwww', 'uppercase']]);
+  const [l, r] = ink[0];
+  assert.ok(Math.abs(runs[0].x - l) <= 2 && Math.abs(runs[0].x + runs[0].w - r) <= 2, `recorded ${runs[0].x}–${runs[0].x + runs[0].w}, drawn ${l}–${r}`);
+});
+
+test('texts: a value an ancestor cuts is clipped, though it fits its own box', { skip }, async () => {
+  // A 100 px box in a 40 px wrapper that hides its overflow: the value starts inside the wrapper and runs past it.
+  const html = `<div style="position:absolute;left:20px;top:0;width:40px;height:30px;overflow:hidden">
+    <input value="Kitchen" style="width:100px;border:0;padding:0;font:16px sans-serif"></div>`;
+  const [c] = await texts(html, [{ x: 0, y: 0, w: 500, h: 200 }]);
+  assert.deepEqual(c.map((t) => [t.text, t.clipped]), [['Kitchen', true]]);
+});

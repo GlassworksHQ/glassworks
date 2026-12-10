@@ -80,15 +80,20 @@ export const slotTexts = (slot) => {
     measure.font = s.font || `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
     const area = textArea(n, s, right - left);
     if (rtl) left = right - area; else right = left + area;
-    const m = measure.measureText(text);
-    const w = widthOf(text, s);
+    // Measured as it draws: a text-transform changes the glyphs (the run keeps the value and records the transform).
+    const drawn = s.textTransform === 'uppercase' ? text.toUpperCase() : s.textTransform === 'lowercase' ? text.toLowerCase()
+      : s.textTransform === 'capitalize' ? text.replace(/(^|\s)(\p{L})/gu, (_, a, c) => a + c.toUpperCase()) : text;
+    const m = measure.measureText(drawn);
+    const w = widthOf(drawn, s);
     const h = (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) || px(s.fontSize);
     const align = s.textAlign === 'end' ? (rtl ? 'left' : 'right') : s.textAlign === 'start' ? (rtl ? 'right' : 'left') : s.textAlign;
     const x = align === 'right' ? right - w : align === 'center' ? (left + right - w) / 2 : left - n.scrollLeft;
     const y = (top + bottom - h) / 2;
     const r = { left: x, top: y, right: x + w, bottom: y + h, width: w, height: h };
-    if (!within(showing(n, r))) return null;
-    return { clipped: w > right - left + 0.5,
+    const shows = showing(n, r);
+    if (!within(shows)) return null;
+    // Cut by its own text area, or by an ancestor that hides its overflow (what shows of it is narrower than it).
+    return { clipped: w > right - left + 0.5 || shows.left > r.left + 0.5 || shows.right < r.right - 0.5,
       text, x: x + scrollX - slot.x, y: y + scrollY - slot.y, w, h,
       size: px(s.fontSize), weight: +s.fontWeight || 400, color: s.color, transform: s.textTransform,
     };
