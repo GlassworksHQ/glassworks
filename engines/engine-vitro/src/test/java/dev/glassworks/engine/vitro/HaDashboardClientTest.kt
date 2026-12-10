@@ -1066,6 +1066,8 @@ class HaDashboardClientTest {
                 done(HaToken.Ok(FakeHaServer.TOKEN))
             })
             c.subscribeViewEntities(emptySet())
+            // #1848: what a wait polls before its connection is made (the race, every run): nothing yet, never a throw.
+            assertEquals("no connection 1 yet", emptyList<JSONObject>(), everyComponentsWordsOn(1))
             c.start(null)
             awaitCondition("every component's words on connection 1") { everyComponentsWordsOn(1).isNotEmpty() }
             server.dropConnection()
