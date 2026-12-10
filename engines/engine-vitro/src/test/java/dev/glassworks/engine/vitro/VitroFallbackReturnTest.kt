@@ -706,6 +706,28 @@ class VitroFallbackReturnTest {
         awaitMain("Home fetches Overview") { overviewRequests() > asked }
     }
 
+    /**
+     * The same, for a view rather than a page: a panel set to a dashboard whose first view HA's frontend draws (a map).
+     * Back to the dashboard would open that view in HA's frontend again, so it's no Back target (#1858 review).
+     */
+    @Test fun theDashboardWhoseFirstViewIsOnScreenInHomeAssistantsFrontendIsNoBackTarget() {
+        server.dashboardConfig = JSONObject("""{"views": [{"title": "Map", "path": "map", "cards": [{"type": "map", "entities": ["light.lounge_lamp"]}]},
+            {"title": "Living", "path": "living", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}]}""")
+        val fb = RecordingEngine()
+        val page = page(engine(fb, settings.copy(dashboard = "$base/wall-test")))
+        page.load("$base/wall-test")
+        awaitMain("its first view in HA's frontend") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        assertEquals(listOf("$base/wall-test/map"), fp.loads.toList())
+        assertFalse("the dashboard is the view on screen", page.canGoBack)
+        val asked = server.commands("lovelace/config").size
+        page.goBack()
+        Thread.sleep(200)
+        idle()
+        assertEquals("Back fetches nothing", asked, server.commands("lovelace/config").size)
+        assertEquals("and opens nothing", 1, fp.loads.size)
+    }
+
     /** Any other dashboard with no saved config is HA's default view, which Vitro draws: no Home panel for it. */
     @Test fun anotherDashboardWithNoConfigIsHomeAssistantsDefaultViewNatively() {
         server.missingDashboards = setOf("lovelace", "wall-test")
