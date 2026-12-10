@@ -191,7 +191,10 @@ internal class EntityRowLayout(context: Context, private val endPadPx: Int, priv
 
     fun setPicture(ctx: VitroCardContext, url: String?, square: Boolean) {
         if (url == null && badgePicture == null) return
-        (badgePicture ?: EntityRowSupport.RowBadgePicture(this).also { badgePicture = it }).bind(ctx, url, square)
+        // The icon (child 0) gives way to a picture loading or shown, and comes back when there's none to draw.
+        (badgePicture ?: EntityRowSupport.RowBadgePicture(this) {
+            getChildAt(0)?.visibility = if (badgePicture?.hidesIcon == true) INVISIBLE else VISIBLE
+        }.also { badgePicture = it }).bind(ctx, url, square)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
