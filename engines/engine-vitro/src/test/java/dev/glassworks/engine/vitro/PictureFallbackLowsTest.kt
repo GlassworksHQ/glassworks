@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -39,7 +40,8 @@ import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * #1828's Lows ([PictureFallback]): a load a sign-in change cut off isn't a failure, so it isn't backed off; a row whose
+ * #1828's Lows ([PictureFallback]): a load a sign-in change cut off isn't a failure, so it isn't backed off, and one
+ * that failed before the change isn't held against the new sign-in; a row whose
  * load never ran (hidden, then taken off screen) asks again when it's back; the Mushroom template card skips a picture
  * as the row, the tile and the area card do.
  */
@@ -128,6 +130,24 @@ class PictureFallbackLowsTest {
         store.putLocal(state("not_home"))
         settle()
         assertEquals("asked again on the next render", 2, requests.count { it == "/local/people/robin.png" })
+    }
+
+    @Test fun aPictureThatFailedBeforeASignInChangeIsAskedForAgainAtOnce() {
+        // #1838's review: a failure under the old sign-in (a 401 the new credentials answer) isn't held against the new
+        // one, so the picture is fetched with them at once, not after the backoff.
+        PictureFallback.failed("/local/people/robin.png")
+        assertTrue("backed off under the sign-in it failed with", PictureFallback.skip("/local/people/robin.png"))
+        VitroImageCache.clear()
+        assertFalse("not under the next one", PictureFallback.skip("/local/people/robin.png"))
+        val owner = View(activity)
+        activity.setContentView(owner)
+        val badge = EntityRowSupport.RowBadgePicture(owner)
+        badge.bind(ctx(), "/local/people/robin.png", isSquare = false)
+        settle()
+        assertEquals("fetched with the new sign-in", 1, requests.count { it == "/local/people/robin.png" })
+        // And a failure under the new sign-in is backed off as before.
+        PictureFallback.failed("/local/people/robin.png")
+        assertTrue(PictureFallback.skip("/local/people/robin.png"))
     }
 
     @Test fun aHiddenRowTakenOffScreenBeforeItShowedLoadsItsPictureWhenItsBack() {
