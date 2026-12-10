@@ -118,6 +118,12 @@ class PrTypes(unittest.TestCase):
     def test_an_s1_only_module_skips_the_generic_size_check(self):
         self.assertNotIn('size_generic', running('frames/aqara-s1-plus/panes/wall-base/src/main/java/a/B.kt'))
 
+    def test_the_capture_browser_check_runs_where_ci_runs_it(self):
+        # app-tests' engine-vitro-parity shard runs it (#1869); the rest of tools/vitro-parity/test runs in scripts.
+        self.assertIn('capture-env.e2e.test.mjs', (ROOT / '.github/workflows/pr.yml').read_text())
+        self.assertTrue({'app', 'app_vitro'} <= running('tools/vitro-parity/test/capture-env.e2e.test.mjs'))
+        self.assertNotIn('app_vitro', running('tools/vitro-parity/test/test_report_issues.py'))
+
     def test_clarity_runs_its_tests(self):
         self.assertEqual(running('tools/perf/perfrun.py'), {'perf', 'perf_webrtc', 'web'})
 

@@ -433,6 +433,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity >> "$GITHUB_STEP_SUMMARY"
+      # The reference capture's browser draws HA's page as a panel does (#1869): overlay scrollbars (a flag the
+      # capture passes Chromium) and a CJK font (the font a capture host installs). CI captures no references, but this
+      # is the capture's Chromium on Linux, so a Playwright update that drops the flag fails here. After the unit tests,
+      # so the island shots keep the fonts they had.
+      - name: CJK font for the capture's browser check
+        if: ${{ !cancelled() && matrix.shard == 'engine-vitro-parity' }}
+        uses: ./.github/actions/apt-install
+        with:
+          packages: fonts-noto-cjk
+      - name: The capture's browser, as a panel's
+        if: ${{ !cancelled() && matrix.shard == 'engine-vitro-parity' }}
+        env:
+          GW_VITRO_CAPTURE_ENV_E2E: '1'
+        run: node --test tools/vitro-parity/test/capture-env.e2e.test.mjs
 
       - name: Robolectric's jars, what changed
         id: robolectric-new

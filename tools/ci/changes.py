@@ -71,6 +71,8 @@ VITRO_TESTS = (
     'testing', 'build-logic', 'tools/vitro-parity', 'tools/perf/test/stats-cases.json',
     '!**/*.md', '!libs/*/src/{test,androidTest}/**', '!tools/vitro-parity/test',
     'tools/vitro-parity/test/rest-history-urls.json',
+    # The capture's browser check, which app-tests' engine-vitro-parity shard runs (#1869).
+    'tools/vitro-parity/test/capture-env.e2e.test.mjs',
 )
 
 # The S1 kiosk app's unit tests (:kiosk:test): main code of every module it depends on, its own tests,
@@ -126,7 +128,7 @@ RULES = {
         HOTSPOT_NAME, 'tools/vitro-parity', 'tools/perf/test/stats-cases.json',
         'frames/aqara-s1-plus/tools/root/glassworks_bootwriter.sh', 'frames/aqara-s1-plus/design/render.webp',
         'kiln/assets.lock.json', '!tools/vitro-parity/test', '!tools/vitro-parity/**/*.md',
-        'tools/vitro-parity/test/rest-history-urls.json')),
+        'tools/vitro-parity/test/rest-history-urls.json', 'tools/vitro-parity/test/capture-env.e2e.test.mjs')),
     'app_others': Rule('app-tests-others: core, panes, libs and other frames\' unit tests', when=OTHERS_TESTS),
     'app_kiosk': Rule('app-tests-kiosk: S1 kiosk unit tests', when=KIOSK_TESTS),
     'app_vitro': Rule('app-tests-vitro & vitro-parity-generated: Vitro unit and host parity tests', when=VITRO_TESTS),

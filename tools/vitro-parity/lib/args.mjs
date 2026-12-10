@@ -242,17 +242,84 @@ export function refSource(fake) {
 }
 
 /** Builds the `refs/shared.json` payload with provenance stamped (#1725, #1770). */
+/**
+ * The capture environment's revision, stamped on every reference (`captureEnv`) and on refs/shared.json (#1869).
+ * 1 (or none): taken before the capture checked its browser, so a Linux host may have drawn HA's page with classic
+ * scrollbar gutters and without a CJK font. 2: lib/browser.mjs's launchForCapture and checkCaptureEnv, overlay
+ * scrollbars and a CJK font, as a panel draws. Bump it when the capture's browser changes how HA's page draws.
+ */
+export const CAPTURE_ENV = 2;
+
+/** The capture environment's revision a reference or refs/shared.json records: 1 if it records none. */
+export function refCaptureEnv(json) {
+  return json?.captureEnv ?? 1;
+}
+
+/**
+ * The line a partial refresh prints when committed references are still an older capture environment's, given each
+ * committed reference's revision ([revisions]); null when none is. Each case's reference stands alone, so the
+ * refresh goes ahead (#1870's review).
+ */
+export function captureEnvNote(revisions, current = CAPTURE_ENV) {
+  const older = revisions.filter((r) => r < current).length;
+  if (!older) return null;
+  return `${older} committed reference${older === 1 ? ' is' : 's are'} still capture environment revision `
+    + `${current - 1} or older (no "captureEnv"; revision ${current} is lib/args.mjs CAPTURE_ENV): a full --refresh `
+    + 're-captures them';
+}
+
+/**
+ * Why a refresh by frame must not run, or null: it would leave one of [cases] ({id, frames?}) with a reference of
+ * another revision than [current] on a frame outside [selected], beside the ones it writes. [revisionOf](id, frame)
+ * is that reference's revision, or null for none. Cases with no frames list are on [allFrames].
+ */
+export function frameMixRefusal({ cases, selected, allFrames, revisionOf, current = CAPTURE_ENV }) {
+  const left = [];
+  for (const c of cases) {
+    const on = c.frames ?? allFrames;
+    if (!on.some((f) => selected.has(f))) continue;
+    for (const f of on) {
+      if (selected.has(f)) continue;
+      const rev = revisionOf(c.id, f);
+      if (rev !== null && rev !== current) left.push(`${c.id} on ${f} (revision ${rev})`);
+    }
+  }
+  if (!left.length) return null;
+  const shown = left.slice(0, 5).join(', ') + (left.length > 5 ? `, and ${left.length - 5} more` : '');
+  return `--frames would leave ${shown} at another capture environment revision than this capture's ${current}, `
+    + 'so one case would differ by frame: re-capture those cases on every frame, without --frames';
+}
+
+/**
+ * Whether a capture writes refs/shared.json: the default release's full refresh, or the first capture into a corpus
+ * without one. A partial refresh leaves it as it was: its HA inputs match (or the capture stopped), and its revision
+ * is the last full refresh's, which this one doesn't lift for the references it leaves alone.
+ */
+export function writesShared({ ownShared, partial, committedExists }) {
+  return ownShared && (!partial || !committedExists);
+}
+
+/**
+ * Whether HA's shared inputs in the committed refs/shared.json ([committedText]) differ from [shared] (buildSharedRef):
+ * version, config and themes. The capture environment's revision is not one of them.
+ */
+export function sharedInputsDiffer(committedText, shared) {
+  const strip = ({ captureEnv, ...rest }) => rest;
+  return JSON.stringify(strip(JSON.parse(committedText))) !== JSON.stringify(strip(shared));
+}
+
 export function buildSharedRef({ fake, haVersion, haConfig, themes }) {
   return {
     _comment: 'What every reference shares: HA version, the config fields Vitro reads, and the themes (scrubbed). Written by tools/vitro-parity/capture.mjs.',
     source: refSource(fake),
+    captureEnv: CAPTURE_ENV,
     haVersion,
     haConfig,
     themes,
   };
 }
 
-/** Builds a case reference JSON payload with `source` and `pngSha256` stamped (#1725, #1770). */
+/** Builds a case reference JSON payload with `source`, `pngSha256` and `captureEnv` stamped (#1725, #1770, #1869). */
 export function buildCaseRef({ fake, png, fields }) {
   const { case: caseId, frame, ...rest } = fields;
   return {
@@ -260,6 +327,7 @@ export function buildCaseRef({ fake, png, fields }) {
     ...(frame !== undefined ? { frame } : {}),
     source: refSource(fake),
     pngSha256: sha256Hex(png),
+    captureEnv: CAPTURE_ENV,
     ...rest,
   };
 }
