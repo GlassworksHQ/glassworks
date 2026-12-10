@@ -34,8 +34,8 @@ export function unsettledWait(w) {
 
 /** The log line for a screen drawn once more for [why] ([redrawReason]), with its islands' [counts] ([mountChanges]). */
 export function redrawNote(id, why, r, counts) {
-  if (why === 'blank') return `${id}: drawing it once more for a capture that isn't blank`;
   const changes = counts ? `, ${mountChangesNote(counts)}` : '';
+  if (why === 'blank') return `${id}: drawing it once more for a capture that isn't blank${changes}`;
   if (why === 'unsettled') {
     return `${id}: its islands hadn't gone still when the island wait ended (${r.islands.outcome})${changes}: drawing it once more`;
   }

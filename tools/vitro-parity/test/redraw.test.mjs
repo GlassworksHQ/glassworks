@@ -100,6 +100,13 @@ test("the mount width changes are read from each island page's report, most firs
   assert.equal(mountChangesNote(mountChanges(many)), 'mount width changes: s6 6, s5 5, s4 4, s3 3, s2 2 and 2 more');
 });
 
+test('a blank-capture redraw logs the mount width changes it saw too (#1859 review)', () => {
+  assert.equal(
+    redrawNote('b140', 'blank', missed, mountChanges(states)),
+    "b140: drawing it once more for a capture that isn't blank, mount width changes: sB 14, sC 1, sA 0",
+  );
+});
+
 test('an unsettled redraw logs the mount width changes it saw (#1840)', () => {
   assert.equal(
     redrawNote('b142a', 'unsettled', moving, mountChanges(states)),
