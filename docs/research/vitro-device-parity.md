@@ -3938,7 +3938,9 @@ python3 -I tools/vitro-parity/debug/text_weight.py <device.sh --out>/b001 s-cale
 - More Info cases, cases with their own stylesheets and `route: frontend` cases aren't drawn on the device yet, so
   nothing judges how they look since the host stopped judging pixels (#1012's Mirror More Info centering, for one).
 - The calendar card's desktop toolbar (870 px and up) is out of the widths' reach: a fifth width would need a
-  section wider than Vitro lays out.
+  section wider than Vitro lays out. Vitro draws HA's desktop calendar since #1860 (one-row toolbar, timed events
+  with their time and title, FullCalendar's non-strict levels); only the host harness (`calendar-month-bars` on the S1
+  and the tablet, 896 and 1032 px) and `CalendarDesktopMonthTest` (Robolectric, 896 px) check it (**read**).
 - Text width and weight across card types: answered in [vitro-device-typesetting.md](vitro-device-typesetting.md).
 - Why GeckoView on the API 29 emulator measures "R…" and "Bins go out tonight" 1-2 px wider than desktop Gecko
   with the same Roboto files ([Special rows](#special-rows-a-button-1-px-short-and-text-that-fits-by-a-pixel-2026-12-01)).
