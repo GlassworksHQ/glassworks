@@ -385,7 +385,11 @@ internal fun TileCardView.buildMushroomTemplate() {
         pictureLoaded = false
         picture.setImageDrawable(null)
         refreshAvatar()
+        // One not fetched now ([PictureFallback]: an SVG, kept; one that failed within the minute, asked for again later).
+        if (v.isNotBlank() && PictureFallback.skip(v)) { if (!PictureFallback.isSvg(v)) pictureUrl = ""; return@bindTpl }
+        val gen = PictureFallback.started()
         if (v.isNotBlank()) ctx.loadImage(v, this) { bmp ->
+            PictureFallback.ended(v, gen, bmp)
             if (pictureUrl != v) return@loadImage
             if (bmp != null) {
                 picture.setImageDrawable(CircleCropDrawable(bmp))

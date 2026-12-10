@@ -538,17 +538,23 @@ internal object EntityRowSupport {
             private set
         private var square = false
         private var bitmap: Bitmap? = null
-        /** The picture being fetched, if one is. */
+        /** The picture being fetched, if one is, and the card it's for (to ask again once the row is back on screen). */
         private var loading: String? = null
+        private var lastCtx: VitroCardContext? = null
         private var shaderSize = -1
 
-        /**
-         * [newUrl] as the row's picture. Until one has come the row shows its icon, never a blank badge: while it loads,
-         * and when there's none to draw ([PictureFallback]: an SVG, or one that failed within the minute, which a later
-         * bind of the same picture asks for again).
-         */
+        init {
+            // A load waiting for a hidden row to show never reports back once the row goes off screen: asked again on its return.
+            owner.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewDetachedFromWindow(v: View) { loading = null }
+                override fun onViewAttachedToWindow(v: View) { val c = lastCtx; val u = url; if (c != null && u != null) bind(c, u, square) }
+            })
+        }
+
+        /** [newUrl] as the row's picture: the row shows its icon until one has come ([PictureFallback] says when it isn't asked for). */
         fun bind(ctx: VitroCardContext, newUrl: String?, isSquare: Boolean) {
             square = isSquare
+            lastCtx = ctx
             if (newUrl != url) {
                 url = newUrl
                 bitmap = null
@@ -560,9 +566,10 @@ internal object EntityRowSupport {
             val u = url ?: return
             if (bitmap != null || loading == u || PictureFallback.skip(u)) return
             loading = u
+            val gen = PictureFallback.started()
             ctx.loadImage(u, owner = owner) { bmp ->
                 if (loading == u) loading = null
-                if (bmp == null) PictureFallback.failed(u) else PictureFallback.loaded(u)
+                PictureFallback.ended(u, gen, bmp)
                 if (url != u || bmp == null) return@loadImage
                 bitmap = bmp
                 paint.shader = null

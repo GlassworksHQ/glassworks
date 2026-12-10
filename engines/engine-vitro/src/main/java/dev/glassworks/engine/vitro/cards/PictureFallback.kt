@@ -39,6 +39,17 @@ internal object PictureFallback {
         failedAt[url]?.let { SystemClock.elapsedRealtime() - it < BACKOFF_MS } ?: false
     }
 
+    /** The picture cache's generation as a load starts: a sign-in change since ends what was in flight ([ended]). */
+    fun started(): Int = dev.glassworks.engine.vitro.ui.VitroImageCache.generation
+
+    /**
+     * [url]'s load, [started] at [gen], ended with [bmp]: a picture clears what failed, and a null is a failure unless a
+     * sign-in change since cut it off (the loader delivers nothing across one), which a card asks for again at once.
+     */
+    fun ended(url: String, gen: Int, bmp: android.graphics.Bitmap?) {
+        if (bmp != null) loaded(url) else if (gen == dev.glassworks.engine.vitro.ui.VitroImageCache.generation) failed(url)
+    }
+
     /** [url]'s load ended with no picture. */
     fun failed(url: String) { synchronized(failedAt) { failedAt[url] = SystemClock.elapsedRealtime() } }
 
