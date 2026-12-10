@@ -326,6 +326,49 @@ class IslandOverflowTest {
         island.release()
     }
 
+    @Test fun aCardToldAWidthHearsTheIslandsNewOne() {
+        // The card takes the island's width in px (#1721), so once told one it no longer follows its viewport: the island
+        // laid out wider (a rotation, another column) tells it the new width, though its card fits by then.
+        val island = island()
+        show(island)
+        val sent = connect()
+        resize(island, 240, 17.0)
+        resize(island, 240, 0.0)
+        assertEquals(150.0, overflows(sent).last().getDouble("card"), 0.0)
+        sent.clear()
+        (island.layoutParams as FrameLayout.LayoutParams).width = 200
+        island.requestLayout()
+        relayout()
+        relayout()
+        assertEquals("the island's new width", 200.0, overflows(sent).single().getDouble("card"), 0.0)
+        assertEquals(0.0, overflows(sent).single().getDouble("end"), 0.0)
+        // And a page that loads again hears it first.
+        assertEquals(200.0, connect().first { it.optString("type") == "overflow" }.getDouble("card"), 0.0)
+        island.release()
+    }
+
+    @Test fun theNextBuildOfTheCardKeepsTheWidthItsPageWasTold() {
+        // A page handed to a new build of the card in a wider slot, whose card was told the old one's width: told the
+        // new width, though it runs past nothing now.
+        val old = island()
+        show(old)
+        val sent = connect()
+        resize(old, 240, 17.0)
+        resize(old, 240, 0.0)
+        val handed = old.handOff()!!
+        val next = island(adopted = handed)
+        root = FrameLayout(activity)
+        root.addView(next, FrameLayout.LayoutParams(200, ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(root)
+        idle()
+        sent.clear()
+        val again = connect()
+        relayout()
+        relayout()
+        assertEquals("the new build's island", 200.0, (again + sent).filter { it.optString("type") == "overflow" }.last().getDouble("card"), 0.0)
+        next.release()
+    }
+
     @Test fun aPageThatConnectsToAWiderViewHearsHowMuchFirst() {
         // A page that loads again (a reload, a crash) in a view still wider than its island: told before its card is
         // made, it lays the card out at the island's width, never at the view's.
