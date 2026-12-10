@@ -600,9 +600,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val line = fontCss * 1.6f
         return when {
             v === art || v === progress -> borderCss.let { b -> MmpBox(b, b, widthCss - 2 * b, r.height - 2 * b) }
-            // ha-state-icon is inline in a line a unit tall (`line-height: var(--mmp-unit)`), `vertical-align: middle`:
-            // 1.3 px under the middle at 14 px text (HA's page has the 24 px glyph 9.3 px into the 40 px circle).
-            v === iconView -> r.icon?.let { MmpBox(it.x + (it.w - 24f) / 2f, it.y + (it.h - 24f) / 2f + 1.3f * unit / 40f, 24f, 24f) }
+            // ha-state-icon, inline in a unit-tall line, `vertical-align: middle`: 1.3 px under the middle at 14 px text. Its
+            // glyph is `--mdc-icon-size: calc(var(--mmp-unit) * 0.6)`: 24 px at scale 1, 30 at 1.25 (HA's page, #1666).
+            v === iconView -> r.icon?.let { val g = unit * 0.6f; MmpBox(it.x + (it.w - g) / 2f, it.y + (it.h - g) / 2f + 1.3f * unit / 40f, g, g) }
             v === thumb -> r.icon
             v === nameView -> r.name?.also { nameView.let { tv -> (tv as? GeckoCutText)?.exactBox = it.w * ctx.dp } }
             v === mediaView -> r.media
