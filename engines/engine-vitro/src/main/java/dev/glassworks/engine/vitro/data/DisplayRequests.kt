@@ -228,6 +228,9 @@ internal class DisplayRequests(
             loaded += component
             ++loadedEvents
         }
+        // Its `entity` words asked before it loaded had none of its own: the next ask, the registry's or the burst's, is
+        // a new one (#1824).
+        displayCount.release(gen, "pw:$component")
         transport.schedule(COMPONENT_LOADED_DEBOUNCE_MS) { componentsLoaded(gen, event) }
     }
 
@@ -241,7 +244,9 @@ internal class DisplayRequests(
         }
         // Asked again even if Vitro has them: an answer before the component loaded had none of its words.
         ask(gen, "frontend/get_translations", "entity_component", names) { HaDisplay.applyTranslations(it, true, names) }
-        val keyed = HaDisplay.keyedPlatforms().let { k -> names.filter { it in k } }
+        // An integration's `entity` words once since it loaded (`pw:`, [loadIntegrationWords]'s too): a registry update
+        // that came first, as HA sends them, has had them asked for already (#1824).
+        val keyed = displayCount.reserve(gen, HaDisplay.keyedPlatforms().let { k -> names.filter { it in k } }.map { "pw:$it" }).map { it.substring(3) }
         ask(gen, "frontend/get_translations", "entity", keyed) { HaDisplay.applyTranslations(it, false, keyed) }
     }
 

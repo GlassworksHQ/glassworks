@@ -395,9 +395,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     syncNested?.invoke(s)
                     val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
                     row.setPicture(picUrl, EntityRowSupport.isSquareBadge(rowCfg.entity))
-                    if (picUrl == null) {
-                        row.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, null, mode, false))
-                    }
+                    // Set with a picture too: it shows when the picture doesn't (an SVG, a failed load; EntityRowView.drawIcon).
+                    row.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, null, mode, false))
                     val setsBefore = row.textSets
                     rendering = true
                     try {
@@ -538,9 +537,10 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
 
             fun renderRow(s: EntityState?) {
                 val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
+                // The icon is set with a picture too; the row shows it while no picture is loading or shown (setPicture).
+                iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, control, mode, hasAttrAffix))
+                if (picUrl == null) iconView.visibility = VISIBLE
                 row.setPicture(ctx, picUrl, EntityRowSupport.isSquareBadge(rowCfg.entity))
-                iconView.visibility = if (picUrl != null) INVISIBLE else VISIBLE
-                if (picUrl == null) iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, control, mode, hasAttrAffix))
                 nameView.setTextIfChanged(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                 spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
                 switchView?.contentDescription = "Toggle $spokenName"

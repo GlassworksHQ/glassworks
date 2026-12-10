@@ -530,39 +530,53 @@ internal object EntityRowSupport {
     fun isSquareBadge(entityId: String): Boolean = entityId.substringBefore('.') == "update"
 
     /** Draws a 40×40 cover-scaled `state-badge` image (circular or square) directly on a row's Canvas. */
-    class RowBadgePicture(private val owner: View) {
+    class RowBadgePicture(private val owner: View, private val onChanged: () -> Unit = {}) {
+        /** Whether the row's icon gives way to the picture: only once one has come ([onChanged] says when it changes). */
+        val hidesIcon: Boolean get() = bitmap != null
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         var url: String? = null
             private set
         private var square = false
         private var bitmap: Bitmap? = null
+        /** The picture being fetched, if one is. */
+        private var loading: String? = null
         private var shaderSize = -1
 
+        /**
+         * [newUrl] as the row's picture. Until one has come the row shows its icon, never a blank badge: while it loads,
+         * and when there's none to draw ([PictureFallback]: an SVG, or one that failed within the minute, which a later
+         * bind of the same picture asks for again).
+         */
         fun bind(ctx: VitroCardContext, newUrl: String?, isSquare: Boolean) {
             square = isSquare
-            if (newUrl == url) return
-            url = newUrl
-            bitmap = null
-            paint.shader = null
-            shaderSize = -1
-            if (newUrl != null) {
-                ctx.loadImage(newUrl, owner = owner) { bmp ->
-                    if (url == newUrl) {
-                        bitmap = bmp
-                        paint.shader = null
-                        shaderSize = -1
-                        owner.invalidate()
-                    }
-                }
+            if (newUrl != url) {
+                url = newUrl
+                bitmap = null
+                paint.shader = null
+                shaderSize = -1
+                owner.invalidate()
+                onChanged()
             }
-            owner.invalidate()
+            val u = url ?: return
+            if (bitmap != null || loading == u || PictureFallback.skip(u)) return
+            loading = u
+            ctx.loadImage(u, owner = owner) { bmp ->
+                if (loading == u) loading = null
+                if (bmp == null) PictureFallback.failed(u) else PictureFallback.loaded(u)
+                if (url != u || bmp == null) return@loadImage
+                bitmap = bmp
+                paint.shader = null
+                shaderSize = -1
+                owner.invalidate()
+                onChanged()
+            }
         }
 
-        /** Draws the picture at ([left], [top]) of side [size]. Returns true whenever a picture URL is active (hiding the icon). */
+        /** Draws the picture at ([left], [top]) of side [size]. True when it did (hiding the icon). */
         fun draw(canvas: Canvas, left: Int, top: Int, size: Int): Boolean {
             if (url == null) return false
-            val b = bitmap ?: return true
-            if (b.width <= 0 || b.height <= 0 || size <= 0) return true
+            val b = bitmap ?: return false
+            if (b.width <= 0 || b.height <= 0 || size <= 0) return false
             if (paint.shader == null || shaderSize != size) {
                 val shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
                 val scale = maxOf(size / b.width.toFloat(), size / b.height.toFloat())
