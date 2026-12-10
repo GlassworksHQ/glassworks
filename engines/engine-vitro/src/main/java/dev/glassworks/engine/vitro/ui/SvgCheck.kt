@@ -18,7 +18,7 @@ import java.io.ByteArrayInputStream
  *
  * - **Text:** UTF-8 (or plain ASCII declared ISO-8859-1 or US-ASCII, which decodes the same), as the parser reads it;
  *   no entity declaration, no DOCTYPE internal subset, no character or entity reference in text (AndroidSVG drops it).
- * - **Elements** AndroidSVG draws in bounded time ([DRAWN]): shapes, paths, text, groups, `<use>`/`<symbol>`, gradients
+ * - **Elements** AndroidSVG draws in bounded time ([DRAWN]; not `<a>`, which AndroidSVG 1.4 never closes): shapes, paths, text, groups, `<use>`/`<symbol>`, gradients
  *   (inheriting at most [MAX_GRADIENT_CHAIN] deep, never in a loop), and `<clipPath>`/`<mask>` used a few times. Any
  *   other element in the SVG namespace goes to HA's frontend. Elements in other namespaces (an editor's metadata) are
  *   AndroidSVG's to skip.
@@ -70,7 +70,7 @@ internal object SvgCheck {
 
     /** The elements AndroidSVG draws, in bounded time, as a browser does. */
     private val DRAWN = setOf(
-        "svg", "g", "defs", "symbol", "use", "a", "title", "desc", "metadata", "style",
+        "svg", "g", "defs", "symbol", "use", "title", "desc", "metadata", "style",
         "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan",
         "linearGradient", "radialGradient", "stop", "clipPath", "mask",
     )
@@ -124,7 +124,10 @@ internal object SvgCheck {
     /** Why the SVG goes to HA's frontend (null: draw it), and whether its root gives itself a width and a height. */
     class Result(val reason: String?, val width: Boolean = false, val height: Boolean = false)
 
-    private class Rejected(val reason: String) : Exception(reason, null, false, false)
+    /** A rejection, thrown out of the parse. No stack trace: Android 6 lacks the constructor that skips it (API 24). */
+    private class Rejected(val reason: String) : Exception(reason) {
+        override fun fillInStackTrace(): Throwable = this
+    }
 
     private class Frame(
         val svg: Boolean, val id: String?, val costBefore: Long, val usesBefore: Int, val clip: Boolean, val style: Boolean,

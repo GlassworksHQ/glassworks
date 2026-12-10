@@ -11,12 +11,10 @@ import com.caverock.androidsvg.RenderOptions
 import com.caverock.androidsvg.SVG
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -24,7 +22,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * (Apache-2.0) as HA's `img` shows it (#1804). [SvgCheck] decides, from the same bytes AndroidSVG gets, whether it draws
  * it as a browser does and in bounded time; one it doesn't is recorded ([SvgFallback]) and its view goes to HA's
  * frontend. The draw itself runs on a thread of its own with a watchdog: a picture that twice takes more than
- * [DRAW_TIMEOUT_MS] goes to HA's frontend too, and after [MAX_ABANDONED] draws that never finished, every SVG does.
+ * [DRAW_TIMEOUT_MS] (or twice fails) goes to HA's frontend too, and after [MAX_ABANDONED] draws that never finished,
+ * every SVG does. No outcome leaves a picture blank: each is drawn, tried once more, or sent to HA's frontend.
  */
 internal object SvgPicture {
     private const val TAG = "VitroSvg"
@@ -42,13 +41,27 @@ internal object SvgPicture {
     /** How many SVG pictures may wait for the SVG thread. Past it, one waits its turn ([QUEUE_RETRY_MS]). */
     const val MAX_SVG_QUEUE = 16
 
-    /** How long a picture past the queue's room waits before it asks again, and how many times it asks. */
+    /** How long a picture past the queue's room waits before it asks again. */
     private const val QUEUE_RETRY_MS = 500L
-    private const val QUEUE_RETRIES = 40
+
+    /** How many times it asks. Past them, the SVG thread is [BUSY] and the picture goes to HA's frontend. */
+    const val QUEUE_RETRIES = 40
+
+    /** Tests: [QUEUE_RETRIES]. */
+    @Volatile internal var queueRetries = QUEUE_RETRIES
+
+    /** Why a picture goes to HA's frontend when the SVG thread never had room for it. */
+    const val BUSY = "an SVG thread too busy to draw it"
+
+    /** How long a draw that failed (out of memory) waits before its second try. */
+    private const val FAILED_RETRY_MS = 1_000L
+
+    /** A [Job] settled: its picture has its bitmap or its fallback. */
+    private const val DONE = 0
 
     /**
      * How long one SVG may take to draw. A 1.2 MB floor plan took about a second on the parity emulator; the S1 wasn't
-     * measured, and is slower, so the watchdog leaves room for it, and a picture's first timeout isn't recorded.
+     * measured, and is slower, so the watchdog leaves room for it, and a picture past it is drawn once more.
      */
     const val DRAW_TIMEOUT_MS = 5_000L
 
@@ -58,16 +71,11 @@ internal object SvgPicture {
     /** Why an SVG goes to HA's frontend once [MAX_ABANDONED] draws are left running. */
     const val TURNED_OFF = "SVG drawing turned off after $MAX_ABANDONED draws that didn't finish"
 
-    @Volatile internal var queueRetries = 40
-
     /** Tests: the watchdog's time. */
     @Volatile internal var drawTimeoutMs = DRAW_TIMEOUT_MS
 
     /** Tests: run as each SVG is drawn, on the SVG thread. */
     @Volatile internal var beforeRenderForTests: (() -> Unit)? = null
-
-    /** The pictures whose draw has passed its time once: the next time, they're recorded. */
-    private val timedOut: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** Draws the watchdog left running that haven't finished yet. */
     private val abandoned = AtomicInteger()
@@ -77,9 +85,9 @@ internal object SvgPicture {
 
     /** Tests: a new session's watchdog state. */
     internal fun resetForTests() {
-        timedOut.clear()
         abandoned.set(0)
         off = false
+        queueRetries = QUEUE_RETRIES
     }
 
     /** Whether [bytes] (its first [length]) starts as an SVG document, after an XML prolog, comments or a doctype. */
@@ -141,48 +149,81 @@ internal object SvgPicture {
     /** The watchdog, and the queue's retries. */
     private val watch = ScheduledThreadPoolExecutor(1) { r -> Thread(r, "vitro-svg-watch").apply { isDaemon = true } }
 
-    /** One picture's draw: settled once, by the draw or by the watchdog, whichever comes first. */
+    /**
+     * One picture's draw, tried at most twice: [attempt] is 1, then 2, and [DONE] once the picture has its bitmap or its
+     * fallback. The draw and the watchdog move it on by compare-and-set, whichever comes first, so a draw the watchdog
+     * gave up on that finishes late delivers nothing.
+     */
     private class Job(
         val url: String, val draw: () -> Bitmap?, val finish: (Bitmap?) -> Unit, val needsFrontend: (String, String) -> Unit,
     ) : Runnable {
-        val settled = AtomicBoolean(false)
+        val attempt = AtomicInteger(1)
 
-        // Any Error mid-draw (out of memory, mostly) must still settle the picture and leave the SVG thread running.
+        /** Settles it now, on whatever attempt: false when it was already settled. */
+        fun settle(): Boolean {
+            while (true) {
+                val at = attempt.get()
+                if (at == DONE) return false
+                if (attempt.compareAndSet(at, DONE)) return true
+            }
+        }
+
+        /** Settles it with no picture, its view to HA's frontend for [reason]. */
+        fun fallBackNow(reason: String) {
+            if (!settle()) return
+            fallBack(url, reason, needsFrontend)
+            finish(null)
+        }
+
+        // Anything thrown mid-draw (out of memory, mostly) must still settle the picture and leave the SVG thread running.
         @Suppress("TooGenericExceptionCaught")
         override fun run() {
-            if (settled.get()) return
+            val token = attempt.get()
+            if (token == DONE) return
             if (off) {
                 // Turned off while it waited.
-                if (settled.compareAndSet(false, true)) {
-                    fallBack(url, TURNED_OFF, needsFrontend)
-                    finish(null)
-                }
+                fallBackNow(TURNED_OFF)
                 return
             }
             val runningOn = svgThread
             val timeout = drawTimeoutMs
-            val watchdog = watch.schedule({ stuck(this, runningOn, timeout) }, timeout, TimeUnit.MILLISECONDS)
+            val watchdog = watch.schedule({ stuck(this, token, runningOn, timeout) }, timeout, TimeUnit.MILLISECONDS)
             var drawn: Bitmap? = null
+            var failed: Throwable? = null
             try {
                 drawn = draw()
-            } catch (e: StackOverflowError) {
-                // The file's: AndroidSVG recursing without end (a reference loop the check missed) does so every time.
-                if (!settled.get()) fallBack(url, "a draw that overflowed AndroidSVG's stack", needsFrontend)
-            } catch (e: Error) {
-                // Out of memory mid-draw: the moment's, not the file's. Nothing is recorded, the picture gets null (it's
-                // drawn again the next time its card is built), and the SVG thread lives on.
-                Log.w(TAG, "An SVG draw failed: $e")
+            } catch (e: Throwable) {
+                failed = e
             } finally {
                 watchdog.cancel(false)
-                if (settled.compareAndSet(false, true)) finish(drawn) else abandoned.decrementAndGet()
+            }
+            // A stack overflow is the file's: AndroidSVG recursing without end does so every time. Anything else (out of
+            // memory) may be the moment's: tried once more.
+            val again = failed != null && failed !is StackOverflowError && token == 1
+            if (!attempt.compareAndSet(token, if (again) 2 else DONE)) {
+                // The watchdog gave up on this draw before it finished.
+                abandoned.decrementAndGet()
+                return
+            }
+            when {
+                failed == null -> finish(drawn)
+                again -> {
+                    Log.w(TAG, "An SVG draw failed ($failed): it's tried once more")
+                    watch.schedule({ submit(this, 0) }, FAILED_RETRY_MS, TimeUnit.MILLISECONDS)
+                }
+                else -> {
+                    val reason = if (failed is StackOverflowError) "a draw that overflowed AndroidSVG's stack" else "a draw that failed twice"
+                    fallBack(url, reason, needsFrontend)
+                    finish(null)
+                }
             }
         }
     }
 
     /**
      * [draw] (the job [prepare] gave for the picture at [url]) on the SVG thread, its bitmap to [finish]. With the queue
-     * full it asks again every [QUEUE_RETRY_MS] (a busy moment isn't the picture's fault: nothing is recorded), and
-     * after [QUEUE_RETRIES] it gets null, to be drawn the next time its card is built.
+     * full it asks again every [QUEUE_RETRY_MS] (a busy moment isn't the picture's fault), and after [queueRetries] its
+     * view goes to HA's frontend ([BUSY]) rather than leaving it blank.
      */
     fun draw(url: String, draw: () -> Bitmap?, finish: (Bitmap?) -> Unit, needsFrontend: (String, String) -> Unit) =
         submit(Job(url, draw, finish, needsFrontend), 0)
@@ -191,42 +232,47 @@ internal object SvgPicture {
         try {
             svgThread.execute(job)
         } catch (_: RejectedExecutionException) {
-            if (attempt < QUEUE_RETRIES) {
+            if (attempt < queueRetries) {
                 watch.schedule({ submit(job, attempt + 1) }, QUEUE_RETRY_MS, TimeUnit.MILLISECONDS)
-            } else if (job.settled.compareAndSet(false, true)) {
-                job.finish(null)
+            } else {
+                job.fallBackNow(BUSY)
             }
         }
     }
 
     /**
-     * The watchdog: [job]'s draw passed [timeout] ms on [runningOn]. AndroidSVG can't be stopped, so the picture is given
-     * null and the SVG thread is replaced by a fresh one that takes the pictures waiting behind it; the stuck thread is
-     * left to finish or not, a daemon. The first time for a picture, that's all (the S1 is slower than the emulator the
-     * timeout was measured on: it's drawn again the next time its card is built); the second, it's recorded and its view
-     * goes to HA's frontend. Once [MAX_ABANDONED] draws are left running, SVGs aren't drawn here for the session.
+     * The watchdog: [job]'s try [token] passed [timeout] ms on [runningOn]. AndroidSVG can't be stopped, so the SVG thread
+     * is replaced by a fresh one that takes the pictures waiting behind it, and the stuck thread is left to finish or
+     * not, a daemon. On its first try, the picture is drawn once more on the fresh thread at once (the S1 is slower than
+     * the emulator the timeout was measured on); on its second, it's recorded and its view goes to HA's frontend. Once
+     * [MAX_ABANDONED] draws are left running, SVGs aren't drawn here for the session: each goes to HA's frontend.
      */
-    private fun stuck(job: Job, runningOn: ThreadPoolExecutor, timeout: Long) {
-        if (!job.settled.compareAndSet(false, true)) return
+    private fun stuck(job: Job, token: Int, runningOn: ThreadPoolExecutor, timeout: Long) {
+        val again = token == 1
+        if (!job.attempt.compareAndSet(token, if (again) 2 else DONE)) return
         val left = abandoned.incrementAndGet()
-        if (!timedOut.add(job.url)) fallBack(job.url, "a draw that took more than $timeout ms", job.needsFrontend)
-        job.finish(null)
         if (left >= MAX_ABANDONED && !off) {
             off = true
             Log.w(TAG, "$left SVG draws haven't finished: SVG pictures go to HA's frontend for the rest of the session")
         }
-        synchronized(replacing) {
-            if (svgThread !== runningOn) return
-            // The old executor takes nothing more (a picture sent now is turned away and asks again), then what waits on
-            // it moves to the fresh one.
-            runningOn.shutdown()
-            val waiting = ArrayList<Runnable>()
-            runningOn.queue.drainTo(waiting)
-            val fresh = newSvgThread()
-            svgThread = fresh
-            Log.w(TAG, "An SVG draw passed $timeout ms: its thread is left to it, ${waiting.size} waiting SVG(s) move to a fresh one")
-            for (r in waiting) if (r is Job) submit(r, 0)
+        if (!again) {
+            fallBack(job.url, "a draw that took more than $timeout ms", job.needsFrontend)
+            job.finish(null)
         }
+        synchronized(replacing) {
+            if (svgThread === runningOn) {
+                // The old executor takes nothing more (a picture sent now is turned away and asks again), then what
+                // waits on it moves to the fresh one.
+                runningOn.shutdown()
+                val waiting = ArrayList<Runnable>()
+                runningOn.queue.drainTo(waiting)
+                svgThread = newSvgThread()
+                Log.w(TAG, "An SVG draw passed $timeout ms: its thread is left to it, ${waiting.size} waiting SVG(s) move to a fresh one")
+                for (r in waiting) if (r is Job) submit(r, 0)
+            }
+        }
+        // Its second try (which records it instead, should SVG drawing have been turned off meanwhile).
+        if (again) submit(job, 0)
     }
 
     private fun fallBack(url: String, reason: String, needsFrontend: (String, String) -> Unit) {
