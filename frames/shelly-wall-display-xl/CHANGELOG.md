@@ -9,8 +9,56 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-10
+
+**Introducing Vitro (experimental native Home Assistant dashboard renderer in Settings → Labs), AirPlay audio, Video & FCast casting, and Shelly 2.8.5 install & upgrade fixes.**
+
+Everything since 0.2.0 — including the 1.0.9 beta pre-release and every Vitro improvement since — in one release.
+
+### Added
+- **Vitro: an experimental native dashboard renderer, in Settings → Labs.** Draws your existing Home Assistant
+  dashboards directly with Android views instead of a browser — off by default, with an automatic crash guard back to
+  GeckoView. Includes HA's built-in Home overview (`/home`), 46 built-in cards, 15 tile features, 31 popular HACS cards
+  (every Mushroom card but the update card, `mini-media-player`, `bar-card`, `clock-weather-card` when
+  `sections.header.animated_icons` is `false` or the header is hidden, `custom:mod-card`, `custom:button-card`, Bubble
+  Card's buttons/separators, `mini-graph-card`, and more), native SVG pictures by URL, themes, custom fonts, native
+  WebRTC/HLS/MJPEG cameras, and isolated loopback browser islands for any other custom card. See
+  [Try Vitro](../../docs/vitro.md) and the [Vitro compatibility check](https://www.glassworks.dev/blueprints#vitro-check).
+- **AirPlay audio and What's playing audio halo.** Turn on **AirPlay** (AirPlay 1) under **Settings → Panes → Music**
+  to stream from iPhones, iPads and Macs alongside Sendspin, and turn on **Show what's playing** for a pull-up
+  bottom-edge audio halo with track progress, artwork, volume and remote controls ([AirPlay guide](../../docs/airplay.md)).
+- **Video pane (alpha) and FCast casting.** Turn on **Settings → Panes → Video** to play video or audio links from
+  Home Assistant (`play_media` action) full screen or in the audio halo, or turn on **FCast** to cast from phones
+  using Grayjay or FCast senders ([Video guide](../../docs/video.md)).
+- **Manual brightness slider and Thermal status.** Adjust fixed brightness under **Screen** when Auto brightness is
+  off, and enable the **Thermal status** diagnostic entity in Home Assistant.
+
+### Changed
+- **The Beta channel takes SemVer betas like `1.1.0-beta.1`.** 1.0.9 and earlier skip them.
+- **Faster startup and smoother page switches.** Opening another dashboard keeps the current view visible under a thin
+  loading bar, background panes wait until the first draw, and Android AOT start profiles speed up launches.
+- **Timers follow your Assist look and theme surfaces,** with a single-edge countdown beam (or tinted Orb) docked at
+  the top center by default.
+- **Music pane switches reorganized:** Home Assistant's Sendspin switch is now **Sendspin**, a new **Music** switch
+  toggles the whole Music pane (AirPlay included), and the status sensor is **Sendspin status** (same entity IDs).
+- **More dashboards stay native and leaner in Vitro:** generated dashboards sort names with ICU numeric collation,
+  ignored YAML keys no longer force a web fallback, image caches trim under memory pressure, and Reload resets
+  crash-fallback views.
+
 ### Fixed
-- **Shelly Wall Display XL panels upgraded from Shelly `2.8.5` now finish clearing Stargate's Device Owner and recover Glassworks' device admin automatically.** Before, re-flashing or updating a panel where Glassworks was already installed could leave Stargate's leftover owner placeholders behind and silently leave Glassworks without Device Owner or active admin (`admin=false`), keeping the screen from turning off. Comes with Kiln and the next frame update (panels on pre-`#1593` boot images taking this over the air need one extra restart after the frame update to complete the handoff).
+- **Shelly firmware `2.8.5` Device Owner install and upgrade recovery.** Kiln's boot patch clears Shelly Stargate's
+  Device Owner files at `post-fs-data` on fresh installs, and upgraded panels finish clearing leftover owner
+  placeholders so Glassworks recovers Device Owner and active admin automatically (comes with Kiln and the 1.1.0 frame
+  update).
+- **Kiln Undo preserves Shelly's cloud key and installs from the latest release.** Undo no longer wipes `/data` via
+  `misc` (avoiding `ShellyProvisioning` errors), and **Set up → App** resolves the latest XL APK cleanly (comes with
+  Kiln).
+- **Vitro parity, pictures, and layout fixes:** duration sensors, thermostat current temperature (`19 °C`), locale-aware
+  percent spacing, RTL sliders, empty YAML options no longer showing `"null"`, More Info state words and returning
+  controls, sections window-resize reflow, island sizing/backgrounds/icons, `mini-media-player` overlay variables,
+  native SVG pictures by URL, and large-install Home updates tile counts.
+- **Full-screen subviews keep their back arrow,** in both the web view and Vitro, and **`--es open`** accepts Home
+  Assistant paths.
 
 ## [1.0.9] - 2026-12-07
 
