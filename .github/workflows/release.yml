@@ -145,7 +145,9 @@ jobs:
         run: |
           out=frames/aqara-s1-plus/tools/radio/out/sisdk
           hashes=frames/aqara-s1-plus/tools/radio/sisdk-runtime.sha256
-          if [ -d "$HOME/sisdk-cache" ] &&
+          # Only regular files and directories: the build makes no links, and `find -type f` alone would skip one.
+          # Modes don't count: artifacts drop them and sign-bundle sets its own.
+          if [ -d "$HOME/sisdk-cache" ] && [ -z "$(find "$HOME/sisdk-cache" ! -type f ! -type d)" ] &&
              diff -q <(cd "$HOME/sisdk-cache" && find . -type f | LC_ALL=C sort | xargs sha256sum) "$hashes" >/dev/null; then
             echo "The cached runtime matches $hashes file for file: reusing it"
             mkdir -p "$out" && cp -R "$HOME/sisdk-cache/." "$out/"
@@ -154,6 +156,7 @@ jobs:
             frames/aqara-s1-plus/tools/radio/build-sisdk-runtime.sh
           fi
           # The same check sign-bundle runs, so a wrong runtime fails here, before the slow builds wait on it.
+          [ -z "$(find "$out" ! -type f ! -type d)" ] || { echo "::error::$out holds something other than files"; exit 1; }
           diff <(cd "$out" && find . -type f | LC_ALL=C sort | xargs sha256sum) "$hashes"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
