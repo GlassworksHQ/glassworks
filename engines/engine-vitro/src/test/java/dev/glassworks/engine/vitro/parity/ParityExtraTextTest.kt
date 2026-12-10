@@ -115,4 +115,83 @@ class ParityExtraTextTest {
         val shown = VitroText(clamped, full, layout, 0f, 0f, clamped.paint, full.replace('\n', ' '), IntArray(full.length) { it })
         assertEquals(listOf("Now playing: Track one"), ParityCompare.extraTexts(render, 0, listOf(shown), emptyMap()))
     }
+
+    /**
+     * A wrapped text whose first line its clipping box hides and whose second it shows (a button-card label placed
+     * partly above its card) shows: every laid-out line of a piece is looked at, and the piece is one text.
+     */
+    @Test
+    fun aWrappedTextShowsWhenALaterLineDoes() {
+        val tv = label("alpha beta")
+        val box = FrameLayout(ctx).apply { addView(tv, FrameLayout.LayoutParams(50, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        val content = FrameLayout(ctx).apply { addView(box, FrameLayout.LayoutParams(200, 40).apply { topMargin = 20 }) }
+        val render = render(content, slotW = 300)
+        assertEquals("the setup: two lines", 2, tv.layout.lineCount)
+        val vt = render.texts(0).single()
+        assertEquals("the box shows both lines", listOf("alpha beta"), ParityCompare.extraTexts(render, 0, listOf(vt), emptyMap()))
+        // The first line ends a pixel above the box's top, the second shows in it.
+        tv.translationY = -tv.layout.getLineBottom(0) - 1f
+        assertEquals(listOf("alpha beta"), ParityCompare.extraTexts(render, 0, listOf(vt), emptyMap()))
+        // Both above it: nothing shows.
+        tv.translationY = -tv.layout.getLineBottom(1) - 1f
+        assertEquals(emptyList<String>(), ParityCompare.extraTexts(render, 0, listOf(vt), emptyMap()))
+    }
+
+    /**
+     * A vertical scroller's viewport, in the harness's coordinates: [ParityViews.offsetIn] doesn't take a ScrollView's
+     * scroll off its children (they sit where its content lays them out), so what it shows is its content from scrollY
+     * down, its height tall. A text below the fold shows once scrolled to, and one at the top no longer does.
+     */
+    @Test
+    fun aVerticalScrollersViewportFollowsItsScroll() {
+        val top = label("Top line")
+        val below = label("Below the fold")
+        val column = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(top)
+            addView(View(ctx), LinearLayout.LayoutParams(1, 60))
+            addView(below)
+        }
+        val scroller = android.widget.ScrollView(ctx).apply { addView(column) }
+        val content = FrameLayout(ctx).apply { addView(scroller, FrameLayout.LayoutParams(200, 40)) }
+        val render = render(content, slotW = 300)
+        val runs = render.texts(0)
+        assertEquals("the setup: below the fold", true, below.top >= 40)
+        assertEquals(listOf("Top line"), ParityCompare.extraTexts(render, 0, runs, emptyMap()))
+        // To its end: the viewport is the column's last 40 px, which hold "Below the fold" and not "Top line".
+        val end = column.height - 40
+        scroller.scrollTo(0, end)
+        assertEquals("the setup: scrolled", end, scroller.scrollY)
+        assertEquals("the setup: the top line is above the viewport", true, top.bottom <= end)
+        assertEquals(listOf("Below the fold"), ParityCompare.extraTexts(render, 0, runs, emptyMap()))
+    }
+
+    /**
+     * The capture keeps at most [ParityReference.TEXT_CAP] runs (`lib/texts.mjs`). A reference that holds that many may
+     * lack texts HA shows, so what Vitro shows beyond them isn't judged (and the harness says so), rather than failed.
+     */
+    @Test
+    fun aReferenceTheCaptureCutShortJudgesNoExtraText() {
+        val render = render(label("12 ms"), slotW = 300)
+        val d = ctx.resources.displayMetrics.density.toDouble()
+        fun ref(n: Int) = ParityReference(java.io.File("none.png"), org.json.JSONObject()
+            .put("slots", org.json.JSONArray().put(org.json.JSONObject().put("x", 0).put("y", 0).put("w", 300 / d).put("h", 80 / d)))
+            .put("texts", org.json.JSONArray().apply {
+                repeat(n) { put(org.json.JSONObject().put("slot", 0).put("text", "12").put("x", 0).put("y", 0).put("w", 14).put("h", 16).put("size", 14)) }
+            }))
+        val case = ParityCase.parse("c", org.json.JSONObject().put("card", org.json.JSONObject().put("type", "tile")))
+        val under = ParityCompare.measureStructure(case, ref(ParityReference.TEXT_CAP - 1), render)
+        assertEquals(listOf("ms"), under.extraTexts)
+        assertEquals(false, under.extraUnjudged)
+        val at = ParityCompare.measureStructure(case, ref(ParityReference.TEXT_CAP), render)
+        assertEquals(emptyList<String>(), at.extraTexts)
+        assertEquals(true, at.extraUnjudged)
+    }
+
+    @Test
+    fun theCapIsTheCapturesOwn() {
+        val texts = java.io.File(dev.glassworks.testing.RepoFiles.root, "tools/vitro-parity/lib/texts.mjs").readText()
+        val cap = Regex("""return out\.slice\(0, (\d+)\);""").find(texts)?.groupValues?.get(1)?.toInt()
+        assertEquals("lib/texts.mjs's cap", ParityReference.TEXT_CAP, cap)
+    }
 }
