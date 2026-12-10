@@ -108,6 +108,14 @@ class IslandOverflowTest {
         root.layout(0, 0, w, root.measuredHeight)
     }
 
+    /** [island] laid out [width] px wide, before that layout's watch runs (a page can connect in between). */
+    private fun layOutBeforeItsWatch(island: WebIslandCardView, width: Int) {
+        (island.layoutParams as FrameLayout.LayoutParams).width = width
+        island.requestLayout()
+        root.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(4000, View.MeasureSpec.AT_MOST))
+        root.layout(0, 0, 720, root.measuredHeight)
+    }
+
     private fun resize(island: WebIslandCardView, height: Int, end: Double?, pinned: Boolean = end != null) {
         val msg = JSONObject().put("type", "resize").put("height", height)
         if (end != null) msg.put("overflowEnd", end)
@@ -373,6 +381,32 @@ class IslandOverflowTest {
         next.release()
     }
 
+    @Test fun anAnswerOwedAcrossAHandOverThatGoesToNoSocketIsGivenWhenThePageAsksAgain() {
+        // #1840: the page pinned while its island had no width, was handed to a new build, and that island was laid out
+        // before the page's socket came back, so the owed answer went to no one. The page, still held at its width,
+        // asks again on its new bridge (wireResize: `overflowPinned` while vitroMountPinned), and is answered.
+        val old = island()
+        show(old)
+        connect()
+        (old.layoutParams as FrameLayout.LayoutParams).width = 0
+        old.requestLayout()
+        relayout()
+        resize(old, 240, 0.0, pinned = true)
+        val next = island(adopted = old.handOff()!!)
+        root = FrameLayout(activity)
+        root.addView(next, FrameLayout.LayoutParams(150, ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(root)
+        idle()
+        relayout()
+        val sent = connect()
+        assertEquals("the width its card was told, first on the new socket", 150.0, overflows(sent).first().getDouble("card"), 0.0)
+        sent.clear()
+        resize(next, 240, 0.0, pinned = true)
+        assertEquals("the page's second ask is answered", 0.0, overflows(sent).single().getDouble("end"), 0.0)
+        assertEquals(150.0, overflows(sent).single().getDouble("card"), 0.0)
+        next.release()
+    }
+
     @Test fun aCardToldAWidthHearsTheIslandsNewOne() {
         // The card takes the island's width in px (#1721), so once told one it no longer follows its viewport: the island
         // laid out wider (a rotation, another column) tells it the new width, though its card fits by then.
@@ -426,6 +460,38 @@ class IslandOverflowTest {
         val again = connect()
         assertEquals("overflow", again.first().getString("type"))
         assertEquals(17.0, again.first().getDouble("end"), 0.0)
+        island.release()
+    }
+
+    @Test fun aWidthToldOnConnectIsntToldAgainByTheNextLayout() {
+        // #1840: a page that connects after the island was laid out wider, before that layout's watch ran, hears the new
+        // width first. The watch then has nothing new to tell it: the width was recorded as told.
+        val island = island()
+        show(island)
+        connect()
+        resize(island, 240, 17.0)
+        layOutBeforeItsWatch(island, 200)
+        val again = connect()
+        root.viewTreeObserver.dispatchOnGlobalLayout()
+        idle()
+        assertEquals("told once, on connect: ${overflows(again)}", 200.0, overflows(again).single().getDouble("card"), 0.0)
+        island.release()
+    }
+
+    @Test fun aSocketStillOpenWhenAnotherConnectsHearsTheWidthTheNewOneWasTold() {
+        // Codacy on #1859: the island server keeps every socket of a slot until it closes (a page that reloads can
+        // connect again before its old socket's close is read), so a width told on connect is told to the sockets
+        // already open too. Recorded as told for the new one alone, the layout watch would never tell the old one.
+        val island = island()
+        show(island)
+        val first = connect()
+        resize(island, 240, 17.0)
+        layOutBeforeItsWatch(island, 200)
+        first.clear()
+        connect()
+        root.viewTreeObserver.dispatchOnGlobalLayout()
+        idle()
+        assertEquals("the socket already open hears the new width: ${overflows(first)}", 200.0, overflows(first).lastOrNull()?.getDouble("card"))
         island.release()
     }
 
