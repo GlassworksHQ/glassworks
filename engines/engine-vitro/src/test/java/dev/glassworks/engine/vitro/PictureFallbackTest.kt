@@ -11,20 +11,21 @@ import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.AreaCardView
 import dev.glassworks.engine.vitro.cards.EntityRowSupport
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.ImageBody
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -36,9 +37,9 @@ import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * An entity picture Vitro can't decode (an SVG by URL, which HA's img draws whole, or a file that isn't an image): the
- * card shows what it shows with no picture (the row's and the tile's icon), and the picture isn't fetched again for the
- * rest of the session. Vitro draws an SVG picture by URL in 1.1.1 (#1811); until then, the icon.
+ * A picture Vitro can't draw: an SVG by URL (HA's state-badge, tile and area card draw it whole) isn't fetched, and the
+ * card shows what it shows with no picture (the row's and the tile's icon, the area card's look without one); a row
+ * whose picture doesn't load shows its icon too. Vitro draws an SVG picture by URL in 1.1.1 (#1811).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -65,12 +66,10 @@ class PictureFallbackTest {
     }
     private val base = "http://127.0.0.1:${server.address.port}"
 
-    @Before fun forget() = ImageBody.forgetUndecodableForTests()
-
     @After fun stop() {
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
         server.stop(0)
-        ImageBody.forgetUndecodableForTests()
+        HaDisplay.reset()
     }
 
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
@@ -100,32 +99,34 @@ class PictureFallbackTest {
     }
 
     @Test fun aRowWithAnSvgEntityPictureShowsItsIcon() {
-        // `entity_picture: /local/icons/boiler.svg` (customize): HA's img draws it; Vitro shows the row's icon.
+        // `entity_picture: /local/icons/boiler.svg` (customize): HA's state-badge draws it; Vitro shows the row's icon.
         assertFalse("the row's icon shows", rowHidesItsIcon("/local/icons/boiler.svg"))
+        assertEquals("never fetched", emptyList<String>(), requests.toList())
     }
 
-    @Test fun aRowWhosePictureIsntAnImageShowsItsIcon() {
+    @Test fun aRowWhosePictureDoesntLoadShowsItsIcon() {
         assertFalse("the row's icon shows", rowHidesItsIcon("/local/icons/boiler.png"))
     }
 
-    private fun tileRenders(picture: String): Int {
-        store.putLocal(EntityState("sensor.boiler", "21", mapOf("friendly_name" to "Boiler", "entity_picture" to picture)))
+    @Test fun aTileDoesntFetchAnSvgPicture() {
+        store.putLocal(EntityState("sensor.boiler", "21", mapOf("friendly_name" to "Boiler", "entity_picture" to "/local/icons/boiler.svg")))
         val tile = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "sensor.boiler", "show_entity_picture": true}""")))
         activity.setContentView(tile)
         settle()
-        // Three more renders of the same picture, as the boiler's state changes.
+        // More renders of the same picture, as the boiler's state changes.
         for (v in listOf("22", "23", "24")) {
-            store.putLocal(EntityState("sensor.boiler", v, mapOf("friendly_name" to "Boiler", "entity_picture" to picture)))
+            store.putLocal(EntityState("sensor.boiler", v, mapOf("friendly_name" to "Boiler", "entity_picture" to "/local/icons/boiler.svg")))
             settle()
         }
-        return requests.count { it == picture }
+        assertEquals("never fetched", emptyList<String>(), requests.toList())
     }
 
-    @Test fun aTileDoesntFetchAPictureItCantDrawOnEveryRender() {
-        assertEquals("a file that isn't a picture: fetched once", 1, tileRenders("/local/icons/boiler.png"))
-    }
-
-    @Test fun aTileDoesntFetchAnSvgPictureAtAll() {
-        assertEquals("an SVG by its extension: never fetched", 0, tileRenders("/local/icons/boiler.svg"))
+    @Test fun anAreaCardDoesntFetchAnSvgPicture() {
+        HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", "kitchen").put("name", "Kitchen")
+            .put("icon", "mdi:stove").put("picture", "/local/rooms/kitchen.svg")))
+        val area = AreaCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "area", "area": "kitchen"}""")))
+        activity.setContentView(area)
+        settle()
+        assertEquals("never fetched", emptyList<String>(), requests.toList())
     }
 }

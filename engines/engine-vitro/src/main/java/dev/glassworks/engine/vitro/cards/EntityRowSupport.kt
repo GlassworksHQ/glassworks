@@ -536,8 +536,6 @@ internal object EntityRowSupport {
             private set
         private var square = false
         private var bitmap: Bitmap? = null
-        /** The load ended with no picture (one Vitro can't decode): the row's icon shows, as with none. */
-        private var failed = false
         private var shaderSize = -1
 
         fun bind(ctx: VitroCardContext, newUrl: String?, isSquare: Boolean) {
@@ -545,14 +543,12 @@ internal object EntityRowSupport {
             if (newUrl == url) return
             url = newUrl
             bitmap = null
-            failed = false
             paint.shader = null
             shaderSize = -1
             if (newUrl != null) {
                 ctx.loadImage(newUrl, owner = owner) { bmp ->
                     if (url == newUrl) {
                         bitmap = bmp
-                        failed = bmp == null
                         paint.shader = null
                         shaderSize = -1
                         owner.invalidate()
@@ -562,9 +558,9 @@ internal object EntityRowSupport {
             owner.invalidate()
         }
 
-        /** Draws the picture at ([left], [top]) of side [size]. True while a picture is loading or shown (hiding the icon). */
+        /** Draws the picture at ([left], [top]) of side [size]. Returns true whenever a picture URL is active (hiding the icon). */
         fun draw(canvas: Canvas, left: Int, top: Int, size: Int): Boolean {
-            if (url == null || failed) return false
+            if (url == null) return false
             val b = bitmap ?: return true
             if (b.width <= 0 || b.height <= 0 || size <= 0) return true
             if (paint.shader == null || shaderSize != size) {

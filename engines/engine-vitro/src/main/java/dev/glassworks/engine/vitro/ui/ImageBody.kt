@@ -43,22 +43,6 @@ internal object ImageBody {
     /** Whether this process has emptied [SPOOL_DIR] yet: a process killed mid-write (low memory) leaves its file. */
     private val swept = AtomicBoolean(false)
 
-    /**
-     * Pictures that came but aren't an image Vitro decodes (an SVG, which HA's img draws whole, or a broken file), by
-     * their full URL, for the rest of the process: a card shows what it shows with no picture, and asks for it no more.
-     */
-    private val undecodable: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-
-    /** Whether [fullUrl] is a picture Vitro can't decode: an SVG by its path (before `?` and `#`), or one found so before. */
-    fun cantDecode(fullUrl: String): Boolean = fullUrl in undecodable ||
-        fullUrl.substringBefore('#').substringBefore('?').lowercase().let { it.endsWith(".svg") || it.endsWith(".svgz") }
-
-    /** [fullUrl] came and isn't a picture Vitro decodes ([undecodable]). */
-    fun markUndecodable(fullUrl: String) { undecodable += fullUrl }
-
-    /** Tests: forgets [undecodable]. */
-    internal fun forgetUndecodableForTests() = undecodable.clear()
-
     /** Tests: the next spool sweeps [SPOOL_DIR] again, as a new process's first would. */
     internal fun forgetSweepForTests() = swept.set(false)
 
