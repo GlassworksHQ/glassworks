@@ -436,6 +436,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     private fun fetchImage(rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit) {
         if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(rawUrl)) return fetchDataImage(rawUrl, fullColor, done)
         val fullUrl = absoluteUrl(rawUrl)
+        // One Vitro can't decode (an SVG, a broken file) isn't fetched again: its card shows what it shows with none.
+        if (ImageBody.cantDecode(fullUrl)) { pendingImageLoads.incrementAndGet(); main.post { try { done(null) } finally { pendingImageLoads.decrementAndGet() } }; return }
         val cacheable = !LIVE_PARAM.containsMatchIn(fullUrl)
         // The same picture at the two depths is two cache entries.
         val cacheKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
@@ -511,7 +513,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
                 // spool's cap bounds): `contentLengthLong` is API 24, and the Mirror runs Android 6.
                 if (conn.responseCode in 200..299) {
-                    conn.inputStream.use { ImageBody.decode(it, conn.contentLength.toLong(), context.cacheDir, fullColor = fullColor) }
+                    val svg = conn.contentType.orEmpty().startsWith("image/svg", ignoreCase = true)
+                    (if (svg) null else conn.inputStream.use { ImageBody.decode(it, conn.contentLength.toLong(), context.cacheDir, fullColor = fullColor) })
+                        ?: null.also { ImageBody.markUndecodable(fullUrl) }
                 } else {
                     null
                 }

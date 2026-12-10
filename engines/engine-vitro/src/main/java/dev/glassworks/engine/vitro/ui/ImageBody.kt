@@ -49,6 +49,13 @@ internal object ImageBody {
      */
     private val undecodable: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
+    /** Whether [fullUrl] is a picture Vitro can't decode: an SVG by its path (before `?` and `#`), or one found so before. */
+    fun cantDecode(fullUrl: String): Boolean = fullUrl in undecodable ||
+        fullUrl.substringBefore('#').substringBefore('?').lowercase().let { it.endsWith(".svg") || it.endsWith(".svgz") }
+
+    /** [fullUrl] came and isn't a picture Vitro decodes ([undecodable]). */
+    fun markUndecodable(fullUrl: String) { undecodable += fullUrl }
+
     /** Tests: forgets [undecodable]. */
     internal fun forgetUndecodableForTests() = undecodable.clear()
 
