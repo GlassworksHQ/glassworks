@@ -47,6 +47,7 @@ BASE_IMAGE=ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f4
 PLATFORM=linux/amd64
 SNAPSHOT=20261101T000000Z                         # Ubuntu archive snapshot the packages come from
 BUILDER_IMAGE=aqara-s1-sisdk-builder:jammy-$SNAPSHOT-amd64
+BUILDER_PACKAGES="gcc-arm-linux-gnueabihf binutils-arm-linux-gnueabihf libc6-armhf-cross libc6-dev-armhf-cross libstdc++6-armhf-cross libgcc-s1-armhf-cross git file"
 HASHES="$HERE/sisdk-runtime.sha256"
 # What zigbeed 8.2.2 imports from libcpc (objdump -T, frames/aqara-s1-plus/tools/radio/build-zigbeed.sh checks it against the
 # real binary when it has one).
@@ -61,16 +62,28 @@ docker build --platform "$PLATFORM" -t "$BUILDER_IMAGE" - <<EOF
 FROM $BASE_IMAGE
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 # ca-certificates first (the snapshot service is https only; apt checks the archive signatures anyway),
-# then everything else from the pinned snapshot. snapshot.ubuntu.com answers 502/503 now and then (#1763), so
-# apt retries each download (the packages, and the hash the result is checked against, stay the same).
+# then everything else from the pinned snapshot. snapshot.ubuntu.com answers 500/502/503 for hours at a time (#1763):
+# the indexes come from it with retries, and each package file is tried there first, then at Launchpad's library
+# (launchpad.net/ubuntu/+archive/primary/+files/, which keeps every version Ubuntu ever published). apt-helper checks
+# every file against the SHA256 in the snapshot's signed index, so the bytes, and the hash the result is checked
+# against, are the same whichever host served it.
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
  && printf 'deb https://snapshot.ubuntu.com/ubuntu/%s jammy main universe\ndeb https://snapshot.ubuntu.com/ubuntu/%s jammy-updates main universe\ndeb https://snapshot.ubuntu.com/ubuntu/%s jammy-security main universe\n' \
       $SNAPSHOT $SNAPSHOT $SNAPSHOT > /etc/apt/sources.list \
  && rm -rf /var/lib/apt/lists/* \
  && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=10 update \
- && apt-get -o Acquire::Retries=10 install -y --no-install-recommends \
-      gcc-arm-linux-gnueabihf binutils-arm-linux-gnueabihf libc6-armhf-cross libc6-dev-armhf-cross libstdc++6-armhf-cross \
-      libgcc-s1-armhf-cross git file \
+ && apt-get install -y --no-install-recommends --print-uris $BUILDER_PACKAGES > /tmp/uris \
+ && grep "^'" /tmp/uris | tr -d "'" | while read -r url file size weak; do \
+      name=\${file%%_*}; ver=\$(echo "\$file" | cut -d_ -f2 | sed 's/%3a/:/'); \
+      sha=\$(apt-cache show "\$name=\$ver" | sed -n 's/^SHA256: //p' | head -1); \
+      [ -n "\$sha" ] || { echo "no SHA256 for \$file in the snapshot's index" >&2; exit 1; }; \
+      /usr/lib/apt/apt-helper -o Acquire::Retries=3 download-file "\$url" "/var/cache/apt/archives/\$file" "SHA256:\$sha" \
+      || /usr/lib/apt/apt-helper -o Acquire::Retries=10 download-file \
+           "https://launchpad.net/ubuntu/+archive/primary/+files/\$(echo "\$file" | sed 's/_[0-9]*%3a/_/')" \
+           "/var/cache/apt/archives/\$file" "SHA256:\$sha" \
+      || exit 1; \
+    done \
+ && apt-get install -y --no-install-recommends $BUILDER_PACKAGES \
  && rm -rf /var/lib/apt/lists/* \
  && git config --system --add safe.directory '*' \
  && git config --system advice.detachedHead false
