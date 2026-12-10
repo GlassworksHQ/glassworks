@@ -107,6 +107,8 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      * for a card that goes to an island, it needs HA's frontend ([IslandFrontend]).
      */
     fun learnedReason(card: CardConfig, resources: List<LovelaceResource>): String? {
+        // An SVG picture of its own that Vitro doesn't draw as HA does (#1804), native card or island alike.
+        SvgFallback.cardReason(card, view.haOrigin())?.let { return it }
         if (gaveUpIslands.isNotEmpty()) gaveUpIslands[card.raw.toString()]?.let { return it }
         if (CardRouter.tier(card, IslandScripts.of(resources)) != CardTier.WEB_ISLAND) return null
         return IslandFrontend.reason(resources, card.type)
@@ -233,6 +235,19 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      * reports from its own build. Nothing is remembered: the view is decided again from the states each time it's
      * shown, so one whose matches are all native again comes back to Vitro.
      */
+    /**
+     * The SVG picture at [url] is one Vitro doesn't draw as HA does ([reason], recorded in
+     * [dev.glassworks.engine.vitro.ui.SvgFallback]): the view on screen leaves if it holds it ([learnedReason]),
+     * and every other view with it is decided as it's shown. Posted, as for [matchedNeedFrontend].
+     */
+    fun svgNeedsFrontend(url: String, reason: String) {
+        // The path only: a picture's query can carry a token (`?token=`), its authority a user and password
+        // (`user:pass@`), and neither has a place in the log.
+        val path = runCatching { java.net.URI(url).rawPath }.getOrNull() ?: "(a URL Vitro can't read)"
+        Log.i(TAG, "SVG picture $path: $reason, which Vitro doesn't draw as HA does")
+        view.mainHandler.post { view.leaveForFrontend() }
+    }
+
     fun matchedNeedFrontend(card: CardConfig, reason: String) {
         Log.i(TAG, "${card.type}: $reason")
         view.mainHandler.post { view.leaveForFrontend() }

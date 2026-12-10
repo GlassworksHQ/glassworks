@@ -623,8 +623,7 @@ internal class HaBootstrapMetadata(
      * once when the whole batch is in, not once early and again after. [send] gets the batch's connection, which its
      * requests are counted for: never a later one, even if this one ends meanwhile. One already ended sends nothing.
      */
-    private inline fun displayBatch(send: (gen: Int) -> Unit) {
-        val gen = transport.generation
+    private inline fun displayBatch(gen: Int = transport.generation, send: (gen: Int) -> Unit) {
         if (!displayCount.count(gen)) return
         try {
             send(gen)
@@ -668,13 +667,22 @@ internal class HaBootstrapMetadata(
 
     /** The words of a language the user just picked: HA's backend translations again, and its frontend strings. */
     private fun languageChanged() {
-        storeWriteLock.locked {
+        languageChangeSeamForTests?.invoke()
+        // The clear and the connection it's for, read as one step: what's forgotten is asked for again on that
+        // connection, or by its startup when it hasn't run yet (a change on HaFrontend's thread just after `auth_ok`,
+        // or between connections): not before it, whose reset would lose their count (#1824, #1826, #1834 review).
+        val gen = storeWriteLock.locked {
             if (closed.get()) return
-            HaDisplay.forgetTranslations()
-            displayCount.requested.removeAll { it.startsWith("d:") || it.startsWith("p:") || it.startsWith("pw:") }
+            requests.languageChanged {
+                HaDisplay.forgetTranslations()
+                displayCount.requested.removeAll { it.startsWith("d:") || it.startsWith("p:") || it.startsWith("pw:") }
+            }
         }
-        requests.loadComponentWords()
-        loadDisplayFor(displayIds())
+        if (gen != null) {
+            requests.loadComponentWords(gen)
+            // On that connection only: a later one's startup asks for them itself.
+            displayBatch(gen) { requests.load(it, displayIds()) }
+        }
         ensureStrings()
     }
 
@@ -937,3 +945,6 @@ internal class HaBootstrapMetadata(
         val DISPLAY_REGISTRIES = setOf(HassRegistries.Kind.ENTITIES, HassRegistries.Kind.DEVICES, HassRegistries.Kind.AREAS)
     }
 }
+
+/** Tests: runs as a language change starts, before it forgets the words in the old language (a reconnect then, #1834). */
+@Volatile internal var languageChangeSeamForTests: (() -> Unit)? = null

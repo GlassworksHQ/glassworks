@@ -34,37 +34,70 @@ internal object ImageBody {
     /** One spool at a time: three loader threads at the cap at once would be three times its disk. */
     private val spooling = Semaphore(1)
 
-    /** The loads that found [spooling] taken ([SpoolBusy]), run again when it's released ([whenSpoolFree]). */
-    private val spoolWaiters = ArrayList<() -> Unit>()
+    /**
+     * A load waiting for the spool ([whenSpoolFree]): [retry] when its turn comes, or [giveUp] at [deadline]
+     * ([System.nanoTime]) if it hasn't by then.
+     */
+    private class Waiter(val deadline: Long, val retry: () -> Unit, val giveUp: () -> Unit)
+
+    /** The loads that found [spooling] taken ([SpoolBusy]), in order. Guarded by [spoolLock]. */
+    private val spoolWaiters = java.util.ArrayDeque<Waiter>()
     private val spoolLock = Any()
+
+    /** A waiter's retry is running ([advance] gave it its turn, [endTurn] ends it). Guarded by [spoolLock]. */
+    private var turn = false
+
+    /** How long a picture waits for the spool, all its turns together, before it gives up (as it did on a thread before #1826). */
+    const val SPOOL_WAIT_MS = 30_000L
+
+    /** Gives a waiter up at its deadline: a daemon thread, made on first use. */
+    private val deadlines by lazy {
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "vitro-spool-wait").apply { isDaemon = true } }
+    }
 
     /**
      * A picture past the cap found another one spooling ([decode]): it holds no thread while it waits (#1826: two or
-     * three at once held the loader's threads for up to 30 s), its load asks again once the spool is free
-     * ([whenSpoolFree]). What it had read is dropped: a body with no declared length is read again from the start.
+     * three at once held the loader's threads for up to 30 s), its load asks again in its turn ([whenSpoolFree]). What
+     * it had read is dropped: a body with no declared length is read again from the start.
      */
     class SpoolBusy : RuntimeException("another picture is spooling") {
         override fun fillInStackTrace(): Throwable = this
     }
 
-    /** Runs [action] once no picture is spooling: now if none is, else when the one that is has finished. */
-    fun whenSpoolFree(action: () -> Unit) {
-        val now = synchronized(spoolLock) {
-            spooling.availablePermits() > 0 || run { spoolWaiters += action; false }
-        }
-        if (now) action()
+    /**
+     * Queues a load that found the spool taken: [retry] runs in its turn, one waiter's at a time (each retry of a body
+     * with no declared length reads its first [MAX_IMAGE_BYTES] again, so they don't all go at once, only to lose the
+     * race to one), and its caller calls [endTurn] when that retry is over, whatever came of it. A load still waiting at
+     * [deadline] ([System.nanoTime]) is given up ([giveUp]) instead: a download dripping into the spool for minutes
+     * doesn't hold the pictures behind it for as long.
+     */
+    fun whenSpoolFree(deadline: Long, giveUp: () -> Unit, retry: () -> Unit) {
+        val waiter = Waiter(deadline, retry, giveUp)
+        synchronized(spoolLock) { spoolWaiters.addLast(waiter) }
+        val left = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()).coerceAtLeast(0)
+        deadlines.schedule({ if (synchronized(spoolLock) { spoolWaiters.remove(waiter) }) waiter.giveUp() }, left, java.util.concurrent.TimeUnit.MILLISECONDS)
+        advance()
     }
 
-    /**
-     * The spool is free again: every load waiting for it asks again (each one that loses the race to another waits
-     * again), so none waits on a load that no longer spools (a failed download, a shorter body).
-     */
+    /** A waiter's retry ([whenSpoolFree]) is over: the next one may have its turn. */
+    fun endTurn() {
+        synchronized(spoolLock) { turn = false }
+        advance()
+    }
+
+    /** The first waiter's turn, when the spool is free and no other waiter's retry is running. */
+    private fun advance() {
+        val next = synchronized(spoolLock) {
+            if (turn || spooling.availablePermits() == 0) return
+            spoolWaiters.pollFirst()?.also { turn = true }
+        } ?: return
+        next.retry()
+    }
+
+    /** The spool is free again: the next waiter's turn, unless one's retry is still running ([endTurn] moves on then). */
     private fun releaseSpool() {
-        val waiting = synchronized(spoolLock) {
-            spooling.release()
-            spoolWaiters.toList().also { spoolWaiters.clear() }
-        }
-        waiting.forEach { it() }
+        spooling.release()
+        advance()
     }
 
     /** Tests: takes the spool, as a picture spooling would; the function returned releases it. */
@@ -116,6 +149,12 @@ internal object ImageBody {
         return out.toString()
     }
 
+    /**
+     * [raw] as the loader fetches it ([resolve]), as a key for what's known about a picture by its address
+     * ([SvgFallback]); one the loader fetches nothing from keeps its [browserUrl] spelling.
+     */
+    fun absolute(raw: String, haBase: String): String = resolve(raw, haBase) ?: browserUrl(raw)
+
     /** The options that decode the image [bounds] measured within [VitroCardContext.MAX_IMAGE_DIM] on its long edge. */
     private fun options(bounds: BitmapFactory.Options, fullColor: Boolean): BitmapFactory.Options? {
         val longest = max(bounds.outWidth, bounds.outHeight)
@@ -162,10 +201,18 @@ internal object ImageBody {
         spoolMax: Long = MAX_SPOOLED_IMAGE_BYTES,
         fullColor: Boolean,
         reserve: Long = SPOOL_RESERVE_BYTES,
+        // Last, for the caller's trailing lambda: what to do with a body the bitmap decoder can't read (an SVG, #1804).
+        svg: ((bytes: ByteArray, length: Int, total: Long) -> Bitmap?)? = null,
     ): Bitmap? {
-        if (expected > spoolMax) return null
+        // Past every cap before a byte is read: the SVG check still hears its size, so a picture served as an SVG that
+        // big goes to HA's frontend instead of being left empty (CodeRabbit on #1811).
+        if (expected > spoolMax) {
+            svg?.invoke(ByteArray(0), 0, expected)
+            return null
+        }
         if (expected in 1..max.toLong()) {
-            return runCatching { decodeBytes(VitroIslandServer.readCapped(input, max, expected = expected), fullColor) }.getOrNull()
+            val bytes = runCatching { VitroIslandServer.readCapped(input, max, expected = expected) }.getOrNull() ?: return null
+            return decodeBytes(bytes, fullColor) ?: svg?.invoke(bytes, bytes.size, bytes.size.toLong())
         }
         val buf = ByteArray(64 shl 10)
         // What came before the spool, grown to [max] at most (#1805): a body that ends within it is decoded from memory,
@@ -178,7 +225,7 @@ internal object ImageBody {
             head = ByteArray(64 shl 10)
             while (true) {
                 val n = input.read(buf)
-                if (n < 0) return decodeBytes(head, fullColor, len)
+                if (n < 0) return decodeBytes(head, fullColor, len) ?: svg?.invoke(head, len, len.toLong())
                 if (len + n > max) {
                     pending = n
                     break
@@ -206,14 +253,28 @@ internal object ImageBody {
                     // Freed while the rest downloads: only the file holds it now.
                     head = ByteArray(0)
                     while (true) {
+                        // Checked before each read, the first too: the read that crossed [max] can be past [spoolMax]
+                        // already. Past it, the SVG check hears its start and its size, and nothing is decoded.
+                        if (written > spoolMax) {
+                            out.flush()
+                            svg?.let { f ->
+                                val start = ByteArray(4096)
+                                f(start, file.inputStream().use { it.read(start) }.coerceAtLeast(0), written)
+                            }
+                            return null
+                        }
                         val n = input.read(buf)
                         if (n < 0) break
                         written += n
-                        if (written > spoolMax) return null
                         out.write(buf, 0, n)
                     }
                 }
-                return decodeFile(file, fullColor)
+                // Not a bitmap: an SVG this big is one Vitro doesn't draw, and [svg] says so from its start alone.
+                return decodeFile(file, fullColor) ?: svg?.let { f ->
+                    val start = ByteArray(4096)
+                    val n = file.inputStream().use { it.read(start) }.coerceAtLeast(0)
+                    f(start, n, written)
+                }
             } finally {
                 file.delete()
             }
