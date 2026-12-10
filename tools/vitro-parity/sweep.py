@@ -981,14 +981,14 @@ def coverage(report_path, out_md=None, out_json=None):
     rows = {}
     for a in arms:
         t = rows.setdefault(a["target"], {"found": 0, "visual": 0, "case": 0, "pass": 0, "away": 0, "open": 0, "fail": 0,
-                                          "null": 0, "nullPass": 0})
+                                          "null": 0, "nullMatch": 0})
         if a["arm"] is None:
             # the null axis's arms (#1866) are the sweep's own, not the source's: counted apart, so "Arms found" stays
             # what branches.json has
             t["null"] += 1
             cid = a.get("case")
             if cid and status.get(cid) == "match" and cases.get(cid, {}).get("route", "native") == "native":
-                t["nullPass"] += 1
+                t["nullMatch"] += 1
             continue
         t["found"] += 1
         if a.get("skip", "").startswith(("behavior", "covered")):
@@ -1008,21 +1008,21 @@ def coverage(report_path, out_md=None, out_json=None):
             t["open"] += 1
         elif st in ("regression", "drift", "error", "no_reference"):
             t["fail"] += 1
-    total = {k: sum(r[k] for r in rows.values()) for k in ("found", "visual", "case", "pass", "away", "open", "fail", "null", "nullPass")}
+    total = {k: sum(r[k] for r in rows.values()) for k in ("found", "visual", "case", "pass", "away", "open", "fail", "null", "nullMatch")}
     lines = ["# Vitro branch coverage", "",
              "Arms of every branch on a config field the upstream render path reads (branches.json), per target. "
              "*Drawn arms* leave out the ones that only change what a tap does. *Passes*: the case's route is native and it "
              "matches HA. *Handed off*: the arm's config goes to an island or HA's frontend (nothing of Vitro's to compare). "
              "*Null arms*: the sweep's own null axis (a string option left empty, #1866), not in the source's counts; "
-             "*null passes*: those whose native case matches HA.", "",
-             "| Target | Arms found | Drawn arms | With a case | Passes | Handed off | Open | Failing | Pass % of drawn | Null arms | Null passes |",
+             "*null matches*: those whose native case matches HA.", "",
+             "| Target | Arms found | Drawn arms | With a case | Passes | Handed off | Open | Failing | Pass % of drawn | Null arms | Null matches |",
              "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for t in sorted(rows):
         r = rows[t]
         pct = f"{100 * r['pass'] / r['visual']:.0f}%" if r["visual"] else "-"
-        lines.append(f"| {t} | {r['found']} | {r['visual']} | {r['case']} | {r['pass']} | {r['away']} | {r['open']} | {r['fail']} | {pct} | {r['null']} | {r['nullPass']} |")
+        lines.append(f"| {t} | {r['found']} | {r['visual']} | {r['case']} | {r['pass']} | {r['away']} | {r['open']} | {r['fail']} | {pct} | {r['null']} | {r['nullMatch']} |")
     pct = f"{100 * total['pass'] / total['visual']:.0f}%" if total["visual"] else "-"
-    lines.append(f"| **all** | {total['found']} | {total['visual']} | {total['case']} | {total['pass']} | {total['away']} | {total['open']} | {total['fail']} | {pct} | {total['null']} | {total['nullPass']} |")
+    lines.append(f"| **all** | {total['found']} | {total['visual']} | {total['case']} | {total['pass']} | {total['away']} | {total['open']} | {total['fail']} | {pct} | {total['null']} | {total['nullMatch']} |")
     md = "\n".join(lines) + "\n"
     if out_md:
         with open(out_md, "w", encoding="utf-8") as fh:

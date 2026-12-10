@@ -304,7 +304,7 @@ class SweepTest(unittest.TestCase):
         self.assertEqual(tile["found"], sum(len(f["arms"]) for f in b["fields"].values()))
         nulls = [a for a in self.arms if a["target"] == "card:tile" and a["arm"] is None]
         self.assertEqual(tile["null"], len(nulls))
-        self.assertEqual(tile["nullPass"], 1)
+        self.assertEqual(tile["nullMatch"], 1)
         self.assertEqual(cov["total"]["null"], len([a for a in self.arms if a["arm"] is None]))
         self.assertIn("Null arms", md)
 
