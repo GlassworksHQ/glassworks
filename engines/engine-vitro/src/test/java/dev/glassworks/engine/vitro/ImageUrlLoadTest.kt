@@ -47,6 +47,7 @@ class ImageUrlLoadTest {
 
     /** A real 40 x 20 PNG, and the same picture padded past the in-memory cap with a chunk decoders skip. */
     private val small = png(40, 20)
+    private val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>""".toByteArray()
     private val oversized = padded(small, ImageBody.MAX_IMAGE_BYTES + (1 shl 20))
 
     /** A `stall` picture's body stops past the in-memory cap until this opens (its load holds the spool meanwhile). */
@@ -56,6 +57,20 @@ class ImageUrlLoadTest {
         createContext("/") { ex ->
             val path = ex.requestURI.path
             requests += path
+            haAuth += path to (ex.requestHeaders.getFirst("Authorization") ?: "")
+            // HA (or its proxy) sending a picture elsewhere: to the CDN, to another of its own paths, or round in a loop.
+            val redirect = when {
+                path.contains("to-cdn") -> "http://$cdnHost/cdn/" + path.substringAfterLast('/')
+                path.contains("to-self") -> "/local/banner.png"
+                path.contains("loop") -> path
+                else -> null
+            }
+            if (redirect != null) {
+                ex.responseHeaders.add("Location", redirect)
+                ex.sendResponseHeaders(if (path.contains("307")) 307 else 302, -1)
+                ex.close()
+                return@createContext
+            }
             val body = if (path.contains("oversized") || path.contains("stall")) oversized else small
             // `chunked` (and `stall`) answer with no Content-Length (0 in HttpServer), as a streamed file does.
             ex.sendResponseHeaders(200, if (path.contains("chunked") || path.contains("stall")) 0 else body.size.toLong())
@@ -77,13 +92,18 @@ class ImageUrlLoadTest {
     }
     private val base = "http://127.0.0.1:${server.address.port}"
 
+    /** Each request HA's server had, and the `Authorization` it came with ("" for none). */
+    private val haAuth = CopyOnWriteArrayList<Pair<String, String>>()
+    private val bearer = "Bearer ${FakeHaServer.TOKEN}"
+
     /** Another host's pictures (a CDN's), and the `Authorization` each request came with ("" for none). */
     private val cdnRequests = CopyOnWriteArrayList<Pair<String, String>>()
     private val cdn = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             cdnRequests += ex.requestURI.path to (ex.requestHeaders.getFirst("Authorization") ?: "")
-            ex.sendResponseHeaders(200, small.size.toLong())
-            ex.responseBody.use { it.write(small) }
+            val body = if (ex.requestURI.path.endsWith(".svg")) svg else small
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
         }
         start()
     }
@@ -286,6 +306,61 @@ class ImageUrlLoadTest {
         assertNull(load("javascript:alert(1)"))
         assertEquals(emptyList<String>(), requests.toList())
         assertEquals(emptyList<Pair<String, String>>(), cdnRequests.toList())
+    }
+
+    /** Control: HA's own picture gets the panel's token, as HA's page's authenticated requests do. */
+    @Test fun hasOwnPictureGetsTheToken() {
+        assertNotNull(load("/local/banner.png"))
+        assertEquals(listOf("/local/banner.png" to bearer), haAuth.toList())
+    }
+
+    /**
+     * #1826: the token goes to HA's origin only: not to another port on the same host, another host name for the same
+     * server, nor the same host and port on another scheme.
+     */
+    @Test fun noTokenForAnotherPortHostOrScheme() {
+        assertNotNull("another port", load("http://$cdnHost/cdn/port.png"))
+        assertEquals(listOf("/cdn/port.png" to ""), cdnRequests.toList())
+        val port = server.address.port
+        assertNotNull("another host name", load("http://127.0.0.1:$port/local/host.png", haBase = "http://localhost:$port"))
+        assertNotNull("another scheme", load("http://127.0.0.1:$port/local/scheme.png", haBase = "https://127.0.0.1:$port"))
+        assertEquals(listOf("/local/host.png" to "", "/local/scheme.png" to ""), haAuth.toList())
+    }
+
+    /**
+     * #1826: HA redirecting a picture to another origin: the first request, HA's, has the token; the one the redirect
+     * leads to has none, whether a 302 or a 307 (which keeps the request as it was), and the picture still loads.
+     */
+    @Test fun aRedirectToAnotherOriginCarriesNoToken() {
+        assertNotNull(load("/local/to-cdn.png"))
+        assertNotNull(load("/local/to-cdn-307.png"))
+        assertEquals(listOf("/local/to-cdn.png" to bearer, "/local/to-cdn-307.png" to bearer), haAuth.toList())
+        assertEquals(listOf("/cdn/to-cdn.png" to "", "/cdn/to-cdn-307.png" to ""), cdnRequests.toList())
+    }
+
+    /** #1826: a redirect within HA's origin (a relative `Location`) keeps the token for HA's own path. */
+    @Test fun aRedirectWithinHaKeepsTheToken() {
+        assertNotNull(load("/local/to-self.png"))
+        assertEquals(listOf("/local/to-self.png" to bearer, "/local/banner.png" to bearer), haAuth.toList())
+    }
+
+    /** #1826: a redirect loop ends: no picture, a few requests, no hang. */
+    @Test fun aRedirectLoopEndsWithNoPicture() {
+        assertNull(load("/local/loop.png"))
+        assertTrue("a bounded number of hops: ${requests.size}", requests.size in 2..21)
+    }
+
+    /** #1826: an SVG icon and a REST answer follow redirects the same way: no token past HA's origin. */
+    @Test fun anSvgAndARestAnswerRedirectedElsewhereCarryNoToken() {
+        var svgDone = false
+        ctx().loadSvg("/local/icons/to-cdn.svg") { svgDone = true }
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        assertTrue(svgDone)
+        var jsonDone = false
+        ctx().fetchJson("/api/to-cdn.json") { jsonDone = true }
+        awaitCondition("the REST answer", tick = { shadowOf(Looper.getMainLooper()).idle() }) { jsonDone }
+        assertEquals(listOf("/local/icons/to-cdn.svg" to bearer, "/api/to-cdn.json" to bearer), haAuth.toList())
+        assertEquals(listOf("/cdn/to-cdn.svg" to "", "/cdn/to-cdn.json" to ""), cdnRequests.toList())
     }
 
     private class Load {
