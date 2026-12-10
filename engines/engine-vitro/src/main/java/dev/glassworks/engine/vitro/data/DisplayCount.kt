@@ -33,6 +33,9 @@ internal class DisplayCount(val count: AtomicInteger, private val generation: ()
     fun reserve(gen: Int, keys: List<String>): List<String> =
         lock.locked { if (gen == generation()) keys.filter { requested.add(it) } else emptyList() }
 
+    /** Takes back [key]'s mark ([reserve]) on connection [gen]: the next request may ask for it again. */
+    fun release(gen: Int, key: String) = lock.locked { if (gen == generation()) requested.remove(key) }
+
     /** Counts one display request of connection [gen]: false, counting nothing, once that connection has ended. */
     fun count(gen: Int): Boolean = lock.locked { if (gen == generation()) { count.incrementAndGet(); true } else false }
 
