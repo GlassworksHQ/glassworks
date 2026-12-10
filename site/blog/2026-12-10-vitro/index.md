@@ -2,7 +2,7 @@
 title: "Introducing Vitro: Your Home Assistant dashboard, minus the browser"
 date: 2026-12-10
 author: "Eduardo"
-summary: "Running Home Assistant's web frontend on modest wall panels eats a gigabyte of RAM and stalls on heavy views. Vitro replaces the browser with a native Android renderer for the dashboard you already built."
+summary: "On an Android tablet or wall panel, Vitro draws your existing Home Assistant dashboards natively instead of in a browser, so they load and scroll much faster."
 cover_alt: "The Vitro glass prism icon glowing sky to violet on a dark obsidian tile above the title Introducing Vitro and the line Drop the browser. Keep your dashboard., set over a tilted dark-mode mosaic of Home Assistant dashboard cards."
 draft: false
 ---
@@ -23,6 +23,10 @@ cover.webp, headline-stats.webp, performance-comparison.webp, and architecture.w
 WebP renders (the HTML reference specs remain in src/ if you need to re-render programmatically).
 parity-cases.webp is rendered with `python3 src/build-parity-mosaic.py`.
 -->
+
+> **In short:** Vitro is in Glassworks 1.1, under **Settings → Labs**. It's for Android tablets and wall panels, and doesn't change Home Assistant in a desktop or phone browser.
+>
+> [Install Glassworks](https://www.glassworks.dev/frames/generic-android) · [Check your dashboard](https://www.glassworks.dev/vitro#vitro-check) · [Code and docs on GitHub](https://github.com/GlassworksHQ/glassworks)
 
 Last week, we launched [Clarity](https://www.glassworks.dev/blog/clarity) to grade Home Assistant wall panels honestly, and put the off-the-shelf Aqara Panel Hub S1 Plus on the chopping block first.
 

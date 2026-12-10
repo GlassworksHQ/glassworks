@@ -18,7 +18,7 @@ import s from "./vitro.module.css";
 export const metadata = pageMetadata({
   title: "Vitro: your Home Assistant dashboard, without the browser",
   description:
-    "Vitro is an optional Labs mode in Glassworks that draws your existing Home Assistant dashboard right on any wall panel or tablet, without a web browser. Nothing to install in Home Assistant.",
+    "On an Android tablet or wall panel, Vitro draws your existing Home Assistant dashboard natively instead of in a browser, so it loads and scrolls much faster. Nothing to install in Home Assistant.",
   path: "/vitro",
 });
 
