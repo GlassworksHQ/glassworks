@@ -270,7 +270,7 @@ export default async function VitroPage() {
               <div className={home.stepBody}>
                 <h3>Turn it on in Labs</h3>
                 <p>
-                  On your panel, tablet, or its Manage page, open <b>Settings → Labs</b>, turn on <b>Vitro renderer</b>, and restart the app.
+                  On your panel, tablet, or its Manage page, open <b>Settings → Labs</b>, turn on <b>Vitro renderer</b>, and tap <b>Restart now</b>.
                 </p>
               </div>
             </li>
