@@ -9,11 +9,6 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
-### Fixed
-- **The panel's Device page now has Update channel, Silent updates, and the Frame version and Frame update rows.**
-  The Shelly Wall Display XL's page only linked to Android's settings. It now has the same rows as every other
-  frame, on the panel and on the Manage page, so you can switch to Beta and install a frame update from here.
-
 ## [1.1.0] - 2026-12-10
 
 **Introducing Vitro (experimental native Home Assistant dashboard renderer in Settings → Labs), AirPlay audio, Video & FCast casting, and Shelly 2.8.5 install & upgrade fixes.**
@@ -51,6 +46,9 @@ Everything since 0.2.0 — including the 1.0.9 beta pre-release and every Vitro 
   crash-fallback views.
 
 ### Fixed
+- **The panel's Device page now has Update channel, Silent updates, and the Frame version and Frame update rows.**
+  The Shelly Wall Display XL's page only linked to Android's settings. It now has the same rows as every other
+  frame, on the panel and on the Manage page, so you can switch to Beta and install a frame update from here.
 - **Shelly firmware `2.8.5` Device Owner install and upgrade recovery.** Kiln's boot patch clears Shelly Stargate's
   Device Owner files at `post-fs-data` on fresh installs, and upgraded panels finish clearing leftover owner
   placeholders so Glassworks recovers Device Owner and active admin automatically (comes with Kiln and the 1.1.0 frame
