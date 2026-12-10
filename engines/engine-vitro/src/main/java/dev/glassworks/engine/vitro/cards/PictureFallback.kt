@@ -35,8 +35,11 @@ internal object PictureFallback {
     }
 
     /** Whether a card leaves [url] unfetched now: one that failed within [BACKOFF_MS] under this sign-in. */
-    fun skip(url: String): Boolean = synchronized(failedAt) {
-        failedAt[url]?.let { it.gen == VitroImageCache.generation && SystemClock.elapsedRealtime() - it.at < BACKOFF_MS } ?: false
+    fun skip(url: String): Boolean = waitMs(url) > 0
+
+    /** How long until [url] is asked for again ([skip]): 0 for one asked for now, as after a sign-in change. */
+    fun waitMs(url: String): Long = synchronized(failedAt) {
+        failedAt[url]?.takeIf { it.gen == VitroImageCache.generation }?.let { (BACKOFF_MS - (now() - it.at)).coerceAtLeast(0L) } ?: 0L
     }
 
     /** The picture cache's generation as a load starts: a sign-in change since ends what was in flight ([ended]). */
@@ -51,11 +54,16 @@ internal object PictureFallback {
     }
 
     /** [url]'s load ended with no picture. */
-    fun failed(url: String) { synchronized(failedAt) { failedAt[url] = Failure(SystemClock.elapsedRealtime(), VitroImageCache.generation) } }
+    fun failed(url: String) { synchronized(failedAt) { failedAt[url] = Failure(now(), VitroImageCache.generation) } }
 
     /** [url]'s picture came: nothing held against it. */
     fun loaded(url: String) { synchronized(failedAt) { failedAt.remove(url) } }
 
-    /** Tests: forgets what failed. */
-    internal fun forgetForTests() = synchronized(failedAt) { failedAt.clear() }
+    /** Tests: time the device spent in deep sleep, which elapsed realtime counts and uptime doesn't. */
+    @Volatile private var sleptMs = 0L
+    internal fun sleptForTests(ms: Long) { sleptMs = ms }
+    private fun now() = SystemClock.elapsedRealtime() + sleptMs
+
+    /** Tests: forgets what failed, and earlier tests' cards waiting on a sign-in change ([VitroImageCache.onClear]). */
+    internal fun forgetForTests() { synchronized(failedAt) { failedAt.clear() }; VitroImageCache.forgetClearListenersForTests() }
 }

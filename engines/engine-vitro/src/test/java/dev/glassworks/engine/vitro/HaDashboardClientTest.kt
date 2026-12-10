@@ -65,6 +65,7 @@ class HaDashboardClientTest {
         val failedConfigs = CopyOnWriteArrayList<Pair<String?, String>>()
         val users = CopyOnWriteArrayList<JSONObject>()
         val refused = CopyOnWriteArrayList<String?>()
+        val sentHome = CopyOnWriteArrayList<String?>()
 
         /**
          * Runs inside onConnected (with the connection's number), on the reader thread: the connection is authenticated
@@ -86,6 +87,7 @@ class HaDashboardClientTest {
             onConfigCallback?.invoke(urlPath, config)
         }
         override fun onDashboardConfigFailed(urlPath: String?, code: String) { failedConfigs += urlPath to code }
+        override fun onSentToHomePanel(urlPath: String?) { sentHome += urlPath }
         /** Runs inside onDisconnected, on the reader thread, before the lost connection's state ends (failOutstanding). */
         @Volatile var duringDisconnect: (() -> Unit)? = null
         override fun onDisconnected(reason: String) {
@@ -2565,8 +2567,9 @@ class HaDashboardClientTest {
         server.missingDashboards = setOf("lovelace")
         val c = connected(dashboardPath = "wall-test")
         c.fetchDashboard("lovelace")
-        awaitCondition("failure reported") { listener.failedConfigs.isNotEmpty() }
-        assertEquals(listOf<Pair<String?, String>>("lovelace" to "config_not_found"), listener.failedConfigs.toList())
+        awaitCondition("sent to the Home panel") { listener.sentHome.isNotEmpty() }
+        assertEquals(listOf<String?>("lovelace"), listener.sentHome.toList())
+        assertTrue("no failure: Vitro draws the Home panel (#1855)", listener.failedConfigs.isEmpty())
         // With a `lovelace` dashboard, HA's frontend shows its default view, and so does Vitro.
         server.dashboards = org.json.JSONArray().put(JSONObject().put("url_path", "lovelace").put("title", "Overview"))
         c.fetchDashboard("lovelace")
@@ -2999,9 +3002,48 @@ class HaDashboardClientTest {
         // Reconnected, the dashboard is asked for again; HA's answer, not the lost connection, decides.
         awaitCondition("asked again after the reconnect") { server.commands("lovelace/config").size > configAsked }
         server.release("lovelace/dashboards/list")
-        awaitCondition("HA's answer") { listener.failedConfigs.isNotEmpty() }
+        awaitCondition("HA's answer") { listener.sentHome.isNotEmpty() }
         Thread.sleep(200)
-        assertEquals(listOf<Pair<String?, String>>("lovelace" to "config_not_found"), listener.failedConfigs.toList())
+        assertEquals(listOf<String?>("lovelace"), listener.sentHome.toList())
+        assertTrue(listener.failedConfigs.isEmpty())
+    }
+
+    @Test
+    fun aDashboardListHomeAssistantRefusedIsNoProofThereIsNoLovelaceDashboard() {
+        // #1858 review: HA's error for the list isn't an empty list. Overview isn't sent to the Home panel on it; it
+        // fails with HA's code, which the engine tries again on the next connection or Reload.
+        server.missingDashboards = setOf("lovelace")
+        val c = connected(dashboardPath = "wall-test")
+        server.failDashboardList = true
+        c.fetchDashboard("lovelace")
+        awaitCondition("HA's answer") { listener.failedConfigs.isNotEmpty() || listener.sentHome.isNotEmpty() }
+        Thread.sleep(200)
+        assertTrue("not sent to the Home panel: ${listener.sentHome}", listener.sentHome.isEmpty())
+        assertEquals(listOf<Pair<String?, String>>("lovelace" to "unknown_error"), listener.failedConfigs.toList())
+        // A list that answers, with no `lovelace` dashboard on it: the Home panel.
+        server.failDashboardList = false
+        c.fetchDashboard("lovelace")
+        awaitCondition("sent to the Home panel") { listener.sentHome.isNotEmpty() }
+        assertEquals(listOf<String?>("lovelace"), listener.sentHome.toList())
+    }
+
+    @Test
+    fun anOlderFetchsDashboardListAnswerDoesntSendANewerConfigToTheHomePanel() {
+        // #1858 review: Overview had no config; its list answer comes late, after someone saved a config for it in HA
+        // and `lovelace_updated` fetched it again. That answer is the older fetch's: the saved config stays.
+        server.missingDashboards = setOf("lovelace")
+        val c = connected(dashboardPath = "wall-test")
+        server.holdTypes += "lovelace/dashboards/list"
+        val listed = server.commands("lovelace/dashboards/list").size
+        c.fetchDashboard("lovelace")
+        awaitCondition("asked for the dashboards") { server.commands("lovelace/dashboards/list").size > listed }
+        server.missingDashboards = emptySet()
+        c.fetchDashboard("lovelace")
+        awaitCondition("the saved config") { listener.configs.any { it.first == "lovelace" } }
+        server.release("lovelace/dashboards/list")
+        Thread.sleep(300)
+        assertTrue("the older fetch's answer went nowhere: ${listener.sentHome}", listener.sentHome.isEmpty())
+        assertTrue(listener.failedConfigs.isEmpty())
     }
 
     @Test

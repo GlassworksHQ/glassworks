@@ -248,6 +248,9 @@ class FakeHaServer {
     )
     @Volatile var dashboardConfig: JSONObject = JSONObject(DASHBOARD_JSON)
 
+    /** Configs of their own, by url path (`lovelace` for none): the others answer [dashboardConfig]. */
+    @Volatile var dashboardConfigs: Map<String, JSONObject> = emptyMap()
+
     /** Dashboards HA has no saved config for: `lovelace/config` answers `config_not_found`. */
     @Volatile var missingDashboards: Set<String> = setOf("missing")
 
@@ -573,7 +576,7 @@ class FakeHaServer {
                     // No url_path is the default dashboard, `lovelace`.
                     m.optString("url_path").ifEmpty { "lovelace" } in missingDashboards -> fail(sock, id, "config_not_found")
                     error != null -> fail(sock, id, error)
-                    else -> ok(sock, id, dashboardConfig)
+                    else -> ok(sock, id, dashboardConfigs[m.optString("url_path").ifEmpty { "lovelace" }] ?: dashboardConfig)
                 }
             }
             "subscribe_entities" -> {

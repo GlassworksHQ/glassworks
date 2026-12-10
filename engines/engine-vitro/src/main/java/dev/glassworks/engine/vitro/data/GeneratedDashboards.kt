@@ -18,7 +18,7 @@ import org.json.JSONObject
  *
  * - **No saved config** (`lovelace/config` answers `config_not_found`): HA's frontend shows one sections view headed
  *   "New section" ([OriginalStatesStrategy.defaultConfig]). Except the default dashboard when HA has no dashboard
- *   called `lovelace`: HA's frontend sends that to its Home panel (`/home`), which stays HA's frontend's.
+ *   called `lovelace`: HA's frontend sends that to its Home panel (`/home`), generated below.
  * - **`strategy: {type: original-states}`**, on the dashboard or a view: HA's old auto-generated Overview, generated
  *   from every entity's state and the registries as HA's frontend does ([OriginalStatesStrategy]). It's generated
  *   again whenever a registry changes, as HA's view does (`checkStrategyShouldRegenerate`: the entity, device, area and
