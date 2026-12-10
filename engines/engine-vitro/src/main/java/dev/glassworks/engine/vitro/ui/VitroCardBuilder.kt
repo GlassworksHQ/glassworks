@@ -181,7 +181,8 @@ internal fun VitroView.makeCard(
     }
     return try {
         buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod, islandGrid)
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
+        VitroFailures.containOrThrow(e)
         // One card that can't be built is HA's error card in its slot: the rest of the view builds as before.
         VitroFailures.report("build", card.type, e)
         errorCard(card, parentCtx)

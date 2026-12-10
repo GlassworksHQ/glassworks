@@ -64,11 +64,11 @@ class ContainedCard(
     val content: View? get() = if (childCount > 0) getChildAt(0) else null
 
     /** A throw at [where]: the card's ([fail]), or, past the swap, the error card's own (logged; never the app's). */
-    private fun caught(where: String, error: Exception) {
+    private fun caught(where: String, error: Throwable) {
         if (swapped) VitroFailures.report(where, ErrorCardView.TYPE, error) else fail(where, error)
     }
 
-    private fun fail(where: String, error: Exception) {
+    private fun fail(where: String, error: Throwable) {
         if (failure != null) return
         failure = error
         VitroFailures.report(where, cardType, error)
@@ -80,7 +80,8 @@ class ContainedCard(
         if (failure != null) return false
         try {
             block()
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            VitroFailures.containOrThrow(e)
             caught(where, e)
         }
         return failure == null
@@ -98,7 +99,8 @@ class ContainedCard(
         }
         val error = try {
             errorCard()
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            VitroFailures.containOrThrow(e)
             VitroFailures.report("build", ErrorCardView.TYPE, e)
             View(context)
         }
@@ -119,7 +121,8 @@ class ContainedCard(
                 child.measure(widthMeasureSpec, heightMeasureSpec)
                 setMeasuredDimension(child.measuredWidthAndState, child.measuredHeightAndState)
                 return
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                VitroFailures.containOrThrow(e)
                 caught("measure", e)
             }
         }
@@ -131,7 +134,8 @@ class ContainedCard(
         if (waiting) return
         try {
             child.layout(0, 0, right - left, bottom - top)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            VitroFailures.containOrThrow(e)
             caught("layout", e)
         }
     }
@@ -170,7 +174,8 @@ class ContainedCard(
         val saved = canvas.saveCount
         return try {
             super.drawChild(canvas, child, drawingTime)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            VitroFailures.containOrThrow(e)
             canvas.restoreToCount(saved)
             caught("draw", e)
             false
@@ -181,7 +186,8 @@ class ContainedCard(
         if (waiting) return true
         return try {
             super.dispatchTouchEvent(ev)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            VitroFailures.containOrThrow(e)
             caught("touch", e)
             true
         }
@@ -193,7 +199,8 @@ class ContainedCard(
         if (waiting) return -1
         val b = try {
             child.baseline
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            VitroFailures.containOrThrow(e)
             caught("measure", e)
             -1
         }

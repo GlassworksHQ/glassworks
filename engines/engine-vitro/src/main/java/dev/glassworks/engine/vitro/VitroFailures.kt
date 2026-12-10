@@ -52,6 +52,18 @@ object VitroFailures {
         }
     }
 
+    /**
+     * Whether a card's guard contains [error] ([containOrThrow]): any [Exception], and a [StackOverflowError] (a config
+     * nested deep enough to overflow a card's build, measure or draw fails that card, not the app, #1826). Any other
+     * [Error] (out of memory, a missing class) is the app's, and goes on.
+     */
+    fun containable(error: Throwable): Boolean = error is Exception || error is StackOverflowError
+
+    /** In a guard's `catch (e: Throwable)`: [error] goes on unless the guard contains it ([containable]). */
+    fun containOrThrow(error: Throwable) {
+        if (!containable(error)) throw error
+    }
+
     /** Tests: forget what was logged and counted. */
     internal fun resetForTest() {
         logged.clear()
@@ -69,7 +81,8 @@ class GuardedHandler(looper: Looper = Looper.getMainLooper()) : Handler(looper) 
     override fun dispatchMessage(msg: Message) {
         try {
             super.dispatchMessage(msg)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            VitroFailures.containOrThrow(e)
             VitroFailures.report("update", null, e)
         }
     }

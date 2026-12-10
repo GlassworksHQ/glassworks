@@ -241,7 +241,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (failure != null) return
         try {
             block()
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            VitroFailures.containOrThrow(e)
             fail(where, e)
         }
     }
@@ -373,7 +374,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             try {
                 measureCard(widthMeasureSpec, heightMeasureSpec)
                 return
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                VitroFailures.containOrThrow(e)
                 fail("measure", e)
             }
         }
@@ -406,7 +408,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             try {
                 layoutCard(changed, left, top, right, bottom)
                 return
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                VitroFailures.containOrThrow(e)
                 fail("layout", e)
             }
         }
@@ -457,7 +460,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             super.draw(canvas)
             // Recorded again (anything in the card changed): the islands this card spills onto draw it for their pages again.
             replayWatchers?.let { w -> if (!IslandSpill.replaying) for (i in w.indices) w[i].run() }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            VitroFailures.containOrThrow(e)
             canvas.restoreToCount(saved)
             fail("draw", e)
         }
@@ -512,7 +516,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
                 bg.draw(canvas)
             }
             dispatchDraw(canvas)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            VitroFailures.containOrThrow(e)
             canvas.restoreToCount(saved)
             VitroFailures.report("draw", ErrorCardView.TYPE, e)
         }
@@ -524,7 +529,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (notFoundWarning != null) return false
         return try {
             super.dispatchTouchEvent(ev)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            VitroFailures.containOrThrow(e)
             fail("touch", e)
             true
         }

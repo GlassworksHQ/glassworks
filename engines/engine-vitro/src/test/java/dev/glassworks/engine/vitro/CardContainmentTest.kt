@@ -41,6 +41,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -78,7 +79,7 @@ class CardContainmentTest {
     }
 
     /** What a test card does wrong, and when. */
-    private enum class Boom { NONE, BUILD, UPDATE, MEASURE, LAYOUT, DRAW, TOUCH }
+    private enum class Boom { NONE, BUILD, UPDATE, MEASURE, LAYOUT, DRAW, TOUCH, DEEP_MEASURE, OOM_MEASURE }
 
     /**
      * A card that follows `sensor.boom` and throws at [boom] once the state says `boom` (or at once, for [Boom.BUILD]),
@@ -111,6 +112,9 @@ class CardContainmentTest {
 
         override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             if (armed && boom == Boom.MEASURE) throw IndexOutOfBoundsException("measure boom")
+            // A config nested deep enough to overflow the stack (#1826), and the app's own out of memory.
+            if (armed && boom == Boom.DEEP_MEASURE) throw StackOverflowError("deep config")
+            if (armed && boom == Boom.OOM_MEASURE) throw OutOfMemoryError("app out of memory")
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
         }
 
@@ -262,6 +266,39 @@ class CardContainmentTest {
         assertEquals("measure", contained.single().first)
         assertTrue("the error card has a height", card.measuredHeight > 0)
         assertTileStillUpdates(vv)
+    }
+
+    /** #1826: a card whose config overflows the stack fails alone, as one that throws does. */
+    @Test fun aCardThatOverflowsTheStackBecomesTheErrorCard() {
+        val vv = view(Boom.DEEP_MEASURE)
+        val card = boomCard(vv)
+        store.putLocal(EntityState("sensor.boom", "boom", emptyMap()))
+        card.requestLayout()
+        drawAll(vv)
+        assertErrorCard(card)
+        assertEquals("measure", contained.single().first)
+        assertTileStillUpdates(vv)
+    }
+
+    /** #1826: only a stack overflow among errors: the app's out of memory goes on, never a card's to contain. */
+    @Test fun anOutOfMemoryErrorIsntContained() {
+        val vv = view(Boom.OOM_MEASURE)
+        val card = boomCard(vv)
+        store.putLocal(EntityState("sensor.boom", "boom", emptyMap()))
+        card.requestLayout()
+        assertThrows(OutOfMemoryError::class.java) { drawAll(vv) }
+        assertTrue(contained.isEmpty())
+    }
+
+    /** #1826: the cards' handler contains a stack overflow too, and lets an out of memory go on. */
+    @Test fun theCardsHandlerContainsAStackOverflowButNotAnOutOfMemory() {
+        val vv = view(Boom.NONE)
+        val ctx = boomCard(vv).cardCtx
+        ctx.main.post { throw StackOverflowError("deep template") }
+        drawAll(vv)
+        assertEquals(listOf("update"), contained.map { it.first })
+        ctx.main.post { throw OutOfMemoryError("app out of memory") }
+        assertThrows(OutOfMemoryError::class.java) { ShadowLooper.idleMainLooper() }
     }
 
     @Test fun aCardWhoseLayoutThrowsBecomesTheErrorCard() {

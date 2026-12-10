@@ -24,6 +24,8 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -182,5 +184,24 @@ class GraphFooterRowsTest {
             val geckoCentre = want.top + 0.1 * want.footerCssWidth * dp
             assertEquals("the line's centre at $css (rows $lineRows)", geckoCentre, centre, 0.6)
         }
+    }
+
+    /**
+     * #1826: a rejected history stream leaves HA's alert and asks nothing again ([GraphFooterView]'s subscribe): its
+     * minute redraw of a line that isn't there stops too.
+     */
+    @Test
+    fun aRejectedStreamStopsTheMinuteRedraw() {
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.kitchen", "20.0", mapOf("friendly_name" to "Kitchen", "unit_of_measurement" to "°C")))
+        var reject: ((JSONObject?) -> Unit)? = null
+        val ctx = testContext(activity, store, session = testSession(store = store, subscribeWs = { _, _, onError -> reject = onError; {} }))
+        val footer = GraphFooterView(ctx, JSONObject().put("entity", "sensor.kitchen"))
+        activity.setContentView(footer)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue("redrawn every minute while it streams", footer.redrawPosted)
+        reject!!(JSONObject().put("code", "unauthorized"))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertFalse("nothing redrawn every minute once rejected", footer.redrawPosted)
     }
 }

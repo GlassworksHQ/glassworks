@@ -151,7 +151,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
 
     fun release() {
         unsubscribeForecast()
-        removeCallbacks(tick)
+        ctx.main.removeCallbacks(tick)
     }
 
     override fun onAttachedToWindow() {
@@ -249,10 +249,11 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
     }
 
     private fun bindTime() {
-        removeCallbacks(tick)
+        // On the card's guarded handler, not the view's (#1826): a tick that throws is contained, not the app's.
+        ctx.main.removeCallbacks(tick)
         val s = state
         timeAgo.text = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.capitalize(HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now())) }.orEmpty()
-        if (isAttachedToWindow) postDelayed(tick, 60_000L)
+        if (isAttachedToWindow) ctx.main.postDelayed(tick, 60_000L)
     }
 
     /**

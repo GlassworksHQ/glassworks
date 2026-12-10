@@ -196,6 +196,9 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
                 if (stream !== s) return@post
                 stream = null
                 unsubscribe = null
+                // The alert stays and nothing is asked again ([subscribe]): no minute's redraw of a line that isn't
+                // there (#1826).
+                redraw.cancel()
                 history = null
                 buildToken++
                 builtFor = -1
