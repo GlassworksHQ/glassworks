@@ -32,7 +32,7 @@ At that point you only have two choices: tell everyone to buy a $500 tablet, or 
 
 **So we deleted the browser.**
 
-In **[Glassworks 1.1](https://github.com/GlassworksHQ/glassworks/releases)**, we're introducing **[Vitro](https://www.glassworks.dev/vitro)** under **Settings → Labs**: a native Android rendering engine for the Home Assistant dashboard you already have. No browser process, no custom HACS integration, and no rebuilding your rooms in a separate editor. It works on **any Android 6+ tablet** (Fire Tablets, Pixel Tablets, Galaxy Tabs, Lenovo tabs, NSPanel Pro, and more) with zero root, right alongside our unlocked wall panels.
+In **[Glassworks 1.1](https://github.com/GlassworksHQ/glassworks/releases)**, we're introducing **[Vitro](https://www.glassworks.dev/vitro)** under **Settings → Labs**: a native Android rendering engine for the Home Assistant dashboard you already have. No browser process for the cards it draws natively (anything else gets its own small browser view), no custom HACS integration, and no rebuilding your rooms in a separate editor. It works on **any Android 6+ tablet** (Fire Tablets, Pixel Tablets, Galaxy Tabs, Lenovo tabs, NSPanel Pro, and more) with zero root, right alongside our unlocked wall panels.
 
 We ran Clarity again on the exact same Aqara S1 Plus and the same 120-card, four-camera WebRTC dashboard. It jumped from **D** to **A+ premium**:
 
