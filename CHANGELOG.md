@@ -8,6 +8,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Changed
+- **Setup says up front that nothing gets installed in Home Assistant.** The sign-in step says what the sign-in
+  is for, and the Add to Home Assistant step says it uses Home Assistant's built-in ESPHome integration.
+
 ## [1.1.1] - 2026-12-10
 
 **Vitro fixes: Home Assistant's Home panel draws natively on a new install and at `/home`, plus picture, island card and calendar fixes.**
