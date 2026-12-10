@@ -147,8 +147,8 @@ class HaDashboardClient(
 
         /**
          * Home Assistant answered `lovelace/config` for [urlPath] with an error ([code]): [CONFIG_NOT_FOUND] for a path
-         * that is no panel, at once; any other (HA still starting, a YAML dashboard that doesn't load) once the client's
-         * retries are spent. Only for the dashboard still requested.
+         * that is no panel, and the list's error when Overview's check of the dashboard list failed, at once; any other
+         * (HA still starting, a YAML dashboard that doesn't load) once the client's retries are spent. Only while requested.
          */
         fun onDashboardConfigFailed(urlPath: String?, code: String) {}
 

@@ -329,20 +329,20 @@ internal class HaBootstrapMetadata(
      * has no `lovelace` dashboard (`ha-panel-lovelace.ts` `_fetchConfig`): that goes to the Home panel (#1855). A
      * path that is no panel (a dashboard deleted since, or panels HA refused) is HA's router's to answer, not a view.
      */
-    private fun noConfig(urlPath: String?) {
+    private fun noConfig(urlPath: String?, fetch: Int) {
         val path = urlPath?.ifEmpty { null } ?: DEFAULT_DASHBOARD_PANEL
         if (path != DEFAULT_DASHBOARD_PANEL) {
             return if (panels?.contains(path) == true) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig())
             else listener.onDashboardConfigFailed(urlPath, CONFIG_NOT_FOUND)
         }
         transport.request(JSONObject().put("type", "lovelace/dashboards/list")) { res ->
-            // The connection, not HA, failed: the reconnect fetches the dashboard again.
-            if (isTransportError(res)) return@request
-            val list = res.optJSONArray("result") ?: JSONArray()
+            // The connection, not HA, failed: the reconnect fetches the dashboard again. A newer fetch has its own answer.
+            if (isTransportError(res) || !stillShown(urlPath) || pathLock.locked { dashboardFetch != fetch }) return@request
+            // A list HA refused is no proof there's no `lovelace` dashboard: its error, tried again on the next connection.
+            val list = res.takeIf { it.optBoolean("success", false) }?.optJSONArray("result") ?: return@request listener
+                .onDashboardConfigFailed(urlPath, res.optJSONObject("error")?.optString("code", "").orEmpty().ifEmpty { "unknown_error" })
             val has = (0 until list.length()).any { list.optJSONObject(it)?.optString("url_path") == DEFAULT_DASHBOARD_PANEL }
-            if (!stillShown(urlPath)) return@request
-            if (has) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig())
-            else listener.onSentToHomePanel(urlPath)
+            if (has) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig()) else listener.onSentToHomePanel(urlPath)
         }
     }
 
@@ -410,7 +410,7 @@ internal class HaBootstrapMetadata(
                     ok && generated.generates(cfgObj, urlPath) -> generated.start(fetch, urlPath, cfgObj, { stillShown(urlPath) },
                         { listener.onDashboardConfig(urlPath, it) }, { listener.onDashboardConfigFailed(urlPath, it) })
                     ok -> DashboardConfigRead.deliver(listener, urlPath, cfgObj)
-                    code == CONFIG_NOT_FOUND -> noConfig(urlPath)
+                    code == CONFIG_NOT_FOUND -> noConfig(urlPath, fetch)
                     else -> listener.onDashboardConfigFailed(urlPath, code)
                 }
             }
