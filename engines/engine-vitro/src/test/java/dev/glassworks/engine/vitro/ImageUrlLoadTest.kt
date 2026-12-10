@@ -361,6 +361,48 @@ class ImageUrlLoadTest {
         }
     }
 
+    @Test fun aDrawLeftRunningThatFinishesNoLongerCounts() {
+        // Only draws still running count toward turning SVG drawing off: one that finished late, after the watchdog gave
+        // up on it, leaves room for the next.
+        val first = java.util.concurrent.CountDownLatch(1)
+        val second = java.util.concurrent.CountDownLatch(1)
+        val firstDone = java.util.concurrent.CountDownLatch(1)
+        val renders = java.util.concurrent.atomic.AtomicInteger()
+        dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = 300
+        dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = {
+            when (renders.incrementAndGet()) {
+                1 -> try { first.await(60, java.util.concurrent.TimeUnit.SECONDS) } finally { firstDone.countDown() }
+                2 -> second.await(60, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }
+        try {
+            val c = ctx()
+            fun loadNow(url: String): Pair<Boolean, Bitmap?> {
+                var came = false
+                var got: Bitmap? = null
+                c.loadImage(url) { got = it; came = true }
+                val deadline = System.nanoTime() + 10_000_000_000L
+                while (!came && System.nanoTime() < deadline) {
+                    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
+                    Thread.sleep(5)
+                }
+                return came to got
+            }
+            assertEquals(true to null, loadNow("/local/plan.svg"))
+            first.countDown()
+            assertTrue("the first draw finished, late", firstDone.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            Thread.sleep(200)
+            assertEquals(true to null, loadNow("/local/plan2.svg"))
+            assertNotNull("one draw left running: SVGs are still drawn", loadNow("/local/plan3.svg").second)
+            assertTrue("nothing recorded: ${svgFallbacks.toList()}", svgFallbacks.isEmpty())
+        } finally {
+            first.countDown()
+            second.countDown()
+            dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = null
+            dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = dev.glassworks.engine.vitro.ui.SvgPicture.DRAW_TIMEOUT_MS
+        }
+    }
+
     @Test fun aStackOverflowWhileDrawingIsTheFiles() {
         // AndroidSVG recursing with no end does so on every draw: recorded, unlike out of memory (#1811 review).
         dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = { throw StackOverflowError("test") }

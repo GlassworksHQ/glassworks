@@ -252,6 +252,7 @@ class SvgPictureTest {
         // A DOCTYPE's own declarations (an attribute's default) are the parser's to apply: none is read.
         assertEquals("a DOCTYPE with declarations", SvgPicture.unsupported("""<!DOCTYPE svg [<!ATTLIST rect style CDATA "height: 3px">]><svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>"""))
         assertEquals("an element with two hrefs", SvgPicture.unsupported("""$svg<use href="#a" xlink:href="#b"/></svg>"""))
+        assertEquals("an element with two hrefs", SvgPicture.unsupported("""$svg<use xlink:href="#a" href="#b"/></svg>"""))
         // Text along a path: each glyph measured and placed along it.
         assertEquals("a <textPath>", SvgPicture.unsupported("""$svg<defs><path id="p" d="M0 0L9 9"/></defs><text><textPath href="#p">Hi</textPath></text></svg>"""))
     }
