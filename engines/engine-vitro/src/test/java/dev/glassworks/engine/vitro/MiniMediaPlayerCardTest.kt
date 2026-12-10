@@ -777,6 +777,33 @@ class MiniMediaPlayerCardTest {
         assertTrue("past it, fading", android.graphics.Color.green(pixel(art, h / 2, Math.round(h - 170 * dp))) > android.graphics.Color.green(over(red)) + 5)
     }
 
+    /**
+     * #1843: a negative stop (`-100%`, `-100px`) is before the player's bottom, and CSS interpolates from there
+     * (style.ts:213 passes it straight in): at the bottom the overlay has already faded part of the way.
+     */
+    @Test
+    fun aNegativeOverlayStopFadesFromBelowThePlayer() {
+        val art = dev.glassworks.engine.vitro.cards.MmpArtView(context(store(entity("playing"))))
+        art.bitmap = whiteArt()
+        art.mode = "full-cover"
+        val dp = activity.resources.displayMetrics.density
+        val h = Math.round(200 * dp)
+        art.layout(0, 0, h, h)
+        art.playerTop = 0f
+        art.playerBottom = h.toFloat()
+        val red = android.graphics.Color.argb(128, 200, 0, 0)
+        // -100 %: the color at -1, transparent at 1. A quarter up (p = .25) is 1.25 of the 2 along: alpha 128 * .75 / 2.
+        art.setOverlay(red, "-100%")
+        assertEquals("-100 %, a quarter up", over(android.graphics.Color.argb(48, 200, 0, 0)), pixel(art, h / 2, Math.round(h * 0.75f)), 3)
+        assertEquals("-100 %, halfway up", over(android.graphics.Color.argb(32, 200, 0, 0)), pixel(art, h / 2, h / 2), 3)
+        // -100 px on a 200 px player is -50 %: halfway up, alpha 128 * .5 / 1.5.
+        art.setOverlay(red, "-100px")
+        assertEquals("-100 px, halfway up", over(android.graphics.Color.argb(43, 200, 0, 0)), pixel(art, h / 2, h / 2), 3)
+        // 0 % stays as it was: the color at the bottom, half of it halfway up.
+        art.setOverlay(red, "0%")
+        assertEquals("0 %, halfway up", over(android.graphics.Color.argb(64, 200, 0, 0)), pixel(art, h / 2, h / 2), 3)
+    }
+
     /** An opaque white picture: what an overlay drawn over it reads plainly in the pixels. */
     private fun whiteArt() = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) }
 

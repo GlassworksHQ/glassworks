@@ -52,12 +52,27 @@ internal object VitroImageCache {
         if (gen == generation && trim == trimEpoch) synchronized(svgs) { svgs[url] = svg }
     }
 
-    fun clear() = synchronized(bitmaps) {
-        generation++
-        trimEpoch++
-        bitmaps.evictAll()
-        synchronized(svgs) { svgs.clear() }
+    fun clear() {
+        synchronized(bitmaps) {
+            generation++
+            trimEpoch++
+            bitmaps.evictAll()
+            synchronized(svgs) { svgs.clear() }
+        }
+        for (l in clearListeners) l()
     }
+
+    /** Told after each [clear], on the thread that cleared: a card's planned retry of a picture that failed comes at once. */
+    private val clearListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+    /** [listener] after each [clear], until the returned handle is called. */
+    fun onClear(listener: () -> Unit): () -> Unit {
+        clearListeners += listener
+        return { clearListeners.remove(listener) }
+    }
+
+    /** Tests: drops what earlier tests' cards, still attached in their activities, left listening. */
+    internal fun forgetClearListenersForTests() = clearListeners.clear()
 
     fun noteToken(who: String?) = synchronized(bitmaps) {
         if (who == null) return@synchronized

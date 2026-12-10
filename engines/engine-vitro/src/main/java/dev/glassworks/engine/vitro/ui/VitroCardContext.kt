@@ -392,10 +392,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * in a shared 12 MB LRU cache. URLs carrying a `t=` query parameter (live camera polls) are never cached.
      * A [public] image (one of HA's static assets) goes without the panel's token. A [fullColor] one is decoded as
      * ARGB_8888 instead: RGB_565 keeps 5 or 6 bits a channel, which bands a smooth gradient (an album cover's sky
-     * the media control card scales up and draws big) into steps a browser's picture doesn't have.
+     * the media control card scales up and draws big) into steps a browser's picture doesn't have. [dropped]: the
+     * [owner] left before it showed, so nothing was fetched and [done] never runs.
      */
-    fun loadImage(rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, done: (Bitmap?) -> Unit) {
-        if (owner == null) fetchImage(rawUrl, public, fullColor, done) else whenShown(owner) { fetchImage(rawUrl, public, fullColor, done) }
+    fun loadImage(rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, dropped: (() -> Unit)? = null, done: (Bitmap?) -> Unit) {
+        if (owner == null) fetchImage(rawUrl, public, fullColor, done) else whenShown(owner, dropped) { fetchImage(rawUrl, public, fullColor, done) }
     }
 
     /**
@@ -404,12 +405,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * isn't the current one). A view not attached yet decides on the next turn of the main loop (the build attaches
      * a card in the turn that creates it); one never attached (built on its own) runs it then.
      */
-    private fun whenShown(view: View, action: () -> Unit) {
-        fun decide() = if (view.isAttachedToWindow && !view.isShown) awaitShown(view, action) else action()
+    private fun whenShown(view: View, dropped: (() -> Unit)?, action: () -> Unit) {
+        fun decide() = if (view.isAttachedToWindow && !view.isShown) awaitShown(view, dropped, action) else action()
         if (view.isAttachedToWindow) decide() else main.post(::decide)
     }
 
-    private fun awaitShown(view: View, action: () -> Unit) {
+    private fun awaitShown(view: View, dropped: (() -> Unit)?, action: () -> Unit) {
         val observer = view.viewTreeObserver
         lateinit var detach: View.OnAttachStateChangeListener
         val preDraw = object : android.view.ViewTreeObserver.OnPreDrawListener {
@@ -429,7 +430,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         // A card taken off screen (its view rebuilt) never shows: its wait ends with it.
         detach = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = Unit
-            override fun onViewDetachedFromWindow(v: View) = preDraw.stop()
+            override fun onViewDetachedFromWindow(v: View) { preDraw.stop(); dropped?.invoke() }
         }
         observer.addOnPreDrawListener(preDraw)
         view.addOnAttachStateChangeListener(detach)
