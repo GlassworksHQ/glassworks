@@ -25,9 +25,10 @@ import org.junit.Test
  *   `compat/`, `ui/`). The rest of the engine reads HA's own data: WebSocket replies and registries (`data/`), camera
  *   streams, energy prefs, theme files, the island bridge and Clarity's commands.
  * - **What:** every `optString(` there, on a `JSONObject` or a `JSONArray`, unless its receiver is plainly HA's data
- *   rather than config: a chain with a name from [PAYLOAD] in it (`stateObj.attributes`, `msg`, `error`,
- *   `ctx.haConfig()`, `unitSystem`, statistics `meta`…). A receiver the scan can't place (`o`, `c`, `it`) counts as
- *   config: in a card that is what it usually is, and a payload read can say so by its name.
+ *   rather than config: a chain with a name from [PAYLOAD] in it (`stateObj.attributes`, `msg`,
+ *   `ctx.haConfig()`, `ctx.haUser()`, `unitSystem`). A receiver the scan can't place (`o`, `c`, `it`), or one with a
+ *   generic name (`result`, `user`, `error`, `meta`), counts as config: in a card that is what it often is, and config
+ *   can hold an object by any of those names.
  * - **Not:** a read its line has already null-checked, the same receiver and the same key
  *   (`if (c.isNull("x")) … else c.optString("x")`, and the helpers themselves): `c.isNull("a") && c.optString("b")`
  *   still counts. Nor a declaration (`fun JSONObject.optString(…)`, an override), or anything in a comment or a string.
@@ -144,7 +145,7 @@ class VitroRawConfigReadRatchetTest {
 
         const val FIX = "read card, row and element config with text() (model/ConfigText.kt), or truthyText()/nullishText() " +
             "(cards/ConfigText.kt) where HA's check isn't a truthy one (#1659); a read of HA's own data names its receiver " +
-            "for it (attributes, msg, error, haConfig(), …: PAYLOAD in this test)"
+            "for it (attributes, msg, haConfig(), …: PAYLOAD in this test)"
     }
 
     /** Raw `optString` reads of config in Kotlin source [src]. */
@@ -273,14 +274,14 @@ class VitroRawConfigReadRatchetTest {
         val SCOPE = listOf("cards/", "model/", "compat/", "ui/")
 
         /**
-         * Names that mark a receiver as HA's own data, not config: an entity's state and attributes, a WebSocket reply
-         * or event, HA's core config and user, and recorder metadata.
+         * Names that mark a receiver as HA's own data, not config: an entity's attributes, a WebSocket message, HA's
+         * core config, its user and unit system. Only names no card config goes by: a generic one (`result`, `user`,
+         * `error`, `meta`) can hold an object read out of config as easily as HA's reply, so it counts as config.
          */
         val PAYLOAD = setOf(
             "attributes", "attrs", "stateObj",
-            "msg", "message", "result", "res", "response", "event", "payload", "error", "err",
-            "haConfig", "haUser", "user", "currentUser", "unitSystem", "units", "components", "resources",
-            "meta", "metadata",
+            "msg",
+            "haConfig", "haUser", "currentUser", "unitSystem",
         )
 
         /**
@@ -299,7 +300,7 @@ class VitroRawConfigReadRatchetTest {
             "cards/ClockCard.kt" to 8,
             "cards/ClockWeatherCardModel.kt" to 2,
             "cards/ConfigText.kt" to 2,
-            "cards/CustomButtonCard.kt" to 13,
+            "cards/CustomButtonCard.kt" to 15,
             "cards/DateCard.kt" to 6,
             "cards/EntitiesCard.kt" to 1,
             "cards/EntitiesHeaderFooter.kt" to 5,
@@ -308,26 +309,26 @@ class VitroRawConfigReadRatchetTest {
             "cards/EntityRowSupport.kt" to 1,
             "cards/FullCalendarLocale.kt" to 3,
             "cards/GaugeCard.kt" to 2,
-            "cards/GraphFooterView.kt" to 3,
-            "cards/HaConfirmDialog.kt" to 1,
+            "cards/GraphFooterView.kt" to 5,
+            "cards/HaConfirmDialog.kt" to 2,
             "cards/HaHistory.kt" to 1,
-            "cards/HaLogbook.kt" to 1,
+            "cards/HaLogbook.kt" to 2,
             "cards/HeadingCard.kt" to 6,
-            "cards/HistoryGraphCard.kt" to 2,
+            "cards/HistoryGraphCard.kt" to 4,
             "cards/HomeAdminCards.kt" to 3,
             "cards/HomeSummaryCard.kt" to 1,
             "cards/IframeCard.kt" to 8,
             "cards/LayoutCard.kt" to 13,
-            "cards/LegacyWeatherCard.kt" to 3,
+            "cards/LegacyWeatherCard.kt" to 5,
             "cards/MarkdownCard.kt" to 2,
             "cards/MiniGraphCard.kt" to 1,
             "cards/MiniGraphCompat.kt" to 3,
             "cards/MiniGraphConfig.kt" to 9,
             "cards/MoreInfoControls.kt" to 1,
-            "cards/MoreInfoHistory.kt" to 1,
-            "cards/MoreInfoSheet.kt" to 1,
+            "cards/MoreInfoHistory.kt" to 6,
+            "cards/MoreInfoSheet.kt" to 3,
             "cards/MoreInfoStateCards.kt" to 1,
-            "cards/MoreInfoUpdate.kt" to 1,
+            "cards/MoreInfoUpdate.kt" to 4,
             "cards/MoreInfoVacuum.kt" to 1,
             "cards/MushroomChipsCard.kt" to 10,
             "cards/MushroomNumberCard.kt" to 2,
@@ -341,8 +342,8 @@ class VitroRawConfigReadRatchetTest {
             "cards/ShortcutCard.kt" to 4,
             "cards/SpecialRows.kt" to 8,
             "cards/StackInCard.kt" to 2,
-            "cards/StatisticCard.kt" to 3,
-            "cards/StatisticsGraphCard.kt" to 4,
+            "cards/StatisticCard.kt" to 6,
+            "cards/StatisticsGraphCard.kt" to 6,
             "cards/SwipeCard.kt" to 2,
             "cards/TemplateVariables.kt" to 3,
             "cards/ThermostatCard.kt" to 1,
@@ -354,8 +355,8 @@ class VitroRawConfigReadRatchetTest {
             "cards/TodoListCard.kt" to 4,
             "cards/ToggleGroupCard.kt" to 3,
             "cards/WeatherCard.kt" to 2,
-            "cards/WebIslandBridge.kt" to 2,
-            "cards/WebIslandPage.kt" to 1,
+            "cards/WebIslandBridge.kt" to 3,
+            "cards/WebIslandPage.kt" to 3,
             "compat/ButtonCardCompat.kt" to 3,
             "compat/DataImages.kt" to 2,
             "compat/IslandCardSizes.kt" to 3,
