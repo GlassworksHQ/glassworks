@@ -262,6 +262,68 @@ class IslandOverflowTest {
         island.release()
     }
 
+    @Test fun anIslandWithNoWidthLeavesItsPagesReachAsItIs() {
+        // #1721: a layout pass while the island has no width (a loaded panel's) read the dashboard's edge as 0 px away:
+        // the view shrank to the island and the page heard `end 0` while its viewport was still 167 px, so its card
+        // laid out at 167, its overflow went, and the view and the card chased each other.
+        val island = island()
+        show(island)
+        val sent = connect()
+        resize(island, 240, 17.0)
+        assertEquals(167, pageView().width)
+        sent.clear()
+        (island.layoutParams as FrameLayout.LayoutParams).width = 0
+        island.requestLayout()
+        relayout()
+        assertEquals(0, island.width)
+        assertTrue("nothing told while it has no width: ${overflows(sent)}", overflows(sent).isEmpty())
+        assertEquals("the reach it had", 17, island.overflowEndPx)
+        // Laid out again: the same reach, and nothing new for the page.
+        (island.layoutParams as FrameLayout.LayoutParams).width = 150
+        island.requestLayout()
+        relayout()
+        relayout()
+        assertEquals(167, pageView().width)
+        assertTrue(overflows(sent).none { it.getDouble("end") == 0.0 })
+        island.release()
+    }
+
+    @Test fun aReportHandledWhileTheIslandIsOutOfTheWindowTellsNoReach() {
+        // #1721: a page's report that the main thread reaches after the island left its window (before the island is
+        // let go) read the dashboard's edge as 0 px away and told the page `end 0`, so its card took the whole view.
+        val island = island()
+        show(island)
+        val sent = connect()
+        resize(island, 240, 17.0)
+        sent.clear()
+        island.handleIslandMessage(JSONObject().put("type", "resize").put("height", 240).put("overflowEnd", 17.0).put("overflowPinned", true)) {}
+        root.removeView(island)
+        idle()
+        assertTrue("nothing told while it's out of the window: ${overflows(sent)}", overflows(sent).none { it.getDouble("end") == 0.0 })
+        assertEquals("the reach it had", 17, island.overflowEndPx)
+    }
+
+    @Test fun aPinThatComesBeforeTheIslandIsLaidOutIsAnsweredOnceItIs() {
+        // An answer owed while the island had no width goes once it has one, with the island's width for its card.
+        val island = island()
+        show(island)
+        val sent = connect()
+        (island.layoutParams as FrameLayout.LayoutParams).width = 0
+        island.requestLayout()
+        relayout()
+        sent.clear()
+        resize(island, 240, 17.0)
+        assertTrue("nothing told while it has no width: ${overflows(sent)}", overflows(sent).isEmpty())
+        (island.layoutParams as FrameLayout.LayoutParams).width = 150
+        island.requestLayout()
+        relayout()
+        relayout()
+        assertEquals(167, pageView().width)
+        assertEquals("answered once it has a width", 17.0, overflows(sent).last().getDouble("end"), 0.0)
+        assertEquals("with the island's width for its card", 150.0, overflows(sent).last().getDouble("card"), 0.0)
+        island.release()
+    }
+
     @Test fun aPageThatConnectsToAWiderViewHearsHowMuchFirst() {
         // A page that loads again (a reload, a crash) in a view still wider than its island: told before its card is
         // made, it lays the card out at the island's width, never at the view's.
