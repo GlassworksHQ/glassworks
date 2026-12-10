@@ -441,9 +441,10 @@
    * again afterwards gave it the titles too, the view of a later generation, which isn't what HA shows on a fresh load.
    *
    * Nothing else waits: another answer on the socket goes on at once, and a dashboard with no strategy isn't held. The
-   * page keeps how long it waited in `window.__gwConfigHold` (the probe's `configHold`). The `lovelace` fragment is
-   * in once `home-assistant`'s own `__loadedFragmentTranslations` (a name the built frontend keeps) holds it: HA adds
-   * it there after it has applied the fragment to `hass` (`_loadFragmentTranslations`).
+   * page keeps how long it waited in `window.__gwConfigHold` (the probe's `configHold`). The `lovelace` fragment is in
+   * once `hass.localize` gives the helpers title: HA's own `__loadedFragmentTranslations` isn't enough, since
+   * `_loadFragmentTranslations` adds the fragment there in a `.finally` even when `_updateResources` gave up for a newer
+   * load, with none of its strings in `hass` yet.
    */
   function holdStrategyConfig() {
     return `(() => {
@@ -463,16 +464,20 @@
       return send.apply(this, arguments);
     };
     const strategic = (c) => !!c && typeof c === 'object' && (!!c.strategy || (Array.isArray(c.views) && c.views.some((v) => v && v.strategy)));
+    const KEY = 'ui.panel.lovelace.strategy.original-states.helpers';
     const ready = () => {
       const ha = document.querySelector('home-assistant');
-      return !!(ha && ha.__loadedFragmentTranslations && ha.__loadedFragmentTranslations.has('lovelace'));
+      try { return !!(ha && ha.hass && typeof ha.hass.localize === 'function' && ha.hass.localize(KEY)); } catch (e) { return false; }
     };
     const wrapped = new WeakMap();
     // HA's handler is one function per connection, kept across a reconnect's new socket: the socket is the one calling.
     const wrap = (fn) => function (ev) {
       const ids = asked.get(this);
       const all = ids && ids.size && typeof ev.data === 'string' ? items(ev.data) : null;
-      const held = all ? all.filter((m) => m && m.type === 'result' && ids.has(m.id) && m.success && strategic(m.result) && !ready()) : [];
+      const answers = all ? all.filter((m) => m && m.type === 'result' && ids.has(m.id)) : [];
+      // An answer ends its request, held or not: a page that asked once isn't read twice for the rest of its life.
+      for (const m of answers) ids.delete(m.id);
+      const held = answers.filter((m) => m.success && strategic(m.result) && !ready());
       if (!held.length) return fn.call(this, ev);
       const rest = all.filter((m) => !held.includes(m));
       if (rest.length) fn.call(this, { data: JSON.stringify(rest.length === 1 ? rest[0] : rest), target: ev.target });
