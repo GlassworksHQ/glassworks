@@ -70,7 +70,7 @@ STATE_RE = re.compile(r"<!--\s*" + STATE + r":\s*(\{.*?\})\s*-->", re.S)
 # The host harness's thresholds (Threshold in ParityModel.kt), structure only, and how much worse a known case may get
 # before the harness calls it a regression (ParityBaseline's slack in ParityReport.kt). test_report_issues checks both
 # against the Kotlin.
-HOST_THRESHOLD = {"bounds": 2.0, "font": 1.0, "texts": 0}
+HOST_THRESHOLD = {"bounds": 2.0, "font": 1.0, "texts": 0, "text-extra": 0}
 # The device run's gates (ParityGates.kt on the device run): ink share, worst square's SSIM, a text's weight and width.
 DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0}
 # How much worse (in each check's own unit, larger is worse) a recorded case may get before it's news.
@@ -166,12 +166,14 @@ def pct(v):
 
 def host_checks(r, threshold):
     """The host harness's failing checks for one result, from its numbers (ParityMeasure.over in ParityReport.kt):
-    structure only (card count, bounds, font size, texts). Its pixels are shown, never judged."""
+    structure only (card count, bounds, font size, texts missing and extra). Its pixels are shown, never judged."""
     if "pixelTolerant" not in r:
         return {}, {}
     t = dict(HOST_THRESHOLD, **{k: v for k, v in threshold.items() if k in HOST_THRESHOLD})
     if "missingText" in threshold:
         t["texts"] = threshold["missingText"]
+    if "extraText" in threshold:
+        t["text-extra"] = threshold["extraText"]
     checks, shown = {}, {}
     ha, vi = len(r.get("slotsHa") or []), len(r.get("slotsVitro") or [])
     checks["_slots"] = vi - ha  # carried to the Finding, not a check (load() takes it off)
@@ -189,6 +191,11 @@ def host_checks(r, threshold):
     if len(missing) > t["texts"]:
         checks["texts"] = len(missing)
         shown["texts"] = f"{len(missing)} missing: " + ", ".join(f"“{m[:40]}”" for m in missing[:3])
+    # Text only Vitro shows (#1814), as the device run's text-extra.
+    extra = r.get("extraTexts") or []
+    if len(extra) > t["text-extra"]:
+        checks["text-extra"] = len(extra)
+        shown["text-extra"] = f"{len(extra)} extra: " + ", ".join(f"“{m[:40]}”" for m in extra[:3])
     return checks, shown
 
 
@@ -498,7 +505,8 @@ def open_record(entry):
     entry's pixel and region aren't judged any more, so they aren't read."""
     b = entry.get("bounds", 0)
     return {"bounds": UNBOUNDED if isinstance(b, str) else (b or 0), "font": entry.get("font", 0) or 0,
-            "texts": entry.get("missingText", 0) or 0, "slotDelta": entry.get("slotDelta", 0) or 0}
+            "texts": entry.get("missingText", 0) or 0, "text-extra": entry.get("extraText", 0) or 0,
+            "slotDelta": entry.get("slotDelta", 0) or 0}
 
 
 def merge_records(a, b):
@@ -1116,7 +1124,7 @@ def value(check, v):
 def threshold(source, check):
     if source == "host":
         return {"bounds": f"{HOST_THRESHOLD['bounds']:.0f} px", "font": f"{HOST_THRESHOLD['font']:.0f} px",
-                "texts": "none missing", "cards": "the same count"}[check]
+                "texts": "none missing", "text-extra": "none extra", "cards": "the same count"}[check]
     return {"ink": pct(DEVICE_GATES["ink"]), "shape": f"at least SSIM {DEVICE_GATES['shape']:.2f}",
             "region": f"Δ{DEVICE_GATES['region']:.2f}",
             "weight": "±" + pct(DEVICE_GATES["weight"]), "width": "±" + pct(DEVICE_GATES["width"]),

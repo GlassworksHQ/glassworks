@@ -2,7 +2,8 @@
  "case": "more-info-weather-hourly",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "95f7bb2daf57606d42fecfebc3af37ad70439687114df1556e419a29406d29da",
+ "pngSha256": "d6a4f1e9c7aa9c1a65231ab55960c075b4e00d4014ec59588b8efeb83ff8756b",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -76,7 +77,7 @@
    "slot": 0,
    "clipped": false,
    "text": "14.2",
-   "x": 460,
+   "x": 470,
    "y": 99.2,
    "w": 55,
    "h": 33,
@@ -89,7 +90,7 @@
    "slot": 0,
    "clipped": true,
    "text": "°C",
-   "x": 522,
+   "x": 532,
    "y": 100.2,
    "w": 25,
    "h": 28,
@@ -102,7 +103,7 @@
    "slot": 0,
    "clipped": false,
    "text": "20.5 °C",
-   "x": 444,
+   "x": 454,
    "y": 131.8,
    "w": 45,
    "h": 16,
@@ -115,7 +116,7 @@
    "slot": 0,
    "clipped": false,
    "text": "/",
-   "x": 492,
+   "x": 502,
    "y": 131.8,
    "w": 6,
    "h": 16,
@@ -128,7 +129,7 @@
    "slot": 0,
    "clipped": false,
    "text": "13.3 °C",
-   "x": 501,
+   "x": 511,
    "y": 131.8,
    "w": 45,
    "h": 16,
@@ -154,7 +155,7 @@
    "slot": 0,
    "clipped": false,
    "text": "88%",
-   "x": 520,
+   "x": 530,
    "y": 180,
    "w": 26,
    "h": 16,
@@ -180,7 +181,7 @@
    "slot": 0,
    "clipped": false,
    "text": "22 km/h",
-   "x": 494,
+   "x": 504,
    "y": 212,
    "w": 52,
    "h": 16,
@@ -645,6 +646,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

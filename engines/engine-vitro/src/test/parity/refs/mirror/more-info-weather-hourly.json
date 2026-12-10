@@ -2,7 +2,8 @@
  "case": "more-info-weather-hourly",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "9e11e5167ab1c71a491285113d46c97a5a822b69da997bda481189d3fb60c5ce",
+ "pngSha256": "49994fb20a97581f694fb6d99a6dd5fbbd25ebfa3bee68d35f249f458f5bda42",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -75,7 +76,7 @@
    "slot": 0,
    "clipped": false,
    "text": "14.2",
-   "x": 600,
+   "x": 610,
    "y": 99.2,
    "w": 55,
    "h": 33,
@@ -88,7 +89,7 @@
    "slot": 0,
    "clipped": true,
    "text": "°C",
-   "x": 662,
+   "x": 672,
    "y": 100.2,
    "w": 25,
    "h": 28,
@@ -101,7 +102,7 @@
    "slot": 0,
    "clipped": false,
    "text": "20.5 °C",
-   "x": 584,
+   "x": 594,
    "y": 131.8,
    "w": 45,
    "h": 16,
@@ -114,7 +115,7 @@
    "slot": 0,
    "clipped": false,
    "text": "/",
-   "x": 632,
+   "x": 642,
    "y": 131.8,
    "w": 6,
    "h": 16,
@@ -127,7 +128,7 @@
    "slot": 0,
    "clipped": false,
    "text": "13.3 °C",
-   "x": 641,
+   "x": 651,
    "y": 131.8,
    "w": 45,
    "h": 16,
@@ -153,7 +154,7 @@
    "slot": 0,
    "clipped": false,
    "text": "88%",
-   "x": 660,
+   "x": 670,
    "y": 180,
    "w": 26,
    "h": 16,
@@ -179,7 +180,7 @@
    "slot": 0,
    "clipped": false,
    "text": "22 km/h",
-   "x": 634,
+   "x": 644,
    "y": 212,
    "w": 52,
    "h": 16,
@@ -616,6 +617,19 @@
    "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": true,
+   "text": "14.5",
+   "x": 693.5,
+   "y": 400,
+   "w": 31,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
   }
  ],
  "states": {
@@ -722,6 +736,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",
