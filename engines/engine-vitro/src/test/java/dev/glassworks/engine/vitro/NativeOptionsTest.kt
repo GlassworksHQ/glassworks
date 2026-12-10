@@ -70,6 +70,7 @@ class NativeOptionsTest {
             val card = view.getJSONArray("cards").getJSONObject(view.getJSONArray("cards").length() - 1)
             for (other in listOf(
                 JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "assign_area").put("device_id", "d1")),
+                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "assign_area")),
                 JSONObject().put("action", "fire-dom-event").put("browser_mod", JSONObject().put("service", "browser_mod.popup")),
                 JSONObject().put("action", "fire-dom-event"),
                 JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "add_integration")).put("browser_mod", JSONObject()),

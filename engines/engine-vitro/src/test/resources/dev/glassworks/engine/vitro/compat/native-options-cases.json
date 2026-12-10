@@ -206,6 +206,8 @@
       "card": { "type": "button", "entity": "light.desk", "tap_action": { "action": "fire-dom-event", "home_panel": { "type": "add_integration" } } } },
     { "what": "#1728: the Home panel's assign_area event", "route": "frontend",
       "card": { "type": "button", "entity": "light.desk", "tap_action": { "action": "fire-dom-event", "home_panel": { "type": "assign_area", "device_id": "d1" } } } },
+    { "what": "#1728: the Home panel's assign_area event, its type alone", "route": "frontend",
+      "card": { "type": "button", "entity": "light.desk", "tap_action": { "action": "fire-dom-event", "home_panel": { "type": "assign_area" } } } },
     { "what": "#1728: a fire-dom-event with nothing to fire", "route": "frontend",
       "card": { "type": "button", "entity": "light.desk", "tap_action": { "action": "fire-dom-event" } } },
     { "what": "B13/I12: more-info with its own entity (HA's handleAction opens it; so does Vitro)", "route": "native",
