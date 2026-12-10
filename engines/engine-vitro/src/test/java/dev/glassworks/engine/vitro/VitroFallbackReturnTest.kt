@@ -685,10 +685,12 @@ class VitroFallbackReturnTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
-    /** The Home panel's summary tile for [key] (`light`), as drawn. */
+    /** The Home panel's summary tile for [key] (`light`), as drawn on screen (a view kept off screen has its own). */
     private fun summaryTile(page: Page, key: String): View = all(vitroView(page))
         .filterIsInstance<dev.glassworks.engine.vitro.cards.HomeSummaryCardView>()
-        .single { v -> v.javaClass.getDeclaredField("summary").also { it.isAccessible = true }.get(v) == key }
+        .filter { v -> v.isShown && v.javaClass.getDeclaredField("summary").also { it.isAccessible = true }.get(v) == key }
+        .also { assertTrue("the Light summary is on screen", it.isNotEmpty()) }
+        .first()
 
     /** The Home panel, natively, its Light summary on screen ([summaryPanels]). */
     private fun homePanel(fb: RecordingEngine): Page {
