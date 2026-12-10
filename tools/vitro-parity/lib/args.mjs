@@ -256,17 +256,56 @@ export function refCaptureEnv(json) {
 }
 
 /**
- * Why a refresh must not run, or null: a partial refresh (--cases, --frames, an older release) keeps the references
- * it doesn't select, so while refs/shared.json ([committedShared], the last full refresh's) is an older capture
- * environment's, it would mix this environment's references into an older one's corpus.
+ * The line a partial refresh prints when committed references are still an older capture environment's, given each
+ * committed reference's revision ([revisions]); null when none is. Each case's reference stands alone, so the
+ * refresh goes ahead (#1870's review).
  */
-export function captureEnvRefusal({ partial, committedShared, current = CAPTURE_ENV }) {
-  if (!partial || !committedShared) return null;
-  const committed = refCaptureEnv(committedShared);
-  if (committed === current) return null;
-  return `the committed references were taken in capture environment revision ${committed} (refs/shared.json's `
-    + `"captureEnv"), and this capture is revision ${current} (lib/args.mjs CAPTURE_ENV): a partial refresh would mix `
-    + 'the two. Re-capture the whole corpus: a full --refresh, without --cases or --frames';
+export function captureEnvNote(revisions, current = CAPTURE_ENV) {
+  const older = revisions.filter((r) => r < current).length;
+  if (!older) return null;
+  return `${older} committed reference${older === 1 ? ' is' : 's are'} still capture environment revision `
+    + `${current - 1} or older (no "captureEnv"; revision ${current} is lib/args.mjs CAPTURE_ENV): a full --refresh `
+    + 're-captures them';
+}
+
+/**
+ * Why a refresh by frame must not run, or null: it would leave one of [cases] ({id, frames?}) with a reference of
+ * another revision than [current] on a frame outside [selected], beside the ones it writes. [revisionOf](id, frame)
+ * is that reference's revision, or null for none. Cases with no frames list are on [allFrames].
+ */
+export function frameMixRefusal({ cases, selected, allFrames, revisionOf, current = CAPTURE_ENV }) {
+  const left = [];
+  for (const c of cases) {
+    const on = c.frames ?? allFrames;
+    if (!on.some((f) => selected.has(f))) continue;
+    for (const f of on) {
+      if (selected.has(f)) continue;
+      const rev = revisionOf(c.id, f);
+      if (rev !== null && rev !== current) left.push(`${c.id} on ${f} (revision ${rev})`);
+    }
+  }
+  if (!left.length) return null;
+  const shown = left.slice(0, 5).join(', ') + (left.length > 5 ? `, and ${left.length - 5} more` : '');
+  return `--frames would leave ${shown} at another capture environment revision than this capture's ${current}, `
+    + 'so one case would differ by frame: re-capture those cases on every frame, without --frames';
+}
+
+/**
+ * Whether a capture writes refs/shared.json: the default release's full refresh, or the first capture into a corpus
+ * without one. A partial refresh leaves it as it was: its HA inputs match (or the capture stopped), and its revision
+ * is the last full refresh's, which this one doesn't lift for the references it leaves alone.
+ */
+export function writesShared({ ownShared, partial, committedExists }) {
+  return ownShared && (!partial || !committedExists);
+}
+
+/**
+ * Whether HA's shared inputs in the committed refs/shared.json ([committedText]) differ from [shared] (buildSharedRef):
+ * version, config and themes. The capture environment's revision is not one of them.
+ */
+export function sharedInputsDiffer(committedText, shared) {
+  const strip = ({ captureEnv, ...rest }) => rest;
+  return JSON.stringify(strip(JSON.parse(committedText))) !== JSON.stringify(strip(shared));
 }
 
 export function buildSharedRef({ fake, haVersion, haConfig, themes }) {

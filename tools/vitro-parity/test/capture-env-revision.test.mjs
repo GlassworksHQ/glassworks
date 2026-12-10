@@ -1,13 +1,18 @@
 // The capture environment's revision (#1869, #1870's review): every reference records the revision of the capture
-// environment it was taken in (`captureEnv`; none is revision 1, before the check), refs/shared.json records the
-// revision of the full refresh that wrote it, and a partial refresh refuses to mix a newer environment's references
-// into a corpus whose shared inputs are older. Pure, apart from reading the committed corpus and capture.mjs.
+// environment it was taken in (`captureEnv`; none is revision 1, before the check), and refs/shared.json the revision
+// of the full refresh that wrote it. Each case's reference stands alone (its own PNG and JSON, compared on its own),
+// so a partial refresh goes ahead and says how many references are still older; it refuses only to leave one case
+// with different revisions on different frames (--frames). Pure, apart from reading the committed corpus and
+// capture.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CAPTURE_ENV, buildCaseRef, buildSharedRef, captureEnvRefusal, refCaptureEnv } from '../lib/args.mjs';
+import {
+  CAPTURE_ENV, buildCaseRef, buildSharedRef, captureEnvNote, frameMixRefusal, refCaptureEnv, sharedInputsDiffer,
+  writesShared,
+} from '../lib/args.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REFS = join(HERE, '..', '..', '..', 'engines', 'engine-vitro', 'src', 'test', 'parity', 'refs');
@@ -30,25 +35,72 @@ test('a reference or shared file without a revision is revision 1: taken before 
   assert.equal(refCaptureEnv(null), 1);
 });
 
-test('a partial refresh refuses while the committed shared inputs are an older environment\'s', () => {
-  const why = captureEnvRefusal({ partial: true, committedShared: { haVersion: 'x' } });
-  assert.match(why, /revision 1/);
-  assert.match(why, /revision 2/);
-  assert.match(why, /full --refresh, without --cases or --frames/);
-  assert.match(why, /captureEnv/);
+test('a partial refresh says how many committed references are still an older revision, and goes ahead', () => {
+  const note = captureEnvNote([1, 1, 2, 1, 2]);
+  assert.match(note, /3 committed references are still capture environment revision 1/);
+  assert.match(note, /a full --refresh re-captures them/);
+  assert.match(captureEnvNote([1, 2]), /1 committed reference is still/);
+  assert.equal(captureEnvNote([2, 2]), null);
+  assert.equal(captureEnvNote([]), null);
 });
 
-test('a full refresh, a current corpus, or no shared inputs yet go ahead', () => {
-  assert.equal(captureEnvRefusal({ partial: false, committedShared: {} }), null);
-  assert.equal(captureEnvRefusal({ partial: true, committedShared: { captureEnv: CAPTURE_ENV } }), null);
-  assert.equal(captureEnvRefusal({ partial: true, committedShared: null }), null);
+test('--frames refuses to leave one case with different revisions on different frames', () => {
+  const cases = [{ id: 'a' }, { id: 'b', frames: ['s1', 'tablet'] }, { id: 'c', frames: ['tablet'] }];
+  const all = ['s1', 'tablet', 'mirror'];
+  const revs = { 'a/s1': 1, 'a/tablet': 1, 'a/mirror': 2, 'b/s1': 2, 'b/tablet': 1, 'c/tablet': 1 };
+  const revisionOf = (id, frame) => revs[`${id}/${frame}`] ?? null;
+  const why = frameMixRefusal({ cases, selected: new Set(['tablet']), allFrames: all, revisionOf });
+  // a would keep revision 1 on s1; b keeps 2 on s1, the capture's own; c is only on tablet: only a mixes.
+  assert.match(why, /a on s1 \(revision 1\)/);
+  assert.doesNotMatch(why, /\bb on/);
+  assert.doesNotMatch(why, /\bc on/);
+  assert.match(why, /without --frames/);
 });
 
-test('capture.mjs asks captureEnvRefusal before it captures, for every partial refresh', () => {
+test('--frames goes ahead when the frames it leaves are current, have no reference, or the case is not on them', () => {
+  const all = ['s1', 'tablet', 'mirror'];
+  const cases = [{ id: 'a' }, { id: 'c', frames: ['tablet'] }];
+  const revs = { 'a/s1': 2, 'a/tablet': 1, 'c/tablet': 1 };
+  const revisionOf = (id, frame) => revs[`${id}/${frame}`] ?? null;
+  assert.equal(frameMixRefusal({ cases, selected: new Set(['tablet']), allFrames: all, revisionOf }), null);
+  // A case on none of the selected frames isn't captured: its older references stay as they are, unmixed.
+  const b = [{ id: 'b', frames: ['s1', 'tablet'] }];
+  assert.equal(frameMixRefusal({ cases: b, selected: new Set(['mirror']), allFrames: all, revisionOf: () => 1 }), null);
+  // Every frame selected (no --frames): nothing is left behind.
+  assert.equal(frameMixRefusal({ cases, selected: new Set(all), allFrames: all, revisionOf: () => 1 }), null);
+});
+
+test('a revision stamp alone is not a change to HA\'s shared inputs', () => {
+  const shared = buildSharedRef({ fake: true, haVersion: 'x', haConfig: { a: 1 }, themes: {} });
+  const { captureEnv, ...old } = shared;
+  assert.equal(captureEnv, CAPTURE_ENV);
+  assert.equal(sharedInputsDiffer(JSON.stringify(old, null, 1) + '\n', shared), false);
+  assert.equal(sharedInputsDiffer(JSON.stringify(shared, null, 1) + '\n', shared), false);
+  assert.equal(sharedInputsDiffer(JSON.stringify({ ...old, haVersion: 'y' }, null, 1) + '\n', shared), true);
+  assert.equal(sharedInputsDiffer(JSON.stringify({ ...old, themes: { t: {} } }, null, 1) + '\n', shared), true);
+});
+
+test('capture.mjs notes older references, refuses mixed frames, and compares shared inputs without the stamp', () => {
   const src = readFileSync(join(HERE, '..', 'capture.mjs'), 'utf8');
-  assert.match(src, /captureEnvRefusal\(\{ partial, committedShared/);
-  const askAt = src.indexOf('captureEnvRefusal({');
-  assert.ok(askAt > 0 && askAt < src.indexOf('await launchForCapture()'), 'it refuses before launching a browser');
+  assert.doesNotMatch(src, /captureEnvRefusal/);
+  const launchAt = src.indexOf('await launchForCapture()');
+  const noteAt = src.indexOf('captureEnvNote(');
+  const mixAt = src.indexOf('frameMixRefusal({');
+  assert.ok(noteAt > 0 && noteAt < launchAt, 'the note is printed before the capture');
+  assert.ok(mixAt > 0 && mixAt < launchAt, 'the refusal comes before launching a browser');
+  assert.match(src, /if \(mix\) fail\(/);
+  assert.match(src, /if \(note\) log\(note\)/);
+  assert.match(src, /writesShared\(\{ ownShared, partial, committedExists: existsSync\(sharedFile\) \}\)/);
+  assert.match(src, /\.\.\.\(shareIt \? \[\[sharedFile, sharedText/);
+  assert.match(src, /sharedInputsDiffer\(readFileSync\(sharedFile, 'utf8'\), JSON\.parse\(sharedText\)\)/);
+});
+
+test('a partial refresh leaves refs/shared.json, and the revision it claims, as it was', () => {
+  assert.equal(writesShared({ ownShared: true, partial: true, committedExists: true }), false);
+  assert.equal(writesShared({ ownShared: true, partial: false, committedExists: true }), true);
+  assert.equal(writesShared({ ownShared: true, partial: true, committedExists: false }), true);
+  assert.equal(writesShared({ ownShared: false, partial: true, committedExists: true }), false);
+  assert.equal(writesShared({ ownShared: false, partial: true, committedExists: false }), false);
 });
 
 /** Every committed reference JSON (refs/<frame>/<case>.json) and its revision. */
@@ -70,8 +122,7 @@ test('the committed corpus is honest about its revisions: shared.json claims non
   assert.ok(shared <= oldest, `shared.json says revision ${shared}, but a reference is revision ${oldest}`);
 });
 
-test('more-info-input-number-box\'s references are the ones re-captured with the check (#1869)', () => {
-  const current = committedRefs().filter(([, rev]) => rev === CAPTURE_ENV).map(([name]) => name).sort();
-  assert.deepEqual(current, ['mirror/more-info-input-number-box.json', 's1/more-info-input-number-box.json',
-    'tablet/more-info-input-number-box.json']);
+test('more-info-input-number-box\'s references are re-captured with the check (#1869)', () => {
+  const current = new Set(committedRefs().filter(([, rev]) => rev === CAPTURE_ENV).map(([name]) => name));
+  for (const f of ['tablet', 's1', 'mirror']) assert.ok(current.has(`${f}/more-info-input-number-box.json`), f);
 });

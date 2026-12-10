@@ -42,7 +42,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
-import { buildCaseRef, buildSharedRef, captureEnvRefusal, checkCorpusTree, checkCorpusWrite, isCommittedCorpus, parseArgs, pick, writeCorpusFile, writeCorpusFiles } from './lib/args.mjs';
+import { buildCaseRef, buildSharedRef, captureEnvNote, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { buttonCardTemplates } from './lib/batches.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
@@ -1044,13 +1044,23 @@ async function capture() {
   // version, and share the config and themes the default's capture wrote.
   const ownShared = release === DEFAULT_RELEASE;
   const partial = Boolean(args.cases || args.frames) || !ownShared;
-  // A partial refresh into a corpus whose last full refresh was an older capture environment's would mix the two
-  // (#1869): refs/shared.json records that refresh's revision. Checked before HA's shared inputs, which the new
-  // revision also changes, so the message says why.
-  const committedShared = existsSync(sharedFile) ? JSON.parse(readFileSync(sharedFile, 'utf8')) : null;
-  const refusal = captureEnvRefusal({ partial, committedShared });
-  if (refusal) fail(`capture.mjs capture: ${refusal}`);
-  if (ownShared && partial && existsSync(sharedFile) && readFileSync(sharedFile, 'utf8') !== sharedText + '\n') {
+  // The capture environment's revision (#1869): each reference records its own, and each case's reference stands
+  // alone, so a partial refresh goes ahead beside older ones and says how many there are. It refuses only to leave
+  // one case at different revisions on different frames (--frames).
+  if (partial) {
+    const revisionOf = (id, frame) => {
+      const file = join(refs, frame, `${id}.json`);
+      return existsSync(file) ? refCaptureEnv(JSON.parse(readFileSync(file, 'utf8'))) : null;
+    };
+    const mix = frameMixRefusal({ cases: cases.filter(needsReference), selected: frameIds, allFrames: allFrames.map((f) => f.id), revisionOf });
+    if (mix) fail(`capture.mjs capture: ${mix}`);
+    const revisions = allFrames.flatMap((f) => (existsSync(join(refs, f.id)) ? readdirSync(join(refs, f.id)) : [])
+      .filter((n) => n.endsWith('.json')).map((n) => revisionOf(n.slice(0, -5), f.id)));
+    const note = captureEnvNote(revisions);
+    if (note) log(note);
+  }
+  // HA's version, config and themes, not the capture environment's revision: a stamp alone changes nothing drawn.
+  if (ownShared && partial && existsSync(sharedFile) && sharedInputsDiffer(readFileSync(sharedFile, 'utf8'), JSON.parse(sharedText))) {
     fail('HA\'s shared inputs (version, config or themes) changed since the references were taken: run a full --refresh, without --cases or --frames');
   }
 
@@ -1360,7 +1370,9 @@ async function capture() {
   // Each file checked where it goes, as it resolves now, before any is written: a committed corpus takes only the
   // fake HA's captures.
   try {
-    writeCorpusFiles([...staged, ...(ownShared ? [[sharedFile, sharedText + '\n']] : [])], { fake: fakeMode });
+    // A partial refresh leaves refs/shared.json, and the capture environment's revision it claims, as it was (#1869).
+    const shareIt = writesShared({ ownShared, partial, committedExists: existsSync(sharedFile) });
+    writeCorpusFiles([...staged, ...(shareIt ? [[sharedFile, sharedText + '\n']] : [])], { fake: fakeMode });
   } catch (e) {
     fail(e.message);
   }
