@@ -668,13 +668,16 @@ internal class HaBootstrapMetadata(
 
     /** The words of a language the user just picked: HA's backend translations again, and its frontend strings. */
     private fun languageChanged() {
+        val gen = transport.generation
         storeWriteLock.locked {
             if (closed.get()) return
             HaDisplay.forgetTranslations()
             displayCount.requested.removeAll { it.startsWith("d:") || it.startsWith("p:") || it.startsWith("pw:") }
         }
-        requests.loadComponentWords()
-        loadDisplayFor(displayIds())
+        requests.loadComponentWords(gen)
+        // A connection whose startup hasn't run yet (a change on HaFrontend's thread just after `auth_ok`) asks for its
+        // entities' words itself, once its registry is in: not before its startup, whose reset would lose their count.
+        if (requests.following(gen)) loadDisplayFor(displayIds())
         ensureStrings()
     }
 
