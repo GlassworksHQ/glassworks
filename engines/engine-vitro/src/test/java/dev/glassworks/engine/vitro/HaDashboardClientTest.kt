@@ -1010,8 +1010,11 @@ class HaDashboardClientTest {
         return language
     }
 
-    /** The every-component words requests (no `integration`) the client sent on connection [n]. */
-    private fun everyComponentsWordsOn(n: Int) = server.sockets[n - 1].received
+    /**
+     * The every-component words requests (no `integration`) the client sent on connection [n]: none before it's made, so
+     * a wait can poll it from the start (#1848).
+     */
+    private fun everyComponentsWordsOn(n: Int) = server.sockets.getOrNull(n - 1)?.received.orEmpty()
         .filter { it.optString("type") == "frontend/get_translations" && it.optString("category") == "entity_component" && !it.has("integration") }
 
     /**
@@ -3466,7 +3469,7 @@ class HaDashboardClientTest {
     fun closeShutsTheSocketAndStopsReconnecting() {
         val c = connected()
         c.close()
-        awaitCondition("socket closed") { server.sockets[0].closed }
+        awaitCondition("socket closed") { server.sockets.getOrNull(0)?.closed == true }
         Thread.sleep(1_500) // longer than the reconnect backoff
         assertEquals(1, server.connectUrls.size)
         c.start("wall-test") // a closed client does not start again
@@ -3685,7 +3688,7 @@ class HaDashboardClientTest {
         awaitCondition("connected") { listener.connected.size == 1 && server.commands("subscribe_entities").isNotEmpty() }
         server.answerPings = false
         // A keep-alive period at a time until a ping's check finds nothing heard since it went out.
-        awaitCondition("closed as silent", tick = { clock.advance(150) }) { server.sockets[0].closed }
+        awaitCondition("closed as silent", tick = { clock.advance(150) }) { server.sockets.getOrNull(0)?.closed == true }
         awaitCondition("dropped as silent") { listener.disconnected.isNotEmpty() }
         assertEquals(HaDashboardClient.NO_ANSWER, listener.disconnected.single())
         server.answerPings = true
