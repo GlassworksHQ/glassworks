@@ -280,7 +280,7 @@ class ImageUrlLoadTest {
         val https = "https://192.0.2.10"
         assertEquals("http://cdn.example/a.png", ImageBody.resolve("//cdn.example/a.png", http))
         assertEquals("https://cdn.example/a.png", ImageBody.resolve("//cdn.example/a.png", https))
-        assertEquals("http://cdn.example/a.png", ImageBody.resolve("/\cdn.example/a.png", http))
+        assertEquals("http://cdn.example/a.png", ImageBody.resolve("/\\cdn.example/a.png", http))
         assertEquals("http://cdn.example/a.png", ImageBody.resolve("///cdn.example/a.png", http))
         assertEquals("https://cdn.example/a.png", ImageBody.resolve("https:/cdn.example/a.png", http))
         assertEquals("https://cdn.example/a.png", ImageBody.resolve("https:cdn.example/a.png", http))
