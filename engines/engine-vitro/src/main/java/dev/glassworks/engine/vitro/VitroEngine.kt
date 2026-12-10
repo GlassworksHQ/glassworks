@@ -437,6 +437,8 @@ class VitroEngine(
 
         /** Dashboards (origin and path) whose config Home Assistant didn't have: its frontend draws them, not Vitro. */
         private val webDashboards = HashSet<Pair<String?, String?>>()
+        /** The origin whose Home Assistant sent Overview to its Home panel ([homeInstead]): Back and Reload go there. */
+        private var overviewHome: String? = null
 
         /**
          * Dashboards whose config Home Assistant failed to read with an error that may pass (anything but
@@ -463,9 +465,8 @@ class VitroEngine(
         private fun fallbackInFront(): Boolean = fallbackPage?.view?.visibility == View.VISIBLE
 
         /**
-         * True when [url], where Home Assistant's frontend went, is a dashboard of the page's Home Assistant that Vitro
-         * draws itself. Not one HA's frontend had to draw, not a sign-in's return or edit mode, and not HA's Home panel:
-         * HA's router replaces routes with it, and Back to the route it replaced would loop ([HomeDashboardStrategy.webOnly]).
+         * True when [url], where Home Assistant's frontend went, is a dashboard of the page's Home Assistant that Vitro draws itself. Not
+         * one HA's frontend had to draw, a sign-in's return, edit mode, nor HA's Home panel ([HomeDashboardStrategy.webOnly]: a loop).
          */
         private fun handsBack(url: String): Boolean {
             val origin = OAuth.origin(url) ?: return false
@@ -1226,12 +1227,12 @@ class VitroEngine(
          * panel is set to even when HA's frontend draws it (no config: a strategy, an auto-generated Overview), so Back
          * never strands the panel on another of HA's pages. Not once that is the page: Back has nowhere else to go
          * ([orThePage]: Reload's, a native view or dashboard, the page itself too, which it tries again natively; else
-         * Reload reloads HA's page).
+         * Reload reloads HA's page). Overview HA sends to its Home panel is that panel ([homeInstead], [landsOn]).
          */
         private fun returnTarget(orThePage: Boolean = false): String? =
-            if (orThePage) lastNativeUrl?.takeUnless(::isWebDashboard) ?: configuredDashboard()
+            if (orThePage) lastNativeUrl?.takeUnless(::isWebDashboard) ?: configuredDashboard()?.let { homeInstead(it, overviewHome) }
             else listOf(lastNativeUrl?.takeUnless(::isWebDashboard), configuredDashboard(), settings(activity.applicationContext).dashboard)
-                .firstOrNull { t -> t != null && currentUrl?.let { samePage(it, t) } != true }
+                .mapNotNull { it?.let { t -> homeInstead(t, overviewHome) } }.firstOrNull { !landsOn(it, currentUrl, displayedDashboard, vitroView.dashboard, currentUserId()) }
 
         /**
          * True when Vitro draws [url] itself: a dashboard of the panel's Home Assistant that has a config, on an origin
@@ -1363,7 +1364,7 @@ class VitroEngine(
             hiddenSurfaces.clear() // the last server's islands' surfaces: theirs, not to be kept or shown again
             store.clear()
             VitroCardContext.clearImageCache()
-            webDashboards.clear(); webDashboardReasons.clear(); failedDashboards.clear()
+            webDashboards.clear(); webDashboardReasons.clear(); failedDashboards.clear(); overviewHome = null
         }
 
         /** The panel signed in again ([VitroSignIn.Watch]): the old user's states and views go, then it reconnects. */
@@ -1747,7 +1748,7 @@ class VitroEngine(
                 displayedDashboard = currentOrigin to urlPath
                 // It has a config now (made in HA since it failed): Vitro's to draw again.
                 webDashboards -= currentOrigin to urlPath
-                failedDashboards -= currentOrigin to urlPath
+                failedDashboards -= currentOrigin to urlPath; if (urlPath == null) overviewHome = null
                 // Shown natively: a return target now (onViewSelected then narrows it to the view on screen).
                 val previousNative = lastNativeUrl
                 currentUrl?.let { lastNativeUrl = it }
@@ -1811,10 +1812,9 @@ class VitroEngine(
                 }
             }
 
-            override fun onSentToHomePanel(urlPath: String?) {
-                warm.forgetDashboard(urlPath)
-                // As HA's frontend: Overview's route replaced with the Home panel's, which Vitro draws (#1855).
-                post { if (urlPath == currentDashboardPath) currentUrl?.let(HomeDashboardStrategy::sentHome)?.let { navigateInPlace(it, replace = true) } }
+            // As HA's frontend: Overview's route replaced with the Home panel's, which Vitro draws, and Back and Reload go to (#1855).
+            override fun onSentToHomePanel(urlPath: String?) = warm.forgetDashboard(urlPath).also {
+                post { if (urlPath == currentDashboardPath) { overviewHome = currentOrigin; currentUrl?.let(HomeDashboardStrategy::sentHome)?.let { navigateInPlace(it, replace = true) } } }
             }
 
             override fun onDisconnected(reason: String) {

@@ -4,8 +4,14 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.auth.OAuth
+import dev.glassworks.engine.vitro.model.DashboardConfig
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.LovelaceParser
+
 // VitroEngine's URL helpers, out of VitroEngine.kt (its file ratchet, VitroGodFileRatchetTest): what a URL may say in
-// logcat ([forLog]), whether two URLs are one page ([samePage]), and a view's URL ([buildViewUrl]).
+// logcat ([forLog]), whether two URLs are one page ([samePage], [landsOn]), a view's URL ([buildViewUrl]), and where
+// Overview goes when HA sends it to its Home panel ([homeInstead]).
 
 private val LOG_QUERY = Regex("""[?#][^\s"'<>]*""")
 
@@ -33,6 +39,29 @@ internal fun samePage(a: String, b: String): Boolean {
     fun key(u: String) = u.substringBefore('#').substringBefore('?').trimEnd('/')
     return key(a) == key(b)
 }
+
+/**
+ * Whether [target] opens what [current] shows: the same page, or the same view of [dashboard], the dashboard on screen
+ * ([shown]: its origin and path). `/home` lands on `/home/0` when that view is the Home panel's first: Back to it would
+ * open the page on screen again, and again (#1858 review).
+ */
+internal fun landsOn(target: String, current: String?, shown: Pair<String?, String?>?, dashboard: DashboardConfig?, userId: String?): Boolean {
+    current ?: return false
+    if (samePage(current, target)) return true
+    if (shown == null || dashboard == null) return false
+    val (dash, view) = LovelaceParser.parseRoute(target)
+    val (curDash, curView) = LovelaceParser.parseRoute(current)
+    if ((OAuth.origin(target) to dash) != shown || (OAuth.origin(current) to curDash) != shown) return false
+    return dashboard.viewIndex(view, userId) == dashboard.viewIndex(curView, userId)
+}
+
+/**
+ * [url], or the Home panel's (`/home`, [HomeDashboardStrategy.sentHome]) when it's Overview on [overviewHome]: the origin
+ * whose Home Assistant sent Overview there, having no config for it and no `lovelace` dashboard (#1855).
+ */
+internal fun homeInstead(url: String, overviewHome: String?): String =
+    url.takeUnless { overviewHome != null && OAuth.origin(it) == overviewHome && LovelaceParser.isDashboardUrl(it) && LovelaceParser.parseRoute(it).first == null }
+        ?: HomeDashboardStrategy.sentHome(url) ?: url
 
 internal fun buildViewUrl(origin: String?, dashPath: String?, viewPath: String): String? {
     if (origin.isNullOrBlank()) return null
