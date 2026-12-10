@@ -74,6 +74,11 @@ class VitroRawConfigReadRatchetTest {
             """val d = (0 until arr.length()).map { arr.optString(it) }""",
             """fun JSONObject.k() = optString("bare")""",
             """val e = o.optString("entity", "").ifEmpty { null }""",
+            // A generic name says nothing about where an object came from: config can hold one too.
+            "val result = raw.optJSONObject(\"result\")\nval x = result?.optString(\"name\")",
+            "val user = config.raw.optJSONObject(\"user\") ?: return\nval n = user.optString(\"name\")",
+            "val error = card.raw.optJSONObject(\"error\")\nval t = error?.optString(\"text\")",
+            """val m = meta.optString("title")""",
         )
         for (src in config) assertEquals(src, 1, RawReads.count(src))
         val notConfig = listOf(
@@ -81,7 +86,6 @@ class VitroRawConfigReadRatchetTest {
             """val e = msg.optJSONObject("result")?.optString("id")""",
             "val e = msg\n    .optJSONObject(\"result\")\n    ?.optString(\"id\")",
             """val f = ctx.haConfig().optJSONObject("unit_system")?.optString("temperature")""",
-            """val g = error?.optString("code")""",
             """val i = raw.text("x")""",
             """// raw.optString("in a comment")""",
             """val j = "raw.optString(in a string)"""",
