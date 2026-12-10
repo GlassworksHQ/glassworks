@@ -161,11 +161,14 @@ class CalendarDesktopMonthTest {
         // The time whole: its box holds its text (the 1 : 100 shrink takes a fraction of a px from it at most).
         assertTrue("the time whole", time.width >= time.paint.measureText("4:00 PM") - 1.5f)
         // The title partly shown: some of it in its box, the rest past it, clipped where its box ends, 3 px before the
-        // day's (the event's 2 px margin and 1 px of padding), Saturday's column starting a line after that.
+        // day's: the event is the day less its 2 px margins, and the title's box ends at its 1 px of padding.
         assertTrue("some of the title shows", title.width > 10f * 1.5f)
         assertTrue("the title runs past its box", title.layout.getLineWidth(0) > title.width)
-        val saturday = box(c, shown(c, "Sat").single())[0]
-        assertEquals("the title's box ends 3 px into its day's end", saturday - (3f + 2f / 3f) * 1.5f, h[2], 2f)
+        val event = box(c, title.parent as View)
+        // The grid inside the card's two 1 device px borders and 8 px of padding each side.
+        val day = CalendarCardView.cellCss(896 * 3 / 2 - 2 - 2 * 12, 1.5f, 7)
+        assertEquals("the event is its day less 2 px each side", (day - 4f) * 1.5f, event[2] - event[0], 2f)
+        assertEquals("the title's box ends at the event's padding", event[2] - 1.5f, h[2], 1.5f)
     }
 
     @Test
