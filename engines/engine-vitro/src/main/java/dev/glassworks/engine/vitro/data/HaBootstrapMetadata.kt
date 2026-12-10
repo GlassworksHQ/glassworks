@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.data
 
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.CONFIG_NOT_FOUND
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.DEFAULT_DASHBOARD_PANEL
-import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.LOVELACE_COMPONENT
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportError
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -19,6 +18,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+
+/** `get_panels`' `component_name` for a Lovelace dashboard: the only panels `lovelace/config` is for. */
+private const val LOVELACE_COMPONENT = "lovelace"
 
 /**
  * What Home Assistant tells [HaDashboardClient] once per connection and again when it changes: its version and config,
