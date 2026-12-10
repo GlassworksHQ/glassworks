@@ -667,7 +667,7 @@ internal class HaBootstrapMetadata(
     }
 
     /** The words of a language the user just picked: HA's backend translations again, and its frontend strings. */
-    private fun languageChanged() {
+    internal fun languageChanged() {
         storeWriteLock.locked {
             if (closed.get()) return
             HaDisplay.forgetTranslations()
@@ -716,6 +716,7 @@ internal class HaBootstrapMetadata(
      * the client's startup). The client subscribes the entities (5) and then calls [onAuthenticatedAfterEntities].
      */
     fun onAuthenticatedBeforeEntities() {
+        onStartupForTests?.invoke()
         // Who the user is and which panels they have are this connection's to say: nothing is handed on with the last
         // one's answers. What a dropped connection held goes too: this one asks for it again, and decides afresh.
         accessLock.locked {
@@ -926,6 +927,9 @@ internal class HaBootstrapMetadata(
     }
 
     private val bubbleProbeExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-bubble-probe").apply { isDaemon = true } }
+
+    /** Tests: runs as a connection's startup begins, `auth_ok` in ([onAuthenticatedBeforeEntities]). */
+    @Volatile internal var onStartupForTests: (() -> Unit)? = null
 
     /** The client closed: the Bubble Card probe stops. */
     fun close() {
