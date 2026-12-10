@@ -1576,7 +1576,7 @@ class SetupOverlay(
          * Home Assistant. It isn't (docs/principles.md), so both steps say so: a reader removed the app at this step
          * (Reddit launch thread, 2026-12-10).
          */
-        const val SIGNIN_WHY = "Glassworks uses it to show your dashboards. Nothing gets installed in Home Assistant."
+        const val SIGNIN_WHY = "Only to show your dashboards. Nothing gets installed in Home Assistant."
         const val BUILT_IN = "This uses Home Assistant's built-in ESPHome integration, so there's nothing to install."
 
         /** Without touch, Bluetooth setup fills the Wi-Fi card while it takes Wi-Fi: open by itself, a retry, a join. */
