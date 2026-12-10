@@ -245,6 +245,54 @@ class PictureFallbackTest {
         assertEquals("fetched again after it", 2, requests.count { it == "/local/flaky/robin.png" })
     }
 
+    /** A Mushroom template card whose `picture` is [url], a literal: delivered once, never again (#1845). */
+    private fun templateCard(url: String) = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject(
+        """{"type": "custom:mushroom-template-card", "primary": "Robin", "icon": "mdi:account", "picture": "$url"}""")))
+
+    @Test fun aTemplateCardsLiteralPictureThatFailedIsAskedForAgainAfterTheBackoff() {
+        val card = templateCard("/local/flaky/robin.png")
+        activity.setContentView(card)
+        settle()
+        assertFalse("the icon, after the cut-short picture", showsPicture(card))
+        assertEquals(1, requests.count { it == "/local/flaky/robin.png" })
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(PictureFallback.BACKOFF_MS - 1_000))
+        settle()
+        assertEquals("not within the backoff", 1, requests.count { it == "/local/flaky/robin.png" })
+        aMinuteLater()
+        settle()
+        assertEquals("asked for again, with no new delivery", 2, requests.count { it == "/local/flaky/robin.png" })
+        assertTrue("the picture, once it came whole", showsPicture(card))
+    }
+
+    @Test fun aTemplateCardsLiteralPictureSkippedForAnotherCardsFailureLoadsAfterTheBackoff() {
+        // It failed on another card a moment ago: this one shows its icon, and asks once the backoff runs out.
+        PictureFallback.failed("/local/real/robin.png")
+        val card = templateCard("/local/real/robin.png")
+        activity.setContentView(card)
+        settle()
+        assertFalse("the icon while skipped", showsPicture(card))
+        assertEquals("skipped", 0, requests.count { it == "/local/real/robin.png" })
+        aMinuteLater()
+        settle()
+        assertEquals("asked for after the backoff", 1, requests.count { it == "/local/real/robin.png" })
+        assertTrue("the picture", showsPicture(card))
+    }
+
+    @Test fun aDetachedTemplateCardDoesntAskAgainUntilItsBack() {
+        PictureFallback.failed("/local/real/robin.png")
+        val card = templateCard("/local/real/robin.png")
+        activity.setContentView(card)
+        settle()
+        activity.setContentView(View(activity))
+        aMinuteLater()
+        settle()
+        assertEquals("nothing while off screen", 0, requests.count { it == "/local/real/robin.png" })
+        activity.setContentView(card)
+        settle()
+        assertEquals("asked for on its return", 1, requests.count { it == "/local/real/robin.png" })
+        assertTrue("the picture", showsPicture(card))
+    }
+
     /** Whether [v] shows a picture: an image view with a drawable on it, on screen. */
     private fun showsPicture(v: View) = all(v).filterIsInstance<android.widget.ImageView>()
         .any { it.visibility == View.VISIBLE && it.drawable != null }
