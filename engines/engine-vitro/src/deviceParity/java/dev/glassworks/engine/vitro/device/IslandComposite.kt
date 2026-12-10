@@ -50,14 +50,20 @@ internal object IslandComposite {
         blackRowsAtBottom(px, stride, height, x, y, w, h) >= minRows.coerceAtLeast(1)
 
     /**
-     * Whether a card's [slot] (x, y, w and h, screen px) is only partly composited, inset by [inset] on every side as
-     * the run looks inside a card, with [inset] rows as the band's least height. [pixels] reads a rect of the capture,
-     * already clamped to its [screenW] x [screenH], as ARGB row by row.
+     * Whether a card's [slot] (x, y, w and h, screen px), or any island of it ([islands], each its own rect), is only
+     * partly composited, each rect inset by [inset] on every side as the run looks inside a card, with [inset] rows as the
+     * band's least height. [pixels] reads a rect of the capture, already clamped to its [screenW] x [screenH], as ARGB
+     * row by row.
+     *
+     * Each island on its own, too (#1599): a card that holds two islands side by side (a horizontal stack of island
+     * button-cards) has the stack's gap between them, drawn in the page's color. Both islands uncomposited, pure black
+     * to their bottoms, left the slot black everywhere but that gap: not black all the way across, not one flat fill,
+     * so it counted as drawn, and CI graded the card a regression where it couldn't be compared.
      */
     fun slotPartlyComposited(
         screenW: Int, screenH: Int, slot: IntArray, islands: List<IntArray>, inset: Int,
         pixels: (x: Int, y: Int, w: Int, h: Int) -> IntArray,
-    ): Boolean = listOf(slot).any { r -> rectPartlyComposited(screenW, screenH, r, inset, pixels) }
+    ): Boolean = (listOf(slot) + islands).any { r -> rectPartlyComposited(screenW, screenH, r, inset, pixels) }
 
     private fun rectPartlyComposited(
         screenW: Int, screenH: Int, r: IntArray, inset: Int, pixels: (x: Int, y: Int, w: Int, h: Int) -> IntArray,
