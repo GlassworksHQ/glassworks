@@ -9,11 +9,19 @@ Assistant's Frame update card shows.
 
 ## [Unreleased]
 
-### Changed
+## [1.1.0] - 2026-12-10
 
+**Background AOT app compilation after updates and automatic Shelly 2.8.5 Device Owner recovery.**
+
+### Changed
 - **The app is compiled after each update.** Once a Glassworks app update installs, the frame compiles the app's
   start path ahead of time in the background, at low priority, as the Aqara S1 Plus does. The dashboard comes up
   faster on the next start. You can see the compile's progress in the frame's diagnostics.
+
+### Fixed
+- **Shelly `2.8.5` Device Owner recovery on upgraded panels.** Clears leftover Stargate Device Owner placeholders so
+  Glassworks recovers Device Owner and active admin automatically (panels on pre-`#1593` boot images taking this over
+  the air need one extra restart after the frame update to complete the handoff).
 
 ## [0.2.0] - 2026-12-03
 

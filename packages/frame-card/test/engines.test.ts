@@ -17,10 +17,10 @@ describe('engines', () => {
     expect(f.engines?.find((e) => e.default)?.id).toBe('web');
   });
 
-  // Vitro ships in 1.1 (2026-12-08): its grade is published on the frames with a committed Vitro result, and stays
-  // off the site on every other frame, the Mirror included, until one is measured and published.
+  // Vitro ships in 1.1: its grade is published on the frames with a committed Vitro result, and stays
+  // off the site on every other frame until one is measured and published.
   const vitroMeasured = (id: string) => existsSync(join(FRAMES, id, 'clarity', 'vitro', 'clarity.json'));
-  const VITRO_PUBLISHED = ['aqara-s1-plus', 'google-pixel-tablet', 'shelly-wall-display-xl'];
+  const VITRO_PUBLISHED = ['aqara-s1-plus', 'google-pixel-tablet', 'lululemon-mirror', 'shelly-wall-display-xl'];
 
   it.each(ids)('%s: Vitro is in Labs, and its Clarity grade is published only with a committed Vitro result', (id) => {
     const f = read(id);
@@ -31,8 +31,9 @@ describe('engines', () => {
     expect(enginePublished(f, 'web')).toBe(true);
   });
 
-  it('the Mirror keeps Vitro unpublished', () => {
-    expect(enginePublished(read('lululemon-mirror'), 'vitro')).toBe(false);
+  it('frames without a committed Vitro Clarity result keep Vitro unpublished', () => {
+    expect(enginePublished(read('lululemon-mirror'), 'vitro')).toBe(true);
+    expect(enginePublished(read('generic-android'), 'vitro')).toBe(false);
   });
 
   it.each(ids)('%s: a Clarity result for each engine only in that engine\'s folder, for an engine it lists', (id) => {
