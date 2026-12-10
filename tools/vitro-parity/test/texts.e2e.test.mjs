@@ -60,3 +60,32 @@ test('texts: a centered text its own card cuts on both sides stays its card', { 
   assert.ok(date.x < 0, `starts left of the card at ${date.x}`);
   assert.equal(date.clipped, true);
 });
+
+test('texts: an input box shows its value as text, before the unit HA draws after it (#1814)', { skip }, async () => {
+  // A number row's box as HA's text field draws it: the value right-aligned in the box, the unit its own element after
+  // it. A switch's checkbox, a slider and an empty box show no value text.
+  const html = `<ha-card style="position:absolute;left:0;top:0;width:300px;height:56px">
+    <div style="position:absolute;left:16px;top:8px;display:flex;align-items:center;font:14px sans-serif">
+      <input type="number" value="16.5" style="width:80px;padding:0 4px;border:0;text-align:right;font:14px sans-serif">
+      <span>°C</span>
+      <input type="checkbox" checked><input type="range" value="40"><input type="text" placeholder="Name"><input type="hidden" value="secret">
+    </div></ha-card>`;
+  const [c] = await texts(html, [{ x: 0, y: 0, w: 300, h: 56 }]);
+  assert.deepEqual(c.map((t) => t.text), ['16.5', '°C']);
+  const value = c[0];
+  assert.equal(value.clipped, false);
+  assert.equal(value.size, 14);
+  // Right-aligned: it ends at the box's content edge (16 + 80 - 4 px of padding).
+  assert.ok(Math.abs(value.x + value.w - 92) < 0.5, `ends at ${value.x + value.w}`);
+  assert.ok(value.w > 20 && value.w < 40, `width ${value.w}`);
+});
+
+test('texts: a timer field shows its zero-padded value, and a value wider than its box is cut', { skip }, async () => {
+  const html = `<ha-card style="position:absolute;left:0;top:0;width:300px;height:56px">
+    <input value="00" style="position:absolute;left:10px;top:10px;width:40px;border:0;padding:0;font:16px sans-serif">
+    <input value="A long value its box cuts" style="position:absolute;left:100px;top:10px;width:40px;border:0;padding:0;font:16px sans-serif">
+    </ha-card>`;
+  const [c] = await texts(html, [{ x: 0, y: 0, w: 300, h: 56 }]);
+  assert.deepEqual(c.map((t) => [t.text, t.clipped]), [['00', false], ['A long value its box cuts', true]]);
+  assert.equal(c[0].x, 10);
+});

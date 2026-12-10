@@ -39,6 +39,38 @@ export const slotTexts = (slot) => {
     }
     return true;
   };
+  // What an <input> box shows (#1814): its value is no text node, yet HA's number boxes (a number row's box, the
+  // input_number More Info) and a timer's hh/mm/ss fields show it as text, and Vitro draws it as text. The value alone:
+  // HA's text field draws a unit as its own suffix element after the box (`°C`), which the walk reads as its own run,
+  // right after this one. Only boxes that show their value as typed: not a checkbox, slider or password, and not a
+  // placeholder (an empty box shows no value). Measured with the box's own font, placed by its padding and alignment,
+  // and vertically centered as Chromium centers an input's line.
+  const TEXT_INPUTS = new Set(['text', 'number', 'search', 'tel', 'url', 'email']);
+  let measure;
+  const inputRun = (n) => {
+    if (!TEXT_INPUTS.has(n.type)) return null;
+    const text = String(n.value ?? '').replace(/\s+/g, ' ').trim();
+    if (!text || !visible(n)) return null;
+    const s = getComputedStyle(n);
+    const px = (v) => parseFloat(v) || 0;
+    const b = n.getBoundingClientRect();
+    const left = b.left + px(s.borderLeftWidth) + px(s.paddingLeft), right = b.right - px(s.borderRightWidth) - px(s.paddingRight);
+    const top = b.top + px(s.borderTopWidth) + px(s.paddingTop), bottom = b.bottom - px(s.borderBottomWidth) - px(s.paddingBottom);
+    measure = measure || document.createElement('canvas').getContext('2d');
+    measure.font = s.font || `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const m = measure.measureText(text);
+    const w = m.width + px(s.letterSpacing) * text.length;
+    const h = (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) || px(s.fontSize);
+    const align = s.textAlign === 'end' ? (s.direction === 'rtl' ? 'left' : 'right') : s.textAlign === 'start' ? (s.direction === 'rtl' ? 'right' : 'left') : s.textAlign;
+    const x = align === 'right' ? right - w : align === 'center' ? (left + right - w) / 2 : left - n.scrollLeft;
+    const y = (top + bottom - h) / 2;
+    const r = { left: x, top: y, right: x + w, bottom: y + h, width: w, height: h };
+    if (!within(showing(n, r))) return null;
+    return { clipped: w > right - left + 0.5,
+      text, x: x + scrollX - slot.x, y: y + scrollY - slot.y, w, h,
+      size: px(s.fontSize), weight: +s.fontWeight || 400, color: s.color, transform: s.textTransform,
+    };
+  };
   const walk = (root) => {
     for (const n of root.childNodes) {
       if (n.nodeType === 3) {
@@ -77,6 +109,7 @@ export const slotTexts = (slot) => {
         });
       } else if (n.nodeType === 1) {
         if (n.localName === 'style' || n.localName === 'script') continue;
+        if (n.localName === 'input') { const run = inputRun(n); if (run) out.push(run); continue; }
         if (n.shadowRoot) walk(n.shadowRoot);
         walk(n);
       }
