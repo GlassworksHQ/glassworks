@@ -44,20 +44,14 @@ internal object ImageBody {
     private val spoolWaiters = java.util.ArrayDeque<Waiter>()
     private val spoolLock = Any()
 
-    /** A waiter's retry is running ([advance] gave it its turn, [endTurn] ends it). Guarded by [spoolLock]. */
-    private var turn = false
+    /**
+     * The waiter whose turn it is ([advance] gave it, [endTurn] ends it), its retry queued or running; null for none.
+     * Guarded by [spoolLock].
+     */
+    private var turn: Waiter? = null
 
     /** How long a picture waits for the spool, all its turns together, before it gives up (as it did on a thread before #1826). */
     const val SPOOL_WAIT_MS = 30_000L
-
-    /**
-     * Runs the waiters' retries, one turn at a time ([advance]): a turn starts when its retry does, not when it's queued
-     * behind the loader's other pictures (#1846: on a cold dashboard the next waiter's turn sat in the loader's queue
-     * while the waiters after it ran out their deadlines). A daemon thread, made on first use.
-     */
-    private val retries by lazy {
-        java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-spool-retry").apply { isDaemon = true } }
-    }
 
     /** Gives a waiter up at its deadline: a daemon thread, made on first use. */
     private val deadlines by lazy {
@@ -74,34 +68,56 @@ internal object ImageBody {
     }
 
     /**
-     * Queues a load that found the spool taken: [retry] runs in its turn on the waiters' own thread, one waiter's at a
-     * time (each retry of a body with no declared length reads its first [MAX_IMAGE_BYTES] again, so they don't all go at
-     * once, only to lose the race to one), and its caller calls [endTurn] when that retry is over, whatever came of it. A load still waiting at
-     * [deadline] ([System.nanoTime]) is given up ([giveUp]) instead: a download dripping into the spool for minutes
-     * doesn't hold the pictures behind it for as long.
+     * Queues a load that found the spool taken: [retry] runs in its turn on the loader's next free thread
+     * ([ImagePool.runFirst]), one waiter's at a time (each retry of a body with no declared length reads its first
+     * [MAX_IMAGE_BYTES] again, so they don't all go at once, only to lose the race to one), and its caller calls [endTurn]
+     * when that retry is over, whatever came of it. A load still waiting at [deadline] ([System.nanoTime]) is given up
+     * ([giveUp]) instead, its turn's retry not started yet included: a download dripping into the spool for minutes, or
+     * loader threads all held by slow pictures, don't hold the pictures behind them for as long.
      */
     fun whenSpoolFree(deadline: Long, giveUp: () -> Unit, retry: () -> Unit) {
         val waiter = Waiter(deadline, retry, giveUp)
         synchronized(spoolLock) { spoolWaiters.addLast(waiter) }
         val left = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()).coerceAtLeast(0)
-        deadlines.schedule({ if (synchronized(spoolLock) { spoolWaiters.remove(waiter) }) waiter.giveUp() }, left, java.util.concurrent.TimeUnit.MILLISECONDS)
+        deadlines.schedule({ expire(waiter) }, left, java.util.concurrent.TimeUnit.MILLISECONDS)
         advance()
     }
 
     /** A waiter's retry ([whenSpoolFree]) is over: the next one may have its turn. */
     fun endTurn() {
-        synchronized(spoolLock) { turn = false }
+        synchronized(spoolLock) { turn = null }
         advance()
     }
 
-    /** The first waiter's turn, when the spool is free and no other waiter's retry is running. */
+    /**
+     * The first waiter's turn, when the spool is free and no other waiter's retry is running: its retry goes ahead of the
+     * loader's queue, and the waiter stays under its deadline until a thread starts it (#1846 review: a thread held by a
+     * slow picture, or a callback that blocks, never strands it past its deadline).
+     */
     private fun advance() {
         val next = synchronized(spoolLock) {
-            if (turn || spooling.availablePermits() == 0) return
-            spoolWaiters.pollFirst()?.also { turn = true }
+            if (turn != null || spooling.availablePermits() == 0) return
+            spoolWaiters.peekFirst()?.also { turn = it }
         } ?: return
-        // Only turns run here, one at a time: the retry starts at once, or once the last turn's thread returns.
-        retries.execute(next.retry)
+        ImagePool.runFirst { begin(next) }
+    }
+
+    /** [waiter]'s deadline: given up if it's still waiting, its turn too if it had one not started yet (the next one's then). */
+    private fun expire(waiter: Waiter) {
+        val gone = synchronized(spoolLock) {
+            spoolWaiters.remove(waiter).also { if (it && turn === waiter) turn = null }
+        }
+        if (!gone) return
+        waiter.giveUp()
+        advance()
+    }
+
+    /** A thread starts [waiter]'s turn: its retry, unless its deadline gave it up first, which passes the turn on. */
+    private fun begin(waiter: Waiter) {
+        val mine = synchronized(spoolLock) {
+            spoolWaiters.remove(waiter).also { if (!it && turn === waiter) turn = null }
+        }
+        if (mine) waiter.retry() else advance()
     }
 
     /** The spool is free again: the next waiter's turn, unless one's retry is still running ([endTurn] moves on then). */
@@ -123,7 +139,7 @@ internal object ImageBody {
     internal fun resetSpoolForTests() {
         synchronized(spoolLock) {
             spoolWaiters.clear()
-            turn = false
+            turn = null
         }
         spooling.drainPermits()
         spooling.release()

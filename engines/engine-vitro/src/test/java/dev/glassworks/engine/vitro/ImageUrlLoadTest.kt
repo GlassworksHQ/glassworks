@@ -863,6 +863,63 @@ class ImageUrlLoadTest {
         assertTrue(spooled().isEmpty())
     }
 
+    /** Starts [n] `slow` pictures named [tag] (each its own, never a cached one) and waits until HA has each request. */
+    private fun holdLoaderThreads(c: VitroCardContext, tag: String, n: Int): List<Load> {
+        val loads = (1..n).map { startLoad(c, "/local/$tag-$it.slow.png") }
+        awaitCondition("$n slow pictures asked for") { requests.count { it.startsWith("/local/$tag-") } >= n }
+        return loads
+    }
+
+    /**
+     * #1864 review: the image loader's three threads bound how many pictures are read and decoded at once, a spool
+     * waiter's retry included. With all three held by slow pictures, a retry waits for one of them (it decoded beside
+     * them on a thread of its own, a fourth picture's memory), and then runs on the loader's thread.
+     */
+    @Test fun aSpoolRetryWaitsForALoaderThreadInsteadOfDecodingBesideThem() {
+        val slow = holdLoaderThreads(ctx(), "busy", 3)
+        val ranOn = java.util.concurrent.atomic.AtomicReference<String>()
+        val release = ImageBody.holdSpoolForTests()
+        ImageBody.whenSpoolFree(System.nanoTime() + 60_000_000_000L, giveUp = {}) {
+            ranOn.set(Thread.currentThread().name)
+            ImageBody.endTurn()
+        }
+        release()
+        Thread.sleep(500)
+        assertNull("not beside the three loads", ranOn.get())
+        assertTrue(slow.none { it.done })
+        slowGate.countDown()
+        awaitCondition("the retry once a thread is free") { ranOn.get() != null }
+        assertEquals("on the loader's own thread", "vitro-img", ranOn.get())
+    }
+
+    /**
+     * #1864 review: a waiter given its turn stays under its deadline until its retry starts. Here the turn before it
+     * blocks its thread after [ImageBody.endTurn] (a callback that never returns), and the other two are held by slow
+     * pictures: its retry can't start, and its deadline still gives it up.
+     */
+    @Test fun aWaiterWhoseTurnCantStartStillGivesUpAtItsDeadline() {
+        holdLoaderThreads(ctx(), "held", 2)
+        val blocked = java.util.concurrent.CountDownLatch(1)
+        val gaveUp = java.util.concurrent.CountDownLatch(1)
+        val retried = java.util.concurrent.atomic.AtomicBoolean()
+        val release = ImageBody.holdSpoolForTests()
+        try {
+            ImageBody.whenSpoolFree(System.nanoTime() + 60_000_000_000L, giveUp = {}) {
+                ImageBody.endTurn()
+                blocked.await(30, java.util.concurrent.TimeUnit.SECONDS)
+            }
+            ImageBody.whenSpoolFree(System.nanoTime() + 1_000_000_000L, giveUp = { gaveUp.countDown() }) {
+                retried.set(true)
+                ImageBody.endTurn()
+            }
+            release()
+            assertTrue("given up at its deadline", gaveUp.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue("and its retry never ran", !retried.get())
+        } finally {
+            blocked.countDown()
+        }
+    }
+
     @Test fun aPictureHeaderWhoseUrlEndsInWhitespaceTakesItsImagesShape() {
         val pic = PictureHeaderFooterView(ctx(), JSONObject("""{"type": "picture", "image": "/local/banner.png  "}"""))
         activity.setContentView(pic)
