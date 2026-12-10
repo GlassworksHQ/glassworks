@@ -168,6 +168,47 @@ test('config hold: a fragment that never loads holds it 5 s at most', { skip, ti
     const hold = await page.evaluate(() => window.__gwConfigHold);
     assert.equal(hold.timedOut, true);
     assert.ok(hold.ms >= 5000 && hold.ms < 7000, `waited ${hold.ms} ms`);
+    // The strings just never came: the check itself ran, so the hook isn't broken.
+    assert.equal(hold.broken, undefined);
+  } finally {
+    await browser.close();
+  }
+});
+
+// A frontend that moves what the ready check reads (#1874): `home-assistant` is there, but the check can't run. The
+// hold still ends at 5 s, and the page says the hook is broken, which the device run reports (lib/confighold.mjs).
+for (const [what, mode, why] of [
+  ['no hass.localize', 'none', /home-assistant has no hass\.localize/],
+  ['a hass.localize that throws', 'throws', /hass\.localize threw: .*no resources/],
+]) {
+  test(`config hold: ${what} on home-assistant is reported as a broken hook`, { skip, timeout: 30_000 }, async () => {
+    const { browser, page } = await open(STRATEGY);
+    try {
+      await page.evaluate((m) => {
+        document.querySelector('home-assistant').hass = m === 'none' ? {} : { localize: () => { throw new Error('no resources'); } };
+      }, mode);
+      await ask(page);
+      await until(page, 1);
+      assert.deepEqual(await got(page), ['event']);
+      await until(page, 2, 8000);
+      const hold = await page.evaluate(() => window.__gwConfigHold);
+      assert.equal(hold.timedOut, true);
+      assert.match(String(hold.broken), why);
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+test('config hold: no home-assistant on the page yet times out without calling the hook broken', { skip, timeout: 30_000 }, async () => {
+  const { browser, page } = await open(STRATEGY);
+  try {
+    await page.evaluate(() => document.querySelector('home-assistant').remove());
+    await ask(page);
+    await until(page, 2, 8000);
+    const hold = await page.evaluate(() => window.__gwConfigHold);
+    assert.equal(hold.timedOut, true);
+    assert.equal(hold.broken, undefined);
   } finally {
     await browser.close();
   }

@@ -465,9 +465,14 @@
     };
     const strategic = (c) => !!c && typeof c === 'object' && (!!c.strategy || (Array.isArray(c.views) && c.views.some((v) => v && v.strategy)));
     const KEY = 'ui.panel.lovelace.strategy.original-states.helpers';
+    // Why the last check couldn't run on a page that has \`home-assistant\` (a frontend that moved what it reads), else null.
+    let broken = null;
     const ready = () => {
       const ha = document.querySelector('home-assistant');
-      try { return !!(ha && ha.hass && typeof ha.hass.localize === 'function' && ha.hass.localize(KEY)); } catch (e) { return false; }
+      broken = null;
+      if (!ha) return false;
+      if (!ha.hass || typeof ha.hass.localize !== 'function') { broken = 'home-assistant has no hass.localize'; return false; }
+      try { return !!ha.hass.localize(KEY); } catch (e) { broken = 'hass.localize threw: ' + String((e && e.message) || e).slice(0, 200); return false; }
     };
     const wrapped = new WeakMap();
     // HA's handler is one function per connection, kept across a reconnect's new socket: the socket is the one calling.
@@ -486,7 +491,9 @@
       const tick = () => {
         const waited = Math.round(performance.now() - t0);
         if (!ready() && waited < LIMIT_MS) { setTimeout(tick, 20); return; }
-        window.__gwConfigHold = { ms: waited, timedOut: waited >= LIMIT_MS };
+        // Out of time with a check that couldn't run: the hook is broken, and every strategy dashboard waits 5 s for
+        // nothing; the device run reports it (tools/vitro-parity/lib/confighold.mjs, #1874).
+        window.__gwConfigHold = { ms: waited, timedOut: waited >= LIMIT_MS, ...(waited >= LIMIT_MS && broken ? { broken } : {}) };
         for (const m of held) fn.call(this, { data: JSON.stringify(m), target: ev.target });
       };
       tick();
