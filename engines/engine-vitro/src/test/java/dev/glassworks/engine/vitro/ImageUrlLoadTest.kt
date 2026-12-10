@@ -335,39 +335,37 @@ class ImageUrlLoadTest {
         return came to got
     }
 
-    @Test fun aFirstTimeoutIsDrawnOnceMoreAtOnce() {
-        // A draw past its time is left to its thread, which is replaced; the picture is drawn once more on the fresh
-        // one at once (the S1 is slower than the emulator the time was measured on), never left blank waiting for a
-        // rebuild a wall panel may never do (#1811 reviews).
+    @Test fun aSlowDrawIsWaitedForAndDelivered() {
+        // A big plan on the S1 may need 6 to 10 s: it's waited for, one draw, never a second one beside it, and its
+        // bitmap is delivered when it comes within the budget (#1811 review).
+        val renders = java.util.concurrent.atomic.AtomicInteger()
+        dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = 1_500
+        dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = { renders.incrementAndGet(); Thread.sleep(1_000) }
+        try {
+            val drawn = loadNow(ctx(), "/local/plan.svg")
+            assertNotNull("delivered: $drawn", drawn.second)
+            assertEquals("one draw", 1, renders.get())
+            assertTrue("nothing recorded: ${svgFallbacks.toList()}", svgFallbacks.isEmpty())
+        } finally {
+            dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = null
+            dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = dev.glassworks.engine.vitro.ui.SvgPicture.DRAW_TIMEOUT_MS
+        }
+    }
+
+    @Test fun aDrawPastItsBudgetGoesToHaAndTheNextIsStillDrawn() {
+        // Past the whole budget: recorded (its view goes to HA's frontend), its thread left to it and replaced. One draw
+        // left running turns nothing off: the next SVG is drawn on the fresh thread (#1811 review).
         val stuck = java.util.concurrent.CountDownLatch(1)
         val renders = java.util.concurrent.atomic.AtomicInteger()
         dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = 300
         dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = { if (renders.incrementAndGet() == 1) stuck.await(60, java.util.concurrent.TimeUnit.SECONDS) }
         try {
-            val drawn = loadNow(ctx(), "/local/plan.svg")
-            assertNotNull("drawn on the second try: $drawn", drawn.second)
-            assertTrue("nothing recorded: ${svgFallbacks.toList()}", svgFallbacks.isEmpty())
-        } finally {
-            stuck.countDown()
-            dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = null
-            dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = dev.glassworks.engine.vitro.ui.SvgPicture.DRAW_TIMEOUT_MS
-        }
-    }
-
-    @Test fun aDrawThatNeverEndsTwiceGoesToHa() {
-        // Its second try past its time too: recorded, so its view goes to HA's frontend. With two draws left running,
-        // every SVG goes there for the session (#1811 reviews).
-        val stuck = java.util.concurrent.CountDownLatch(1)
-        val renders = java.util.concurrent.atomic.AtomicInteger()
-        dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = 300
-        dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = { if (renders.incrementAndGet() <= 2) stuck.await(60, java.util.concurrent.TimeUnit.SECONDS) }
-        try {
             val c = ctx()
-            assertEquals("tried twice, then given up", true to null, loadNow(c, "/local/plan.svg"))
-            assertEquals(2, renders.get())
+            assertEquals(true to null, loadNow(c, "/local/plan.svg"))
             assertEquals(listOf("$base/local/plan.svg" to "a draw that took more than 300 ms"), svgFallbacks.toList())
-            assertEquals("two draws left running: every SVG goes to HA's frontend", true to null, loadNow(c, "/local/plan2.svg"))
-            assertEquals("$base/local/plan2.svg" to "SVG drawing turned off after 2 draws that didn't finish", svgFallbacks.last())
+            assertNotNull("the next drawn", loadNow(c, "/local/plan2.svg").second)
+            assertEquals("no second draw of the stuck one", 2, renders.get())
+            assertEquals("nothing else recorded", 1, svgFallbacks.size)
         } finally {
             stuck.countDown()
             dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = null
@@ -375,30 +373,27 @@ class ImageUrlLoadTest {
         }
     }
 
-    @Test fun aPictureWaitingWhenDrawingTurnsOffGoesToHa() {
-        // One queued behind a draw that never ends, when that draw's second try turns SVG drawing off: it goes to HA's
-        // frontend from the fresh thread, never blank (#1811 review).
+    @Test fun twoDrawsLeftRunningTurnSvgDrawingOff() {
+        // Two draws past their budget and still running: every SVG goes to HA's frontend for the session, the ones
+        // already waiting too, never blank (#1811 reviews).
         val stuck = java.util.concurrent.CountDownLatch(1)
         val renders = java.util.concurrent.atomic.AtomicInteger()
-        dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = 600
+        dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = 400
         dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = { if (renders.incrementAndGet() <= 2) stuck.await(60, java.util.concurrent.TimeUnit.SECONDS) }
         try {
             val c = ctx()
-            var planCame = false
-            var waitingCame = false
-            var waiting: Bitmap? = null
-            c.loadImage("/local/plan.svg") { planCame = true }
-            Thread.sleep(800)
-            c.loadImage("/local/plan2.svg") { waiting = it; waitingCame = true }
+            val came = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+            for (u in listOf("/local/plan.svg", "/local/plan2.svg", "/local/plan3.svg")) c.loadImage(u) { came[u] = it != null }
             val deadline = System.nanoTime() + 10_000_000_000L
-            while (!(planCame && waitingCame) && System.nanoTime() < deadline) {
+            while (came.size < 3 && System.nanoTime() < deadline) {
                 shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
                 Thread.sleep(5)
             }
-            assertTrue(waitingCame)
-            assertNull(waiting)
-            assertEquals("never drawn", 2, renders.get())
-            assertTrue(svgFallbacks.toList().toString(), "$base/local/plan2.svg" to "SVG drawing turned off after 2 draws that didn't finish" in svgFallbacks)
+            assertEquals("each came, none drawn: $came", mapOf("/local/plan.svg" to false, "/local/plan2.svg" to false, "/local/plan3.svg" to false), came.toMap())
+            assertEquals("two draws, no third", 2, renders.get())
+            assertEquals(setOf("$base/local/plan.svg" to "a draw that took more than 400 ms", "$base/local/plan2.svg" to "a draw that took more than 400 ms",
+                "$base/local/plan3.svg" to "SVG drawing turned off after 2 draws that didn't finish"), svgFallbacks.toSet())
+            assertEquals("and one loaded later", true to null, loadNow(c, "/local/plan4.svg"))
         } finally {
             stuck.countDown()
             dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = null
@@ -417,17 +412,17 @@ class ImageUrlLoadTest {
         dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = {
             when (renders.incrementAndGet()) {
                 1 -> try { first.await(60, java.util.concurrent.TimeUnit.SECONDS) } finally { firstDone.countDown() }
-                3 -> second.await(60, java.util.concurrent.TimeUnit.SECONDS)
+                2 -> second.await(60, java.util.concurrent.TimeUnit.SECONDS)
             }
         }
         try {
             val c = ctx()
-            assertNotNull(loadNow(c, "/local/plan.svg").second)
+            assertEquals(true to null, loadNow(c, "/local/plan.svg"))
             first.countDown()
             assertTrue("the first draw finished, late", firstDone.await(10, java.util.concurrent.TimeUnit.SECONDS))
             Thread.sleep(200)
-            assertNotNull("one draw left running: still drawn here", loadNow(c, "/local/plan2.svg").second)
-            assertTrue("nothing recorded: ${svgFallbacks.toList()}", svgFallbacks.isEmpty())
+            assertEquals(true to null, loadNow(c, "/local/plan2.svg"))
+            assertNotNull("one draw left running: still drawn here", loadNow(c, "/local/plan3.svg").second)
         } finally {
             first.countDown()
             second.countDown()
