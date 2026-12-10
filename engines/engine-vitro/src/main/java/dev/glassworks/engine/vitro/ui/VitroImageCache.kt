@@ -71,6 +71,9 @@ internal object VitroImageCache {
         return { clearListeners.remove(listener) }
     }
 
+    /** Tests: drops what earlier tests' cards, still attached in their activities, left listening. */
+    internal fun forgetClearListenersForTests() = clearListeners.clear()
+
     fun noteToken(who: String?) = synchronized(bitmaps) {
         if (who == null) return@synchronized
         if (signIn != null && signIn != who) clear()

@@ -64,6 +64,6 @@ internal object PictureFallback {
     internal fun sleptForTests(ms: Long) { sleptMs = ms }
     private fun now() = SystemClock.elapsedRealtime() + sleptMs
 
-    /** Tests: forgets what failed. */
-    internal fun forgetForTests() = synchronized(failedAt) { failedAt.clear() }
+    /** Tests: forgets what failed, and earlier tests' cards waiting on a sign-in change ([VitroImageCache.onClear]). */
+    internal fun forgetForTests() { synchronized(failedAt) { failedAt.clear() }; VitroImageCache.forgetClearListenersForTests() }
 }

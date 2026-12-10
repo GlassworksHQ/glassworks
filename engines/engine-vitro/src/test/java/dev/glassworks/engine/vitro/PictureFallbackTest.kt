@@ -343,6 +343,20 @@ class PictureFallbackTest {
         assertTrue("the picture", showsPicture(card))
     }
 
+    @Test fun aTemplateCardsLoadedPictureIsntAskedForAgainOnItsReturn() {
+        // A live picture (`t=`, never cached): back on screen, the one it shows stays, with no second request.
+        val card = templateCard("/local/real/robin.png?t=1")
+        activity.setContentView(card)
+        settle()
+        assertTrue("the picture", showsPicture(card))
+        activity.setContentView(View(activity))
+        settle()
+        activity.setContentView(card)
+        settle()
+        assertEquals("asked for once", 1, requests.count { it == "/local/real/robin.png" })
+        assertTrue("still the picture", showsPicture(card))
+    }
+
     /** Whether [v] shows a picture: an image view with a drawable on it, on screen. */
     private fun showsPicture(v: View) = all(v).filterIsInstance<android.widget.ImageView>()
         .any { it.visibility == View.VISIBLE && it.drawable != null }
