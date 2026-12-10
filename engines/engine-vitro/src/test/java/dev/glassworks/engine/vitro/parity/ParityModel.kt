@@ -403,7 +403,16 @@ class ParityReference(val png: File, val json: JSONObject) {
         }.orEmpty()
     }
 
+    /**
+     * Whether the capture may have stopped before HA's last text: `lib/texts.mjs` keeps at most [TEXT_CAP] runs, so a
+     * reference that holds that many can lack some of what HA shows.
+     */
+    val textsCapped: Boolean get() = (json.optJSONArray("texts")?.length() ?: 0) >= TEXT_CAP
+
     companion object {
+        /** The most text runs the capture keeps for a page (`lib/texts.mjs`'s `out.slice(0, 300)`). */
+        const val TEXT_CAP = 300
+
         /** Whether [box] (relative to [slot]) overlaps the slot by no more than 1 CSS px on either axis. */
         internal fun touchesOnly(box: CssRect, slot: CssRect): Boolean =
             box.right <= 1.0 || box.x >= slot.w - 1.0 || box.bottom <= 1.0 || box.y >= slot.h - 1.0

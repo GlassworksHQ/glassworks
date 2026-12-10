@@ -52,6 +52,8 @@ data class ParityMeasure(
      * adds ("12 ms" where HA shows "12") is no missing text and too small for the device's ink gates to be sure of.
      */
     val extraTexts: List<String> = emptyList(),
+    /** Whether [extraTexts] went unjudged: HA's reference holds as many runs as the capture keeps ([ParityReference.textsCapped]). */
+    val extraUnjudged: Boolean = false,
 ) {
     val slotsHa: Int get() = haSlots.size
     val slotsVitro: Int get() = vitroSlots.size
