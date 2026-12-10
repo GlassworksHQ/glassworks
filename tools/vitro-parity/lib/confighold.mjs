@@ -30,3 +30,16 @@ export function configHoldNote(batch, hold) {
       'card with no title, #1871)',
   };
 }
+
+/**
+ * Why the run fails, or null: a screen whose hold was broken ([configHoldNote]'s error). [holds] is the run's
+ * `configHolds`, by screen, each with its `cases`. A broken hook let every strategy dashboard go on without its strings,
+ * so the run's strategy views can't be trusted; a hold that only ran out of time stays a warning.
+ */
+export function brokenHoldFailure(holds) {
+  const broken = Object.entries(holds || {}).filter(([, h]) => h && h.broken);
+  if (!broken.length) return null;
+  return "device parity: the parity extension's strategy config hold is broken, so this run's strategy views can't be " +
+    'trusted (engine-vitro androidTest parity-extension/content.js, holdStrategyConfig): ' +
+    broken.map(([batch, h]) => `${batch} (${(h.cases || []).join(', ')}): ${h.broken}`).join('; ');
+}

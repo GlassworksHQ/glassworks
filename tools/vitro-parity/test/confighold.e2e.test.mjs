@@ -231,6 +231,26 @@ test('config hold: home-assistant with no hass yet (HA booting) times out withou
   }
 });
 
+// The check at the deadline is the last one: strings that are in by then let the config go as ready, not as a timeout,
+// with the time it really waited. The page's performance.now is the test's, so that check is the one past 5 s.
+test('config hold: strings in on the check at the deadline count as ready, with the real wait', { skip, timeout: 20_000 }, async () => {
+  const { browser, page } = await open(STRATEGY);
+  try {
+    await page.evaluate(() => { window.gwNow = 1000; performance.now = () => window.gwNow; });
+    await ask(page);
+    await until(page, 1);
+    assert.deepEqual(await got(page), ['event'], 'held');
+    // The clock passes the deadline and the strings land before the next check runs.
+    await page.evaluate(() => { window.gwNow = 1000 + 5400; window.gwFragment(); });
+    await until(page, 2);
+    assert.deepEqual(await got(page), ['event', 'config']);
+    const hold = await page.evaluate(() => window.__gwConfigHold);
+    assert.deepEqual(hold, { ms: 5400, timedOut: false });
+  } finally {
+    await browser.close();
+  }
+});
+
 test('config hold: under the run\'s held clock (holdClock), a fragment that never loads still holds it 5 s at most', { skip, timeout: 30_000 }, async () => {
   const { browser, page } = await open(STRATEGY, { clock: true });
   try {

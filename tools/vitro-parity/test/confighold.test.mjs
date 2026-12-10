@@ -2,7 +2,7 @@
 // `configHold`, as content.js's holdStrategyConfig leaves it in `window.__gwConfigHold`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { configHoldNote } from '../lib/confighold.mjs';
+import { brokenHoldFailure, configHoldNote } from '../lib/confighold.mjs';
 
 test('config hold: no hold, or one that ended when the strings came, says nothing', () => {
   assert.equal(configHoldNote('view-a', null), null);
@@ -26,4 +26,17 @@ test("config hold: a hook whose ready check can't run is reported as broken, an 
   assert.match(n.line, /home-assistant has no hass\.localize/);
   // Broken is said even if a later page's hold didn't time out (it can't, today: the hook records it at the timeout).
   assert.equal(configHoldNote('view-b', { ms: 10, timedOut: false, broken: 'x' }).level, 'error');
+});
+
+test('config hold: a broken hold fails the run, naming its screens and their cases; timeouts alone don\'t', () => {
+  assert.equal(brokenHoldFailure({}), null);
+  assert.equal(brokenHoldFailure({ 'view-a': { ms: 5003, timedOut: true, cases: ['view/a'] } }), null);
+  const why = brokenHoldFailure({
+    'view-a': { ms: 5003, timedOut: true, cases: ['view/a'] },
+    'view-b': { ms: 5001, timedOut: true, broken: 'home-assistant has no hass.localize', cases: ['view/original-states-view', 'tile-x'] },
+  });
+  assert.match(why, /view-b/);
+  assert.match(why, /view\/original-states-view, tile-x/);
+  assert.match(why, /home-assistant has no hass\.localize/);
+  assert.doesNotMatch(why, /view-a/);
 });

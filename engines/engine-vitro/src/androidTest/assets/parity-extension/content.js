@@ -493,10 +493,12 @@
       const t0 = performance.now();
       const tick = () => {
         const waited = Math.round(performance.now() - t0);
-        if (!ready() && waited < LIMIT_MS) { setTimeout(tick, 20); return; }
-        // Out of time with a check that couldn't run: the hook is broken, and every strategy dashboard waits 5 s for
-        // nothing; the device run reports it (tools/vitro-parity/lib/confighold.mjs, #1874).
-        window.__gwConfigHold = { ms: waited, timedOut: waited >= LIMIT_MS, ...(waited >= LIMIT_MS && broken ? { broken } : {}) };
+        const ok = ready();
+        if (!ok && waited < LIMIT_MS) { setTimeout(tick, 20); return; }
+        // Timed out only when the check at the deadline isn't ready either: strings in by then went with the config.
+        // Out of time with a check that couldn't run, the hook is broken, and every strategy dashboard waits 5 s for
+        // nothing; the device run fails on it (tools/vitro-parity/lib/confighold.mjs, #1874).
+        window.__gwConfigHold = { ms: waited, timedOut: !ok, ...(!ok && broken ? { broken } : {}) };
         for (const m of held) fn.call(this, { data: JSON.stringify(m), target: ev.target });
       };
       tick();
