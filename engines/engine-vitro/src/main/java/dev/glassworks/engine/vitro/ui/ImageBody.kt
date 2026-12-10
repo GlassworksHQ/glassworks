@@ -34,11 +34,44 @@ internal object ImageBody {
     /** One spool at a time: three loader threads at the cap at once would be three times its disk. */
     private val spooling = Semaphore(1)
 
-    /** How long a spool waits for [spooling] before its picture fails, so a stuck download can't hold the others. */
-    const val SPOOL_PERMIT_WAIT_MS = 30_000L
+    /** The loads that found [spooling] taken ([SpoolBusy]), run again when it's released ([whenSpoolFree]). */
+    private val spoolWaiters = ArrayList<() -> Unit>()
+    private val spoolLock = Any()
 
-    /** Tests: the spool's one permit. */
-    internal val spoolPermitForTests: Semaphore get() = spooling
+    /**
+     * A picture past the cap found another one spooling ([decode]): it holds no thread while it waits (#1826: two or
+     * three at once held the loader's threads for up to 30 s), its load asks again once the spool is free
+     * ([whenSpoolFree]). What it had read is dropped: a body with no declared length is read again from the start.
+     */
+    class SpoolBusy : RuntimeException("another picture is spooling") {
+        override fun fillInStackTrace(): Throwable = this
+    }
+
+    /** Runs [action] once no picture is spooling: now if none is, else when the one that is has finished. */
+    fun whenSpoolFree(action: () -> Unit) {
+        val now = synchronized(spoolLock) {
+            spooling.availablePermits() > 0 || run { spoolWaiters += action; false }
+        }
+        if (now) action()
+    }
+
+    /**
+     * The spool is free again: every load waiting for it asks again (each one that loses the race to another waits
+     * again), so none waits on a load that no longer spools (a failed download, a shorter body).
+     */
+    private fun releaseSpool() {
+        val waiting = synchronized(spoolLock) {
+            spooling.release()
+            spoolWaiters.toList().also { spoolWaiters.clear() }
+        }
+        waiting.forEach { it() }
+    }
+
+    /** Tests: takes the spool, as a picture spooling would; the function returned releases it. */
+    internal fun holdSpoolForTests(): () -> Unit {
+        spooling.acquire()
+        return ::releaseSpool
+    }
 
     /** Whether this process has emptied [SPOOL_DIR] yet: a process killed mid-write (low memory) leaves its file. */
     private val swept = AtomicBoolean(false)
@@ -118,7 +151,8 @@ internal object ImageBody {
      * An image response's body ([expected] its declared length, or -1) decoded as [decodeBytes] does: held in memory up
      * to [max] bytes, else written to a file in [cacheDir]'s [SPOOL_DIR] up to [spoolMax] and decoded from it, one at a
      * time and only with [SPOOL_RESERVE_BYTES] left free after it, the file deleted after. Null when it's past
-     * [spoolMax], the disk hasn't the room, it can't be read or it isn't an image.
+     * [spoolMax], the disk hasn't the room, it can't be read or it isn't an image. Throws [SpoolBusy], never waiting,
+     * when another picture is spooling.
      */
     fun decode(
         input: InputStream,
@@ -128,7 +162,6 @@ internal object ImageBody {
         spoolMax: Long = MAX_SPOOLED_IMAGE_BYTES,
         fullColor: Boolean,
         reserve: Long = SPOOL_RESERVE_BYTES,
-        permitWaitMs: Long = SPOOL_PERMIT_WAIT_MS,
     ): Bitmap? {
         if (expected > spoolMax) return null
         if (expected in 1..max.toLong()) {
@@ -156,8 +189,8 @@ internal object ImageBody {
             }
         }
         val dir = File(cacheDir, SPOOL_DIR)
-        // The permit before the file, never for ever: a download stuck in another spool fails this picture, not the pool.
-        if (!spooling.tryAcquire(permitWaitMs, java.util.concurrent.TimeUnit.MILLISECONDS)) return null
+        // The permit before the file, never waited for on a loader thread: the load asks again once it's free.
+        if (!spooling.tryAcquire()) throw SpoolBusy()
         try {
             if (swept.compareAndSet(false, true)) dir.listFiles()?.forEach { it.delete() }
             dir.mkdirs()
@@ -185,7 +218,42 @@ internal object ImageBody {
                 file.delete()
             }
         } finally {
-            spooling.release()
+            releaseSpool()
+        }
+    }
+
+    private val SCHEME = Regex("^([A-Za-z][A-Za-z0-9+.-]*):")
+
+    /**
+     * [raw] resolved against HA's page at [base] (its origin, `http(s)://host:port`) as the browser resolves an `img`'s
+     * `src`, after [browserUrl] (#1826, where these landed on an HA path and 404ed):
+     * - a scheme-relative `//host/…` (and `/\host`, `///host`) is that host's, on the page's scheme;
+     * - an http(s) URL with one slash or none after its scheme (`https:/host`, `https:host`) is that host's, unless the
+     *   scheme is the page's own, where it's a path on HA (WHATWG's "special relative or authority" state);
+     * - a path is HA's.
+     * Null for what the browser loads no picture from here: an empty `src`, or a scheme other than http(s) (a `data:`
+     * one is the caller's, read before this).
+     */
+    fun resolve(raw: String, base: String): String? {
+        val url = browserUrl(raw)
+        if (url.isEmpty()) return null
+        val root = base.trimEnd('/')
+        val baseScheme = SCHEME.find(root)?.groupValues?.get(1)?.lowercase() ?: "http"
+        val scheme = SCHEME.find(url)?.groupValues?.get(1)?.lowercase()
+        return when {
+            scheme == null -> when {
+                url.startsWith("//") -> "$baseScheme://" + url.trimStart('/')
+                url.startsWith("/") -> root + url
+                else -> "$root/$url"
+            }
+            scheme == "http" || scheme == "https" -> {
+                val rest = url.substring(scheme.length + 1)
+                when {
+                    scheme == baseScheme && !rest.startsWith("//") -> if (rest.startsWith("/")) root + rest else "$root/$rest"
+                    else -> "$scheme://" + rest.trimStart('/')
+                }
+            }
+            else -> null
         }
     }
 }

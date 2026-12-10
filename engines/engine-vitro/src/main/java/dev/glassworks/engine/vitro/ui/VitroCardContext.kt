@@ -434,8 +434,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     private fun fetchImage(rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit) {
-        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(rawUrl)) return fetchDataImage(rawUrl, fullColor, done)
-        val fullUrl = absoluteUrl(rawUrl)
+        // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
+        val trimmed = rawUrl.trim { it <= ' ' }
+        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, done)
+        // What the browser loads no picture from (another scheme, an empty src) is none, never a path on HA.
+        val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(null) }; return }
         val cacheable = !LIVE_PARAM.containsMatchIn(fullUrl)
         // The same picture at the two depths is two cache entries.
         val cacheKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
@@ -468,12 +471,19 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 return
             }
         }
-        IMAGE_POOL.execute {
+        fun fetch() {
             var bmp: Bitmap? = null
+            var requeued = false
             try {
                 bmp = fetchBitmap(fullUrl, public, fullColor)
+            } catch (_: ImageBody.SpoolBusy) {
+                // Another picture past the cap is spooling: this one gives its thread back and asks again after it.
+                requeued = true
+                ImageBody.whenSpoolFree { IMAGE_POOL.execute { fetch() } }
             } finally {
-                if (cacheable) {
+                if (requeued) {
+                    // Its waiters wait on: the load that asks again finishes it.
+                } else if (cacheable) {
                     // The cache is filled under the same lock a new request checks it under: none starts a second fetch
                     // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
                     val got = bmp
@@ -487,6 +497,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 }
             }
         }
+        IMAGE_POOL.execute { fetch() }
     }
 
     /** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
@@ -498,7 +509,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         }
     }
 
-    /** [fetchImage]'s request and decode, on the pool: the bitmap, or null on any failure. */
+    /** [fetchImage]'s request and decode, on the pool: the bitmap, or null on any failure but [ImageBody.SpoolBusy]. */
     private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean): Bitmap? =
         runCatching {
             val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
@@ -518,7 +529,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             } finally {
                 conn.disconnect()
             }
-        }.getOrNull()
+        }.getOrElse { if (it is ImageBody.SpoolBusy) throw it else null }
 
     /**
      * Loads an SVG image (weather-card's icons, from its `icons:` folder or its CDN, as the browser would) and parses it
@@ -527,7 +538,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * Only Home Assistant's own origin gets the panel's token.
      */
     fun loadSvg(rawUrl: String, done: (dev.glassworks.engine.vitro.cards.MdSvg?) -> Unit) {
-        val fullUrl = absoluteUrl(rawUrl)
+        val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(null) }; return }
         // A clear while it's in flight (another sign-in) keeps its image out of the cache and off the card.
         val generation = VitroImageCache.generation
         val trimEpoch = VitroImageCache.trimEpoch
@@ -603,7 +614,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * failure (network, non-2xx, bad JSON).
      */
     fun fetchJson(path: String, done: (Any?) -> Unit) {
-        val fullUrl = absoluteUrl(path)
+        val fullUrl = absoluteUrl(path) ?: run { main.post { done(null) }; return }
         IMAGE_POOL.execute {
             val parsed = runCatching {
                 val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
@@ -633,15 +644,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         return accessToken()?.takeIf { it.isNotEmpty() }
     }
 
-    private fun absoluteUrl(rawUrl: String): String {
-        val raw = ImageBody.browserUrl(rawUrl)
-        return when {
-            // The scheme in any case, as the browser reads it (`HTTP://host` is that host's, #1805).
-            raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true) -> raw
-            raw.startsWith("/") -> haBase.trimEnd('/') + raw
-            else -> haBase.trimEnd('/') + "/" + raw
-        }
-    }
+    /** [rawUrl] as the browser resolves it on HA's page ([ImageBody.resolve]); null for none it would load. */
+    private fun absoluteUrl(rawUrl: String): String? = ImageBody.resolve(rawUrl, haBase)
 
     companion object {
         /**

@@ -253,18 +253,44 @@ class ImageUrlLoadTest {
         assertTrue(spooled().isEmpty())
     }
 
-    @Test fun aSpoolThatCantHaveThePermitInTimeGivesUp() {
-        // One spool at a time: a second picture past the cap waits for the first, but not for ever (#1805).
-        ImageBody.spoolPermitForTests.acquire()
+    @Test fun aSpoolThatCantHaveThePermitGivesItsThreadBack() {
+        // One spool at a time (#1805): a second picture past the cap doesn't wait on its thread for the first (#1826), it
+        // says so at once, and its load asks again once the spool is free.
+        val release = ImageBody.holdSpoolForTests()
+        val asked = java.util.concurrent.atomic.AtomicInteger()
         try {
             val t0 = System.nanoTime()
-            assertNull(ImageBody.decode(java.io.ByteArrayInputStream(oversized), expected = -1L, cacheDir = activity.cacheDir,
-                max = 1 shl 10, fullColor = false, permitWaitMs = 200))
-            assertTrue("it gave up at its wait", (System.nanoTime() - t0) / 1_000_000 in 150..5_000)
+            val thrown = runCatching {
+                ImageBody.decode(java.io.ByteArrayInputStream(oversized), expected = -1L, cacheDir = activity.cacheDir, max = 1 shl 10, fullColor = false)
+            }.exceptionOrNull()
+            assertTrue("busy, not a picture: $thrown", thrown is ImageBody.SpoolBusy)
+            assertTrue("at once", (System.nanoTime() - t0) / 1_000_000 < 5_000)
+            ImageBody.whenSpoolFree { asked.incrementAndGet() }
+            assertEquals("not while the spool is taken", 0, asked.get())
         } finally {
-            ImageBody.spoolPermitForTests.release()
+            release()
         }
+        assertEquals("asked again once it's free", 1, asked.get())
         assertTrue(spooled().isEmpty())
+    }
+
+    /** #1826: [ImageBody.resolve], each input against HA's page as the browser resolves an `img`'s `src`. */
+    @Test fun anImageUrlIsResolvedAgainstHasPageAsTheBrowserResolvesIt() {
+        val http = "http://192.0.2.10:8123"
+        val https = "https://192.0.2.10"
+        assertEquals("http://cdn.example/a.png", ImageBody.resolve("//cdn.example/a.png", http))
+        assertEquals("https://cdn.example/a.png", ImageBody.resolve("//cdn.example/a.png", https))
+        assertEquals("http://cdn.example/a.png", ImageBody.resolve("/\cdn.example/a.png", http))
+        assertEquals("http://cdn.example/a.png", ImageBody.resolve("///cdn.example/a.png", http))
+        assertEquals("https://cdn.example/a.png", ImageBody.resolve("https:/cdn.example/a.png", http))
+        assertEquals("https://cdn.example/a.png", ImageBody.resolve("https:cdn.example/a.png", http))
+        assertEquals("https://192.0.2.10/local/a.png", ImageBody.resolve("https:/local/a.png", https))
+        assertEquals("https://192.0.2.10/local/a.png", ImageBody.resolve("https:local/a.png", https))
+        assertEquals("http://cdn.example/a.png", ImageBody.resolve("HTTP://cdn.example/a.png", https))
+        assertEquals("http://192.0.2.10:8123/local/a.png", ImageBody.resolve(" /local/a.png ", "$http/"))
+        assertEquals("http://192.0.2.10:8123/local/a.png", ImageBody.resolve("local/a.png", http))
+        assertNull(ImageBody.resolve("ftp://cdn.example/a.png", http))
+        assertNull(ImageBody.resolve(" 	 ", http))
     }
 
     /**
