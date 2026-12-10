@@ -907,6 +907,13 @@ class VitroFallbackReturnTest {
         assertFallback(page, fb.fallbackPage())
         assertEquals(listOf("$base/light"), fb.fallbackPage().loads.toList())
         assertTrue("never a view of its own", vitroView(page).dashboard == null)
+        // HA's page reporting where it is: still the page without the arrow, which Vitro would only send back (a loop).
+        fb.fallbackOpen().host.onLocationChange("$base/light")
+        Thread.sleep(150)
+        idle()
+        assertFallback(page, fb.fallbackPage())
+        assertEquals(listOf("$base/light"), fb.fallbackPage().loads.toList())
+        assertTrue("never a view of its own", vitroView(page).dashboard == null)
     }
 
     /**
