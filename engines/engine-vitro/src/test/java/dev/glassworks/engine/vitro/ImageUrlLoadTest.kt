@@ -630,6 +630,9 @@ class ImageUrlLoadTest {
             assertEquals(why, expected, ran.toList())
         }
         turns(listOf(1), "the first one's turn")
+        // That retry takes the spool and frees it, as one that spools does: still its turn until it ends.
+        ImageBody.holdSpoolForTests()()
+        turns(listOf(1), "not the next one's while that retry runs")
         ImageBody.endTurn()
         turns(listOf(1, 2), "the next one's once that retry is over")
         ImageBody.endTurn()
