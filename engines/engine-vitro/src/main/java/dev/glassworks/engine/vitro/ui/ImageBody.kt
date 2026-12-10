@@ -79,7 +79,8 @@ internal object ImageBody {
         val waiter = Waiter(deadline, retry, giveUp)
         synchronized(spoolLock) { spoolWaiters.addLast(waiter) }
         val left = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()).coerceAtLeast(0)
-        deadlines.schedule({ expire(waiter) }, left, java.util.concurrent.TimeUnit.MILLISECONDS)
+        // A waiter whose turn's retry hasn't started is still here: given up, its [begin] passes the turn on.
+        deadlines.schedule({ if (synchronized(spoolLock) { spoolWaiters.remove(waiter) }) waiter.giveUp() }, left, java.util.concurrent.TimeUnit.MILLISECONDS)
         advance()
     }
 
@@ -100,16 +101,6 @@ internal object ImageBody {
             spoolWaiters.peekFirst()?.also { turn = it }
         } ?: return
         ImagePool.runFirst { begin(next) }
-    }
-
-    /** [waiter]'s deadline: given up if it's still waiting, its turn too if it had one not started yet (the next one's then). */
-    private fun expire(waiter: Waiter) {
-        val gone = synchronized(spoolLock) {
-            spoolWaiters.remove(waiter).also { if (it && turn === waiter) turn = null }
-        }
-        if (!gone) return
-        waiter.giveUp()
-        advance()
     }
 
     /** A thread starts [waiter]'s turn: its retry, unless its deadline gave it up first, which passes the turn on. */
