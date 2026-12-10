@@ -41,11 +41,15 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Layout fixes in Vitro:** a sections view follows the window's width, picture-entity cards keep their size in grids
   and masonry, and shortcut, alert, toggle-group and compact area cards match Home Assistant's sizes.
 - **Custom cards in a browser view show their background and icons even when those arrive late.**
-- **Pictures in Vitro:** one over 12 MB, and an image URL with a line break or tab in it, draw as in Home Assistant;
-  an SVG picture by URL opens in Home Assistant's frontend instead of drawing empty, as does an image URL starting
-  with a space or `//`; an entity picture that's an SVG shows the entity's icon instead of a blank row; and a tile,
-  row or area card asks again for a failing picture at most once a minute.
+- **Pictures in Vitro:** SVG pictures by URL are drawn natively (picture cards, entities card headers, rows, tiles and
+  areas); one Vitro can't draw safely opens its view in Home Assistant's frontend, or shows the icon in a row, tile or
+  area card. A picture over 12 MB, and an image URL with a line break or tab in it, draw as in Home Assistant; an image
+  URL starting with a space or `//` opens in Home Assistant's frontend; and a tile, row or area card asks again for a
+  failing picture at most once a minute.
 - **Home Assistant's sliders follow right-to-left languages in Vitro.**
+- **A custom card's island could flip between widths and show at the wrong width on a busy panel.**
+- **mini-media-player's overlay colour variables (`--mini-media-player-overlay-color`, its stop, and the overlay base
+  and accent colours) now apply over the artwork, as in Home Assistant.**
 - **A button-card template that loops no longer stops the whole dashboard loading in Vitro.**
 - **mini-media-player's source menu no longer shows "null"** in Vitro.
 - **A graph whose history Home Assistant can't load shows its error alert in Vitro,** and alerts show their own icon.
