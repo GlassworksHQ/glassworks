@@ -14,6 +14,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { SITE_DESCRIPTION, organizationLd, pageMetadata, softwareLd, websiteLd } from "@/lib/seo";
 import { DraftFlag, PostCover, longDate } from "@/components/blog/PostBits";
 import { getPosts } from "@/lib/docs";
+import { NATIVE_CORE_CARDS, NATIVE_HACS_CARDS, storyFacts, timeText } from "@/lib/vitroPage";
 import b from "@/components/blog/Blog.module.css";
 import s from "./page.module.css";
 
@@ -74,6 +75,16 @@ export default async function Home() {
     .map((f) => ({ id: f.id, name: f.name, web: clarityFor(f.id), vitro: vitroFor(f) }))
     .filter((r) => r.web.state === "graded" || r.vitro?.state === "graded");
   const showEngines = engineRows.some((r) => r.vitro);
+  // the Vitro spotlight's numbers: the story frame's two committed Clarity runs (src/lib/vitroPage.ts)
+  const vitroFacts = storyFacts();
+  const mb = (v: number) => `${v.toLocaleString("en-US")} MB`;
+  const vitroRows = [
+    { label: `${CLARITY} grade`, web: vitroFacts.web.grade, vitro: vitroFacts.vitro.grade },
+    { label: "Heavy dashboard usable", web: timeText(vitroFacts.web.usableMs), vitro: timeText(vitroFacts.vitro.usableMs) },
+    { label: "Live update (p95)", web: timeText(vitroFacts.web.updatesMs), vitro: timeText(vitroFacts.vitro.updatesMs) },
+    { label: "App restart", web: timeText(vitroFacts.web.restartMs), vitro: timeText(vitroFacts.vitro.restartMs) },
+    { label: "Idle RAM", web: mb(vitroFacts.web.ramMb), vitro: mb(vitroFacts.vitro.ramMb) },
+  ];
 
   return (
     <>
@@ -95,7 +106,7 @@ export default async function Home() {
               Unlocked wall panels, plus the tablet already in your drawer
             </h2>
             <p className={s.sectionLede}>
-              Repurpose locked-down wall switches and smart mirrors, or drop the zero-root APK onto any Android 6+ tablet you already own. Glassworks boots as a full-screen kiosk launcher with its own bundled browser engine, even where stock WebView is years out of date.
+              Repurpose locked-down wall switches and smart mirrors, or drop the zero-root APK onto any Android 6+ tablet you already own. Glassworks boots as a full-screen kiosk launcher with its own bundled browser engine, even where stock WebView is years out of date, and can draw your dashboard natively with Vitro, in Labs.
             </p>
           </div>
           <FrameGrid
@@ -212,7 +223,58 @@ export default async function Home() {
           </div>
         </section>
 
-        {/* 4. Honest Speed with Clarity (Dedicated Section) */}
+        {/* 4. Vitro (Labs): the native renderer, with the story frame's two runs */}
+        <section className={`${s.split} ${s.splitFlip}`} aria-labelledby="vitro-heading">
+          <div className={`glass ${s.esphomeCard}`} aria-label={`${vitroFacts.frame}, web engine against Vitro`}>
+            <div className={s.esphomeHead}>
+              <div>
+                <b>{vitroFacts.frame}</b>
+                <span>Same panel, same dashboards, {CLARITY} 3 runs each</span>
+              </div>
+              <span className={s.statusChip}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- the brand's own SVG, drawn as is */}
+                <img src="/brand/vitro.svg" alt="" width={14} height={14} />
+                Labs
+              </span>
+            </div>
+            <div className={s.esphomeRows}>
+              <div className={`${s.esphomeRow} ${s.vitroRow} ${s.vitroRowHead}`}>
+                <span />
+                <span>Web engine</span>
+                <span>Vitro</span>
+              </div>
+              {vitroRows.map((r) => (
+                <div key={r.label} className={`${s.esphomeRow} ${s.vitroRow}`}>
+                  <span>{r.label}</span>
+                  <span className={s.vitroWeb}>{r.web}</span>
+                  <b className={s.vitroLit}>{r.vitro}</b>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className={s.splitCopy}>
+            <span className={`${s.eyebrow} ${s.eyebrowLit}`}>VITRO · LABS</span>
+            <h2 id="vitro-heading" className={s.sectionH2}>
+              Your dashboard, minus the browser
+            </h2>
+            <p className={s.sectionLede}>
+              Vitro is an optional renderer that reads the Home Assistant dashboard you already have and draws it with native Android views. It covers the Home
+              overview, {NATIVE_CORE_CARDS.length} built-in cards and {NATIVE_HACS_CARDS.length} popular HACS cards like Mushroom, and runs anything else in a tiny
+              isolated island. Nothing to install in Home Assistant, nothing to rebuild. Turn it on under <em>Settings → Labs → Vitro renderer</em>.
+            </p>
+            <div className={s.actions}>
+              <Link href="/vitro" className={s.vitroBtn}>
+                Meet Vitro →
+              </Link>
+              <Link href="/vitro#vitro-check" className={s.textLink}>
+                Check your dashboard →
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        {/* 5. Honest Speed with Clarity (Dedicated Section) */}
         <section className={s.split} aria-labelledby="clarity-heading">
           <div className={s.splitCopy}>
             <span className={s.eyebrow}>CLARITY BENCHMARK</span>
@@ -222,13 +284,24 @@ export default async function Home() {
             <p className={s.sectionLede}>
               We benchmark every panel against real Home Assistant dashboards, measuring tap latency, scroll fps, live state updates, and camera streams so you see how hardware actually behaves before you buy it. Untested devices stay pending until we run the numbers.
             </p>
+            {showEngines && (
+              <p className={s.sectionLede}>
+                Each panel is graded twice: the hollow dot is the default web engine, and the lit dot is <Link href="/vitro">Vitro</Link>, our native renderer in Labs.
+              </p>
+            )}
             <div className={s.actions}>
               <Link href={clarityPost ? clarityPost.url : "/docs/clarity"} className={s.textLink}>
                 {clarityPost ? `Introducing ${CLARITY} →` : `How ${CLARITY} grades work →`}
               </Link>
-              <Link href="/frames" className={s.textLink}>
-                Compare all devices →
-              </Link>
+              {showEngines ? (
+                <Link href="/vitro" className={s.textLink}>
+                  What Vitro is →
+                </Link>
+              ) : (
+                <Link href="/frames" className={s.textLink}>
+                  Compare all devices →
+                </Link>
+              )}
             </div>
           </div>
 
@@ -280,7 +353,7 @@ export default async function Home() {
           </div>
         </section>
 
-        {/* 5. Everything Your Panel Can Do */}
+        {/* 6. Everything Your Panel Can Do */}
         <section className={s.band} aria-labelledby="panes-heading">
           <div className={s.sectionIntro}>
             <span className={s.eyebrow}>CORE, PANES &amp; BLUEPRINTS</span>
@@ -305,7 +378,7 @@ export default async function Home() {
             <Tile
               href="/docs/esphome"
               value="Bundled engine & display"
-              sub="Bundles its own GeckoView engine so you never fight an outdated stock WebView, with no root needed on Android 6+ (legacy build on 6–7). Includes auto brightness, presence wake, rotation, and dashboard switching."
+              sub="Bundles its own GeckoView engine so you never fight an outdated stock WebView, or draws your dashboard natively with Vitro (Labs). No root needed on Android 6+ (legacy build on 6–7). Includes auto brightness, presence wake, rotation, and dashboard switching."
             />
           </Tiles>
           <ListCard
@@ -323,7 +396,7 @@ export default async function Home() {
           </ListCard>
         </section>
 
-        {/* 6. Latest from the Blog + Builders & Open Core (MPL-2.0) Callout */}
+        {/* 7. Latest from the Blog + Builders & Open Core (MPL-2.0) Callout */}
         <section className={s.band} aria-label="Blog and developer open core">
           {post && (
             <Link href={post.url} className={`${m.card} ${b.homeCard}`}>
