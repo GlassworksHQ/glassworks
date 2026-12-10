@@ -618,7 +618,7 @@ class VitroFallbackReturnTest {
         fpHost.onLocationChange(overview)
         awaitMain("the Home panel") { host.messages("ready").size > readies }
         assertNative(page, fp)
-        assertEquals("$base/home", host.locations.last())
+        assertEquals("$base/home/overview", host.locations.last())
         // HA's own redirect, reported late, finds the fallback behind the native view: nothing loads.
         fpHost.onLocationChange("$base/home")
         idle()
@@ -643,18 +643,21 @@ class VitroFallbackReturnTest {
         page.load("$overview/0?external_auth=1")
         awaitMain("the Home panel") { host.messages("ready").isNotEmpty() }
         assertTrue("never HA's page", fb.opens.none { it.background == Color.BLACK })
-        assertEquals("$base/home?external_auth=1", host.locations.last())
+        // HA's route for it, query kept, then its view's own (`/home/overview`), as HA's `hui-root` reports it.
+        assertTrue(host.locations.toString(), "$base/home?external_auth=1" in host.locations)
+        assertTrue("never Overview again", host.locations.dropWhile { it != "$base/home?external_auth=1" }.none { "/lovelace" in it.orEmpty() })
+        assertEquals("$base/home/overview", host.locations.last())
         assertEquals("overview", vitroView(page).let { it.dashboard!!.views[it.currentViewIndex].path })
         assertEquals(1, overviewRequests())
         assertFalse("Overview is no step back", page.canGoBack)
         page.goBack()
         idle()
-        assertEquals("$base/home?external_auth=1", host.locations.last())
+        assertEquals("$base/home/overview", host.locations.last())
 
         val readies = host.messages("ready").size
         page.loadHome(overview)
         awaitMain("the Home panel again") { host.messages("ready").size > readies }
-        assertEquals("$base/home", host.locations.last())
+        assertEquals("$base/home/overview", host.locations.last())
         assertFalse(page.canGoBack)
         assertTrue("never HA's page", fb.opens.none { it.background == Color.BLACK })
     }
@@ -673,7 +676,7 @@ class VitroFallbackReturnTest {
         page.goBack()
         awaitMain("the Home panel") { host.messages("ready").size > readies }
         assertNative(page, fp)
-        assertEquals("$base/home", host.locations.last())
+        assertEquals("$base/home/overview", host.locations.last())
         assertEquals("straight back to it, not through Overview", asked, overviewRequests())
     }
 

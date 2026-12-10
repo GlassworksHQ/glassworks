@@ -201,7 +201,7 @@ class VitroDrawingTest {
         awaitMain("the Home panel's overview") { engine.drawing()?.shown != null }
         val shown = engine.drawing()!!.shown!!
         assertNull("drawn natively: ${shown.frontend}", shown.frontend)
-        assertEquals("$base/home", host.locations.last())
+        assertEquals("$base/home/overview", host.locations.last())
         assertTrue(engine.drawing()!!.views.isNotEmpty())
     }
 

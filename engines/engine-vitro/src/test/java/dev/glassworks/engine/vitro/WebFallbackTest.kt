@@ -174,7 +174,7 @@ class WebFallbackTest {
         assertNull("drawn natively: ${pageFallback()?.loads}", pageFallback())
         assertEquals(View.VISIBLE, vv.visibility)
         assertEquals("overview", vv.dashboard!!.views[vv.currentViewIndex].path)
-        assertEquals("$base/home", host.locations.last())
+        assertEquals("$base/home/overview", host.locations.last())
         assertFalse("nowhere to go back to", p.canGoBack)
         p.goBack()
         idle()
@@ -198,7 +198,8 @@ class WebFallbackTest {
         val p = page(settings.copy(dashboard = "$base/home"))
         p.load("$base/home")
         awaitMain("HA's frontend") { pageFallback()?.loads?.isNotEmpty() == true }
-        assertEquals(listOf("$base/home"), pageFallback()!!.loads.toList())
+        // Its one view, which has no path (HA's `recovery-mode` card).
+        assertEquals(listOf("$base/home/0"), pageFallback()!!.loads.toList())
         assertEquals(View.GONE, vitroView(p).visibility)
     }
 
