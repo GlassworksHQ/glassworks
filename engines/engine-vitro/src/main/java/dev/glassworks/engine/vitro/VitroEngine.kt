@@ -362,9 +362,10 @@ class VitroEngine(
             }
             override fun onLocationChange(url: String?) {
                 if (!fallbackInFront()) return
+                val from = fallbackLocation
                 if (url != null) fallbackLocation = url
-                if (url != null && backToHomePanel(url)) {
-                    Log.i(logTag, "Home Assistant's frontend went back to the Home panel the page came from")
+                if (url != null && haBackArrow(from, url)) {
+                    Log.i(logTag, "Home Assistant's back arrow left the page Vitro opened: back to the view it came from")
                     pendingHandBack = null
                     main.post { if (!disposed && fallbackInFront()) backToNative() }
                     return
@@ -484,21 +485,31 @@ class VitroEngine(
         }
 
         /**
-         * True when HA's page, opened from the Home panel Vitro draws (a summary's `/light?historyBack=1`), went to that
-         * panel's root (`/home`): HA's back arrow there (`goBack()`) has no history in the fallback's fresh page, so it
-         * navigates to `/` and HA's router to the Home panel. That's Back, to the Home panel natively ([backToNative]),
-         * not HA's Home panel in the fallback. Only the panel's root: a view of it (an area HA's page opened) stays HA's.
-         * Not when the page came from anywhere else (HA's router replacing a route: a loop, see [handsBack]).
+         * True when HA's back arrow left the page Vitro opened in the fallback with one (`historyBack`, as the Home
+         * panel's summaries open `/light?historyBack=1`). HA's `goBack()` finds no history in the fallback's fresh page
+         * (`history.state.from`), so it navigates to `/`, which HA's router sends to the user's default panel
+         * (`getDefaultPanelUrlPath`: their own, the system's, else `home`). That's Back, to the view Vitro drew before
+         * ([backToNative]), not the default panel, natively or in the fallback. So: HA's page went from the page
+         * Vitro opened ([from], still that page) to a dashboard's root (`/`, `/home`, `/wall`; a view, like an area HA's
+         * page opened, stays HA's), and Vitro drew a page before it ([backToNative] has one to go to). A page opened
+         * without `historyBack` has no arrow: HA's router replacing it is no Back ([handsBack]'s loop).
          */
-        private fun backToHomePanel(url: String): Boolean {
+        private fun haBackArrow(from: String?, url: String): Boolean {
+            val opened = currentUrl ?: return false
+            val query = runCatching { java.net.URI(opened).rawQuery }.getOrNull().orEmpty()
+            if (query.split('&').none { it == "historyBack" || it.startsWith("historyBack=") }) return false
+            if (from != null && !samePath(from, opened)) return false
             val origin = OAuth.origin(url) ?: return false
-            if (!VitroCardContext.sameOrigin(origin, proxyOrigin)) return false
-            val (dash, view) = LovelaceParser.parseRoute(url)
-            if (dash != HomeDashboardStrategy.PANEL || !view.isNullOrEmpty()) return false
-            val prev = history.lastOrNull() ?: return false
-            return VitroCardContext.sameOrigin(OAuth.origin(prev), origin) && LovelaceParser.parseRoute(prev).first == HomeDashboardStrategy.PANEL &&
-                drawsNatively(prev)
+            if (!VitroCardContext.sameOrigin(origin, proxyOrigin) || !LovelaceParser.isDashboardUrl(url) || samePath(url, opened)) return false
+            if (!LovelaceParser.parseRoute(url).second.isNullOrEmpty()) return false
+            return history.any(::drawsNatively)
         }
+
+        /** [a] and [b] are the same path on the same origin (queries and fragments aside). */
+        private fun samePath(a: String, b: String): Boolean = runCatching {
+            val x = java.net.URI(a); val y = java.net.URI(b)
+            VitroCardContext.sameOrigin(OAuth.origin(a), OAuth.origin(b)) && x.path.orEmpty().trimEnd('/') == y.path.orEmpty().trimEnd('/')
+        }.getOrDefault(false)
 
         /**
          * A sign-in callback, HA's dashboard editor or its More Info dialog (a script's fields) on the page: the user is

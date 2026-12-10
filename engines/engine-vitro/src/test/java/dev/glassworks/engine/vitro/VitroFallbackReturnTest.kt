@@ -766,6 +766,11 @@ class VitroFallbackReturnTest {
         idle()
         assertFallback(page, fp)
         assertEquals("$base/home/areas-lounge?historyBack=1", host.locations.last())
+        // HA's arrow there goes back within HA's page (it has history now), to the Light panel: still HA's page.
+        fb.fallbackOpen().host.onLocationChange("$base/light?historyBack=1")
+        Thread.sleep(150)
+        idle()
+        assertFallback(page, fp)
         val readies = host.messages("ready").size
         fb.fallbackOpen().host.onLocationChange("$base/home")
         awaitMain("the Home panel") { host.messages("ready").size > readies }
@@ -773,6 +778,61 @@ class VitroFallbackReturnTest {
         assertEquals("$base/home/overview", host.locations.last())
         assertEquals("HA's page isn't opened again", listOf("$base/light?historyBack=1"), fp.loads.toList())
         assertFalse("the Light panel is no step back", page.canGoBack)
+    }
+
+    /**
+     * The same arrow when the user's default panel isn't `home` (`getDefaultPanelUrlPath`: their own or the system's
+     * `default_panel`): HA sends `/` to that dashboard, here one Vitro draws. Still Back, to the Home panel the Light
+     * panel came from, not that dashboard; and the Light panel is no step back after it.
+     */
+    @Test fun homeAssistantsBackArrowReturnsToTheHomePanelWhateverTheDefaultPanel() {
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        summaryTile(page, "light").performClick()
+        awaitMain("HA's Light panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        val readies = host.messages("ready").size
+        val asked = server.commands("lovelace/config").count { it.optString("url_path") == "wall-test" }
+        fb.fallbackOpen().host.onLocationChange("$base/")
+        fb.fallbackOpen().host.onLocationChange("$base/wall-test")
+        awaitMain("the Home panel") { host.messages("ready").size > readies }
+        Thread.sleep(150)
+        idle()
+        assertNative(page, fp)
+        assertEquals("$base/home/overview", host.locations.last())
+        assertEquals("overview", vitroView(page).let { it.dashboard!!.views[it.currentViewIndex].path })
+        assertEquals("the default dashboard isn't opened", asked, server.commands("lovelace/config").count { it.optString("url_path") == "wall-test" })
+        assertFalse("the Light panel is no step back", page.canGoBack)
+    }
+
+    /** Once HA's page has moved on from the page Vitro opened (an area), going to a dashboard is HA's own move, not its arrow. */
+    @Test fun homeAssistantsOwnMoveAfterLeavingTheLightPanelIsNoBack() {
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        summaryTile(page, "light").performClick()
+        awaitMain("HA's Light panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        fb.fallbackOpen().host.onLocationChange("$base/home/areas-lounge?historyBack=1")
+        fb.fallbackOpen().host.onLocationChange("$base/home")
+        Thread.sleep(150)
+        idle()
+        assertFallback(page, fp)
+        assertEquals("$base/home", host.locations.last())
+    }
+
+    /** Started on `/light?historyBack=1` with nothing Vitro drew before it: HA's arrow is HA's to follow, in its page. */
+    @Test fun homeAssistantsBackArrowWithNothingToGoBackToStaysHomeAssistants() {
+        server.otherPanels = summaryPanels
+        val fb = RecordingEngine()
+        val page = page(engine(fb, settings.copy(dashboard = "$base/light?historyBack=1")))
+        page.load("$base/light?historyBack=1")
+        awaitMain("HA's Light panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        fb.fallbackOpen().host.onLocationChange("$base/home")
+        Thread.sleep(150)
+        idle()
+        assertFallback(page, fp)
+        assertEquals("$base/home", host.locations.last())
     }
 
     /** Started straight on `/light` (the panel set to it, or a cold start there): HA's page, never "New section". */
