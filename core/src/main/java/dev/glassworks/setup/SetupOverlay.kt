@@ -1091,7 +1091,7 @@ class SetupOverlay(
             val start = length
             append(haName)
             setSpan(ForegroundColorSpan(TX), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            append(" under Discovered, and click Add.")
+            append(" under Discovered, and click Add. $BUILT_IN")
         }
         // Manual add: Add integration → ESPHome → host + port.
         foot.text = "Adding manually? ${m.panelIp ?: "<panel IP>"} · port 6053"
@@ -1169,6 +1169,8 @@ class SetupOverlay(
         cardTitle.text = "Scan to sign in"
         cardBody.text = if (m.signinMoved) "Home Assistant moved to a new address. Scan this QR code with your phone to sign in again."
             else "Point your phone's camera at this QR code to sign in to Home Assistant without typing on this screen."
+        foot.text = SIGNIN_WHY
+        foot.visibility = View.VISIBLE
         plainLeft.text = "Sign in on this panel instead"
         plainLeft.visibility = View.VISIBLE
         plainLeft.setOnClickListener { onUsePanel?.invoke() }
@@ -1218,7 +1220,7 @@ class SetupOverlay(
             val start = length
             append(haName)
             setSpan(ForegroundColorSpan(TX), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            append(" under Discovered, and click Add. If this panel was added before a reinstall, click Reconfigure to re-authenticate its existing entry.")
+            append(" under Discovered, and click Add. $BUILT_IN If this panel was added before a reinstall, click Reconfigure to re-authenticate its existing entry.")
         }
         waitingText.text = if (checking) HA_CHECKING else "Waiting for Home Assistant…"
         foot.text = "Or finish from a browser: $url"
@@ -1568,6 +1570,14 @@ class SetupOverlay(
 
         /** Add panel's waiting line while Home Assistant may still connect on its own ([Model.haChecking]). */
         const val HA_CHECKING = "Checking if Home Assistant already recognizes this panel…"
+
+        /**
+         * Setup asks for a sign-in and then for Home Assistant to add the panel, which reads as installing something in
+         * Home Assistant. It isn't (docs/principles.md), so both steps say so: a reader removed the app at this step
+         * (Reddit launch thread, 2026-12-10).
+         */
+        const val SIGNIN_WHY = "Only to show your dashboards. Nothing gets installed in Home Assistant."
+        const val BUILT_IN = "This uses Home Assistant's built-in ESPHome integration, so there's nothing to install."
 
         /** Without touch, Bluetooth setup fills the Wi-Fi card while it takes Wi-Fi: open by itself, a retry, a join. */
         private val NO_TOUCH_IMPROV = setOf(WifiStep.Phase.AUTHORIZED, WifiStep.Phase.FAILED, WifiStep.Phase.CONNECTING)

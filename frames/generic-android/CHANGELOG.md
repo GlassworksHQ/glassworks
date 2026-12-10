@@ -11,6 +11,10 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Changed
+- **Setup says up front that nothing gets installed in Home Assistant.** The sign-in step says what the sign-in
+  is for, and the Add to Home Assistant step says it uses Home Assistant's built-in ESPHome integration.
+
 ### Added
 - **A Google Play build, ready for its first upload.** `dev.glassworks.play` is the Android 8+ app as Google Play
   installs and updates it: it never downloads an update itself. When Play serves a newer version, Home Assistant's
