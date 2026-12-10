@@ -255,6 +255,13 @@ class FakeHaServer {
     @Volatile var missingDashboards: Set<String> = setOf("missing")
 
     /**
+     * HA's panels that are no Lovelace dashboard, url path to `component_name` (`light` to `light`, the Home panel's
+     * summaries'): in `get_panels`, and `lovelace/config` answers `config_not_found` for them, as HA core does for a
+     * url path that is no dashboard.
+     */
+    @Volatile var otherPanels: Map<String, String> = emptyMap()
+
+    /**
      * Error codes the next `lovelace/config` requests answer with, one per request, before the config (HA still
      * starting answers `unknown_command`). Empty: every request is answered as usual.
      */
@@ -323,6 +330,7 @@ class FakeHaServer {
             if (effective && !admin) continue
             out.put(path, JSONObject().put("component_name", "lovelace").put("url_path", path).put("require_admin", effective))
         }
+        for ((path, component) in otherPanels) out.put(path, JSONObject().put("component_name", component).put("url_path", path).put("require_admin", false))
         return out
     }
 
@@ -574,7 +582,7 @@ class FakeHaServer {
                 val error = configError ?: configFailures.poll()
                 when {
                     // No url_path is the default dashboard, `lovelace`.
-                    m.optString("url_path").ifEmpty { "lovelace" } in missingDashboards -> fail(sock, id, "config_not_found")
+                    m.optString("url_path").ifEmpty { "lovelace" }.let { it in missingDashboards || it in otherPanels } -> fail(sock, id, "config_not_found")
                     error != null -> fail(sock, id, error)
                     else -> ok(sock, id, dashboardConfigs[m.optString("url_path").ifEmpty { "lovelace" }] ?: dashboardConfig)
                 }

@@ -680,6 +680,105 @@ class VitroFallbackReturnTest {
         assertEquals("straight back to it, not through Overview", asked, overviewRequests())
     }
 
+    /** HA's panels the Home panel's summaries open: their own strategies, no Lovelace dashboards. */
+    private val summaryPanels = mapOf("light" to "light", "climate" to "climate", "security" to "security", "maintenance" to "maintenance", "energy" to "energy")
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    /** The Home panel's summary tile for [key] (`light`), as drawn. */
+    private fun summaryTile(page: Page, key: String): View = all(vitroView(page))
+        .filterIsInstance<dev.glassworks.engine.vitro.cards.HomeSummaryCardView>()
+        .single { v -> v.javaClass.getDeclaredField("summary").also { it.isAccessible = true }.get(v) == key }
+
+    /** The Home panel, natively, its Light summary on screen ([summaryPanels]). */
+    private fun homePanel(fb: RecordingEngine): Page {
+        server.otherPanels = summaryPanels
+        val page = page(engine(fb, settings.copy(dashboard = overview)))
+        page.load(overview)
+        awaitMain("the Home panel") { host.messages("ready").isNotEmpty() }
+        assertEquals("$base/home/overview", host.locations.last())
+        return page
+    }
+
+    /**
+     * The Home panel's Light summary (`/light?historyBack=1`) opens HA's own Light panel, which draws itself from its
+     * strategy: never the "New section" view of a dashboard with no config, which stranded a Shelly XL there. Back is
+     * the Home panel again, natively.
+     */
+    @Test fun theHomePanelsLightSummaryOpensHomeAssistantsLightPanelAndBackReturnsNatively() {
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        summaryTile(page, "light").performClick()
+        awaitMain("HA's Light panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        assertFallback(page, fp)
+        assertEquals(listOf("$base/light?historyBack=1"), fp.loads.toList())
+        assertEquals("the Home panel stays the dashboard Vitro holds", "overview", vitroView(page).dashboard!!.views.first().path)
+        assertTrue(page.canGoBack)
+
+        val readies = host.messages("ready").size
+        page.goBack()
+        awaitMain("the Home panel") { host.messages("ready").size > readies }
+        assertNative(page, fp)
+        assertEquals("$base/home/overview", host.locations.last())
+        assertEquals("overview", vitroView(page).let { it.dashboard!!.views[it.currentViewIndex].path })
+    }
+
+    /** Every summary that opens one of HA's panels hands it to HA's frontend, with its query. */
+    @Test fun everySummaryPanelIsHomeAssistantsPage() {
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        val paths = listOf("/light?historyBack=1", "/climate?historyBack=1", "/security?historyBack=1",
+            "/maintenance?historyBack=1&backPath=/home", "/energy?historyBack=1&backPath=/home")
+        for (path in paths) {
+            val loads = fb.opens.size.let { if (it == 0) 0 else fb.fallbackPage().loads.size }
+            page.load(path)
+            awaitMain("$path in HA's frontend") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.size > loads }
+            assertEquals("$base$path", fb.fallbackPage().loads.last())
+            assertFallback(page, fb.fallbackPage())
+            val readies = host.messages("ready").size
+            page.goBack()
+            awaitMain("the Home panel after $path") { host.messages("ready").size > readies }
+            assertNative(page, fb.fallbackPage())
+            assertEquals("$base/home/overview", host.locations.last())
+        }
+        assertEquals("the Home panel throughout", "overview", vitroView(page).dashboard!!.views.first().path)
+    }
+
+    /**
+     * HA's own back arrow on its Light panel (`goBack()`): the fallback's fresh page has no history, so HA navigates to
+     * `/` and its router to the Home panel. Vitro takes that as Back, to the Home panel natively.
+     */
+    @Test fun homeAssistantsBackArrowOnTheLightPanelReturnsToTheHomePanelNatively() {
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        summaryTile(page, "light").performClick()
+        awaitMain("HA's Light panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        fb.fallbackOpen().host.onLocationChange("$base/light?historyBack=1")
+        idle()
+        assertFallback(page, fp)
+        val readies = host.messages("ready").size
+        fb.fallbackOpen().host.onLocationChange("$base/home")
+        awaitMain("the Home panel") { host.messages("ready").size > readies }
+        assertNative(page, fp)
+        assertEquals("$base/home/overview", host.locations.last())
+        assertEquals("HA's page isn't opened again", listOf("$base/light?historyBack=1"), fp.loads.toList())
+        assertFalse("the Light panel is no step back", page.canGoBack)
+    }
+
+    /** Started straight on `/light` (the panel set to it, or a cold start there): HA's page, never "New section". */
+    @Test fun aColdStartOnTheLightPanelIsHomeAssistantsPage() {
+        server.otherPanels = summaryPanels
+        val fb = RecordingEngine()
+        val page = page(engine(fb, settings.copy(dashboard = "$base/light")))
+        page.load("$base/light")
+        awaitMain("HA's Light panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        assertFallback(page, fb.fallbackPage())
+        assertEquals(listOf("$base/light"), fb.fallbackPage().loads.toList())
+        assertTrue("never a view of its own", vitroView(page).dashboard == null)
+    }
+
     /**
      * #1858 review: a panel set to Overview (no config, no `lovelace` dashboard) while Home Assistant is in recovery mode:
      * the Home panel's view is HA's frontend's. Overview is that page, so Back has nowhere to go; pressing it fetches

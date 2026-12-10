@@ -740,6 +740,10 @@ class HaDashboardClient(
 
         /** The default dashboard's panel (`lovelace`), the one a request with no url path opens. */
         const val DEFAULT_DASHBOARD_PANEL = "lovelace"
+
+        /** `get_panels`' `component_name` for a Lovelace dashboard: the only panels `lovelace/config` is for. */
+        const val LOVELACE_COMPONENT = "lovelace"
+
         const val SEND_FAILED = "send_failed"
 
         /**
