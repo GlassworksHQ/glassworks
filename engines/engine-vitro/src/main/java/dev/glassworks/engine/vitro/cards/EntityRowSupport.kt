@@ -529,6 +529,14 @@ internal object EntityRowSupport {
     /** `state-badge.ts:210`: `update` badges have `has-no-radius` (square); others are circular (`border-radius: 50%`). */
     fun isSquareBadge(entityId: String): Boolean = entityId.substringBefore('.') == "update"
 
+    /**
+     * An SVG picture by URL (its path ends `.svg` or `.svgz`): HA's state-badge, tile and area card draw it whole, and
+     * Vitro's picture loader decodes bitmaps only, so a card shows what it shows with no picture and doesn't fetch it
+     * (Vitro draws one in 1.1.1, #1811).
+     */
+    fun isSvgPicture(url: String): Boolean =
+        url.trim().substringBefore('#').substringBefore('?').lowercase().let { it.endsWith(".svg") || it.endsWith(".svgz") }
+
     /** Draws a 40×40 cover-scaled `state-badge` image (circular or square) directly on a row's Canvas. */
     class RowBadgePicture(private val owner: View) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -536,6 +544,8 @@ internal object EntityRowSupport {
             private set
         private var square = false
         private var bitmap: Bitmap? = null
+        /** No picture to draw (an SVG, or a load that failed): the row's icon shows, as with none. */
+        private var failed = false
         private var shaderSize = -1
 
         fun bind(ctx: VitroCardContext, newUrl: String?, isSquare: Boolean) {
@@ -543,12 +553,14 @@ internal object EntityRowSupport {
             if (newUrl == url) return
             url = newUrl
             bitmap = null
+            failed = newUrl != null && isSvgPicture(newUrl)
             paint.shader = null
             shaderSize = -1
-            if (newUrl != null) {
+            if (newUrl != null && !failed) {
                 ctx.loadImage(newUrl, owner = owner) { bmp ->
                     if (url == newUrl) {
                         bitmap = bmp
+                        failed = bmp == null
                         paint.shader = null
                         shaderSize = -1
                         owner.invalidate()
@@ -558,9 +570,9 @@ internal object EntityRowSupport {
             owner.invalidate()
         }
 
-        /** Draws the picture at ([left], [top]) of side [size]. Returns true whenever a picture URL is active (hiding the icon). */
+        /** Draws the picture at ([left], [top]) of side [size]. True while a picture is loading or shown (hiding the icon). */
         fun draw(canvas: Canvas, left: Int, top: Int, size: Int): Boolean {
-            if (url == null) return false
+            if (url == null || failed) return false
             val b = bitmap ?: return true
             if (b.width <= 0 || b.height <= 0 || size <= 0) return true
             if (paint.shader == null || shaderSize != size) {
