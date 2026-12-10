@@ -340,7 +340,7 @@ class VitroRawConfigReadRatchetTest {
             "cards/PictureElementsCard.kt" to 14,
             "cards/PictureHeaderFooterView.kt" to 3,
             "cards/ShortcutCard.kt" to 4,
-            "cards/SpecialRows.kt" to 8,
+            "cards/SpecialRows.kt" to 7,
             "cards/StackInCard.kt" to 2,
             "cards/StatisticCard.kt" to 6,
             "cards/StatisticsGraphCard.kt" to 6,
