@@ -165,7 +165,7 @@ Shipping alongside Vitro in 1.1:
 - **Live screen rotation, manual brightness, battery sensors, and thermal status** right from the panel, Manage, or Home Assistant.
 - **S1 Plus radio modes out of beta:** Zigbee/Thread repeaters and Zigbee2MQTT (`EZSP 18`) graduate from experimental.
 - **Sharper camera presence and Mirror polish:** Lighting-invariant camera presence now rejects auto-exposure shifts and localized light changes, and lululemon Studio Mirror installs grant microphone, camera, and location permissions automatically on first boot.
-- **Kiln upgrades and 1-tap Obtainium:** Redesigned 3D device picker with Clarity grades and search, factory-reset right inside Undo, and 1-tap Obtainium updates for Android 8+ tablets.
+- **Kiln upgrades and 1-tap Obtainium:** Redesigned 3D device picker with Clarity grades and search, a factory reset right inside Undo on the frames that support one (not the Shelly XL, whose Undo keeps your data), and 1-tap Obtainium updates for Android 8+ tablets.
 
 ## Give it a spin
 
