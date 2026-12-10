@@ -512,11 +512,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     /** [fetchImage]'s request and decode, on the pool: the bitmap, or null on any failure but [ImageBody.SpoolBusy]. */
     private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean): Bitmap? =
         runCatching {
-            val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5_000
-                readTimeout = 8_000
-                if (!public) haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
-            }
+            val conn = openFollowingRedirects(fullUrl, withToken = !public) ?: return@runCatching null
             try {
                 // Bounded before decoding: a picture past [ImageBody.MAX_IMAGE_BYTES] is spooled to a file and decoded
                 // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
@@ -576,11 +572,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     /** [loadSvg]'s request and parse, on the pool: the image, or null on any failure. */
     private fun fetchSvg(fullUrl: String): dev.glassworks.engine.vitro.cards.MdSvg? =
         runCatching {
-            val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5_000
-                readTimeout = 8_000
-                haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
-            }
+            val conn = openFollowingRedirects(fullUrl, withToken = true) ?: return@runCatching null
             try {
                 if (conn.responseCode in 200..299) {
                     dev.glassworks.engine.vitro.cards.MdSvg.parse(String(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_SVG_BYTES) }, Charsets.UTF_8))
@@ -617,12 +609,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val fullUrl = absoluteUrl(path) ?: run { main.post { done(null) }; return }
         IMAGE_POOL.execute {
             val parsed = runCatching {
-                val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5_000
-                    readTimeout = 8_000
-                    setRequestProperty("Accept", "application/json")
-                    haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
-                }
+                val conn = openFollowingRedirects(fullUrl, withToken = true) { setRequestProperty("Accept", "application/json") }
+                    ?: return@runCatching null
                 try {
                     if (conn.responseCode in 200..299) {
                         val body = conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_JSON_BYTES) }
@@ -636,6 +624,40 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             }.getOrNull()
             main.post { done(parsed) }
         }
+    }
+
+    /**
+     * `GET`s [url], following its redirects here rather than in the platform's HTTP stack, so each hop decides its own
+     * credentials: the panel's token goes with a request ([withToken]) only to Home Assistant's own origin ([haToken]),
+     * never to a host, port or scheme a redirect leads to (#1826: whether the platform's own following forwards an
+     * `Authorization` header to another host is its implementation's choice). Up to [MAX_REDIRECTS] hops, http(s) only,
+     * as the browser follows them (across schemes too). The connection whose response isn't a redirect, its code read;
+     * null when the chain ends nowhere (too many hops, another scheme, no `Location`).
+     */
+    private fun openFollowingRedirects(url: String, withToken: Boolean, configure: HttpURLConnection.() -> Unit = {}): HttpURLConnection? {
+        var target = URL(url)
+        repeat(MAX_REDIRECTS + 1) {
+            if (target.protocol != "http" && target.protocol != "https") return null
+            val conn = (target.openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 5_000
+                readTimeout = 8_000
+                configure()
+                if (withToken) haToken(target.toString())?.let { setRequestProperty("Authorization", "Bearer $it") }
+            }
+            val code = try {
+                conn.responseCode
+            } catch (e: Exception) {
+                conn.disconnect()
+                throw e
+            }
+            if (code !in REDIRECT_CODES) return conn
+            val location = conn.getHeaderField("Location")
+            conn.disconnect()
+            // Relative to the hop that sent it, as the browser resolves it.
+            target = URL(target, location ?: return null)
+        }
+        return null
     }
 
     /** The panel's token for [url] on Home Assistant's own origin; an image on any other host gets no credentials. */
@@ -662,6 +684,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             "light", "switch", "fan", "input_boolean", "cover", "lock",
             "automation", "script", "humidifier", "siren", "valve",
         )
+
+        /** The redirects [openFollowingRedirects] follows, and how many in a row (the browser's limit is 20; a picture's needs few). */
+        private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+        private const val MAX_REDIRECTS = 5
 
         /** The largest SVG [loadSvg] reads. */
         private const val MAX_SVG_BYTES = 512 shl 10
