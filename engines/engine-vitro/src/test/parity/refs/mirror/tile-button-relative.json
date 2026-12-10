@@ -1,7 +1,9 @@
 {
  "case": "tile-button-relative",
  "frame": "mirror",
- "haVersion": "2026.11.0",
+ "source": "fakeha",
+ "pngSha256": "187e8d103b2bcf1f12219c5f308e9b08539d0eb37da027072c0dfc5eaa4260f6",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -35,10 +37,23 @@
    "text": "Hallway chime",
    "x": 56,
    "y": 12.61,
-   "w": 92.53,
+   "w": 94.31,
    "h": 16,
    "size": 14,
    "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "5 minutes ago",
+   "x": 56,
+   "y": 32,
+   "w": 83.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }
@@ -77,5 +92,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

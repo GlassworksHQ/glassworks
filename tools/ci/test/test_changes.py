@@ -118,6 +118,25 @@ class PrTypes(unittest.TestCase):
     def test_an_s1_only_module_skips_the_generic_size_check(self):
         self.assertNotIn('size_generic', running('frames/aqara-s1-plus/panes/wall-base/src/main/java/a/B.kt'))
 
+    def test_the_capture_browser_check_runs_where_ci_runs_it(self):
+        # app-tests' engine-vitro-parity shard runs it (#1869); the rest of tools/vitro-parity/test runs in scripts.
+        self.assertIn('capture-env.e2e.test.mjs', (ROOT / '.github/workflows/pr.yml').read_text())
+        self.assertTrue({'app', 'app_vitro'} <= running('tools/vitro-parity/test/capture-env.e2e.test.mjs'))
+        self.assertNotIn('app_vitro', running('tools/vitro-parity/test/test_report_issues.py'))
+
+    def test_the_devicepage_e2e_suites_run_where_ci_runs_them(self):
+        # Every suite GW_VITRO_DEVICEPAGE_E2E gates runs in app-tests' engine-vitro-parity shard, which has Chromium
+        # (#1874), and a change to one runs that shard: a new suite fails here until it's wired in.
+        suites = sorted(p.name for p in (ROOT / 'tools/vitro-parity/test').glob('*.e2e.test.mjs')
+                        if 'GW_VITRO_DEVICEPAGE_E2E' in p.read_text(encoding='utf-8'))
+        self.assertIn('confighold.e2e.test.mjs', suites)
+        pr = (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')
+        step = re.search(r"GW_VITRO_DEVICEPAGE_E2E: '1'\n\s+run: node --test (.+)\n", pr)
+        self.assertIsNotNone(step, "pr.yml has no step that runs the devicepage e2e suites with GW_VITRO_DEVICEPAGE_E2E: '1'")
+        self.assertEqual(sorted(Path(f).name for f in step.group(1).split()), suites)
+        for name in suites:
+            self.assertTrue({'app', 'app_vitro'} <= running(f'tools/vitro-parity/test/{name}'), name)
+
     def test_clarity_runs_its_tests(self):
         self.assertEqual(running('tools/perf/perfrun.py'), {'perf', 'perf_webrtc', 'web'})
 

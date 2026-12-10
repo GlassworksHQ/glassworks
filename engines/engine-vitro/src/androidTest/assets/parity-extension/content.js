@@ -33,6 +33,8 @@
   // HA's marquee (`ha-marquee-text`, the clock card's date line) held at its start on every element, on HA's page and
   // in an island's alike (holdMarquee, below).
   inject(holdMarquee());
+  // A dashboard HA generates from a strategy, generated once HA has its lovelace strings (holdStrategyConfig, below).
+  if (!location.pathname.includes("/__vitro/island/")) inject(holdStrategyConfig());
   // A Vitro island's page (VitroIslandServer's /__vitro/island/, a GeckoView page of its own inside Vitro): its endless
   // animations cancelled and its others finished, as the run's web probe does on HA's page before each capture
   // (`freeze` in tools/vitro-parity/lib/devicepage.mjs, the same steps). The probe never reaches an island's page, so a
@@ -84,6 +86,7 @@
   const island = /\/__vitro\/island\/([A-Za-z0-9]+)$/.exec(location.pathname);
   if (control && !island) browser.storage.local.set({ gw_control: control }).catch(() => {});
   if (island) {
+    inject(cardErrorHook());
     browser.storage.local.get("gw_control").then((got) => {
       if (got && got.gw_control) inject(islandReport(got.gw_control, island[1]));
     }, () => {});
@@ -394,6 +397,125 @@
   })();`;
   }
 
+  /**
+   * What an island page's card said when it couldn't be made: island-bridge.js tells the panel `cardError` over its
+   * socket (what the card's setConfig threw, or the custom element it waits for) and `cardDefined` once that script came.
+   * The page keeps the last one where its report reads it ([islandReport]'s `cardError`), so a missed island's report
+   * line says why (#1599). Injected at document_start, before the bridge module opens its socket; every line still goes.
+   */
+  function cardErrorHook() {
+    return `(() => {
+    const WS = window.WebSocket;
+    if (!WS || !WS.prototype || WS.prototype.__vitroParityHooked) return;
+    const send = WS.prototype.send;
+    WS.prototype.send = function (data) {
+      if (typeof data === 'string') {
+        for (const line of data.split('\\n')) {
+          if (!line) continue;
+          try {
+            const m = JSON.parse(line);
+            if (m && m.type === 'cardError') window.__vitroParityCardError = { message: String(m.message || ''), waiting: !!m.waiting };
+            else if (m && m.type === 'cardDefined') window.__vitroParityCardError = null;
+          } catch (e) {}
+        }
+      }
+      return send.apply(this, arguments);
+    };
+    WS.prototype.__vitroParityHooked = true;
+  })();`;
+  }
+
+  /**
+   * HA's answer to `lovelace/config` held back, when the dashboard it gives has a strategy (on the dashboard or a view),
+   * until HA's page has its `lovelace` strings (the translation fragment HA fetches for the panel), at most 5 s (#1871).
+   *
+   * HA generates a strategy view once, from the `hass.localize` it has when it starts (frontend 20261125.1:
+   * `generateDefaultViewConfig`'s `const { localize } = hass`), and again only when a registry changes, never when a
+   * translation arrives. `original-states` titles its helpers card with a key of that fragment
+   * (`ui.panel.lovelace.strategy.original-states.helpers`), and HA fetches the fragment at about the time it fetches the
+   * dashboard. When the dashboard came first, HA generated the card with no title, a row shorter, and the next card went
+   * to another masonry column than Vitro's (`view/original-states-view`, CI runs 48533414823 and 48546265051; 3 runs in 25
+   * on METIS's emulator). Held, HA generates its first generation as it does when the fragment wins, which it usually
+   * does: the same strings, and still without the backend's integration titles ("light", not "Light"), which HA's first
+   * generation never has and Vitro models (OriginalStatesStrategy.Inputs.titlesInHass). Having HA generate the view
+   * again afterwards gave it the titles too, the view of a later generation, which isn't what HA shows on a fresh load.
+   *
+   * Nothing else waits: another answer on the socket goes on at once, and a dashboard with no strategy isn't held. The
+   * page keeps how long it waited in `window.__gwConfigHold` (the probe's `configHold`). The `lovelace` fragment is in
+   * once `hass.localize` gives the helpers title: HA's own `__loadedFragmentTranslations` isn't enough, since
+   * `_loadFragmentTranslations` adds the fragment there in a `.finally` even when `_updateResources` gave up for a newer
+   * load, with none of its strings in `hass` yet.
+   */
+  function holdStrategyConfig() {
+    return `(() => {
+    const WS = window.WebSocket;
+    if (!WS || !WS.prototype || WS.prototype.__gwStrategyHold) return;
+    WS.prototype.__gwStrategyHold = true;
+    const LIMIT_MS = 5000;
+    const asked = new WeakMap();
+    const items = (data) => { try { const m = JSON.parse(data); return Array.isArray(m) ? m : [m]; } catch (e) { return null; } };
+    const send = WS.prototype.send;
+    WS.prototype.send = function (data) {
+      if (typeof data === 'string' && data.includes('lovelace/config')) {
+        for (const m of items(data) || []) {
+          if (m && m.type === 'lovelace/config') { if (!asked.has(this)) asked.set(this, new Set()); asked.get(this).add(m.id); }
+        }
+      }
+      return send.apply(this, arguments);
+    };
+    const strategic = (c) => !!c && typeof c === 'object' && (!!c.strategy || (Array.isArray(c.views) && c.views.some((v) => v && v.strategy)));
+    const KEY = 'ui.panel.lovelace.strategy.original-states.helpers';
+    // Why the last check couldn't run on a page whose \`home-assistant\` has its hass (a frontend that moved what it
+    // reads: hass.localize missing or throwing), else null.
+    let broken = null;
+    const ready = () => {
+      const ha = document.querySelector('home-assistant');
+      broken = null;
+      // No element, or one with no hass yet: HA still booting (its index.html has a static home-assistant from the first
+      // paint, and core.ts preloads lovelace/config before app.js upgrades it and sets hass), not a broken check.
+      if (!ha || !ha.hass || typeof ha.hass !== 'object') return false;
+      if (typeof ha.hass.localize !== 'function') { broken = 'home-assistant has no hass.localize'; return false; }
+      try { return !!ha.hass.localize(KEY); } catch (e) { broken = 'hass.localize threw: ' + String((e && e.message) || e).slice(0, 200); return false; }
+    };
+    const wrapped = new WeakMap();
+    // HA's handler is one function per connection, kept across a reconnect's new socket: the socket is the one calling.
+    const wrap = (fn) => function (ev) {
+      const ids = asked.get(this);
+      const all = ids && ids.size && typeof ev.data === 'string' ? items(ev.data) : null;
+      const answers = all ? all.filter((m) => m && m.type === 'result' && ids.has(m.id)) : [];
+      // An answer ends its request, held or not: a page that asked once isn't read twice for the rest of its life.
+      for (const m of answers) ids.delete(m.id);
+      const held = answers.filter((m) => m.success && strategic(m.result) && !ready());
+      if (!held.length) return fn.call(this, ev);
+      const rest = all.filter((m) => !held.includes(m));
+      if (rest.length) fn.call(this, { data: JSON.stringify(rest.length === 1 ? rest[0] : rest), target: ev.target });
+      // Timed by performance.now(): the screen's held clock (holdClock) stops Date.now() within 999 ms of its instant.
+      const t0 = performance.now();
+      const tick = () => {
+        const waited = Math.round(performance.now() - t0);
+        const ok = ready();
+        if (!ok && waited < LIMIT_MS) { setTimeout(tick, 20); return; }
+        // Timed out only when the check at the deadline isn't ready either: strings in by then went with the config.
+        // Out of time with a check that couldn't run, the hook is broken, and every strategy dashboard waits 5 s for
+        // nothing; the device run fails on it (tools/vitro-parity/lib/confighold.mjs, #1874).
+        window.__gwConfigHold = { ms: waited, timedOut: !ok, ...(!ok && broken ? { broken } : {}) };
+        for (const m of held) fn.call(this, { data: JSON.stringify(m), target: ev.target });
+      };
+      tick();
+    };
+    const add = WS.prototype.addEventListener;
+    const remove = WS.prototype.removeEventListener;
+    WS.prototype.addEventListener = function (type, fn, opts) {
+      if (type !== 'message' || typeof fn !== 'function') return add.call(this, type, fn, opts);
+      if (!wrapped.has(fn)) wrapped.set(fn, wrap(fn));
+      return add.call(this, type, wrapped.get(fn), opts);
+    };
+    WS.prototype.removeEventListener = function (type, fn, opts) {
+      return remove.call(this, type, (type === 'message' && wrapped.get(fn)) || fn, opts);
+    };
+  })();`;
+  }
+
   /** Runs [src] in the page's own world, where its elements' properties (Lit's, the island's) are readable. */
   function inject(src) {
     const s = document.createElement("script");
@@ -419,6 +541,38 @@
     let sent = '';
     let sentAt = 0;
     let busy = false;
+    // Whether the page still makes frames (#1721: an island whose report held HA's layout while Vitro showed a wider
+    // one): each report tick asks for one animation frame, and counts those that came. A page that doesn't paint
+    // (hidden, or its surface gone) stops counting, and the time since its last frame grows.
+    let frames = 0;
+    let lastFrame = performance.now();
+    let frameAsked = false;
+    const askFrame = () => {
+      if (frameAsked || typeof requestAnimationFrame !== 'function') return;
+      frameAsked = true;
+      requestAnimationFrame(() => { frameAsked = false; frames++; lastFrame = performance.now(); });
+    };
+    // How many times the card's mount changed width since the page loaded (#1721): a card that the island width loop
+    // relaid (its mount between the island's width and its page view's, over and over) counts every change, where a
+    // settled one counts its first answer at most. A resize observer, so a change between two reports counts too; each
+    // report tick looks for a mount made since (a page builds it with its card).
+    let mountChanges = 0;
+    let mountWatched = null;
+    let mountWidth = null;
+    const watchMount = () => {
+      try {
+        const m = document.getElementById('mount');
+        if (!m || m === mountWatched || typeof ResizeObserver !== 'function') return;
+        mountWatched = m;
+        new ResizeObserver((entries) => {
+          for (const e of entries) {
+            const w = Math.round(e.contentRect.width * 10) / 10;
+            if (mountWidth !== null && w !== mountWidth) mountChanges++;
+            mountWidth = w;
+          }
+        }).observe(m);
+      } catch (err) { /* none in the contract test's sandbox */ }
+    };
     // mini-media-player (1.16.12, main.ts) keeps its own measure of the card: \`break\` (narrow, under 390 px) and
     // \`cardHeight\` (its ha-card's height), which its ResizeObserver takes on an animation frame, throttled to 250 ms.
     // \`break\` starts false, not unset, so a card whose observer hasn't run yet (an island page that wasn't painting)
@@ -481,6 +635,8 @@
       });
       return {
         card: !!s, settled: !!(s && s.settled), error: !!(s && s.error), waiting: !!(s && s.waiting),
+        // What the card's setConfig threw (or the element it waits for), as the bridge told the panel (cardErrorHook).
+        cardError: (window.__vitroParityCardError && window.__vitroParityCardError.message) || null,
         // A hidden page (its browser inactive) paints nothing: GeckoView keeps its last frame, which can be its card
         // before its icons loaded while the page has them (x-sections-island-plain-light at 498 px, run 47380116517:
         // every icon here had its path). DeviceParityRun doesn't count a hidden page as done.
@@ -512,19 +668,32 @@
         })(),
         undefinedNames: [...new Set(all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).map((e) => e.localName))].slice(0, 4),
         updating: all.filter((e) => e.isUpdatePending === true).length,
+        // The card's mount as the page lays it out (#1721): its width, the width style the overflow answer gave it (px:
+        // the island's width, or held for the answer; calc(...): following the view, less its reach), the viewport's
+        // width, CSS px, and how many times its width changed (mountChanges).
+        mount: (() => {
+          try {
+            const m = document.getElementById('mount');
+            if (!m) return null;
+            const r = (el) => Math.round(el.getBoundingClientRect().width * 10) / 10;
+            return { w: r(m), style: (m.style && m.style.width) || '', view: r(document.documentElement), changes: mountChanges };
+          } catch (err) { return null; } // none in the contract test's sandbox
+        })(),
         undefinedElements: all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length,
       };
     };
     setInterval(async () => {
+      askFrame();
+      watchMount();
       if (busy) return;
       let now;
       try { now = JSON.stringify(state()); } catch (e) { return; }
       if (now === sent && performance.now() - sentAt < 2000) return;
       busy = true;
       try {
-        // The page's clock goes on the posted report only, not the compared state: a moving clock alone doesn't post
-        // again (a page whose progress bar stood elsewhere than HA's read another time, #1721).
-        await fetch(control + '/island/state', { method: 'POST', body: JSON.stringify({ id, state: { ...JSON.parse(now), clock: Date.now() } }), headers: { 'Content-Type': 'text/plain' } });
+        // The page's clock and its frames go on the posted report only, not the compared state: a moving clock alone
+        // doesn't post again (a page whose progress bar stood elsewhere than HA's read another time, #1721).
+        await fetch(control + '/island/state', { method: 'POST', body: JSON.stringify({ id, state: { ...JSON.parse(now), clock: Date.now(), frames, sinceFrame: Math.round(performance.now() - lastFrame) } }), headers: { 'Content-Type': 'text/plain' } });
         sent = now;
         sentAt = performance.now();
       } catch (e) { /* the run's server is between batches */ }

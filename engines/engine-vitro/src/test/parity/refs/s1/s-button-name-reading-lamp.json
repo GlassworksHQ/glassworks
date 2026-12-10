@@ -1,6 +1,8 @@
 {
  "case": "s-button-name-reading-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "10b3bf7a01c2fe2909f74e7888ce39236a0d0d5f880d7c74708c495ca92666d6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

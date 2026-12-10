@@ -89,6 +89,25 @@ class CheckNewerTest(Scratch):
         self.assertNotEqual(0, self.check("frames/lululemon-mirror", "1.9.9", tags).returncode)
         self.assertEqual(0, self.check("frames/google-pixel-tablet", "1.0.0", tags).returncode)
 
+    def test_semver_betas(self):
+        tags = ["aqara-s1-plus-v1.1.0-beta.2", "aqara-s1-plus-v1.1.0-beta.1", "aqara-s1-plus-v1.0.9"]
+        r = self.check("aqara-s1-plus", "1.1.0-beta.10", tags)
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn("last aqara-s1-plus release or beta: 1.1.0-beta.2", r.stdout)
+        self.assertEqual(0, self.check("aqara-s1-plus", "1.1.0", tags).returncode)
+        self.assertNotEqual(0, self.check("aqara-s1-plus", "1.1.0-beta.2", tags).returncode)
+        self.assertNotEqual(0, self.check("aqara-s1-plus", "1.0.10", tags).returncode)
+        # After 1.1.0, its betas are lower.
+        self.assertNotEqual(0, self.check("aqara-s1-plus", "1.1.0-beta.3", ["aqara-s1-plus-v1.1.0"] + tags).returncode)
+
+    def test_a_beta_needs_a_higher_version_code(self):
+        # 1.0.60 holds code 10060: 1.1.0-beta.1 (10051) would be a downgrade for Android.
+        r = self.check("generic-android", "1.1.0-beta.1", ["generic-android-v1.0.60"])
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("versionCode 10051 is not higher than 1.0.60's, 10060", r.stdout)
+        self.assertEqual(0, self.check("generic-android", "1.1.0-beta.11", ["generic-android-v1.0.60"]).returncode)
+        self.assertEqual(0, self.check("generic-android", "1.1.0", ["generic-android-v1.0.60"]).returncode)
+
     def test_a_line_name_with_pattern_characters_is_refused(self):
         r = self.check("generic.android", "1.0.0", [])
         self.assertEqual(2, r.returncode)

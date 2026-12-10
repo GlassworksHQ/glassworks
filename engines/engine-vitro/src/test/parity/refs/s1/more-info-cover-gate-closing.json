@@ -1,6 +1,9 @@
 {
  "case": "more-info-cover-gate-closing",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "1eec5db013ab1ecc14643af2d01e66bf444edb8735252f092a49f5a162a2770f",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -61,7 +64,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Closing · 70%",
-   "x": 368,
+   "x": 373,
    "y": 92,
    "w": 214,
    "h": 42,
@@ -74,7 +77,7 @@
    "slot": 0,
    "clipped": false,
    "text": "10 minutes ago",
-   "x": 418.8,
+   "x": 423.8,
    "y": 142.19,
    "w": 112.41,
    "h": 19,
@@ -155,7 +158,8 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.gate.name": "Gate"
    },
    "entity": {}
   }
@@ -164,6 +168,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

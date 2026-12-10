@@ -1,6 +1,8 @@
 {
  "case": "x-census-horizontal-stack-of-vertical-stacks",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0ca21dcadfd42611032811516b31032fbffc1b390f7cc1233ff068875a6ab190",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

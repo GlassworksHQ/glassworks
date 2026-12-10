@@ -366,10 +366,19 @@ doesn't deploy a commit whose Refract files changed since Refract's last success
 or main moved on in between), so a Kiln that names a new download never goes live before Refract serves it. Running
 the workflow by hand for Kiln deploys Refract first when it needs it ([its README](../kiln/workers/refract/README.md#deploying)).
 
+### Versions
+
 Versions are `MAJOR.MINOR.PATCH`. For the app lines minor and patch are below 100, and the versionCode is
-`major*10000 + minor*100 + patch`, so `1.2.3` is 10203. Frame versions take each part up to 999. SemVer pre-release
-tags (`1.2.3-rc.1`) are refused, and the apps would ignore them anyway: a beta is a plain version, published as a
-GitHub pre-release ([Betas](#betas)).
+`major*10000 + minor*100 + patch`, so `1.2.3` is 10203. Frame versions take each part up to 999.
+
+An app line may also cut a **beta of its next minor or major**, `MAJOR.MINOR.0-beta.N` with N from 1 to 49
+([Betas](#betas)). Its versionCode is one of the 50 just below its release's: `1.1.0-beta.N` is `10050 + N`, so
+1.1.0-beta.1 is 10051, 1.1.0-beta.2 installs over it, and 1.1.0 (10100) installs over every beta of it. Those codes
+are 1.0.50 to 1.0.99's, so a line that has a 1.0.50 or higher can't take 1.1.0 betas below it (the plan says so). There
+are no betas of a patch (`1.1.1-beta.1`) and no other pre-releases (`1.1.0-rc.1`): they have no versionCode, and the
+plan refuses them. One rule, in four places that must agree: `build-logic/src/main/kotlin/AppVersionCode.kt` (the
+build), `core/.../update/AppVersion.kt` (the apps' update check), `tools/release/appversion.py` (the workflow) and
+`BlueprintLinks` in pane-api.
 
 ### ABIs
 
@@ -471,27 +480,38 @@ Stable takes releases only. Beta also takes GitHub pre-releases of its own line,
 highest. A lower version is never offered, so a panel that goes back to Stable keeps its beta until a stable release
 is higher.
 
-**A beta is an ordinary higher version, published as a GitHub pre-release.** It is the same tag, the same versionCode
-and the same APK a stable would be. Promoting it un-marks the pre-release on that release, so nothing is rebuilt and
-panels on Beta that already run it see no update.
+A beta is published as a GitHub pre-release, in one of two ways:
+
+- **A SemVer beta, `1.1.0-beta.1`** (the usual way). Its own tag (`aqara-s1-plus-v1.1.0-beta.1`) and APK
+  (`s1-kiosk-1.1.0-beta.1.apk`), and a versionCode just below 1.1.0's ([Versions](#versions)). Each fix is the next
+  beta, `1.1.0-beta.2`, and when it's ready you release **1.1.0** on the stable channel: a new build, which every
+  panel on Stable takes, and every panel on a 1.1.0 beta too (on either channel), since 1.1.0 is higher than its
+  betas. A Stable panel never takes a `-beta.N` version, even one published without the pre-release mark.
+- **An ordinary higher version, `1.1.0`, as a pre-release.** The same tag, versionCode and APK a stable would be.
+  Promoting it un-marks the pre-release on that release ([Promote a beta](#promote-a-beta)), so nothing is rebuilt and
+  panels on Beta that already run it see no update.
+
+A SemVer beta reaches an app that understands it: 1.0.9 and earlier refuse `-beta.N` tags, so panels on those take
+the next stable before they see one.
 
 ### Cut a beta
 
-Write the version's changelog section as for any release (its notes are the update card). Then press the button with
-`channel: beta`:
+Write the version's changelog section as for any release, `## [1.1.0-beta.1] - <date>` (its notes are the update
+card). Then press the button with `channel: beta`:
 
 ```sh
-gh workflow run release.yml --repo GlassworksHQ/glassworks --ref main -f version=1.1.0 -f channel=beta -f what=aqara-s1-plus:app
+gh workflow run release.yml --repo GlassworksHQ/glassworks --ref main -f version=1.1.0-beta.1 -f channel=beta -f what=aqara-s1-plus:app
 ```
 
 The workflow builds and checks everything as usual, and publishes each app line with `--prerelease` and
-`--latest=false`, " beta" after the title. `releases/latest` doesn't move, and Kiln, which installs
-stable releases only, doesn't offer it. **Frame releases have no betas** (the apps' frame check skips pre-releases):
-a beta run skips them, and fails if you name one.
+`--latest=false` (a plain version gets " beta" after the title). `releases/latest` doesn't move, and Kiln, which
+installs stable releases only, doesn't offer it. A `-beta.N` version on the stable channel fails the plan. **Frame
+releases have no betas** (the apps' frame check skips pre-releases): a beta run skips them, and fails if you name one.
 
 Versions keep going up across both channels: `tools/release/check-newer-than-released.sh` compares a new version with
-the line's releases **and** pre-releases, so a stable can't go out below a published beta. After beta 1.1.0, the next
-stable is 1.1.0 promoted, or 1.1.1 and up.
+the line's releases **and** pre-releases in SemVer order (1.1.0-beta.2 < 1.1.0-beta.10 < 1.1.0), and an app line's
+versionCode must go up too. So a stable can't go out below a published beta: after 1.1.0-beta.1 the next is a later
+beta or 1.1.0 and up, not 1.0.10. After a plain beta 1.1.0, the next stable is 1.1.0 promoted, or 1.1.1 and up.
 
 ### Promote a beta
 

@@ -1,6 +1,9 @@
 {
  "case": "more-info-automation-unavailable",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "f678ac086652c795e84af11c695e68aadf61cebe1a67e6771d55021fb952816e",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -73,7 +76,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Unavailable",
-   "x": 614,
+   "x": 624,
    "y": 103.8,
    "w": 72,
    "h": 16,
@@ -112,7 +115,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Never",
-   "x": 650,
+   "x": 660,
    "y": 181,
    "w": 36,
    "h": 16,
@@ -125,7 +128,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Run actions",
-   "x": 317.5,
+   "x": 322.5,
    "y": 213,
    "w": 75,
    "h": 16,
@@ -196,6 +199,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

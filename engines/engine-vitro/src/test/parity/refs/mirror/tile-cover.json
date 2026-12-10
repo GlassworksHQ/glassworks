@@ -1,6 +1,8 @@
 {
  "case": "tile-cover",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "e7b314507836beda6d58da0f9fda291904cbbefb2686b573b4649219471c0b6c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

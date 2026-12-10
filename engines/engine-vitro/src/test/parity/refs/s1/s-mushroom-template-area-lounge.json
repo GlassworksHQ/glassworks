@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-template-area-lounge",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3399a1851b24aca9b92cb65c5a28e73cca0eb6bc31049d4870c41ee4685f068f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

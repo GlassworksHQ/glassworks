@@ -1,6 +1,8 @@
 {
  "case": "more-info-activity-binary-sensor",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "ec01f75c6076dadd1a2075b0a9a8b8ebe805946b5267bb754b1fdc293691dfc3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

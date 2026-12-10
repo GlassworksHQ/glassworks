@@ -111,6 +111,7 @@ class MoreInfoUpdateTest {
         val s = sheet("on", INSTALL)
         assertEquals("it follows the entity", listOf(ID), watched)
         assertTrue(s.wordsPending)
+        assertEquals("told as its words land (#1793)", setOf(ID), store.wordsWaiters.entities())
         assertEquals(1, DialogPending.count(0, s))
         assertEquals("with a spinner too", 2, DialogPending.count(1, s))
         HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject().put("component.update.entity_component._.state.on", "Update available")), true, listOf("update"))
@@ -121,8 +122,28 @@ class MoreInfoUpdateTest {
         idle()
         assertTrue(s.shown("Update available"))
         assertFalse(s.wordsPending)
+        assertTrue("drawn: waits no more", store.wordsWaiters.entities().isEmpty())
         assertEquals(0, DialogPending.count(0, s))
         assertEquals(0, DialogPending.count(0, null))
+    }
+
+    /**
+     * #1808 review: a held sheet shows its words as they land, before its wait is over and while its icons are still out:
+     * told by the client as the answer lands ([EntityStore.renotifyWordsIn]), not by the re-render once all are in.
+     */
+    @Test
+    fun aHeldSheetShowsItsWordsAsTheyLandWhileItsIconsAreStillOut() {
+        HaDisplay.reset()
+        wordsOnTheirWay = true
+        val s = sheet("on", INSTALL)
+        activity.setContentView(s)
+        idle()
+        assertFalse(s.shown("On"))
+        HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject().put("component.update.entity_component._.state.on", "Update available")), true, listOf("update"))
+        store.renotifyWordsIn()
+        idle() // no time passes: well before MORE_INFO_WORDS_WAIT_MS
+        assertTrue(s.shown("Update available"))
+        assertFalse(s.wordsPending)
     }
 
     /** Words nothing asked for (no connection, an id with no domain) never come: nothing waits for them. */
@@ -132,6 +153,7 @@ class MoreInfoUpdateTest {
         wordsOnTheirWay = false
         val s = sheet("on", INSTALL)
         assertFalse(s.wordsPending)
+        assertTrue(store.wordsWaiters.entities().isEmpty())
         assertEquals(0, DialogPending.count(0, s))
     }
 
@@ -174,6 +196,17 @@ class MoreInfoUpdateTest {
         assertFalse("still waiting", s.shown("On"))
         ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertTrue("the state as Vitro has it", s.shown("On"))
+    }
+
+    /** #1749: words in and icons still out: the sheet draws at once, as HA's dialog doesn't wait for an icon. */
+    @Test
+    fun theSheetDoesntWaitForIcons() {
+        HaDisplay.reset()
+        HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject().put("component.update.entity_component._.state.on", "Update available")), true, listOf("update"))
+        wordsOnTheirWay = true
+        val s = sheet("on", INSTALL)
+        assertTrue(s.shown("Update available"))
+        assertFalse(s.wordsPending)
     }
 
     /** No words on their way (no connection, or nothing to ask): the sheet draws at once, as before. */
@@ -221,6 +254,7 @@ class MoreInfoUpdateTest {
         ShadowLooper.idleMainLooper(MORE_INFO_WORDS_WAIT_MS + 50, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertTrue(s.shown("On"))
         assertFalse("the device run doesn't wait for words that didn't come", s.wordsPending)
+        assertTrue(store.wordsWaiters.entities().isEmpty())
     }
 
     /**
@@ -238,6 +272,7 @@ class MoreInfoUpdateTest {
         (s.parent as ViewGroup).removeView(s)
         assertTrue("shown on release", s.shown("On"))
         assertFalse(s.wordsPending)
+        assertTrue(store.wordsWaiters.entities().isEmpty())
         val shown = ArrayList<Int>()
         val words = MoreInfoWords(ctx()) { shown += it }
         words.open(ID)

@@ -1,6 +1,9 @@
 {
  "case": "ignored-keys-history-graph",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "2b61c818c3894b04a2cbbc969ecb3ea4456d0a49956d5ca69365038a27be4ae1",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -179,12 +182,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.atmospheric_pressure.name": "Atmospheric pressure"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "history/stream",

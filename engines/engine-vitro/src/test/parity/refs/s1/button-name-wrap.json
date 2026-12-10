@@ -1,6 +1,8 @@
 {
  "case": "button-name-wrap",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "101361e0713b96d58f6617a0b10781d111bca9c800ad3241eb567e54e1cf4d0e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

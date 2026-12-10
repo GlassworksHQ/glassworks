@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-person-layout-vertical",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "09852e49ed95c1a8992f7e4d47f681708598fe309cab98859ef1641a97fb3f79",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "route-auto-entities-area",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "b2bc9ea3911b85a0fee249c9578de8482f3feb3da701e68c97629715c7299f87",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "m-weather-current-weather-sunny",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "fee859377f76186d9915a3522cfb43d8f1957b91b99185eec1a2a67f144cef75",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

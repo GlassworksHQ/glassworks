@@ -1,6 +1,8 @@
 {
  "case": "s-picture-elements-aspect_ratio-2-1",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "aaf05dcd5e62a2abde150f4ced03d5a6064b4e55a829761ada38c4d9f5592207",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

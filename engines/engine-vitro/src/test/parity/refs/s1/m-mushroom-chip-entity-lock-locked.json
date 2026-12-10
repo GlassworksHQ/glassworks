@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-chip-entity-lock-locked",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "47912652dd39ae8ff491d3c847f0d2264711e73e49bfb1e7d4f3b654e3fc4c02",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

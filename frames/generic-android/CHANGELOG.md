@@ -12,11 +12,103 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
-- **A Google Play build, ready for its first upload.** `dev.glassworks.play` is the Android 8+ app as Google Play installs and updates it: it never downloads an update itself. When Play serves a newer version, Home Assistant's update card says so, and Install opens Google Play on the panel, where someone taps Update. It isn't on Play yet.
-- **1-tap Obtainium install for Android 8+ devices.** Added a pre-configured [Obtainium](https://obtainium.imranr.dev/) install link to `glassworks.dev/frames/generic-android` (and tested Android 8+ device pages) and `frames/generic-android/README.md` that tracks `generic-android-v*` releases and auto-selects `arm64-v8a` or `armeabi-v7a`.
+- **A Google Play build, ready for its first upload.** `dev.glassworks.play` is the Android 8+ app as Google Play
+  installs and updates it: it never downloads an update itself. When Play serves a newer version, Home Assistant's
+  update card says so, and Install opens Google Play on the panel, where someone taps Update. It isn't on Play yet.
+- **Download the APK, no USB cable needed.** The generic Android page on glassworks.dev has a **Download APK** button,
+  and Kiln's Android page links the same download when you have no cable or your browser can't use USB. It opens
+  Kiln's download page on the tablet, which picks the build that fits: 64 or 32-bit, or the legacy build for
+  Android 6 and 7.
+
+## [1.1.1] - 2026-12-10
+
+**Vitro fixes: Home Assistant's Home panel draws natively on a new install and at `/home`, plus picture, island card and calendar fixes.**
 
 ### Fixed
-- **Camera presence no longer triggers on lighting changes.** Switching lights on or off, smart dimmers fading, passing clouds, camera auto-exposure settling, and localized lamps or hallway lights no longer wake the panel or report false presence, while people walking up still trigger as before.
+- **Vitro draws Home Assistant's Home panel on a new install and at `/home`.** When Overview has no saved config, or
+  the panel is set to open `/home`, Vitro now draws the Home panel itself instead of handing it to Home Assistant's
+  frontend. On a new Home Assistant with nothing set up, it draws the welcome too, and its Add new device button opens
+  Home Assistant's integrations page, where Add integration finishes the job.
+- **Vitro pictures.** A picture that redirects through another site back to Home Assistant no longer gets the panel's
+  token. Big pictures waiting their turn no longer get stuck behind other loading pictures. A Mushroom template card's
+  picture that failed to load is asked for again a minute later, instead of staying an icon until the card is rebuilt.
+- **Vitro island cards.** Reload dashboard tries a crashing island card once more. If it keeps crashing, its view stays
+  on Home Assistant's frontend until the app restarts, so a scheduled reload can't keep crashing it.
+- **Vitro calendar.** On a calendar card 870 px or wider, Vitro draws Home Assistant's desktop month: the toolbar on one
+  row, each timed event with its time and title, and multi-day events as one bar.
+- **Vitro mini-media-player.** A theme's negative overlay stop now fades as the browser draws it.
+
+## [1.1.0] - 2026-12-10
+
+**Introducing Vitro (experimental native Home Assistant dashboard renderer in Settings → Labs), AirPlay audio, Video & FCast casting, 1-tap Obtainium, battery & thermal sensors, and sharper camera presence.**
+
+Everything since 1.0.0 — including the 1.0.9 beta pre-release and every Vitro improvement since — in one release for both Android 8+ and the Android 6–7 legacy build.
+
+### Added
+- **Vitro: an experimental native dashboard renderer, in Settings → Labs.** Draws your existing Home Assistant
+  dashboards directly with Android views instead of a browser — off by default, with an automatic crash guard back to
+  the web engine (both builds; the Android 6–7 legacy build has seen less testing so far). See
+  [Try Vitro](../../docs/vitro.md) and the [Vitro compatibility check](https://www.glassworks.dev/blueprints#vitro-check).
+  - **Built-in Home dashboard (`/home`):** draws the starting screen and Home overview (areas, favorites, summaries
+    with today's energy, shortcuts and administrator tiles) natively; an empty home's welcome with the Add new device
+    button, and the panel's other views, still open in Home Assistant's frontend.
+  - **46 built-in HA cards, 15 tile features and 31 popular HACS cards natively:** every Mushroom card but the update
+    card, `mini-media-player`, `bar-card`, `clock-weather-card` (when `sections.header.animated_icons` is `false` or
+    the header is hidden), `custom:mod-card`, `custom:button-card`, Bubble Card's buttons and separators,
+    `mini-graph-card`, `modern-circular-gauge`, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`,
+    `vertical-stack-in-card` and `layout-card`, plus sections headers/sidebars, column-count visibility, entities card
+    buttons/graph/picture headers and footers, weather More Info and hourly/twice-daily forecasts, `data:` pictures,
+    native SVG pictures by URL, heading button badges, themes, custom fonts and native WebRTC/HLS/MJPEG cameras.
+  - **Automatic fallback:** unrecognized custom cards run in small isolated loopback browser islands, and unsupported
+    views (such as maps) open in Home Assistant's frontend. **Settings → Labs** and Manage show how each view draws.
+- **1-tap Obtainium install for Android 8+ devices.** Added a pre-configured [Obtainium](https://obtainium.imranr.dev/)
+  install link on `glassworks.dev/frames/generic-android` and in `frames/generic-android/README.md` that tracks
+  `generic-android-v*` releases and auto-selects `arm64-v8a` or `armeabi-v7a`.
+- **AirPlay audio and What's playing audio halo.** Turn on **AirPlay** (AirPlay 1) under **Settings → Panes → Music**
+  to stream from iPhones, iPads and Macs alongside Sendspin, and turn on **Show what's playing** for a pull-up
+  bottom-edge audio halo with track progress, artwork, volume and remote controls ([AirPlay guide](../../docs/airplay.md)).
+- **Video pane (alpha) and FCast casting.** Turn on **Settings → Panes → Video** to play video or audio links from
+  Home Assistant (`play_media` action) full screen or in the audio halo, or turn on **FCast** to cast from phones
+  using Grayjay or FCast senders ([Video guide](../../docs/video.md)).
+- **Battery level, charging, and Thermal status in Home Assistant.** Tablets with a battery report **Battery level**
+  and **Charging** (plus opt-in **Battery temperature**, **Charger type** and **Battery health**), and Android 10+
+  devices add an opt-in **Thermal status** diagnostic entity.
+- **Live screen rotation and manual brightness slider.** Pick **Default**, **Landscape**, **Landscape (flipped)**,
+  **Portrait**, **Portrait (flipped)** or **Auto** under **Screen → Rotation** (or via Home Assistant's **Screen
+  rotation** select), and adjust fixed brightness under **Screen** when Auto brightness is off or on devices without a
+  light sensor.
+- **Mirror's Manage page names Lemon Glass Panes `v1.0.1226`** (legacy build).
+
+### Changed
+- **The Beta channel takes SemVer betas like `1.1.0-beta.1`.** 1.0.9 and earlier skip them.
+- **Faster startup and smoother page switches.** Opening another dashboard keeps the current view visible under a thin
+  loading bar, background panes wait until the first draw, and Android AOT start profiles speed up launches.
+- **Timers follow your Assist look and theme surfaces,** with a single-edge countdown beam (or tinted Orb) docked at
+  the top center by default.
+- **Music pane switches reorganized:** Home Assistant's Sendspin switch is now **Sendspin**, a new **Music** switch
+  toggles the whole Music pane (AirPlay included), and the status sensor is **Sendspin status** (same entity IDs).
+- **Android settings shortcut moved to the device page.**
+- **More dashboards stay native and leaner in Vitro:** generated dashboards sort names with ICU numeric collation as
+  Home Assistant does, ignored YAML keys no longer force a web fallback, section titles / entity-filter conditions /
+  logbook targets draw natively, image caches trim under memory pressure, and Reload resets crash-fallback views.
+
+### Fixed
+- **Camera presence no longer triggers on lighting changes.** Switching lights on or off, smart dimmers fading, passing
+  clouds, camera auto-exposure settling, and localized lamps or hallway lights no longer wake the panel or report false
+  presence, while people walking up still trigger as before.
+- **Vitro parity and rendering fixes:** duration sensors, thermostat current temperature (`19 °C`), locale-aware
+  percent spacing, non-breaking units, RTL sliders and wrapped text, empty YAML options no longer showing `"null"`,
+  More Info state words / returning-from-unavailable controls / Activity sections, sections window-resize reflow,
+  picture-entity / shortcut / alert / toggle-group / compact area sizing, late island backgrounds/icons and width
+  stability, `mini-media-player` overlay color variables and null source menu, looping `button-card` templates, graph
+  error alerts, and large-install Home updates tile counts.
+- **Pictures in Vitro:** SVG pictures by URL draw natively (falling back cleanly if unsupported), images over 12 MB
+  and URLs with whitespace / `//host/…` / `https:/host/…` / leading-space `data:` load as in Home Assistant, very
+  large pictures no longer block others, and failing pictures retry at most once a minute.
+- **Full-screen subviews keep their back arrow,** in both the web view and Vitro, so panels can always leave a subview.
+- **`--es open` accepts Home Assistant paths** (such as `/history` or `/logbook`) with Vitro on or off, including on
+  the legacy build.
+- **Calmer setup screens on Android 6 and 7 with animations off.**
 
 ## [1.0.9] - 2026-12-07
 

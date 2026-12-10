@@ -328,6 +328,22 @@ internal class ActionGestures private constructor(private val view: View) : View
 }
 
 /**
+ * HA's `actionHandler` and `handleAction` for [raw]'s `tap_action`, `hold_action` and `double_tap_action` on [this],
+ * with [entityId] as the config's entity: an absent tap or hold is [defaultTap] or [defaultHold]. An action config
+ * with no `action` (`tap_action: {}`) runs nothing, as no case of handleAction matches it; and `hasAction({})` arms a
+ * hold, so an empty `hold_action` holds a long press (it doesn't tap on release) and runs nothing either.
+ */
+internal fun View.bindHaActions(ctx: VitroCardContext, raw: org.json.JSONObject, entityId: String?, defaultTap: String, defaultHold: String) {
+    val tapRaw = raw.optJSONObject("tap_action")
+    val holdRaw = raw.optJSONObject("hold_action")
+    val tap = ActionConfig.parse(tapRaw, if (tapRaw != null) "none" else defaultTap)
+    setGuardedClickListener { ctx.performAction(tap, entityId) }
+    if (holdRaw != null && holdRaw.optString("action").isEmpty()) bindHoldGesture {}
+    else bindHoldAction(ctx, ActionConfig.parse(holdRaw, if (holdRaw != null) "none" else defaultHold), entityId)
+    bindDoubleTapAction(ctx, ActionConfig.doubleTap(raw), entityId)
+}
+
+/**
  * Wires HA's `hold_action` on any view: a press held [ActionGestures.HOLD_MS] runs [action] on release
  * ([ActionGestures]), and an accessibility long press runs it at once. `none` leaves it off. Nothing runs while
  * [enabled] says no (a picture element that shows HA's warning).

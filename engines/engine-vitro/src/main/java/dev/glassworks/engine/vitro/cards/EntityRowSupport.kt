@@ -282,17 +282,19 @@ internal object EntityRowSupport {
         return width
     }
 
-    /** Unconstrained width and widest unbreakable word width of [tv], matching [EntityRowView.RowText]. */
+    /**
+     * Unconstrained width and widest unbreakable word width of [tv]: words break at whitespace and after a slash, as
+     * CSS breaks them. A no-break space (HaFormat.blankBeforeUnit, before a state's unit) isn't whitespace here, so a
+     * number and its unit stay one word.
+     */
     private fun textWrapWidths(tv: TextView): Pair<Int, Int> {
         val t = tv.text ?: ""
-        val unit = tv.tag as? String
-        val glueIdx = if (!unit.isNullOrEmpty() && t.length > unit.length && t.endsWith(" $unit")) t.length - unit.length - 1 else -1
         val p = tv.paint
         val full = ceil(Layout.getDesiredWidth(t, p).toDouble()).toInt()
         var widest = 0f
         var start = 0
         for (i in 0..t.length) {
-            if (i == t.length || (i != glueIdx && Character.isWhitespace(t[i]))) {
+            if (i == t.length || Character.isWhitespace(t[i])) {
                 if (i > start) widest = max(widest, Layout.getDesiredWidth(t, start, i, p))
                 start = i + 1
             } else if (EntityRowView.breaksAfterSlash(t, i)) {
@@ -528,39 +530,60 @@ internal object EntityRowSupport {
     fun isSquareBadge(entityId: String): Boolean = entityId.substringBefore('.') == "update"
 
     /** Draws a 40×40 cover-scaled `state-badge` image (circular or square) directly on a row's Canvas. */
-    class RowBadgePicture(private val owner: View) {
+    class RowBadgePicture(private val owner: View, private val onChanged: () -> Unit = {}) {
+        /** Whether the row's icon gives way to the picture: only once one has come ([onChanged] says when it changes). */
+        val hidesIcon: Boolean get() = bitmap != null
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         var url: String? = null
             private set
         private var square = false
         private var bitmap: Bitmap? = null
+        /** The picture being fetched, if one is, and the card it's for (to ask again once the row is back on screen). */
+        private var loading: String? = null
+        private var lastCtx: VitroCardContext? = null
         private var shaderSize = -1
 
-        fun bind(ctx: VitroCardContext, newUrl: String?, isSquare: Boolean) {
-            square = isSquare
-            if (newUrl == url) return
-            url = newUrl
-            bitmap = null
-            paint.shader = null
-            shaderSize = -1
-            if (newUrl != null) {
-                ctx.loadImage(newUrl, owner = owner) { bmp ->
-                    if (url == newUrl) {
-                        bitmap = bmp
-                        paint.shader = null
-                        shaderSize = -1
-                        owner.invalidate()
-                    }
-                }
-            }
-            owner.invalidate()
+        init {
+            // A load waiting for a hidden row to show never reports back once the row goes off screen: asked again on its return.
+            owner.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewDetachedFromWindow(v: View) { loading = null }
+                override fun onViewAttachedToWindow(v: View) { val c = lastCtx; val u = url; if (c != null && u != null) bind(c, u, square) }
+            })
         }
 
-        /** Draws the picture at ([left], [top]) of side [size]. Returns true whenever a picture URL is active (hiding the icon). */
+        /** [newUrl] as the row's picture; its icon, never a blank badge, until one comes ([PictureFallback]: none for a minute after a failure). */
+        fun bind(ctx: VitroCardContext, newUrl: String?, isSquare: Boolean) {
+            square = isSquare
+            lastCtx = ctx
+            if (newUrl != url) {
+                url = newUrl
+                bitmap = null
+                paint.shader = null
+                shaderSize = -1
+                owner.invalidate()
+                onChanged()
+            }
+            val u = url ?: return
+            if (bitmap != null || loading == u || PictureFallback.skip(u)) return
+            loading = u
+            val gen = PictureFallback.started()
+            ctx.loadImage(u, owner = owner) { bmp ->
+                if (loading == u) loading = null
+                PictureFallback.ended(u, gen, bmp)
+                if (url != u || bmp == null) return@loadImage
+                bitmap = bmp
+                paint.shader = null
+                shaderSize = -1
+                owner.invalidate()
+                onChanged()
+            }
+        }
+
+        /** Draws the picture at ([left], [top]) of side [size]. True when it did (hiding the icon). */
         fun draw(canvas: Canvas, left: Int, top: Int, size: Int): Boolean {
             if (url == null) return false
-            val b = bitmap ?: return true
-            if (b.width <= 0 || b.height <= 0 || size <= 0) return true
+            val b = bitmap ?: return false
+            if (b.width <= 0 || b.height <= 0 || size <= 0) return false
             if (paint.shader == null || shaderSize != size) {
                 val shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
                 val scale = maxOf(size / b.width.toFloat(), size / b.height.toFloat())

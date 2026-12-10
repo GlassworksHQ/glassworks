@@ -1,6 +1,8 @@
 {
  "case": "s-history-graph-fit_y_data-false",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8f23a058843d92645aaff077aea121e588d09feaa1b819013210816c25b2fb4a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

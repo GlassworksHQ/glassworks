@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, spillsRight, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, buttonCardTemplates, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, spillsRight, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 import { heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
@@ -72,6 +72,22 @@ test('a screen holds a few island pages at most: each island is a browser page, 
   assert.equal(planBatches(Array.from({ length: 9 }, (_, i) => native(String(i))), { heightOf: () => 50, budget: 5000 }).length, 1);
 });
 
+test("the five mini-media-player island cases of shard 6's b138 take two screens (#1721, provisional)", () => {
+  // Shard 6's b138 (and shard 8's b140, four of them with two mushroom cards): ten islands, planned 180 px each (their
+  // S1 reference), 648 x 180 = 116,640 px² a card, 583,200 for the five. On two of three runs CI's emulator starved
+  // its window's buffer queue on that screen (13 dequeue timeouts on b138, 9 on b140) and no island page settled
+  // within the wait. Three a screen at most (349,920 px²; four would be 466,560).
+  const mmp = (id) => ({ id: `s-mini-media-player-${id}`, route: 'island', card: { type: 'custom:mini-media-player', entity: 'media_player.x' }, fixture: { states: { 'media_player.x': { state: 'playing' } } } });
+  const five = ['background-empty', 'background-false', 'background-lounge', 'collapse-false', 'collapse-true'].map(mmp);
+  const heightOf = (c) => 180 * rowsOf(c);
+  assert.equal(five.reduce((a, c) => a + islandArea(c, 180), 0), 583_200);
+  const screens = planBatches(five, { heightOf, budget: 5400 });
+  assert.deepEqual(screens.map((x) => x.cases), [
+    ['s-mini-media-player-background-empty', 's-mini-media-player-background-false', 's-mini-media-player-background-lounge'],
+    ['s-mini-media-player-collapse-false', 's-mini-media-player-collapse-true'],
+  ]);
+});
+
 test("a screen holds so much island surface at most: tall chart islands split where as many small ones don't", () => {
   const island = (id) => ({ id, route: 'island', card: { type: 'custom:apexcharts-card', entity: 'sensor.p' }, fixture: { states: { 'sensor.p': { state: '1' } } } });
   // Two widths, 150 and 498 px: a card 360 px tall puts (150 + 498) x 360 on the screen, nothing for a native one.
@@ -81,12 +97,12 @@ test("a screen holds so much island surface at most: tall chart islands split wh
   // A whole view: its islands at the canvas's width.
   assert.equal(islandArea({ ...island('v'), view_config: { cards: [] } }, 1000), 1080 * 1000);
   // Six charts, twelve island pages (MAX_ISLANDS), rows planned for a 360 px card: read back as 384 px (the row's gap
-  // with it), 648 x 384 = 248,832 px² a chart, 1.49 million for six, past MAX_ISLAND_AREA. Split by their surface, two a
-  // screen, where six short ones (twelve pages too, 404,352 px²) share one screen.
+  // with it), 648 x 384 = 248,832 px² a chart, 1.49 million for six, past MAX_ISLAND_AREA. Split by their surface, one a
+  // screen (two are past it, #1721), where six short ones (twelve pages too, 404,352 px²) share one screen.
   const row = (h) => Math.ceil(rowsOf(island('x')) * (h + 24));
   const charts = Array.from({ length: 6 }, (_, i) => island(`chart-${i}`));
   assert.equal(charts.reduce((n, c) => n + islandCards(c), 0), MAX_ISLANDS);
-  assert.deepEqual(planBatches(charts, { heightOf: () => row(360), budget: 5400 }).map((x) => x.cases.length), [2, 2, 2]);
+  assert.deepEqual(planBatches(charts, { heightOf: () => row(360), budget: 5400 }).map((x) => x.cases.length), [1, 1, 1, 1, 1, 1]);
   assert.deepEqual(planBatches(charts, { heightOf: () => row(80), budget: 5400 }).map((x) => x.cases.length), [6]);
   // The card's height read back from its row's (heightOf over rowsOf) is what's counted by default; [islandAreaOf] and
   // [maxIslandArea] can say otherwise.
@@ -408,4 +424,24 @@ test('a case off the device is a view with a reason naming its issue', () => {
   checkOffDeviceCases([{ id: 'view-ok', device: false, view_config: { cards: [] }, device_reason: 'tracked in #9999' }]);
   assert.throws(() => checkOffDeviceCases([{ id: 'card-bad', device: false, card: { type: 'tile' }, device_reason: '#9999' }]));
   assert.throws(() => checkOffDeviceCases([{ id: 'view-no-issue', device: false, view_config: { cards: [] }, device_reason: 'flaky' }]));
+});
+
+// #1599: the device run seeded its dashboard with views only, so every button-card naming a template threw "template
+// is missing" in HA and in Vitro alike, and the census cases compared two error cards. The cases' templates sit at the
+// top of the device dashboard too, as capture.mjs puts them on the one HA's references are captured from.
+test('the cases\' button-card templates go at the top of the device dashboard, and two that differ fail', () => {
+  const row = { show_state: true, layout: 'name_state' };
+  const a = { id: 'a', card: { type: 'custom:button-card', template: 'row' }, button_card_templates: { row } };
+  const b = { id: 'b', card: { type: 'custom:button-card', template: ['row', 'big'] }, button_card_templates: { row, big: { size: '40%' } } };
+  assert.deepEqual(buttonCardTemplates([a, b, sensor('c')]), { row, big: { size: '40%' } });
+  assert.deepEqual(buttonCardTemplates([sensor('c')]), {});
+  const other = { id: 'd', card: { type: 'custom:button-card', template: 'row' }, button_card_templates: { row: { show_state: false } } };
+  assert.throws(() => buttonCardTemplates([a, other]), /d: button-card template row is defined differently by another case/);
+  const device = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
+  assert.match(device, /dashboard: \{ title: 'Vitro device parity', \.\.\.dashboardTemplates, views:/, 'the device dashboard carries them');
+  assert.match(device, /buttonCardTemplates\(cases\)/, 'from every case of the run, so a screen split later still has its own');
+  // Checked as the cases load: a conflict fails before the emulator is set up or the fake server started, so it
+  // leaves neither changed (Codacy on #1801).
+  assert.ok(device.indexOf('buttonCardTemplates(cases)') < device.indexOf('await prepare();'), 'before the emulator is set up');
+  assert.ok(device.indexOf('buttonCardTemplates(cases)') < device.indexOf('await startFakeServer('), 'before the fake server starts');
 });

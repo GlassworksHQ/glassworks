@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-light-icon_type-none",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "bfadd0076e8474a6cd8befc6417097386831aebdaa646f7660afa2b8e9c60fc3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

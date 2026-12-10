@@ -56,14 +56,26 @@ ISLAND_RES = "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitr
 # card's entry moves that card between native and island or HA's frontend, nothing else.
 NATIVE_OPTIONS = "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json"
 ISLAND = "(island)"  # the card type WebIslandCardView stands for: every case Vitro draws in islands
-# Code that runs only once a tap opens a sheet or a dialog (More Info, the alarm's code dialog, a toast), and Clarity's
+# The dialogs and the toast (#1565): each runs only when a tap opens it (`HaCodeDialog.ask`, `HaConfirmDialog.ask` in an
+# action's handler) or an error shows it, and the engine only closes it or clears its caches. A change to one reaches
+# nothing the device draws, whoever names it: the climb stops at it. test_affected.py pins who names each declaration in
+# them today (TAP_ONLY_USERS there), so a card that starts drawing with one (HaCodeDialog's KeypadGrid, say) fails it.
+# (Clarity's hooks are named by code that draws, so a change to them climbs on.)
+TAP_ONLY = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaCodeDialog.kt",
+            VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaConfirmDialog.kt",
+            VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt")
+
+
+def tap_only(path):
+    return matches(path, TAP_ONLY)
+
+
+# Code that runs only once a tap opens a sheet or a dialog (More Info, TAP_ONLY's dialogs and toast), and Clarity's
 # hooks: the device run never taps. A change there reaches the device run only through a card that uses it to draw,
 # and, for the More Info sheet (MORE_INFO_FILES), through the More Info cases, whose screens open it (batches.mjs).
-NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",
-               VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaCodeDialog.kt",
-               VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt",
+NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",) + TAP_ONLY + (
                # Clarity's hooks: they time and count what Vitro draws for the perf harness, and draw nothing.
-               VITRO_SRC + "dev/glassworks/engine/vitro/clarity")
+               VITRO_SRC + "dev/glassworks/engine/vitro/clarity",)
 
 
 def never_drawn(path):
@@ -111,14 +123,14 @@ DEVICE_WIDE = (
 NOT_WIDE = (
     "!" + VITRO_SRC + "**/*.kt", "!" + PARITY, "!" + VITRO_RES,
     "!engines/*/src/test/{java,kotlin,resources,js}/**", "!engines/conformance", "!**/*.md",
-    "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff}.kt",
+    "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff,IslandFrames}.kt",
 )
 # The harness's host-only parts: drawn by no device screen, so a change runs the smoke set alone (it still exercises
 # the device job's summary and the reporter's dry run). Everything else in tools/vitro-parity is device-wide.
 HOST_ONLY = tuple("!tools/vitro-parity/" + p for p in (
     "test", "capture.mjs", "run.sh", "sweep.py", "combos.py", "matrix.py", "transitions.py", "branches.mjs",
     "branches.json", "summary.py", "report_issues.py", "layout-probe.mjs", "island-check.mjs", "island-probe.mjs",
-    "island-before.sh", "island-cases", "locale-data.mjs", "ha-root-vars.mjs", "fullcalendar-locales.mjs", "fixture_images.py", "hacore.py",
+    "island-before.sh", "island-cases", "locale-data.mjs", "ha-root-vars.mjs", "fullcalendar-locales.mjs", "fixture_images.py", "hacore.py", "collation-oracle.mjs",
     "lib/args.mjs", "lib/browser.mjs", "lib/harness.mjs", "lib/island.mjs", "lib/pointer.mjs", "lib/scrub.mjs",
     "lib/wsdata.mjs", "lib/assets.mjs", "lib/images.mjs", "lib/states.mjs", "lib/display.mjs", "lib/fixtures.mjs",
     "lib/ha.mjs",
@@ -127,6 +139,9 @@ HOST_ONLY = tuple("!tools/vitro-parity/" + p for p in (
 ))
 # Corpus files the device run doesn't read: the host harness's lists and references to other tools.
 CORPUS_HOST_ONLY = ("baseline.json", "open.json", "a11y-open.json", "layout.json", "branches.json", "frames.json")
+# Keys in a committed reference JSON (`refs/*/*.json`, `refs/shared.json`) that only record where/when the reference
+# was captured, never what was drawn or laid out: changing only these can't affect the device parity run.
+REF_PROVENANCE_KEYS = frozenset({"source", "haVersion", "now", "pngSha256", "captureEnv"})
 
 
 # ---------------------------------------------------------------------------------------------------------------- Kotlin
@@ -592,6 +607,8 @@ def card_types(module_pairs, changed):
             # (`is X`, `as? X`, a parameter) runs it on one someone else built, and the climb goes through them.
             nested = nested_types(code.get(key, ""))
             who = {u for u in who if kind.get(u) == "typealias" or not names_as_type_only(code.get(u, ""), name, nested)}
+        if tap_only(path):
+            continue  # a dialog's or the toast's own code (TAP_ONLY): whoever names it, it's never on a device screen
         if not who:
             if key in private:
                 continue  # private, and its file no longer names it: nothing runs it
@@ -733,10 +750,10 @@ def git(*args, root=ROOT):
     return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, check=True).stdout
 
 
-def changed_files(base, head):
-    """[(status, path, old path)] between the commits, renames split into a delete and an add."""
+def changed_files(base, head, root=ROOT):
+    """[(status, path)] between the commits, renames split into a delete and an add."""
     out = []
-    for line in git("diff", "--name-status", "--no-renames", base, head).splitlines():
+    for line in git("diff", "--name-status", "--no-renames", base, head, root=root).splitlines():
         parts = line.split("\t")
         out.append((parts[0][0], parts[-1]))
     return out
@@ -786,10 +803,11 @@ class Selection:
             self.full = why
 
 
-def choose(changes, cases, kotlin=None, device_known=None, native_options=None, full_label=False):
+def choose(changes, cases, kotlin=None, device_known=None, native_options=None, ref_provenance_only=None, full_label=False):
     """[changes]: [(status, path)]. [kotlin]: () -> (modules, {path: (old ranges, new ranges)}) for Vitro's Kotlin,
     read only when it changed. [device_known]: () -> the device-known.json keys that differ. [native_options]: () ->
-    the card types whose native-options.json entry differs, or None when anything else in it does."""
+    the card types whose native-options.json entry differs, or None when anything else in it does.
+    [ref_provenance_only]: (path) -> True when a modified ref JSON differs only in REF_PROVENANCE_KEYS."""
     sel = Selection()
     if full_label:
         sel.everything("the pull request has the `device-full` label")
@@ -822,7 +840,7 @@ def choose(changes, cases, kotlin=None, device_known=None, native_options=None, 
         elif p.startswith(VITRO_RES + "/"):
             res.append(p)
         elif p.startswith(PARITY + "/"):
-            corpus_change(sel, p, cases, device_known)
+            corpus_change(sel, p, cases, device_known, ref_provenance_only)
         elif matches(p, ("tools/vitro-parity",)):
             sel.reasons.append(f"`{p}`: a host-only part of the harness (the smoke set checks it)")
         else:
@@ -858,7 +876,7 @@ def choose(changes, cases, kotlin=None, device_known=None, native_options=None, 
     return sel
 
 
-def corpus_change(sel, path, cases, device_known):
+def corpus_change(sel, path, cases, device_known, ref_provenance_only=None):
     rel = path[len(PARITY) + 1:]
     top = rel.split("/")[0]
     base = os.path.basename(rel)
@@ -868,9 +886,12 @@ def corpus_change(sel, path, cases, device_known):
             sel.add(stem, "its case changed")
         sel.reasons.append(f"`{rel}`: its case" + ("" if stem in cases else " (removed)"))
     elif rel.startswith("refs/"):
-        if stem in cases:
-            sel.add(stem, "its reference changed (the screens are planned from it)")
-        sel.reasons.append(f"`{rel}`: its case's reference")
+        if rel.endswith(".json") and ref_provenance_only is not None and ref_provenance_only(path):
+            sel.reasons.append(f"`{rel}`: provenance metadata only")
+        else:
+            if stem in cases:
+                sel.add(stem, "its reference changed (the screens are planned from it)")
+            sel.reasons.append(f"`{rel}`: its case's reference")
     elif rel == "device-known.json":
         keys = device_known() if device_known else None
         if keys is None:
@@ -986,6 +1007,59 @@ def native_options_types(a, b):
             if ca.get(k) != cb.get(k) or (_refs(ca.get(k)) | _refs(cb.get(k))) & changed}
 
 
+def ref_json_diff_is_provenance_only(a, b):
+    """Whether two parsed ref JSON objects differ only in REF_PROVENANCE_KEYS."""
+    if not isinstance(a, dict) or not isinstance(b, dict):
+        return False
+    return {k: v for k, v in a.items() if k not in REF_PROVENANCE_KEYS} == {
+        k: v for k, v in b.items() if k not in REF_PROVENANCE_KEYS
+    }
+
+
+def ref_provenance_only_paths(base, head, changes, root=ROOT):
+    """The modified `refs/**/*.json` paths in [changes] whose base and head JSON objects differ only in
+    REF_PROVENANCE_KEYS. Added, deleted, non-object or unreadable JSON never qualifies."""
+    candidates = [
+        p for st, p in changes
+        if st == "M" and p.startswith(PARITY + "/refs/") and p.endswith(".json")
+    ]
+    if not candidates:
+        return set()
+    specs = [f"{rev}:{p}" for p in candidates for rev in (base, head)]
+    proc = subprocess.run(
+        ["git", "-C", root, "cat-file", "--batch"],
+        input=("\n".join(specs) + "\n").encode("utf-8"),
+        capture_output=True,
+        check=True,
+    )
+    out = proc.stdout
+    pos = 0
+    blobs = []
+    for _ in specs:
+        nl = out.index(b"\n", pos)
+        header = out[pos:nl].decode("utf-8", errors="replace")
+        pos = nl + 1
+        if header.endswith(" missing"):
+            blobs.append(None)
+        else:
+            size = int(header.rsplit(" ", 1)[1])
+            blobs.append(out[pos:pos + size])
+            pos += size + 1
+    provenance_only = set()
+    for i, p in enumerate(candidates):
+        a_raw, b_raw = blobs[2 * i], blobs[2 * i + 1]
+        if a_raw is None or b_raw is None:
+            continue
+        try:
+            a = json.loads(a_raw.decode("utf-8"))
+            b = json.loads(b_raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            continue
+        if ref_json_diff_is_provenance_only(a, b):
+            provenance_only.add(p)
+    return provenance_only
+
+
 def device_known_diff(base, head):
     def load(rev):
         try:
@@ -1021,8 +1095,17 @@ def main(argv=None):
         sel = Selection()
         sel.everything(why)
     else:
+        prov_cache = None
+
+        def is_prov_only(path):
+            nonlocal prov_cache
+            if prov_cache is None:
+                prov_cache = ref_provenance_only_paths(a.base, a.head, changes)
+            return path in prov_cache
+
         sel = choose(changes, cases, kotlin=kotlin, device_known=lambda: device_known_diff(a.base, a.head),
-                     native_options=lambda: native_options_diff(a.base, a.head), full_label=a.full_label)
+                     native_options=lambda: native_options_diff(a.base, a.head),
+                     ref_provenance_only=is_prov_only, full_label=a.full_label)
     p = plan(sel, cases)
     text = "\n".join(p["summary"]) + "\n"
     print(text)

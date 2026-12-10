@@ -1,6 +1,8 @@
 {
  "case": "tile-feature-lock-commands-locked",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "9cf6788e5b492700660ec7f98799c3c521b1759df1ad46377652560fd3dea079",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

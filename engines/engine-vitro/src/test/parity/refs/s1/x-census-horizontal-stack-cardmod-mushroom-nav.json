@@ -1,6 +1,8 @@
 {
  "case": "x-census-horizontal-stack-cardmod-mushroom-nav",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "ba5636b949e69fef196fe21826df64e678f293d76b37030d2183369466eaf58d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

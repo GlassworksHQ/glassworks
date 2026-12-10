@@ -1,6 +1,8 @@
 {
  "case": "s-row-simple-entity-time_format-empty",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "5035459f19118245127ecec962e1753f33ea2a18c56c3514d0b4a7c24a9ca043",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

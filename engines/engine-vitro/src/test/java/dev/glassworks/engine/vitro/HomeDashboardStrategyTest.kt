@@ -100,10 +100,15 @@ class HomeDashboardStrategyTest {
         assertTrue("HA's page going to the overview stays HA's page", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home/overview", running, handBack = true))
         assertFalse("a load of it is Vitro's", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home/overview", running))
         assertTrue(HomeDashboardStrategy.drawsView(null, JSONObject().put("state", "NOT_RUNNING")))
-        assertFalse("not known yet", HomeDashboardStrategy.drawsView(null, JSONObject()))
-        assertFalse("not known yet", HomeDashboardStrategy.drawsView(null, null))
+        // Not known yet (a cold start, before `get_config`): Vitro's, and the generated views go to HA's frontend on
+        // their own if they must (#1855: a panel set to /home started on HA's page and never came back).
+        for (unknown in listOf(JSONObject(), null)) for (path in listOf(null, "overview", "areas-lounge")) {
+            assertTrue("not known yet: $path", HomeDashboardStrategy.drawsView(path, unknown))
+            assertFalse("not known yet: a load is Vitro's: $path", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home/${path.orEmpty()}", unknown))
+        }
+        assertTrue("its editor stays HA's", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home?edit=1", null))
+        assertTrue("HA's page going there stays HA's", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home", null, handBack = true))
         assertTrue("a config with no state is a running Home Assistant's: its overview", HomeDashboardStrategy.drawsView(null, JSONObject().put("time_zone", "UTC")))
-        assertTrue("not known yet: HA's page, as before", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home", null))
         // HA's page going to the panel stays there whatever the state, while Vitro draws none of the running panel's views.
         assertTrue(HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home", JSONObject().put("state", "NOT_RUNNING"), handBack = true))
         assertFalse("recovery mode", HomeDashboardStrategy.drawsView(null, JSONObject().put("state", "RUNNING").put("recovery_mode", true)))
@@ -112,5 +117,15 @@ class HomeDashboardStrategyTest {
         assertTrue(HomeDashboardStrategy.webOnly("$base/home?edit=1", running))
         assertFalse("not the Home panel", HomeDashboardStrategy.webOnly("$base/wall-test/living", running))
         assertFalse("starting", HomeDashboardStrategy.webOnly("$base/home", JSONObject().put("state", "NOT_RUNNING")))
+    }
+
+    /** `ha-panel-lovelace.ts` `_redirectToHome`: `/home` and the query, on the same origin; Overview's view goes. */
+    @Test fun overviewSentToTheHomePanelKeepsOnlyTheQuery() {
+        val base = "http://192.0.2.10:8123"
+        assertEquals("$base/home", HomeDashboardStrategy.sentHome("$base/lovelace/0"))
+        assertEquals("$base/home?external_auth=1", HomeDashboardStrategy.sentHome("$base/?external_auth=1#top"))
+        assertEquals("$base/home?more-info-entity-id=light.lounge_lamp", HomeDashboardStrategy.sentHome("$base/lovelace?more-info-entity-id=light.lounge_lamp"))
+        assertEquals("https://192.0.2.11:8443/home", HomeDashboardStrategy.sentHome("https://192.0.2.11:8443/lovelace/kitchen"))
+        assertEquals(null, HomeDashboardStrategy.sentHome("not a url"))
     }
 }

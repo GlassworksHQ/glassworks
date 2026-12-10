@@ -44,10 +44,26 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
     /**
      * Island cards given up for (their config's text) and why: each page died [MAX_ISLAND_LOSSES] times within
      * [ISLAND_LOSS_WINDOW_MS] (a card that crashes its content process, or a view whose islands the system keeps
-     * killing). Their views go to HA's frontend, one page for all of it, until another Home Assistant
-     * ([forgetServer]). A card edited since is another card, and gets its own chances.
+     * killing). Their views go to HA's frontend, one page for all of it, until Reload tries the card again, once
+     * ([retryGiveUps]), or another Home Assistant ([forgetServer]). A card edited since is another card, and gets its
+     * own chances. All of it lives as long as the page ([VitroView]): a new page starts with none.
      */
     val gaveUpIslands = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * The cards ([gaveUpIslands]' keys) a Reload has tried again: one given up again stays given up on the next
+     * ([retryGiveUps]). Main thread.
+     */
+    private val retriedIslands = HashSet<String>()
+
+    /**
+     * Page losses of the [retriedIslands] since their retry, by card: not windowed, and kept through Reloads, so
+     * [MAX_ISLAND_LOSSES] of them give a card up for good however far apart they come (#1862 review). Main thread.
+     */
+    private val retriedLosses = HashMap<String, Int>()
+
+    /** The given-up cards each [gaveUpViews] entry went for, by its key: Reload gives a view back with its cards'. */
+    private val gaveUpViewCards = HashMap<String, MutableSet<String>>()
 
     /**
      * The views a given-up island card was in ([viewKey]) and why: they go to HA's frontend whatever the card's config
@@ -107,9 +123,19 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      * for a card that goes to an island, it needs HA's frontend ([IslandFrontend]).
      */
     fun learnedReason(card: CardConfig, resources: List<LovelaceResource>): String? {
+        // An SVG picture of its own that Vitro doesn't draw as HA does (#1804), native card or island alike.
+        SvgFallback.cardReason(card, view.haOrigin())?.let { return it }
         if (gaveUpIslands.isNotEmpty()) gaveUpIslands[card.raw.toString()]?.let { return it }
         if (CardRouter.tier(card, IslandScripts.of(resources)) != CardTier.WEB_ISLAND) return null
         return IslandFrontend.reason(resources, card.type)
+    }
+
+    /** [view] goes to HA's frontend for [card], given up for [reason] ([gaveUpViews]). Main thread. */
+    fun giveUpView(view: ViewConfig, card: CardConfig, reason: String) {
+        VitroThreads.assertMain("IslandCoordinator.giveUpView")
+        val key = viewKey(view)
+        gaveUpViewCards.getOrPut(key) { HashSet() } += card.raw.toString()
+        gaveUpViews[key] = reason
     }
 
     /** Counts a loss of [card]'s page at [now]; the reason when that gives the card up ([gaveUpIslands]), else null. */
@@ -118,16 +144,60 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         val key = card.raw.toString()
         // Given up already, yet built again (its view's key changed): its view goes now.
         gaveUpIslands[key]?.let { return it }
+        if (key in retriedIslands) {
+            // Tried again by a Reload: each loss since counts, whatever the time or the Reloads between them.
+            val losses = (retriedLosses[key] ?: 0) + 1
+            if (losses < MAX_ISLAND_LOSSES) { retriedLosses[key] = losses; return null }
+            retriedLosses.remove(key)
+            Log.w(TAG, "Island ${card.type}: its page stopped $MAX_ISLAND_LOSSES times since Reload tried it again; HA's frontend draws it from now on")
+            return giveUp(card, key)
+        }
         val times = islandLosses.getOrPut(key) { ArrayDeque() }
         times.addLast(now)
         while (times.isNotEmpty() && now - times.first() > ISLAND_LOSS_WINDOW_MS) times.removeFirst()
         while (times.size > MAX_ISLAND_LOSSES) times.removeFirst()
         if (times.size < MAX_ISLAND_LOSSES) return null
         islandLosses.remove(key)
-        val reason = "a `${card.type}` card whose island page stopped $MAX_ISLAND_LOSSES times in a row"
-        gaveUpIslands[key] = reason
         Log.w(TAG, "Island ${card.type}: its page stopped $MAX_ISLAND_LOSSES times within ${ISLAND_LOSS_WINDOW_MS / 60_000} min; handing it to HA's frontend")
-        return reason
+        return giveUp(card, key)
+    }
+
+    private fun giveUp(card: CardConfig, key: String): String =
+        "a `${card.type}` card whose island page stopped $MAX_ISLAND_LOSSES times in a row".also { gaveUpIslands[key] = it }
+
+    /** Clears island page-loss history and card/view give-ups, the retried ones too (another Home Assistant). */
+    fun clearGiveUps() {
+        VitroThreads.assertMain("IslandCoordinator.clearGiveUps")
+        islandLosses.clear()
+        gaveUpIslands.clear()
+        gaveUpViews.clear()
+        retriedIslands.clear()
+        retriedLosses.clear()
+        gaveUpViewCards.clear()
+    }
+
+    /**
+     * Reload: each card given up is tried again (#1549), with its views, but once: one given up again since its retry
+     * stays with HA's frontend, whoever presses Reload, an automation on a schedule included, so a card that crashes
+     * its page costs its crashes once more, not on every reload (#1826): a retried card's losses since are counted
+     * across Reloads ([retriedLosses]). Other cards' losses start over. A new page (the app's restart, or the activity
+     * recreated: a locale or font scale change), an edit to the card, or another Home Assistant gives it its chances
+     * afresh. A view stays with HA's frontend while one of its cards does ([gaveUpViewCards]), even one a conditional
+     * card or auto-entities no longer shows: HA's frontend draws that view as well.
+     */
+    fun retryGiveUps() {
+        VitroThreads.assertMain("IslandCoordinator.retryGiveUps")
+        islandLosses.clear()
+        val retry = gaveUpIslands.keys.filter { it !in retriedIslands }
+        retriedIslands += retry
+        retry.forEach { gaveUpIslands.remove(it) }
+        val views = gaveUpViewCards.iterator()
+        while (views.hasNext()) {
+            val (view, cards) = views.next()
+            cards.removeAll(retry.toSet())
+            val reason = cards.firstNotNullOfOrNull { gaveUpIslands[it] }
+            if (reason == null) { views.remove(); gaveUpViews.remove(view) } else gaveUpViews[view] = reason
+        }
     }
 
     /**
@@ -135,10 +205,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      * islands' losses decided, and a report made under this one is dropped from now on ([serverGeneration]).
      */
     fun forgetServer() {
-        VitroThreads.assertMain("IslandCoordinator.forgetServer")
-        islandLosses.clear()
-        gaveUpIslands.clear()
-        gaveUpViews.clear()
+        clearGiveUps()
         serverGeneration++
     }
 
@@ -228,6 +295,19 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      * reports from its own build. Nothing is remembered: the view is decided again from the states each time it's
      * shown, so one whose matches are all native again comes back to Vitro.
      */
+    /**
+     * The SVG picture at [url] is one Vitro doesn't draw as HA does ([reason], recorded in
+     * [dev.glassworks.engine.vitro.ui.SvgFallback]): the view on screen leaves if it holds it ([learnedReason]),
+     * and every other view with it is decided as it's shown. Posted, as for [matchedNeedFrontend].
+     */
+    fun svgNeedsFrontend(url: String, reason: String) {
+        // The path only: a picture's query can carry a token (`?token=`), its authority a user and password
+        // (`user:pass@`), and neither has a place in the log.
+        val path = runCatching { java.net.URI(url).rawPath }.getOrNull() ?: "(a URL Vitro can't read)"
+        Log.i(TAG, "SVG picture $path: $reason, which Vitro doesn't draw as HA does")
+        view.mainHandler.post { view.leaveForFrontend() }
+    }
+
     fun matchedNeedFrontend(card: CardConfig, reason: String) {
         Log.i(TAG, "${card.type}: $reason")
         view.mainHandler.post { view.leaveForFrontend() }

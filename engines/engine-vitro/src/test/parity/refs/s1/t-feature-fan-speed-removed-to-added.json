@@ -1,6 +1,8 @@
 {
  "case": "t-feature-fan-speed-removed-to-added",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "5b46c36e8c07a79219c5a37971a3a28ad5c40347fd7afe21ac883109e9ec6f2a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

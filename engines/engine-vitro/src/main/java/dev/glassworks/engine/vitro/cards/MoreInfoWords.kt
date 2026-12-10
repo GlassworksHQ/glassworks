@@ -16,9 +16,10 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 internal const val MORE_INFO_WORDS_WAIT_MS = 1_000L
 
 /**
- * A More Info sheet's wait for its entity's state words and icons. HA's frontend holds every domain's from the start;
- * Vitro has those of the entities it follows, so an entity outside the dashboard's (an update reached from a link) has
- * none yet when its sheet opens, and its row would read "On", not "Update available".
+ * A More Info sheet's wait for its entity's state words (not its icons, #1749). HA's frontend holds them from the start.
+ * Vitro loads every loaded component's at connect too (`DisplayRequests`), but not an integration's (`translation_key`
+ * words, which HA's frontend also loads at connect), nor a component loaded since, nor any before that request is
+ * answered: such an entity outside the dashboard's has none yet when its sheet opens, and its row would read a raw state.
  *
  * [open] asks for them at once ([VitroCardContext.loadDisplay]), and while they're on their way the sheet's body and
  * footer are held back ([setShown] with [View.INVISIBLE]; its header shows). The hold lifts after a bind that drew the
@@ -49,14 +50,25 @@ internal class MoreInfoWords(private val ctx: VitroCardContext, private val setS
      */
     val pending: Boolean get() = asked && !drawn
 
+    /** The store tells the sheet as its words land, ahead of the other display data ([EntityStore.wordsWaiters]). */
+    private var unwait: (() -> Unit)? = null
+
     /** The sheet opens for [id]: its words are asked for now, in the tap's own frame, before its body is built. */
     fun open(id: String) {
         ctx.main.removeCallbacks(wait)
+        unwait?.invoke()
         entityId = id
+        // Waited for before they're asked: an answer landing as [VitroCardContext.loadDisplay] returns is told too.
+        unwait = ctx.store.wordsWaiters.waitFor(id)
         asked = ctx.loadDisplay(listOf(id)) && missing()
         drawn = false
         holding = asked
-        if (holding) ctx.main.postDelayed(wait, MORE_INFO_WORDS_WAIT_MS)
+        if (holding) ctx.main.postDelayed(wait, MORE_INFO_WORDS_WAIT_MS) else stopWaiting()
+    }
+
+    private fun stopWaiting() {
+        unwait?.invoke()
+        unwait = null
     }
 
     /** The sheet is about to bind a state. */
@@ -70,6 +82,7 @@ internal class MoreInfoWords(private val ctx: VitroCardContext, private val setS
             drawn = true
             holding = false
             ctx.main.removeCallbacks(wait)
+            stopWaiting()
         }
         setShown(if (holding) View.INVISIBLE else View.VISIBLE)
     }
@@ -77,18 +90,22 @@ internal class MoreInfoWords(private val ctx: VitroCardContext, private val setS
     /** The sheet is released (dismissed, or detached, after which no bind comes): it waits no more, and shows. */
     fun release() {
         ctx.main.removeCallbacks(wait)
+        stopWaiting()
         if (holding) giveUp()
     }
 
     /** Waits no more: the body shows what it has, and nothing counts as on its way. */
     private fun giveUp() {
         ctx.main.removeCallbacks(wait)
+        stopWaiting()
         holding = false
         asked = false
         setShown(View.VISIBLE)
     }
 
-    /** Whether HA hasn't given Vitro the entity's state words or icons yet (its domain's, or its integration's). */
-    private fun missing(): Boolean =
-        entityId?.let { id -> HaDisplay.missingFor(listOf(id)).let { (domains, platforms) -> domains.isNotEmpty() || platforms.isNotEmpty() } } == true
+    /**
+     * Whether HA hasn't given Vitro the entity's state words yet (its domain's, or its integration's). Not its icons:
+     * HA's dialog doesn't wait for one (#1749), and Vitro's draws its default until it comes.
+     */
+    private fun missing(): Boolean = entityId?.let { HaDisplay.wordsMissing(listOf(it)) } == true
 }

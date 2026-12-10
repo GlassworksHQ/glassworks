@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-fan-name-reading-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "7d5f0e3fa4e21d6e1fe1052c994c1fd71b2b797a4b3385f14454066550512419",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

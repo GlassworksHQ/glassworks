@@ -1,6 +1,8 @@
 {
  "case": "s-statistics-graph-hide_legend-true",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6dfe92e47d8c275731b8879835f4c979cd32609295ccea7ad514421edc2bf8e8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

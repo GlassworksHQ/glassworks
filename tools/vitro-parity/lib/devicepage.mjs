@@ -1099,6 +1099,64 @@ export async function graphSettle(opts) {
 }
 
 /**
+ * Every shadow root with a `:host … :has(…)` rule matched again, so GeckoView draws the state its elements are in now,
+ * as a fresh render and every other engine do.
+ *
+ * Gecko doesn't invalidate a `:has()` whose subject follows `:host` in a shadow tree when the relative selector's
+ * state changes (docs/research/vitro-device-parity.md, "The checkboxes: GeckoView's bug"; `debug/has-disabled.html`).
+ * Web Awesome's checkbox, which `ha-checkbox` extends, draws its disabled look that way
+ * (`:host [part~=base]:has(input:disabled){opacity:.5}`), and HA's to-do and shopping list cards flip each item's
+ * checkbox's `disabled` in place when their entity goes unavailable or comes back. Whether GeckoView then matches the
+ * rule again varied from run to run (#1796): CI's `t-todo-list-available-to-unavailable` drew its checkboxes at the
+ * opacity they had before the change on one run and at the end state's on the next, at every width, with the page's
+ * flags and timings alike.
+ *
+ * A change to a shadow root's style sheets makes Gecko match every element in it again: each such root adopts one
+ * more, empty, sheet and then its own again, in the same task (no layout, no DOM change, nothing HA sees). Desktop
+ * Firefox 161 then reads 0.5 for a checkbox disabled after its first style and 1 for one enabled again, where it
+ * otherwise keeps the first. Other engines already match the rule again, so it changes nothing there. A root's sheets
+ * are its adopted ones, its `<style>`s and its `<link rel=stylesheet>`s (one from another origin, whose rules can't be
+ * read, is left out). Each sheet is read once a probe, not once a page: one changed since (`insertRule`,
+ * `replaceSync`) is read again, and Lit shares one sheet among a component's every instance.
+ *
+ * Returns `restyled`: the shadow roots matched again now. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function hasSettle() {
+  const memo = new Map();
+  const rulesHave = (rules) => {
+    for (const rule of rules) {
+      const sel = rule.selectorText;
+      if (typeof sel === 'string' && sel.includes(':host') && sel.includes(':has(')) return true;
+      if (rule.cssRules && rulesHave(rule.cssRules)) return true;
+    }
+    return false;
+  };
+  const sheetHas = (sheet) => {
+    if (!sheet) return false;
+    if (memo.has(sheet)) return memo.get(sheet);
+    let v = false;
+    try { v = rulesHave(sheet.cssRules); } catch (e) { /* a sheet whose rules can't be read */ }
+    memo.set(sheet, v);
+    return v;
+  };
+  const roots = [];
+  const walk = (r) => r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) { roots.push(e.shadowRoot); walk(e.shadowRoot); } });
+  walk(document);
+  let empty = null;
+  let restyled = 0;
+  for (const r of roots) {
+    // A copy: adoptedStyleSheets is a live array, which the write below would grow.
+    const own = [...(r.adoptedStyleSheets || [])];
+    if (!own.some(sheetHas) && ![...r.querySelectorAll('style, link[rel~=stylesheet i]')].some((s) => sheetHas(s.sheet))) continue;
+    if (!empty) empty = new CSSStyleSheet();
+    r.adoptedStyleSheets = [...own, empty];
+    r.adoptedStyleSheets = own;
+    restyled++;
+  }
+  return { restyled };
+}
+
+/**
  * apexcharts-card's charts (apexcharts 5, bundled in apexcharts-card 2.2.3), drawn at the width their element has, as
  * apexcharts draws them once its own resize handling has caught up.
  *
@@ -1158,12 +1216,14 @@ export function apexSettle(opts) {
  * `column`; the result carries `masonryPending` (a flag the run waits on), `masonryRelayouts` and `masonry`. The graph
  * footers are measured as a settled page has them ([graphSettle]) before the probe reads the page: `graphsPending`, `graphsReset` and `graphs`;
  * apexcharts' charts drawn for another width are drawn again ([apexSettle]): counted in `chartsPending`, and `apexcharts`.
+ * Shadow roots with a `:host … :has(…)` rule are matched again before the page is read ([hasSettle]): `hasRestyled`.
  */
 export function probeSource(topLevelViewCards) {
   return `async (opts) => {
     const m = await (${masonrySettle})(opts);
     const g = await (${graphSettle})(opts);
     const a = (${apexSettle})(opts);
+    const h = (${hasSettle})();
     const r = await (${pageProbe})(opts && opts.moreInfo ? { ...opts, dialog: (${moreInfoDialog})(opts) } : opts, ${topLevelViewCards});
     if (m.columnOf.size && r.slots.every((s) => s.section === -1)) {
       // The probe's slots outside a Sections view are lib/slots.mjs's cards with a box, in order: the same rects, read
@@ -1171,6 +1231,7 @@ export function probeSource(topLevelViewCards) {
       const cards = (${topLevelViewCards})(document).filter((c) => { const b = c.getBoundingClientRect(); return b.width >= 1 && b.height >= 1; });
       if (cards.length === r.slots.length) cards.forEach((c, i) => { if (m.columnOf.has(c)) r.slots[i].column = m.columnOf.get(c); });
     }
+    r.configHold = window.__gwConfigHold || null;
     r.masonryPending = m.pending;
     r.masonryRelayouts = m.relayouts;
     r.masonry = m.views;
@@ -1179,6 +1240,7 @@ export function probeSource(topLevelViewCards) {
     r.graphs = g.graphs;
     r.chartsPending = (r.chartsPending || 0) + a.pending;
     r.apexcharts = a.charts;
+    r.hasRestyled = h.restyled;
     return r;
   }`;
 }

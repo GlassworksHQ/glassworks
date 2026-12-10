@@ -1,6 +1,8 @@
 {
  "case": "tile-feature-fan-speed-buttons-numbered",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "bc073094deaee9107ebeae1392ffd5b925f8140beddb8c9f794f4c2eba9a58ff",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -3938,7 +3938,9 @@ python3 -I tools/vitro-parity/debug/text_weight.py <device.sh --out>/b001 s-cale
 - More Info cases, cases with their own stylesheets and `route: frontend` cases aren't drawn on the device yet, so
   nothing judges how they look since the host stopped judging pixels (#1012's Mirror More Info centering, for one).
 - The calendar card's desktop toolbar (870 px and up) is out of the widths' reach: a fifth width would need a
-  section wider than Vitro lays out.
+  section wider than Vitro lays out. Vitro draws HA's desktop calendar since #1860 (one-row toolbar, timed events
+  with their time and title, FullCalendar's non-strict levels); only the host harness (`calendar-month-bars` on the S1
+  and the tablet, 896 and 1032 px) and `CalendarDesktopMonthTest` (Robolectric, 896 px) check it (**read**).
 - Text width and weight across card types: answered in [vitro-device-typesetting.md](vitro-device-typesetting.md).
 - Why GeckoView on the API 29 emulator measures "R…" and "Bins go out tonight" 1-2 px wider than desktop Gecko
   with the same Roboto files ([Special rows](#special-rows-a-button-1-px-short-and-text-that-fits-by-a-pixel-2026-12-01)).
@@ -10214,6 +10216,143 @@ grep 'islands: ' /tmp/run/s8/build/vitro-parity-device/logcat-*.txt
 gh run view <run> --repo GlassworksHQ/glassworks --log | grep 'vitro load over'
 ```
 
+## w150 mini-media-player islands that never went still (2026-12-09)
+
+### Question
+
+After #1730 (the island re-wait) and #1726 (the island report), `w150/s-mini-media-player-*` cards still failed on
+several PRs: `background-empty` and `collapse-true` (shard 6, run 48225899747), `sound_mode-full` and
+`speaker_group-expanded-false` (shard 8, run 48226792651), `collapse-false` (shard 6, run 48227557534). Was it the card's
+own layout (#1721's first guess: its narrow `break` layout, the strip, fonts), the screen's load, or the island?
+
+### How we got here
+
+**The island report showed a page laid out at 150 px** (**verified**, `islands.json` of the three runs). Every
+failing 150 px island reported what the passing ones beside it did: `w` 150, info 12.7 px, the strip's one 48 px
+button, power at x 85, `break` true, card height 233, Roboto in, nothing pending, the same held clock. The one
+exception, `sound_mode-full` on run 2, reported `w` 165.3: the card at the page view's whole width.
+
+**The captures showed the card at another width** (**verified**, the report's crops). Run 1: the island's card about
+133 CSS px wide in its 150 px slot, no title, the power button further left. Run 3: about 165 px, the wide layout
+("Eve ning Tide -" wrapping). Three widths, 150 minus, at and plus about 15 px: the volume slider's run past the card.
+
+**Two runs starved, one didn't** (**verified**, `vitro.json` and the logcat). On runs 1 and 2 the shard's
+mini-media-player island screen (`b138`, ten islands; `b140`, twelve) ended its island wait "out of time" (0 of 10
+pages done after 53.9 s; 2 of 12 after 59.8 s), with 13 and 9 HWUI dequeue timeouts and as many lost window surfaces.
+On run 3 the same `b138` had none: every island drawn and done in 18.5 s, then "in, still changing after 5000 ms". The
+islands never went still.
+
+**Why they don't** (**read**, `island-bridge.js` `wireResize`, `island-overflow.js`, `WebIslandCardView.applyOverflow`).
+A card that runs past its island's end (#1296) is pinned at its width while the page reports the overflow; the panel
+widens the page's view by that much and answers at once, and the page sets the card to `calc(100% - end)`. The answer
+goes over the bridge, the view's new width through Android's layout and GeckoView's resize: when the answer landed
+first, the card took the old viewport less the new reach (135 px), or, as the overflow went, the old wider viewport
+whole (165). mini-media-player switches its layout with its width (its ResizeObserver), its
+overflow changes with the layout, the page reports it, and the loop goes round. HA's page has no second channel.
+
+### Answer
+
+Proposed, not yet shown on a device: the overflow answer names the view's width it's for (`view`, CSS px), and the
+page keeps its card's pinned width until its viewport has it (a `resize` event, within a CSS px), or a second has
+passed. Tests: `island-overflow-answer.test.mjs` (the page's functions, and the bridge's `overflow` message) and
+`IslandOverflowTest` (the answer's `view`). The first CI run of it (48236101809) had the `view` dropped by the bridge,
+so it showed nothing about the fix; #1760's reruns decide.
+
+Provisional, alongside: `MAX_ISLAND_AREA` 600,000 to 450,000, which splits both screens (six more over the corpus).
+The flipping islands repaint continuously, which may be most of what starved runs 1 and 2; raise the cap again if the
+screens settle at 600,000 with the fix.
+
+## The island width loop on a loaded panel: the card takes the island's width (#1721, 2026-12-09)
+
+### Question
+
+After #1760, w150 mini-media-player islands still failed now and then on CI, three times on 2026-12-09
+(`background-false`, `info-scroll`, `collapse-true`), each passing on its rerun. #1822's diagnostics showed the page
+reporting HA's layout while the capture showed the card laid out at its page view's whole 165 px. Why, and is it only
+CI?
+
+### How we got here
+
+**The capture is a real relayout at the view's width** (**verified**, the failing first attempts' artifacts,
+16353382959 and 16340995602, from the issue's forensics). The card's left edge is exact, it fills the island and its
+reach (225 + 23 device px), and its info column rewraps: not an offset, not a stretched frame.
+
+**Two paths answer `end 0` while the viewport is still the wider view** (**read**, `island-overflow.js`,
+`WebIslandCardView.applyOverflow`, `IslandGeometry.roomPastEnd`):
+
+- #1760's wait for the viewport gave up after a second (`vitroMountWait`) and applied the answer to whatever viewport
+  the page had. On a loaded panel the view's new width takes longer than that to reach the page.
+- `applyOverflow` runs on every global layout. While the island was out of its window or had no width,
+  `roomPastEnd()` read 0, so the view shrank to the island and the page heard `end 0` with no width to wait for.
+
+Either way the card took `100%` of a 165 px viewport. At 165 px mini-media-player's slider fits, so the page reported
+no overflow, the panel shrank the view, the card came back to 150, the slider ran 15 px past again, and so on. That's
+the screens' "in, still changing after 5000 ms".
+
+**A loop in a test** (**verified**, `island-width-loop.test.mjs`). The page's own `island-overflow.js` and bridge, a
+page that reports its overflow as `wireResize` does, a panel that widens the view as `applyOverflow` does, and a card
+whose overflow follows its width (30 px past a card of 140 px or less, 15 px past one under 160, none at 160 and over).
+On main, with the viewport 1.5 s or 3 s late, the card's widths cycle 150, 135, 150, 165, … for the whole 20 s; with
+it 0 or 0.3 s late it settles. `IslandOverflowTest`'s three zero-width and out-of-window tests fail on main with the
+stray `{"type":"overflow","end":0}`.
+
+**Dead end: waiting for the viewport.** #1760 kept the card pinned until the viewport matched the answer's `view`, with a
+1 s fallback so a view that never came didn't hold the card for good. Any timeout puts the viewport back in charge of
+the card's width, and a loaded panel is exactly when the viewport is late.
+
+### Answer
+
+The card's width doesn't come from the viewport any more:
+
+- The overflow answer carries `card`, the island's inside width in CSS px (`WebIslandBridge.overflowMessage`), and the
+  page sets `#mount` to it in px, less a sections cell's trim (`vitroMountWidth`). `vitroMountView`, the page's
+  `resize` listener and the 1 s fallback are gone. An answer without `card` (a full-screen island's, or one sent before
+  the island was laid out) still sizes the card from the viewport, as before.
+- `applyOverflow` returns early while the island isn't attached or has no width. A pin it owes is answered on the
+  island's next layout (`answerOwed`).
+- Once told a width, a page is kept told (`cardToldPx`): `layoutWatch` sends the island's new width when it changes,
+  a page that connects again hears it first, and a new build of the card that adopts the page carries it
+  (`Island.cardPx`).
+- Harness: a screen whose island wait ended still changing or out of time is drawn once more (`redraw.mjs`,
+  `unsettled`), and the parity extension counts each island's mount width changes, which a failing island card's line
+  shows ("its width changed N times").
+
+### Proof
+
+- **Host, red on main and green with the fix** (**verified**, WSL Ubuntu 24.04, 2026-12-09):
+  - `island-width-loop.test.mjs` fails 2 of its 4 cases on main (the viewport 1.5 s and 3 s late) and passes 4 of 4 with the fix.
+  - `IslandOverflowTest`'s zero-width, out-of-window and owed-answer tests fail on main, each on the stray `end 0`.
+  - The hand-off test (`anAnswerOwedWhenThePageIsHandedOnIsSentByTheNextBuild`) fails without `Island.answerOwed`, 1 of 29.
+  - At `16d359aeb`, the `*Island*`, `*WebIsland*` and `*Ratchet*` tests pass: 347 tests in 48 classes, 0 failed.
+  - At `caef5939b`, host parity for all 268 `islands: true` cases with `GW_VITRO_ISLAND_E2E=1` is 268 of 268 match.
+- **Mutants** (**verified**): 5 of 5 JS mutants and 6 of 6 Kotlin mutants killed. They covered: the card ignores `card`; the bridge passes `view`; no unsettled redraw; `device.mjs` ignores it; no width count; no attached-or-width guard; no `card` in the message; `layoutWatch` forgets a told width; a hand-over drops it; no owed answer; the failure line drops the count.
+- **Device, under load** (**verified**, 2026-12-09, METIS slot A, the API 29 `gw_devparity_api29` AVD, the APK built from `caef5939b`):
+  - **Setup.** Two busy shell loops ran inside the emulator only while the run's own `device.sh` held the slot. The run's island reports confirm the fix's page script: w150 mounts at `150px`, with width counts.
+  - **Cases.** Each run drew 10 cases, at the 150 and 498 px island widths, on 4 screens: `s-mini-media-player-background-false`, `-info-scroll`, `-collapse-true`, `-sound_mode-full`, `-sound_mode-icon`, `-sound_mode-default`, `-speaker_group-entities`, `-adaptive_color-true`, `-adaptive_color-false`, `-artwork-material`.
+  - **Results.** 15 runs (`run1`, `run3` to `run16` in the lane's local `dev/` output, each with `report.json`, `islands.json` and `batch.json` per screen):
+    - 300 of 300 cards match, with no redraws.
+    - 60 of 60 island waits ended "in and still", in 3.1–5.5 s.
+    - The share of time tasks stalled on the CPU during the draws was 8–60% (`batch.json`'s `load`).
+    - All 150 w150 islands report **0 mount width changes**. Each 498 px island changes once, taking its sections trim (`calc(100% - 0.2px)`).
+  - **Excluded.** `run2` is left out: another lane had installed its own APK on the slot between runs, so its pages ran main's script (`calc(100% - 15.33px)`, no width count). It matched 20 of 20 anyway.
+  - **Lighter load than CI.** The CI runner that failed waited 22.9 s on one of these screens. This load is lighter than that, so it doesn't stand in for that runner. The loop is reproduced and killed on the host whatever the load.
+- **Untested on the device:** `16d359aeb`'s hand-off carry. It changes only the case where a page is handed on while its pin is owed, and the host test covers that.
+
+### How to reproduce
+
+```sh
+node --test tools/vitro-parity/test/island-width-loop.test.mjs            # fails on main at 1500 and 3000 ms
+./gradlew :engine-vitro:testDebugUnitTest --tests '*IslandOverflowTest'    # 3 fail on main with end 0
+# On the device, under load: two busy loops in the emulator while it draws (remove them after)
+adb -s emulator-5584 shell 'echo "while :; do :; done" > /data/local/tmp/hog.sh; for i in 1 2; do nohup sh /data/local/tmp/hog.sh >/dev/null 2>&1 & done'
+c=s-mini-media-player-background-false,s-mini-media-player-info-scroll,s-mini-media-player-collapse-true
+c=$c,s-mini-media-player-sound_mode-full,s-mini-media-player-sound_mode-icon,s-mini-media-player-sound_mode-default
+c=$c,s-mini-media-player-speaker_group-entities,s-mini-media-player-adaptive_color-true
+c=$c,s-mini-media-player-adaptive_color-false,s-mini-media-player-artwork-material
+tools/vitro-parity/device.sh --serial emulator-5584 --cases "$c" --out ~/mmp-run
+adb -s emulator-5584 shell 'pkill -f hog.sh; rm -f /data/local/tmp/hog.sh'
+```
+
 ## A card's score and its place on the screen: Gecko picture tiles, and a painted color (2026-12-05)
 
 ### Question
@@ -10832,4 +10971,100 @@ gh run download 47631562302 --repo GlassworksHQ/glassworks -n vitro-parity-11 -D
 # A card's slot and the slot each text belongs to: who spills where
 b=$(grep -l s-mushroom-title-alignment-empty /tmp/c/build/vitro-parity-device/b*/batch.json | head -1 | xargs dirname)
 python3 -c "import json,sys;d=json.load(open(sys.argv[1]))['dump'];print(d['slots'][:3]);print(d['texts'][:3])" "$b/vitro.json"
+```
+
+## The lists' checkboxes after an availability change: a stale `:has()`, matched again (#1796, 2026-12-09)
+
+### Question
+
+`t-todo-list-available-to-unavailable` and `-unavailable-to-available` passed on some runs and failed on others, at
+every width, with no change to the to-do list (#1796): run 48296171466's shard 4 named their 8 `device-known.json`
+entries as passing by a clear margin, and run 48303838747's shard 4, with the entries pruned, failed all 8 (ink
+58.5–64.2%, region Δ0.19–0.23). Which side is nondeterministic, and can the capture wait for the settled state?
+
+### How we got here
+
+- **Which side moves** (**verified**, the strips). In the failing CI capture GeckoView's checkboxes are at the opacity
+  they had before the change (bright after going unavailable, dimmed after coming back), and Vitro's at the end state's.
+  In a passing capture both sides are at the end state's, which is also what the host harness's headless Chromium
+  reference has. So Vitro draws the same every time, and the reference doesn't: this is the Gecko quirk of "The
+  checkboxes: GeckoView's bug" above, which only *sometimes* shows.
+- **It reproduces on METIS** (**verified**, slot A, emulator API 29, the cases of CI's screen `b208` alone, which
+  `device.mjs` plans as one screen exactly as the whole corpus's shard 4 does: the two cases, `t-todo-list-removed-to-added`
+  and seven toggle-group and vertical-stack transitions). Main (45d213cef), 10 runs: 7 pass, 3 fail (runs 4, 5 and 7),
+  each time all 8 card-widths together, the failures with CI's numbers (`w324 …-unavailable-to-available`: ink 58.5%).
+- **Nothing the harness waits on tells the two apart.** The web dumps of a passing and a failing capture have the same
+  flags (every `*Pending` 0, `loaded`, `stable`) and similar timings (26.4 s and 28.0 s to settle).
+- **What the page holds** (**verified**, a temporary probe, not committed, that read each `ha-checkbox`'s input
+  `disabled` and its `[part~=base]` opacity before every settle probe, and tagged each element to see whether HA made a
+  new one). Before the change the screen has 48 checkboxes (two lists at four widths), 24 disabled. After it there are
+  72 (the removed-to-added list appears), the 48 old ones the same elements as before: HA's keyed `repeat` flips
+  `disabled` in place, as read on 2026-12-02. On main, 5 more runs: on 3 the first probe after the change finds all 48
+  stale (the 24 that went unavailable still at 1, the 24 that came back still at 0.5), and they stay stale through
+  every later probe and the capture, which fails; on the other 2 none is ever stale, and the capture passes. So it
+  isn't a matter of waiting: on each run Gecko either matches the rule again when `disabled` flips or never does, and
+  no later probe, frame or redraw brings it back. Over the 15 runs on main, 6 failed.
+- **Gecko is still wrong on its own** (**verified**, desktop Firefox 161 headless, a page with no HA): a shadow root with
+  `:host [part~=base]:has(input:disabled){opacity:.5}` keeps the label's first opacity when the input's `disabled`
+  flips, whether the rule comes from a `<style>` or an adopted sheet.
+
+### What makes Gecko match it again
+
+Each variant flipped `disabled` after the label's first style, then read its opacity (desktop Firefox 161, **verified**):
+
+| After the flip | Opacity | Notes |
+|---|---|---|
+| nothing | stale | also two animation frames later |
+| the shadow root's `adoptedStyleSheets` assigned the same sheets again | right for adopted sheets, stale for a `<style>` | |
+| an empty `<style>` added to the shadow root and removed | right | changes the DOM |
+| the host `display: none` and back | right | lays the card out again |
+| the label's `part` set to the same value | stale | |
+| **one more, empty, sheet adopted, then the root's own again** | **right**, both kinds | no layout, no DOM change |
+
+A change to a shadow root's sheets makes Gecko match every element in it again.
+
+### Fix
+
+`lib/devicepage.mjs` (`hasSettle`, in the device probe, before the page is read, on the settle loop's probes and the
+capture's): each shadow root whose sheets (adopted, `<style>` or `<link rel=stylesheet>`, a rule inside `@media` too) have a selector with both
+`:host` and `:has(` adopts one more, empty, sheet and then a copy of its own again (`adoptedStyleSheets` is a live array,
+which the first write would otherwise grow). Each sheet is read once a probe, so one changed since (`insertRule`, `replaceSync`) is read again. The web dump's `hasRestyled` counts the roots.
+On `b208` that's 77 every probe: 72 `ha-checkbox`, 4 `ha-button` and `hui-root`. It changes nothing an engine already
+matches again (Chromium), and nothing HA sees: no DOM, layout or state change.
+
+### Tests
+
+- `GW_VITRO_DEVICEPAGE_E2E=1 node --test tools/vitro-parity/test/hassettle.e2e.test.mjs` (Chromium, stand-in
+  checkboxes styled as Web Awesome's, one through an adopted sheet with the rule in `@media`, one through a `<style>`,
+  next to a root without the rule; **verified**): every probe restyles the two roots with the rule (two writes each) and
+  not the third; the page keeps its own sheets, and the checkboxes read the state they're in. A sheet changed after a probe
+  (`insertRule`, then `replaceSync` keeping the rule count) is read again on the next, and a `<link rel=stylesheet>`
+  in a shadow root counts; both failed with the first version's page-long memo and `<style>`-only lookup. Both failed before
+  `hasSettle` (`hasRestyled` undefined). Mutants, each killed: no call in the probe; no copy of the live array; adopted
+  sheets only; no `@media`; every root; the root's own sheets not put back.
+- The same `hasSettle` in desktop Firefox 161 (**verified**): two stale checkboxes of each kind read the end state after
+  it, a root without the rule isn't touched, and five probes leave every root's sheets as they were.
+- **On the device** (**verified**, METIS slot A, `b208`, the 8 entries gone from `device-known.json`): 10 runs, 10 pass
+  at every width. With the temporary probe on as well, 5 more: the probe after the change found 48 stale checkboxes on
+  two of them, and the next one, after `hasSettle`, none; every capture passed. 15 of 15 with the fix, against 9 of 15
+  on main. The shopping list's two cases, same
+  cause (screens `b205` and `b206`), 3 runs each with the fix: 6 of 6 pass by a clear margin at every width, so their 8
+  entries go too.
+
+### What changed
+
+- `device-known.json`: the 16 `t-todo-list-*` and `t-shopping-list-*` availability entries under #1425 are gone. The
+  six thermostat and humidifier dial entries stay with it: they're HA's bug, waiting for the frontend pin to move.
+- No Vitro change: Vitro already drew the end state.
+
+### How to reproduce
+
+```sh
+# The screen CI draws the to-do cases on (shard 4 of the whole corpus), on one emulator; run it a few times
+c=t-todo-list-available-to-unavailable,t-todo-list-removed-to-added,t-todo-list-unavailable-to-available
+c=$c,t-toggle-group-removed-to-added,t-toggle-group-state-on-dimmed-to-off,t-toggle-group-state-on-dimmed-to-on-low
+c=$c,t-toggle-group-unavailable-to-available,t-vertical-stack-added-to-removed
+c=$c,t-vertical-stack-available-to-unavailable,t-vertical-stack-removed-to-added
+tools/vitro-parity/device.sh --serial emulator-5584 --cases "$c" --out /tmp/b208
+python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['dump']['hasRestyled'])" /tmp/b208/b000/web.json
 ```

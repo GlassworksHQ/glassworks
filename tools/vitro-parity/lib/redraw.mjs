@@ -10,20 +10,38 @@
  *   a page that never finished within the island wait, or one that drew and lost its surface, #1442). Mostly CI's busy
  *   emulator, which draws every island on the next try; a Vitro island bug looks the same and stays missed. A card still
  *   missed after the second draw is reported as couldn't be compared (DeviceParityReportTest), never judged.
+ * - `unsettled`: every island drew, but the island wait ended before they went still ([unsettledWait]: still changing,
+ *   or out of time). Its capture may be a frame from the middle of a relayout: a busy CI runner drew w150
+ *   mini-media-player islands at the 165 px of their page view while the island width loop ran (#1721). The second
+ *   draw's result is kept whatever its wait says; a card whose own content moves (a scrolling title) only costs a draw.
  */
 export function redrawReason(batch, r) {
   if (batch.redrawn) return null;
   if (batch.blank) return 'blank';
   if (r && r.ready && Array.isArray(r.missedIslands) && r.missedIslands.length) return 'islands';
+  if (r && r.ready && unsettledWait(r.islands)) return 'unsettled';
   return null;
 }
 
-/** The log line for a screen drawn once more for [why] ([redrawReason]). */
-export function redrawNote(id, why, r) {
-  if (why === 'blank') return `${id}: drawing it once more for a capture that isn't blank`;
+/**
+ * Whether the island wait [w] (DeviceParityRun's `islands`: IslandMiss.waitOutcome's `outcome`) ended before the
+ * screen's islands went still: "in, still changing after 5000 ms", "out of time", or "deadline reached, ...".
+ */
+export function unsettledWait(w) {
+  const outcome = w && typeof w.outcome === 'string' ? w.outcome : '';
+  return /still changing|out of time|deadline reached/.test(outcome);
+}
+
+/** The log line for a screen drawn once more for [why] ([redrawReason]), with its islands' [counts] ([mountChanges]). */
+export function redrawNote(id, why, r, counts) {
+  const changes = counts ? `, ${mountChangesNote(counts)}` : '';
+  if (why === 'blank') return `${id}: drawing it once more for a capture that isn't blank${changes}`;
+  if (why === 'unsettled') {
+    return `${id}: its islands hadn't gone still when the island wait ended (${r.islands.outcome})${changes}: drawing it once more`;
+  }
   const w = r?.islands;
   const count = w ? ` (${w.drawn} of ${w.total} drawn when the island wait ended: ${w.outcome})` : '';
-  return `${id}: ${r.missedIslands.length} island(s) not drawn at the capture${count}: drawing it once more`;
+  return `${id}: ${r.missedIslands.length} island(s) not drawn at the capture${count}${changes}: drawing it once more`;
 }
 
 /**
@@ -33,8 +51,8 @@ export function redrawNote(id, why, r) {
  * - `unframed`: Vitro drew no frame after its layout, with more than one card, while the shard's redraws for that
  *   aren't spent ([unframedSpent]): split in halves;
  * - `frontend`: Vitro handed the screen to HA's frontend, with more than one card: split to find the card;
- * - `islands`: an island wasn't drawn at the capture: draw it once more ([redrawReason]). Last, since every split above
- *   makes new screens, each drawn afresh;
+ * - `islands`, `unsettled`: an island wasn't drawn at the capture, or the screen's islands hadn't gone still: draw it
+ *   once more ([redrawReason]). Last, since every split above makes new screens, each drawn afresh;
  * - `keep`: keep the result.
  */
 export function vitroStep(batch, r, { unframedSpent = false } = {}) {
@@ -44,6 +62,61 @@ export function vitroStep(batch, r, { unframedSpent = false } = {}) {
   const many = batch.cases.length > 1;
   if (r.ready && r.framed === false && many && !unframedSpent) return 'unframed';
   if (r.dump && r.dump.native === false && many) return 'frontend';
-  if (why === 'islands') return 'islands';
+  if (why === 'islands' || why === 'unsettled') return why;
   return 'keep';
+}
+
+/**
+ * How many times an island's mount changed width on one draw before it counts as a width loop (#1721): the loop relays
+ * the card 150, 135, 150, 165, ... px, 4 changes each cycle. A settled island counts 0, or 1 for a sections cell's trim
+ * (the device runs under load in docs/research/vitro-device-parity.md), and a relayout (another column) 1 more.
+ */
+export const WIDTH_LOOP = 4;
+
+/**
+ * Each island's mount width changes on the current draw, most first: [states] is device.mjs's islandStates (a Map, or
+ * islands.json's object) by island id, each its page's last report, whose `mount.changes` the parity extension counts
+ * (content.js). An island whose page reported no count has no entry.
+ */
+export function mountChanges(states) {
+  const entries = states instanceof Map ? [...states] : Object.entries(states || {});
+  const counts = [];
+  for (const [id, st] of entries) {
+    const n = st && st.mount && st.mount.changes;
+    if (Number.isInteger(n) && n >= 0) counts.push({ id, changes: n });
+  }
+  return counts.sort((a, b) => b.changes - a.changes || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** The log's account of [counts] ([mountChanges]): the five most, and how many more. */
+export function mountChangesNote(counts) {
+  if (!counts.length) return 'no island reported its mount width changes';
+  const more = counts.length > 5 ? ` and ${counts.length - 5} more` : '';
+  return `mount width changes: ${counts.slice(0, 5).map((c) => `${c.id} ${c.changes}`).join(', ')}${more}`;
+}
+
+/**
+ * The cards to fail for a width loop on screen [batch], by case id, each with why (#1840). Only on a screen drawn once
+ * more ([redrawReason], whatever the reason): on its first draw ([step] `blank`, `islands` or `unsettled`) and on the
+ * redraw ([batch].redrawn). The redraw's result is kept whatever it shows, so a loop on the first draw alone would
+ * otherwise pass, and `islands` comes before `unsettled`: one island missed while another looped is redrawn for the
+ * missed one (Codacy on #1859). [counts] is [mountChanges] of the draw; [r] Vitro's result, whose dump's slots name
+ * their islands (`islandIds`) and section; [sections] the screen's ({case}, by section: batches.mjs's batchSections), or
+ * null for a whole view, whose one case is the screen's. A looping island no slot names fails every card on the screen.
+ */
+const REDRAWS = ['blank', 'islands', 'unsettled'];
+
+export function widthLoopFailures({ batch, step, r, counts, sections }) {
+  const draw = REDRAWS.includes(step) ? 'first' : batch.redrawn ? 'second' : null;
+  if (!draw) return {};
+  const slots = (r && r.dump && Array.isArray(r.dump.slots)) ? r.dump.slots : [];
+  const failed = {};
+  for (const { id, changes } of counts) {
+    if (changes < WIDTH_LOOP) continue;
+    const slot = slots.find((s) => Array.isArray(s.islandIds) && s.islandIds.includes(id));
+    const own = sections ? (slot && sections[slot.section] ? sections[slot.section].case : null) : batch.cases[0];
+    const why = `island ${id}'s mount width changed ${changes} times on its screen's ${draw} draw: a width loop (#1721), whatever the redraw shows`;
+    for (const c of own ? [own] : batch.cases) if (!(c in failed)) failed[c] = why;
+  }
+  return failed;
 }

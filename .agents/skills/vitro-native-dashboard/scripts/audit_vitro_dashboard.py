@@ -389,8 +389,12 @@ class _Walk:
             for k in spec.get("required", []):
                 if value.get(k) is None:
                     self.fail(f"{path}.{k}" if path else k, "missing", why)
+            # "notNull": keys whose null HA reads as a value of its own (NativeOptions.kt), so it isn't drawn.
+            not_null = spec.get("notNull", [])
             for k, v in value.items():
                 if v is None:
+                    if k in not_null:
+                        self.fail(f"{path}.{k}" if path else str(k), "null", why)
                     continue
                 sub = spec["keys"].get(k)
                 if sub is None and extra is not None:
@@ -410,6 +414,9 @@ class _Walk:
                 for i, item in enumerate(value):
                     if item is not None:
                         self.check(item, spec["list"], f"{path}[{i}]", None)
+            elif spec.get("array") is True:
+                # The card itself expects a list, so a single value isn't drawn (NativeOptions.kt).
+                self.fail(_join(path, "not a list"), why=spec.get("why"))
             else:
                 self.check(value, spec["list"], path, None)
         elif "anyOf" in spec:
@@ -825,6 +832,184 @@ def mini_media_player_reasons(card: dict) -> list[str]:
     return out
 
 
+# CSS Color Module 4 named colors plus `transparent`, matching ButtonCardCss.CSS_NAMED_COLORS (not HA palette `amber`).
+_CSS_NAMED_COLORS = frozenset((
+    "aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood "
+    "cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray "
+    "darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen "
+    "darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue "
+    "firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew "
+    "hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan "
+    "lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray "
+    "lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue "
+    "mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred "
+    "midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid "
+    "palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple "
+    "rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue "
+    "slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent turquoise violet wheat "
+    "white whitesmoke yellow yellowgreen"
+).split())
+# Kotlin's Char.isWhitespace() (Character.isWhitespace || Character.isSpaceChar): includes NBSP, excludes BOM and NEL.
+_KOTLIN_WS_CHARS = "\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f \xa0\u1680" + "".join(chr(c) for c in range(0x2000, 0x200B)) + "\u2028\u2029\u202f\u205f\u3000"
+_ASCII_CTRL_CHARS = "".join(chr(c) for c in range(0x21))
+_KOTLIN_DOUBLE = re.compile(r"^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$", re.ASCII)
+_KOTLIN_HEX_DOUBLE = re.compile(r"^[+-]?0[xX](?:[0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP][+-]?[0-9]+[fFdD]?$", re.ASCII)
+_CSS_HEX_COLOR = re.compile(r"^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$", re.ASCII)
+# Capture one unambiguous [\d.]+ token per channel (matching ThemeResolver.RGBA_PATTERN / HSLA_PATTERN) and validate each with _CSS_CHANNEL so invalid inputs never backtrack quadratically.
+_CSS_CHANNEL = re.compile(r"^(?:\d+(?:\.\d*)?|\.\d+)$", re.ASCII)
+_CSS_RGB_COLOR = re.compile(r"^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
+_CSS_HSL_COLOR = re.compile(r"^hsla?\(\s*([\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
+
+
+def _resolve_var_fallback(raw: str) -> str:
+    """Resolves `var(--name, fallback)` with an empty theme map (matching ThemeResolver.resolveValue / substituteVars)."""
+    s = raw
+    for _ in range(8):
+        if "var(" not in s:
+            break
+        parts = []
+        i = 0
+        while i < len(s):
+            at = s.find("var(", i)
+            if at < 0:
+                parts.append(s[i:])
+                break
+            parts.append(s[i:at])
+            depth = 1
+            j = at + 4
+            comma = -1
+            while j < len(s) and depth > 0:
+                ch = s[j]
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                elif ch == "," and depth == 1 and comma < 0:
+                    comma = j
+                if depth > 0:
+                    j += 1
+            if depth != 0:
+                parts.append(s[at:])
+                break
+            name = s[at + 4:(comma if comma >= 0 else j)].strip(_KOTLIN_WS_CHARS)
+            if not name.startswith("--"):
+                parts.append(s[at:j + 1])
+            else:
+                parts.append(s[comma + 1:j].strip(_KOTLIN_WS_CHARS) if comma >= 0 else "")
+            i = j + 1
+        replaced = "".join(parts)
+        if replaced == s:
+            break
+        s = replaced
+    return s.strip(_KOTLIN_WS_CHARS)
+
+
+def _is_plain_css_color(raw: str) -> bool:
+    s = _resolve_var_fallback(raw).lower()
+    if not s:
+        return False
+    if s in _CSS_NAMED_COLORS or _CSS_HEX_COLOR.match(s):
+        return True
+    m = _CSS_RGB_COLOR.match(s) or _CSS_HSL_COLOR.match(s)
+    return m is not None and all(_CSS_CHANNEL.match(m.group(i)) for i in (1, 2, 3))
+
+
+def _mg_num(v):
+    """MiniGraphConfig.num: a Number or Kotlin Double string, else None (booleans are not numbers)."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        try:
+            return float(v)
+        except OverflowError:
+            return math.inf if v > 0 else -math.inf
+    if isinstance(v, str):
+        t = v.strip(_KOTLIN_WS_CHARS).strip(_ASCII_CTRL_CHARS)
+        if _KOTLIN_HEX_DOUBLE.match(t):
+            if t[-1] in "fFdD":
+                t = t[:-1]
+            try:
+                return float.fromhex(t)
+            except OverflowError:
+                return -math.inf if t.startswith("-") else math.inf
+        if not _KOTLIN_DOUBLE.match(t):
+            return None
+        if t in ("NaN", "+NaN", "-NaN"):
+            return math.nan
+        if t in ("Infinity", "+Infinity"):
+            return math.inf
+        if t == "-Infinity":
+            return -math.inf
+        if t[-1] in "fFdD":
+            t = t[:-1]
+        return float(t)
+    return None
+
+
+def _opt_bool(d: dict, key: str) -> bool:
+    v = d.get(key)
+    return v is True or (isinstance(v, str) and v.lower() == "true")
+
+
+def mini_graph_card_reasons(card: dict) -> list[str]:
+    """MiniGraphCompat.check: combinations and colors native-options.json can't write as one option's spec."""
+    out = []
+    seen = set()
+
+    def add(msg: str):
+        if msg not in seen:
+            seen.add(msg)
+            out.append(msg)
+
+    entities = card.get("entities") if isinstance(card.get("entities"), list) else None
+    if not entities:
+        add("mini-graph-card without `entities` (the card shows an error)")
+    hours = _mg_num(card.get("hours_to_show"))
+    if hours is None:
+        hours = 24.0
+    if math.isnan(hours) or (math.isfinite(hours) and not hours.is_integer()) or hours < 1:
+        add("mini-graph-card `hours_to_show` that isn't a whole number of hours")
+    show = card.get("show") if isinstance(card.get("show"), dict) else {}
+    if (_opt_bool(show, "extrema") or _opt_bool(show, "average")) and hours > 24:
+        add("mini-graph-card `show.extrema` over more than 24 hours")
+    if entities is not None:
+        secondaries = sum(1 for e in entities[1:] if isinstance(e, dict) and _opt_bool(e, "show_state"))
+        if secondaries > 1:
+            add("mini-graph-card with `show_state` on more than one secondary entity")
+    th = card.get("color_thresholds")
+    if isinstance(th, list) and len(th) > 0:
+        def valued(idx: int) -> bool:
+            return isinstance(th[idx], dict) and _mg_num(th[idx].get("value")) is not None
+        if not valued(0) or not valued(len(th) - 1):
+            add("mini-graph-card `color_thresholds` without a first and last `value`")
+        for entry in th:
+            c = entry.get("color") if isinstance(entry, dict) and isinstance(entry.get("color"), str) else ""
+            if not _is_plain_css_color(c):
+                add("mini-graph-card `color_thresholds` color that isn't a plain CSS color")
+    colors = []
+    lc = card.get("line_color")
+    if isinstance(lc, str):
+        colors.append(lc)
+    elif isinstance(lc, list):
+        for c in lc:
+            colors.append(c if isinstance(c, str) else ("" if c is None else str(c)))
+    if entities is not None:
+        for e in entities:
+            if isinstance(e, dict) and "color" in e:
+                v = e["color"]
+                c = "null" if v is None else (v if isinstance(v, str) else ("true" if v is True else "false" if v is False else str(v)))
+                if c:
+                    colors.append(c)
+
+    def drawable(raw: str) -> bool:
+        v = raw.strip(_KOTLIN_WS_CHARS).replace(" ", "")
+        return v in ("var(--accent-color)", "var(--primary-color)") or _is_plain_css_color(raw)
+
+    if any(not drawable(c) for c in colors):
+        add("mini-graph-card color that isn't a CSS color or the theme's accent or primary color")
+    return out
+
+
 def load_dashboard(path: str):
     raw = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
     try:
@@ -1048,6 +1233,8 @@ def option_reasons(card: dict, ctype: str) -> list[str]:
             out.append(reason)
     if ctype == "custom:mini-media-player":
         out += mini_media_player_reasons(card)
+    if ctype == "custom:mini-graph-card":
+        out += mini_graph_card_reasons(card)
     return out
 
 

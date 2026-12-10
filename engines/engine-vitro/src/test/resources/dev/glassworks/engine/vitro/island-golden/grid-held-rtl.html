@@ -2124,7 +2124,7 @@ function vitroFormatDuration(locale, duration, unit, precision, intl) {
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-/* global vitroWatchFrontend, vitroFrontendOwner */
+/* global vitroWatchFrontend, vitroFrontendOwner, vitroOverflowGiven */
 
 // The island server's capability: the proxy and the bridge answer only under it (or a request this page's address is
 // the Referer of). The page's address, kept: a card's history.pushState must not take it away (see wireEvents).
@@ -2814,6 +2814,7 @@ function vitroSay(obj) {
   sendIfOpen(obj);
 }
 function vitroReannounce() {
+  sendIfOpen({ type: 'caps', icons: true });
   for (const said of [vitroCardErrorSaid, vitroCardDefinedSaid ? { type: 'cardDefined' } : null, vitroBrokenSaid, vitroNeedsFrontendSaid, vitroCardSizeSaid]) {
     if (said) sendIfOpen(said);
   }
@@ -3209,10 +3210,10 @@ function connectBridge() {
           el.style.height = ok ? h + 'px' : '0';
         }
       } else if (m.type === 'overflow') {
-        // How far the panel's view of this page reaches past the card's end (vitroOverflowGiven): the card is the
-        // viewport's width less it.
+        // How far the panel's view of this page reaches past the card's end, and the island's width, which the card
+        // takes (vitroOverflowGiven, #1721).
         const mount = document.getElementById('mount');
-        if (mount) vitroOverflowGiven(mount, m.end);
+        if (mount) vitroOverflowGiven(mount, m.end, m.card);
       } else if (m.type === 'trim') {
         // How much narrower than the island's whole device px the card's cell is on HA's page (vitroTrimGiven).
         const mount = document.getElementById('mount');
@@ -3250,24 +3251,27 @@ function connectBridge() {
         // the whole store again once HA's answer is in.
         // In the snapshot's order (HA's), an entity the page holds unchanged keeping its object (vitroSameState).
         const held = new Map();
-        for (const id of Object.keys(rawStates)) { held.set(id, rawStates[id]); delete rawStates[id]; }
+        for (const id of Object.keys(rawStates)) { held.set(id, rawStates[id]); Reflect.deleteProperty(rawStates, id); }
+        const stateIcons = globalThis.__vitroStateIcons || (globalThis.__vitroStateIcons = {});
+        const heldIcons = new Map();
+        for (const id of Object.keys(stateIcons)) { heldIcons.set(id, stateIcons[id]); Reflect.deleteProperty(stateIcons, id); }
+        const nextIcons = m.icons || {};
         for (const id of Object.keys(m.states)) {
           const next = m.states[id];
           const was = held.get(id);
-          rawStates[id] = vitroSameState(was, next) ? was : next;
+          const prevIcon = heldIcons.get(id);
+          const nextIcon = nextIcons[id] || null;
+          if (nextIcon) stateIcons[id] = { icon: nextIcon, state: next.state };
+          const sameIcon = nextIcon ? (!!prevIcon && prevIcon.icon === nextIcon && prevIcon.state === next.state) : !prevIcon;
+          rawStates[id] = sameIcon && vitroSameState(was, next) ? was : next;
           missedAt.delete(id);
-        }
-        const stateIcons = globalThis.__vitroStateIcons || (globalThis.__vitroStateIcons = {});
-        for (const id of Object.keys(stateIcons)) delete stateIcons[id];
-        for (const id of Object.keys(m.icons || {})) {
-          if (m.icons[id] && m.states[id]) stateIcons[id] = { icon: m.icons[id], state: m.states[id].state };
         }
         statesView = null;
         if (m.complete !== false) statesArrived();
         if (cardEl) feedCard();
       } else if (m.type === 'patch' && m.states) {
         for (const id of Object.keys(m.states)) {
-          if (m.states[id] === null) delete rawStates[id];
+          if (m.states[id] === null) Reflect.deleteProperty(rawStates, id);
           else rawStates[id] = m.states[id];
           // The answer to a miss's `watch` (vitroAskEntity): the card draws with it now.
           missedAt.delete(id);
@@ -3275,10 +3279,36 @@ function connectBridge() {
         const stateIcons = globalThis.__vitroStateIcons || (globalThis.__vitroStateIcons = {});
         if (m.icons) for (const id of Object.keys(m.icons)) {
           if (m.icons[id] && m.states[id]) stateIcons[id] = { icon: m.icons[id], state: m.states[id].state };
-          else delete stateIcons[id];
+          else Reflect.deleteProperty(stateIcons, id);
         }
         statesView = null;
         if (cardEl) feedCard();
+      } else if (m.type === 'icons' && m.icons && typeof m.icons === 'object') {
+        // Late display-only icon updates (#1719): update __vitroStateIcons and replace only the affected entity's
+        // state reference so Lit re-renders its <ha-state-icon> without re-sending or cloning unchanged entities.
+        const stateIcons = globalThis.__vitroStateIcons || (globalThis.__vitroStateIcons = {});
+        let changed = false;
+        for (const id of Object.keys(m.icons)) {
+          const st = rawStates[id];
+          if (!st) continue;
+          const next = m.icons[id];
+          const prev = stateIcons[id];
+          if (next) {
+            if (!prev || prev.icon !== next || prev.state !== st.state) {
+              stateIcons[id] = { icon: next, state: st.state };
+              rawStates[id] = Object.assign({}, st);
+              changed = true;
+            }
+          } else if (prev) {
+            Reflect.deleteProperty(stateIcons, id);
+            rawStates[id] = Object.assign({}, st);
+            changed = true;
+          }
+        }
+        if (changed) {
+          statesView = null;
+          if (cardEl) feedCard();
+        }
       } else if (m.type === 'registries' && m.registries) {
         // New objects every time: Lit cards compare them by reference.
         for (const key of Object.keys(registries)) registries[key] = m.registries[key] || {};
@@ -3619,7 +3649,8 @@ function vitroOverflowEnd(mount, direction) {
   const over = (Number(mount.scrollWidth) || 0) - (Number(mount.clientWidth) || 0);
   return over > 0 ? Math.ceil(over) : 0;
 }
-// The card is held at a fixed width (vitroPinMount) until the panel says how far its view reaches (vitroOverflowGiven).
+// The card is held at a fixed width (vitroPinMount) while the panel resizes its view, until the panel's answer
+// (vitroOverflowGiven).
 let vitroMountPinned = false;
 function vitroPinMount(mount) {
   const w = mount.getBoundingClientRect().width || 0;
@@ -3630,20 +3661,34 @@ function vitroPinMount(mount) {
 }
 let vitroMountEnd = 0;
 let vitroMountTrim = 0;
+// The island's inside width, CSS px, as the panel's last answer gave it (`card`; 0: none given). The card takes it in
+// px, whatever the page's viewport (#1721). It followed the viewport (`calc(100% - end)`) once, and the viewport reaches
+// the page some frames after the panel resizes the page's view, seconds later on a loaded panel: a 150 px card laid
+// out at 135 or 165 px, a card whose layout follows its width (mini-media-player's) changed its overflow, the panel
+// resized the view again, and the island never went still.
+let vitroMountCard = 0;
 function vitroMountWidth(mount) {
+  if (vitroMountCard > 0) {
+    mount.style.width = Math.round((vitroMountCard - vitroMountTrim) * 1000) / 1000 + 'px';
+    return;
+  }
+  // No width given (a full-screen island's answer, which fills its view): the viewport, less the answer's reach.
   const less = Math.round((vitroMountEnd + vitroMountTrim) * 1000) / 1000;
   mount.style.width = less > 0 ? 'calc(100% - ' + less + 'px)' : '';
 }
-function vitroOverflowGiven(mount, end) {
-  vitroMountPinned = false;
+function vitroOverflowGiven(mount, end, card) {
   const e = Number(end);
   vitroMountEnd = Number.isFinite(e) && e > 0 ? e : 0;
+  const c = Number(card);
+  vitroMountCard = Number.isFinite(c) && c > 0 ? c : 0;
+  vitroMountPinned = false;
   vitroMountWidth(mount);
 }
+// A trim that comes while the card is held for an answer waits for it: the answer applies it.
 function vitroTrimGiven(mount, trim) {
   const t = Number(trim);
   vitroMountTrim = Number.isFinite(t) && t > 0 && t < 1 ? t : 0;
-  vitroMountWidth(mount);
+  if (!vitroMountPinned) vitroMountWidth(mount);
 }
 function vitroOverflowBottom(mount, fixed) {
   if (!mount || !fixed) return 0;

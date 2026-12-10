@@ -1,6 +1,8 @@
 {
  "case": "t-light-state-on-dimmed-to-on-low",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "efb1d309f4317845fdd9fb6715479cfac0352c51e5b25789dd60b8f2377c86f3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

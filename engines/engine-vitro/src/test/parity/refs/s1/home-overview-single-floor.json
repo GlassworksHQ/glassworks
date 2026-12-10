@@ -1,6 +1,8 @@
 {
  "case": "home-overview-single-floor",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "12f92ec44d76b00bd2592c6014975fd7b5765e79970dab4f23b8ef4f706df3ac",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -656,7 +658,11 @@
    "lu": 1794497280
   }
  },
- "templates": {},
+ "templates": {
+  "{{ states.update | selectattr('state', 'eq', 'on') | map(attribute='attributes.supported_features', default=0) | map('int', 0) | map('bitwise_and', 1) | select | list | count }}": {
+   "result": "0"
+  }
+ },
  "display": {
   "entities": [
    {

@@ -1,6 +1,8 @@
 {
  "case": "mushroom-template-vertical-grid",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b5ef0a9ebe28ff7625c7627e6f3af229d1cf9c2fa4634605acbc57f2abf60892",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "s-repairs-base",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "36e9828bd250ad099825d77b80f270b1266218c3983ebfb67448c173a0976239",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

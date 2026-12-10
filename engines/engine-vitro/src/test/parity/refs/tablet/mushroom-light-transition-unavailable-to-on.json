@@ -1,6 +1,8 @@
 {
  "case": "mushroom-light-transition-unavailable-to-on",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "681a826af8682737d19315ecec1705f72c0dbb85feaa0692214af3571de4b644",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

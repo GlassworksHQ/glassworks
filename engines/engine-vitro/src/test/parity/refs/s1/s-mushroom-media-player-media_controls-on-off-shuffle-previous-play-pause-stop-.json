@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-media-player-media_controls-on-off-shuffle-previous-play-pause-stop-",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "7c5a20881bc341128aeb042f4c1b5f53f4e024fa529c11462d71689d0adb8782",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

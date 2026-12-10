@@ -716,7 +716,11 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
         if (pulsing || pulseAnimator != null) syncPulse()
+        if (!paused) onResumed?.invoke()
     }
+
+    /** Run as the card stops waiting ([paused]): its view shown again, the screen back on. */
+    internal var onResumed: (() -> Unit)? = null
 
     private fun startPulse() {
         if (!pulsing || pulseAnimator != null || !isAttachedToWindow) return
@@ -865,7 +869,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (s == null) return ctx.theme.stateInactiveColor
         val active = HaStateActive.of(s)
         val fallback = if (active) ctx.theme.stateIconColor else ctx.theme.stateInactiveColor
-        config.raw.optString("color", "").takeIf { it.isNotEmpty() }?.let { c ->
+        config.raw.text("color")?.let { c ->
             return if (active) HaStateColor.cssColor(ctx, c) ?: fallback else fallback
         }
         if (s.domain == "person" || s.domain == "device_tracker") return fallback
@@ -956,10 +960,15 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         pictureUrl = url
         pictureView?.setImageDrawable(null)
         showPicture(false)
+        // The icon stays for a picture not fetched now ([PictureFallback]): one that failed (or an SVG Vitro doesn't
+        // draw) within the minute, which a later render asks for again.
         if (url == null) return
+        if (PictureFallback.skip(url)) { pictureUrl = null; return }
+        val gen = PictureFallback.started()
         ctx.loadImage(url, this) { bmp ->
+            PictureFallback.ended(url, gen, bmp)
             if (pictureUrl != url) return@loadImage
-            // A failed load (HA's image server down) isn't remembered: the next draw with this picture asks again.
+            // A failed load (HA's image server down) is tried again by a later render, after the backoff.
             if (bmp == null) { pictureUrl = null; return@loadImage }
             val radius = when (s?.domain) {
                 "update" -> 0f

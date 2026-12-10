@@ -8,7 +8,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
-import android.util.LruCache
 import android.view.View
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.Page
@@ -24,13 +23,13 @@ import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.Executors
 import kotlin.math.max
 
 /**
@@ -98,6 +97,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         },
         islandFailed: (card: CardConfig, reason: String) -> Unit = { _, _ -> },
         matchedNeedFrontend: (card: CardConfig, reason: String) -> Unit = { _, _ -> },
+        svgNeedsFrontend: (url: String, reason: String) -> Unit = { _, _ -> },
         haConnected: () -> Boolean = { true },
         haConnectionEpoch: () -> Long = { 0L },
         watchConnection: (onChange: (connected: Boolean) -> Unit) -> () -> Unit = { { } },
@@ -139,6 +139,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             islandCardSize = { _, card, size -> islandCardSize(card, size) },
             islandFailed = { _, card, reason -> islandFailed(card, reason) },
             matchedNeedFrontend = matchedNeedFrontend,
+            svgNeedsFrontend = svgNeedsFrontend,
             haConnected = haConnected,
             haConnectionEpoch = haConnectionEpoch,
             watchConnection = watchConnection,
@@ -293,6 +294,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 }
             }
             "url" -> action.urlPath?.takeIf { it.isNotEmpty() }?.let(navigate) ?: missing("ui.panel.lovelace.cards.actions.no_url")
+            // The Home panel's own events go to HA's frontend (#1728); any other `fire-dom-event` has no listener here.
+            "fire-dom-event" -> HomeDashboardStrategy.eventPath(action.homePanelEvent, pageUrl())?.let(navigate)
         }
     }
 
@@ -371,7 +374,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             "button", "input_button" -> domain to "press"
             "scene" -> "scene" to "turn_on"
             in TOGGLE_DOMAINS -> domain to "toggle"
-            else -> "homeassistant" to "toggle"
+            // Any other domain: HA's turnOnOffEntity, the entity's own domain (a group's `homeassistant`) and `turn_on`
+            // from a state in STATES_OFF, else `turn_off` (frontend 20261125.1, turn-on-off-entity.ts).
+            else -> (if (domain == "group") "homeassistant" else domain) to
+                if (cur?.state in setOf("closed", "locked", "off")) "turn_on" else "turn_off"
         }
         // Optimistic local state flip for instant native responsiveness (undone if HA turns the call down).
         val flipped = if (cur != null && domain != "script" && cur.state in setOf("on", "off")) {
@@ -388,10 +394,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * in a shared 12 MB LRU cache. URLs carrying a `t=` query parameter (live camera polls) are never cached.
      * A [public] image (one of HA's static assets) goes without the panel's token. A [fullColor] one is decoded as
      * ARGB_8888 instead: RGB_565 keeps 5 or 6 bits a channel, which bands a smooth gradient (an album cover's sky
-     * the media control card scales up and draws big) into steps a browser's picture doesn't have.
+     * the media control card scales up and draws big) into steps a browser's picture doesn't have. [dropped]: the
+     * [owner] left before it showed, so nothing was fetched and [done] never runs.
      */
-    fun loadImage(rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, done: (Bitmap?) -> Unit) {
-        if (owner == null) fetchImage(rawUrl, public, fullColor, done) else whenShown(owner) { fetchImage(rawUrl, public, fullColor, done) }
+    fun loadImage(rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, dropped: (() -> Unit)? = null, done: (Bitmap?) -> Unit) {
+        if (owner == null) fetchImage(rawUrl, public, fullColor, done) else whenShown(owner, dropped) { fetchImage(rawUrl, public, fullColor, done) }
     }
 
     /**
@@ -400,12 +407,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * isn't the current one). A view not attached yet decides on the next turn of the main loop (the build attaches
      * a card in the turn that creates it); one never attached (built on its own) runs it then.
      */
-    private fun whenShown(view: View, action: () -> Unit) {
-        fun decide() = if (view.isAttachedToWindow && !view.isShown) awaitShown(view, action) else action()
+    private fun whenShown(view: View, dropped: (() -> Unit)?, action: () -> Unit) {
+        fun decide() = if (view.isAttachedToWindow && !view.isShown) awaitShown(view, dropped, action) else action()
         if (view.isAttachedToWindow) decide() else main.post(::decide)
     }
 
-    private fun awaitShown(view: View, action: () -> Unit) {
+    private fun awaitShown(view: View, dropped: (() -> Unit)?, action: () -> Unit) {
         val observer = view.viewTreeObserver
         lateinit var detach: View.OnAttachStateChangeListener
         val preDraw = object : android.view.ViewTreeObserver.OnPreDrawListener {
@@ -425,26 +432,36 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         // A card taken off screen (its view rebuilt) never shows: its wait ends with it.
         detach = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = Unit
-            override fun onViewDetachedFromWindow(v: View) = preDraw.stop()
+            override fun onViewDetachedFromWindow(v: View) { preDraw.stop(); dropped?.invoke() }
         }
         observer.addOnPreDrawListener(preDraw)
         view.addOnAttachStateChangeListener(detach)
     }
 
     private fun fetchImage(rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit) {
-        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(rawUrl)) return fetchDataImage(rawUrl, fullColor, done)
-        val fullUrl = absoluteUrl(rawUrl)
+        // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
+        val trimmed = rawUrl.trim { it <= ' ' }
+        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, done)
+        // What the browser loads no picture from (another scheme, an empty src) is none, never a path on HA.
+        val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(null) }; return }
+        // An SVG this session found Vitro doesn't draw (#1804), by its full URL whatever spelling named it: its view is
+        // going to HA's frontend, nothing to fetch.
+        if (SvgFallback.reason(fullUrl) != null) {
+            main.post { done(null) }
+            return
+        }
         val cacheable = !LIVE_PARAM.containsMatchIn(fullUrl)
         // The same picture at the two depths is two cache entries.
         val cacheKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
         pendingImageLoads.incrementAndGet()
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
-        // image out of the cache and off the card.
-        val generation = cacheGeneration
+        // image out of the cache and off the card; a critical memory trim keeps it out of the cache while delivering.
+        val generation = VitroImageCache.generation
+        val trimEpoch = VitroImageCache.trimEpoch
         val deliver: (Bitmap?) -> Unit = { bmp ->
             main.post {
                 try {
-                    done(bmp?.takeIf { generation == cacheGeneration })
+                    done(bmp?.takeIf { generation == VitroImageCache.generation })
                 } finally {
                     pendingImageLoads.decrementAndGet()
                 }
@@ -455,7 +472,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val key = InFlight.Key(generation, cacheKey)
         if (cacheable) {
             val hit = synchronized(IMAGES_IN_FLIGHT) {
-                IMAGE_CACHE.get(cacheKey)?.takeIf { !it.isRecycled } ?: run {
+                VitroImageCache.getBitmap(cacheKey) ?: run {
                     if (!IMAGES_IN_FLIGHT.join(key, deliver)) return
                     null
                 }
@@ -465,51 +482,81 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 return
             }
         }
-        IMAGE_POOL.execute {
+        val finish = { got: Bitmap? ->
+            if (cacheable) {
+                // The cache is filled under the same lock a new request checks it under: none starts a second fetch
+                // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
+                val waiters = synchronized(IMAGES_IN_FLIGHT) {
+                    if (got != null) VitroImageCache.putBitmap(cacheKey, got, generation, trimEpoch)
+                    IMAGES_IN_FLIGHT.finish(key)
+                }
+                waiters.forEach { it(got) }
+            } else {
+                deliver(got)
+            }
+        }
+        // [deadline]: set when the spool first turns it away, and kept across its turns ([ImageBody.whenSpoolFree]).
+        fun fetch(deadline: Long?) {
             var bmp: Bitmap? = null
+            var svg: (() -> Bitmap?)? = null
+            var requeued = false
             try {
-                bmp = fetchBitmap(fullUrl, public, fullColor)
+                bmp = fetchBitmap(fullUrl, public, fullColor) { svg = it }
+            } catch (_: ImageBody.SpoolBusy) {
+                // Another picture past the cap is spooling: this one gives its thread back and asks again in its turn,
+                // its waiters waiting on for that load, or gives up at its deadline (#1826).
+                requeued = true
+                val until = deadline ?: (System.nanoTime() + ImageBody.SPOOL_WAIT_MS * 1_000_000L)
+                ImageBody.whenSpoolFree(until, giveUp = { finish(null) }) { fetch(until) }
             } finally {
-                if (cacheable) {
-                    // The cache is filled under the same lock a new request checks it under: none starts a second fetch
-                    // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
-                    val got = bmp
-                    val waiters = synchronized(IMAGES_IN_FLIGHT) {
-                        if (got != null) synchronized(IMAGE_CACHE) { if (generation == cacheGeneration) IMAGE_CACHE.put(cacheKey, got) }
-                        IMAGES_IN_FLIGHT.finish(key)
-                    }
-                    waiters.forEach { it(got) }
-                } else {
-                    deliver(bmp)
+                // A waiter's turn ends with its retry, whatever came of it: the next one's starts.
+                if (deadline != null) ImageBody.endTurn()
+                // An SVG is drawn on its own thread (#1811): this pool's threads go on fetching bitmaps meanwhile.
+                val draw = svg
+                when {
+                    requeued -> Unit
+                    bmp == null && draw != null -> SvgPicture.draw(fullUrl, draw, finish) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                    else -> finish(bmp)
                 }
             }
         }
+        IMAGE_POOL.execute { fetch(null) }
     }
 
     /** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
     private fun fetchDataImage(uri: String, fullColor: Boolean, done: (Bitmap?) -> Unit) {
         pendingImageLoads.incrementAndGet()
-        val generation = cacheGeneration
+        val generation = VitroImageCache.generation
         DataImageLoader.load(uri, fullColor, IMAGE_POOL, main, context) { bmp ->
-            try { done(bmp?.takeIf { generation == cacheGeneration }) } finally { pendingImageLoads.decrementAndGet() }
+            try { done(bmp?.takeIf { generation == VitroImageCache.generation }) } finally { pendingImageLoads.decrementAndGet() }
         }
     }
 
-    /** [fetchImage]'s request and decode, on the pool: the bitmap, or null on any failure. */
-    private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean): Bitmap? =
+    /** [fetchImage]'s request and decode, on the pool: the bitmap, or null on any failure but [ImageBody.SpoolBusy]. */
+    private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean, drawSvg: ((() -> Bitmap?)) -> Unit): Bitmap? =
         runCatching {
-            val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5_000
-                readTimeout = 8_000
-                if (!public) haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
-            }
+            val conn = session.http.open(fullUrl, withToken = !public) ?: return@runCatching null
             try {
-                // Bounded before decoding: a huge asset (with or without a Content-Length) fails, not the heap.
-                if (conn.responseCode in 200..299) decodeDownsampled(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_IMAGE_BYTES, expected = conn.contentLength.toLong()) }, fullColor) else null
+                // Bounded before decoding: a picture past [ImageBody.MAX_IMAGE_BYTES] is spooled to a file and decoded
+                // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
+                // spool's cap bounds): `contentLengthLong` is API 24, and the Mirror runs Android 6.
+                if (conn.responseCode in 200..299) {
+                    val declared = SvgPicture.declaredSvg(fullUrl, conn.contentType)
+                    conn.inputStream.use {
+                        ImageBody.decode(it, conn.contentLength.toLong(), context.cacheDir, fullColor = fullColor) { bytes, length, total ->
+                            // Looked at here; drawn, if it's an SVG Vitro draws, on the SVG thread ([drawSvg]).
+                            SvgPicture.prepare(fullUrl, bytes, length, total, MAX_IMAGE_DIM, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                                ?.let(drawSvg)
+                            null
+                        }
+                    }
+                } else {
+                    null
+                }
             } finally {
                 conn.disconnect()
             }
-        }.getOrNull()
+        }.getOrElse { if (it is ImageBody.SpoolBusy) throw it else null }
 
     /**
      * Loads an SVG image (weather-card's icons, from its `icons:` folder or its CDN, as the browser would) and parses it
@@ -518,16 +565,17 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * Only Home Assistant's own origin gets the panel's token.
      */
     fun loadSvg(rawUrl: String, done: (dev.glassworks.engine.vitro.cards.MdSvg?) -> Unit) {
-        val fullUrl = absoluteUrl(rawUrl)
+        val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(null) }; return }
         // A clear while it's in flight (another sign-in) keeps its image out of the cache and off the card.
-        val generation = cacheGeneration
+        val generation = VitroImageCache.generation
+        val trimEpoch = VitroImageCache.trimEpoch
         val deliver: (dev.glassworks.engine.vitro.cards.MdSvg?) -> Unit = { svg ->
-            main.post { try { done(svg?.takeIf { generation == cacheGeneration }) } finally { pendingImageLoads.decrementAndGet() } }
+            main.post { try { done(svg?.takeIf { generation == VitroImageCache.generation }) } finally { pendingImageLoads.decrementAndGet() } }
         }
         // The same icon on its way for another forecast day waits for that request, as [fetchImage]'s pictures do.
         val key = InFlight.Key(generation, fullUrl)
         val hit = synchronized(SVG_IN_FLIGHT) {
-            synchronized(SVG_CACHE) { SVG_CACHE[fullUrl] } ?: run {
+            VitroImageCache.getSvg(fullUrl) ?: run {
                 pendingImageLoads.incrementAndGet()
                 if (!SVG_IN_FLIGHT.join(key, deliver)) return
                 null
@@ -544,7 +592,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             } finally {
                 val got = svg
                 val waiters = synchronized(SVG_IN_FLIGHT) {
-                    if (got != null) synchronized(SVG_CACHE) { if (generation == cacheGeneration) SVG_CACHE[fullUrl] = got }
+                    if (got != null) VitroImageCache.putSvg(fullUrl, got, generation, trimEpoch)
                     SVG_IN_FLIGHT.finish(key)
                 }
                 waiters.forEach { it(got) }
@@ -555,11 +603,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     /** [loadSvg]'s request and parse, on the pool: the image, or null on any failure. */
     private fun fetchSvg(fullUrl: String): dev.glassworks.engine.vitro.cards.MdSvg? =
         runCatching {
-            val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5_000
-                readTimeout = 8_000
-                haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
-            }
+            val conn = session.http.open(fullUrl, withToken = true) ?: return@runCatching null
             try {
                 if (conn.responseCode in 200..299) {
                     dev.glassworks.engine.vitro.cards.MdSvg.parse(String(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_SVG_BYTES) }, Charsets.UTF_8))
@@ -593,15 +637,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * failure (network, non-2xx, bad JSON).
      */
     fun fetchJson(path: String, done: (Any?) -> Unit) {
-        val fullUrl = absoluteUrl(path)
+        val fullUrl = absoluteUrl(path) ?: run { main.post { done(null) }; return }
         IMAGE_POOL.execute {
             val parsed = runCatching {
-                val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5_000
-                    readTimeout = 8_000
-                    setRequestProperty("Accept", "application/json")
-                    haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
-                }
+                val conn = session.http.open(fullUrl, withToken = true) { setRequestProperty("Accept", "application/json") }
+                    ?: return@runCatching null
                 try {
                     if (conn.responseCode in 200..299) {
                         val body = conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_JSON_BYTES) }
@@ -617,17 +657,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         }
     }
 
-    /** The panel's token for [url] on Home Assistant's own origin; an image on any other host gets no credentials. */
-    private fun haToken(url: String): String? {
-        if (!sameOrigin(url, haBase)) return null
-        return accessToken()?.takeIf { it.isNotEmpty() }
-    }
-
-    private fun absoluteUrl(raw: String): String = when {
-        raw.startsWith("http://") || raw.startsWith("https://") -> raw
-        raw.startsWith("/") -> haBase.trimEnd('/') + raw
-        else -> haBase.trimEnd('/') + "/" + raw
-    }
+    /** [rawUrl] as the browser resolves it on HA's page ([ImageBody.resolve]); null for none it would load. */
+    private fun absoluteUrl(rawUrl: String): String? = ImageBody.resolve(rawUrl, haBase)
 
     companion object {
         /**
@@ -645,25 +676,16 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             "automation", "script", "humidifier", "siren", "valve",
         )
 
-        /** SVGs [loadSvg] parsed, by address (a few weather icons). */
-        private val SVG_CACHE = object : LinkedHashMap<String, dev.glassworks.engine.vitro.cards.MdSvg>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, dev.glassworks.engine.vitro.cards.MdSvg>?) = size > 32
-        }
-
         /** The largest SVG [loadSvg] reads. */
         private const val MAX_SVG_BYTES = 512 shl 10
-
-        /** The largest encoded image [loadImage] reads; past it the load fails (null). */
-        private const val MAX_IMAGE_BYTES = 12 shl 20
 
         /** The largest REST answer [fetchJson] reads (a calendar's events, statistics); past it, null. */
         private const val MAX_JSON_BYTES = 4 shl 20
 
-        private val IMAGE_POOL = Executors.newFixedThreadPool(3) { r -> Thread(r, "vitro-img").apply { isDaemon = true } }
+        private val IMAGE_POOL = ImagePool.executor
 
         /** Long-edge cap in px: plenty for a 1440x720 panel, 4x-8x less memory than full-size ARGB_8888. */
         internal const val MAX_IMAGE_DIM = 720
-        private const val IMAGE_CACHE_KB = 12 * 1024
         private val LIVE_PARAM = Regex("[?&]t=")
 
         /** [fetchImage]'s cacheable loads on their way, by cache generation and cache key. */
@@ -672,19 +694,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         /** [loadSvg]'s loads on their way, by cache generation and address. */
         internal val SVG_IN_FLIGHT = InFlight<dev.glassworks.engine.vitro.cards.MdSvg>()
 
-        private val IMAGE_CACHE = object : LruCache<String, Bitmap>(IMAGE_CACHE_KB) {
-            override fun sizeOf(key: String, value: Bitmap): Int = max(1, value.allocationByteCount / 1024)
-        }
-
         /** Drops every cached image: they were fetched with a sign-in (or a Home Assistant) that no longer holds. */
-        fun clearImageCache() = synchronized(IMAGE_CACHE) {
-            // A load already on its way under the old sign-in doesn't put its image back afterwards.
-            cacheGeneration++
-            IMAGE_CACHE.evictAll()
-            synchronized(SVG_CACHE) { SVG_CACHE.clear() }
-        }
+        fun clearImageCache() = VitroImageCache.clear()
 
-        @Volatile private var cacheGeneration = 0
+        /** Trims or evicts cached images on Android memory pressure ([VitroImageCache.trim], #1549). */
+        fun trimImageCache(level: Int) = VitroImageCache.trim(level)
 
         /**
          * How long an optimistic value HA accepted may stand without HA's state for the entity ([callOptimistic]):
@@ -715,19 +729,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
         private val optimisticWrites = java.util.WeakHashMap<EntityStore, HashMap<String, PendingWrites>>()
 
-        /** Who the cached images were fetched as: the sign-in ([tokenSignIn]) of the last token used. */
-        private var imageSignIn: String? = null
-
         /**
          * The panel is about to use [token]. When it belongs to another sign-in than the last one (another account on
          * the same Home Assistant, or the same one signed in again), images fetched with the old one go. A routine
          * refresh of the same sign-in keeps them.
          */
-        fun noteToken(token: String) = synchronized(IMAGE_CACHE) {
-            val who = tokenSignIn(token) ?: return@synchronized
-            if (imageSignIn != null && imageSignIn != who) clearImageCache()
-            imageSignIn = who
-        }
+        fun noteToken(token: String) = VitroImageCache.noteToken(tokenSignIn(token))
 
         /**
          * The sign-in a Home Assistant access token belongs to: its JWT `iss`, the refresh token it was issued from
@@ -780,18 +787,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             return Embedded(bmp, w, h)
         }
 
-        internal fun decodeDownsampled(bytes: ByteArray, fullColor: Boolean = false): Bitmap? {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            val longest = max(bounds.outWidth, bounds.outHeight)
-            if (longest <= 0) return null
-            var sample = 1
-            while (longest / sample > MAX_IMAGE_DIM) sample *= 2
-            val opts = BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = if (fullColor) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
-            }
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-        }
+        internal fun decodeDownsampled(bytes: ByteArray, fullColor: Boolean = false): Bitmap? = ImageBody.decodeBytes(bytes, fullColor)
     }
 }

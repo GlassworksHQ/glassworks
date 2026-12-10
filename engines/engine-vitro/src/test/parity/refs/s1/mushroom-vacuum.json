@@ -1,6 +1,8 @@
 {
  "case": "mushroom-vacuum",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "4e6daa8a9da6facadd693b58791c71240d043030f44c3e3f4499662199f14437",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

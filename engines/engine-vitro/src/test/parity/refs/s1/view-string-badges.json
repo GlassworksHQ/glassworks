@@ -1,6 +1,8 @@
 {
  "case": "view-string-badges",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b51945f7d008693aac1a721e399932c6c48fb1c50e4122e1992316eba6b6ecc3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

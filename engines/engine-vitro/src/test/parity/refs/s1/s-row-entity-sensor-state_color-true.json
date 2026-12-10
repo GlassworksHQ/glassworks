@@ -1,6 +1,8 @@
 {
  "case": "s-row-entity-sensor-state_color-true",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "ed197171bbc2bd9e5054ffc0ae85bbbaa3203db3e5e76fb0c8b7253c1a2ae288",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

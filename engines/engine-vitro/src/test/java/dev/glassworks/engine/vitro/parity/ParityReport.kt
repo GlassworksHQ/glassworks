@@ -45,6 +45,15 @@ data class ParityMeasure(
     val haSlots: List<CssRect>,
     val vitroSlots: List<CssRect>,
     val texts: List<TextCheck>,
+    /**
+     * Text Vitro shows in a card slot that no HA text accounts for: each piece of a Vitro run no HA run claimed, shown in
+     * the slot as the capture reads HA's runs ([ParityCompare.extraTexts]) and not cut off by an ellipsis, when it holds
+     * a word or a number (2 letters or digits; separators and lone symbols aside). The device run's `text-extra` (ParityGates.matchTexts), on the host (#1814): a unit Vitro
+     * adds ("12 ms" where HA shows "12") is no missing text and too small for the device's ink gates to be sure of.
+     */
+    val extraTexts: List<String> = emptyList(),
+    /** Whether [extraTexts] went unjudged: HA's reference holds as many runs as the capture keeps ([ParityReference.textsCapped]). */
+    val extraUnjudged: Boolean = false,
 ) {
     val slotsHa: Int get() = haSlots.size
     val slotsVitro: Int get() = vitroSlots.size
@@ -60,6 +69,7 @@ data class ParityMeasure(
         if (bounds > t.bounds) add("bounds Δ${num(bounds)} px > ${num(t.bounds)}")
         if (fontDelta > t.font) add("font Δ${num(fontDelta)} px > ${num(t.font)}")
         if (missingTexts.size > t.missingText) add("${missingTexts.size} HA text(s) not found in Vitro's views")
+        if (extraTexts.size > t.extraText) add("${extraTexts.size} Vitro text(s) HA doesn't show: ${extraTexts.take(3).joinToString { "“${it.take(40)}”" }}")
         // A card Vitro adds (or drops) can sit outside the reference crop, where neither the pixels nor the
         // common slots' bounds see it: a different number of cards is itself a failure.
         if (slotsHa != slotsVitro) add("HA shows $slotsHa card slot(s), Vitro $slotsVitro")
@@ -163,6 +173,12 @@ object ParityCompare {
         val vitroTexts = (0 until render.slots.size).associateWith { render.texts(it) }
         val describedTexts = (0 until render.slots.size).associateWith { render.describedTexts(it) }
         val used = HashMap<VitroText, Int>()
+        // Which characters of each Vitro run an HA text claimed: what's left over is text HA doesn't show.
+        val claimed = HashMap<VitroText, BooleanArray>()
+        fun claim(vt: VitroText, idx: Int, len: Int) {
+            val c = claimed.getOrPut(vt) { BooleanArray(vt.normalized.length) }
+            for (k in idx until minOf(idx + len, c.size)) c[k] = true
+        }
         for (t in ref.texts) {
             val needle = t.text.replace(Regex("[\\s\\u00A0]+"), " ").trim()
             // A run of only whitespace matches anywhere and consumes nothing (and at 0 would read offsets[-1]).
@@ -183,6 +199,7 @@ object ParityCompare {
             }
             if (hit == null && elidedHit != null) {
                 used[elidedHit.first] = elidedHit.second + needle.length
+                claim(elidedHit.first, elidedHit.second, needle.length)
                 texts += TextCheck(t.text, t.size, null, null, null, elided = true)
                 continue
             }
@@ -193,12 +210,66 @@ object ParityCompare {
             }
             val (vt, idx) = hit
             used[vt] = idx + needle.length
+            claim(vt, idx, needle.length)
             val start = vt.offsets[idx]
             val (x, center, size) = render.textMetrics(vt, start)
             val slotAt = render.slots[t.slot]
             texts += TextCheck(t.text, t.size, size, (x - slotAt.x) - t.box.x, (center - slotAt.y) - (t.box.y + t.box.h / 2))
         }
-        return ParityMeasure(emptyPixelDiff, bounds, haSlots, render.slots, texts)
+        // A reference at the capture's cap may lack texts HA shows: Vitro's beyond it can't be told from those.
+        val capped = ref.textsCapped
+        val extra = if (capped) emptyList() else vitroTexts.flatMap { (i, runs) -> extraTexts(render, i, runs, claimed) }
+        return ParityMeasure(emptyPixelDiff, bounds, haSlots, render.slots, texts, extra, extraUnjudged = capped)
+    }
+
+    /**
+     * The texts of slot [i]'s [runs] no HA text claimed ([claimed]: which chars of each run one did) that Vitro shows.
+     * Each piece a run has left (its chars between claimed ones, not behind an ellipsis or past a line clamp) is judged
+     * whole, as the capture judges an HA run: it shows when more than a pixel of it does, through the ancestors that clip
+     * it, in the slot. A forecast column past its scroller's edge isn't shown, and one the edge cuts is the whole text.
+     */
+    fun extraTexts(render: VitroRender, i: Int, runs: List<VitroText>, claimed: Map<VitroText, BooleanArray>): List<String> {
+        val extra = ArrayList<String>()
+        val slot = render.slots[i]
+        val slotView = render.slotViews.getOrNull(i)
+        for (vt in runs) {
+            val c = claimed[vt]
+            // A clamped layout ends before its text does: what's past its last line isn't drawn (and has no position).
+            val laidOut = vt.layout?.let { it.getLineEnd(it.lineCount - 1) } ?: Int.MAX_VALUE
+            fun free(k: Int): Boolean {
+                val o = vt.offsets[k]
+                return (c == null || !c[k]) && o < laidOut && !ParityViews.elided(vt, o, o + 1)
+            }
+            var k = 0
+            while (k < vt.normalized.length) {
+                if (!free(k)) { k++; continue }
+                var end = k
+                while (end < vt.normalized.length && free(end)) end++
+                var a = k
+                var b = end
+                while (a < b && vt.normalized[a] == ' ') a++
+                while (b > a && vt.normalized[b - 1] == ' ') b--
+                val piece = vt.normalized.substring(a, b)
+                if (piece.count { it.isLetterOrDigit() } >= 2 && shows(render, vt, vt.offsets[a], vt.offsets[b - 1] + 1, slot, slotView)) extra += piece
+                k = end
+            }
+        }
+        return extra
+    }
+
+    /**
+     * Whether any laid-out line of [vt]'s chars [start, end) shows ([VitroRender.showsIn] reads one line: a wrapped
+     * text's first line can be clipped while a later one shows).
+     */
+    private fun shows(render: VitroRender, vt: VitroText, start: Int, end: Int, slot: CssRect, clipTo: android.view.View?): Boolean {
+        val layout = vt.layout ?: return render.showsIn(vt, start, end, slot, clipTo)
+        val first = layout.getLineForOffset(start)
+        val last = layout.getLineForOffset(end - 1)
+        return (first..last).any { line ->
+            val s = maxOf(start, layout.getLineStart(line))
+            val e = minOf(end, layout.getLineEnd(line))
+            e > s && render.showsIn(vt, s, e, slot, clipTo)
+        }
     }
 
     /** Visual diff and HA | Vitro | diff strip for the report. */
@@ -263,6 +334,7 @@ class ParityBaseline(private val file: File) {
             entries[r.key] = JSONObject()
                 .put("bounds", if (m.bounds.isInfinite()) UNBOUNDED else round(m.bounds, 1))
                 .put("font", round(m.fontDelta, 1)).put("missingText", m.missingTexts.size)
+                .apply { if (m.extraTexts.isNotEmpty()) put("extraText", m.extraTexts.size) }
                 .apply { if (m.slotsVitro != m.slotsHa) put("slotDelta", m.slotsVitro - m.slotsHa) }
                 .put("reason", entry(r.key)?.optString("reason")?.takeIf { it.isNotBlank() } ?: "not triaged yet (#794)")
         }
@@ -278,6 +350,7 @@ class ParityBaseline(private val file: File) {
             if (m.bounds > known + BOUNDS_SLACK) add("bounds Δ${num(m.bounds)} > baseline ${num(known)}")
             if (m.fontDelta > b.optDouble("font", 0.0) + FONT_SLACK) add("font Δ${num(m.fontDelta)} > baseline ${num(b.optDouble("font"))}")
             if (m.missingTexts.size > b.optInt("missingText", 0)) add("${m.missingTexts.size} texts missing > baseline ${b.optInt("missingText")}")
+            if (m.extraTexts.size > b.optInt("extraText", 0)) add("${m.extraTexts.size} extra Vitro texts > baseline ${b.optInt("extraText")}")
             // Vitro's card count minus HA's: a known mismatch is accepted as it is, a new or changed one isn't.
             val slots = m.slotsVitro - m.slotsHa
             if (slots != 0 && slots != b.optInt("slotDelta", 0)) add("Vitro shows ${m.slotsVitro} card(s) for HA's ${m.slotsHa}; baseline: ${b.optInt("slotDelta", 0)} more")
@@ -367,6 +440,7 @@ object ParityReportWriter {
             put("pixelTolerant", m.pixel.tolerant); put("pixelStrict", m.pixel.strict); put("region", m.pixel.region); put("meanLuma", m.pixel.meanLuma)
             put("bounds", if (m.bounds.isInfinite()) JSONObject.NULL else m.bounds); put("slotsHa", JSONArray(m.haSlots.map(::rectJson))); put("slotsVitro", JSONArray(m.vitroSlots.map(::rectJson)))
             put("fontDelta", m.fontDelta); put("positionDelta", m.positionDelta); put("missingTexts", JSONArray(m.missingTexts))
+            put("extraTexts", JSONArray(m.extraTexts))
             put("texts", JSONArray(m.texts.map { t -> JSONObject().put("text", t.text).put("sizeHa", t.sizeHa).put("sizeVitro", t.sizeVitro ?: JSONObject.NULL).put("dx", t.dx ?: JSONObject.NULL).put("dy", t.dy ?: JSONObject.NULL).apply { if (t.described) put("described", true) } }))
         }
         put("reasons", JSONArray(r.reasons)); put("notes", JSONArray(r.notes)); r.image?.let { put("image", it) }
@@ -413,6 +487,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             if (m != null) append("<span>pixels ${pct(m.pixel.tolerant)} (strict ${pct(m.pixel.strict)})</span><span>region Δ${num2(m.pixel.region)}</span><span>bounds Δ${num(m.bounds)} px</span><span>font Δ${num(m.fontDelta)} px</span><span>texts ${m.texts.count { it.found }}/${m.texts.size}</span>")
             append("</div>")
             val lines = r.reasons + r.notes + (m?.missingTexts?.take(8)?.map { "not in Vitro's views: “$it”" } ?: emptyList()) +
+                (m?.extraTexts?.take(8)?.map { "extra in Vitro: “$it”" } ?: emptyList()) +
                 (m?.texts?.filter { it.sizeVitro != null && abs(it.sizeVitro - it.sizeHa) > 0.5 }?.take(8)?.map { "“${it.text.take(40)}”: HA ${num(it.sizeHa)} px, Vitro ${num(it.sizeVitro!!)} px" } ?: emptyList())
             if (lines.isNotEmpty()) append("<ul>").append(lines.joinToString("") { "<li>${esc(it)}</li>" }).append("</ul>")
             r.image?.let { append("<img loading=\"lazy\" src=\"${esc(it)}\" alt=\"${esc(r.key)}\">") }

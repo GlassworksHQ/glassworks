@@ -286,6 +286,11 @@ class DeviceParityRun {
                     // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
                     // history) has no flag to wait on.
                     if (engine == "web" && waited < WEB_SETTLE_MS) continue
+                    // Vitro still loading a picture (VitroCardContext.pendingImageLoads, as the host harness waits for it,
+                    // #793): a screen can hold still while one is on its way, and is captured blank. A 13 MiB picture on a
+                    // screen with two large SVG floor plans (#1804: about a second each on the loader's three threads)
+                    // arrived after two still screenshots. Up to half the budget, as HA's pending flags above.
+                    if (engine == "vitro" && dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get() > 0 && waited < timeoutMs / 2) continue
                     // A More Info dialog still loading what it shows (a spinner in it: an update's release notes, fetched
                     // after it opens) can hold still meanwhile: not ready while either side shows one, up to half the
                     // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691).
@@ -498,7 +503,13 @@ class DeviceParityRun {
             fun pageOf(k: Int) = slot(k)?.optJSONArray("islandIds")?.optString(0)?.takeIf { it.isNotEmpty() }
             val missed = IslandMiss.missed(undrawn, partial, ::pageOf, islandWait?.facts?.drawsNothing.orEmpty())
             // Why each wasn't drawn, as far as the run can tell (an emulator miss, or a page that never finished).
-            val missedWhy = missed.map { k -> IslandMiss.why(k in partial, pageOf(k), islandWait?.facts) }
+            // And what its pages said of their cards by now (a setConfig that threw: #1599), which the wait may not have seen.
+            val pageStates = if (missed.isEmpty()) null else runCatching { JSONObject(http("GET", "$control/island/states")) }.getOrNull()
+            fun strings(k: Int, key: String) = slot(k)?.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+            val missedWhy = missed.map { k ->
+                val errors = IslandMiss.pageErrors(strings(k, "islandIds"), strings(k, "islandTypes")) { pageStates?.optJSONObject(it) }
+                IslandMiss.why(k in partial, pageOf(k), islandWait?.facts) + (errors?.let { "; $it" } ?: "")
+            }
             if (missed.isNotEmpty()) Log.w(TAG, "$id: ${missed.size} island(s) not drawn at the capture (" +
                 missed.indices.joinToString { "slot ${missed[it]}: ${missedWhy[it]}" } + ")" +
                 (islandWait?.let { ", ${it.drawn} of ${it.total} drawn when the wait ended: ${it.outcome}" } ?: ""))
@@ -673,11 +684,15 @@ class DeviceParityRun {
             }
             if (drawn == total && allDrawnAt < 0) allDrawnAt = now - t0
             if (done == total && allDoneAt < 0) allDoneAt = now - t0
-            val pagesIn = done == total || (!reported && now - t0 > ISLAND_UNREPORTED_MS)
+            // The pages in by their reports (or slots with no page, which have none to send), or, with no report from
+            // any page, by the pixels alone once ISLAND_UNREPORTED_MS have passed: the fallback.
+            val fallback = done != total && !reported && now - t0 > ISLAND_UNREPORTED_MS
+            val pagesIn = done == total || fallback
             if (shown == total && pagesIn) {
                 if (inSince == 0L) inSince = now
-                if (crops == prevCrops) { outcome = "in and still"; break }
-                if (now - inSince > ISLAND_HOLD_MS) { outcome = "in, still changing after ${ISLAND_HOLD_MS} ms"; break }
+                // Named for what decided it: the fallback with no time left for the pixels is a wait that ran out.
+                if (crops == prevCrops) { outcome = IslandMiss.waitOutcome("in and still", fallback, deadline - now, ISLAND_PASS_MS); break }
+                if (now - inSince > ISLAND_HOLD_MS) { outcome = IslandMiss.waitOutcome("in, still changing after ${ISLAND_HOLD_MS} ms", fallback, deadline - now, ISLAND_PASS_MS); break }
             } else {
                 inSince = 0L
             }
@@ -839,6 +854,9 @@ class DeviceParityRun {
 
         /** How long drawn islands wait for a report from any island page before the pixels alone decide. */
         const val ISLAND_UNREPORTED_MS = 10_000L
+
+        /** About one island wait pass on CI's busy emulator (a whole-canvas screenshot, up to ~2.5 s, and the 500 ms sleep). */
+        const val ISLAND_PASS_MS = 3_000L
 
         /** How long a Vitro screenshot waits for a fresh frame (awaitFrame) before the round counts as not settled. */
         const val FRAME_WAIT_MS = 5_000L

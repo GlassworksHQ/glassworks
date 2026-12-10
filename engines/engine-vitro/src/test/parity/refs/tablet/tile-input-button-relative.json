@@ -1,7 +1,9 @@
 {
  "case": "tile-input-button-relative",
  "frame": "tablet",
- "haVersion": "2026.11.0",
+ "source": "fakeha",
+ "pngSha256": "9a5f04a5c82c89e06e60ce3d7317d2948b59cee134742ad3ef9521e01f95ef54",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -36,10 +38,23 @@
    "text": "Filter reminder",
    "x": 56,
    "y": 12.61,
-   "w": 93.11,
+   "w": 96.5,
    "h": 16,
    "size": 14,
    "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3 days ago",
+   "x": 56,
+   "y": 32,
+   "w": 64,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }
@@ -77,5 +92,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

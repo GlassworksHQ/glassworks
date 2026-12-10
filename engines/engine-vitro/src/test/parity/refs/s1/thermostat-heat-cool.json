@@ -1,6 +1,8 @@
 {
  "case": "thermostat-heat-cool",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "557fb22cc8f6ea769af7457933a50f1c11d72ee024b9c66c3d6de9e72fe492c6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

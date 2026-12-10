@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.bindHaActions
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
@@ -290,7 +291,8 @@ internal object SpecialRows {
         val name = text(ctx, 14f, ctx.theme.primaryTextColor, view = CutNameText(ctx.context))
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
-        val label = row.raw?.optString("action_name", "")?.ifEmpty { null } ?: haUi("ui.card.service.run", "Run")
+        // `action_name ? action_name : localize(…run)`: a truthy check, so a key left empty (JSON null) is "Run" too.
+        val label = row.raw?.truthyText("action_name") ?: haUi("ui.card.service.run", "Run")
         val button = text(ctx, 14f, onPrimary(ctx), Inter.MEDIUM).apply {
             text = label
             gravity = Gravity.CENTER
@@ -382,7 +384,10 @@ internal object SpecialRows {
             applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
         }
         val icon = addIcon(ctx, layout)
-        icon.setIcon(row.icon ?: "mdi:link", ctx.theme.stateIconColor)
+        // No icon only for a key left empty (`icon:`), which replaces HA's default ([EntityRowConfig]'s weblink): an
+        // empty ha-icon, and the row as tall as its text's line box, as hui-text-row's (s-row-weblink-icon-null).
+        row.icon?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
+        showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
         // A link's underline as GeckoView draws it: a crisp pixel that skips the descenders ([GeckoUnderline]).
         val name = text(ctx, 14f, ctx.theme.primaryColor, view = GeckoUnderlineText(ctx.context).apply { underlineAll = true }).apply {
             text = row.name
@@ -403,13 +408,25 @@ internal object SpecialRows {
      * where they scroll sideways in one line. Each chip runs its own actions: a tap toggles HA's toggle domains (else
      * more-info), a hold opens more-info.
      */
-    private fun buttonsRow(ctx: VitroCardContext, row: EntityRowConfig, observe: (String, (EntityState?) -> Unit) -> Unit): View {
+    private fun buttonsRow(ctx: VitroCardContext, row: EntityRowConfig, observe: (String, (EntityState?) -> Unit) -> Unit): View =
+        // 16 px of the card's content padding, then the chip set's 12 px; 8 px above and below.
+        buttonsBase(ctx, row.buttons, observe, side = 16f + 12f, top = 8f, bottom = 8f)
+
+    /** `hui-buttons-base`: [buttons]' chips, [side] px in from the edges, [top] and [bottom] px from the ends. */
+    internal fun buttonsBase(
+        ctx: VitroCardContext,
+        buttons: List<JSONObject>,
+        observe: (String, (EntityState?) -> Unit) -> Unit,
+        side: Float,
+        top: Float,
+        bottom: Float,
+    ): View {
         val metrics = ctx.context.resources.displayMetrics
         val widthDp = metrics.widthPixels / ctx.dp
         val heightDp = metrics.heightPixels / ctx.dp
         val oneLine = widthDp <= 450f || heightDp <= 500f
         val gap = ctx.px(8f)
-        val chips = row.buttons.map { chip(ctx, it, observe) }
+        val chips = buttons.map { chip(ctx, it, observe) }
         val box: ViewGroup = if (oneLine) {
             val line = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
             chips.forEachIndexed { i, c -> line.addView(c, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { if (i > 0) marginStart = gap }) }
@@ -421,8 +438,7 @@ internal object SpecialRows {
             WrapRow(ctx.context, gap).apply { chips.forEach { addView(it, ViewGroup.LayoutParams(WRAP_CONTENT, ctx.px(32f))) } }
         }
         return ChipsRow(ctx).apply {
-            // 16 px of the card's content padding, then the chip set's 12 px; 8 px above and below.
-            setPadding(ctx.px(16f + 12f), ctx.px(8f), ctx.px(16f + 12f), ctx.px(8f))
+            setPadding(ctx.px(side), ctx.px(top), ctx.px(side), ctx.px(bottom))
             addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             labels = chips.mapNotNull { c -> (c as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt).filterIsInstance<TextView>().firstOrNull() } }
         }
@@ -475,11 +491,7 @@ internal object SpecialRows {
         // `.label`: 0.875rem (HA's root font is 14 px: 12.25 px) on a 1.25rem line.
         val label = text(ctx, 12.25f, ctx.theme.primaryTextColor).apply { setLineSpacing(0f, 1f) }
         chip.addView(label, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (showIcon) marginStart = ctx.px(8f) })
-        val tap = ActionConfig.parse(conf.optJSONObject("tap_action"), ActionConfig.defaultTap(entity))
-        val hold = ActionConfig.parse(conf.optJSONObject("hold_action"), "more-info")
-        chip.setGuardedClickListener { ctx.performAction(tap, entity) }
-        chip.bindHoldAction(ctx, hold, entity)
-        chip.bindDoubleTapAction(ctx, ActionConfig.doubleTap(conf), entity)
+        chip.bindHaActions(ctx, conf, entity, defaultTap = ActionConfig.defaultTap(entity), defaultHold = "more-info")
         VitroAccess.role(chip, A11yRole.BUTTON)
         val nameSpec = conf.opt("name")
         val showName = conf.opt("show_name")

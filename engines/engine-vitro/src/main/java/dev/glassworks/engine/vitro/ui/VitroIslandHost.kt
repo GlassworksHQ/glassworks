@@ -32,7 +32,7 @@ internal fun VitroView.gaveUpReason(view: ViewConfig): String? = islands.gaveUpR
  * failing ([IslandCoordinator.learnedReason]), or null. Any thread, as [gaveUpReason]: what it reads are concurrent maps.
  */
 internal fun VitroView.learnedViewReason(view: ViewConfig, resources: List<LovelaceResource> = resourcesList): String? =
-    if (IslandFrontend.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resources) }
+    if (IslandFrontend.isEmpty && SvgFallback.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resources) }
 
 /**
  * Why [view] goes to HA's frontend now: its own reason ([ViewConfig.webFallbackReason]), every entity it needs when
@@ -44,7 +44,7 @@ internal fun VitroView.learnedViewReason(view: ViewConfig, resources: List<Lovel
  */
 internal fun VitroView.fallbackReason(view: ViewConfig): String? =
     view.webFallbackReason ?: entityReason(view) ?: islands.gaveUpReason(view)
-        ?: (if (IslandFrontend.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resourcesList) })
+        ?: (if (IslandFrontend.isEmpty && SvgFallback.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resourcesList) })
         ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get)
         ?: WebFallback.haIframeReason(view, haOrigin())
         ?: islands.scriptVerdict(view, resourcesList).let { v -> IslandBudget.reason(v.islands, islandBudget) ?: v.bubble }
@@ -55,6 +55,9 @@ internal fun VitroView.cardFailedInIsland(card: CardConfig, reason: String, reso
 
 /** A native auto-entities [card] matched a row Vitro doesn't draw natively ([IslandCoordinator.matchedNeedFrontend]). */
 internal fun VitroView.matchedNeedFrontend(card: CardConfig, reason: String) = islands.matchedNeedFrontend(card, reason)
+
+/** An SVG picture this view's cards may hold is one Vitro doesn't draw as HA does (#1804): see [IslandCoordinator.svgNeedsFrontend]. */
+internal fun VitroView.svgNeedsFrontend(url: String, reason: String) = islands.svgNeedsFrontend(url, reason)
 
 /** A view [buildViewTree] lays out as masonry (its last case): not a panel, sections, sidebar or layout-card view. */
 internal fun VitroView.isMasonry(v: ViewConfig): Boolean =
@@ -196,6 +199,9 @@ internal fun VitroView.forEachCard(v: View, action: (CardSurface) -> Unit) {
     if (v is android.view.ViewGroup) for (i in 0 until v.childCount) forEachCard(v.getChildAt(i), action)
 }
 
+/** Reload tries given-up island cards and their views again (#1549), each once ([IslandCoordinator.retryGiveUps]). */
+internal fun VitroView.retryIslandGiveUps() = islands.retryGiveUps()
+
 /**
  * The content of island [pages] went away (a crashed or killed content process): they draw nothing again. A dead
  * page waiting in the pool closes, so no build takes it. A card that holds one closes it, and its view is built
@@ -217,7 +223,7 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
     for ((card, views) in lost.values) {
         val reason = islands.countIslandLoss(card, now) ?: continue
         gaveUp = true
-        for (index in views) dashboard?.views?.getOrNull(index)?.let { islands.gaveUpViews[islands.viewKey(it)] = reason }
+        for (index in views) dashboard?.views?.getOrNull(index)?.let { islands.giveUpView(it, card, reason) }
     }
     islands.closePooledIn(pages)
     val hit = HashSet<Int>()

@@ -1,6 +1,8 @@
 {
  "case": "t-feature-vacuum-commands-unavailable-to-available",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3a2eaac6ec1e27231fef9793ff176b9a4a9d0299c2c8d863132421c8a1f381fa",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

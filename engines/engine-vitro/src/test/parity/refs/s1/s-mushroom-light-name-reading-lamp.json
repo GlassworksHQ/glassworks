@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-light-name-reading-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "5b06a9c98e404c70d9e930c4364c2443deade834c3c362fd0215e3eb174d5cde",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

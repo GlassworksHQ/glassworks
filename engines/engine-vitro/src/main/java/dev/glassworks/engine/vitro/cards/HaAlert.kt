@@ -1,0 +1,99 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.drawable.GradientDrawable
+import android.text.SpannableString
+import android.text.Spanned
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoWrapText
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.ui.Inter
+
+/**
+ * `ha-alert` (error by default): 8 px around, its type's color at 12 % over it (4 px corners), the type's 24 px icon in
+ * that color, and its 14 px text 8 px from the icon on GeckoView's normal lines, broken inside a word too wide for one.
+ */
+internal class HaAlert(private val ctx: VitroCardContext, type: String = "error") : LinearLayout(ctx.context) {
+    // `ha-alert`'s icon and tint for its type: info, warning, error (and success).
+    private val error = when (type) {
+        "info" -> ThemeResolver.parseColor(ctx.theme.vars["info-color"]) ?: 0xFF039BE5.toInt()
+        "warning" -> ThemeResolver.parseColor(ctx.theme.vars["warning-color"]) ?: 0xFFFFA600.toInt()
+        "success" -> ThemeResolver.parseColor(ctx.theme.vars["success-color"]) ?: 0xFF43A047.toInt()
+        else -> ThemeResolver.parseColor(ctx.theme.vars["error-color"]) ?: 0xFFDB4437.toInt()
+    }
+    private val icon = when (type) {
+        "info" -> "mdi:information-outline"
+        "warning" -> "mdi:alert-outline"
+        "success" -> "mdi:checkbox-marked-circle-outline"
+        else -> "mdi:alert-circle-outline"
+    }
+    // `.main-content`'s 14 px text, wrapped where GeckoView breaks it ([GeckoWrapText]): at a narrow card the alert's
+    // lines break as HA's do ("Unable to load" / "history:"), where Android's StaticLayout breaks a line earlier.
+    private val text = GeckoWrapText(ctx.context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+        setTextColor(ctx.theme.primaryTextColor)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+        includeFontPadding = false
+        // `.main-content { overflow-wrap: anywhere; word-break: break-word }`: a word wider than the line (a URL, a
+        // path, an error code at a narrow card) breaks inside, never cut with an "…".
+        breakWord = true
+    }
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
+        // `.issue-type::after`: the 12 % tint is a positioned layer, painted over the alert's text and icon, not under
+        // them (what overlaps the alert, a narrow card's value, is tinted with it too).
+        foreground = GradientDrawable().apply {
+            cornerRadius = 4f * ctx.dp
+            setColor(CardSurface.withAlpha(error, 0.12f))
+        }
+        // `this@HaAlert`: inside `apply`, `icon` is MdiIconView's own (its "home" default), not the alert's type icon.
+        addView(MdiIconView(ctx.context).apply { setIcon(this@HaAlert.icon, error) }, LayoutParams(ctx.px(24f), ctx.px(24f)))
+        addView(text, LayoutParams(0, WRAP_CONTENT, 1f).apply {
+            marginStart = ctx.px(8f)
+            marginEnd = ctx.px(8f)
+        })
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
+    fun bind(message: String) {
+        // `.main-content { line-height: normal }`: each line as tall as GeckoView lays Roboto's normal line out
+        // ([CssLineBoxSpan.normalLine], about 1.33 em), not Android's own spacing.
+        val fm = text.paint.fontMetrics
+        val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, text.textSize)
+        text.text = SpannableString(message).apply {
+            setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        }
+        contentDescription = message
+    }
+
+    /** The alert's slot as Markdown (`<ha-markdown>` inside the alert), in place of its plain text. */
+    fun bindMarkdown(markdown: String, renderer: MarkdownRenderer) {
+        val body = LinearLayout(ctx.context).apply { orientation = VERTICAL }
+        val at = indexOfChild(text)
+        removeView(text)
+        addView(body, at, LayoutParams(0, WRAP_CONTENT, 1f).apply {
+            marginStart = ctx.px(8f)
+            marginEnd = ctx.px(8f)
+        })
+        val root = renderer.defaultRootStyle().apply {
+            lineHeight = -1f
+            lineHeightFactor = -1f
+        }
+        renderer.render(markdown, body, root, MdSheet.EMPTY, breaks = false)
+        contentDescription = markdown
+    }
+}

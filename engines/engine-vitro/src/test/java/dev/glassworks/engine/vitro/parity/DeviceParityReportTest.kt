@@ -176,6 +176,8 @@ class DeviceParityReportTest {
         val dialog: Boolean = false,
         /** The most of any of its slots' crops other cards' content covers, left out of its score ([NeighbourSpill]). */
         val covered: Double = 0.0,
+        /** What its islands' pages reported and what Vitro showed them in at the capture ([IslandFrames], #1721). */
+        val islandFrames: String? = null,
     ) {
         /** Where it was drawn, as reports and device-known.json key it: `w320`, `view`, or `dialog` for a More Info case. */
         val unit: String get() = if (dialog) DIALOG else widthKey(width)
@@ -247,6 +249,8 @@ class DeviceParityReportTest {
             val batch = JSONObject(File(b, "batch.json").readText())
             val web = JSONObject(File(b, "web.json").readText())
             val vit = JSONObject(File(b, "vitro.json").readText())
+            // Each island page's last report (device.mjs), for a failing card's line ([IslandFrames]); none without islands.
+            val islandStates = File(b, "islands.json").takeIf { it.isFile }?.let { JSONObject(it.readText()) }
             val wb = BitmapFactory.decodeFile(File(b, "web.png").path)
             val vb = BitmapFactory.decodeFile(File(b, "vitro.png").path)
             val wpx = pixels(wb); val vpx = pixels(vb)
@@ -269,8 +273,9 @@ class DeviceParityReportTest {
                 ?: listOf(Triple(batch.getJSONArray("cases").getString(0), null, null))
             for ((id, width, si) in units) {
                 // This unit's row: at its width, or a More Info case's dialog.
+                var islandFrames: String? = null
                 fun card(gates: Gates?, image: String?, notes: List<String>, error: String? = null, finding: String? = null, unsettled: String? = null, covered: Double = 0.0) =
-                    Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog, covered)
+                    Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog, covered, islandFrames)
                 val notes = ArrayList<String>()
                 if (!web.optBoolean("stable")) notes += "the web render was still moving"
                 if (!vit.optBoolean("stable")) notes += "Vitro's render was still moving"
@@ -308,6 +313,7 @@ class DeviceParityReportTest {
                 }
                 val wIdx = ws.indices.filter { si == null || ws[it].optInt("section") == si }
                 val vIdx = vs.indices.filter { si == null || vs[it].optInt("section") == si }
+                islandFrames = IslandFrames.line(vIdx.map { vs[it] }, islandStates, density)
                 // Unequal slot counts: the unpaired slots aren't scored below, so the count itself is the finding.
                 val slotFinding = if (wIdx.size != vIdx.size) "the web shows ${wIdx.size} card slot(s), Vitro ${vIdx.size}" else null
                 // A masonry view's columns (each side's slot `column`, in slot order): slots pair up in order, column by
@@ -527,7 +533,10 @@ class DeviceParityReportTest {
         }
         errors += DeviceKnown.unjudgedFailing(unsettled + covered, affected)
         val regressions = verdicts.filter { it.value.status == "regression" }
-        regressions.forEach { (c, v) -> errors += "${c.key}: ${v.unlisted.joinToString()} fail${if (v.unlisted.size == 1) "s" else ""} by a clear margin, and ${knownFile.name} doesn't hold the card (${c.fails.joinToString("; ")})" }
+        regressions.forEach { (c, v) ->
+            errors += "${c.key}: ${v.unlisted.joinToString()} fail${if (v.unlisted.size == 1) "s" else ""} by a clear margin, and ${knownFile.name} doesn't hold the card (${c.fails.joinToString("; ")})" +
+                c.islandFrames?.let { " [islands: $it]" }.orEmpty()
+        }
         // Printed as well: Gradle shows a failed test's message only in its report, not in CI's log.
         if (errors.isNotEmpty()) println("Vitro device parity: failing:\n" + errors.joinToString("\n"))
         if (errors.isNotEmpty()) throw AssertionError("Vitro device parity: ${errors.size} card(s) couldn't be compared or differ in a way ${knownFile.name} doesn't list:\n" + errors.joinToString("\n"))
@@ -614,6 +623,7 @@ class DeviceParityReportTest {
                 .put("checks", JSONArray(c.checks.sorted())).put("issues", JSONObject(v.issues as Map<*, *>))
                 .put("reasons", JSONArray(listOfNotNull(c.error) + c.fails + c.gates?.textProblems.orEmpty().take(3)))
                 .put("image", c.image ?: JSONObject.NULL)
+                .put("islands", c.islandFrames ?: JSONObject.NULL)
                 .apply {
                     // device-known.json's checks this card passes by a clear margin now: summary.py lists them to remove.
                     if (v.stale.isNotEmpty()) put("stale", JSONArray(v.stale)).put("staleEntry", v.staleEntry).put("staleFails", c in staleFails)

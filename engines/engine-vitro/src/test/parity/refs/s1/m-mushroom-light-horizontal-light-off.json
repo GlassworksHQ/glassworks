@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-light-horizontal-light-off",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "bde382e5edfaec023bcb4c95a1d43ec458e461a0d8f81eb177c078ad7565ab5f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

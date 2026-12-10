@@ -1,6 +1,8 @@
 {
  "case": "x-census-apexcharts-card-donut-title",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "5ba1c95a0396588086f938df5e123fe06057ce20692c81e705cb25410d6cb406",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

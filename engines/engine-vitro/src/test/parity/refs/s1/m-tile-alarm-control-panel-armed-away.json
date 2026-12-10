@@ -1,6 +1,8 @@
 {
  "case": "m-tile-alarm-control-panel-armed-away",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "60feb99bbb89dd13fbee8a9fd2cffdea62554af19bea69a105f0403c1e1e294b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

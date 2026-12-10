@@ -1,6 +1,8 @@
 {
  "case": "s-chip-template-icon-mdi-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "e9d81072743cad7e225bb8a77b7053d7184744c2ef48625f740cd0e5a43456af",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-vacuum-name-reading-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "4031295c0c23f58f8b265d762cb92eee1c055f4dfa2a551eac42906b82facf08",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

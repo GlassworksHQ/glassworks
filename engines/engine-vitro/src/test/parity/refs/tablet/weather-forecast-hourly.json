@@ -1,6 +1,8 @@
 {
  "case": "weather-forecast-hourly",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "7dd894c55a970513c733a7430eee4ada77e427ee55c97cafc5d854ce934f202f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -18,7 +18,7 @@ import org.json.JSONObject
  *
  * - **No saved config** (`lovelace/config` answers `config_not_found`): HA's frontend shows one sections view headed
  *   "New section" ([OriginalStatesStrategy.defaultConfig]). Except the default dashboard when HA has no dashboard
- *   called `lovelace`: HA's frontend sends that to its Home panel (`/home`), which stays HA's frontend's.
+ *   called `lovelace`: HA's frontend sends that to its Home panel (`/home`), generated below.
  * - **`strategy: {type: original-states}`**, on the dashboard or a view: HA's old auto-generated Overview, generated
  *   from every entity's state and the registries as HA's frontend does ([OriginalStatesStrategy]). It's generated
  *   again whenever a registry changes, as HA's view does (`checkStrategyShouldRegenerate`: the entity, device, area and
@@ -492,6 +492,7 @@ internal class GeneratedDashboards(
             energyPrefs: JSONObject? = null,
             /** HA's frontend strings ([HaText] on a panel; a test's own). */
             ui: (String, Map<String, String>) -> String = { key, args -> HaText.ui(key, *args.toList().toTypedArray()) },
+            // HA's generator calls `stringCompare(a, b)` with no language: the browser's default, the panel's own.
             compare: Comparator<String> = HaStringCompare(),
             /** HA's default theme's (light and dark agree): a theme's own colors for these aren't followed. */
             cssVar: (String) -> String = { name -> HaRootVars.of(false)[name.removePrefix("--")].orEmpty() },

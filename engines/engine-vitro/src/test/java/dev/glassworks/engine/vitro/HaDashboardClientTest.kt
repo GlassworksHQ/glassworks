@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import dev.glassworks.auth.HaSocket
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.COMPONENT_LOADED_DEBOUNCE_MS
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.HistoryPoint
@@ -64,10 +65,17 @@ class HaDashboardClientTest {
         val failedConfigs = CopyOnWriteArrayList<Pair<String?, String>>()
         val users = CopyOnWriteArrayList<JSONObject>()
         val refused = CopyOnWriteArrayList<String?>()
+        val sentHome = CopyOnWriteArrayList<String?>()
 
+        /**
+         * Runs inside onConnected (with the connection's number), on the reader thread: the connection is authenticated
+         * and its startup hasn't run yet.
+         */
+        @Volatile var duringConnect: ((Int) -> Unit)? = null
         override fun onConnected(haVersion: String) {
             connected += haVersion
             mark("client connected (${connected.size})")
+            duringConnect?.invoke(connected.size)
         }
         override fun onAuthRequired() { authRequired.incrementAndGet() }
         override fun onDashboards(dashboards: List<DashboardSummary>) { this.dashboards += dashboards }
@@ -79,6 +87,7 @@ class HaDashboardClientTest {
             onConfigCallback?.invoke(urlPath, config)
         }
         override fun onDashboardConfigFailed(urlPath: String?, code: String) { failedConfigs += urlPath to code }
+        override fun onSentToHomePanel(urlPath: String?) { sentHome += urlPath }
         /** Runs inside onDisconnected, on the reader thread, before the lost connection's state ends (failOutstanding). */
         @Volatile var duringDisconnect: (() -> Unit)? = null
         override fun onDisconnected(reason: String) {
@@ -232,25 +241,28 @@ class HaDashboardClientTest {
         awaitCondition("panels_updated subscribed") { server.eventSubscriptionId("panels_updated") != null }
         val sent = server.received.toList().drop(1) // after `auth`
         // First the user's language and formats (HA's translations-mixin subscribes on connect): the translations
-        // asked for later are in that language.
+        // asked for later are in that language. Then the components HA loads from now on (#1809), before any request for
+        // every component's words can go.
         assertEquals(
             listOf(
-                "frontend/subscribe_user_data", "get_config", "subscribe_events", "frontend/get_themes", "subscribe_events",
-                "lovelace/dashboards/list", "lovelace/resources", "lovelace/config", "subscribe_events", "subscribe_entities",
+                "frontend/subscribe_user_data", "subscribe_events", "get_config", "subscribe_events", "frontend/get_themes",
+                "subscribe_events", "lovelace/dashboards/list", "lovelace/resources", "lovelace/config", "subscribe_events",
+                "subscribe_entities",
             ),
-            sent.take(10).map { it.getString("type") },
+            sent.take(11).map { it.getString("type") },
         )
         assertEquals("language", sent[0].getString("key"))
+        assertEquals("component_loaded", sent[1].getString("event_type"))
         // HA's config, followed as home-assistant-js-websocket's subscribeConfig follows it.
-        assertEquals("core_config_updated", sent[2].getString("event_type"))
-        assertEquals((1..10).toList(), sent.take(10).map { it.getInt("id") })
+        assertEquals("core_config_updated", sent[3].getString("event_type"))
+        assertEquals((1..11).toList(), sent.take(11).map { it.getInt("id") })
         // After the user's: their panels (what HA's frontend opens for them), and HA's changes to them.
-        assertEquals(listOf("get_panels", "subscribe_events"), sent.drop(13).take(2).map { it.getString("type") })
-        assertEquals("panels_updated", sent[14].getString("event_type"))
+        assertEquals(listOf("get_panels", "subscribe_events"), sent.drop(14).take(2).map { it.getString("type") })
+        assertEquals("panels_updated", sent[15].getString("event_type"))
         // Then the registries native cards draw with, followed on every connection.
         awaitCondition("registry events subscribed") { server.eventSubscriptionId("area_registry_updated") != null }
         assertEquals(
-            listOf("core_config_updated", "themes_updated", "lovelace_updated", "panels_updated", "entity_registry_updated", "device_registry_updated", "area_registry_updated"),
+            listOf("component_loaded", "core_config_updated", "themes_updated", "lovelace_updated", "panels_updated", "entity_registry_updated", "device_registry_updated", "area_registry_updated"),
             server.commands("subscribe_events").map { it.getString("event_type") },
         )
     }
@@ -406,10 +418,10 @@ class HaDashboardClientTest {
         server.holdTypes += "frontend/get_translations"
         val c = connected()
         assertTrue("on their way", c.loadDisplayFor(listOf("update.hallway_display_firmware")))
-        awaitCondition("asked for the update domain's words") {
-            server.commands("frontend/get_translations").any { m -> m.optString("category") == "entity_component" && (0 until m.getJSONArray("integration").length()).any { m.getJSONArray("integration").getString(it) == "update" } }
-        }
+        // Every component's words first (#1749), which the fake refuses; then the update domain's alone, refused too.
+        awaitCondition("every component's words asked for") { componentWordsAsks().any { !it.has("integration") } }
         server.release("frontend/get_translations")
+        awaitCondition("then the update domain's words") { componentWordsAsks().any { "update" in it.integrations() } }
         awaitCondition("refused, and so no longer on their way") { !c.loadDisplayFor(listOf("update.hallway_display_firmware")) }
         assertFalse("nothing to ask for an id with no domain", c.loadDisplayFor(listOf("nodomain")))
     }
@@ -424,7 +436,7 @@ class HaDashboardClientTest {
         val c = connected()
         assertTrue(c.loadDisplayFor(listOf("update.hallway_display_firmware")))
         awaitCondition("the update domain's icons refused") {
-            server.commands("frontend/get_icons").any { m -> m.optString("category") == "entity_component" && m.getJSONArray("integration").toString().contains("\"update\"") } &&
+            server.commands("frontend/get_icons").any { m -> m.optString("category") == "entity_component" && m.optJSONArray("integration")?.toString()?.contains("\"update\"") == true } &&
                 server.answered.count { it == "frontend/get_icons" } >= server.commands("frontend/get_icons").size
         }
         // One more round trip: its answer is read after the icons' refusal, so that refusal has been applied by then.
@@ -434,6 +446,774 @@ class HaDashboardClientTest {
         assertTrue("its words are still on their way, asked for already", c.loadDisplayFor(listOf("update.hallway_display_firmware")))
         server.release("frontend/get_translations")
         awaitCondition("and refused too: nothing on its way") { !c.loadDisplayFor(listOf("update.hallway_display_firmware")) }
+    }
+
+    private fun componentWordsAsks() = server.commands("frontend/get_translations").filter { it.optString("category") == "entity_component" }
+    private fun JSONObject.integrations(): List<String> = optJSONArray("integration")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+
+    /**
+     * #1749: at connect, every loaded component's state words in one request with no `integration`, as HA's
+     * `hassConnected` loads them: a domain the dashboard doesn't follow (an update's More Info) has its words then.
+     */
+    @Test
+    fun everyComponentsWordsComeInOneRequestAtConnect() {
+        server.componentTranslations = JSONObject()
+            .put("component.update.entity_component._.state.on", "Update available")
+            .put("component.light.entity_component._.state.on", "On")
+        val c = connected()
+        awaitCondition("the update domain's words in") { HaDisplay.hasWords("update") }
+        assertTrue("one request with no integration", componentWordsAsks().any { !it.has("integration") })
+        assertEquals("Update available", HaDisplay.stateLabel(dev.glassworks.engine.vitro.data.EntityState("update.x", "on", emptyMap())))
+        assertFalse("nothing to wait for in More Info: its words are in, its icons don't hold it", c.loadDisplayFor(listOf("update.x")))
+        assertTrue("never asked for one by one", componentWordsAsks().none { "update" in it.integrations() || "light" in it.integrations() })
+    }
+
+    /**
+     * #1749: while the connect request is out, the per-domain path doesn't ask for words again; the domains it lacked
+     * are asked for one by one once it's answered.
+     */
+    @Test
+    fun wordsWaitForTheConnectRequestAndWhatItLackedIsAskedFor() {
+        server.componentTranslations = JSONObject().put("component.light.entity_component._.state.on", "On")
+        server.holdTypes += "frontend/get_translations"
+        connected()
+        awaitCondition("the connect request out") { componentWordsAsks().any { !it.has("integration") } }
+        awaitCondition("the dashboard's icons asked for") { server.commands("frontend/get_icons").isNotEmpty() }
+        assertTrue("no words asked for one by one meanwhile", componentWordsAsks().all { !it.has("integration") })
+        server.release("frontend/get_translations")
+        awaitCondition("the sensor domain's words asked for after it") { componentWordsAsks().any { "sensor" in it.integrations() } }
+        val after = componentWordsAsks().filter { it.has("integration") }.flatMap { it.integrations() }
+        assertFalse("not light's, which it brought", "light" in after)
+    }
+
+    /**
+     * #1793: a cold start whose user's language isn't the device's asks for every component's words once, in the user's
+     * language: the connect request waits for the language subscription's first event, rather than going out in the
+     * device's language and again once the user's arrives (its first answer dropped).
+     */
+    @Test
+    fun aColdStartAsksForEveryComponentsWordsOnceInTheUsersLanguage() {
+        try {
+            connected(connect = userDataConnect(JSONObject(), null))
+            awaitCondition("language subscribed") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "language" } }
+            awaitCondition("the display data asked for") { server.commands("config/entity_registry/list_for_display").isNotEmpty() }
+            assertTrue("none before the user's language is known", componentWordsAsks().none { !it.has("integration") })
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+            awaitCondition("every component's words in German") { componentWordsAsks().any { !it.has("integration") && it.optString("language") == "de" } }
+            Thread.sleep(300) // a second request, if one were coming, would be sent at once
+            assertEquals("one request, in German", listOf("de"), componentWordsAsks().filter { !it.has("integration") }.map { it.optString("language") })
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1794 review: a language event that never comes holds back the connect request (for LANGUAGE_WAIT_MS, #1826), not
+     * the domains' words. While that request is merely wanted (not sent), each domain's words are asked for one by one as
+     * before #1785: they wait for it only once it's out (DisplayRequests.load).
+     */
+    @Test
+    fun noLanguageEventLeavesEachDomainsWordsAskedForAsBefore() {
+        connected(connect = userDataConnect(JSONObject(), null))
+        awaitCondition("the display data asked for") { server.commands("config/entity_registry/list_for_display").isNotEmpty() }
+        awaitCondition("the dashboard's words asked for one by one") { componentWordsAsks().any { "light" in it.integrations() } }
+        assertTrue("no connect request without the user's language", componentWordsAsks().none { !it.has("integration") })
+    }
+
+    /** #1793: a user whose language is the device's: the first event changes nothing, and the request goes out then. */
+    @Test
+    fun aColdStartInTheDevicesLanguageAsksForEveryComponentsWordsOnTheFirstEvent() {
+        try {
+            connected(connect = userDataConnect(JSONObject(), null))
+            awaitCondition("language subscribed") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "language" } }
+            awaitCondition("the display data asked for") { server.commands("config/entity_registry/list_for_display").isNotEmpty() }
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            val language = dev.glassworks.engine.vitro.data.HaLocale.current.language
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", language)))
+            awaitCondition("every component's words, once the language is known") { componentWordsAsks().any { !it.has("integration") } }
+            assertEquals(listOf(language), componentWordsAsks().filter { !it.has("integration") }.map { it.optString("language") })
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /** The fake's delay for the domains' words (`entity_component`), which then land after every other answer. */
+    private fun componentWordsLate(msg: JSONObject): Long = if (msg.optString("category") == "entity_component") 300L else 0L
+
+    private fun entityWordsAsks() = server.commands("frontend/get_translations").filter { it.optString("category") == "entity" }
+
+    /**
+     * One request sent and answered after everything the client sent before it: the fake reads one socket in order, so
+     * whatever went out before has been received by then. Counting after it waits on the requests, not on a clock.
+     */
+    private fun HaDashboardClient.roundTrip() {
+        val answered = java.util.concurrent.CompletableFuture<Boolean>()
+        callWs(JSONObject().put("type", "get_config")) { ok, _, _ -> answered.complete(ok) }
+        answered.get(10, TimeUnit.SECONDS)
+    }
+
+    /** A washer of an integration whose entities have a `translation_key`, and a lamp of one whose don't; neither followed. */
+    private fun keyedRegistry() {
+        server.entityRegistryDisplay = JSONObject().put("entities", org.json.JSONArray()
+            .put(JSONObject().put("ei", "sensor.washer_operation").put("pl", "home_connect").put("tk", "operation_state"))
+            .put(JSONObject().put("ei", "light.porch").put("pl", "hue")))
+        server.entityTranslations = JSONObject()
+            .put("component.home_connect.entity.sensor.operation_state.state.run", "Running")
+            .put("component.hue.entity.light.scene.name", "Scene")
+    }
+
+    /**
+     * #1793: at connect, the `entity` words of the integrations whose entities the registry gives a `translation_key`,
+     * whether or not the dashboard follows them, and only theirs (HA's frontend loads the whole category, megabytes on a
+     * large install): More Info of such an entity has its words.
+     */
+    @Test
+    fun anIntegrationsWordsComeAtConnectForTheRegistrysTranslationKeys() {
+        keyedRegistry()
+        // The domains' words answer late (a busy HA, or CI): the integration's can be in while its domain's are out. The
+        // registry later still: its domain's words can be in before the registry says the washer reads its integration's.
+        server.answerDelayOf = ::componentWordsLate
+        server.answerDelayMs = { type -> if (type == "config/entity_registry/list_for_display") 1_500L else 0L }
+        val c = connected()
+        // Its words: its integration's, and its domain's (the fake refuses `entity_component`, so the sensor domain's are
+        // settled by their own request's refusal, which comes after the integration's answer here).
+        // Its integration's too: an entity the registry doesn't hold yet has no integration words to miss.
+        awaitCondition("the washer's words in") {
+            HaDisplay.hasPlatformWords("home_connect") && !HaDisplay.wordsMissing(listOf("sensor.washer_operation"))
+        }
+        assertEquals("one request, for the keyed integration only", listOf(listOf("home_connect")), entityWordsAsks().map { it.integrations() })
+        assertFalse("its More Info doesn't wait", c.loadDisplayFor(listOf("sensor.washer_operation")))
+        c.roundTrip() // what that sent (its icons, and its words if it asked again) is in
+        assertEquals("not asked again for it", 1, entityWordsAsks().size)
+    }
+
+    /**
+     * #1798 review: an entity of a keyed integration the dashboard follows: its integration's words are asked for once on
+     * a first connect, not by the view's per-domain path and again by the connect's request.
+     */
+    @Test
+    fun aFollowedKeyedEntitysIntegrationWordsAreAskedForOnce() {
+        keyedRegistry()
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
+        val c = connected()
+        awaitCondition("the washer's words in") { HaDisplay.hasPlatformWords("home_connect") }
+        c.roundTrip() // everything the startup sent for it is in
+        assertEquals(1, entityWordsAsks().count { "home_connect" in it.integrations() })
+    }
+
+    /** #1798 review: an integration the registry gains later (`entity_registry_updated`) has its words asked for then. */
+    @Test
+    fun anIntegrationTheRegistryGainsLaterHasItsWordsAskedFor() {
+        keyedRegistry()
+        server.entityTranslations!!.put("component.miele.entity.sensor.program_phase.state.drying", "Drying")
+        connected()
+        awaitCondition("the first integration's words") { HaDisplay.hasPlatformWords("home_connect") }
+        server.entityRegistryDisplay!!.getJSONArray("entities")
+            .put(JSONObject().put("ei", "sensor.dryer_phase").put("pl", "miele").put("tk", "program_phase"))
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitCondition("the new integration's words asked for") { entityWordsAsks().any { it.integrations() == listOf("miele") } }
+    }
+
+    /** #1798 review: HA refusing the integrations' words ends More Info's wait for them, as for a domain's. */
+    @Test
+    fun refusedIntegrationWordsArentWaitedFor() {
+        keyedRegistry()
+        server.entityTranslations = null // the fake refuses the category
+        val c = connected()
+        awaitCondition("asked for") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+        awaitCondition("refused: nothing on its way") { !c.loadDisplayFor(listOf("sensor.washer_operation")) }
+    }
+
+    /** #1798 review: a language change asks for the integrations' words again, in the new language. */
+    @Test
+    fun aLanguageChangeAsksForTheIntegrationsWordsAgain() {
+        keyedRegistry()
+        try {
+            connected(connect = userDataConnect(JSONObject(), null))
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            // The registry is in before the language (this connect's), and nothing goes out until the language is known.
+            awaitCondition("the registry in") { HaDisplay.keyedPlatforms().contains("home_connect") }
+            assertTrue("nothing before the user's language is known", entityWordsAsks().isEmpty())
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+            awaitCondition("the integration's words in German") { entityWordsAsks().any { "home_connect" in it.integrations() && it.optString("language") == "de" } }
+            assertEquals("once", 1, entityWordsAsks().count { "home_connect" in it.integrations() })
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "fr")))
+            awaitCondition("and again in French") { entityWordsAsks().any { "home_connect" in it.integrations() && it.optString("language") == "fr" } }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1798 review, #1826: a followed keyed entity's integration words wait for the user's language, as the connect's
+     * request does: the per-domain path asks for its icons before it's known (the registry in first), not its words. The
+     * language then turns out to be the device's, and the connect's request asks for them once.
+     */
+    @Test
+    fun aFollowedKeyedEntitysIntegrationWordsWaitForTheLanguageAndAreAskedForOnce() {
+        keyedRegistry()
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
+        try {
+            val c = connected(connect = userDataConnect(JSONObject(), null))
+            awaitCondition("the view's request for its icons") { integrationIconAsks("home_connect") > 0 }
+            c.roundTrip() // and its words, had it asked for them
+            assertTrue("its words wait for the language", entityWordsAsks().isEmpty())
+            assertTrue("the connect's request waits for the language", componentWordsAsks().none { !it.has("integration") })
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            val language = dev.glassworks.engine.vitro.data.HaLocale.current.language
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", language)))
+            awaitCondition("the connect's request out") { componentWordsAsks().any { !it.has("integration") } }
+            awaitCondition("then in") { HaDisplay.hasPlatformWords("home_connect") }
+            c.roundTrip()
+            assertEquals(1, entityWordsAsks().count { "home_connect" in it.integrations() })
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1826: a followed keyed entity's integration words, with a user whose language isn't the device's, go out once, in
+     * theirs: not first in the device's by the per-domain path and again in theirs by the language change.
+     */
+    @Test
+    fun aFollowedKeyedEntitysIntegrationWordsGoOnceInTheUsersLanguage() {
+        keyedRegistry()
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
+        try {
+            val c = connected(connect = userDataConnect(JSONObject(), null))
+            awaitCondition("the view's request for its icons") { integrationIconAsks("home_connect") > 0 }
+            c.roundTrip()
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+            awaitCondition("asked for in German") { entityWordsAsks().any { "home_connect" in it.integrations() && it.optString("language") == "de" } }
+            c.roundTrip()
+            assertEquals("once, in German", listOf("de"), entityWordsAsks().filter { "home_connect" in it.integrations() }.map { it.optString("language") })
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1826: a language event that never comes holds the integration words back for [LANGUAGE_WAIT_MS] only, as it does
+     * the connect's request: then the language Vitro has stays (as when HA refuses the subscription), and both go in it.
+     */
+    @Test
+    fun aLanguageEventThatNeverComesHoldsTheWordsBackForAWhileOnly() {
+        keyedRegistry()
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
+        val clock = ManualClock()
+        val c = newClient(connect = userDataConnect(JSONObject(), null), clock = clock)
+        c.subscribeViewEntities(emptySet())
+        c.start(null)
+        awaitCondition("the view's request for its icons") { integrationIconAsks("home_connect") > 0 }
+        c.roundTrip()
+        clock.advance(dev.glassworks.engine.vitro.data.LANGUAGE_WAIT_MS - 1)
+        c.roundTrip()
+        assertTrue("not yet", entityWordsAsks().isEmpty() && componentWordsAsks().none { !it.has("integration") })
+        clock.advance(1)
+        awaitCondition("the integration's words asked for") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+        awaitCondition("and every component's") { componentWordsAsks().any { !it.has("integration") } }
+        c.roundTrip()
+        assertEquals("each once", listOf(1, 1), listOf(
+            entityWordsAsks().count { "home_connect" in it.integrations() }, componentWordsAsks().count { !it.has("integration") }))
+    }
+
+    private fun integrationIconAsks(integration: String) =
+        server.commands("frontend/get_icons").count { it.optString("category") == "entity" && integration in it.integrations() }
+
+    /**
+     * #1798 review: a language change with a followed keyed entity: while the words in the new language are on their way
+     * (held), its More Info waits for them and doesn't ask again; once they're in, it doesn't wait.
+     */
+    @Test
+    fun aFollowedEntitysWordsInTheNewLanguageOnTheirWayArentAskedForAgain() {
+        keyedRegistry()
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
+        try {
+            val c = connected(connect = userDataConnect(JSONObject(), null))
+            awaitCondition("the view's request for its icons") { integrationIconAsks("home_connect") > 0 }
+            c.roundTrip()
+            server.holdTypes += "frontend/get_translations"
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+            fun german() = entityWordsAsks().count { "home_connect" in it.integrations() && it.optString("language") == "de" }
+            awaitCondition("asked for in German") { german() > 0 }
+            assertTrue("on their way", c.loadDisplayFor(listOf("sensor.washer_operation")))
+            c.roundTrip() // what that sent is in
+            assertEquals("in German once", 1, german())
+            server.release("frontend/get_translations")
+            awaitCondition("then in") { !c.loadDisplayFor(listOf("sensor.washer_operation")) }
+            c.roundTrip()
+            assertEquals("and not asked for again", 1, german())
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /** #1793: while that request is out, More Info of such an entity doesn't ask for the integration's words again. */
+    @Test
+    fun anIntegrationsWordsOnTheirWayArentAskedForAgain() {
+        keyedRegistry()
+        server.holdTypes += "frontend/get_translations"
+        val c = connected()
+        awaitCondition("the integration's words asked for") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+        assertTrue("on their way", c.loadDisplayFor(listOf("sensor.washer_operation")))
+        awaitCondition("its icons asked for") { server.commands("frontend/get_icons").any { it.optString("category") == "entity" } }
+        c.roundTrip() // and its words, had it asked for them again
+        assertEquals("its words once", 1, entityWordsAsks().count { "home_connect" in it.integrations() })
+        server.release("frontend/get_translations")
+        awaitCondition("then in") { !c.loadDisplayFor(listOf("sensor.washer_operation")) }
+    }
+
+    /**
+     * #1793: a More Info sheet waiting for its entity's words ([EntityStore.wordsWaiters]) is told as they land, while
+     * an icon request is still out (held): not once every display request is in. Not before: told with them in.
+     */
+    @Test
+    fun aSheetWaitingForWordsIsToldAsTheyLandWhileAnIconIsHeld() {
+        keyedRegistry()
+        server.holdTypes += "frontend/get_icons"
+        server.holdTypes += "frontend/get_translations"
+        val c = connected()
+        val washer = "sensor.washer_operation"
+        awaitCondition("the integration's words asked for") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+        val told = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+        store.subscribe(washer) { told += !HaDisplay.wordsMissing(listOf(washer)) }
+        val unwait = store.wordsWaiters.waitFor(washer)
+        try {
+            assertTrue("its words on their way", c.loadDisplayFor(listOf(washer)))
+            awaitCondition("its icons asked for") { server.commands("frontend/get_icons").any { it.optString("category") == "entity" } }
+            assertTrue("nothing yet", told.isEmpty())
+            server.release("frontend/get_translations")
+            awaitCondition("told, its icons still out") { told.contains(true) }
+            assertFalse("not before its words were in", told.contains(false))
+        } finally {
+            unwait()
+            server.release("frontend/get_icons")
+        }
+    }
+
+    private fun componentLoaded(component: String) = server.pushEvent(server.eventSubscriptionId("component_loaded")!!,
+        JSONObject().put("event_type", "component_loaded").put("data", JSONObject().put("component", component)))
+
+    /**
+     * #1793: a panel connected while HA starts has the words of the components HA loads since asked for once their
+     * burst of `component_loaded` events pauses for 500 ms (HA's frontend's debounce, each event waiting it again):
+     * theirs only, in one request of each category, the `entity` words for the integrations with `translation_key`
+     * entities. A platform's event (`hue.light`) adds none. The client's timers run on [ManualClock].
+     */
+    @Test
+    fun componentsHaLoadsWhileStartingHaveTheirWordsAskedForOnceTheirBurstPauses() {
+        keyedRegistry()
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
+        val clock = ManualClock()
+        val c = newClient(clock = clock)
+        c.subscribeViewEntities(emptySet())
+        c.start(null)
+        awaitCondition("component_loaded followed") { server.eventSubscriptionId("component_loaded") != null }
+        awaitCondition("the integration's words at connect") { HaDisplay.hasPlatformWords("home_connect") }
+        c.roundTrip()
+        val before = server.commands("frontend/get_translations").size
+        fun asks() = server.commands("frontend/get_translations").drop(before).map { it.optString("category") to it.integrations() }
+        componentLoaded("miele")
+        componentLoaded("hue.light")
+        c.roundTrip() // the events are in
+        clock.advance(300)
+        componentLoaded("home_connect")
+        c.roundTrip()
+        clock.advance(300) // 500 ms after the first event, 300 after the last
+        c.roundTrip()
+        assertEquals("not while the burst goes on", emptyList<Pair<String, List<String>>>(), asks())
+        clock.advance(200)
+        awaitCondition("asked for") { asks().size == 2 }
+        c.roundTrip()
+        assertEquals(listOf("entity_component" to listOf("miele", "home_connect"), "entity" to listOf("home_connect")), asks())
+    }
+
+    /** A client started on HA in [state] (`get_config`'s: still starting by default), its timers on [clock]. */
+    private fun startingClient(clock: ManualClock, connect: (String) -> HaSocket = server::connect, state: String = "NOT_RUNNING"): HaDashboardClient {
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", state)
+        val c = newClient(connect = connect, clock = clock)
+        c.subscribeViewEntities(emptySet())
+        c.start(null)
+        awaitCondition("component_loaded followed") { server.eventSubscriptionId("component_loaded") != null }
+        c.roundTrip()
+        c.roundTrip()
+        return c
+    }
+
+    private fun asksNaming(integration: String) = server.commands("frontend/get_translations").filter { integration in it.integrations() }
+
+    /** #1808 review: a burst's refetch still waiting when its connection drops asks for nothing. */
+    @Test
+    fun aBurstWaitingWhenTheConnectionDropsAsksForNothing() {
+        val clock = ManualClock()
+        val c = startingClient(clock)
+        componentLoaded("miele")
+        c.roundTrip()
+        server.dropConnection()
+        awaitCondition("dropped") { listener.disconnected.isNotEmpty() }
+        clock.advance(COMPONENT_LOADED_DEBOUNCE_MS + 100)
+        Thread.sleep(200) // anything the timer sent would be on the wire by now (no connection to send it on)
+        assertEquals(emptyList<JSONObject>(), asksNaming("miele"))
+    }
+
+    /**
+     * #1808 review: a language change while a burst waits asks for every component's words in the new language, which
+     * covers the burst's: the burst asks for nothing after it.
+     */
+    @Test
+    fun aLanguageChangeTakesOverAWaitingBurst() {
+        try {
+            val clock = ManualClock()
+            val c = startingClient(clock, userDataConnect(JSONObject(), null))
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            val language = dev.glassworks.engine.vitro.data.HaLocale.current.language
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", language)))
+            awaitCondition("the connect request out") { componentWordsAsks().any { !it.has("integration") } }
+            componentLoaded("miele")
+            c.roundTrip()
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+            awaitCondition("every component's words in German") { componentWordsAsks().any { !it.has("integration") && it.optString("language") == "de" } }
+            clock.advance(COMPONENT_LOADED_DEBOUNCE_MS + 100)
+            c.roundTrip()
+            assertEquals(emptyList<JSONObject>(), asksNaming("miele"))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /** #1808 review: a burst over before the connect request is out (the language not known yet) leaves it to that one. */
+    @Test
+    fun aBurstBeforeTheConnectRequestIsLeftToIt() {
+        try {
+            val clock = ManualClock()
+            val c = startingClient(clock, userDataConnect(JSONObject(), null))
+            componentLoaded("miele")
+            c.roundTrip()
+            clock.advance(COMPONENT_LOADED_DEBOUNCE_MS + 100)
+            c.roundTrip()
+            assertEquals(emptyList<JSONObject>(), asksNaming("miele"))
+            assertTrue("the connect request still waits for the language", componentWordsAsks().none { !it.has("integration") })
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1809: `component_loaded` is followed before any request for every component's words goes, the startup's and a
+     * language change's: HA handles a connection's messages in order, so a component it loads after the subscription has
+     * an event, and one before is in that request's answer. No request goes twice for it.
+     */
+    @Test
+    fun componentsAreFollowedBeforeEveryComponentsWordsAreAskedFor() {
+        try {
+            connected(connect = userDataConnect(JSONObject(), null))
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+            awaitCondition("every component's words in German") { componentWordsAsks().any { !it.has("integration") && it.optString("language") == "de" } }
+            val followed = server.commands("subscribe_events").single { it.optString("event_type") == "component_loaded" }.getInt("id")
+            val all = componentWordsAsks().filter { !it.has("integration") }
+            assertTrue("after the subscription: ${all.map { it.getInt("id") }} against $followed", all.all { it.getInt("id") > followed })
+            assertEquals("once, in the user's language", listOf("de"), all.map { it.optString("language") })
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1809: an integration added to a running HA has its words asked for: its component's once its burst of events
+     * pauses, and its entities' (`translation_key`) once the registry has them (#1798), each once. More Info of its
+     * entity doesn't wait for them then.
+     */
+    @Test
+    fun anIntegrationAddedToARunningHaHasItsWordsAskedFor() {
+        keyedRegistry()
+        server.entityTranslations!!.put("component.miele.entity.sensor.program_phase.state.drying", "Drying")
+        val clock = ManualClock()
+        val c = startingClient(clock, state = "RUNNING")
+        awaitCondition("the integration's words at connect") { HaDisplay.hasPlatformWords("home_connect") }
+        c.roundTrip()
+        componentLoaded("miele")
+        componentLoaded("miele.sensor")
+        c.roundTrip()
+        clock.advance(COMPONENT_LOADED_DEBOUNCE_MS)
+        awaitCondition("its component's words") { asksNaming("miele").isNotEmpty() }
+        registryGainsADryer()
+        c.roundTrip()
+        clock.advance(HaDashboardClient.REGISTRY_DEBOUNCE_MS)
+        awaitCondition("its entities' words") { HaDisplay.hasPlatformWords("miele") }
+        c.roundTrip()
+        assertEquals(listOf("entity_component" to listOf("miele"), "entity" to listOf("miele")),
+            asksNaming("miele").map { it.optString("category") to it.integrations() })
+        assertFalse("its More Info doesn't wait", c.loadDisplayFor(listOf("sensor.dryer_phase")))
+    }
+
+    /** A `miele` entity with a `translation_key` the registry gains, told by `entity_registry_updated`. */
+    private fun registryGainsADryer() {
+        server.entityRegistryDisplay!!.getJSONArray("entities")
+            .put(JSONObject().put("ei", "sensor.dryer_phase").put("pl", "miele").put("tk", "program_phase"))
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+    }
+
+    /**
+     * #1824: as HA sends them, the registry's update comes before the integration's `component_loaded`: its entities'
+     * words are asked for once the registry's refetch has them, and the burst that ends after it doesn't ask for them
+     * again (one `pw:` reservation since it loaded), only for its component's.
+     */
+    @Test
+    fun anIntegrationWhoseRegistryUpdateComesFirstHasItsWordsAskedForOnce() {
+        keyedRegistry()
+        server.entityTranslations!!.put("component.miele.entity.sensor.program_phase.state.drying", "Drying")
+        val clock = ManualClock()
+        val c = startingClient(clock, state = "RUNNING")
+        awaitCondition("the integration's words at connect") { HaDisplay.hasPlatformWords("home_connect") }
+        c.roundTrip()
+        registryGainsADryer()
+        c.roundTrip()
+        clock.advance(100)
+        componentLoaded("miele")
+        componentLoaded("miele.sensor")
+        c.roundTrip()
+        clock.advance(HaDashboardClient.REGISTRY_DEBOUNCE_MS - 100) // the registry's refetch, 400 ms into the burst
+        awaitCondition("its entities' words") { HaDisplay.hasPlatformWords("miele") }
+        c.roundTrip()
+        clock.advance(100) // the burst's end
+        awaitCondition("its component's words") { asksNaming("miele").any { it.optString("category") == "entity_component" } }
+        c.roundTrip()
+        assertEquals(listOf("entity" to listOf("miele"), "entity_component" to listOf("miele")),
+            asksNaming("miele").map { it.optString("category") to it.integrations() })
+        assertFalse("its More Info doesn't wait", c.loadDisplayFor(listOf("sensor.dryer_phase")))
+    }
+
+    /**
+     * #1809: many components loading at once on a running HA (an integration's reload, a restart's tail) ask for their
+     * words once, when the burst pauses, not once each: one request of each category, naming them all.
+     */
+    @Test
+    fun aBurstOfManyComponentsAsksOnce() {
+        val clock = ManualClock()
+        val c = startingClient(clock, state = "RUNNING")
+        c.roundTrip()
+        val before = server.commands("frontend/get_translations").size
+        val names = (1..40).map { "integration_$it" }
+        for (n in names) {
+            componentLoaded(n)
+            c.roundTrip()
+            clock.advance(COMPONENT_LOADED_DEBOUNCE_MS / 5) // a burst that never pauses for its 500 ms
+        }
+        c.roundTrip()
+        assertEquals("none while it goes on", before, server.commands("frontend/get_translations").size)
+        clock.advance(COMPONENT_LOADED_DEBOUNCE_MS)
+        awaitCondition("asked for") { server.commands("frontend/get_translations").size > before }
+        c.roundTrip()
+        assertEquals(listOf("entity_component" to names), server.commands("frontend/get_translations").drop(before).map { it.optString("category") to it.integrations() })
+    }
+
+    /**
+     * #1808 review: the answer that brings a waiting sheet's words and is the last display request out tells it once (the
+     * settle's re-render), not once for the words and again for the settle.
+     */
+    @Test
+    fun theLastAnswerOutTellsAWaitingSheetOnce() {
+        keyedRegistry()
+        server.holdTypes += "frontend/get_translations"
+        val c = connected()
+        val washer = "sensor.washer_operation"
+        awaitCondition("the integration's words asked for") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+        c.roundTrip() // every other display request is in: the held words are what's out
+        val told = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+        store.subscribe(washer) { told += !HaDisplay.wordsMissing(listOf(washer)) }
+        val unwait = store.wordsWaiters.waitFor(washer)
+        try {
+            server.release("frontend/get_translations")
+            awaitCondition("told") { told.contains(true) }
+            c.roundTrip()
+            c.roundTrip()
+            assertEquals(listOf(true), told.toList())
+        } finally {
+            unwait()
+        }
+    }
+
+    /**
+     * HA's frontend strings, whose read for the first connection waits until the gate this returns opens. Installing them
+     * changes the language (as a profile or browser language matched again would), so their callback, on HaFrontend's
+     * thread (`vitro-frontend`), asks for every word again in it: a language change off the reader thread, at the moment
+     * the test opens the gate. The language it changes to.
+     */
+    private fun aLanguageChangeFromHasStrings(gate: java.util.concurrent.CountDownLatch): String {
+        val origin = FakeHaServer.BASE
+        val served = mapOf(
+            "$origin/" to """<html><script type="module" crossorigin src="/frontend_latest/app.abc123.js"></script></html>""",
+            "$origin/frontend_latest/app.abc123.js" to
+                """const r=JSON.parse('{"fragments":[],"translations":{"en":{"nativeName":"English","hash":"e1"}}}');""",
+            "$origin/static/translations/en-e1.json" to """{"state":{"default":{"unavailable":"Unavailable"}}}""",
+        )
+        dev.glassworks.engine.vitro.data.HaFrontend.fetch = { url -> gate.await(10, TimeUnit.SECONDS); served[url]?.toByteArray() }
+        val language = if (dev.glassworks.engine.vitro.data.HaLocale.current.language == "de") "fr" else "de"
+        dev.glassworks.engine.vitro.data.HaFrontend.beforeInstall = {
+            dev.glassworks.engine.vitro.data.HaLocale.applyUserData(JSONObject().put("language", language))
+        }
+        return language
+    }
+
+    /**
+     * The every-component words requests (no `integration`) the client sent on connection [n]: none before it's made, so
+     * a wait can poll it from the start (#1848).
+     */
+    private fun everyComponentsWordsOn(n: Int) = server.sockets.getOrNull(n - 1)?.received.orEmpty()
+        .filter { it.optString("type") == "frontend/get_translations" && it.optString("category") == "entity_component" && !it.has("integration") }
+
+    /**
+     * #1824: a language change on HaFrontend's thread just after a reconnect's `auth_ok`, before its startup has run, asks
+     * for nothing on that connection then: not every component's words before `component_loaded` is followed, nor any
+     * domain's. The startup asks for them, after the subscription, in the new language, once.
+     */
+    @Test
+    fun aLanguageChangeBeforeAReconnectsStartupWaitsForIt() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        try {
+            val language = aLanguageChangeFromHasStrings(gate)
+            listener.duringConnect = { n ->
+                if (n == 2) {
+                    gate.countDown()
+                    assertTrue("the strings' callback ran", dev.glassworks.engine.vitro.data.HaFrontend.awaitIdle())
+                }
+            }
+            connected()
+            awaitCondition("every component's words on connection 1") { everyComponentsWordsOn(1).isNotEmpty() }
+            server.dropConnection()
+            awaitConnection(2, "every component's words in the new language") { everyComponentsWordsOn(2).any { it.optString("language") == language } }
+            val sock = server.sockets[1]
+            awaitCondition("component_loaded followed") { server.eventSubscriptionId("component_loaded") != null }
+            val followed = server.eventSubscriptionId("component_loaded")!!
+            val display = sock.received.filter { it.optString("type") == "frontend/get_translations" || it.optString("type") == "frontend/get_icons" }
+            assertTrue("none before the subscription ($followed): ${display.map { it.getInt("id") }}", display.all { it.getInt("id") > followed })
+            assertEquals("once, in the new language", listOf(language), everyComponentsWordsOn(2).map { it.optString("language") })
+        } finally {
+            gate.countDown()
+            listener.duringConnect = null
+            dev.glassworks.engine.vitro.data.HaFrontend.beforeInstall = null
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1826: a language change on HaFrontend's thread between connections (the last one dropped, the next not signed in
+     * yet) doesn't mark the next connection as having asked for every component's words: its startup asks for them.
+     */
+    @Test
+    fun aLanguageChangeBetweenConnectionsLeavesTheNextOneItsRequest() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        try {
+            val language = aLanguageChangeFromHasStrings(gate)
+            val c = newClient(tokens = { _, done ->
+                tokenCalls += false
+                if (tokenCalls.size == 2) {
+                    gate.countDown()
+                    dev.glassworks.engine.vitro.data.HaFrontend.awaitIdle()
+                }
+                done(HaToken.Ok(FakeHaServer.TOKEN))
+            })
+            c.subscribeViewEntities(emptySet())
+            // #1848: what a wait polls before its connection is made (the race, every run): nothing yet, never a throw.
+            assertEquals("no connection 1 yet", emptyList<JSONObject>(), everyComponentsWordsOn(1))
+            c.start(null)
+            awaitCondition("every component's words on connection 1") { everyComponentsWordsOn(1).isNotEmpty() }
+            server.dropConnection()
+            awaitConnection(2, "every component's words in the new language") { everyComponentsWordsOn(2).any { it.optString("language") == language } }
+        } finally {
+            gate.countDown()
+            dev.glassworks.engine.vitro.data.HaFrontend.beforeInstall = null
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1834 review: a reconnect while a language change starts (on HaFrontend's thread, before it forgets the words in
+     * the old language): the new connection's words, asked for and in, are forgotten only to be asked for again on it,
+     * every component's included, never left missing until another refresh.
+     */
+    @Test
+    fun aReconnectAsALanguageChangeStartsLeavesNoWordsMissing() {
+        server.componentTranslations = JSONObject()
+            .put("component.update.entity_component._.state.on", "Update available")
+            .put("component.light.entity_component._.state.on", "On")
+        val gate = java.util.concurrent.CountDownLatch(1)
+        try {
+            val language = aLanguageChangeFromHasStrings(gate)
+            val c = connected()
+            awaitCondition("every component's words on connection 1") { HaDisplay.hasWords("update") }
+            dev.glassworks.engine.vitro.data.languageChangeSeamForTests = {
+                dev.glassworks.engine.vitro.data.languageChangeSeamForTests = null
+                server.dropConnection()
+                awaitConnection(2, "every component's words asked for in the new language") {
+                    everyComponentsWordsOn(2).any { it.optString("language") == language }
+                }
+                c.roundTrip() // and in
+            }
+            gate.countDown()
+            assertTrue("the strings' callback ran", dev.glassworks.engine.vitro.data.HaFrontend.awaitIdle(20_000))
+            awaitCondition("every component's words again, after the change forgot them", timeoutMs = 5_000) { HaDisplay.hasWords("update") }
+            assertEquals("asked for again on connection 2", 2, everyComponentsWordsOn(2).size)
+        } finally {
+            gate.countDown()
+            dev.glassworks.engine.vitro.data.languageChangeSeamForTests = null
+            dev.glassworks.engine.vitro.data.HaFrontend.beforeInstall = null
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1826: the connect request's answer, the last display request out, brings a waiting sheet's words and leaves a
+     * domain it lacked to ask for: the sheet is told then, not once that domain's words are in a round trip later.
+     */
+    @Test
+    fun aSheetIsToldWhenTheLastAnswerOutBringsItsWordsAndAsksForMore() {
+        server.componentTranslations = JSONObject().put("component.light.entity_component._.state.on", "On")
+        server.holdTypes += "frontend/get_translations"
+        // The domains it lacked: their words take long enough to tell a sheet told then from one told now.
+        server.answerDelayOf = { m ->
+            val lacked = m.optString("type") == "frontend/get_translations" && m.optString("category") == "entity_component" && m.has("integration")
+            if (lacked) 10_000L else 0L
+        }
+        val c = connected()
+        val lamp = "light.lounge_lamp"
+        awaitCondition("the connect request out") { componentWordsAsks().any { !it.has("integration") } }
+        c.roundTrip() // every other display request is in: the held words are what's out
+        val told = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+        store.subscribe(lamp) { told += !HaDisplay.wordsMissing(listOf(lamp)) }
+        val unwait = store.wordsWaiters.waitFor(lamp)
+        try {
+            assertTrue("its words on their way", HaDisplay.wordsMissing(listOf(lamp)))
+            server.release("frontend/get_translations")
+            awaitCondition("the sensor domain's words asked for after it") { componentWordsAsks().any { "sensor" in it.integrations() } }
+            awaitCondition("told, the sensor domain's words still out", timeoutMs = 5_000) { told.contains(true) }
+            assertFalse("not before its words were in", told.contains(false))
+        } finally {
+            unwait()
+        }
+    }
+
+    /** #1749: a language change asks for every component's words again, in the new language. */
+    @Test
+    fun aLanguageChangeAsksForEveryComponentsWordsAgain() {
+        try {
+            connected(connect = userDataConnect(JSONObject(), null))
+            awaitCondition("language subscribed") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "language" } }
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+            awaitCondition("every component's words in German") { componentWordsAsks().any { !it.has("integration") && it.optString("language") == "de" } }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
     }
 
     /** #1748 review: what HA refused is asked for again on the next connection, as what it answered is. */
@@ -448,13 +1228,13 @@ class HaDashboardClientTest {
     }
 
     @Test
-    fun theUserRequestsComeAfterTheFirstTenStartupRequests() {
+    fun theUserRequestsComeAfterTheFirstElevenStartupRequests() {
         connected(connect = userDataConnect(JSONObject(), null))
         awaitCondition("user data asked") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "core" } }
         val types = server.received.toList().drop(1).map { it.getString("type") }
         assertEquals(
             listOf("auth/current_user", "frontend/get_user_data", "frontend/subscribe_user_data"),
-            types.drop(10).take(3),
+            types.drop(11).take(3),
         )
     }
 
@@ -1044,25 +1824,29 @@ class HaDashboardClientTest {
 
     @Test
     fun compressedDiffEventsUpdateTheStoreAndWakeItsSubscribers() {
-        // The display data (the registries, sent after the entity subscription) re-renders every listener once it
-        // settles (renotifyAll): the fake's area registry has data, so it does. Its answers can land after the diff
-        // below, and the lamp's listener would hear "off" twice. Waited for, so the only "off" it hears is the diff's.
-        val displaySettled = java.util.concurrent.atomic.AtomicBoolean(false)
-        store.subscribe(EntityStore.DISPLAY_KEY) { displaySettled.set(true) }
-        connected()
-        awaitCondition("entities") { store.size() == 4 }
-        awaitCondition("display data settled") { displaySettled.get() }
-        // Counted: the notifications that carry the diff. The snapshot's own dispatch can still be running when
-        // `size() == 4` holds (states go in before listeners hear), and it may reach this listener with "on".
+        // Counted: the notifications that carry the diff. A display re-render (renotifyAll, when a round of display
+        // requests settles) tells every listener again, and a round can settle after the diff: the startup's display
+        // data comes in several rounds (the registries, every component's words once the user's language is known, the
+        // domains left to them, the snapshot's), and on a busy CI runner one landed after it, so the lamp heard "off"
+        // twice. A re-render bumps the display generation before it tells anyone, so the listener tells one from the
+        // diff's own notification: a call whose generation moved since its last is a re-render. Its baseline is read and
+        // it subscribes before the client exists, so no re-render can fall between them; every one after reaches it.
         val woken = AtomicInteger(0)
         val sawRemovalFirst = java.util.concurrent.atomic.AtomicBoolean(true)
+        val seenGeneration = AtomicInteger(store.displayGeneration)
+        // One between the baseline and the subscription (#1818 review): the snapshot's own notification ("on") takes it.
+        store.renotifyAll()
         store.subscribe("light.lounge_lamp") { s ->
+            val generation = store.displayGeneration
+            if (seenGeneration.getAndSet(generation) != generation) return@subscribe // a display re-render
             if (s?.state == "off") {
                 // Recorded before the count: a reader that sees the count also sees this.
                 if (store["sensor.unreferenced_power"] != null) sawRemovalFirst.set(false)
                 woken.incrementAndGet()
             }
         }
+        connected()
+        awaitCondition("entities") { store.size() == 4 }
         val sub = server.commands("subscribe_entities").single().getInt("id")
 
         server.pushEvent(
@@ -1075,6 +1859,8 @@ class HaDashboardClientTest {
         awaitCondition("diff applied") {
             store["light.lounge_lamp"]!!.state == "off" && store["sensor.unreferenced_power"] == null && woken.get() == 1
         }
+        // A display round that settles after it, as on CI: the re-render isn't the diff's.
+        store.renotifyAll()
         val lamp = store["light.lounge_lamp"]!!
         assertFalse("rgb_color" in lamp.attributes)
         assertEquals(0, (lamp.attributes["brightness"] as Number).toInt())
@@ -1247,8 +2033,8 @@ class HaDashboardClientTest {
         val c = connected(connect = { url ->
             SpySocket(server.connect(url), before = { msg -> writers += msg.optString("type") to Thread.currentThread().name })
         })
-        // auth + 10 startup requests + 3 user-data requests + the panels and their subscription
-        awaitCondition("startup writes") { writers.size >= 16 }
+        // auth + 11 startup requests + 3 user-data requests + the panels and their subscription
+        awaitCondition("startup writes") { writers.size >= 17 }
         val caller = Thread.currentThread()
 
         c.callService("light", "turn_on")
@@ -1270,7 +2056,7 @@ class HaDashboardClientTest {
         // this test orders.
         val display = setOf("config/entity_registry/list_for_display", "config/device_registry/list", "config/area_registry/list", "frontend/get_icons", "frontend/get_translations")
         val after = server.received.drop(1).filter {
-            it.getInt("id") > 15 && it.getString("type") !in display && !it.optString("event_type").endsWith("_registry_updated")
+            it.getInt("id") > 16 && it.getString("type") !in display && !it.optString("event_type").endsWith("_registry_updated")
         }.map {
             if (it.getString("type") == "call_service") it.getString("service") else it.getString("type")
         }
@@ -1833,8 +2619,9 @@ class HaDashboardClientTest {
         server.missingDashboards = setOf("lovelace")
         val c = connected(dashboardPath = "wall-test")
         c.fetchDashboard("lovelace")
-        awaitCondition("failure reported") { listener.failedConfigs.isNotEmpty() }
-        assertEquals(listOf<Pair<String?, String>>("lovelace" to "config_not_found"), listener.failedConfigs.toList())
+        awaitCondition("sent to the Home panel") { listener.sentHome.isNotEmpty() }
+        assertEquals(listOf<String?>("lovelace"), listener.sentHome.toList())
+        assertTrue("no failure: Vitro draws the Home panel (#1855)", listener.failedConfigs.isEmpty())
         // With a `lovelace` dashboard, HA's frontend shows its default view, and so does Vitro.
         server.dashboards = org.json.JSONArray().put(JSONObject().put("url_path", "lovelace").put("title", "Overview"))
         c.fetchDashboard("lovelace")
@@ -2267,9 +3054,48 @@ class HaDashboardClientTest {
         // Reconnected, the dashboard is asked for again; HA's answer, not the lost connection, decides.
         awaitCondition("asked again after the reconnect") { server.commands("lovelace/config").size > configAsked }
         server.release("lovelace/dashboards/list")
-        awaitCondition("HA's answer") { listener.failedConfigs.isNotEmpty() }
+        awaitCondition("HA's answer") { listener.sentHome.isNotEmpty() }
         Thread.sleep(200)
-        assertEquals(listOf<Pair<String?, String>>("lovelace" to "config_not_found"), listener.failedConfigs.toList())
+        assertEquals(listOf<String?>("lovelace"), listener.sentHome.toList())
+        assertTrue(listener.failedConfigs.isEmpty())
+    }
+
+    @Test
+    fun aDashboardListHomeAssistantRefusedIsNoProofThereIsNoLovelaceDashboard() {
+        // #1858 review: HA's error for the list isn't an empty list. Overview isn't sent to the Home panel on it; it
+        // fails with HA's code, which the engine tries again on the next connection or Reload.
+        server.missingDashboards = setOf("lovelace")
+        val c = connected(dashboardPath = "wall-test")
+        server.failDashboardList = true
+        c.fetchDashboard("lovelace")
+        awaitCondition("HA's answer") { listener.failedConfigs.isNotEmpty() || listener.sentHome.isNotEmpty() }
+        Thread.sleep(200)
+        assertTrue("not sent to the Home panel: ${listener.sentHome}", listener.sentHome.isEmpty())
+        assertEquals(listOf<Pair<String?, String>>("lovelace" to "unknown_error"), listener.failedConfigs.toList())
+        // A list that answers, with no `lovelace` dashboard on it: the Home panel.
+        server.failDashboardList = false
+        c.fetchDashboard("lovelace")
+        awaitCondition("sent to the Home panel") { listener.sentHome.isNotEmpty() }
+        assertEquals(listOf<String?>("lovelace"), listener.sentHome.toList())
+    }
+
+    @Test
+    fun anOlderFetchsDashboardListAnswerDoesntSendANewerConfigToTheHomePanel() {
+        // #1858 review: Overview had no config; its list answer comes late, after someone saved a config for it in HA
+        // and `lovelace_updated` fetched it again. That answer is the older fetch's: the saved config stays.
+        server.missingDashboards = setOf("lovelace")
+        val c = connected(dashboardPath = "wall-test")
+        server.holdTypes += "lovelace/dashboards/list"
+        val listed = server.commands("lovelace/dashboards/list").size
+        c.fetchDashboard("lovelace")
+        awaitCondition("asked for the dashboards") { server.commands("lovelace/dashboards/list").size > listed }
+        server.missingDashboards = emptySet()
+        c.fetchDashboard("lovelace")
+        awaitCondition("the saved config") { listener.configs.any { it.first == "lovelace" } }
+        server.release("lovelace/dashboards/list")
+        Thread.sleep(300)
+        assertTrue("the older fetch's answer went nowhere: ${listener.sentHome}", listener.sentHome.isEmpty())
+        assertTrue(listener.failedConfigs.isEmpty())
     }
 
     @Test
@@ -2737,7 +3563,7 @@ class HaDashboardClientTest {
     fun closeShutsTheSocketAndStopsReconnecting() {
         val c = connected()
         c.close()
-        awaitCondition("socket closed") { server.sockets[0].closed }
+        awaitCondition("socket closed") { server.sockets.getOrNull(0)?.closed == true }
         Thread.sleep(1_500) // longer than the reconnect backoff
         assertEquals(1, server.connectUrls.size)
         c.start("wall-test") // a closed client does not start again
@@ -2956,7 +3782,7 @@ class HaDashboardClientTest {
         awaitCondition("connected") { listener.connected.size == 1 && server.commands("subscribe_entities").isNotEmpty() }
         server.answerPings = false
         // A keep-alive period at a time until a ping's check finds nothing heard since it went out.
-        awaitCondition("closed as silent", tick = { clock.advance(150) }) { server.sockets[0].closed }
+        awaitCondition("closed as silent", tick = { clock.advance(150) }) { server.sockets.getOrNull(0)?.closed == true }
         awaitCondition("dropped as silent") { listener.disconnected.isNotEmpty() }
         assertEquals(HaDashboardClient.NO_ANSWER, listener.disconnected.single())
         server.answerPings = true

@@ -1,6 +1,8 @@
 {
  "case": "s-empty-state-icon-mdi-home-assistant",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d0112fc118b689ffa00d86920839158f2b03af0da78ea94d06e02a3f3b9fbf70",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "t-entity-button-unavailable-to-available",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b8a7f67fea2b1b6689db9fdad77fd0a7f56132edc89092252ee743b0404c0f16",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

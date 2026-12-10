@@ -1,6 +1,9 @@
 {
  "case": "more-info-cover-curtain-opening",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "f71d6cbd6ee96d0836e7bfa581a893ce7a91eb9986d94555570f8cd241ed04d8",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -47,7 +50,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Opening · 40%",
-   "x": 242,
+   "x": 247,
    "y": 92,
    "w": 226,
    "h": 42,
@@ -60,7 +63,7 @@
    "slot": 0,
    "clipped": false,
    "text": "10 minutes ago",
-   "x": 298.8,
+   "x": 303.8,
    "y": 142.19,
    "w": 112.41,
    "h": 19,
@@ -73,7 +76,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Open",
-   "x": 225,
+   "x": 230,
    "y": 866.39,
    "w": 28,
    "h": 14,
@@ -86,7 +89,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Stop",
-   "x": 342.5,
+   "x": 347.5,
    "y": 866.39,
    "w": 25,
    "h": 14,
@@ -99,7 +102,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Close",
-   "x": 456,
+   "x": 461,
    "y": 866.39,
    "w": 30,
    "h": 14,
@@ -167,7 +170,8 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.curtain.name": "Curtain"
    },
    "entity": {}
   }
@@ -176,6 +180,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

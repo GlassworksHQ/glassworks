@@ -1,6 +1,8 @@
 {
  "case": "s-todo-list-hide_completed-true",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "4654382d4f79418d85c980f48e255540f4fd3fd7c49b6221c06fc4d6742fe85c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

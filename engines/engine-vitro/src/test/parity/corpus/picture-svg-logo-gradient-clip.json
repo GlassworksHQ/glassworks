@@ -1,0 +1,14 @@
+{
+ "title": "Picture: an SVG by URL that Vitro draws with AndroidSVG (#1804): A logo with a linear and a radial gradient, a clipPath and a <use> of a shape in <defs>",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/svg/logo-gradient-clip.svg"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

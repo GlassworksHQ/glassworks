@@ -1,6 +1,8 @@
 {
  "case": "thermostat",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a9c4d639d6df22190c3a13a745e68e6a6632caa063d1ddec675e280772bac993",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

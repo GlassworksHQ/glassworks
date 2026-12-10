@@ -1,6 +1,9 @@
 {
  "case": "more-info-cover-shutter-half",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "30680a038ad437ed362b90d29c95c0458f04b3cf5de8c4a8d6c7de48004c0399",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -61,7 +64,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Open · 50%",
-   "x": 386.5,
+   "x": 391.5,
    "y": 92,
    "w": 177,
    "h": 42,
@@ -74,7 +77,7 @@
    "slot": 0,
    "clipped": false,
    "text": "30 minutes ago",
-   "x": 418.8,
+   "x": 423.8,
    "y": 142.19,
    "w": 112.41,
    "h": 19,
@@ -155,7 +158,8 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.shutter.name": "Shutter"
    },
    "entity": {}
   }
@@ -164,6 +168,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

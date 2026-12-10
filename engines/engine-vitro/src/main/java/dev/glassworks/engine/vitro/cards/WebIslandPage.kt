@@ -430,10 +430,12 @@ ${bridgeJs}</script>
      *   element's `scrollWidth` is its scrollable overflow, through its shadow roots, short of whatever clips on the
      *   way (a box whose `overflow` isn't visible), as the parts of HA's card that show past it. Left to right only:
      *   a page laid out right to left reports none (its overflow is on the left, past where the view starts).
-     * - `vitroPinMount(mount)`: before the page reports a new overflow, its card keeps the width it has, whichever
-     *   comes first of the panel's answer and the view's new size.
-     * - `vitroOverflowGiven(mount, end)`: the panel's answer, the view reaching `end` CSS px past the card: the card
-     *   is the viewport's width less it, and follows it from then on.
+     * - `vitroPinMount(mount)`: before the page reports a new overflow, its card keeps the width it has in px, until
+     *   the panel's answer.
+     * - `vitroOverflowGiven(mount, end, card)`: the panel's answer, the view reaching `end` CSS px past the card, and the
+     *   island's inside width, `card` CSS px, which the card takes in px whatever the viewport (#1721: a viewport that
+     *   reached the page late laid a card that followed it out at another width). No `card` (a full-screen island):
+     *   the card is the viewport's width less `end`.
      * - `vitroTrimGiven(mount, trim)`: the card is `trim` CSS px narrower than the island's whole device px
      *   ([trimMessage]), less again, as the grid cell it sits in is on HA's page.
      * - `vitroOverflowBottom(mount, fixed)`: how far the content runs past `#mount`'s bottom, CSS px rounded up, when

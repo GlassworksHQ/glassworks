@@ -1,6 +1,8 @@
 {
  "case": "m-bubble-state-cover-open-position",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "fc8e92488e740b4b88ff4e4c53211a7d4b0149a308d69852ce04d077c17ecb2d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

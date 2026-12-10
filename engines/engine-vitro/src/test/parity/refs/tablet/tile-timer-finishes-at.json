@@ -1,6 +1,8 @@
 {
  "case": "tile-timer-finishes-at",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "5d5380cb1ede0b45f25ff9140820e84346133c93cb20ba16b9050f06bf552b9e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,10 +38,23 @@
    "text": "Laundry",
    "x": 56,
    "y": 12.61,
-   "w": 51.19,
+   "w": 52.7,
    "h": 16,
    "size": 14,
    "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": true,
+   "text": "November 12, 2026 at 10:20 AM",
+   "x": 56,
+   "y": 32,
+   "w": 186.61,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }
@@ -100,5 +115,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

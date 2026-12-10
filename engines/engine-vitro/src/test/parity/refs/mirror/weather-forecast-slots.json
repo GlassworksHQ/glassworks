@@ -1,6 +1,8 @@
 {
  "case": "weather-forecast-slots",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "9685c81add089d9b30c2df332ba7ce3cdee8d855b4d0a06328ab4b90b5d3d1f4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

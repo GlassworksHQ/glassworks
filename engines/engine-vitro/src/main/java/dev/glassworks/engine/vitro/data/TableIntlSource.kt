@@ -14,7 +14,8 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * [HaIntl]'s bundled source: what Chromium's `Intl` answers for every language HA's frontend ships, captured by
  * `tools/vitro-parity/locale-data.mjs` into `resources/dev/glassworks/engine/vitro/locale/<tag>.json` (number marks
- * and grouping, plural categories of 0-199, long relative-time phrases and unit amounts, and a template per
+ * and grouping, plural categories of 0-199, long relative-time phrases and unit amounts, narrow unit amounts and the
+ * narrow unit list (HA's formatDuration, [HaDuration]), and a template per
  * `Intl.DateTimeFormat` option set HA's datetime functions use, with the month, weekday and day-period names they
  * take). `languages.json` lists the tags. A tag with no table falls back the way `Intl` does: to a shorter tag, then
  * to English.
@@ -67,6 +68,8 @@ object TableIntlSource : HaIntl.Source {
         private val plural: String = json.optString("plural", "")
         private val relative = json.optJSONObject("relative") ?: JSONObject()
         private val unit = json.optJSONObject("unit") ?: JSONObject()
+        private val narrow = json.optJSONObject("unitNarrow") ?: JSONObject()
+        private val listNarrow = json.optString("listUnitNarrow").takeIf { "{0}" in it && "{1}" in it } ?: "{0} {1}"
         private val date = json.optJSONObject("date") ?: JSONObject()
         private val names: List<List<String>> = json.optJSONArray("names")?.let { a -> List(a.length()) { a.optJSONArray(it).strings() } }.orEmpty()
         override val amPm: Boolean = json.optBoolean("amPm", false)
@@ -133,6 +136,14 @@ object TableIntlSource : HaIntl.Source {
             val pattern = side.optString(pluralOf(value).toString()).ifEmpty { side.optString("o") }
             return pattern.replace("{0}", formatInteger(kotlin.math.abs(value)))
         }
+
+        override fun unitNarrow(n: Long, unit: String): String {
+            val u = narrow.optJSONObject(unit) ?: return "$n $unit"
+            val pattern = u.optString(pluralOf(kotlin.math.abs(n)).toString()).ifEmpty { u.optString("o") }
+            return pattern.replace("{0}", formatInteger(n))
+        }
+
+        override fun listUnitNarrow(first: String, second: String): String = listNarrow.replace("{0}", first).replace("{1}", second)
 
         override fun unitAmount(n: Long, unit: String, style: String): String {
             val u = this.unit.optJSONObject(unit) ?: return "$n $unit"

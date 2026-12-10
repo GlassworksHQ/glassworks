@@ -1,6 +1,8 @@
 {
  "case": "m-tile-switch-outlet-on",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "7bdbc627c492632e0ba38b1853e848be9c4b319447c0c0b331eb3abb32abe968",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

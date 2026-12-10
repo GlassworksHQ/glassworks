@@ -1,6 +1,8 @@
 {
  "case": "t-mushroom-entity-added-to-removed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "bdfdae2c0d1ffc8b4d0e21e9032a75ad74a8261f99f3ccdf107cd859436c8e25",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,9 @@
 {
  "case": "more-info-timer-presets-light",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "2154e1b9b7a5e8fb56c304e0e2f9a54c95991a0f48b7fb93a106bca59f30ff88",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -48,7 +51,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Idle",
-   "x": 446,
+   "x": 451,
    "y": 92,
    "w": 58,
    "h": 42,
@@ -61,7 +64,7 @@
    "slot": 0,
    "clipped": false,
    "text": "30 minutes ago",
-   "x": 418.8,
+   "x": 423.8,
    "y": 142.19,
    "w": 112.41,
    "h": 19,
@@ -73,8 +76,21 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "0",
+   "x": 416.5,
+   "y": 214.78,
+   "w": 8,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "hh*",
-   "x": 395.5,
+   "x": 400.5,
    "y": 200.78,
    "w": 16,
    "h": 11,
@@ -87,7 +103,7 @@
    "slot": 0,
    "clipped": false,
    "text": ":",
-   "x": 440,
+   "x": 445,
    "y": 208.28,
    "w": 3,
    "h": 16,
@@ -99,8 +115,21 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "03",
+   "x": 470.5,
+   "y": 214.78,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "mm*",
-   "x": 459.5,
+   "x": 464.5,
    "y": 200.78,
    "w": 22,
    "h": 11,
@@ -113,7 +142,7 @@
    "slot": 0,
    "clipped": false,
    "text": ":",
-   "x": 504,
+   "x": 509,
    "y": 208.28,
    "w": 3,
    "h": 16,
@@ -125,8 +154,21 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "00",
+   "x": 528.5,
+   "y": 214.78,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "ss*",
-   "x": 523.5,
+   "x": 528.5,
    "y": 200.78,
    "w": 14,
    "h": 11,
@@ -139,7 +181,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Start",
-   "x": 459.5,
+   "x": 464.5,
    "y": 276.78,
    "w": 31,
    "h": 16,
@@ -152,7 +194,7 @@
    "slot": 0,
    "clipped": false,
    "text": "45 seconds",
-   "x": 327,
+   "x": 332,
    "y": 334.78,
    "w": 72,
    "h": 16,
@@ -165,7 +207,7 @@
    "slot": 0,
    "clipped": false,
    "text": "1:00",
-   "x": 469,
+   "x": 474,
    "y": 334.78,
    "w": 28,
    "h": 16,
@@ -178,7 +220,7 @@
    "slot": 0,
    "clipped": false,
    "text": "5:00",
-   "x": 581,
+   "x": 586,
    "y": 334.78,
    "w": 28,
    "h": 16,
@@ -191,7 +233,7 @@
    "slot": 0,
    "clipped": false,
    "text": "15:00",
-   "x": 401,
+   "x": 406,
    "y": 386.78,
    "w": 36,
    "h": 16,
@@ -204,7 +246,7 @@
    "slot": 0,
    "clipped": false,
    "text": "1:00:00",
-   "x": 507,
+   "x": 512,
    "y": 386.78,
    "w": 48,
    "h": 16,
@@ -274,6 +316,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

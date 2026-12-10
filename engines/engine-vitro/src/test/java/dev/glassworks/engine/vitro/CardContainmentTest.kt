@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.ErrorCardView
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.makeCard
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -41,6 +42,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -78,7 +80,7 @@ class CardContainmentTest {
     }
 
     /** What a test card does wrong, and when. */
-    private enum class Boom { NONE, BUILD, UPDATE, MEASURE, LAYOUT, DRAW, TOUCH }
+    private enum class Boom { NONE, BUILD, UPDATE, MEASURE, LAYOUT, DRAW, TOUCH, DEEP_MEASURE, OOM_MEASURE, REAL_OVERFLOW }
 
     /**
      * A card that follows `sensor.boom` and throws at [boom] once the state says `boom` (or at once, for [Boom.BUILD]),
@@ -111,6 +113,11 @@ class CardContainmentTest {
 
         override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             if (armed && boom == Boom.MEASURE) throw IndexOutOfBoundsException("measure boom")
+            // A config nested deep enough to overflow the stack (#1826), and the app's own out of memory.
+            if (armed && boom == Boom.DEEP_MEASURE) throw StackOverflowError("deep config")
+            if (armed && boom == Boom.OOM_MEASURE) throw OutOfMemoryError("app out of memory")
+            // A real one: recursion until the thread's stack runs out (#1829 review).
+            if (armed && boom == Boom.REAL_OVERFLOW) dive(0)
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
         }
 
@@ -262,6 +269,96 @@ class CardContainmentTest {
         assertEquals("measure", contained.single().first)
         assertTrue("the error card has a height", card.measuredHeight > 0)
         assertTileStillUpdates(vv)
+    }
+
+    /** #1826: a card whose config overflows the stack fails alone, as one that throws does. */
+    @Test fun aCardThatOverflowsTheStackBecomesTheErrorCard() {
+        val vv = view(Boom.DEEP_MEASURE)
+        val card = boomCard(vv)
+        store.putLocal(EntityState("sensor.boom", "boom", emptyMap()))
+        card.requestLayout()
+        drawAll(vv)
+        assertErrorCard(card)
+        assertEquals("measure", contained.single().first)
+        assertTileStillUpdates(vv)
+    }
+
+    /** #1829 review: a stack that really overflows (recursion, not a thrown fake) fails its card alone too. */
+    @Test fun aCardWhoseStackReallyOverflowsBecomesTheErrorCard() {
+        val vv = view(Boom.REAL_OVERFLOW)
+        val card = boomCard(vv)
+        store.putLocal(EntityState("sensor.boom", "boom", emptyMap()))
+        card.requestLayout()
+        drawAll(vv)
+        assertErrorCard(card)
+        assertEquals("measure", contained.single().first)
+        assertTrue(contained.single().third is StackOverflowError)
+        assertTileStillUpdates(vv)
+    }
+
+    /**
+     * #1829 review: a card whose build fails after cards inside it were built lets them go with what they listen to (a
+     * tile's store subscription, made in its build), not only the failed card.
+     */
+    @Test fun aFailedBuildReleasesTheCardsBuiltInsideIt() {
+        store.putLocal(EntityState("light.porch", "on", mapOf("friendly_name" to "Porch")))
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.useTestSession(fetchHistory = { _, _, done -> done(emptyMap()) })
+        vv.testCards = { card, ctx ->
+            if (card.type == "custom:test-parent") {
+                vv.makeCard(LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.porch"}""")), ctx, false, null, null)
+                assertEquals("the tile inside listens from its build", 1, store.listenerCount("light.porch"))
+                throw IllegalStateException("parent boom")
+            } else {
+                null
+            }
+        }
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "cards": [{"type": "custom:test-parent"}]}]}""")), null)
+        activity.setContentView(vv)
+        drawAll(vv)
+        assertEquals(listOf("build"), contained.map { it.first })
+        assertEquals("let go with its parent", 0, store.listenerCount("light.porch"))
+    }
+
+    /** #1826: only a stack overflow among errors: the app's out of memory goes on, never a card's to contain. */
+    @Test fun anOutOfMemoryErrorIsntContained() {
+        val vv = view(Boom.OOM_MEASURE)
+        val card = boomCard(vv)
+        store.putLocal(EntityState("sensor.boom", "boom", emptyMap()))
+        card.requestLayout()
+        assertThrows(OutOfMemoryError::class.java) { drawAll(vv) }
+        assertTrue(contained.isEmpty())
+    }
+
+    /** #1826: the cards' handler contains a stack overflow too, and lets an out of memory go on. */
+    @Test fun theCardsHandlerContainsAStackOverflowButNotAnOutOfMemory() {
+        val vv = view(Boom.NONE)
+        val ctx = boomCard(vv).cardCtx
+        ctx.main.post { throw StackOverflowError("deep template") }
+        drawAll(vv)
+        assertEquals(listOf("update"), contained.map { it.first })
+        ctx.main.post { throw OutOfMemoryError("app out of memory") }
+        assertThrows(OutOfMemoryError::class.java) { ShadowLooper.idleMainLooper() }
+    }
+
+    /**
+     * #1829 review: making a failed card's error card that runs out of memory goes on, the app's: never swallowed into a
+     * blank slot (the card's views are gone by then). One that throws is logged, as before.
+     */
+    @Test fun anOutOfMemoryMakingTheErrorCardGoesOnAndAThrowIsLogged() {
+        val vv = view(Boom.NONE)
+        val ctx = boomCard(vv).cardCtx
+        fun failing(errorCard: () -> View): dev.glassworks.engine.vitro.ui.ContainedCard {
+            val inner = object : View(activity) { override fun onMeasure(w: Int, h: Int) = throw IllegalStateException("measure boom") }
+            return dev.glassworks.engine.vitro.ui.ContainedCard(ctx, "plain", inner, errorCard).also {
+                it.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            }
+        }
+        failing { throw IllegalStateException("error card boom") }
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("measure", "build"), contained.map { it.first })
+        failing { throw OutOfMemoryError("app out of memory") }
+        assertThrows(OutOfMemoryError::class.java) { ShadowLooper.idleMainLooper() }
     }
 
     @Test fun aCardWhoseLayoutThrowsBecomesTheErrorCard() {
@@ -727,3 +824,6 @@ class TextHumidityEngineTest {
         assertSame(vv, (p.view as ViewGroup).getChildAt(0))
     }
 }
+
+/** Recurses until the stack runs out (a real StackOverflowError). */
+private fun dive(n: Int): Int = dive(n + 1) + 1

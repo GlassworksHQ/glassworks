@@ -1,6 +1,8 @@
 {
  "case": "s-entity-icon-mdi-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "fd62132b290c9df4af59d5d2e82da43e056c3451780025844aa3127a382a59aa",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

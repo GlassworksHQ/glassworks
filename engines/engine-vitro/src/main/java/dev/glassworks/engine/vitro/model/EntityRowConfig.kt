@@ -171,7 +171,12 @@ data class EntityRowConfig(
                     val url = item.str("url") ?: return errorRow("URL required", item)
                     // HA refuses a scheme that would run script (`javascript:`, `data:`, `vbscript:`).
                     if (unsafeUrl(url)) return errorRow("Invalid URL", item)
-                    EntityRowConfig(entity = "", name = name ?: url, icon = icon ?: "mdi:link", rowType = "weblink", raw = item)
+                    // `{icon: "mdi:link", name: config.url, ...config}`: a key left empty (`name:`, JSON null) or ""
+                    // replaces the default, so HA draws no name and an empty icon; only a key left out keeps it.
+                    val noName = item.has("name") && item.isNull("name")
+                    val noIcon = item.has("icon") && (item.isNull("icon") || item.opt("icon") == "")
+                    EntityRowConfig(entity = "", name = if (noName) "" else name ?: url, icon = if (noIcon) null else icon ?: "mdi:link",
+                        rowType = "weblink", raw = item)
                 }
                 "buttons" -> {
                     // hui-buttons-row's setConfig is `processConfigEntities(config.entities)`, which throws without a

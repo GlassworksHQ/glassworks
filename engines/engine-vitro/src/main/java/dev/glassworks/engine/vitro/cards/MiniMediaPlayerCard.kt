@@ -108,7 +108,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private var shownParts: List<String>? = null
     private var shownShort = false
 
-    /** `ha-card.--has-artwork[artwork*='cover']`: the art fills the card and its text is white. */
+    /** `ha-card.--has-artwork[artwork*='cover']`: the art fills the card; text, icons and accent take the overlay's (#1666). */
     private var onArt = false
 
     /** The card is narrower than BREAKPOINT (390 px, const.ts:92), as its ResizeObserver last measured it. */
@@ -178,7 +178,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private fun themeColor(name: String): Int? =
         ThemeResolver.parseColor(ctx.theme.vars[name]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
 
-    private val accent: Int get() = themeColor("mini-media-player-accent-color") ?: ctx.theme.accentColor
+    private val accent: Int get() = (if (onArt) themeColor("mini-media-player-overlay-accent-color") else null) ?: themeColor("mini-media-player-accent-color") ?: ctx.theme.accentColor
     private val baseText: Int get() = themeColor("mini-media-player-base-color") ?: ctx.theme.primaryTextColor
     private val sliderTrack: Int get() = themeColor("ha-slider-track-color") ?: themeColor("disabled-color")
         ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
@@ -201,13 +201,13 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         loadArt(if (p.hasArtwork) p.picture else null)
         val fullArt = c.artwork == "cover" || c.artwork.startsWith("full-cover")
         onArt = p.hasArtwork && bitmap != null && fullArt
-        val text = if (onArt) Color.WHITE else baseText
-        val iconColor = if (onArt) Color.WHITE else themeColor("mini-media-player-icon-color") ?: themeColor("mini-media-player-base-color")
-            ?: themeColor("paper-item-icon-color") ?: ctx.theme.stateIconColor
-        val iconActive = if (onArt) Color.WHITE else themeColor("paper-item-icon-active-color") ?: text
+        val text = if (onArt) themeColor("mini-media-player-overlay-base-color") ?: Color.WHITE else baseText
+        val iconColor = if (onArt) text else themeColor("mini-media-player-icon-color") ?: themeColor("mini-media-player-base-color") ?: themeColor("paper-item-icon-color") ?: ctx.theme.stateIconColor
+        val iconActive = if (onArt) text else themeColor("paper-item-icon-active-color") ?: text
 
         art.visibility = if (onArt) VISIBLE else GONE
         art.bitmap = if (onArt) bitmap else null
+        art.setOverlay(themeColor("mini-media-player-overlay-color"), ctx.theme.vars["mini-media-player-overlay-color-stop"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
 
         // The icon (main.ts:283-311): the art's thumbnail while active with `artwork: default`, else the state's icon.
         val showIcon = !c.hide("icon")
@@ -244,7 +244,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         mediaView.maxLines = if (short) 1 else Int.MAX_VALUE
         if (!short) { mediaView.ellipsize = null; mediaView.setHorizontallyScrolling(false) } else if (mediaView.ellipsize == null) mediaView.ellipsize = TextUtils.TruncateAt.END
         // `.entity__info__media`: the secondary text at 75 %; dimmed to half in the idle view; white over the art.
-        mediaView.setTextColor(if (inactiveCore) text else if (onArt) Color.WHITE else themeColor("secondary-text-color") ?: ctx.theme.secondaryTextColor)
+        mediaView.setTextColor(if (inactiveCore) text else if (onArt) themeColor("mini-media-player-media-cover-info-color") ?: text else themeColor("secondary-text-color") ?: ctx.theme.secondaryTextColor)
         mediaView.alpha = if (inactiveCore) 0.5f else 0.75f
         mediaView.visibility = if (c.hide("info") || c.flow || p.mediaInfo.isEmpty()) GONE else VISIBLE
 
@@ -385,7 +385,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val sliderShown = controls?.volume?.contains(MmpControl.SLIDER) == true
         slider.visibility = if (sliderShown) VISIBLE else GONE
         if (sliderShown) {
-            slider.track = if (onArt) Color.argb(0xBF, 255, 255, 255) else sliderTrack
+            slider.track = if (onArt) themeColor("mini-media-player-overlay-color") ?: Color.argb(0xBF, 255, 255, 255) else sliderTrack
             slider.indicator = if (onArt) accent else themeColor("primary-color") ?: ctx.theme.primaryColor
             slider.bind(c.minVolume, c.maxVolume, c.volumeStep?.takeIf { it != 0.0 } ?: 1.0, p.volPercent.toDouble(), p.muted, "Volume")
         }
@@ -437,7 +437,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         sourceMenu?.dismiss()
         runCatching {
             sourceMenu = PopupMenu(ctx.context, sourceButton).apply {
-                list.forEachIndexed { i, o -> menu.add(0, i, i, o) }
+                list.forEachIndexed { i, o -> menu.add(0, i, i, o.orEmpty()) }
                 setOnMenuItemClickListener { item ->
                     // A click from the menu's window, outside the card's guards.
                     runGuarded("source") {
@@ -500,7 +500,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         progress.fill = if (p.isPlaying) accent else ctx.theme.disabledTextColor
         progress.invalidate()
         if (runtime) {
-            val text = if (onArt) Color.WHITE else baseText
+            val text = if (onArt) themeColor("mini-media-player-overlay-base-color") ?: Color.WHITE else baseText // --mmp-text-color (#1841)
             val before = elapsedView.text.length + remainingView.text.length + durationView.text.length
             val at = seekPreview?.let { mmpSeekPosition(it, d) } ?: pos
             elapsedView.setTextIfChanged(MmpPlayer.time(at))
@@ -600,9 +600,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val line = fontCss * 1.6f
         return when {
             v === art || v === progress -> borderCss.let { b -> MmpBox(b, b, widthCss - 2 * b, r.height - 2 * b) }
-            // ha-state-icon is inline in a line a unit tall (`line-height: var(--mmp-unit)`), `vertical-align: middle`:
-            // 1.3 px under the middle at 14 px text (HA's page has the 24 px glyph 9.3 px into the 40 px circle).
-            v === iconView -> r.icon?.let { MmpBox(it.x + (it.w - 24f) / 2f, it.y + (it.h - 24f) / 2f + 1.3f * unit / 40f, 24f, 24f) }
+            // ha-state-icon, inline in a unit-tall line, `vertical-align: middle`: 1.3 px under the middle at 14 px text. Its
+            // glyph is `--mdc-icon-size: calc(var(--mmp-unit) * 0.6)`: 24 px at scale 1, 30 at 1.25 (HA's page, #1666).
+            v === iconView -> r.icon?.let { val g = unit * 0.6f; MmpBox(it.x + (it.w - g) / 2f, it.y + (it.h - g) / 2f + 1.3f * unit / 40f, g, g) }
             v === thumb -> r.icon
             v === nameView -> r.name?.also { nameView.let { tv -> (tv as? GeckoCutText)?.exactBox = it.w * ctx.dp } }
             v === mediaView -> r.media

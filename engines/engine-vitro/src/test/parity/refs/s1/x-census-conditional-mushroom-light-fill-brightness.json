@@ -1,6 +1,8 @@
 {
  "case": "x-census-conditional-mushroom-light-fill-brightness",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "e44d9c76a851ccec25a2ef865c69ef97f1692593e38e7bb57b4640fe811b8352",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -904,7 +904,29 @@
             }
           },
           "fire-dom-event": {
-            "gap": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events, such as an empty home's Add new device, which opens HA's add-integration dialog, one no URL opens), and Vitro has no page to fire it at yet"
+            "keys": {
+              "action": "any",
+              "home_panel": {
+                "keys": {
+                  "type": {
+                    "values": [
+                      "add_integration"
+                    ],
+                    "why": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "why": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page"
+              },
+              "confirmation": "@confirmation"
+            },
+            "required": [
+              "home_panel"
+            ],
+            "why": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page",
+            "note": "#1728: ha-panel-home.ts _handleLLCustomEvent answers add_integration with showAddIntegrationDialog, which no URL opens without a brand or domain; Vitro opens /config/integrations/dashboard on the Home panel (HomeDashboardStrategy.eventPath) and nothing elsewhere, where HA has no listener"
           },
           "none": {
             "keys": {
@@ -1306,11 +1328,8 @@
         "note": "HA draws this domain's row with its own control (cover, valve, climate, water_heater, humidifier, media_player, date/time/text inputs); Vitro would draw a switch or plain state text. The number, select, script, scene, button and lock rows are drawn by EntityRowControls; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
       },
       "rowSecondaryInfo": {
-        "list": {
-          "pattern": "^(?!device_class$)[\\s\\S]*$",
-          "why": "a secondary line Vitro doesn't draw as HA does"
-        },
-        "note": "HA 2026.12 hui-generic-entity-row passes secondary_info straight to state-display after migrateSecondaryInfoConfig: legacy values, last_changed/last_updated/last_triggered, name parts (area_name, device_name, parent_device_name, floor_name), attribute names, empty string/list, and lists of them. Only device_class (translated class name) falls back."
+        "list": "text",
+        "note": "HA 2026.12 hui-generic-entity-row passes secondary_info straight to state-display after migrateSecondaryInfoConfig: legacy values, last_changed/last_updated/last_triggered, name parts (area_name, device_name, parent_device_name, floor_name), attribute names, empty string/list, and lists of them. device_class is the integration's translated name for the class (computeAttributeValueDisplay), as HaStateDisplay writes it."
       },
       "rowTimeFormat": {
         "values": [
@@ -1373,10 +1392,7 @@
                   "*"
                 ]
               },
-              "attribute": {
-                "pattern": "^(?!device_class$)[\\s\\S]*$",
-                "why": "device_class is translated via integration entity_component names"
-              },
+              "attribute": "text",
               "name": "@name",
               "icon": "@icon",
               "prefix": "text",
@@ -1561,6 +1577,77 @@
           "@rowEntity",
           "@rowConfig"
         ]
+      },
+      "entitiesHeaderFooter": {
+        "by": "type",
+        "why": "Vitro draws HA's buttons, graph and picture header and footer on an entities card (#861), and no other type",
+        "cases": {
+          "graph": "@graphHeaderFooter",
+          "picture": {
+            "keys": {
+              "type": "any",
+              "image": "@imageUrl",
+              "alt_text": "text",
+              "tap_action": "@action",
+              "hold_action": "@action",
+              "double_tap_action": "@action"
+            },
+            "required": [
+              "image"
+            ],
+            "note": "hui-picture-header-footer: its setConfig throws without an image; its actions run with no entity of the card's"
+          },
+          "buttons": {
+            "keys": {
+              "type": "any",
+              "entities": {
+                "list": "@buttonsHeaderEntry",
+                "array": true,
+                "why": "HA's processConfigEntities throws on entities that aren't a list"
+              }
+            },
+            "required": [
+              "entities"
+            ]
+          }
+        }
+      },
+      "buttonsHeaderEntry": {
+        "anyOf": [
+          {
+            "pattern": "^[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$",
+            "why": "HA's processConfigEntities throws on an invalid entity id"
+          },
+          {
+            "keys": {
+              "entity": {
+                "pattern": "^[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$",
+                "why": "HA's processConfigEntities throws on an invalid entity id"
+              },
+              "name": "@name",
+              "icon": "@icon",
+              "show_name": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "show_icon": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "tap_action": "@action",
+              "hold_action": "@action",
+              "double_tap_action": "@action"
+            },
+            "required": [
+              "entity"
+            ]
+          }
+        ],
+        "note": "A buttons header or footer's entry: HA's processConfigEntities throws on an object without `entity`"
       },
       "buttonsRowEntry": {
         "anyOf": [
@@ -1864,9 +1951,9 @@
         }
       },
       "stateContent": {
-        "pattern": "^(?!(device_name|parent_device_name|floor_name|device_class)$)[\\s\\S]+$",
-        "why": "Vitro doesn't show a device's or a floor's name or a device class as a state",
-        "note": "HA's state-display (frontend 20261125.1): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time (a timer's finishes_at as a date and time from HA 2026.12), or any attribute formatted by formatEntityAttributeValue. The area's name (`area_name`: HaEntityName's area, the entity's own, else its device's, else its parent device's) is drawn; the other name contents and device_class (a translated class name) aren't"
+        "pattern": "^(?!(device_name|parent_device_name|floor_name)$)[\\s\\S]+$",
+        "why": "Vitro doesn't show a device's or a floor's name as a state",
+        "note": "HA's state-display (frontend 20261125.1): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time (a timer's finishes_at as a date and time from HA 2026.12), or any attribute formatted by formatEntityAttributeValue. The area's name (`area_name`: HaEntityName's area, the entity's own, else its device's, else its parent device's) is drawn, and device_class as the integration's name for the class; the other name contents aren't"
       },
       "tileFeature": {
         "by": "type",
@@ -2325,49 +2412,52 @@
         "default": "(none)",
         "why": "only a graph footer is drawn",
         "cases": {
-          "graph": {
+          "graph": "@graphHeaderFooter"
+        }
+      },
+      "graphHeaderFooter": {
+        "keys": {
+          "type": "any",
+          "entity": {
+            "pattern": "^(counter|input_number|number|sensor)\\.[A-Za-z0-9_]+$",
+            "why": "HA shows an error for another domain or an invalid entity id"
+          },
+          "detail": {
+            "values": [
+              1,
+              2
+            ]
+          },
+          "hours_to_show": {
+            "range": [
+              0.1,
+              null
+            ]
+          },
+          "limits": {
             "keys": {
-              "type": "any",
-              "entity": {
-                "entity": [
-                  "counter",
-                  "input_number",
-                  "number",
-                  "sensor"
-                ],
-                "why": "HA shows an error for another domain"
-              },
-              "detail": {
-                "values": [
-                  1,
-                  2
-                ]
-              },
-              "hours_to_show": {
+              "min": {
                 "range": [
-                  0.1,
+                  null,
                   null
                 ]
               },
-              "limits": {
-                "keys": {
-                  "min": {
-                    "range": [
-                      null,
-                      null
-                    ]
-                  },
-                  "max": {
-                    "range": [
-                      null,
-                      null
-                    ]
-                  }
-                }
+              "max": {
+                "range": [
+                  null,
+                  null
+                ]
               }
             }
           }
-        }
+        },
+        "required": [
+          "entity"
+        ],
+        "notNull": [
+          "hours_to_show"
+        ],
+        "note": "hui-graph-header-footer: its setConfig throws without an entity of one of these domains; `{hours_to_show: 24, ...config}` keeps a null, and Number(null) is a zero-hour window"
       },
       "clockDatePart": {
         "values": [
@@ -2648,8 +2738,8 @@
             }
           },
           "otherwise": {
-            "pattern": "^\\s*(?!media-source://|data:)\\S",
-            "why": "a media-source image (or the object form the UI writes) needs HA's media resolver"
+            "pattern": "^(?![\\x00-\\x20]|[/\\\\][\\t\\n\\r]*[/\\\\]|media-source://|data:)[^\\x00-\\x20]",
+            "why": "a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host, or with a backslash for either slash: \\\\host) is resolved by the browser, not by Vitro's loader. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804)"
           }
         },
         "why": "Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly",
@@ -4656,6 +4746,8 @@
           "entities": {
             "list": "@entityRow"
           },
+          "header": "@entitiesHeaderFooter",
+          "footer": "@entitiesHeaderFooter",
           "show_header_toggle": {
             "values": [
               false
@@ -5725,8 +5817,28 @@
       },
       "empty-state": {
         "keys": {
-          "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
-          "icon_color": {"anyOf": ["@cssColor", {"values": [""]}], "why": "an empty color is none, the icon in --secondary-text-color"},
+          "icon": {
+            "anyOf": [
+              "@icon",
+              {
+                "values": [
+                  ""
+                ]
+              }
+            ],
+            "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+          },
+          "icon_color": {
+            "anyOf": [
+              "@cssColor",
+              {
+                "values": [
+                  ""
+                ]
+              }
+            ],
+            "why": "an empty color is none, the icon in --secondary-text-color"
+          },
           "title": "text",
           "content": "text",
           "content_only": "@bool",
@@ -5748,7 +5860,17 @@
                   ],
                   "why": "Vitro draws HA's brand buttons"
                 },
-                "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
+                "icon": {
+                  "anyOf": [
+                    "@icon",
+                    {
+                      "values": [
+                        ""
+                      ]
+                    }
+                  ],
+                  "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+                },
                 "tap_action": "@action"
               }
             }

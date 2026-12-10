@@ -1,6 +1,8 @@
 {
  "case": "x-census-apexcharts-card-boolean-5min-delay",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "97e78d7e8d3a90e535429413af7e32b21241fb8ebd960dae0cfc46d53f0d5d50",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -2,6 +2,8 @@
 import contextlib
 import importlib.util
 import io
+import json
+import time
 import unittest
 from pathlib import Path
 
@@ -26,6 +28,51 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertEqual(err, "")
         self.assertIn("-> NATIVE", out)
         self.assertIn("PASS: 100% Vitro-native", out)
+
+    def test_entities_buttons_header_footer_is_native_where_ha_draws_it(self):
+        def card(**hf):
+            return {"views": [{"path": "home", "cards": [{"type": "entities", "entities": ["light.a"], **hf}]}]}
+        rc, out, _ = run_audit(card(header={"type": "buttons", "entities": ["light.a", {"entity": "scene.b", "tap_action": None}]},
+                                    footer={"type": "buttons", "entities": [{"entity": "sensor.t", "name": "Temperature"}]}))
+        self.assertEqual(rc, 0, out)
+        # Where HA's processConfigEntities throws (no list, a single string, an entry without `entity`), HA draws an
+        # error card: those, a graph of a light and a picture without an image (HA throws for them too), and a type HA
+        # doesn't have, go to HA's frontend.
+        for hf in ({"type": "buttons"}, {"type": "buttons", "entities": "light.a"},
+                   {"type": "buttons", "entities": [{"name": "Lamp"}]}, {"type": "picture"}, {"type": "custom:banner"},
+                   {"type": "graph", "entity": "light.a"}, {"type": "graph", "entity": "sensor.a", "hours_to_show": None},
+                   {"type": "graph", "entity": " sensor.a"}):
+            rc, out, _ = run_audit(card(footer=hf))
+            self.assertEqual(rc, 1, f"{hf}: {out}")
+            self.assertIn("TIER 3", out)
+
+    def test_a_picture_url_the_browser_resolves_goes_to_the_frontend(self):
+        # A leading space (the browser trims it) and a protocol-relative URL (`//host`, the page's scheme) are resolved
+        # by HA's page, not by Vitro's image loader (#1783); a path on HA stays native.
+        def card(image):
+            return {"views": [{"path": "home", "cards": [{"type": "picture", "image": image}]}]}
+        # With backslashes too: an http(s) page reads `\` as `/`, so `\\host` and `/\host` are `//host` (#1805).
+        for image in (" /local/a.png", "//example.com/a.png", "\\\\example.com/a.png", "/\\example.com/a.png"):
+            rc, out, _ = run_audit(card(image))
+            self.assertEqual(rc, 1, f"{image!r}: {out}")
+            self.assertIn("TIER 3", out)
+        rc, out, _ = run_audit(card("/local/a.png"))
+        self.assertEqual(rc, 0, out)
+
+    def test_an_svg_picture_by_url_is_native(self):
+        # Since #1804 Vitro draws an SVG by URL with AndroidSVG, and sends its view to HA's frontend once it has loaded
+        # if it uses what AndroidSVG doesn't draw: the config alone can't say, so the checker passes it (#1804).
+        def card(image):
+            return {"views": [{"path": "home", "cards": [{"type": "picture", "image": image}]}]}
+        for image in ("/local/plan.svg", "/local/PLAN.SVG?v=2", "/local/plan.svg ", "/local/plan.s\nv\tg", "/local/plan.svg\f"):
+            rc, out, _ = run_audit(card(image))
+            self.assertEqual(rc, 0, f"{image!r}: {out}")
+        rc, out, _ = run_audit(card("/\t/example.com/a.png"))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("TIER 3", out)
+        for image in ("/local/svg/plan.png", "/local/plan.png?from=a.svg", "/local/a.png ", "/local/a.svg\u2028", "/local/a.svg\u0085"):
+            rc, out, _ = run_audit(card(image))
+            self.assertEqual(rc, 0, f"{image!r}: {out}")
 
     def test_original_states_view_reports_check_on_panel_not_pass_or_tier3(self):
         rc, out, err = run_audit({"views": [{"title": "Overview", "path": "overview", "strategy": {"type": "original-states"}}]})
@@ -93,6 +140,106 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(rc, 2)
                 self.assertEqual(out, "")
                 self.assertIn(auditor.AUTO_GENERATED_DASHBOARD_ERROR, err)
+
+    def test_mini_graph_card_cases_match_engine_shared_cases(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = json.loads(cases_path.read_text(encoding="utf-8"))["cards"]
+        mg_cases = [c for c in cases if c.get("card", {}).get("type") == "custom:mini-graph-card"]
+        self.assertGreaterEqual(len(mg_cases), 15)
+        for c in mg_cases:
+            with self.subTest(what=c["what"]):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [c["card"]]}]})
+                self.assertEqual(err, "")
+                if c["route"] == "native":
+                    self.assertEqual(rc, 0, f"{c['what']}: expected native, got:\n{out}")
+                    self.assertIn("-> NATIVE", out)
+                else:
+                    self.assertEqual(rc, 1, f"{c['what']}: expected {c['route']}, got:\n{out}")
+                    self.assertIn("TIER 3", out)
+                    if "reason" in c:
+                        reasons = auditor.option_reasons(c["card"], "custom:mini-graph-card")
+                        self.assertTrue(reasons, f"{c['what']}: expected reasons")
+                        self.assertEqual(reasons[0], c["reason"])
+                        self.assertIn(f"type='custom:mini-graph-card': {c['reason']}", out)
+
+    def test_mini_graph_card_number_parsing_matches_kotlin_double(self):
+        # Huge ints must not crash with OverflowError; +inf satisfies Math.rint(h) == h and h >= 1, and triggers > 24h with extrema.
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": 10 ** 400, "show": {"extrema": True}}),
+            ["mini-graph-card `show.extrema` over more than 24 hours"],
+        )
+        # Negative huge int fails hours < 1.
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": -(10 ** 400)}),
+            ["mini-graph-card `hours_to_show` that isn't a whole number of hours"],
+        )
+        # Kotlin Double.toDoubleOrNull accepts "48d", "NaN", "Infinity", and rejects Python underscores ("1_0") and Arabic digits.
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "48d", "show": {"extrema": True}}),
+            ["mini-graph-card `show.extrema` over more than 24 hours"],
+        )
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "NaN"}),
+            ["mini-graph-card `hours_to_show` that isn't a whole number of hours"],
+        )
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "Infinity", "show": {"extrema": True}}),
+            ["mini-graph-card `show.extrema` over more than 24 hours"],
+        )
+        # Hex floats and ASCII control characters <= 0x20 match Kotlin's ScreenFloatValueRegEx; BOM and NEL do not.
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "0x30p0", "show": {"extrema": True}}),
+            ["mini-graph-card `show.extrema` over more than 24 hours"],
+        )
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "48\x01", "show": {"extrema": True}}),
+            ["mini-graph-card `show.extrema` over more than 24 hours"],
+        )
+        for bad_hours in ("48\ufeff", "48\x85"):
+            with self.subTest(hours=bad_hours):
+                self.assertEqual(
+                    auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": bad_hours, "show": {"extrema": True}}),
+                    [],
+                )
+        for bad_val in ("1_0", "١٠"):
+            with self.subTest(value=bad_val):
+                self.assertEqual(
+                    auditor.mini_graph_card_reasons({
+                        "type": "custom:mini-graph-card",
+                        "entities": ["sensor.a"],
+                        "color_thresholds": [{"value": bad_val, "color": "#00ff00"}, {"value": 30, "color": "#ff0000"}],
+                    }),
+                    ["mini-graph-card `color_thresholds` without a first and last `value`"],
+                )
+        # Android's platform org.json returns "null" from optString("color") on JSON null (whereas JVM org.json returns "").
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": [{"entity": "sensor.a", "color": None}]}),
+            ["mini-graph-card color that isn't a CSS color or the theme's accent or primary color"],
+        )
+        # Trailing-decimal channels ("1.") are accepted by Kotlin's toDoubleOrNull() in ThemeResolver.parseColor; "." and "1.2.3" are not.
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "line_color": ["rgb(1., 2, 3)", "hsl(180., 50.%, 50.%)"]}),
+            [],
+        )
+        for bad_rgb in ("rgb(., 2, 3)", "rgb(1.2.3, 2, 3)"):
+            with self.subTest(color=bad_rgb):
+                self.assertEqual(
+                    auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "line_color": bad_rgb}),
+                    ["mini-graph-card color that isn't a CSS color or the theme's accent or primary color"],
+                )
+        # Long invalid inputs must not backtrack quadratically.
+        long_digits = "1" * 32000
+        t0 = time.monotonic()
+        for bad_color in (f"rgb({long_digits}x)", f"hsl({long_digits}x)"):
+            self.assertEqual(
+                auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "line_color": bad_color}),
+                ["mini-graph-card color that isn't a CSS color or the theme's accent or primary color"],
+            )
+        self.assertEqual(
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": f"{long_digits}x", "show": {"extrema": True}}),
+            [],
+        )
+        self.assertLess(time.monotonic() - t0, 0.5)
 
 
 if __name__ == "__main__":

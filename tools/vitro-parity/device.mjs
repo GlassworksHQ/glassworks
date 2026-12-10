@@ -34,10 +34,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { aliasTransitions, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { aliasTransitions, buttonCardTemplates, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeSource } from './lib/devicepage.mjs';
-import { redrawNote, vitroStep } from './lib/redraw.mjs';
+import { mountChanges, mountChangesNote, redrawNote, vitroStep, widthLoopFailures } from './lib/redraw.mjs';
+import { brokenHoldFailure, configHoldNote } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { heightOf as planHeightOf, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
 import { prepareEmulator } from './lib/emulator.mjs';
@@ -210,6 +211,13 @@ async function main() {
   }
   // Each transition's changed entities its own, so transitions of one entity can share a screen (lib/batches.mjs).
   cases = aliasTransitions(cases);
+  // The cases' button-card templates, at the top of the dashboard where button-card reads them, as on the one HA's
+  // references were captured from (capture.mjs): without them each templated button-card was its error card, in HA and
+  // in Vitro alike (#1599). Every case's, so a screen split in halves later still has its own;
+  // checked here, as the cases load, so a conflict fails before the emulator or the fake server is touched.
+  let templates;
+  try { templates = buttonCardTemplates(cases); } catch (e) { fail(e.message); }
+  const dashboardTemplates = Object.keys(templates).length ? { button_card_templates: templates } : {};
   const skipped = {};
   for (const c of cases) { const why = skipReason(c); if (why) skipped[c.id] = why; }
   const runnable = cases.filter((c) => !skipped[c.id]);
@@ -250,7 +258,7 @@ async function main() {
   // HA's themes with the grid theme over each (lib/batches.mjs): every card screen's view picks one.
   const themes = { ...(home.themes || {}), themes: withGridThemes(home.themes?.themes || {}) };
   const postHome = () => fake.post('/vitro-parity/home', {
-    ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'), dashboard: { title: 'Vitro device parity', views: [...views.values()].map((b) => b.view) },
+    ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'), dashboard: { title: 'Vitro device parity', ...dashboardTemplates, views: [...views.values()].map((b) => b.view) },
   });
   const res = await postHome();
   const nowEpoch = Math.round(res.now);
@@ -300,6 +308,12 @@ async function main() {
   const frontendBisects = new SplitBudget();
   /** Cases the run couldn't settle, and why: the manifest's `unsettled` (DeviceParityReportTest lists them). */
   const unsettled = {};
+  /**
+   * Screens whose strategy config hold ran out of time, or whose hook was broken (lib/confighold.mjs, #1874), by screen:
+   * the page's `configHold` and the screen's cases. The log has the annotation, the run's summary keeps them, and a
+   * broken one fails the run once the summary is written ([brokenHoldFailure]).
+   */
+  const configHolds = {};
   /**
    * Draws [b] again in front of the queue: in halves for a card HA's frontend draws (a quick screen each), card by card
    * after a crash or a hang (each one costs minutes, and can take the emulator with it: one more finds the culprit).
@@ -515,6 +529,12 @@ async function main() {
           console.warn(`  ${r.batch} ${r.engine}: the capture stayed blank`);
         }
         if (r.engine === 'web' && r.dump) {
+          // The parity extension's strategy config hold, out of time or broken: said where CI shows it (#1874).
+          const hold = configHoldNote(r.batch, r.dump.configHold);
+          if (hold) {
+            console.warn(hold.line);
+            configHolds[r.batch] = { ...r.dump.configHold, cases: views.get(r.batch)?.cases || [] };
+          }
           // Cards that run past the screen's bottom aren't in its screenshot: the screen is drawn again in halves (the
           // Vitro side of this one still runs, and is dropped). A card taller than the whole screen stays as it is.
           const batch = views.get(r.batch);
@@ -553,14 +573,25 @@ async function main() {
           }
           // What to do with the result, in lib/redraw.mjs's order: drawn once more (at most once a screen) for a capture
           // that stayed blank, at once; split for an overflow, no frame or HA's frontend; drawn once more for an island
-          // not drawn, once the screen isn't split for another reason; else kept.
+          // not drawn, or islands that hadn't gone still (#1721), once the screen isn't split for another reason; else kept.
           const unframedSpent = unframedSplits >= UNFRAMED_SPLITS;
           const step = vitroStep(batch, r, { unframedSpent });
+          // How many times each island's mount changed width on this draw (the parity extension's count, #1840). A screen
+          // drawn once more (a blank capture, an island missed, islands not gone still) logs it on each draw, and a card
+          // whose island ran a width loop (#1721) on either draw fails: the redraw's result is kept whatever it shows, so
+          // a loop on the first draw alone would otherwise pass.
+          const counts = mountChanges(islandStates);
+          if (batch.redrawn) console.log(`  ${batch.id}: drawn once more, ${mountChangesNote(counts)}`);
+          for (const [id, why] of Object.entries(widthLoopFailures({ batch, step, r, counts, sections: batchSections(batch.cases.map((c) => byId.get(c))) }))) {
+            if (failures[id]) continue;
+            failures[id] = { why, batch: batch.id, log: '' };
+            console.warn(`::error title=Vitro device parity::${id}: ${why}`);
+          }
           const redraw = (why) => {
             batch.blank = false;
             batch.redrawn = why;
             queue.unshift(batch);
-            console.warn(`  ${redrawNote(r.batch, why, r)}`);
+            console.warn(`  ${redrawNote(r.batch, why, r, counts)}`);
             current = null;
             return send(res, 200, {});
           };
@@ -614,7 +645,7 @@ async function main() {
             current = null;
             return send(res, 200, {});
           }
-          if (step === 'islands') return redraw('islands');
+          if (step === 'islands' || step === 'unsettled') return redraw(step);
           writeFileSync(join(dir, 'batch.json'), JSON.stringify({
             id: batch.id, cases: batch.cases, sections: batchSections(batch.cases.map((id) => byId.get(id))), view: batch.view, canvas: CANVAS,
             // A More Info screen: its slots are the dialog's surface, compared as the case's one `dialog` (DeviceParityReportTest).
@@ -628,8 +659,14 @@ async function main() {
             ...(adbRecord(batch) ? { adb: adbRecord(batch) } : {}),
           }, null, 1));
           if (adbRecord(batch)) adbScreens[batch.id] = adbRecord(batch);
-          // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport).
-          if (islandStates.size) writeFileSync(join(dir, 'islands.json'), JSON.stringify(Object.fromEntries(islandStates), null, 1));
+          // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport), and
+          // how old that report was at the capture (`age`, ms, as /island/states says it): a page that stopped reporting
+          // long before tells nothing of what the capture shows (#1721).
+          if (islandStates.size) {
+            const now = Date.now();
+            // eslint-disable-next-line security/detect-non-literal-fs-filename -- the run's own output dir, not user input
+            writeFileSync(join(dir, 'islands.json'), JSON.stringify(Object.fromEntries([...islandStates].map(([k, v]) => [k, { ...v, age: now - v.at }])), null, 1));
+          }
           done[r.batch] = Date.now() - currentStart;
           if (r.dump && r.dump.native === false) frontend[batch.cases[0]] = batch.id;
           current = null;
@@ -807,6 +844,7 @@ async function main() {
   const summary = {
     canvas: CANVAS, widths: WIDTHS.map((w) => w.css), shard: args.shard, screens: Object.keys(done).length, launches, ms: Date.now() - t0,
     skipped, failures, frontend, unsettled, screenMs: done,
+    ...(Object.keys(configHolds).length ? { configHolds } : {}),
     // The screens drawn again because adb's connection dropped while they drew (#1691), and any that never drew without.
     ...(Object.keys(adbScreens).length ? { adb: adbScreens } : {}),
     // A run of selected cases (--cases, --cases-file): how many of the corpus's it drew. Never a run that shows an
@@ -816,6 +854,12 @@ async function main() {
   writeFileSync(join(out, `run-${si}-of-${sn}.json`), JSON.stringify(summary, null, 1));
   const adbRedrawn = Object.keys(adbScreens).length;
   console.log(`device parity: ${summary.screens} screens in ${Math.round(summary.ms / 1000)} s, ${launches} app start(s), ${Object.keys(failures).length} card(s) failed on their own${adbRedrawn ? `, ${adbRedrawn} screen(s) drawn again after an adb drop` : ''}; ${out}`);
+  // A broken strategy config hold (lib/confighold.mjs): the summary above is written, and the run fails.
+  const broken = brokenHoldFailure(configHolds);
+  if (broken) {
+    console.error(`::error title=Vitro device parity::${broken}`);
+    process.exit(1);
+  }
 }
 
 main().catch((e) => { console.error(e.stack || e); process.exit(1); });

@@ -1,6 +1,8 @@
 {
  "case": "entities-nested-conditional",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d8635b431329cca8be5be463274b9e68b441261cc730fbd5c522ab3d36d6af68",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

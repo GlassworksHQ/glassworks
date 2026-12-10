@@ -1,6 +1,8 @@
 {
  "case": "picture-entity-rows-3",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "cc2bb9778736071845ec4902674c143bba5dbf23a829ddef3894271e46773cad",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

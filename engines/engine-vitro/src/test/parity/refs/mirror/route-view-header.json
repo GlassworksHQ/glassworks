@@ -1,6 +1,8 @@
 {
  "case": "route-view-header",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "64be4fbebaa2f788d78e080dc1b1879239f7a793ac17f9132c3205a48415246f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "tile-timestamp",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "d42af0f229d0d08515770db6b14eae67a607509e93aa8cc1fce667ac460a9d31",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -35,10 +37,23 @@
    "text": "Next sunrise",
    "x": 56,
    "y": 12.61,
-   "w": 79.88,
+   "w": 81.2,
    "h": 16,
    "size": 14,
    "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "In 3 hours",
+   "x": 56,
+   "y": 32,
+   "w": 58,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }
@@ -87,9 +102,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.timestamp.name": "Timestamp"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -1,6 +1,8 @@
 {
  "case": "t-mushroom-chips-added-to-removed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0fa2613bb3c32c40d6cbd9144ac1f5c6811bdf1fe73f66f8e90e99426f04fa23",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

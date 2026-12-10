@@ -1,6 +1,8 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assetDestination } from './assets.mjs';
 // capture.mjs's command line: the command, then only known options, each with its operand.
 //
 // Touches: reads the file system for the corpus checks (isCommittedCorpus); writes only through writeCorpusFile(s).
@@ -94,8 +96,9 @@ function realOf(path) {
 /** Whether [dir] holds the committed corpus. */
 const holdsCommitted = (dir) => existsSync(join(dir, COMMITTED_MARKER)) && existsSync(join(dir, 'corpus'));
 
-/** This checkout's committed corpus. */
-const OWN_CORPUS = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'engines', 'engine-vitro', 'src', 'test', 'parity');
+/** This checkout's tools/vitro-parity/ directory and committed corpus. */
+const TOOLS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const OWN_CORPUS = resolve(TOOLS_DIR, '..', '..', 'engines', 'engine-vitro', 'src', 'test', 'parity');
 
 /** Where the committed corpus is in a checkout: a second sign, for a sparse or partial checkout without its marker. */
 const COMMITTED_PATH = ['engines', 'engine-vitro', 'src', 'test', 'parity'];
@@ -219,4 +222,332 @@ export function writeCorpusFiles(entries, opts) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, data);
   }
+}
+
+/** Provenance recorded in every reference JSON (`refs/shared.json`, `refs/<frame>/<case>.json`). */
+export const REF_SOURCE_FAKEHA = 'fakeha';
+export const REF_SOURCE_REAL_HA = 'real-ha';
+
+const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const SHA256_RE = /^[0-9a-f]{64}$/;
+
+/** Lowercase hex SHA-256 of [buf]. */
+export function sha256Hex(buf) {
+  return createHash('sha256').update(buf).digest('hex');
+}
+
+/** The `source` value capture.mjs stamps into a reference JSON: `"fakeha"` for fake HA, `"real-ha"` for a real HA. */
+export function refSource(fake) {
+  return fake ? REF_SOURCE_FAKEHA : REF_SOURCE_REAL_HA;
+}
+
+/** Builds the `refs/shared.json` payload with provenance stamped (#1725, #1770). */
+/**
+ * The capture environment's revision, stamped on every reference (`captureEnv`) and on refs/shared.json (#1869).
+ * 1 (or none): taken before the capture checked its browser, so a Linux host may have drawn HA's page with classic
+ * scrollbar gutters and without a CJK font. 2: lib/browser.mjs's launchForCapture and checkCaptureEnv, overlay
+ * scrollbars and a CJK font, as a panel draws. Bump it when the capture's browser changes how HA's page draws.
+ */
+export const CAPTURE_ENV = 2;
+
+/** The capture environment's revision a reference or refs/shared.json records: 1 if it records none. */
+export function refCaptureEnv(json) {
+  return json?.captureEnv ?? 1;
+}
+
+/**
+ * The line a partial refresh prints when committed references are still an older capture environment's, given each
+ * committed reference's revision ([revisions]); null when none is. Each case's reference stands alone, so the
+ * refresh goes ahead (#1870's review).
+ */
+export function captureEnvNote(revisions, current = CAPTURE_ENV) {
+  const older = revisions.filter((r) => r < current).length;
+  if (!older) return null;
+  return `${older} committed reference${older === 1 ? ' is' : 's are'} still capture environment revision `
+    + `${current - 1} or older (no "captureEnv"; revision ${current} is lib/args.mjs CAPTURE_ENV): a full --refresh `
+    + 're-captures them';
+}
+
+/**
+ * Why a refresh by frame must not run, or null: it would leave one of [cases] ({id, frames?}) with a reference of
+ * another revision than [current] on a frame outside [selected], beside the ones it writes. [revisionOf](id, frame)
+ * is that reference's revision, or null for none. Cases with no frames list are on [allFrames].
+ */
+export function frameMixRefusal({ cases, selected, allFrames, revisionOf, current = CAPTURE_ENV }) {
+  const left = [];
+  for (const c of cases) {
+    const on = c.frames ?? allFrames;
+    if (!on.some((f) => selected.has(f))) continue;
+    for (const f of on) {
+      if (selected.has(f)) continue;
+      const rev = revisionOf(c.id, f);
+      if (rev !== null && rev !== current) left.push(`${c.id} on ${f} (revision ${rev})`);
+    }
+  }
+  if (!left.length) return null;
+  const shown = left.slice(0, 5).join(', ') + (left.length > 5 ? `, and ${left.length - 5} more` : '');
+  return `--frames would leave ${shown} at another capture environment revision than this capture's ${current}, `
+    + 'so one case would differ by frame: re-capture those cases on every frame, without --frames';
+}
+
+/**
+ * Whether a capture writes refs/shared.json: the default release's full refresh, or the first capture into a corpus
+ * without one. A partial refresh leaves it as it was: its HA inputs match (or the capture stopped), and its revision
+ * is the last full refresh's, which this one doesn't lift for the references it leaves alone.
+ */
+export function writesShared({ ownShared, partial, committedExists }) {
+  return ownShared && (!partial || !committedExists);
+}
+
+/**
+ * Whether HA's shared inputs in the committed refs/shared.json ([committedText]) differ from [shared] (buildSharedRef):
+ * version, config and themes. The capture environment's revision is not one of them.
+ */
+export function sharedInputsDiffer(committedText, shared) {
+  const strip = ({ captureEnv, ...rest }) => rest;
+  return JSON.stringify(strip(JSON.parse(committedText))) !== JSON.stringify(strip(shared));
+}
+
+export function buildSharedRef({ fake, haVersion, haConfig, themes }) {
+  return {
+    _comment: 'What every reference shares: HA version, the config fields Vitro reads, and the themes (scrubbed). Written by tools/vitro-parity/capture.mjs.',
+    source: refSource(fake),
+    captureEnv: CAPTURE_ENV,
+    haVersion,
+    haConfig,
+    themes,
+  };
+}
+
+/** Builds a case reference JSON payload with `source`, `pngSha256` and `captureEnv` stamped (#1725, #1770, #1869). */
+export function buildCaseRef({ fake, png, fields }) {
+  const { case: caseId, frame, ...rest } = fields;
+  return {
+    ...(caseId !== undefined ? { case: caseId } : {}),
+    ...(frame !== undefined ? { frame } : {}),
+    source: refSource(fake),
+    pngSha256: sha256Hex(png),
+    captureEnv: CAPTURE_ENV,
+    ...rest,
+  };
+}
+
+/**
+ * The Home Assistant core versions pinned in `tools/vitro-parity/frontend_pin.py`'s `RELEASES` map
+ * (the 3rd tuple element of each release, e.g. `"2026.12.0b2"`, `"2026.11.0"`).
+ */
+export function pinnedHaVersions(pinFile = join(TOOLS_DIR, 'frontend_pin.py')) {
+  const text = readFileSync(pinFile, 'utf8');
+  const block = /RELEASES\s*=\s*\{([\s\S]*?)\n\}/.exec(text);
+  if (!block) throw new Error(`${pinFile}: RELEASES map not found`);
+  const body = block[1].replace(/#[^\n]*/g, '');
+  const versions = new Set();
+  for (const m of body.matchAll(/"[^"]+"\s*:\s*\(\s*"[^"]+"\s*,\s*"[0-9a-f]{64}"\s*,\s*"([^"]+)"\s*\)/g)) {
+    versions.add(m[1]);
+  }
+  if (!versions.size) throw new Error(`${pinFile}: no pinned HA versions parsed from RELEASES`);
+  return versions;
+}
+
+/** Converts a wall-clock ISO timestamp (`YYYY-MM-DDTHH:MM:SS`) in an IANA [timeZone] to epoch ms, as `fakehome.py` does. */
+function wallTimeToEpochMs(iso, timeZone) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/.exec(iso);
+  if (!m) throw new Error(`unexpected home.json now: ${JSON.stringify(iso)}`);
+  const [, y, mo, d, h, mi, s] = m.map(Number);
+  const target = Date.UTC(y, mo - 1, d, h, mi, s);
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+  const renderedUtc = (ms) => {
+    const parts = Object.fromEntries(
+      fmt.formatToParts(new Date(ms))
+        .filter((p) => p.type !== 'literal')
+        .map((p) => [p.type, Number(p.value)]),
+    );
+    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  };
+  // Two passes converge across DST transitions where the UTC guess sits on the other side of a clock shift.
+  const first = target + (target - renderedUtc(target));
+  return first + (target - renderedUtc(first));
+}
+
+/**
+ * The fixed epoch ms pinned in [corpusDir]'s `home.json` (falling back to the repo's committed `home.json` when a
+ * synthetic copy omits it), matching `fakehome.py`'s `set_home`.
+ */
+export function pinnedFakeNow(corpusDir = OWN_CORPUS) {
+  const candidate = join(corpusDir, 'home.json');
+  const file = existsSync(candidate) ? candidate : join(OWN_CORPUS, 'home.json');
+  const home = JSON.parse(readFileSync(file, 'utf8'));
+  if (typeof home.now === 'number') return home.now > 1e11 ? Math.round(home.now) : Math.round(home.now * 1000);
+  const tz = home.config?.time_zone || 'UTC';
+  return wallTimeToEpochMs(home.now, tz);
+}
+
+/**
+ * Checks every reference JSON, reference PNG, and captured asset in a committed corpus (`isCommittedCorpus`):
+ * - `refs/shared.json` must have `"source": "fakeha"` and a pinned `haVersion` (`frontend_pin.py`);
+ * - every case `refs/<frame>/<case>.json` must have `"source": "fakeha"`, `now === pinnedFakeNow(corpusDir)`, a
+ *   pinned `haVersion`, and a `pngSha256` matching its sibling `<case>.png` (which must exist and be a valid PNG);
+ * - no orphan PNGs or unexpected non-JSON/PNG files may sit under `refs/`;
+ * - every file under `assets/` must be a valid HA `/static/...` asset staying inside `assets/static/`.
+ * Non-committed local corpora return `[]` unless `force` is true.
+ */
+export function checkRefProvenance(corpusDir, { own, force = false } = {}) {
+  if (!force && !isCommittedCorpus(corpusDir, { own })) return [];
+  const refsDir = join(corpusDir, 'refs');
+  const assetsDir = join(corpusDir, 'assets');
+  const versions = pinnedHaVersions();
+  const expectedNow = pinnedFakeNow(corpusDir);
+  const problems = [];
+
+  if (existsSync(refsDir)) {
+    const seenDirs = new Set();
+    const jsonFiles = new Map();
+    const pngFiles = new Map();
+
+    const walkRefs = (dir) => {
+      const id = identity(dir);
+      if (id) {
+        if (seenDirs.has(id)) return;
+        seenDirs.add(id);
+      }
+      let entries = [];
+      try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const e of entries) {
+        const full = join(dir, e.name);
+        const rel = relative(refsDir, full).split(/[\\/]+/).join('/');
+        let isDir = e.isDirectory();
+        let isFile = e.isFile();
+        if (e.isSymbolicLink()) {
+          let st;
+          try { st = statSync(full); } catch (err) {
+            problems.push(`${rel}: unreadable symlink (${err.message})`);
+            continue;
+          }
+          isDir = st.isDirectory();
+          isFile = st.isFile();
+        }
+        if (isDir) {
+          walkRefs(full);
+        } else if (isFile) {
+          if (e.name.endsWith('.json')) jsonFiles.set(rel, full);
+          else if (e.name.endsWith('.png')) pngFiles.set(rel, full);
+          else problems.push(`${rel}: unexpected file in refs/`);
+        }
+      }
+    };
+
+    walkRefs(refsDir);
+
+    for (const [rel, full] of jsonFiles) {
+      let data;
+      try {
+        data = JSON.parse(readFileSync(full, 'utf8'));
+      } catch (e) {
+        problems.push(`${rel}: unreadable JSON (${e.message})`);
+        continue;
+      }
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        problems.push(`${rel}: expected a JSON object with "source": "${REF_SOURCE_FAKEHA}"`);
+        continue;
+      }
+      if (data.source === undefined) {
+        problems.push(`${rel}: missing "source" (expected "${REF_SOURCE_FAKEHA}")`);
+      } else if (data.source !== REF_SOURCE_FAKEHA) {
+        problems.push(`${rel}: source is ${JSON.stringify(data.source)}, expected "${REF_SOURCE_FAKEHA}"`);
+      }
+      if (typeof data.haVersion !== 'string' || !versions.has(data.haVersion)) {
+        problems.push(`${rel}: haVersion is ${JSON.stringify(data.haVersion)}, expected one of ${[...versions].join(', ')}`);
+      }
+      if (rel === 'shared.json') continue;
+
+      if (data.now !== expectedNow) {
+        problems.push(`${rel}: now is ${JSON.stringify(data.now)}, expected pinned ${expectedNow}`);
+      }
+      const pngRel = rel.slice(0, -5) + '.png';
+      const pngFull = pngFiles.get(pngRel);
+      if (!pngFull) {
+        problems.push(`${rel}: missing sibling PNG ${pngRel}`);
+        continue;
+      }
+      if (typeof data.pngSha256 !== 'string' || !SHA256_RE.test(data.pngSha256)) {
+        problems.push(`${rel}: missing or invalid "pngSha256"`);
+        continue;
+      }
+      let pngBuf;
+      try {
+        pngBuf = readFileSync(pngFull);
+      } catch (e) {
+        problems.push(`${pngRel}: unreadable PNG (${e.message})`);
+        continue;
+      }
+      if (pngBuf.length < PNG_SIG.length || !pngBuf.subarray(0, PNG_SIG.length).equals(PNG_SIG)) {
+        problems.push(`${pngRel}: invalid PNG header`);
+        continue;
+      }
+      const actual = sha256Hex(pngBuf);
+      if (actual !== data.pngSha256) {
+        problems.push(`${pngRel}: SHA-256 mismatch (${actual} !== ${data.pngSha256})`);
+      }
+    }
+
+    for (const pngRel of pngFiles.keys()) {
+      const jsonRel = pngRel.slice(0, -4) + '.json';
+      if (pngRel === 'shared.png') {
+        problems.push(`${pngRel}: unexpected PNG in refs/ (shared.json has no sibling PNG)`);
+      } else if (!jsonFiles.has(jsonRel)) {
+        problems.push(`${pngRel}: orphan PNG without matching JSON ${jsonRel}`);
+      }
+    }
+  }
+
+  if (existsSync(assetsDir)) {
+    const seenAssetDirs = new Set();
+    const realStaticRoot = existsSync(join(assetsDir, 'static')) ? realpathSync.native(join(assetsDir, 'static')) : null;
+    const walkAssets = (dir) => {
+      const id = identity(dir);
+      if (id) {
+        if (seenAssetDirs.has(id)) return;
+        seenAssetDirs.add(id);
+      }
+      let entries = [];
+      try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const e of entries) {
+        const full = join(dir, e.name);
+        const rel = relative(assetsDir, full).split(/[\\/]+/).join('/');
+        let isDir = e.isDirectory();
+        let isFile = e.isFile();
+        if (e.isSymbolicLink()) {
+          let st;
+          try { st = statSync(full); } catch (err) {
+            problems.push(`assets/${rel}: unreadable symlink (${err.message})`);
+            continue;
+          }
+          isDir = st.isDirectory();
+          isFile = st.isFile();
+        }
+        if (isDir) {
+          walkAssets(full);
+        } else if (isFile) {
+          try {
+            assetDestination(assetsDir, '/' + rel, true);
+          } catch (err) {
+            problems.push(`assets/${rel}: ${err.message}`);
+            continue;
+          }
+          if (realStaticRoot) {
+            const realTarget = realpathSync.native(full);
+            if (!realTarget.startsWith(realStaticRoot + sep)) {
+              problems.push(`assets/${rel}: resolves outside assets/static/`);
+            }
+          }
+        }
+      }
+    };
+    walkAssets(assetsDir);
+  }
+
+  return problems.sort();
 }

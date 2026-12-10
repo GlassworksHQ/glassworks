@@ -1,6 +1,9 @@
 {
  "case": "more-info-cover-door-open",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "aeaa4018924e07bea1dd6ce91e7cd27eefe9bd1e5a0d4d3cbef47388fd613509",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -61,7 +64,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Open",
-   "x": 433,
+   "x": 438,
    "y": 92,
    "w": 84,
    "h": 42,
@@ -74,7 +77,7 @@
    "slot": 0,
    "clipped": false,
    "text": "30 minutes ago",
-   "x": 418.8,
+   "x": 423.8,
    "y": 142.19,
    "w": 112.41,
    "h": 19,
@@ -152,7 +155,8 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.door.name": "Door"
    },
    "entity": {}
   }
@@ -161,6 +165,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

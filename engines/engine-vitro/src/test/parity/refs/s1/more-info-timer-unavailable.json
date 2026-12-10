@@ -1,6 +1,9 @@
 {
  "case": "more-info-timer-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "710089c3cc8c2ecc75b9fc57ecd36f118ef2c21193b5afa92b9b6766fc2cfdc0",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -48,7 +51,7 @@
    "slot": 0,
    "clipped": false,
    "text": "15:00",
-   "x": 430.5,
+   "x": 435.5,
    "y": 92,
    "w": 89,
    "h": 42,
@@ -61,7 +64,7 @@
    "slot": 0,
    "clipped": false,
    "text": "1 hour ago",
-   "x": 436,
+   "x": 441,
    "y": 142.19,
    "w": 78,
    "h": 19,
@@ -73,8 +76,21 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "0",
+   "x": 416.5,
+   "y": 272.39,
+   "w": 8,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "hh*",
-   "x": 395.5,
+   "x": 400.5,
    "y": 258.39,
    "w": 16,
    "h": 11,
@@ -87,7 +103,7 @@
    "slot": 0,
    "clipped": false,
    "text": ":",
-   "x": 440,
+   "x": 445,
    "y": 265.89,
    "w": 3,
    "h": 16,
@@ -99,8 +115,21 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "15",
+   "x": 470.5,
+   "y": 272.39,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "mm*",
-   "x": 459.5,
+   "x": 464.5,
    "y": 258.39,
    "w": 22,
    "h": 11,
@@ -113,7 +142,7 @@
    "slot": 0,
    "clipped": false,
    "text": ":",
-   "x": 504,
+   "x": 509,
    "y": 265.89,
    "w": 3,
    "h": 16,
@@ -125,8 +154,21 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "00",
+   "x": 528.5,
+   "y": 272.39,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "ss*",
-   "x": 523.5,
+   "x": 528.5,
    "y": 258.39,
    "w": 14,
    "h": 11,
@@ -196,6 +238,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

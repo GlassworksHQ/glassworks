@@ -1,6 +1,9 @@
 {
  "case": "more-info-cover-gate-closing",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "f9173757f4065491c70bd23cb4550a0761ff513881cb5548fe51f72740495f33",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -60,7 +63,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Closing · 70%",
-   "x": 248,
+   "x": 253,
    "y": 92,
    "w": 214,
    "h": 42,
@@ -73,7 +76,7 @@
    "slot": 0,
    "clipped": false,
    "text": "10 minutes ago",
-   "x": 298.8,
+   "x": 303.8,
    "y": 142.19,
    "w": 112.41,
    "h": 19,
@@ -86,7 +89,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Open",
-   "x": 225,
+   "x": 230,
    "y": 836.39,
    "w": 28,
    "h": 14,
@@ -99,7 +102,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Stop",
-   "x": 342.5,
+   "x": 347.5,
    "y": 836.39,
    "w": 25,
    "h": 14,
@@ -112,7 +115,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Close",
-   "x": 456,
+   "x": 461,
    "y": 836.39,
    "w": 30,
    "h": 14,
@@ -125,7 +128,7 @@
    "slot": 0,
    "clipped": false,
    "text": "10",
-   "x": 254,
+   "x": 259,
    "y": 896.39,
    "w": 16,
    "h": 16,
@@ -138,7 +141,7 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 270,
+   "x": 275,
    "y": 896.39,
    "w": 10,
    "h": 16,
@@ -151,7 +154,7 @@
    "slot": 0,
    "clipped": false,
    "text": "50",
-   "x": 342,
+   "x": 347,
    "y": 896.39,
    "w": 16,
    "h": 16,
@@ -164,7 +167,7 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 358,
+   "x": 363,
    "y": 896.39,
    "w": 10,
    "h": 16,
@@ -177,7 +180,7 @@
    "slot": 0,
    "clipped": false,
    "text": "90",
-   "x": 430,
+   "x": 435,
    "y": 896.39,
    "w": 16,
    "h": 16,
@@ -190,7 +193,7 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 446,
+   "x": 451,
    "y": 896.39,
    "w": 10,
    "h": 16,
@@ -271,7 +274,8 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.gate.name": "Gate"
    },
    "entity": {}
   }
@@ -280,6 +284,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

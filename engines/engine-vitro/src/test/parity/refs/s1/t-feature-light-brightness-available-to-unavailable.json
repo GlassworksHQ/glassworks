@@ -1,6 +1,8 @@
 {
  "case": "t-feature-light-brightness-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "86f16cef08ba54be11e5934dc486b30388dbb32c8e475ac70914d203ec72da3c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

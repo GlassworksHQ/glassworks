@@ -25,7 +25,8 @@
 //     and .json, refs/shared.json, and assets/ (HA's own /static images a case shows). For --root pointing
 //     at a local corpus, also dashboards/<url_path>.json (the real dashboards' configs).
 //   - Chromium with a throwaway profile (playwright-core; Playwright's own Chromium if installed, else
-//     Google Chrome, or CHROME=<path>).
+//     Google Chrome, or CHROME=<path>), with a panel's overlay scrollbars. It must have a CJK font (Ubuntu:
+//     fonts-noto-cjk): the capture checks both first and stops if either is off (#1869, lib/browser.mjs).
 // The token and the HA origin are never printed or written: logs go through redact(), and the files hold
 // only scrubbed entity states, rendered templates and themes (see scrub.mjs).
 //
@@ -41,18 +42,19 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
-import { checkCorpusTree, checkCorpusWrite, isCommittedCorpus, parseArgs, pick, writeCorpusFile, writeCorpusFiles } from './lib/args.mjs';
+import { buildCaseRef, buildSharedRef, captureEnvNote, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
+import { buttonCardTemplates } from './lib/batches.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { imageOutcomes, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, notOurs } from './lib/harness.mjs';
-import { FIXTURE_PREFIX, fixtureFile, fixtureResources } from './lib/fixtures.mjs';
+import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureResources } from './lib/fixtures.mjs';
 import { masonrySettle } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
 import { interBytes } from './lib/inter.mjs';
-import { launch } from './lib/browser.mjs';
+import { checkCaptureEnv, launchForCapture } from './lib/browser.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { slotTexts } from './lib/texts.mjs';
 
@@ -188,15 +190,8 @@ function loadCases() {
  * cases define differently fails, since one dashboard can hold only one.
  */
 function harnessConfig(cases) {
-  const templates = {};
-  for (const c of cases.filter((x) => (x.card || x.view_config) && x.button_card_templates)) {
-    for (const [name, t] of Object.entries(c.button_card_templates)) {
-      if (name in templates && JSON.stringify(templates[name]) !== JSON.stringify(t)) {
-        fail(`${c.id}: button-card template ${name} is defined differently by another case; give it a name of its own`);
-      }
-      templates[name] = t;
-    }
-  }
+  let templates;
+  try { templates = buttonCardTemplates(cases); } catch (e) { fail(e.message); }
   return {
     title: HARNESS_META.title,
     [MARKER_KEY]: MARKER_VALUE,
@@ -633,9 +628,9 @@ async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts) {
   // A case's fixture stylesheets and fonts: answered here, never by HA.
   const fixturesDir = join(corpusRoot, 'fixtures');
   await ctx.route((url) => url.origin === creds.origin && url.pathname.startsWith(FIXTURE_PREFIX), async (route) => {
-    const hit = fixtureFile(fixturesDir, new URL(route.request().url()).pathname);
-    if (!hit || !existsSync(hit.file)) return route.fulfill({ status: 404, body: '' });
-    return route.fulfill({ status: 200, contentType: hit.type, body: readFileSync(hit.file) });
+    const hit = fixtureBody(fixturesDir, new URL(route.request().url()).pathname);
+    if (!hit) return route.fulfill({ status: 404, body: '' });
+    return route.fulfill({ status: 200, contentType: hit.type, body: hit.body });
   });
   const page = await ctx.newPage();
   if (frame.input === 'touch') touchPages.add(page);
@@ -1034,12 +1029,12 @@ async function capture() {
 
   const refs = join(corpusRoot, 'refs');
   mkdirSync(refs, { recursive: true });
-  const shared = {
-    _comment: 'What every reference shares: HA version, the config fields Vitro reads, and the themes (scrubbed). Written by tools/vitro-parity/capture.mjs.',
+  const shared = buildSharedRef({
+    fake: fakeMode,
     haVersion: haConfig.version,
     haConfig: { time_zone: haConfig.time_zone, unit_system: haConfig.unit_system, language: haConfig.language, location_name: 'Home' },
     themes,
-  };
+  });
   const sharedText = scrubText(JSON.stringify(shared, null, 1), creds);
   if (committed) checkDenylist(sharedText, 'refs/shared.json');
   // Every reference is drawn with these inputs (themes, config): a partial refresh can't change them under the
@@ -1049,12 +1044,36 @@ async function capture() {
   // version, and share the config and themes the default's capture wrote.
   const ownShared = release === DEFAULT_RELEASE;
   const partial = Boolean(args.cases || args.frames) || !ownShared;
-  if (ownShared && partial && existsSync(sharedFile) && readFileSync(sharedFile, 'utf8') !== sharedText + '\n') {
+  // The capture environment's revision (#1869): each reference records its own, and each case's reference stands
+  // alone, so a partial refresh goes ahead beside older ones and says how many there are. It refuses only to leave
+  // one case at different revisions on different frames (--frames).
+  if (partial) {
+    const revisionOf = (id, frame) => {
+      const file = join(refs, frame, `${id}.json`);
+      return existsSync(file) ? refCaptureEnv(JSON.parse(readFileSync(file, 'utf8'))) : null;
+    };
+    const mix = frameMixRefusal({ cases: cases.filter(needsReference), selected: frameIds, allFrames: allFrames.map((f) => f.id), revisionOf });
+    if (mix) fail(`capture.mjs capture: ${mix}`);
+    const revisions = allFrames.flatMap((f) => (existsSync(join(refs, f.id)) ? readdirSync(join(refs, f.id)) : [])
+      .filter((n) => n.endsWith('.json')).map((n) => revisionOf(n.slice(0, -5), f.id)));
+    const note = captureEnvNote(revisions);
+    if (note) log(note);
+  }
+  // HA's version, config and themes, not the capture environment's revision: a stamp alone changes nothing drawn.
+  if (ownShared && partial && existsSync(sharedFile) && sharedInputsDiffer(readFileSync(sharedFile, 'utf8'), JSON.parse(sharedText))) {
     fail('HA\'s shared inputs (version, config or themes) changed since the references were taken: run a full --refresh, without --cases or --frames');
   }
 
   const fonts = [...await robotoFaces(), interFace()];
-  const browser = await launch();
+  // A panel's overlay scrollbars and a CJK font, checked before anything is captured (#1869): a host whose Chromium
+  // draws HA's page unlike a panel stops here rather than write wrong references.
+  const browser = await launchForCapture();
+  try {
+    await checkCaptureEnv(browser);
+  } catch (e) {
+    await browser.close();
+    fail(`capture.mjs capture: ${e.message}`);
+  }
   // The fake HA's fixed now (home.json); a real HA's pinned 10:08.
   const now = fakeNow ?? pinnedNow(haConfig.time_zone);
   let failures = 0;
@@ -1277,37 +1296,41 @@ async function capture() {
           // Whether HA's page drew for an administrator (`hass.user.is_admin`): HA's error and warning cards title
           // themselves for one only. Written only for a user who isn't, so every other reference stays as it is.
           const pageAdmin = await page.evaluate(() => document.querySelector('home-assistant')?.hass?.user?.is_admin === true);
-          const ref = {
-            case: c.id, frame: frame.id, haVersion: haConfig.version, now, stable,
-            viewport: { width: frame.width, height: frame.height, density: frame.density, ...(capturedWithTouch(mode) ? { touch: true } : {}) },
-            clip, docSize: { width: info.docW, height: info.docH }, slots: slots.map(roundRect), texts,
-            states: caseStates, templates, display,
-            // A view HA's `original-states` strategy generates: the answers Vitro's generator reads (GeneratedDashboards),
-            // from the same fake HA the page generated its view from, so Vitro's own generation is what's compared.
-            ...(usesOriginalStates(config) ? { strategy_inputs: {
-              // Scrubbed as the case's own states are: a real home's private attributes (coordinates, ids, keys)
-              // never enter a reference; the fake HA's made-up ones are kept whole.
-              states: strategyStates(await ha.call({ type: 'get_states' }), creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }),
-              entities: await ha.call({ type: 'config/entity_registry/list_for_display' }),
-              // Only the fields the generator reads: a device's serial number, connections and the like never enter a reference.
-              devices: (await ha.call({ type: 'config/device_registry/list' })).map((d) => pickKeys(d, STRATEGY_DEVICE_KEYS)),
-              areas: (await ha.call({ type: 'config/area_registry/list' })).map((a) => pickKeys(a, ['area_id', 'name'])),
-              titles: (await ha.call({ type: 'frontend/get_translations', language, category: 'title' })).resources,
-            } } : {}),
-            // A transition case: the states the card drew first, and the controls HA's card has after the change and
-            // how many of them it leaves enabled (a tap on one HA disables must not act in Vitro either).
-            ...(statesBefore ? { statesBefore: scrubStates(statesBefore, creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }), controls: await page.evaluate(CONTROLS_JS) } : {}),
-            // The user's language and formats HA's page drew with (its `language` user data), for Vitro's same
-            // settings. Only written when the case sets some, so an English reference doesn't change.
-            ...(userLocale ? { locale: userLocale } : {}),
-            ...(pageAdmin ? {} : { user: { is_admin: false } }),
-            // Image paths HA's page asked for and didn't get: Vitro missing them too is no capture gap. Only
-            // written when there are some, so a clean reference doesn't change.
-            ...(failedDrawn.length ? { imagesHaMissing: failedDrawn } : {}),
-            // The history and statistics calls the card's graphs made and what came back, for Vitro's same calls.
-            // Only written when there are some.
-            ...(drawnGraphs.length ? { ws: fakeMode ? drawnGraphs : scrubGraphCalls(drawnGraphs) } : {}),
-          };
+          const ref = buildCaseRef({
+            fake: fakeMode,
+            png,
+            fields: {
+              case: c.id, frame: frame.id, haVersion: haConfig.version, now, stable,
+              viewport: { width: frame.width, height: frame.height, density: frame.density, ...(capturedWithTouch(mode) ? { touch: true } : {}) },
+              clip, docSize: { width: info.docW, height: info.docH }, slots: slots.map(roundRect), texts,
+              states: caseStates, templates, display,
+              // A view HA's `original-states` strategy generates: the answers Vitro's generator reads (GeneratedDashboards),
+              // from the same fake HA the page generated its view from, so Vitro's own generation is what's compared.
+              ...(usesOriginalStates(config) ? { strategy_inputs: {
+                // Scrubbed as the case's own states are: a real home's private attributes (coordinates, ids, keys)
+                // never enter a reference; the fake HA's made-up ones are kept whole.
+                states: strategyStates(await ha.call({ type: 'get_states' }), creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }),
+                entities: await ha.call({ type: 'config/entity_registry/list_for_display' }),
+                // Only the fields the generator reads: a device's serial number, connections and the like never enter a reference.
+                devices: (await ha.call({ type: 'config/device_registry/list' })).map((d) => pickKeys(d, STRATEGY_DEVICE_KEYS)),
+                areas: (await ha.call({ type: 'config/area_registry/list' })).map((a) => pickKeys(a, ['area_id', 'name'])),
+                titles: (await ha.call({ type: 'frontend/get_translations', language, category: 'title' })).resources,
+              } } : {}),
+              // A transition case: the states the card drew first, and the controls HA's card has after the change and
+              // how many of them it leaves enabled (a tap on one HA disables must not act in Vitro either).
+              ...(statesBefore ? { statesBefore: scrubStates(statesBefore, creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }), controls: await page.evaluate(CONTROLS_JS) } : {}),
+              // The user's language and formats HA's page drew with (its `language` user data), for Vitro's same
+              // settings. Only written when the case sets some, so an English reference doesn't change.
+              ...(userLocale ? { locale: userLocale } : {}),
+              ...(pageAdmin ? {} : { user: { is_admin: false } }),
+              // Image paths HA's page asked for and didn't get: Vitro missing them too is no capture gap. Only
+              // written when there are some, so a clean reference doesn't change.
+              ...(failedDrawn.length ? { imagesHaMissing: failedDrawn } : {}),
+              // The history and statistics calls the card's graphs made and what came back, for Vitro's same calls.
+              // Only written when there are some.
+              ...(drawnGraphs.length ? { ws: fakeMode ? drawnGraphs : scrubGraphCalls(drawnGraphs) } : {}),
+            },
+          });
           if (!committed) {
             // Pictures that templates point at (a plant's image entity inside Markdown, say), unredacted from the raw text.
             const raw = JSON.stringify({ templates, states: shownStates });
@@ -1347,7 +1370,9 @@ async function capture() {
   // Each file checked where it goes, as it resolves now, before any is written: a committed corpus takes only the
   // fake HA's captures.
   try {
-    writeCorpusFiles([...staged, ...(ownShared ? [[sharedFile, sharedText + '\n']] : [])], { fake: fakeMode });
+    // A partial refresh leaves refs/shared.json, and the capture environment's revision it claims, as it was (#1869).
+    const shareIt = writesShared({ ownShared, partial, committedExists: existsSync(sharedFile) });
+    writeCorpusFiles([...staged, ...(shareIt ? [[sharedFile, sharedText + '\n']] : [])], { fake: fakeMode });
   } catch (e) {
     fail(e.message);
   }

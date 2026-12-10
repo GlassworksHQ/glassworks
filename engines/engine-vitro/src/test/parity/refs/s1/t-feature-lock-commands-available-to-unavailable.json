@@ -1,6 +1,8 @@
 {
  "case": "t-feature-lock-commands-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "5d920df088fed2cb1da82a984f097ab3748744c946fd7c23e6830ce6f79e1ad5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

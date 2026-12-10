@@ -1,6 +1,8 @@
 {
  "case": "s-bubble-card_type-media-player",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "f5ed2eb14ea29d5d1f1b758e62ab6916dd0c7f690b1081509f2a0b38c7dd8db9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -55,24 +55,31 @@ class NativeOptionsTest {
     /**
      * HA's Home overview for a home with nothing set up yet, as HA's own strategy generates it (the oracle fixtures
      * `home-overview-oracle.mjs` wrote from frontend 20261125.1): its welcome, the `empty-state` card with its icon
-     * buttons, draws natively but for "Add new device"'s `fire-dom-event`, which ha-panel-home.ts answers with HA's
-     * add-integration dialog (no URL opens it, so Vitro can't hand the tap to HA's frontend yet).
+     * buttons, draws natively, "Add new device"'s `fire-dom-event` included (#1728: on the Home panel its tap hands off
+     * to HA's integrations page, HomePanelAddDeviceTest). Any other `fire-dom-event` still falls back.
      */
     @Test
-    fun theEmptyHomesWelcomeWaitsOnlyOnItsAddDeviceEvent() {
+    fun theEmptyHomesWelcomeDrawsNativelyWithItsAddDeviceEvent() {
         val dir = java.io.File("src/test/resources/dev/glassworks/engine/vitro/home-overview")
         for (name in listOf("empty-home")) {
             val view = JSONObject(java.io.File(dir, "$name.json").readText()).getJSONObject("expected")
             assertTrue("$name: HA's welcome has icon buttons", view.toString().contains("\"icon\":\"mdi:plus\""))
             val (route, reason) = route(view)
-            assertEquals("$name: $reason", "frontend", route)
-            assertTrue("$name: $reason", reason!!.startsWith("`empty-state` `buttons[0].tap_action` isn't drawn natively: a `fire-dom-event`") &&
-                "add-integration dialog" in reason)
-            // Without that event, the rest of the welcome (its icons among it) is native.
+            assertEquals("$name: $reason", "native", route)
+            // Another event on the same button still goes to HA's frontend.
             val card = view.getJSONArray("cards").getJSONObject(view.getJSONArray("cards").length() - 1)
-            card.getJSONArray("buttons").getJSONObject(0).put("tap_action", JSONObject().put("action", "navigate").put("navigation_path", "/config/integrations/dashboard"))
-            val (without, why) = route(view)
-            assertEquals("$name without the event: $why", "native", without)
+            for (other in listOf(
+                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "assign_area").put("device_id", "d1")),
+                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "assign_area")),
+                JSONObject().put("action", "fire-dom-event").put("browser_mod", JSONObject().put("service", "browser_mod.popup")),
+                JSONObject().put("action", "fire-dom-event"),
+                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "add_integration")).put("browser_mod", JSONObject()),
+            )) {
+                card.getJSONArray("buttons").getJSONObject(0).put("tap_action", other)
+                val (with, why) = route(view)
+                assertEquals("$name with $other: $why", "frontend", with)
+                assertTrue("$name with $other: $why", why!!.startsWith("`empty-state` `buttons[0].tap_action") && "a `fire-dom-event`" in why)
+            }
         }
     }
 
@@ -98,7 +105,7 @@ class NativeOptionsTest {
         assertEquals(emptyList<String>(), card("glance", """{"entities": ["sensor.a"], "column_width": "25%"}"""))
         assertEquals(emptyList<String>(), NativeOptions.viewReasons(JSONObject("""{"id": "home", "title": "Home", "cards": []}""")))
         // HA reads these, and Vitro doesn't draw them: they fall back as before.
-        assertEquals(listOf("`entities` `footer` isn't drawn natively"), card("entities", """{"entities": ["light.a"], "footer": {"type": "buttons", "entities": ["light.a"]}}"""))
+        assertEquals(listOf("`entities` `footer.type: custom:banner` isn't drawn natively: Vitro draws HA's buttons, graph and picture header and footer on an entities card (#861), and no other type"), card("entities", """{"entities": ["light.a"], "footer": {"type": "custom:banner"}}"""))
         assertEquals(listOf("`picture-entity` `state_image` isn't drawn natively"), card("picture-entity", """{"entity": "light.a", "state_image": {"on": "/local/on.png"}}"""))
         // Legacy card-mod read `style:`: it counts as read until that's decided.
         assertEquals(listOf("`tile` `style` isn't drawn natively"), card("tile", """{"entity": "light.a", "style": "ha-card { color: red; }"}"""))
@@ -237,7 +244,7 @@ class NativeOptionsTest {
                 is JSONObject -> {
                     val form = spec.keys().asSequence().filter { it in forms }.toList()
                     assertEquals("$at: one form per spec, not $form", 1, form.size)
-                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases")) && !(form.single() == "keys" && (it == "required" || it == "others")) && !(form.single() == "list" && it == "array") }.toList()
+                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases")) && !(form.single() == "keys" && (it == "required" || it == "others" || it == "notNull")) && !(form.single() == "list" && it == "array") }.toList()
                     assertTrue("$at: unknown fields $extra", extra.isEmpty())
                     when (form.single()) {
                         "keys" -> spec.getJSONObject("keys").let { k ->

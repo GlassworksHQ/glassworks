@@ -1,6 +1,8 @@
 {
  "case": "s-shortcut-description-lights-and-blinds",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "37761d824c55cdeff76d646efa53271a3c97316577076f6cea1655a22aa953b8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

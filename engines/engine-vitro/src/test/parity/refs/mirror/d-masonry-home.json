@@ -1,6 +1,8 @@
 {
  "case": "d-masonry-home",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "5876d104f68da16c68778140b1bf04ea008b38e26d4dbffad8ef260caf8610d5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

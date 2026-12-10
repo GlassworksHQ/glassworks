@@ -1,6 +1,8 @@
 {
  "case": "s-bubble-card_type-climate",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8a6bb4f8d586fd19be8fa6bc06409e91e4685e33eea355ac8cb4e9e19a2f4c59",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

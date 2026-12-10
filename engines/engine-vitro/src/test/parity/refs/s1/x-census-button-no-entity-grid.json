@@ -1,6 +1,8 @@
 {
  "case": "x-census-button-no-entity-grid",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "7209b77dc85afd93a9f9ba96cc82031b3a242c74c3e220f4bd243cf6637eb02d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -41,6 +41,13 @@ class BlueprintsTest {
         assertEquals("main", BlueprintLinks.ref(AppBuild("0.1.0", 1, debug = false), tag))
         // a release's code always matches its name, also the smallest one
         assertEquals("line-v0.0.1", BlueprintLinks.ref(AppBuild("0.0.1", 1, debug = false), tag))
+        // a beta takes a code just below its release's
+        assertEquals("line-v1.1.0-beta.2", BlueprintLinks.ref(AppBuild("1.1.0-beta.2", 10052, debug = false), tag))
+        assertEquals("main", BlueprintLinks.ref(AppBuild("1.1.0-beta.2", 10100, debug = false), tag))
+        // no code outside the rule: a patch beta, beta.50, a beta of 0.0.0, leading zeros
+        for ((name, code) in listOf("1.1.1-beta.1" to 10051, "1.1.0-beta.50" to 10100, "0.0.0-beta.1" to -49, "1.01.0" to 10100)) {
+            assertEquals(name, "main", BlueprintLinks.ref(AppBuild(name, code, debug = false), tag))
+        }
     }
 
     @Test fun theRawUrlIsPinnedToTheRef() {

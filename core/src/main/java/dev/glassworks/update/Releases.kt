@@ -33,13 +33,14 @@ data class UpdateOffer(
     val releaseUrl: String,
     val apk: ReleaseAsset?,
     val sha256: ReleaseAsset?,
-    /** A beta: a GitHub pre-release, which only [UpdateChannel.BETA] takes (#605). */
+    /** A beta: a GitHub pre-release or a `-beta.N` version, which only [UpdateChannel.BETA] takes (#605). */
     val prerelease: Boolean = false,
 )
 
 /**
- * Which of this app's releases a device takes (#605). A beta is an ordinary higher version published as a GitHub
- * pre-release; promoting it to stable un-marks the pre-release on the same release, with the same APK.
+ * Which of this app's releases a device takes (#605). A beta is published as a GitHub pre-release, either as a
+ * `X.Y.0-beta.N` version (then X.Y.0 is released on its own, and is newer than every beta of it) or as an ordinary
+ * higher version, which promoting to stable un-marks on the same release, with the same APK.
  */
 enum class UpdateChannel(val id: String, val label: String) {
     /** Releases only, as every app took before #605. The default. */
@@ -47,8 +48,8 @@ enum class UpdateChannel(val id: String, val label: String) {
     /** Releases and pre-releases of this app's line, whichever version is highest. */
     BETA("beta", "Beta");
 
-    /** Whether this channel takes [r]: Stable never takes a pre-release. */
-    fun takes(r: GithubRelease): Boolean = this == BETA || !r.prerelease
+    /** Whether this channel takes [r], version [v]: Stable never takes a GitHub pre-release or a SemVer pre-release. */
+    fun takes(r: GithubRelease, v: AppVersion): Boolean = this == BETA || (!r.prerelease && !v.isPreRelease)
 
     companion object {
         /** The channel saved as [id]; Stable for none or an unknown one. */
@@ -223,7 +224,7 @@ object Releases {
         var refused: Pair<AppVersion, String>? = null
         for (r in releases) {
             val v = line.tagVersion(r.tag) ?: continue
-            if (!channel.takes(r)) continue
+            if (!channel.takes(r, v)) continue
             try {
                 val o = offer(r, deviceAbis, line, channel)
                 if (best == null || o.version > best.version) best = o
@@ -238,18 +239,19 @@ object Releases {
 
     /**
      * The installable offer in [r], or a [ReleaseFormatException] saying why there is none: drafts,
-     * GitHub pre-releases unless [channel] takes them (Beta, #605), SemVer pre-release tags on any channel (they
-     * have no versionCode), a tag that isn't one of this app's
+     * GitHub pre-releases and `-beta.N` tags unless [channel] takes them (Beta, #605), other SemVer pre-release tags
+     * on any channel (they have no versionCode, [AppVersion.versionCode]), a tag that isn't one of this app's
      * ([tagVersion]), no APK and `.sha256` pair for any of [deviceAbis] (`Build.SUPPORTED_ABIS`,
      * preferred first; an ABI with half its pair is skipped for the next one), or
      * missing/odd assets. Download URLs must be HTTPS release downloads on github.com for this tag.
      */
     fun offer(r: GithubRelease, deviceAbis: List<String>, line: ReleaseLine, channel: UpdateChannel = UpdateChannel.STABLE): UpdateOffer {
         if (r.draft) throw ReleaseFormatException("release ${r.tag} is a draft")
-        if (!channel.takes(r)) throw ReleaseFormatException("release ${r.tag} is a pre-release")
         val v = line.tagVersion(r.tag) ?: throw ReleaseFormatException("tag '${r.tag.take(40)}' is not a version of this app")
-        if (v.isPreRelease) throw ReleaseFormatException("release ${r.tag} is a pre-release")
-        if (v.versionCode == null) throw ReleaseFormatException("version $v is out of range")
+        if (!channel.takes(r, v)) throw ReleaseFormatException("release ${r.tag} is a pre-release")
+        if (v.versionCode == null) {
+            throw ReleaseFormatException(if (v.isPreRelease) "release ${r.tag} is a pre-release other than X.Y.0-beta.N" else "version $v is out of range")
+        }
         fun asset(name: String): ReleaseAsset {
             val a = r.assets.singleOrNull { it.name == name } ?: throw ReleaseFormatException("release ${r.tag} has no $name")
             if (!isReleaseDownload(a.url, r.tag, name)) throw ReleaseFormatException("unexpected download URL for $name")
@@ -260,7 +262,7 @@ object Releases {
             val marker = line.playMarkerName(v)
             if (r.assets.none { it.name == marker }) throw ReleaseFormatException("release ${r.tag} is not on Google Play yet")
             asset(marker)
-            return UpdateOffer(v, r.tag, r.body, r.htmlUrl.takeIf(::isHttps).orEmpty(), apk = null, sha256 = null, prerelease = r.prerelease)
+            return UpdateOffer(v, r.tag, r.body, r.htmlUrl.takeIf(::isHttps).orEmpty(), apk = null, sha256 = null, prerelease = r.prerelease || v.isPreRelease)
         }
         val abis = ApkAbi.among(deviceAbis)
         if (abis.isEmpty()) throw ReleaseFormatException("no APK is built for this device's ABIs (${deviceAbis.joinToString()})")
@@ -271,7 +273,7 @@ object Releases {
         val sha = asset(line.shaName(abi, v))
         if (apk.size > MAX_APK_BYTES) throw ReleaseFormatException("${apk.name} is too large (${apk.size} bytes)")
         if (apk.size == 0L) throw ReleaseFormatException("${apk.name} is empty")
-        return UpdateOffer(v, r.tag, r.body, r.htmlUrl.takeIf(::isHttps).orEmpty(), apk, sha, prerelease = r.prerelease)
+        return UpdateOffer(v, r.tag, r.body, r.htmlUrl.takeIf(::isHttps).orEmpty(), apk, sha, prerelease = r.prerelease || v.isPreRelease)
     }
 
     /**

@@ -1,6 +1,8 @@
 {
  "case": "tile-state-content",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "5beb3ac6bf210bbc5bf7d6c587395de76fc1b1a80ad3146be576f5589066684c",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,7 +38,7 @@
    "text": "Desk Lamp",
    "x": 56,
    "y": 12.61,
-   "w": 70.8,
+   "w": 70.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -49,7 +51,7 @@
    "text": "On",
    "x": 56,
    "y": 32,
-   "w": 15.67,
+   "w": 15.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -60,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 75.03,
+   "x": 75.2,
    "y": 32,
-   "w": 3.55,
+   "w": 3.42,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -73,9 +75,9 @@
    "slot": 0,
    "clipped": false,
    "text": "65%",
-   "x": 81.95,
+   "x": 82.02,
    "y": 32,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -86,9 +88,22 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 108.78,
+   "x": 109.61,
    "y": 32,
-   "w": 3.55,
+   "w": 3.42,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "35 minutes ago",
+   "x": 116.42,
+   "y": 32,
+   "w": 90.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -210,5 +225,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

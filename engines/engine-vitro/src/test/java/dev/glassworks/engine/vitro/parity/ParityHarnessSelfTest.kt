@@ -363,6 +363,21 @@ class ParityHarnessSelfTest {
     }
 
     @Test
+    fun textOnlyVitroShowsFailsTheCaseUnlessAKnownEntryRecordsIt() {
+        // #1814: the device run's `text-extra`, on the host. "12 ms" where HA shows "12": no HA text is missing.
+        val pixels = PixelDiff(0.0, 0.0, 0.0, android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888))
+        val twelve = TextCheck("12", 28.0, 28.0, 0.0, 0.0)
+        val m = ParityMeasure(pixels, 0.0, emptyList(), emptyList(), listOf(twelve), extraTexts = listOf("ms"))
+        assertEquals(emptyList<String>(), m.missingTexts)
+        assertEquals(listOf("1 Vitro text(s) HA doesn't show: “ms”"), m.over(Threshold()))
+        assertEquals("a case's threshold can allow it", emptyList<String>(), m.over(Threshold(extraText = 1)))
+        assertEquals("a known entry without it doesn't hide it", listOf("1 extra Vitro texts > baseline 0"),
+            ParityBaseline.worseThan(JSONObject().put("bounds", 0).put("font", 0).put("missingText", 0), m))
+        assertEquals(emptyList<String>(), ParityBaseline.worseThan(JSONObject().put("bounds", 0).put("font", 0).put("missingText", 0).put("extraText", 1), m))
+        assertEquals("and none is none", emptyList<String>(), m.copy(extraTexts = emptyList()).over(Threshold()))
+    }
+
+    @Test
     fun aTextHaCutsItselfIsNotChargedToVitro() {
         val slot = CssRect(0.0, 0.0, 246.0, 120.0)
         fun t(w: Double, clipped: Boolean? = null) = RefText(0, "Entryway Ceiling Light", CssRect(56.0, 17.0, w, 16.0), 14.0, 500, "none", clipped)
@@ -444,6 +459,30 @@ class ParityHarnessSelfTest {
         val without = ParityCase.parse("t", JSONObject().put("card", card))
         assertFalse(without.dashboardJson(root).has("button_card_templates"))
         assertEquals(ParityRoute.ISLAND, ParityRoute.of(without, root)!!.first)
+    }
+
+    @Test
+    fun aCaseReadsAKeyLeftEmptyAsAPanelDoes() {
+        // #1866: `name:` is JSON null, which Android's org.json reads as the text "null" and the host JVM's org.json:json
+        // as left out. The harness runs under Robolectric, whose sandbox gives Vitro Android's org.json, so a case's
+        // null reaches the cards as on a panel (as the sweep's null cases need). Read the host's way, every one would
+        // pass whatever Vitro does with it: this pins that, should the harness or its dependencies ever change it.
+        val root = java.nio.file.Files.createTempDirectory("parity").toFile()
+        val row = JSONObject().put("entity", "light.x").put("name", JSONObject.NULL)
+        val card = JSONObject().put("type", "entities").put("title", JSONObject.NULL).put("entities", org.json.JSONArray().put(row))
+        val dash = ParityCase.parse("t", JSONObject(JSONObject().put("card", card).toString())).dashboardJson(root)
+        val read = dash.getJSONArray("views").getJSONObject(0).getJSONArray("sections").getJSONObject(0)
+            .getJSONArray("cards").getJSONObject(0)
+        assertEquals("null", read.optString("title"))
+        assertEquals("null", read.optString("title", "fallback"))
+        assertEquals("null", read.getJSONArray("entities").getJSONObject(0).optString("name"))
+        assertEquals("a key it has", "light.x", read.getJSONArray("entities").getJSONObject(0).optString("entity"))
+        assertEquals("a key it lacks", "fallback", read.optString("icon", "fallback"))
+        // and the views a case gives whole, too
+        val view = JSONObject().put("type", "panel")
+            .put("cards", org.json.JSONArray().put(JSONObject().put("type", "tile").put("name", JSONObject.NULL)))
+        val v = ParityCase.parse("v", JSONObject().put("view_config", view)).dashboardJson(root).getJSONArray("views").getJSONObject(0)
+        assertEquals("null", v.getJSONArray("cards").getJSONObject(0).optString("name"))
     }
 
     @Test

@@ -1,6 +1,8 @@
 {
  "case": "m-entity-cover-open-position",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8d2e7eef055b219db22fb7203c877c9e8c95b92e4e7e9ed75e59d8ffd032ba07",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

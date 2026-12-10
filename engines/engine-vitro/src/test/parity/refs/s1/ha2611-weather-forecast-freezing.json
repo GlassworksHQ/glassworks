@@ -1,6 +1,8 @@
 {
  "case": "ha2611-weather-forecast-freezing",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "921a874a692dc2b3c7c0ad13383190f0095be85dab748fd4ac29fca6b268e60a",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

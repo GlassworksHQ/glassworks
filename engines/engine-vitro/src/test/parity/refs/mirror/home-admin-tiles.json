@@ -1,6 +1,8 @@
 {
  "case": "home-admin-tiles",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "8e7acebca381778d4a9a803dab34ee44f920839c0f2cd59cdb382323bbbec142",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -249,7 +251,11 @@
    "lu": 1794497880
   }
  },
- "templates": {},
+ "templates": {
+  "{{ states.update | selectattr('state', 'eq', 'on') | map(attribute='attributes.supported_features', default=0) | map('int', 0) | map('bitwise_and', 1) | select | list | count }}": {
+   "result": "2"
+  }
+ },
  "display": {
   "entities": [],
   "devices": [],

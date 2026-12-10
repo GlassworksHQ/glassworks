@@ -1,6 +1,8 @@
 {
  "case": "m-glance-sensor",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8756a9398660a356f260f3e6bbe71978fb84d51c7ec87c1645736e129aef4064",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "empty-state-welcome",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "56cb1b575c9adbe6627860454066764d7d6808d6de2ea29a3d12e41f8fde6a4b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

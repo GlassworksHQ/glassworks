@@ -1,6 +1,8 @@
 {
  "case": "x-stack-in-card-island-plain-glass",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "07be1be629b8a41de497279719fd7e6ea9815d3d414313cbdfefa8741da38b9e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

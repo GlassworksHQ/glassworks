@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.provider.Settings
 import dev.glassworks.PaneFiles
+import dev.glassworks.frame.AgentCapability
 import dev.glassworks.frame.Capability.BLUETOOTH_LE
 import dev.glassworks.frame.Capability.MICROPHONE
 import dev.glassworks.frame.Capability.RELAY
@@ -12,15 +13,18 @@ import dev.glassworks.frame.Capability.SPEAKER
 import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.FrameRelease
+import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.frame.Hardware
 import dev.glassworks.frame.NamedBy
 import dev.glassworks.frame.Orientation
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneDefinition
+import dev.glassworks.pane.SettingsSection
 import dev.glassworks.screen.AmbientLight
 import dev.glassworks.shellyxl.relay.RelayDefinition
 import dev.glassworks.update.AppVersion
+import dev.glassworks.update.SilentUpdates
 import java.util.concurrent.ScheduledExecutorService
 
 /**
@@ -86,6 +90,16 @@ class ShellyXlFrame(
         listOf(relay.pane(ctx, device), ClimateSensorsPane(ctx, device))
 
     override fun systemSettingsIntents() = listOf(Intent(Settings.ACTION_SETTINGS))
+
+    /**
+     * The Device page: every frame's standard rows ([GenericAndroid.deviceItems]), so the XL has the update channel,
+     * silent updates and the Frame version and Frame update rows like the other frames. Silent updates go through the
+     * boot image's root update service when its agent offers [AgentCapability.APP_UPDATES], as the update check reads it.
+     */
+    override fun deviceSection(context: Context, running: (String) -> Pane?): SettingsSection =
+        SettingsSection(GenericAndroid.DEVICE, DISPLAY_NAME, GenericAndroid.deviceItems(context, this) {
+            if (agent.offers(AgentCapability.APP_UPDATES)) SilentUpdates.Root.PRESENT else SilentUpdates.Root.MISSING
+        })
 
     companion object {
         /** frame.json's `id`, and the frame id the root side's loader sets (`ro.glassworks.frame.id`). */

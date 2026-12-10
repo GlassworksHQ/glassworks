@@ -1,6 +1,8 @@
 {
  "case": "t-row-entity-sensor-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "2cde064ef013b491719977da0a24793d834751bd03c62a6cf72e3b94ec3fc34b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

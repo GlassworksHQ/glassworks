@@ -1,6 +1,8 @@
 {
  "case": "m-tile-light-long-name",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "cd43c929470f9478e0ff589889534bacb5bf7414a72106285b3ea561753f2cf6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "s-row-simple-entity-secondary_info-last-changed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "1ea768c4b79a4adf652805d825b6894dbc8534ec3294c9510c3be63355a98ad1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

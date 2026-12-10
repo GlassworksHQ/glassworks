@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-chip-entity-sensor-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d7478f5a9a29b0f96f9d87b426184a7c7c2903f4fd74c9684ec6166993edc421",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

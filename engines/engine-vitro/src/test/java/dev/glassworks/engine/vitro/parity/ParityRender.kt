@@ -129,9 +129,10 @@ class VitroRender(
     /**
      * Whether [vt]'s chars [start, end) show in [slot] (CSS px, in the page) by capture.mjs's rule for HA's runs (its
      * `within`): more than a pixel inside the slot both across and down. A text laid out past the slot's edge is cut off
-     * there, by the card or a scroller in it, and HA's reference has no run for it.
+     * there, by the card or a scroller in it, and HA's reference has no run for it. With [clipTo] (the slot's view), only
+     * what the ancestors up to it let show counts, as the capture's `showing` reads HA's run.
      */
-    fun showsIn(vt: VitroText, start: Int, end: Int, slot: CssRect): Boolean {
+    fun showsIn(vt: VitroText, start: Int, end: Int, slot: CssRect, clipTo: View? = null): Boolean {
         val (x0, center, size) = textMetrics(vt, start)
         val d = density.toDouble()
         // The match's other end: its last char's left plus that char's advance, or its first line's right edge when the
@@ -151,9 +152,29 @@ class VitroRender(
             }.getOrNull()
         } ?: Triple(x0, center - size / 2, center + size / 2)
         val (x1, top, bottom) = box
-        val l = minOf(x0, x1) - slot.x
-        val r = maxOf(x0, x1) - slot.x
-        return r > 1.0 && l < slot.w - 1.0 && bottom - slot.y > 1.0 && top - slot.y < slot.h - 1.0
+        var l = minOf(x0, x1)
+        var r = maxOf(x0, x1)
+        var t = top
+        var b = bottom
+        // What its ancestors let show, as the capture's `showing` cuts HA's run by each ancestor that hides its overflow
+        // (a forecast's scroller inside a wider dialog), up to the slot's own view.
+        if (clipTo != null) {
+            var child: View = vt.view
+            while (child !== clipTo) {
+                val p = child.parent as? android.view.ViewGroup ?: break
+                // offsetIn leaves a ScrollView's scroll in its content (the page is drawn whole), but its viewport
+                // stays put: what's inside moves up by its scrollY for the views around it.
+                if (p is android.widget.ScrollView) { t -= p.scrollY / d; b -= p.scrollY / d }
+                if (p.clipChildren) {
+                    val (px, py) = ParityViews.offsetIn(root, p)
+                    l = maxOf(l, px / d); r = minOf(r, (px + p.width) / d)
+                    t = maxOf(t, py / d); b = minOf(b, (py + p.height) / d)
+                }
+                child = p
+            }
+            if (r <= l || b <= t) return false
+        }
+        return r - slot.x > 1.0 && l - slot.x < slot.w - 1.0 && b - slot.y > 1.0 && t - slot.y < slot.h - 1.0
     }
 
     /** Where offset [o] of [vt]'s text sits (left, vertical center, CSS px, in the page) and its font size (CSS px). */
@@ -390,6 +411,14 @@ class FixtureHttp(
             val dir = if (fixture) fixtures!! else assets
             val rel = if (fixture) path.removePrefix(ParityCase.FIXTURE_PREFIX) else path.removePrefix("/")
             val f = File(dir, rel).canonicalFile
+            // A `<name>.oversized.png` fixture, made from `<name>.png` as the fake HA makes it (fakehome.py).
+            val big = if (fixture && path !in haMissing && !f.isFile) ParityFixtures.oversized(dir, rel) else null
+            if (big != null) {
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, big.size.toLong())
+                ex.responseBody.use { it.write(big) }
+                return@createContext
+            }
             // Contained by path component, not by string prefix: `assets-other/x` isn't inside `assets`.
             if (path !in haMissing && f.isFile && f.toPath().startsWith(dir.canonicalFile.toPath())) {
                 val bytes = f.readBytes()
@@ -598,11 +627,11 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     },
                     // An island page's own `hass.services` listeners (service_registered, service_removed) go to the
                     // recording like any subscription, which accepts them as HA's page's own (page-subscriptions.json).
-                    // An island card's own `render_template` (a Mushroom title's subtitle): what HA rendered for the
-                    // same template, as Vitro's own cards get it ([subscribeTemplate] below), and asked for in a
-                    // collect run alike. One that reads the card's variables isn't answered from there.
+                    // A card's own `render_template` (a Mushroom title's subtitle in an island, the updates tile's count):
+                    // what HA rendered for the same template, as Vitro's own cards get it ([subscribeTemplate] below),
+                    // and asked for in a collect run alike. One that reads the card's variables isn't answered from there.
                     subscribeWs = { msg, onEvent, onError ->
-                        val tpl = if (islands) ParityWs.islandTemplate(msg) else null
+                        val tpl = ParityWs.islandTemplate(msg)
                         when {
                             tpl != null -> {
                                 if (tpl !in asked) asked += tpl

@@ -1,6 +1,8 @@
 {
  "case": "t-grid-added-to-removed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "4b494606f91f0ba3e44cfbd6725667999a325eb68b1d04b2878b903a29a876ac",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

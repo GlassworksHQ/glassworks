@@ -11,10 +11,10 @@ import { ClarityChipLink } from "@/components/clarity/ClarityChipLink";
 import { CompletenessPanel } from "@/components/completeness/Completeness";
 import { RecipeList } from "@/components/Recipes";
 import { CLARITY, clarityFor, vitroFor } from "@/lib/clarity";
-import { frameById, frames, installLink } from "@/lib/frames";
+import { downloadLink, frameById, frames, installLink } from "@/lib/frames";
 import { obtainiumLink } from "@/lib/obtainium";
 import { recipesForFrame } from "@/lib/recipes";
-import { getDocs, getPosts } from "@/lib/docs";
+import { getDocs } from "@/lib/docs";
 import { researchUrl } from "@/lib/docs/research";
 import { KIND_TEXT, completeness, testedText } from "@glassworks/frame-card";
 import { frameSeo, ratingKeys, ratingText, ships, type Support } from "@/lib/frameText";
@@ -60,11 +60,11 @@ async function Device({ params }: { params: Params }) {
   if (!d) notFound();
   const install = installLink(d);
   const obtainium = obtainiumLink(d);
+  const download = downloadLink(d);
   const base = d.base ? frameById(d.base) : undefined;
   const c = clarityFor(d.id);
-  // Vitro's grade beside it, once frame.json publishes it; "Turn on Vitro" goes to the post's how-to
+  // Vitro's grade beside it, once frame.json publishes it; "Turn on Vitro" goes to /vitro's how-to
   const v = vitroFor(d);
-  const vitroPost = v ? (await getPosts()).find((p) => p.slug === "vitro") : undefined;
   const live = ships(d.status);
   const done = completeness(d, { base, clarity: c.state === "graded" ? (c.grade.grade ?? undefined) : undefined });
 
@@ -125,6 +125,12 @@ async function Device({ params }: { params: Params }) {
             {install && !install.kiln && (
               <a href={install.href} className={m.btn}>
                 Open {new URL(install.href).host}
+              </a>
+            )}
+            {download && (
+              <a href={download.href} className={m.btn}>
+                <DownloadGlyph />
+                Download APK
               </a>
             )}
             {obtainium && (
@@ -205,7 +211,7 @@ async function Device({ params }: { params: Params }) {
       </Tiles>
 
       <div className={s.clarity}>
-        <ClarityPanel frame={d} vitroHref={vitroPost ? `${vitroPost.url}#give-it-a-spin` : undefined} />
+        <ClarityPanel frame={d} vitroHref="/vitro#try" />
       </div>
 
       <CompletenessPanel c={done} community={d.tested?.by === "community"} />

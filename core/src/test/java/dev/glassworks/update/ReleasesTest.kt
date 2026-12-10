@@ -293,6 +293,16 @@ class ReleasesTest {
         }
     }
 
+    /** pane-api can't see [AppVersion]: its copy of the versionCode rule must agree, betas too. */
+    @Test fun blueprintRefsAgreeWithTheVersionCodeRule() {
+        val tag = { v: String -> "t-$v" }
+        for (v in listOf("0.0.1", "0.5.0", "1.0.9", "1.1.0-beta.1", "1.1.0-beta.49", "2.0.0-beta.7", "1.1.1-beta.1", "1.1.0-rc.1")) {
+            val code = AppVersion.parse(v)!!.versionCode
+            if (code == null) assertEquals(v, "main", BlueprintLinks.ref(AppBuild(v, 1, debug = false), tag))
+            else assertEquals(v, "t-$v", BlueprintLinks.ref(AppBuild(v, code, debug = false), tag))
+        }
+    }
+
     /**
      * One page holds three app lines and the libraries now: GitHub's largest (100). At 7 kB a release on average
      * and 10 kB at most (2026-11-16), a full page is about 1 MB, inside the check's cap with room to spare.
@@ -546,6 +556,41 @@ class ReleasesTest {
         val pick = Releases.newest(Releases.parseList(list(release("aqara-s1-plus-v1.5.0", "1.5.0", draft = true), release("v1.3.0"))), S1, ReleaseLine.AQARA_S1_PLUS, UpdateChannel.BETA)
         assertEquals(AppVersion(1, 3, 0), pick.offer!!.version)
         assertTrue(pick.problem!!.contains("draft"))
+    }
+
+    @Test fun betaTakesASemverBetaAndThenItsRelease() {
+        val beta1 = beta(release("aqara-s1-plus-v1.4.0-beta.1", "1.4.0-beta.1"))
+        val beta2 = beta(release("aqara-s1-plus-v1.4.0-beta.2", "1.4.0-beta.2"))
+        val betas = Releases.parseList(list(beta2, beta1, release("v1.3.0")))
+        val b = Releases.newest(betas, S1, ReleaseLine.AQARA_S1_PLUS, UpdateChannel.BETA)
+        assertNull(b.problem)
+        assertEquals(AppVersion.parse("1.4.0-beta.2"), b.offer!!.version)
+        assertTrue(b.offer!!.prerelease)
+        assertEquals("s1-kiosk-1.4.0-beta.2.apk", b.offer!!.apk!!.name)
+        assertEquals("s1-kiosk-1.4.0-beta.2.apk.sha256", b.offer!!.sha256!!.name)
+        // 1.4.0 is released on its own: newer than every beta of it, on both channels.
+        val released = Releases.parseList(list(release("aqara-s1-plus-v1.4.0", "1.4.0"), beta2, beta1, release("v1.3.0")))
+        for (ch in UpdateChannel.entries) {
+            val o = Releases.newest(released, S1, ReleaseLine.AQARA_S1_PLUS, ch).offer!!
+            assertEquals(ch.name, AppVersion(1, 4, 0), o.version)
+            assertFalse(ch.name, o.prerelease)
+        }
+    }
+
+    @Test fun stableNeverTakesASemverBetaEvenUnmarked() {
+        // Published without --prerelease by mistake: still a beta.
+        val list = Releases.parseList(list(release("aqara-s1-plus-v1.4.0-beta.1", "1.4.0-beta.1"), release("v1.3.0")))
+        val pick = Releases.newest(list, S1, ReleaseLine.AQARA_S1_PLUS, UpdateChannel.STABLE)
+        assertEquals(AppVersion(1, 3, 0), pick.offer!!.version)
+        assertNull(pick.problem)
+        assertTrue(Releases.newest(list, S1, ReleaseLine.AQARA_S1_PLUS, UpdateChannel.BETA).offer!!.prerelease)
+    }
+
+    @Test fun aBetaWithoutAVersionCodeIsRefused() {
+        val r = Releases.parse(beta(release("aqara-s1-plus-v1.4.1-beta.1", "1.4.1-beta.1")).toString())
+        try {
+            Releases.offer(r, S1, ReleaseLine.AQARA_S1_PLUS, UpdateChannel.BETA); fail("expected a refusal")
+        } catch (e: ReleaseFormatException) { assertTrue(e.message, e.message!!.contains("other than X.Y.0-beta.N")) }
     }
 
     @Test fun betaReadsOnlyItsOwnLinesPrereleases() {

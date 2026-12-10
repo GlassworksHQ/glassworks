@@ -51,9 +51,8 @@ describe("Vitro's grade", () => {
       ["aqara-s1-plus", "D", "A+"],
       ["shelly-wall-display-xl", "D", "A"],
       ["google-pixel-tablet", "B", "A+"],
+      ["lululemon-mirror", "E", "B"],
     ];
-    // the Mirror's Vitro grade stays off the site
-    expect(vitroFor(frameById("lululemon-mirror")!)).toBeNull();
     for (const [id, web, vitro] of want) {
       expect(letter(clarityFor(id)), `${id} web`).toBe(web);
       const frame = frameById(id);

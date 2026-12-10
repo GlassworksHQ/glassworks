@@ -15,9 +15,9 @@ const REPO = resolve(HERE, '..', '..', '..');
 const COMMITTED = join(REPO, 'engines', 'engine-vitro', 'src', 'test', 'parity');
 
 /** A symlink, or the test skipped where the system won't make one (Windows without developer mode). */
-function link(t, target, path) {
+function link(t, target, path, type = 'dir') {
   try {
-    symlinkSync(target, path, 'dir');
+    symlinkSync(target, path, type);
     return true;
   } catch (e) {
     if (e.code === 'EPERM' || e.code === 'ENOTSUP') {
@@ -228,5 +228,206 @@ test("every entry already under a local corpus's output folders is checked befor
     const run = capture(tmp, ['capture', '--root', local, '--real-ha', '--cases', 'tile-light']);
     assert.notEqual(run.status, 0);
     assert.match(run.stderr, /committed corpus/, run.stderr);
+  });
+});
+
+// ---- Reference provenance (#1725, #1770): every committed reference, PNG and asset must come from the fake HA ----
+
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('buildSharedRef and buildCaseRef stamp provenance and PNG hashes onto written files', async () => {
+  const {
+    REF_SOURCE_FAKEHA, REF_SOURCE_REAL_HA, refSource,
+    buildSharedRef, buildCaseRef, checkRefProvenance, pinnedFakeNow, pinnedHaVersions, writeCorpusFiles,
+  } = await import('../lib/args.mjs');
+  assert.equal(REF_SOURCE_FAKEHA, 'fakeha');
+  assert.equal(REF_SOURCE_REAL_HA, 'real-ha');
+  assert.equal(refSource(true), 'fakeha');
+  assert.equal(refSource(false), 'real-ha');
+
+  const source = readFileSync(join(HERE, '..', 'capture.mjs'), 'utf8');
+  assert.match(source, /buildSharedRef\(/, 'capture.mjs writes shared.json via buildSharedRef');
+  assert.match(source, /buildCaseRef\(/, 'capture.mjs writes case refs via buildCaseRef');
+
+  const now = pinnedFakeNow(COMMITTED);
+  const version = [...pinnedHaVersions()][0];
+
+  withTmp((tmp) => {
+    // fakeMode = true writes files that pass checkRefProvenance verbatim.
+    const committed = committedCopy(join(tmp, 'fake-written'));
+    const shared = buildSharedRef({ fake: true, haVersion: version, haConfig: { time_zone: 'America/Chicago', unit_system: {}, language: 'en', location_name: 'Home' }, themes: {} });
+    const ref = buildCaseRef({ fake: true, png: TINY_PNG, fields: { case: 'ok', frame: 's1', haVersion: version, now, stable: true } });
+    writeCorpusFiles([
+      [join(committed, 'refs', 'shared.json'), JSON.stringify(shared, null, 1) + '\n'],
+      [join(committed, 'refs', 's1', 'ok.png'), TINY_PNG],
+      [join(committed, 'refs', 's1', 'ok.json'), JSON.stringify(ref, null, 1) + '\n'],
+    ], { fake: true });
+    assert.deepEqual(checkRefProvenance(committed), []);
+
+    // fakeMode = false writes real-ha files rejected under force: true.
+    const local = join(tmp, 'real-written');
+    mkdirSync(join(local, 'corpus'), { recursive: true });
+    const realShared = buildSharedRef({ fake: false, haVersion: version, haConfig: {}, themes: {} });
+    const realRef = buildCaseRef({ fake: false, png: TINY_PNG, fields: { case: 'ok', frame: 's1', haVersion: version, now, stable: true } });
+    writeCorpusFiles([
+      [join(local, 'refs', 'shared.json'), JSON.stringify(realShared, null, 1) + '\n'],
+      [join(local, 'refs', 's1', 'ok.png'), TINY_PNG],
+      [join(local, 'refs', 's1', 'ok.json'), JSON.stringify(realRef, null, 1) + '\n'],
+    ], { fake: false });
+    assert.deepEqual(checkRefProvenance(local), [], 'local corpus skipped without force');
+    const forced = checkRefProvenance(local, { force: true });
+    assert.ok(forced.some((m) => m.includes('shared.json') && m.includes('real-ha')), forced.join('\n'));
+    assert.ok(forced.some((m) => m.includes('s1/ok.json') && m.includes('real-ha')), forced.join('\n'));
+  });
+});
+
+test('every committed parity reference, PNG, and asset passes provenance checks', async () => {
+  const { checkRefProvenance } = await import('../lib/args.mjs');
+  assert.equal(existsSync(join(COMMITTED, 'refs', 'shared.json')), true, 'committed refs/shared.json exists');
+  assert.deepEqual(checkRefProvenance(COMMITTED), []);
+});
+
+test('checkRefProvenance verifies fakeha label against now/haVersion, PNG hashes/pairing, and assets/', async (t) => {
+  const { checkRefProvenance, pinnedFakeNow, pinnedHaVersions, sha256Hex } = await import('../lib/args.mjs');
+  const now = pinnedFakeNow(COMMITTED);
+  const versions = [...pinnedHaVersions()];
+  assert.equal(now, 1794499680000);
+  assert.ok(versions.length >= 2, `expected pinned versions from frontend_pin.py, got ${versions}`);
+  const hash = sha256Hex(TINY_PNG);
+
+  withTmp((tmp) => {
+    const committed = committedCopy(join(tmp, 'some-checkout-copy'));
+    mkdirSync(join(committed, 'refs', 's1'), { recursive: true });
+    mkdirSync(join(committed, 'assets', 'static', 'icons'), { recursive: true });
+    writeFileSync(join(committed, 'refs', 'shared.json'), JSON.stringify({ source: 'fakeha', haVersion: versions[0] }) + '\n');
+    writeFileSync(join(committed, 'refs', 's1', 'ok.png'), TINY_PNG);
+    writeFileSync(join(committed, 'refs', 's1', 'ok.json'), JSON.stringify({ case: 'ok', source: 'fakeha', haVersion: versions[0], now, pngSha256: hash }) + '\n');
+    writeFileSync(join(committed, 'refs', 's1', 'older.png'), TINY_PNG);
+    writeFileSync(join(committed, 'refs', 's1', 'older.json'), JSON.stringify({ case: 'older', source: 'fakeha', haVersion: versions[1], now, pngSha256: hash }) + '\n');
+    writeFileSync(join(committed, 'assets', 'static', 'icons', 'favicon.png'), TINY_PNG);
+    assert.deepEqual(checkRefProvenance(committed), []);
+
+    // Hand-copied real-HA ref with source "real-ha".
+    writeFileSync(join(committed, 'refs', 's1', 'copied.png'), TINY_PNG);
+    writeFileSync(join(committed, 'refs', 's1', 'copied.json'), JSON.stringify({ case: 'copied', source: 'real-ha', haVersion: versions[0], now, pngSha256: hash }) + '\n');
+    // Hand-forged "fakeha" label with wrong now or unpinned haVersion.
+    writeFileSync(join(committed, 'refs', 's1', 'wrong-now.png'), TINY_PNG);
+    writeFileSync(join(committed, 'refs', 's1', 'wrong-now.json'), JSON.stringify({ case: 'wrong-now', source: 'fakeha', haVersion: versions[0], now: 1700000000000, pngSha256: hash }) + '\n');
+    writeFileSync(join(committed, 'refs', 's1', 'wrong-ver.png'), TINY_PNG);
+    writeFileSync(join(committed, 'refs', 's1', 'wrong-ver.json'), JSON.stringify({ case: 'wrong-ver', source: 'fakeha', haVersion: '2026.9.1', now, pngSha256: hash }) + '\n');
+    // Real-HA PNG swapped next to a stamped JSON (hash mismatch).
+    const otherPng = Buffer.concat([TINY_PNG, Buffer.from([0x00])]);
+    writeFileSync(join(committed, 'refs', 's1', 'swapped.png'), otherPng);
+    writeFileSync(join(committed, 'refs', 's1', 'swapped.json'), JSON.stringify({ case: 'swapped', source: 'fakeha', haVersion: versions[0], now, pngSha256: hash }) + '\n');
+    // Non-PNG bytes even when hash matches.
+    const notPng = Buffer.from('not-a-png');
+    writeFileSync(join(committed, 'refs', 's1', 'not-png.png'), notPng);
+    writeFileSync(join(committed, 'refs', 's1', 'not-png.json'), JSON.stringify({ case: 'not-png', source: 'fakeha', haVersion: versions[0], now, pngSha256: sha256Hex(notPng) }) + '\n');
+    // Missing sibling PNG, orphan PNG, unexpected file, unstamped JSON, broken JSON.
+    writeFileSync(join(committed, 'refs', 's1', 'no-png.json'), JSON.stringify({ case: 'no-png', source: 'fakeha', haVersion: versions[0], now, pngSha256: hash }) + '\n');
+    writeFileSync(join(committed, 'refs', 's1', 'orphan.png'), TINY_PNG);
+    writeFileSync(join(committed, 'refs', 's1', 'stray.txt'), 'stray\n');
+    writeFileSync(join(committed, 'refs', 's1', 'missing.png'), TINY_PNG);
+    writeFileSync(join(committed, 'refs', 's1', 'missing.json'), JSON.stringify({ case: 'missing', haVersion: versions[0], now, pngSha256: hash }) + '\n');
+    writeFileSync(join(committed, 'refs', 's1', 'broken.json'), '{not-json\n');
+    // Unpinned haVersion on shared.json.
+    writeFileSync(join(committed, 'refs', 'shared.json'), JSON.stringify({ source: 'fakeha', haVersion: '2025.1.0' }) + '\n');
+    // Non-/static asset copied from a real HA.
+    mkdirSync(join(committed, 'assets', 'local'), { recursive: true });
+    writeFileSync(join(committed, 'assets', 'local', 'family.png'), TINY_PNG);
+
+    // Passing allowUnstamped does nothing now that the option is gone.
+    const bad = checkRefProvenance(committed, { allowUnstamped: ['s1/missing.json'] });
+    assert.ok(bad.some((m) => m.includes('shared.json') && m.includes('haVersion')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/copied.json') && m.includes('real-ha')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/wrong-now.json') && m.includes('now')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/wrong-ver.json') && m.includes('haVersion')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/swapped.png') && m.includes('SHA-256')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/not-png.png') && m.includes('PNG')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/no-png.json') && m.includes('PNG')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/orphan.png') && m.includes('without')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/stray.txt') && m.includes('unexpected')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/missing.json') && m.includes('missing')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('s1/broken.json')), bad.join('\n'));
+    assert.ok(bad.some((m) => m.includes('assets/local/family.png')), bad.join('\n'));
+
+    // A committed corpus reached through a symlink is still checked.
+    const viaLink = join(tmp, 'linked-corpus');
+    if (link(t, committed, viaLink)) {
+      assert.ok(checkRefProvenance(viaLink).some((m) => m.includes('s1/copied.json')));
+    }
+  });
+});
+
+test('checkRefProvenance rejects refs/shared.png even when refs/shared.json exists', async () => {
+  const { checkRefProvenance, pinnedHaVersions } = await import('../lib/args.mjs');
+  const version = [...pinnedHaVersions()][0];
+  withTmp((tmp) => {
+    const committed = committedCopy(join(tmp, 'shared-png'));
+    mkdirSync(join(committed, 'refs'), { recursive: true });
+    writeFileSync(join(committed, 'refs', 'shared.json'), JSON.stringify({ source: 'fakeha', haVersion: version }) + '\n');
+    writeFileSync(join(committed, 'refs', 'shared.png'), TINY_PNG);
+    const problems = checkRefProvenance(committed);
+    assert.ok(problems.some((m) => m.includes('shared.png')), `expected shared.png rejection, got: ${problems.join('\n')}`);
+  });
+});
+
+test('checkRefProvenance rejects symlinks under assets/static/ resolving outside', async (t) => {
+  const { checkRefProvenance } = await import('../lib/args.mjs');
+  withTmp((tmp) => {
+    const outside = join(tmp, 'real.png');
+    writeFileSync(outside, TINY_PNG);
+    const committed = committedCopy(join(tmp, 'asset-escape'));
+    mkdirSync(join(committed, 'assets', 'static'), { recursive: true });
+    const escapeLink = join(committed, 'assets', 'static', 'x.png');
+    if (!link(t, outside, escapeLink, 'file')) return;
+    const problems = checkRefProvenance(committed);
+    assert.ok(
+      problems.some((m) => m.includes('assets/static/x.png') && m.includes('outside')),
+      `expected outside-static rejection, got: ${problems.join('\n')}`,
+    );
+  });
+});
+
+test('pinnedFakeNow handles DST transitions as fakehome.py does', async () => {
+  const { pinnedFakeNow } = await import('../lib/args.mjs');
+  withTmp((tmp) => {
+    // 2026-03-08 02:00 America/Chicago springs forward CST (-6) -> CDT (-5): 03:30 CDT is 08:30Z, not 09:30Z.
+    const spring = join(tmp, 'spring');
+    mkdirSync(spring, { recursive: true });
+    writeFileSync(join(spring, 'home.json'), JSON.stringify({
+      now: '2026-03-08T03:30:00',
+      config: { time_zone: 'America/Chicago' },
+    }));
+    assert.equal(pinnedFakeNow(spring), Date.UTC(2026, 2, 8, 8, 30, 0));
+
+    // 2026-11-01 02:00 America/Chicago falls back CDT (-5) -> CST (-6): 02:30 CST is 08:30Z, not 07:30Z.
+    const fall = join(tmp, 'fall');
+    mkdirSync(fall, { recursive: true });
+    writeFileSync(join(fall, 'home.json'), JSON.stringify({
+      now: '2026-11-01T02:30:00',
+      config: { time_zone: 'America/Chicago' },
+    }));
+    assert.equal(pinnedFakeNow(fall), Date.UTC(2026, 10, 1, 8, 30, 0));
+  });
+});
+
+test('pinnedHaVersions ignores commented-out tuples inside RELEASES', async () => {
+  const { pinnedHaVersions } = await import('../lib/args.mjs');
+  withTmp((tmp) => {
+    const pinFile = join(tmp, 'frontend_pin.py');
+    const hex = 'a'.repeat(64);
+    writeFileSync(pinFile, [
+      'RELEASES = {',
+      `    # "20260101.0": ("https://example.invalid/old.whl", "${hex}", "2026.1.0"),`,
+      `    "20261125.1": ("https://example.invalid/new.whl", "${hex}", "2026.12.0b2"),  # "20260202.0": ("x", "${hex}", "2026.2.0")`,
+      '}',
+      '',
+    ].join('\n'));
+    const versions = pinnedHaVersions(pinFile);
+    assert.deepEqual([...versions], ['2026.12.0b2']);
   });
 });

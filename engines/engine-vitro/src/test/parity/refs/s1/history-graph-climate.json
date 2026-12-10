@@ -1,6 +1,8 @@
 {
  "case": "history-graph-climate",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "00c87046ef1ccf66b67145adb4512fa7666ca4329f7fb5b8a7813719b9bd4090",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

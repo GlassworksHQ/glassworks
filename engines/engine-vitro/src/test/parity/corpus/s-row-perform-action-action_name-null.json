@@ -1,0 +1,28 @@
+{
+ "title": "row:perform-action: action_name = null (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "action_name",
+   "arm": "null"
+  }
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "perform-action",
+    "name": "Wake",
+    "action": "homeassistant.update_entity",
+    "action_name": null
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

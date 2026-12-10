@@ -40,7 +40,9 @@ import java.util.concurrent.atomic.AtomicInteger
  *   takes nothing) and [connectionEnded] (the display counters reset).
  * - [storeWriteLock] is the client's close fence: held while [HaDisplay] and [HaLocale] are written, so no write lands
  *   after close() returns. Nothing is sent under it here. (Under it, an entity snapshot of [HaEntitySync] calls
- *   [loadDisplayFor], which sends and touches only atomics.)
+ *   [loadDisplayFor], which sends through [DisplayRequests]: atomics, and its own `lock`, a leaf.)
+ * - [DisplayRequests]' `lock` (a plain monitor) guards the connect request's state and the domains left waiting for
+ *   it: a leaf. Only lock-free reads of [HaDisplay] happen inside it, and nothing is sent under it.
  *
  * None of these four is ever taken inside another, so with the client's and the transport's the order is:
  *
@@ -50,7 +52,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * entitySubLock  → queueLock, EntityStore              (HaEntitySync)
  * storeWriteLock → queueLock, EntityStore, HaDisplay, HaLocale
  * a held subscription's monitor → queueLock            (HaDashboardClient)
- * accessLock, sendLock, backoffLock, timerLock, burstLock ([RegistryBursts]): leaves
+ * accessLock, sendLock, backoffLock, timerLock, burstLock ([RegistryBursts]), DisplayRequests' lock: leaves
  * end of a connection (reader thread): queueLock, released → registryLock (entity subscriptions dropped)
  *                                      → [requests fail, no lock] → registryLock (display counters reset)
  * ```
@@ -324,23 +326,23 @@ internal class HaBootstrapMetadata(
 
     /**
      * [urlPath] has no saved config: HA's frontend shows its default view, except for the default dashboard when HA
-     * has no `lovelace` dashboard (`ha-panel-lovelace.ts` `_fetchConfig`): that goes to the Home panel, HA's own. A
+     * has no `lovelace` dashboard (`ha-panel-lovelace.ts` `_fetchConfig`): that goes to the Home panel (#1855). A
      * path that is no panel (a dashboard deleted since, or panels HA refused) is HA's router's to answer, not a view.
      */
-    private fun noConfig(urlPath: String?) {
+    private fun noConfig(urlPath: String?, fetch: Int) {
         val path = urlPath?.ifEmpty { null } ?: DEFAULT_DASHBOARD_PANEL
         if (path != DEFAULT_DASHBOARD_PANEL) {
             return if (panels?.contains(path) == true) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig())
             else listener.onDashboardConfigFailed(urlPath, CONFIG_NOT_FOUND)
         }
         transport.request(JSONObject().put("type", "lovelace/dashboards/list")) { res ->
-            // The connection, not HA, failed: the reconnect fetches the dashboard again.
-            if (isTransportError(res)) return@request
-            val list = res.optJSONArray("result") ?: JSONArray()
+            // The connection, not HA, failed: the reconnect fetches the dashboard again. A newer fetch has its own answer.
+            if (isTransportError(res) || !stillShown(urlPath) || pathLock.locked { dashboardFetch != fetch }) return@request
+            // A list HA refused is no proof there's no `lovelace` dashboard: its error, tried again on the next connection.
+            val list = res.takeIf { it.optBoolean("success", false) }?.optJSONArray("result") ?: return@request listener
+                .onDashboardConfigFailed(urlPath, res.optJSONObject("error")?.optString("code", "").orEmpty().ifEmpty { "unknown_error" })
             val has = (0 until list.length()).any { list.optJSONObject(it)?.optString("url_path") == DEFAULT_DASHBOARD_PANEL }
-            if (!stillShown(urlPath)) return@request
-            if (has) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig())
-            else listener.onDashboardConfigFailed(urlPath, CONFIG_NOT_FOUND)
+            if (has) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig()) else listener.onSentToHomePanel(urlPath)
         }
     }
 
@@ -408,7 +410,7 @@ internal class HaBootstrapMetadata(
                     ok && generated.generates(cfgObj, urlPath) -> generated.start(fetch, urlPath, cfgObj, { stillShown(urlPath) },
                         { listener.onDashboardConfig(urlPath, it) }, { listener.onDashboardConfigFailed(urlPath, it) })
                     ok -> DashboardConfigRead.deliver(listener, urlPath, cfgObj)
-                    code == CONFIG_NOT_FOUND -> noConfig(urlPath)
+                    code == CONFIG_NOT_FOUND -> noConfig(urlPath, fetch)
                     else -> listener.onDashboardConfigFailed(urlPath, code)
                 }
             }
@@ -541,7 +543,7 @@ internal class HaBootstrapMetadata(
                 // An area put on a floor: its name needs the floors, read now if they aren't followed yet.
                 if (kind == HassRegistries.Kind.AREAS) followFloorsIfNeeded(gen)
                 // A new entity may be of an integration whose icons and state words aren't in yet.
-                if (kind == HassRegistries.Kind.ENTITIES) loadDisplayFor(displayIds())
+                if (kind == HassRegistries.Kind.ENTITIES) { requests.registryLoaded(gen); loadDisplayFor(displayIds()) }
                 settleDisplay(gen)
             }
             if (epoch < 0) return@request
@@ -621,8 +623,7 @@ internal class HaBootstrapMetadata(
      * once when the whole batch is in, not once early and again after. [send] gets the batch's connection, which its
      * requests are counted for: never a later one, even if this one ends meanwhile. One already ended sends nothing.
      */
-    private inline fun displayBatch(send: (gen: Int) -> Unit) {
-        val gen = transport.generation
+    private inline fun displayBatch(gen: Int = transport.generation, send: (gen: Int) -> Unit) {
         if (!displayCount.count(gen)) return
         try {
             send(gen)
@@ -636,33 +637,12 @@ internal class HaBootstrapMetadata(
      * ones with a translation key), the way HA's frontend loads them, and re-renders once they've all arrived. Also
      * for an entity subscription's first snapshot ([HaEntitySync]), under the client's [storeWriteLock].
      */
-    fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen ->
-        val (domains, platforms) = HaDisplay.missingFor(entityIds)
-        // Marked asked only while the batch's connection is current: a stale batch leaves the next connection's set alone.
-        val newDomains = displayCount.reserve(gen, domains.map { "d:$it" }).map { it.substring(2) }
-        val newPlatforms = displayCount.reserve(gen, platforms.map { "p:$it" }).map { it.substring(2) }
-        fun ask(type: String, category: String, names: List<String>, apply: (JSONObject) -> Unit) {
-            if (names.isEmpty()) return
-            val msg = JSONObject().put("type", type).put("category", category).put("integration", JSONArray(names))
-            val language = HaLocale.current.language
-            if (type == "frontend/get_translations") msg.put("language", language)
-            // The batch's connection: one that ended since sends nothing, never on the next one's count.
-            if (!displayCount.count(gen)) return
-            val sent = transport.request(msg, expectedGen = gen) { res ->
-                if (gen != transport.generation) return@request
-                // Words in a language the user has left since: the request in the new one is on its way.
-                if (type == "frontend/get_translations" && language != HaLocale.current.language) { settleDisplay(gen); return@request }
-                // Refused: nothing more comes this connection, and a More Info sheet doesn't wait for it (#1744).
-                if (res.optBoolean("success", false)) res.optJSONObject("result")?.let { r -> applyDisplay { apply(r) } }
-                else applyDisplay { HaDisplay.refused(category == "entity_component", type == "frontend/get_icons", names) }
-                settleDisplay(gen)
-            }
-            if (sent < 0) settleDisplay(gen) // not sent (the connection is going): nothing else will settle it
-        }
-        ask("frontend/get_icons", "entity_component", newDomains) { HaDisplay.applyIcons(it, true, newDomains) }
-        ask("frontend/get_translations", "entity_component", newDomains) { HaDisplay.applyTranslations(it, true, newDomains) }
-        ask("frontend/get_icons", "entity", newPlatforms) { HaDisplay.applyIcons(it, false, newPlatforms) }
-        ask("frontend/get_translations", "entity", newPlatforms) { HaDisplay.applyTranslations(it, false, newPlatforms) }
+    fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen -> requests.load(gen, entityIds) }
+
+    /** The display requests ([DisplayRequests]): every component's words at connect, the rest per domain. */
+    private val requests = DisplayRequests(transport, displayCount, { write -> applyDisplay(write) }, ::settleDisplay) { gen ->
+        // Not for the last answer out: its settle tells every listener, the waiting sheets' too, once (#1808 review).
+        if (!closed.get() && !displayCount.isLast(gen)) store.renotifyWordsIn()
     }
 
     /**
@@ -687,12 +667,22 @@ internal class HaBootstrapMetadata(
 
     /** The words of a language the user just picked: HA's backend translations again, and its frontend strings. */
     private fun languageChanged() {
-        storeWriteLock.locked {
+        languageChangeSeamForTests?.invoke()
+        // The clear and the connection it's for, read as one step: what's forgotten is asked for again on that
+        // connection, or by its startup when it hasn't run yet (a change on HaFrontend's thread just after `auth_ok`,
+        // or between connections): not before it, whose reset would lose their count (#1824, #1826, #1834 review).
+        val gen = storeWriteLock.locked {
             if (closed.get()) return
-            HaDisplay.forgetTranslations()
-            displayCount.requested.removeAll { it.startsWith("d:") || it.startsWith("p:") }
+            requests.languageChanged {
+                HaDisplay.forgetTranslations()
+                displayCount.requested.removeAll { it.startsWith("d:") || it.startsWith("p:") || it.startsWith("pw:") }
+            }
         }
-        loadDisplayFor(displayIds())
+        if (gen != null) {
+            requests.loadComponentWords(gen)
+            // On that connection only: a later one's startup asks for them itself.
+            displayBatch(gen) { requests.load(it, displayIds()) }
+        }
         ensureStrings()
     }
 
@@ -750,9 +740,14 @@ internal class HaBootstrapMetadata(
         HaDisplay.connectionTo(origin)
         // 0. The user's language and formats (HA's translations-mixin subscribes to them on connect), first: the
         // translations asked for below are in that language. Its first event is the current value.
-        transport.subscribe(JSONObject().put("type", "frontend/subscribe_user_data").put("key", "language")) { ev ->
+        val languageGen = transport.generation // the startup's words wait for the language on this connection (#1793)
+        transport.subscribeWithId(JSONObject().put("type", "frontend/subscribe_user_data").put("key", "language"),
+            onError = { requests.languageKnown(languageGen) }) { _, ev ->
             applyLocale { HaLocale.applyUserData(ev.optJSONObject("value")) }
+            requests.languageKnown(languageGen)
         }
+        // The components HA loads from now on, before any request for every component's words goes (#1809).
+        requests.followComponents()
         // HA's frontend strings in the language in use now; a profile language arriving asks again. Every connection
         // reads HA's index again (it may have been upgraded since); an unchanged frontend reuses its cached files.
         ensureStrings(revalidate = true)
@@ -840,8 +835,10 @@ internal class HaBootstrapMetadata(
             fetchPanels()
             fetchDashboardList()
         }
-        // 7. Display data, after everything the first paint needs: the entity registry, then the icons and state
-        // translations for the view's entities.
+        // 7. Display data, after everything the first paint needs: every loaded component's state words in one request
+        // (HA's hassConnected), so More Info of any entity has its words, then the entity registry, and the view's icons.
+        // In the user's language: sent once it's known, not first in the device's and again in theirs (#1793).
+        requests.loadComponentWordsOnceLanguageKnown()
         // The registry counts as one display request: when it is the only one that succeeds, cards still re-render.
         // Sent as one batch: the first answer can't re-render before the other requests are counted.
         displayBatch { gen ->
@@ -849,6 +846,8 @@ internal class HaBootstrapMetadata(
             transport.request(JSONObject().put("type", "config/entity_registry/list_for_display")) { res ->
                 if (gen != transport.generation) return@request
                 if (res.optBoolean("success", false)) res.optJSONObject("result")?.let { r -> applyDisplay { HaDisplay.applyRegistry(r) } }
+                // The integrations' words its entities read by translation_key first (#1793), then what the view lacks.
+                requests.registryLoaded(gen)
                 loadDisplayFor(displayIds())
                 settleDisplay(gen)
             }
@@ -946,3 +945,6 @@ internal class HaBootstrapMetadata(
         val DISPLAY_REGISTRIES = setOf(HassRegistries.Kind.ENTITIES, HassRegistries.Kind.DEVICES, HassRegistries.Kind.AREAS)
     }
 }
+
+/** Tests: runs as a language change starts, before it forgets the words in the old language (a reconnect then, #1834). */
+@Volatile internal var languageChangeSeamForTests: (() -> Unit)? = null

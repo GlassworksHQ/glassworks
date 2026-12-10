@@ -1,6 +1,8 @@
 {
  "case": "m-tile-lock-unlocked",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "25398bacab7374c70c0e2ec856138f51080862e48ee895aae548d9f488da4697",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

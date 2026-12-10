@@ -1,6 +1,8 @@
 {
  "case": "s-row-call-service-base",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a27ee50f0ffdad000dfd9d26b7f0acff58f113e49076a38a71e3578c032b9939",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

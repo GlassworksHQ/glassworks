@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-alarm-control-panel-layout-horizontal",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b4dac21a8be06d66a2577efc97a46329c1e24b18cfa1c3c0ec48f99fe6756ba1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

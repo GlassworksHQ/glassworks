@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-lock-icon-mdi-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b26bf04c69e8e7710452e4aacc64fa51666fc8411e26e57297f285b31a84fe0a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

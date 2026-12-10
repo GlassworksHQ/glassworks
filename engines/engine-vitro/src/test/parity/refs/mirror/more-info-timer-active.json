@@ -1,6 +1,9 @@
 {
  "case": "more-info-timer-active",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "015bf73c62953774426de463a235753e5c7ae5d282b363a611fbca41d9336b46",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -47,7 +50,7 @@
    "slot": 0,
    "clipped": false,
    "text": "12:34",
-   "x": 310.5,
+   "x": 315.5,
    "y": 92,
    "w": 89,
    "h": 42,
@@ -60,7 +63,7 @@
    "slot": 0,
    "clipped": false,
    "text": "10 minutes ago",
-   "x": 298.8,
+   "x": 303.8,
    "y": 142.19,
    "w": 112.41,
    "h": 19,
@@ -72,8 +75,21 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "0",
+   "x": 296.5,
+   "y": 656.39,
+   "w": 8,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "hh*",
-   "x": 275.5,
+   "x": 280.5,
    "y": 642.39,
    "w": 16,
    "h": 11,
@@ -86,7 +102,7 @@
    "slot": 0,
    "clipped": false,
    "text": ":",
-   "x": 320,
+   "x": 325,
    "y": 649.89,
    "w": 3,
    "h": 16,
@@ -98,8 +114,21 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "30",
+   "x": 350.5,
+   "y": 656.39,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "mm*",
-   "x": 339.5,
+   "x": 344.5,
    "y": 642.39,
    "w": 22,
    "h": 11,
@@ -112,7 +141,7 @@
    "slot": 0,
    "clipped": false,
    "text": ":",
-   "x": 384,
+   "x": 389,
    "y": 649.89,
    "w": 3,
    "h": 16,
@@ -124,8 +153,21 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "00",
+   "x": 408.5,
+   "y": 656.39,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "ss*",
-   "x": 403.5,
+   "x": 408.5,
    "y": 642.39,
    "w": 14,
    "h": 11,
@@ -138,7 +180,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Set",
-   "x": 232,
+   "x": 237,
    "y": 718.39,
    "w": 21,
    "h": 16,
@@ -151,7 +193,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Pause",
-   "x": 287,
+   "x": 292,
    "y": 718.39,
    "w": 40,
    "h": 16,
@@ -164,7 +206,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Cancel",
-   "x": 361,
+   "x": 366,
    "y": 718.39,
    "w": 44,
    "h": 16,
@@ -177,7 +219,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Finish",
-   "x": 439,
+   "x": 444,
    "y": 718.39,
    "w": 39,
    "h": 16,
@@ -248,6 +290,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

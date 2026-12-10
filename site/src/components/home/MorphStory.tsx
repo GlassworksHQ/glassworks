@@ -1385,7 +1385,7 @@ export function MorphStory({
           )}
           <h1 className={s.h1}>Your home, on the wall</h1>
           <p className={s.lede}>
-            Open-source Home Assistant panels for dedicated wall switches, smart mirrors, and Android tablets. Boots straight into your dashboard with local Assist voice, synced music, AirPlay, and native ESPHome control.
+            Turns a wall switch, smart mirror, or Android tablet into a Home Assistant panel: your own dashboard, full screen, with voice and music. Open source, and nothing to install in Home Assistant.
           </p>
           <div className={s.ctas}>
             <a href={KILN} className={s.install}>
@@ -1589,7 +1589,7 @@ export function MorphStory({
             )}
             <h1 className={s.h1}>Your home, on the wall</h1>
             <p className={s.lede}>
-              Open-source Home Assistant panels for dedicated wall switches, smart mirrors, and Android tablets. Boots straight into your dashboard with local Assist voice, synced music, AirPlay, and native ESPHome control.
+              Turns a wall switch, smart mirror, or Android tablet into a Home Assistant panel: your own dashboard, full screen, with voice and music. Open source, and nothing to install in Home Assistant.
             </p>
             <div className={s.ctas}>
               <a href={KILN} className={s.install}>
