@@ -229,14 +229,22 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     internal fun fail(where: String, error: Throwable) {
         if (failure != null) return
         failure = error
+        // The swap first: in a real overflow little stack is left here, and the report may overflow again (#1829 review).
+        ctx.main.post { if (!errorTileShown) showErrorTileContained() }
         VitroFailures.report(where, cardType, error)
-        ctx.main.post { if (!errorTileShown) runCatching { showErrorTile() } }
+    }
+
+    /** [showErrorTile], its own failure logged, never the app's out of memory (#1829 review, as ContainedCard's). */
+    @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
+    private fun showErrorTileContained() = try { showErrorTile() } catch (e: Throwable) {
+        VitroFailures.containOrThrow(e); VitroFailures.report("build", ErrorCardView.TYPE, e)
     }
 
     /**
      * Runs [block], the card's own code outside its build (a state update, a template's answer): a throw turns the
      * card into HA's error card instead of reaching the main looper. Nothing runs once the card has failed.
      */
+    @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
     protected fun guarded(where: String, block: () -> Unit) {
         if (failure != null) return
         try {
@@ -349,6 +357,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     internal var layouts = 0
         private set
 
+    @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
     final override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         measures++
         notFoundWarning?.takeIf { failure == null }?.let { w ->
@@ -398,6 +407,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
+    @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
     final override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         layouts++
         if (failure == null && notFoundWarning != null) {
@@ -442,6 +452,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     internal var replayFailed = false
 
     /** The card's whole draw, its children's included ([setWillNotDraw] false sends every draw here). */
+    @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
     override fun draw(canvas: Canvas) {
         if (failure != null) {
             // The card's own onDraw may be what threw: once it's the error card, only its surface and the error
@@ -504,6 +515,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * a view with an empty outline as one that draws nothing. The card was blank on every panel (#1114), while
      * Robolectric, which draws in software, showed the warning.
      */
+    @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
     private fun drawErrorCard(canvas: Canvas) {
         val saved = canvas.saveCount
         try {
@@ -523,6 +535,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         }
     }
 
+    @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (failure != null && !errorTileShown) return true
         // hui-warning has no action: no tap, hold or ripple while it's in the card's place.
