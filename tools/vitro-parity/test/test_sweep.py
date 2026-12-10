@@ -288,10 +288,31 @@ class SweepTest(unittest.TestCase):
         self.assertGreater(cov["total"]["found"], 0)
         self.assertGreaterEqual(cov["targets"]["card:tile"]["pass"], 1)
 
+    def test_coverage_counts_the_null_axis_apart_from_the_source_arms(self):
+        # #1866's null arms are the sweep's own, not branches.json's: "Arms found" stays what the source has, and the
+        # null arms get their own columns.
+        with tempfile.TemporaryDirectory() as d:
+            report = os.path.join(d, "report.json")
+            with open(report, "w", encoding="utf-8") as fh:
+                json.dump({"results": [{"frame": "s1", "case": "s-tile-name-null", "status": "match"}]}, fh)
+            out = os.path.join(d, "coverage.json")
+            md = S.coverage(report, None, out)
+            with open(out, encoding="utf-8") as fh:
+                cov = json.load(fh)
+        b = json.load(open(S.BRANCHES, encoding="utf-8"))["targets"]["card:tile"]
+        tile = cov["targets"]["card:tile"]
+        self.assertEqual(tile["found"], sum(len(f["arms"]) for f in b["fields"].values()))
+        nulls = [a for a in self.arms if a["target"] == "card:tile" and a["arm"] is None]
+        self.assertEqual(tile["null"], len(nulls))
+        self.assertEqual(tile["nullPass"], 1)
+        self.assertEqual(cov["total"]["null"], len([a for a in self.arms if a["arm"] is None]))
+        self.assertIn("Null arms", md)
+
     def test_coverage_merges_the_shards_reports(self):
         # CI's vitro-parity-generated shards each write a report of their own cases; coverage reads them all from the
         # folder they're downloaded to, as one report holding every case would read.
-        tile = [a["case"] for a in self.arms if a["target"] == "card:tile" and a.get("case")
+        # (the source's arms: a null arm's pass counts in its own column)
+        tile = [a["case"] for a in self.arms if a["target"] == "card:tile" and a.get("case") and a["arm"] is not None
                 and self.cases[a["case"]].get("route", "native") == "native"]
         tile = sorted(set(tile))[:2]
         results = [{"frame": "s1", "case": c, "status": "match"} for c in tile]
