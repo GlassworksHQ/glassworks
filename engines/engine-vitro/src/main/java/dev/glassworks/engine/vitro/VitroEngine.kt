@@ -364,10 +364,14 @@ class VitroEngine(
                 if (!fallbackInFront()) return
                 val from = fallbackLocation
                 if (url != null) fallbackLocation = url
+                // HA's router finishing the arrow's move (`/`, then the default panel) keeps it; any other location drops it.
+                if (pendingBack && url != null && FallbackReturn.isRoot(url, proxyOrigin)) return
+                pendingBack = false
                 if (url != null && FallbackReturn.haBackArrow(currentUrl, from, url, proxyOrigin, history, ::drawsNatively)) {
                     Log.i(logTag, "Home Assistant's back arrow left the page Vitro opened: back to the view it came from")
                     pendingHandBack = null
-                    main.post { if (!disposed && fallbackInFront()) backToNative() }
+                    pendingBack = true
+                    main.post { if (pendingBack && !disposed && fallbackInFront()) { pendingBack = false; backToNative() } }
                     return
                 }
                 if (url != null && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
@@ -435,6 +439,9 @@ class VitroEngine(
 
         /** A dashboard HA's frontend went to, queued to load natively; null once a newer location supersedes it. */
         private var pendingHandBack: String? = null
+
+        /** HA's back arrow ([FallbackReturn.haBackArrow]), queued as Back; false once a location other than a root supersedes it. */
+        private var pendingBack = false
 
         /**
          * The native view HA's More Info dialog was opened over ([VitroView.onMoreInfoInFrontend]), while HA's page shows it:

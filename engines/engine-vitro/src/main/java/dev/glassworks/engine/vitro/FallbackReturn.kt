@@ -45,10 +45,18 @@ internal object FallbackReturn {
         val query = runCatching { java.net.URI(opened).rawQuery }.getOrNull().orEmpty()
         if (query.split('&').none { it == "historyBack" || it.startsWith("historyBack=") }) return false
         if (from != null && !samePath(from, opened)) return false
-        val origin = OAuth.origin(url) ?: return false
-        if (!VitroCardContext.sameOrigin(origin, proxyOrigin) || !LovelaceParser.isDashboardUrl(url) || samePath(url, opened)) return false
-        if (!LovelaceParser.parseRoute(url).second.isNullOrEmpty()) return false
+        if (!isRoot(url, proxyOrigin) || samePath(url, opened)) return false
         return history.any(drawsNatively)
+    }
+
+    /**
+     * [url] is a dashboard's root on the page's Home Assistant ([proxyOrigin]): where HA's router sends `/`. Not a view,
+     * nor a root with HA's dialog or editor over it ([inFrontendWorkflow]): that's HA's page, open on something.
+     */
+    fun isRoot(url: String, proxyOrigin: String?): Boolean {
+        val origin = OAuth.origin(url) ?: return false
+        if (!VitroCardContext.sameOrigin(origin, proxyOrigin) || !LovelaceParser.isDashboardUrl(url)) return false
+        return LovelaceParser.parseRoute(url).second.isNullOrEmpty() && !inFrontendWorkflow(url)
     }
 
     /** [a] and [b] are the same path on the same origin (queries and fragments aside). */

@@ -820,6 +820,39 @@ class VitroFallbackReturnTest {
         assertEquals("$base/home", host.locations.last())
     }
 
+    /** A dashboard root with HA's More Info dialog over it is HA's page open on something, not where its arrow lands. */
+    @Test fun aDialogOverADashboardRootIsNoBack() {
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        summaryTile(page, "light").performClick()
+        awaitMain("HA's Light panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        fb.fallbackOpen().host.onLocationChange("$base/home?more-info-entity-id=light.lounge_lamp")
+        Thread.sleep(150)
+        idle()
+        assertFallback(page, fp)
+        assertEquals("$base/home?more-info-entity-id=light.lounge_lamp", host.locations.last())
+    }
+
+    /**
+     * HA's arrow queues Back, but HA's page moves on (a page that isn't a root) before it runs: the newer location wins,
+     * and Back is dropped. HA's router finishing the arrow's own move (`/`, then the default panel) doesn't drop it.
+     */
+    @Test fun aLocationAfterTheArrowBeforeItsBackRunsDropsTheBack() {
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        summaryTile(page, "light").performClick()
+        awaitMain("HA's Light panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        fb.fallbackOpen().host.onLocationChange("$base/home")
+        fb.fallbackOpen().host.onLocationChange("$base/config/dashboard")
+        Thread.sleep(150)
+        idle()
+        assertFallback(page, fp)
+        assertEquals("$base/config/dashboard", host.locations.last())
+        assertEquals("HA's page isn't reopened", listOf("$base/light?historyBack=1"), fp.loads.toList())
+    }
+
     /** Started on `/light?historyBack=1` with nothing Vitro drew before it: HA's arrow is HA's to follow, in its page. */
     @Test fun homeAssistantsBackArrowWithNothingToGoBackToStaysHomeAssistants() {
         server.otherPanels = summaryPanels
