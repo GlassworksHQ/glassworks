@@ -65,6 +65,7 @@ class HaDashboardClientTest {
         val failedConfigs = CopyOnWriteArrayList<Pair<String?, String>>()
         val users = CopyOnWriteArrayList<JSONObject>()
         val refused = CopyOnWriteArrayList<String?>()
+        val sentHome = CopyOnWriteArrayList<String?>()
 
         /**
          * Runs inside onConnected (with the connection's number), on the reader thread: the connection is authenticated
@@ -86,6 +87,7 @@ class HaDashboardClientTest {
             onConfigCallback?.invoke(urlPath, config)
         }
         override fun onDashboardConfigFailed(urlPath: String?, code: String) { failedConfigs += urlPath to code }
+        override fun onSentToHomePanel(urlPath: String?) { sentHome += urlPath }
         /** Runs inside onDisconnected, on the reader thread, before the lost connection's state ends (failOutstanding). */
         @Volatile var duringDisconnect: (() -> Unit)? = null
         override fun onDisconnected(reason: String) {
@@ -507,9 +509,9 @@ class HaDashboardClientTest {
     }
 
     /**
-     * #1794 review: a language event that never comes holds back only the connect request, not the words. While that
-     * request is merely wanted (not sent), each domain's words are asked for one by one as before #1785: they wait for it
-     * only once it's out (DisplayRequests.load).
+     * #1794 review: a language event that never comes holds back the connect request (for LANGUAGE_WAIT_MS, #1826), not
+     * the domains' words. While that request is merely wanted (not sent), each domain's words are asked for one by one as
+     * before #1785: they wait for it only once it's out (DisplayRequests.load).
      */
     @Test
     fun noLanguageEventLeavesEachDomainsWordsAskedForAsBefore() {
@@ -645,32 +647,84 @@ class HaDashboardClientTest {
     }
 
     /**
-     * #1798 review: the per-domain path asks for a followed keyed entity's integration words before the user's language
-     * is known (the registry in first); the language then turns out to be the device's, so nothing is forgotten, and the
-     * connect's request, going out now, doesn't ask for them again: one reservation (`pw:`) for both paths.
+     * #1798 review, #1826: a followed keyed entity's integration words wait for the user's language, as the connect's
+     * request does: the per-domain path asks for its icons before it's known (the registry in first), not its words. The
+     * language then turns out to be the device's, and the connect's request asks for them once.
      */
     @Test
-    fun wordsTheViewAskedForBeforeTheLanguageArentAskedForAgainByTheConnectsRequest() {
+    fun aFollowedKeyedEntitysIntegrationWordsWaitForTheLanguageAndAreAskedForOnce() {
         keyedRegistry()
         server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
             .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
-        server.holdTypes += "frontend/get_translations" // the view's words still on their way when the language comes
         try {
             val c = connected(connect = userDataConnect(JSONObject(), null))
-            awaitCondition("the view's request for them") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+            awaitCondition("the view's request for its icons") { integrationIconAsks("home_connect") > 0 }
+            c.roundTrip() // and its words, had it asked for them
+            assertTrue("its words wait for the language", entityWordsAsks().isEmpty())
             assertTrue("the connect's request waits for the language", componentWordsAsks().none { !it.has("integration") })
             val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
             val language = dev.glassworks.engine.vitro.data.HaLocale.current.language
             server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", language)))
             awaitCondition("the connect's request out") { componentWordsAsks().any { !it.has("integration") } }
-            c.roundTrip() // and the integrations' words, had it asked for them
-            assertEquals(1, entityWordsAsks().count { "home_connect" in it.integrations() })
-            server.release("frontend/get_translations")
             awaitCondition("then in") { HaDisplay.hasPlatformWords("home_connect") }
+            c.roundTrip()
+            assertEquals(1, entityWordsAsks().count { "home_connect" in it.integrations() })
         } finally {
             dev.glassworks.engine.vitro.data.HaLocale.reset()
         }
     }
+
+    /**
+     * #1826: a followed keyed entity's integration words, with a user whose language isn't the device's, go out once, in
+     * theirs: not first in the device's by the per-domain path and again in theirs by the language change.
+     */
+    @Test
+    fun aFollowedKeyedEntitysIntegrationWordsGoOnceInTheUsersLanguage() {
+        keyedRegistry()
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
+        try {
+            val c = connected(connect = userDataConnect(JSONObject(), null))
+            awaitCondition("the view's request for its icons") { integrationIconAsks("home_connect") > 0 }
+            c.roundTrip()
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "de")))
+            awaitCondition("asked for in German") { entityWordsAsks().any { "home_connect" in it.integrations() && it.optString("language") == "de" } }
+            c.roundTrip()
+            assertEquals("once, in German", listOf("de"), entityWordsAsks().filter { "home_connect" in it.integrations() }.map { it.optString("language") })
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
+     * #1826: a language event that never comes holds the integration words back for [LANGUAGE_WAIT_MS] only, as it does
+     * the connect's request: then the language Vitro has stays (as when HA refuses the subscription), and both go in it.
+     */
+    @Test
+    fun aLanguageEventThatNeverComesHoldsTheWordsBackForAWhileOnly() {
+        keyedRegistry()
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
+        val clock = ManualClock()
+        val c = newClient(connect = userDataConnect(JSONObject(), null), clock = clock)
+        c.subscribeViewEntities(emptySet())
+        c.start(null)
+        awaitCondition("the view's request for its icons") { integrationIconAsks("home_connect") > 0 }
+        c.roundTrip()
+        clock.advance(dev.glassworks.engine.vitro.data.LANGUAGE_WAIT_MS - 1)
+        c.roundTrip()
+        assertTrue("not yet", entityWordsAsks().isEmpty() && componentWordsAsks().none { !it.has("integration") })
+        clock.advance(1)
+        awaitCondition("the integration's words asked for") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+        awaitCondition("and every component's") { componentWordsAsks().any { !it.has("integration") } }
+        c.roundTrip()
+        assertEquals("each once", listOf(1, 1), listOf(
+            entityWordsAsks().count { "home_connect" in it.integrations() }, componentWordsAsks().count { !it.has("integration") }))
+    }
+
+    private fun integrationIconAsks(integration: String) =
+        server.commands("frontend/get_icons").count { it.optString("category") == "entity" && integration in it.integrations() }
 
     /**
      * #1798 review: a language change with a followed keyed entity: while the words in the new language are on their way
@@ -683,7 +737,7 @@ class HaDashboardClientTest {
             .put("sensor.washer_operation", JSONObject("{\"s\": \"run\", \"a\": {}, \"lc\": 1700000000.0, \"lu\": 1700000000.0}"))
         try {
             val c = connected(connect = userDataConnect(JSONObject(), null))
-            awaitCondition("the view's request for them") { entityWordsAsks().any { "home_connect" in it.integrations() } }
+            awaitCondition("the view's request for its icons") { integrationIconAsks("home_connect") > 0 }
             c.roundTrip()
             server.holdTypes += "frontend/get_translations"
             val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
@@ -2565,8 +2619,9 @@ class HaDashboardClientTest {
         server.missingDashboards = setOf("lovelace")
         val c = connected(dashboardPath = "wall-test")
         c.fetchDashboard("lovelace")
-        awaitCondition("failure reported") { listener.failedConfigs.isNotEmpty() }
-        assertEquals(listOf<Pair<String?, String>>("lovelace" to "config_not_found"), listener.failedConfigs.toList())
+        awaitCondition("sent to the Home panel") { listener.sentHome.isNotEmpty() }
+        assertEquals(listOf<String?>("lovelace"), listener.sentHome.toList())
+        assertTrue("no failure: Vitro draws the Home panel (#1855)", listener.failedConfigs.isEmpty())
         // With a `lovelace` dashboard, HA's frontend shows its default view, and so does Vitro.
         server.dashboards = org.json.JSONArray().put(JSONObject().put("url_path", "lovelace").put("title", "Overview"))
         c.fetchDashboard("lovelace")
@@ -2999,9 +3054,48 @@ class HaDashboardClientTest {
         // Reconnected, the dashboard is asked for again; HA's answer, not the lost connection, decides.
         awaitCondition("asked again after the reconnect") { server.commands("lovelace/config").size > configAsked }
         server.release("lovelace/dashboards/list")
-        awaitCondition("HA's answer") { listener.failedConfigs.isNotEmpty() }
+        awaitCondition("HA's answer") { listener.sentHome.isNotEmpty() }
         Thread.sleep(200)
-        assertEquals(listOf<Pair<String?, String>>("lovelace" to "config_not_found"), listener.failedConfigs.toList())
+        assertEquals(listOf<String?>("lovelace"), listener.sentHome.toList())
+        assertTrue(listener.failedConfigs.isEmpty())
+    }
+
+    @Test
+    fun aDashboardListHomeAssistantRefusedIsNoProofThereIsNoLovelaceDashboard() {
+        // #1858 review: HA's error for the list isn't an empty list. Overview isn't sent to the Home panel on it; it
+        // fails with HA's code, which the engine tries again on the next connection or Reload.
+        server.missingDashboards = setOf("lovelace")
+        val c = connected(dashboardPath = "wall-test")
+        server.failDashboardList = true
+        c.fetchDashboard("lovelace")
+        awaitCondition("HA's answer") { listener.failedConfigs.isNotEmpty() || listener.sentHome.isNotEmpty() }
+        Thread.sleep(200)
+        assertTrue("not sent to the Home panel: ${listener.sentHome}", listener.sentHome.isEmpty())
+        assertEquals(listOf<Pair<String?, String>>("lovelace" to "unknown_error"), listener.failedConfigs.toList())
+        // A list that answers, with no `lovelace` dashboard on it: the Home panel.
+        server.failDashboardList = false
+        c.fetchDashboard("lovelace")
+        awaitCondition("sent to the Home panel") { listener.sentHome.isNotEmpty() }
+        assertEquals(listOf<String?>("lovelace"), listener.sentHome.toList())
+    }
+
+    @Test
+    fun anOlderFetchsDashboardListAnswerDoesntSendANewerConfigToTheHomePanel() {
+        // #1858 review: Overview had no config; its list answer comes late, after someone saved a config for it in HA
+        // and `lovelace_updated` fetched it again. That answer is the older fetch's: the saved config stays.
+        server.missingDashboards = setOf("lovelace")
+        val c = connected(dashboardPath = "wall-test")
+        server.holdTypes += "lovelace/dashboards/list"
+        val listed = server.commands("lovelace/dashboards/list").size
+        c.fetchDashboard("lovelace")
+        awaitCondition("asked for the dashboards") { server.commands("lovelace/dashboards/list").size > listed }
+        server.missingDashboards = emptySet()
+        c.fetchDashboard("lovelace")
+        awaitCondition("the saved config") { listener.configs.any { it.first == "lovelace" } }
+        server.release("lovelace/dashboards/list")
+        Thread.sleep(300)
+        assertTrue("the older fetch's answer went nowhere: ${listener.sentHome}", listener.sentHome.isEmpty())
+        assertTrue(listener.failedConfigs.isEmpty())
     }
 
     @Test

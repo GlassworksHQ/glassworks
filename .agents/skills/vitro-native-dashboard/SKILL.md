@@ -20,7 +20,7 @@ A built-in card Vitro draws natively never goes to an island, because the island
 | Dashboard | What Vitro does |
 |---|---|
 | HA's older auto-generated Overview, saved as `strategy: {type: original-states}` on the dashboard or a view | Generates the same cards HA does and draws them. A card or option Vitro doesn't draw (a thermostat's mode buttons, the energy card, `map`) sends that view to HA's frontend |
-| A dashboard with no saved config | Draws HA's default: one sections view with one section headed "New section". The exception is the default dashboard when HA has no dashboard called `lovelace`: HA's frontend sends that one to its Home panel (`/home`), and Vitro leaves it to HA's frontend |
+| A dashboard with no saved config | Draws HA's default: one sections view with one section headed "New section". The exception is the default dashboard when HA has no dashboard called `lovelace`: HA's frontend sends that one to its Home panel (`/home`, the route replaced), and so does Vitro, which draws the Home panel as below |
 | HA's Home panel (`/home`) | Draws its overview view (summaries, areas, favorites, shortcuts, alerts) natively when every card in it is native. Its area, media player and other-devices subviews, and recovery mode, open in HA's frontend |
 | Any other strategy (Areas, Map, a custom strategy) | Opens in HA's frontend |
 

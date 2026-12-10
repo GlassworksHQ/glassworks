@@ -126,12 +126,14 @@ object HomeDashboardStrategy {
     }
 
     /**
-     * Whether Vitro draws the Home panel's view at [viewPath], given Home Assistant's `get_config` [haConfig] (null or
-     * empty while it isn't known: no, HA's page shows the panel as before): the starting view while Home Assistant starts,
-     * else a view of [NATIVE_VIEWS]. Not in recovery mode (HA's `recovery-mode` card).
+     * Whether Vitro draws the Home panel's view at [viewPath], given Home Assistant's `get_config` [haConfig]: the
+     * starting view while Home Assistant starts, else a view of [NATIVE_VIEWS]. Not in recovery mode (HA's
+     * `recovery-mode` card). Null or empty, before the connection has it (a cold start): yes, and the views generated
+     * once it has go to HA's frontend on their own if they must ([dev.glassworks.engine.vitro.compat.WebFallback.viewReason]).
+     * A panel set to the Home panel started on HA's page otherwise, and HA's page never handed it back (#1855).
      */
     fun drawsView(viewPath: String?, haConfig: JSONObject?): Boolean = when {
-        haConfig == null || haConfig.length() == 0 -> false
+        haConfig == null || haConfig.length() == 0 -> true
         haConfig.optString("state", "RUNNING") == "NOT_RUNNING" -> true
         haConfig.optBoolean("recovery_mode", false) -> false
         else -> viewStrategy(viewPath) in NATIVE_VIEWS
@@ -140,15 +142,24 @@ object HomeDashboardStrategy {
     /**
      * True when [url] opens a view of the Home panel that's HA's frontend's to show ([drawsView]), or HA's own editor on
      * it (`?edit=1`): a load goes straight there. With [handBack], HA's page going anywhere on the panel stays HA's page:
-     * a route HA's router replaced with the panel (`/home?<query>`) stays where it was before Vitro drew any of it (the
-     * lululemon Mirror's Back goes to the panel's dashboard, not the Home panel), a view Vitro would only send back is
-     * never reloaded, and a config read before Home Assistant started can't take the page from HA's starting card.
+     * HA's router replaces routes with the panel (`/home?<query>`) and its page doesn't say it replaced one, so the
+     * route handed back from would be a step back that HA's router sends here again, a loop (the lululemon Mirror's Back
+     * goes to the panel's dashboard, natively). A view Vitro would only send back is never reloaded, and a config read
+     * before Home Assistant started can't take the page from HA's starting card.
      */
     fun webOnly(url: String, haConfig: JSONObject?, handBack: Boolean = false): Boolean =
         LovelaceParser.parseRoute(url).let { (dash, view) ->
             val editing = runCatching { java.net.URI(url).rawQuery }.getOrNull().orEmpty().split('&').any { it.startsWith("edit=") }
             dash == PANEL && (handBack || editing || !drawsView(view, haConfig))
         }
+
+    /**
+     * Where HA's frontend sends Overview when it has no saved config and HA no dashboard called `lovelace`
+     * (`ha-panel-lovelace.ts` `_redirectToHome`, `navigate("/home" + location.search, {replace: true})`): the Home
+     * panel on [url]'s origin, with its query. Overview's view and fragment go. Null for no URL.
+     */
+    fun sentHome(url: String): String? = runCatching { java.net.URI(url) }.getOrNull()?.takeIf { it.scheme != null && it.rawAuthority != null }
+        ?.let { u -> "${u.scheme}://${u.rawAuthority}/$PANEL" + (u.rawQuery?.let { "?$it" } ?: "") }
 
     /**
      * Where a `fire-dom-event`'s Home panel event ([ActionConfig.homePanelEvent], `home_panel.type`) hands off to HA's
