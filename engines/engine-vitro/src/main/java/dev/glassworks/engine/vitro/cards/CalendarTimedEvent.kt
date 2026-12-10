@@ -45,8 +45,13 @@ internal class CalendarTimedEvent(
 
     init {
         addView(dot)
-        addView(time)
-        addView(title)
+        // Each text one line that never wraps (`white-space: nowrap`): a title or a time wider than its box runs on
+        // past it and is clipped there, so "PM" never drops to a second line and out of the event's box.
+        for (v in listOf(time, title)) {
+            v.maxLines = 1
+            v.setHorizontallyScrolling(true)
+            addView(v)
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

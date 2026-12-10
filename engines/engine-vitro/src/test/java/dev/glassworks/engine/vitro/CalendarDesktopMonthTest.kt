@@ -144,6 +144,31 @@ class CalendarDesktopMonthTest {
     }
 
     @Test
+    fun aLongTitleIsClippedOnTheTimesLine() {
+        // A title far wider than its 125 px day (Friday the 13th): FullCalendar's list-item event keeps the time and the
+        // title on one `white-space: nowrap` line, the title shrinking first (flex-shrink 100 to the time's 1) and
+        // clipped at its box, never wrapped.
+        val long = "Quarterly boiler service and chimney sweep"
+        val c = card(896, JSONArray("""[{"summary": "$long", "start": "2026-11-13T16:00:00-06:00", "end": "2026-11-13T17:00:00-06:00"}]"""))
+        val time = shown(c, "4:00 PM").single()
+        val title = shown(c, long).single()
+        assertEquals("the time on one line", 1, time.layout.lineCount)
+        assertEquals("the title on one line", 1, title.layout.lineCount)
+        val t = box(c, time)
+        val h = box(c, title)
+        assertEquals("time and title on one line", t[1], h[1], 1f)
+        assertTrue("the title after the time", h[0] >= t[2])
+        // The time whole: its box holds its text (the 1 : 100 shrink takes a fraction of a px from it at most).
+        assertTrue("the time whole", time.width >= time.paint.measureText("4:00 PM") - 1.5f)
+        // The title partly shown: some of it in its box, the rest past it, clipped where its box ends, 3 px before the
+        // day's (the event's 2 px margin and 1 px of padding), Saturday's column starting a line after that.
+        assertTrue("some of the title shows", title.width > 10f * 1.5f)
+        assertTrue("the title runs past its box", title.layout.getLineWidth(0) > title.width)
+        val saturday = box(c, shown(c, "Sat").single())[0]
+        assertEquals("the title's box ends 3 px into its day's end", saturday - (3f + 2f / 3f) * 1.5f, h[2], 2f)
+    }
+
+    @Test
     fun aMultiDayEventIsOneBarAcrossItsDays() {
         val c = card(896)
         val holiday = shown(c, "School holiday").single()
