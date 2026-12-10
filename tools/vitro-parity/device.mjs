@@ -640,6 +640,7 @@ async function main() {
           // long before tells nothing of what the capture shows (#1721).
           if (islandStates.size) {
             const now = Date.now();
+            // eslint-disable-next-line security/detect-non-literal-fs-filename -- the run's own output dir, not user input
             writeFileSync(join(dir, 'islands.json'), JSON.stringify(Object.fromEntries([...islandStates].map(([k, v]) => [k, { ...v, age: now - v.at }])), null, 1));
           }
           done[r.batch] = Date.now() - currentStart;
