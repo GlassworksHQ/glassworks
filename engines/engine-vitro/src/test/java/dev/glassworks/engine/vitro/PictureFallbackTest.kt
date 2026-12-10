@@ -97,6 +97,7 @@ class PictureFallbackTest {
     }
 
     @After fun stop() {
+        PictureFallback.sleptForTests(0)
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
         server.stop(0)
         HaDisplay.reset()
@@ -290,6 +291,35 @@ class PictureFallbackTest {
         activity.setContentView(card)
         settle()
         assertEquals("asked for on its return", 1, requests.count { it == "/local/real/robin.png" })
+        assertTrue("the picture", showsPicture(card))
+    }
+
+    @Test fun aTemplateCardsPendingRetryRunsAtOnceAfterASignInChange() {
+        // #1857 review: a failure from before a sign-in change is asked for again at once (#1838), even with a retry
+        // already planned for the old backoff.
+        PictureFallback.failed("/local/real/robin.png")
+        val card = templateCard("/local/real/robin.png")
+        activity.setContentView(card)
+        settle()
+        assertEquals("skipped", 0, requests.count { it == "/local/real/robin.png" })
+        dev.glassworks.engine.vitro.ui.VitroImageCache.clear()
+        settle()
+        assertEquals("asked for at once, not after the backoff", 1, requests.count { it == "/local/real/robin.png" })
+        assertTrue("the picture", showsPicture(card))
+    }
+
+    @Test fun aTemplateCardsRetryAfterTheScreenWasOffTakesTheTimeItSlept() {
+        // #1857 review: the backoff is elapsed realtime, which runs through deep sleep; a posted delay runs on uptime,
+        // which doesn't. Screen off, a minute asleep (elapsed realtime only), screen on: asked for as the card resumes.
+        PictureFallback.failed("/local/real/robin.png")
+        val card = templateCard("/local/real/robin.png")
+        activity.setContentView(card)
+        settle()
+        card.setViewHidden(true)
+        PictureFallback.sleptForTests(PictureFallback.BACKOFF_MS + 1_000)
+        card.setViewHidden(false)
+        settle()
+        assertEquals("asked for on screen-on", 1, requests.count { it == "/local/real/robin.png" })
         assertTrue("the picture", showsPicture(card))
     }
 
