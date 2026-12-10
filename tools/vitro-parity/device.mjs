@@ -37,7 +37,7 @@ import { startFakeServer } from './lib/fake.mjs';
 import { aliasTransitions, buttonCardTemplates, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeSource } from './lib/devicepage.mjs';
-import { redrawNote, vitroStep } from './lib/redraw.mjs';
+import { mountChanges, mountChangesNote, redrawNote, vitroStep, widthLoopFailures } from './lib/redraw.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { heightOf as planHeightOf, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
 import { prepareEmulator } from './lib/emulator.mjs';
@@ -563,11 +563,22 @@ async function main() {
           // not drawn, or islands that hadn't gone still (#1721), once the screen isn't split for another reason; else kept.
           const unframedSpent = unframedSplits >= UNFRAMED_SPLITS;
           const step = vitroStep(batch, r, { unframedSpent });
+          // How many times each island's mount changed width on this draw (the parity extension's count, #1840). A screen
+          // drawn once more (a blank capture, an island missed, islands not gone still) logs it on each draw, and a card
+          // whose island ran a width loop (#1721) on either draw fails: the redraw's result is kept whatever it shows, so
+          // a loop on the first draw alone would otherwise pass.
+          const counts = mountChanges(islandStates);
+          if (batch.redrawn) console.log(`  ${batch.id}: drawn once more, ${mountChangesNote(counts)}`);
+          for (const [id, why] of Object.entries(widthLoopFailures({ batch, step, r, counts, sections: batchSections(batch.cases.map((c) => byId.get(c))) }))) {
+            if (failures[id]) continue;
+            failures[id] = { why, batch: batch.id, log: '' };
+            console.warn(`::error title=Vitro device parity::${id}: ${why}`);
+          }
           const redraw = (why) => {
             batch.blank = false;
             batch.redrawn = why;
             queue.unshift(batch);
-            console.warn(`  ${redrawNote(r.batch, why, r)}`);
+            console.warn(`  ${redrawNote(r.batch, why, r, counts)}`);
             current = null;
             return send(res, 200, {});
           };

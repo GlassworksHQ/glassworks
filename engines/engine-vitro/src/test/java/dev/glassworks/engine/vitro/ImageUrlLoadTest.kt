@@ -53,6 +53,12 @@ class ImageUrlLoadTest {
     /** A `stall` picture's body stops past the in-memory cap until this opens (its load holds the spool meanwhile). */
     private val stallGate = java.util.concurrent.CountDownLatch(1)
 
+    /**
+     * A `slow` picture's body comes a byte a second until this opens (its load holds one of the loader's threads
+     * meanwhile, and never reaches the read timeout).
+     */
+    private val slowGate = java.util.concurrent.CountDownLatch(1)
+
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             val path = ex.requestURI.path
@@ -69,6 +75,18 @@ class ImageUrlLoadTest {
                 ex.responseHeaders.add("Location", redirect)
                 ex.sendResponseHeaders(if (path.contains("307")) 307 else 302, -1)
                 ex.close()
+                return@createContext
+            }
+            if (path.contains("slow")) {
+                ex.sendResponseHeaders(200, small.size.toLong())
+                ex.responseBody.use { out ->
+                    var sent = 0
+                    while (sent < small.size - 1 && !slowGate.await(1, java.util.concurrent.TimeUnit.SECONDS)) {
+                        out.write(small, sent++, 1)
+                        out.flush()
+                    }
+                    out.write(small, sent, small.size - sent)
+                }
                 return@createContext
             }
             if (path == "/local/utf16") {
@@ -103,7 +121,7 @@ class ImageUrlLoadTest {
         executor = java.util.concurrent.Executors.newCachedThreadPool()
         start()
     }
-    private val base = "http://127.0.0.1:${server.address.port}"
+    private val base: String = "http://127.0.0.1:${server.address.port}"
 
     /** Each request HA's server had, and the `Authorization` it came with ("" for none). */
     private val haAuth = CopyOnWriteArrayList<Pair<String, String>>()
@@ -114,13 +132,20 @@ class ImageUrlLoadTest {
     private val cdn = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             cdnRequests += ex.requestURI.path to (ex.requestHeaders.getFirst("Authorization") ?: "")
+            // A third-party host sending a picture back to HA's origin (#1846).
+            if (ex.requestURI.path.contains("to-ha")) {
+                ex.responseHeaders.add("Location", "$base/local/banner.png")
+                ex.sendResponseHeaders(302, -1)
+                ex.close()
+                return@createContext
+            }
             val body = if (ex.requestURI.path.endsWith(".svg")) svg else small
             ex.sendResponseHeaders(200, body.size.toLong())
             ex.responseBody.use { it.write(body) }
         }
         start()
     }
-    private val cdnHost = "127.0.0.1:${cdn.address.port}"
+    private val cdnHost: String = "127.0.0.1:${cdn.address.port}"
 
     /** The SVG pictures the server has (#1804), and what the loader said about the ones it can't draw. */
     private val svgs: Map<String, ByteArray> by lazy {
@@ -138,15 +163,18 @@ class ImageUrlLoadTest {
     private val svgFallbacks = CopyOnWriteArrayList<Pair<String, String>>()
 
     @org.junit.Before fun newSession() {
+        ImageBody.resetSpoolForTests()
         dev.glassworks.engine.vitro.ui.SvgFallback.clear()
         dev.glassworks.engine.vitro.ui.SvgPicture.resetForTests()
     }
 
     @After fun stop() {
         stallGate.countDown()
+        slowGate.countDown()
         dev.glassworks.engine.vitro.ui.SvgFallback.clear()
         dev.glassworks.engine.vitro.ui.SvgPicture.resetForTests()
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        ImageBody.resetSpoolForTests()
         server.stop(0)
         cdn.stop(0)
     }
@@ -579,7 +607,7 @@ class ImageUrlLoadTest {
         } finally {
             release()
         }
-        assertEquals("asked again once it's free", 1, asked.get())
+        awaitCondition("asked again once it's free") { asked.get() == 1 }
         assertTrue(spooled().isEmpty())
     }
 
@@ -595,12 +623,41 @@ class ImageUrlLoadTest {
         for (n in 1..3) ImageBody.whenSpoolFree(far, giveUp = { ran += -n }) { ran += n }
         assertEquals("none while the spool is taken", emptyList<Int>(), ran.toList())
         release()
-        assertEquals("the first one's turn", listOf(1), ran.toList())
+        // Each retry runs on the waiters' thread: waited for, then given time to (wrongly) start the next one.
+        fun turns(expected: List<Int>, why: String) {
+            awaitCondition(why) { ran.size >= expected.size }
+            Thread.sleep(100)
+            assertEquals(why, expected, ran.toList())
+        }
+        turns(listOf(1), "the first one's turn")
+        // That retry takes the spool and frees it, as one that spools does: still its turn until it ends.
+        ImageBody.holdSpoolForTests()()
+        turns(listOf(1), "not the next one's while that retry runs")
         ImageBody.endTurn()
-        assertEquals("the next one's once that retry is over", listOf(1, 2), ran.toList())
+        turns(listOf(1, 2), "the next one's once that retry is over")
         ImageBody.endTurn()
-        assertEquals(listOf(1, 2, 3), ran.toList())
+        turns(listOf(1, 2, 3), "the last one's")
         ImageBody.endTurn()
+    }
+
+    /**
+     * #1846: a test that stops between a waiter's retry and its [ImageBody.endTurn] (a failed assertion) leaves a turn
+     * running in this process; [ImageBody.resetSpoolForTests], before and after each test, ends it, so the next test's
+     * waiters aren't stuck until their deadline.
+     */
+    @Test fun aTurnLeftRunningIsResetForTheNextTest() {
+        val ran = CopyOnWriteArrayList<String>()
+        val far = System.nanoTime() + 60_000_000_000L
+        val release = ImageBody.holdSpoolForTests()
+        ImageBody.whenSpoolFree(far, giveUp = {}) { ran += "stuck" } // never ends its turn
+        release()
+        awaitCondition("the stuck one's turn") { ran.isNotEmpty() }
+        ImageBody.resetSpoolForTests()
+        val next = ImageBody.holdSpoolForTests()
+        ImageBody.whenSpoolFree(far, giveUp = {}) { ran += "next"; ImageBody.endTurn() }
+        next()
+        awaitCondition("the next test's waiter has its turn", timeoutMs = 5_000) { ran.size == 2 }
+        assertEquals(listOf("stuck", "next"), ran.toList())
     }
 
     /**
@@ -710,6 +767,20 @@ class ImageUrlLoadTest {
         assertEquals(listOf("/cdn/to-cdn.png" to "", "/cdn/to-cdn-307.png" to ""), cdnRequests.toList())
     }
 
+    /**
+     * #1846: a chain that has left HA's origin never carries the token again, as the browser sends no credentials a
+     * third-party host could aim at HA: a picture on another host that redirects to HA, and HA redirecting to another
+     * host that sends it back to HA. HA's own first hop still has it.
+     */
+    @Test fun aRedirectBackToHaAfterAnotherOriginCarriesNoToken() {
+        assertNotNull("foreign, then HA", load("http://$cdnHost/cdn/to-ha.png"))
+        assertEquals(listOf("/local/banner.png" to ""), haAuth.toList())
+        haAuth.clear()
+        assertNotNull("HA, then foreign, then HA", load("/local/to-cdn-to-ha.png"))
+        assertEquals(listOf("/local/to-cdn-to-ha.png" to bearer, "/local/banner.png" to ""), haAuth.toList())
+        assertEquals(listOf("/cdn/to-ha.png" to "", "/cdn/to-cdn-to-ha.png" to ""), cdnRequests.toList())
+    }
+
     /** #1826: a redirect within HA's origin (a relative `Location`) keeps the token for HA's own path. */
     @Test fun aRedirectWithinHaKeepsTheToken() {
         assertNotNull(load("/local/to-self.png"))
@@ -764,6 +835,95 @@ class ImageUrlLoadTest {
         assertNotNull("the stalled one", stalled.bitmap)
         waiting.forEach { assertNotNull("each waiting one, once the spool was free", it.bitmap) }
         assertTrue(spooled().isEmpty())
+    }
+
+    /**
+     * #1846: a spool waiter's turn starts when its retry runs, not when it's queued behind the loader's other work: with
+     * every loader thread busy (pictures HA is slow to answer, more queued behind them), the waiters still ask again,
+     * one after another, as soon as the spool is free, not once the pictures ahead of them are done (or their 30 s are).
+     */
+    @Test fun spoolWaitersAskAgainWhileTheLoaderIsBusy() {
+        val c = ctx()
+        val stalled = startLoad(c, "/local/plan.stall.png")
+        awaitCondition("the stalled picture spooling") { spooled().isNotEmpty() }
+        val waiting = listOf(startLoad(c, "/local/c.oversized.png"), startLoad(c, "/local/d.oversized.png"))
+        awaitCondition("both asked for") { requests.containsAll(listOf("/local/c.oversized.png", "/local/d.oversized.png")) }
+        Thread.sleep(200) // their headers read: each is waiting for the spool now
+        // Two on the loader's free threads, three queued behind them, until the end of the test.
+        val slow = (1..5).map { startLoad(c, "/local/$it.slow.png") }
+        awaitCondition("two slow pictures asked for") { requests.count { it.contains("slow") } >= 2 }
+        stallGate.countDown()
+        awaitCondition("both waiters loaded, the loader still busy", timeoutMs = 20_000,
+            tick = { shadowOf(Looper.getMainLooper()).idle() }) { waiting.all { it.done } }
+        waiting.forEach { assertNotNull("each waiter's picture", it.bitmap) }
+        assertTrue("the loader still busy", slow.none { it.done })
+        slowGate.countDown()
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        assertNotNull(stalled.bitmap)
+        assertTrue(spooled().isEmpty())
+    }
+
+    /** Starts [n] `slow` pictures named [tag] (each its own, never a cached one) and waits until HA has each request. */
+    private fun holdLoaderThreads(c: VitroCardContext, tag: String, n: Int): List<Load> {
+        val loads = (1..n).map { startLoad(c, "/local/$tag-$it.slow.png") }
+        awaitCondition("$n slow pictures asked for") { requests.count { it.startsWith("/local/$tag-") } >= n }
+        return loads
+    }
+
+    /**
+     * #1864 review: the image loader's three threads bound how many pictures are read and decoded at once, a spool
+     * waiter's retry included. With all three held by slow pictures, a retry waits for one of them (it decoded beside
+     * them on a thread of its own, a fourth picture's memory), and then runs on the loader's thread.
+     */
+    @Test fun aSpoolRetryWaitsForALoaderThreadInsteadOfDecodingBesideThem() {
+        val slow = holdLoaderThreads(ctx(), "busy", 3)
+        val ranOn = java.util.concurrent.atomic.AtomicReference<String>()
+        val release = ImageBody.holdSpoolForTests()
+        ImageBody.whenSpoolFree(System.nanoTime() + 60_000_000_000L, giveUp = {}) {
+            ranOn.set(Thread.currentThread().name)
+            ImageBody.endTurn()
+        }
+        release()
+        Thread.sleep(500)
+        assertNull("not beside the three loads", ranOn.get())
+        assertTrue(slow.none { it.done })
+        slowGate.countDown()
+        awaitCondition("the retry once a thread is free") { ranOn.get() != null }
+        assertEquals("on the loader's own thread", "vitro-img", ranOn.get())
+    }
+
+    /**
+     * #1864 review: a waiter given its turn stays under its deadline until its retry starts. Here the turn before it
+     * blocks its thread after [ImageBody.endTurn] (a callback that never returns), and the other two are held by slow
+     * pictures: its retry can't start, and its deadline still gives it up.
+     */
+    @Test fun aWaiterWhoseTurnCantStartStillGivesUpAtItsDeadline() {
+        holdLoaderThreads(ctx(), "held", 2)
+        val blocked = java.util.concurrent.CountDownLatch(1)
+        val gaveUp = java.util.concurrent.CountDownLatch(1)
+        val retried = java.util.concurrent.atomic.AtomicBoolean()
+        val release = ImageBody.holdSpoolForTests()
+        try {
+            ImageBody.whenSpoolFree(System.nanoTime() + 60_000_000_000L, giveUp = {}) {
+                ImageBody.endTurn()
+                blocked.await(30, java.util.concurrent.TimeUnit.SECONDS)
+            }
+            ImageBody.whenSpoolFree(System.nanoTime() + 1_000_000_000L, giveUp = { gaveUp.countDown() }) {
+                retried.set(true)
+                ImageBody.endTurn()
+            }
+            release()
+            assertTrue("given up at its deadline", gaveUp.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue("and its retry never ran", !retried.get())
+        } finally {
+            blocked.countDown()
+        }
+        // The threads free again: the turn it was given passes on, and a later waiter has its own.
+        slowGate.countDown()
+        val later = java.util.concurrent.CountDownLatch(1)
+        ImageBody.whenSpoolFree(System.nanoTime() + 60_000_000_000L, giveUp = {}) { later.countDown(); ImageBody.endTurn() }
+        assertTrue("a later waiter's turn", later.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue(!retried.get())
     }
 
     @Test fun aPictureHeaderWhoseUrlEndsInWhitespaceTakesItsImagesShape() {

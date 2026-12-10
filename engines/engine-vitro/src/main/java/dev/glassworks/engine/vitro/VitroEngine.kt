@@ -60,13 +60,13 @@ import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.cardFailedInIsland
-import dev.glassworks.engine.vitro.ui.clearIslandGiveUps
 import dev.glassworks.engine.vitro.ui.fallbackReason
 import dev.glassworks.engine.vitro.ui.leaveForFrontend
 import dev.glassworks.engine.vitro.ui.gaveUpReason
 import dev.glassworks.engine.vitro.ui.islandPagesGone
 import dev.glassworks.engine.vitro.ui.learnedViewReason
 import dev.glassworks.engine.vitro.ui.matchedNeedFrontend
+import dev.glassworks.engine.vitro.ui.retryIslandGiveUps
 import dev.glassworks.engine.vitro.ui.svgNeedsFrontend
 import dev.glassworks.engine.vitro.ui.onSubview
 import dev.glassworks.engine.vitro.ui.subviewBack
@@ -437,6 +437,8 @@ class VitroEngine(
 
         /** Dashboards (origin and path) whose config Home Assistant didn't have: its frontend draws them, not Vitro. */
         private val webDashboards = HashSet<Pair<String?, String?>>()
+        /** The origin whose Home Assistant sent Overview to its Home panel ([homeInstead]): Back and Reload go there. */
+        private var overviewHome: String? = null
 
         /**
          * Dashboards whose config Home Assistant failed to read with an error that may pass (anything but
@@ -463,16 +465,15 @@ class VitroEngine(
         private fun fallbackInFront(): Boolean = fallbackPage?.view?.visibility == View.VISIBLE
 
         /**
-         * True when [url], where Home Assistant's frontend went, is a dashboard of the page's Home Assistant that Vitro
-         * draws itself. Not one HA's frontend had to draw (no saved config), and not a sign-in's return or edit mode.
+         * True when [url], where Home Assistant's frontend went, is a dashboard of the page's Home Assistant that Vitro draws itself. Not
+         * one HA's frontend had to draw, a sign-in's return, edit mode, nor HA's Home panel ([HomeDashboardStrategy.webOnly]: a loop).
          */
         private fun handsBack(url: String): Boolean {
             val origin = OAuth.origin(url) ?: return false
-            if (!VitroCardContext.sameOrigin(origin, proxyOrigin)) return false
-            if (!LovelaceParser.isDashboardUrl(url)) return false
+            if (!VitroCardContext.sameOrigin(origin, proxyOrigin) || !LovelaceParser.isDashboardUrl(url)) return false
             val query = runCatching { java.net.URI(url).rawQuery }.getOrNull().orEmpty()
             // HA's own More Info dialog over the view (a script's fields): it stays HA's until the dialog closes.
-            if (inFrontendWorkflow(query)) return false
+            if (inFrontendWorkflow(query) || HomeDashboardStrategy.webOnly(url, null, handBack = true)) return false
             return !isWebDashboard(url)
         }
 
@@ -486,7 +487,7 @@ class VitroEngine(
         /** True when [url] is a dashboard HA had no config for, or a Home panel view Vitro doesn't draw: no way back to Vitro. */
         private fun isWebDashboard(url: String): Boolean =
             (OAuth.origin(url) to LovelaceParser.parseRoute(url).first).let { it in webDashboards || it in failedDashboards } ||
-                isWebView(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig, handBack = true)
+                isWebView(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig)
 
         /**
          * True when [url] opens a view of the dashboard on screen that Vitro sends to HA's frontend (a strategy, a card
@@ -1151,9 +1152,9 @@ class VitroEngine(
          * page reload itself.
          */
         override fun reload() {
-            // Asked for: dashboards that failed to read and islands given up after crashes are tried again (#1549).
+            // Dashboards that failed to read and islands given up after crashes are tried again (#1549), each island once (#1826).
             failedDashboards.clear()
-            vitroView.clearIslandGiveUps()
+            vitroView.retryIslandGiveUps()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
                 // The page itself too: Reload tries a dashboard whose config failed natively again.
@@ -1226,12 +1227,12 @@ class VitroEngine(
          * panel is set to even when HA's frontend draws it (no config: a strategy, an auto-generated Overview), so Back
          * never strands the panel on another of HA's pages. Not once that is the page: Back has nowhere else to go
          * ([orThePage]: Reload's, a native view or dashboard, the page itself too, which it tries again natively; else
-         * Reload reloads HA's page).
+         * Reload reloads HA's page). Overview HA sends to its Home panel is that panel ([homeInstead], [landsOn]).
          */
         private fun returnTarget(orThePage: Boolean = false): String? =
-            if (orThePage) lastNativeUrl?.takeUnless(::isWebDashboard) ?: configuredDashboard()
+            if (orThePage) lastNativeUrl?.takeUnless(::isWebDashboard) ?: configuredDashboard()?.let { homeInstead(it, overviewHome) }
             else listOf(lastNativeUrl?.takeUnless(::isWebDashboard), configuredDashboard(), settings(activity.applicationContext).dashboard)
-                .firstOrNull { t -> t != null && currentUrl?.let { samePage(it, t) } != true }
+                .mapNotNull { it?.let { t -> homeInstead(t, overviewHome) } }.firstOrNull { !landsOn(it, currentUrl, displayedDashboard, vitroView.dashboard, currentUserId()) }
 
         /**
          * True when Vitro draws [url] itself: a dashboard of the panel's Home Assistant that has a config, on an origin
@@ -1363,7 +1364,7 @@ class VitroEngine(
             hiddenSurfaces.clear() // the last server's islands' surfaces: theirs, not to be kept or shown again
             store.clear()
             VitroCardContext.clearImageCache()
-            webDashboards.clear(); webDashboardReasons.clear(); failedDashboards.clear()
+            webDashboards.clear(); webDashboardReasons.clear(); failedDashboards.clear(); overviewHome = null
         }
 
         /** The panel signed in again ([VitroSignIn.Watch]): the old user's states and views go, then it reconnects. */
@@ -1747,7 +1748,7 @@ class VitroEngine(
                 displayedDashboard = currentOrigin to urlPath
                 // It has a config now (made in HA since it failed): Vitro's to draw again.
                 webDashboards -= currentOrigin to urlPath
-                failedDashboards -= currentOrigin to urlPath
+                failedDashboards -= currentOrigin to urlPath; if (urlPath == null) overviewHome = null
                 // Shown natively: a return target now (onViewSelected then narrows it to the view on screen).
                 val previousNative = lastNativeUrl
                 currentUrl?.let { lastNativeUrl = it }
@@ -1796,11 +1797,10 @@ class VitroEngine(
                     if (urlPath != currentDashboardPath) return@post
                     // Only an answer from Home Assistant: a dropped connection reconnects and asks again.
                     if (code == HaDashboardClient.DISCONNECTED || code == HaDashboardClient.SEND_FAILED) return@post
-                    // HA's own frontend decides what such a dashboard shows: it generates one HA has no config for
-                    // (`config_not_found`), and shows its error for any other failure (the client has retried those).
+                    // HA's own frontend decides what such a dashboard shows: its router answers a path that is no panel
+                    // (`config_not_found`), and it shows its error for any other failure (the client has retried those).
                     // The fallback owns the page now: a reconnect or lovelace_updated doesn't fetch this dashboard again.
-                    // A dashboard with no config stays HA's for the session; one that failed is Vitro's again on the
-                    // next connection or Reload dashboard.
+                    // No panel stays HA's for the session; one that failed is Vitro's again on the next connection or Reload.
                     val url = currentUrl
                     if (code == HaDashboardClient.CONFIG_NOT_FOUND) webDashboards += currentOrigin to urlPath
                     else failedDashboards += currentOrigin to urlPath
@@ -1810,6 +1810,11 @@ class VitroEngine(
                     forgetDisplayed(urlPath)
                     url?.let { openInFallback(it, wholeDashboard(why)) }
                 }
+            }
+
+            // As HA's frontend: Overview's route replaced with the Home panel's, which Vitro draws, and Back and Reload go to (#1855).
+            override fun onSentToHomePanel(urlPath: String?) = warm.forgetDashboard(urlPath).also {
+                post { if (urlPath == currentDashboardPath) { overviewHome = currentOrigin; currentUrl?.let(HomeDashboardStrategy::sentHome)?.let { navigateInPlace(it, replace = true) } } }
             }
 
             override fun onDisconnected(reason: String) {

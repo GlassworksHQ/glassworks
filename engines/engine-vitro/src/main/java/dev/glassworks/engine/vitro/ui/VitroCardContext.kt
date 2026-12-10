@@ -23,13 +23,13 @@ import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.Executors
 import kotlin.math.max
 
 /**
@@ -294,6 +294,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 }
             }
             "url" -> action.urlPath?.takeIf { it.isNotEmpty() }?.let(navigate) ?: missing("ui.panel.lovelace.cards.actions.no_url")
+            // The Home panel's own events go to HA's frontend (#1728); any other `fire-dom-event` has no listener here.
+            "fire-dom-event" -> HomeDashboardStrategy.eventPath(action.homePanelEvent, pageUrl())?.let(navigate)
         }
     }
 
@@ -392,10 +394,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * in a shared 12 MB LRU cache. URLs carrying a `t=` query parameter (live camera polls) are never cached.
      * A [public] image (one of HA's static assets) goes without the panel's token. A [fullColor] one is decoded as
      * ARGB_8888 instead: RGB_565 keeps 5 or 6 bits a channel, which bands a smooth gradient (an album cover's sky
-     * the media control card scales up and draws big) into steps a browser's picture doesn't have.
+     * the media control card scales up and draws big) into steps a browser's picture doesn't have. [dropped]: the
+     * [owner] left before it showed, so nothing was fetched and [done] never runs.
      */
-    fun loadImage(rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, done: (Bitmap?) -> Unit) {
-        if (owner == null) fetchImage(rawUrl, public, fullColor, done) else whenShown(owner) { fetchImage(rawUrl, public, fullColor, done) }
+    fun loadImage(rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, dropped: (() -> Unit)? = null, done: (Bitmap?) -> Unit) {
+        if (owner == null) fetchImage(rawUrl, public, fullColor, done) else whenShown(owner, dropped) { fetchImage(rawUrl, public, fullColor, done) }
     }
 
     /**
@@ -404,12 +407,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * isn't the current one). A view not attached yet decides on the next turn of the main loop (the build attaches
      * a card in the turn that creates it); one never attached (built on its own) runs it then.
      */
-    private fun whenShown(view: View, action: () -> Unit) {
-        fun decide() = if (view.isAttachedToWindow && !view.isShown) awaitShown(view, action) else action()
+    private fun whenShown(view: View, dropped: (() -> Unit)?, action: () -> Unit) {
+        fun decide() = if (view.isAttachedToWindow && !view.isShown) awaitShown(view, dropped, action) else action()
         if (view.isAttachedToWindow) decide() else main.post(::decide)
     }
 
-    private fun awaitShown(view: View, action: () -> Unit) {
+    private fun awaitShown(view: View, dropped: (() -> Unit)?, action: () -> Unit) {
         val observer = view.viewTreeObserver
         lateinit var detach: View.OnAttachStateChangeListener
         val preDraw = object : android.view.ViewTreeObserver.OnPreDrawListener {
@@ -429,7 +432,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         // A card taken off screen (its view rebuilt) never shows: its wait ends with it.
         detach = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = Unit
-            override fun onViewDetachedFromWindow(v: View) = preDraw.stop()
+            override fun onViewDetachedFromWindow(v: View) { preDraw.stop(); dropped?.invoke() }
         }
         observer.addOnPreDrawListener(preDraw)
         view.addOnAttachStateChangeListener(detach)
@@ -504,7 +507,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 // its waiters waiting on for that load, or gives up at its deadline (#1826).
                 requeued = true
                 val until = deadline ?: (System.nanoTime() + ImageBody.SPOOL_WAIT_MS * 1_000_000L)
-                ImageBody.whenSpoolFree(until, giveUp = { finish(null) }) { IMAGE_POOL.execute { fetch(until) } }
+                ImageBody.whenSpoolFree(until, giveUp = { finish(null) }) { fetch(until) }
             } finally {
                 // A waiter's turn ends with its retry, whatever came of it: the next one's starts.
                 if (deadline != null) ImageBody.endTurn()
@@ -679,7 +682,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         /** The largest REST answer [fetchJson] reads (a calendar's events, statistics); past it, null. */
         private const val MAX_JSON_BYTES = 4 shl 20
 
-        private val IMAGE_POOL = Executors.newFixedThreadPool(3) { r -> Thread(r, "vitro-img").apply { isDaemon = true } }
+        private val IMAGE_POOL = ImagePool.executor
 
         /** Long-edge cap in px: plenty for a 1440x720 panel, 4x-8x less memory than full-size ARGB_8888. */
         internal const val MAX_IMAGE_DIM = 720

@@ -495,6 +495,118 @@ class IslandSessionsTest {
         assertOnePagePerIsland(p)
     }
 
+    /**
+     * #1826: Reload tries a given-up card again once, whoever presses it (an automation can, on a schedule, through the
+     * panel's button). One its page keeps dying after that retry too stays with HA's frontend on the next Reload: a
+     * crashing island costs its crashes once more, not on every reload. Another island card still gets its own retry.
+     */
+    @Test fun anIslandGivenUpAgainAfterItsReloadStaysWithHasFrontend() {
+        server.dashboardConfig = JSONObject("""{"views": [
+            {"path": "a", "cards": [{"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        fun crashTwice() = repeat(2) {
+            hostOf(islandPages().last()).onContentGone(killed = false)
+            idle()
+        }
+        crashTwice()
+        assertEquals("given up: HA's frontend", 1, webPages().size)
+        p.reload()
+        awaitMain("retried natively") { vitroView(p).visibility == View.VISIBLE && openIslandPages().size == 1 }
+
+        // Its retry dies twice too: given up again.
+        crashTwice()
+        assertEquals(View.GONE, vitroView(p).visibility)
+        assertTrue(openIslandPages().isEmpty())
+        val pages = islandPages().size
+
+        // The next Reload keeps it with HA's frontend: no new island page. Reload goes to the view on the main thread
+        // (the dashboard is on screen: no fetch); a second of the main looper is far more than the retry above took.
+        p.reload()
+        repeat(20) { idle(); Thread.sleep(50) }
+        assertEquals("no island page for it again", pages, islandPages().size)
+        assertEquals(View.GONE, vitroView(p).visibility)
+        assertTrue(webPages().single().loads.last().endsWith("/wall-test/a"))
+    }
+
+    /** #1826: another Home Assistant forgets every give-up, the retried ones too: its cards get their chances afresh. */
+    @Test fun anotherHomeAssistantForgetsARetriedGiveUp() {
+        val config = """{"views": [{"path": "a", "cards": [{"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}"""
+        server.dashboardConfig = JSONObject(config)
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        val islands = vitroView(p).islands
+        val card = islandCards(p).single().islandConfig
+        repeat(2) { islands.countIslandLoss(card, 0L) }
+        islands.retryGiveUps()
+        repeat(2) { islands.countIslandLoss(card, 0L) }
+        islands.retryGiveUps()
+        assertNotNull("given up again after its retry: kept", islands.gaveUpIslands[card.raw.toString()])
+        islands.forgetServer()
+        assertTrue(islands.gaveUpIslands.isEmpty())
+        repeat(2) { islands.countIslandLoss(card, 0L) }
+        islands.retryGiveUps()
+        assertTrue("its first give-up on this one: retried", islands.gaveUpIslands.isEmpty())
+    }
+
+    /**
+     * #1862 review: a retried card's losses count across Reloads, whatever their spacing: one loss before each of two
+     * Reloads gives it up for good, not a fresh count each time (which let it crash on every Reload).
+     */
+    @Test fun aRetriedCardsLossesCountAcrossReloads() {
+        server.dashboardConfig = JSONObject("""{"views": [{"path": "a", "cards": [{"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        val islands = vitroView(p).islands
+        val card = islandCards(p).single().islandConfig
+        repeat(2) { islands.countIslandLoss(card, 0L) }
+        islands.retryGiveUps()
+        assertNull("one loss after its retry: not yet", islands.countIslandLoss(card, 0L))
+        islands.retryGiveUps()
+        val hour = 60 * 60_000L // far outside the loss window
+        assertNotNull("a second loss after its retry, a Reload and an hour between: given up", islands.countIslandLoss(card, hour))
+        islands.retryGiveUps()
+        assertNotNull("for good", islands.gaveUpIslands[card.raw.toString()])
+    }
+
+    /**
+     * #1862 review: a view with several given-up cards comes back only once none of them stays given up; while one stays,
+     * the view keeps that card's reason.
+     */
+    @Test fun aViewWithSeveralGivenUpCardsComesBackOnlyWhenNoneStays() {
+        server.dashboardConfig = JSONObject("""{"views": [{"path": "a", "cards": [
+            {"type": "custom:acme-a-card", "entity": "light.lounge_lamp"},
+            {"type": "custom:acme-b-card", "entity": "light.lounge_lamp"},
+            {"type": "custom:acme-c-card", "entity": "light.lounge_lamp"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 3 }
+        val vv = vitroView(p)
+        val islands = vv.islands
+        val view = vv.dashboard!!.views[0]
+        val (a, b, c) = islandCards(p).map { it.islandConfig }.sortedBy { it.type }
+        fun giveUp(card: dev.glassworks.engine.vitro.model.CardConfig) {
+            val reason = (1..2).firstNotNullOf { islands.countIslandLoss(card, 0L) }
+            islands.giveUpView(view, card, reason)
+        }
+        giveUp(a)
+        giveUp(b)
+        assertNotNull(islands.gaveUpReason(view))
+        islands.retryGiveUps()
+        assertNull("both retried: the view is back", islands.gaveUpReason(view))
+
+        giveUp(a) // after its retry: stays
+        giveUp(c) // a first give-up: retried
+        islands.retryGiveUps()
+        val reason = islands.gaveUpReason(view)
+        assertNotNull("one card stays given up: so does the view", reason)
+        assertTrue("with that card's reason: $reason", reason!!.contains(a.type))
+        assertEquals(setOf(a.raw.toString()), islands.gaveUpIslands.keys.toSet())
+    }
+
     @Test fun aHiddenViewsLiveIslandKeepsItsPageWhenASiblingDies() {
         server.dashboardConfig = JSONObject("""{"views": [
             {"path": "a", "cards": [{"type": "custom:acme-a-card", "entity": "light.lounge_lamp"},

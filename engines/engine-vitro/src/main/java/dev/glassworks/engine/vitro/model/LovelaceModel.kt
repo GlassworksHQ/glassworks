@@ -258,6 +258,8 @@ data class ActionConfig(
     val entity: String? = null,
     /** A `navigate` action's `navigation_replace`: HA's `navigate(path, {replace: true})`, no step in the history. */
     val replace: Boolean = false,
+    /** A `fire-dom-event`'s `home_panel.type`, the Home panel's own event ([HomeDashboardStrategy.eventPath]), or null. */
+    val homePanelEvent: String? = null,
 ) {
     companion object {
         /**
@@ -327,6 +329,7 @@ data class ActionConfig(
                 confirmation = parseConfirmation(raw),
                 entity = (raw.opt("entity") as? String)?.trim()?.ifEmpty { null },
                 replace = raw.optBoolean("navigation_replace", false),
+                homePanelEvent = raw.optJSONObject("home_panel")?.text("type"),
             )
         }
     }

@@ -904,7 +904,29 @@
             }
           },
           "fire-dom-event": {
-            "gap": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events, such as an empty home's Add new device, which opens HA's add-integration dialog, one no URL opens), and Vitro has no page to fire it at yet"
+            "keys": {
+              "action": "any",
+              "home_panel": {
+                "keys": {
+                  "type": {
+                    "values": [
+                      "add_integration"
+                    ],
+                    "why": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "why": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page"
+              },
+              "confirmation": "@confirmation"
+            },
+            "required": [
+              "home_panel"
+            ],
+            "why": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page",
+            "note": "#1728: ha-panel-home.ts _handleLLCustomEvent answers add_integration with showAddIntegrationDialog, which no URL opens without a brand or domain; Vitro opens /config/integrations/dashboard on the Home panel (HomeDashboardStrategy.eventPath) and nothing elsewhere, where HA has no listener"
           },
           "none": {
             "keys": {
