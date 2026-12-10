@@ -23,7 +23,7 @@ export {
 } from './bundle';
 export {
   frameApk, frameFromInstaller, frameWayBack, frameWords,
-  type AppPhase, type AppResult, type AppSettings, type AskCopy, type DemoFrame, type FrameCode, type FrameInstallerData, type FrameUsb, type FrameSim, type FrameTimes, type FrameWords, type KilnFrame, type SilentWords, type UndoDepth, type UndoWayBack,
+  type AppPhase, type AppResult, type AppSettings, type AskCopy, type DemoFrame, type FrameCode, type FrameInstallerData, type FrameUsb, type FrameSim, type FrameTimes, type FrameWords, type KilnFrame, type RescueCode, type RescueWords, type SilentWords, type UndoDepth, type UndoWayBack,
 } from './frame';
 export type { Mm, RecoveryData, Rect, Screw, Shown } from './recovery';
 export {

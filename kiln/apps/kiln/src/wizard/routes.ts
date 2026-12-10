@@ -18,6 +18,9 @@ export const ROUTES = {
   'undo-connect': '/undo/connect',
   'undo-restore': '/undo/restore',
   'undo-done': '/undo/done',
+  rescue: '/rescue',
+  'rescue-run': '/rescue/run',
+  'rescue-done': '/rescue/done',
   resume: '/resume',
 } as const;
 
@@ -28,9 +31,10 @@ export type Step = keyof typeof ROUTES;
  * (Connect waits for a click) or connect to an installed panel over adb; nothing here writes.
  * `route` is the session's entry (`Session.route`).
  */
-export const ENTRIES: Partial<Record<Step, { route: 'install' | 'undo' | 'resume' | 'wifi' | 'home-assistant' | 'panes' | 'radio' }>> = {
+export const ENTRIES: Partial<Record<Step, { route: 'install' | 'undo' | 'rescue' | 'resume' | 'wifi' | 'home-assistant' | 'panes' | 'radio' }>> = {
   start: { route: 'install' },
   undo: { route: 'undo' },
+  rescue: { route: 'rescue' },
   'set-up': { route: 'resume' },
   resume: { route: 'resume' },
   wifi: { route: 'wifi' },
@@ -44,6 +48,7 @@ const START_OF: Record<Step, Step> = {
   start: 'start', install: 'start', done: 'start',
   'set-up': 'set-up', wifi: 'wifi', 'home-assistant': 'home-assistant', panes: 'panes', radio: 'radio', resume: 'set-up',
   undo: 'undo', 'undo-remove': 'undo', 'undo-connect': 'undo', 'undo-restore': 'undo', 'undo-done': 'undo',
+  rescue: 'rescue', 'rescue-run': 'rescue', 'rescue-done': 'rescue',
 };
 
 /** The step for a path under the frame's base, or undefined for an unknown one. */
@@ -55,12 +60,13 @@ export function stepOf(subpath: string): Step | undefined {
 /** The step the state is on: where the address bar should point. */
 export function canonical(s: WizardState): Step {
   const undo = s.flow === 'undo';
+  const rescue = s.flow === 'rescue';
   switch (s.screen) {
-    case 'connect': return undo ? 'undo-connect' : 'start';
+    case 'connect': return undo ? 'undo-connect' : rescue ? 'rescue' : 'start';
     case 'undo': return 'undo';
     case 'undo-remove': return 'undo-remove';
-    case 'firing': return undo ? 'undo-restore' : 'install';
-    case 'done': return undo ? 'undo-done' : 'done';
+    case 'firing': return undo ? 'undo-restore' : rescue ? 'rescue-run' : 'install';
+    case 'done': return undo ? 'undo-done' : rescue ? 'rescue-done' : 'done';
     case 'setup': {
       const p = s.setup.phase;
       return p === 'wifi' ? 'wifi' : p === 'ha' ? 'home-assistant' : p === 'panes' ? 'panes' : p === 'radio' || p === 'radio-next' ? 'radio' : 'set-up';
@@ -68,6 +74,7 @@ export function canonical(s: WizardState): Step {
     case 'error': {
       const at = s.failure?.at ?? 1;
       if (undo) return at <= 0 ? 'undo' : at === 1 ? 'undo-remove' : at === 2 ? 'undo-connect' : 'undo-restore';
+      if (rescue) return at <= 0 ? 'rescue' : 'rescue-run';
       return at <= 1 ? 'start' : at === 2 ? 'install' : 'set-up';
     }
   }

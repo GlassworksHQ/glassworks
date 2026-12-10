@@ -8,7 +8,7 @@ import { SET_UP, type SetUpStep } from './routes';
 import type { SilentWords } from '../components/SilentUpdates';
 import type { AppPhase, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 
-export type Flow = 'install' | 'undo';
+export type Flow = 'install' | 'undo' | 'rescue';
 /**
  * What an earlier step did to the panel: `written`, a run started writing; `apps`, the panel was (being)
  * given back to its own apps; `unknown`, this browser tab can't remember (its storage is blocked), so an
@@ -267,6 +267,7 @@ export function reduce(s: WizardState, a: Action): WizardState {
 export const STEPS: Record<Flow, readonly string[]> = {
   install: ['Panel', 'Connect', 'Install', 'Set up', 'Done'],
   undo: ['Backup', 'Remove Glassworks', 'Recovery', 'Restore', 'Done'],
+  rescue: ['Recovery', 'Rescue', 'Done'],
 };
 
 export type RailMark = 'done' | 'now' | 'turn' | 'bad' | 'todo';
@@ -277,6 +278,7 @@ export function railIndex(s: WizardState): number {
   const at: Record<Flow, Partial<Record<Screen, number>>> = {
     install: { connect: 1, firing: 2, setup: 3, done: 4 },
     undo: { undo: 0, 'undo-remove': 1, connect: 2, firing: 3, done: 4 },
+    rescue: { connect: 0, firing: 1, done: 2 },
   };
   return at[s.flow][s.screen] ?? 0;
 }
@@ -369,14 +371,23 @@ export function milestones(s: WizardState, panelName: string): Milestone[] {
         ['Restoring your original software', at >= 3, restarting],
         ['Restarting the panel', restarting, false],
       ]
-    : [
-        [`Found your ${panelName}`, overall > 0, overall >= 0.01],
-        ['Started the installer in memory', overall >= 0.01, at >= 1],
-        ['Backed up and verified the copy', at >= 1, at >= 2],
-        ['Prepared the new software', at >= 2, at >= 3],
-        ['Writing and verifying the new software', at >= 3, restarting],
-        ['Restarting the panel', restarting, false],
-      ];
+    : s.flow === 'rescue'
+      ? [
+          [`Found your ${panelName}`, overall > 0, overall >= 0.01],
+          ['Started the temporary installer', overall >= 0.01, at >= 1],
+          ['Read and verified the stock boot image', at >= 1, at >= 2],
+          ['Prepared the one-boot rescue image', at >= 2, at >= 3],
+          ['Writing and verifying the rescue image', at >= 3, restarting],
+          ['Restarting the panel', restarting, false],
+        ]
+      : [
+          [`Found your ${panelName}`, overall > 0, overall >= 0.01],
+          ['Started the installer in memory', overall >= 0.01, at >= 1],
+          ['Backed up and verified the copy', at >= 1, at >= 2],
+          ['Prepared the new software', at >= 2, at >= 3],
+          ['Writing and verifying the new software', at >= 3, restarting],
+          ['Restarting the panel', restarting, false],
+        ];
   return rows.filter(([, reached]) => reached).map(([text, , done]) => ({ text, done }));
 }
 
@@ -408,14 +419,23 @@ export function firingSteps(s: WizardState, panelName: string): { text: string; 
         ['Restore and verify your original software', at >= 3, restarting],
         ['Restart the panel', restarting, false],
       ]
-    : [
-        [`Find your ${panelName}`, overall > 0, overall >= 0.01],
-        ['Start the installer in its memory', overall >= 0.01, at >= 1],
-        ['Back up your original software and check the copy', at >= 1, at >= 2],
-        ['Prepare the new software', at >= 2, at >= 3],
-        ['Write the new software and check every write', at >= 3, restarting],
-        ['Restart the panel', restarting, false, 'first-boot'],
-      ];
+    : s.flow === 'rescue'
+      ? [
+          [`Find your ${panelName}`, overall > 0, overall >= 0.01],
+          ['Start the temporary installer', overall >= 0.01, at >= 1],
+          ['Read and verify the stock boot image', at >= 1, at >= 2],
+          ['Prepare the one-boot rescue image', at >= 2, at >= 3],
+          ['Write and verify the rescue image', at >= 3, restarting],
+          ['Restart the panel', restarting, false],
+        ]
+      : [
+          [`Find your ${panelName}`, overall > 0, overall >= 0.01],
+          ['Start the installer in its memory', overall >= 0.01, at >= 1],
+          ['Back up your original software and check the copy', at >= 1, at >= 2],
+          ['Prepare the new software', at >= 2, at >= 3],
+          ['Write the new software and check every write', at >= 3, restarting],
+          ['Restart the panel', restarting, false, 'first-boot'],
+        ];
   return rows.map(([text, reached, done, step]) => ({ text, reached, done, ...(step ? { step } : {}) }));
 }
 

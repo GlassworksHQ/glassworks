@@ -80,7 +80,7 @@ export class Session extends StandardSession {
 
   /** Undo's rail puts Remove Glassworks before Recovery, so its recovery-mode list is step 2. */
   protected override pickAt(): number {
-    return this.s.flow === 'undo' ? 2 : 1;
+    return this.s.flow === 'undo' ? 2 : this.s.flow === 'rescue' ? 0 : 1;
   }
 
   private async afterFel(picked: Promise<LoaderDevice>) {
@@ -89,20 +89,21 @@ export class Session extends StandardSession {
     try {
       fel = await picked;
     } catch (e) {
-      this.fail(flowKind === 'undo' ? 2 : 1, e);
+      this.fail(flowKind === 'undo' ? 2 : flowKind === 'rescue' ? 0 : 1, e);
       return;
     }
     this.began = true;
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
     try {
       const flow = this.getFlow(await this.keyReady);
-      await flow.bootFromFel(fel, { forUndo: flowKind === 'undo' });
+      await flow.bootFromFel(fel, { forUndo: flowKind !== 'install' });
       const fb = await flow.connectFastboot();
       if (flowKind === 'undo') return await this.restore(fb);
+      if (flowKind === 'rescue') return await this.runRescue(fb);
       this.result = await flow.install(fb);
       void this.waitForPanel();
     } catch (e) {
-      this.fail(flowKind === 'undo' ? 3 : 2, e);
+      this.fail(flowKind === 'undo' ? 3 : flowKind === 'rescue' ? 1 : 2, e);
     }
   }
 
@@ -144,15 +145,91 @@ export class Session extends StandardSession {
     });
   }
 
+  private async runRescue(fb: InstallerLink) {
+    const rescue = this.d.frame.rescueBoot;
+    const words = this.d.frame.rescue;
+    if (!rescue || !words) throw new Error('Rescue is not available for this panel.');
+    const log = (l: string) => this.ui.note(l);
+    let patched: Uint8Array;
+    const afterBoot: { part: string; data: Uint8Array }[] = [];
+    try {
+      const layout = await this.d.recipe.checkLayout(fb);
+      log(layout);
+      this.ui.progress({ overall: 0.1, phase: 'backup', phasePct: 0, title: 'Reading stock boot image', sub: 'Read 1 of 2' });
+      const prefetched = new Map<string, Promise<Uint8Array>>();
+      for (const name of rescue.assets) prefetched.set(name, this.d.asset(name));
+      const boot1 = await fb.readPartition('boot', (d, t) => {
+        const p = t ? d / t : 0;
+        this.ui.progress({ overall: 0.1 + 0.2 * p, phase: 'backup', phasePct: p * 0.5, title: 'Reading stock boot image', sub: 'Read 1 of 2' });
+      });
+      const boot2 = await fb.readPartition('boot', (d, t) => {
+        const p = t ? d / t : 0;
+        this.ui.progress({ overall: 0.3 + 0.2 * p, phase: 'backup', phasePct: 0.5 + p * 0.5, title: 'Verifying stock boot image', sub: 'Read 2 of 2' });
+      });
+      if (boot1.length !== boot2.length || !boot1.every((b, i) => b === boot2[i])) {
+        throw new Error('Two reads of boot did not match. Nothing was written.');
+      }
+      log(`boot read twice and matched (${boot1.length} bytes)`);
+      if (await this.d.recipe.backup.isPatched(boot1)) {
+        throw new Error('This panel is not on its original boot image yet. Run Undo → Restore original software first, then try rescue again.');
+      }
+      for (const part of this.d.recipe.backup.restore) {
+        if (part === 'boot') continue;
+        afterBoot.push({ part, data: await fb.readPartition(part) });
+      }
+      this.ui.progress({ overall: 0.55, phase: 'patch', phasePct: 0.2, title: 'Preparing one-boot rescue image', sub: '' });
+      patched = await rescue.patchBoot(boot1, (n) => prefetched.get(n) ?? this.d.asset(n), log);
+      this.ui.progress({ overall: 0.65, phase: 'patch', phasePct: 1, title: 'Rescue image ready', sub: '' });
+    } catch (e) {
+      if (this.d.recipe.restoreLoader) {
+        try { await this.d.recipe.restoreLoader(fb, log); } catch { /* surface the original error */ }
+      }
+      throw e;
+    }
+    await fb.flashVerified('boot', patched, (phase, done, total) => {
+      const p = total ? done / total : 0;
+      const write = phase === 'write' ? p : 1;
+      const verify = phase === 'verify' ? p : 0;
+      this.ui.progress({
+        overall: 0.65 + 0.25 * (write + verify) / 2, phase: phase === 'write' ? 'flash' : 'verify',
+        phasePct: p, title: 'Writing rescue boot image',
+        sub: phase === 'write' ? 'Writing boot' : 'Verifying boot', bars: { flash: write, verify },
+      });
+    });
+    for (const { part, data } of afterBoot) {
+      await fb.flashVerified(part, data, (phase, done, total) => {
+        const p = total ? done / total : 0;
+        this.ui.progress({
+          overall: 0.9 + 0.08 * p, phase: phase === 'write' ? 'flash' : 'verify',
+          phasePct: p, title: 'Restoring stock loader',
+          sub: phase === 'write' ? `Writing ${part}` : `Verifying ${part}`,
+        });
+      });
+    }
+    this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: 'Restarting the panel', sub: '' });
+    await fb.reboot();
+    this.result = undefined;
+    this.dispatch({ type: 'done', done: { title: words.doneTitle, body: words.restored } });
+  }
+
   // ---- the app on the panel: this frame's App step installs it ------------------------------------
 
-  /** #/resume, #/wifi, #/home-assistant, #/radio (the standard flow's), and #/undo, #/install. */
+  /** #/resume, #/wifi, #/home-assistant, #/radio (the standard flow's), and #/undo, #/rescue, #/install. */
   override async route(r: string): Promise<void> {
     switch (r) {
       case 'install': this.dispatch({ type: 'go', screen: 'connect', flow: 'install' }); return;
       case 'undo': return this.openUndo();
+      case 'rescue': return this.openRescue();
       default: return super.route(r);
     }
+  }
+
+  openRescue(): void {
+    if (!this.d.frame.rescueBoot || !this.d.frame.rescue) {
+      this.dispatch({ type: 'go', screen: 'connect', flow: 'install' });
+      return;
+    }
+    this.dispatch({ type: 'go', screen: 'connect', flow: 'rescue' });
   }
 
   /** Undo with the backup, from Done or an error. */

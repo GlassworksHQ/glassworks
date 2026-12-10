@@ -13,6 +13,7 @@ import { credits } from './credits';
 import { XL_LAYOUT } from './layout';
 import { unprovision } from './provision';
 import { shellyXl, temporaryLoader, type SetUpOptions } from './recipe';
+import { XL_RESCUE } from './rescue';
 import { readRootUpdates, type RootUpdates } from './updates';
 
 /** Every state readRootUpdates gives; a new one fails the typecheck here until it is added. */
@@ -31,6 +32,7 @@ export const code = {
   },
   updateStates: Object.keys(UPDATE_STATES),
   giveBack: (p: PanelShell, on: (step: string, detail?: string) => void) => unprovision(p, on),
+  rescueBoot: XL_RESCUE,
 };
 
 export const kilnFrame: KilnFrame = {

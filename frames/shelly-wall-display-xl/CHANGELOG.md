@@ -9,6 +9,9 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+### Added
+- **One-boot launcher rescue in Kiln (`/shelly-wall-display-xl/rescue`) and Windows/Linux USB driver help on "One last click".** If a panel gets stuck on "Shelly Wall Display is starting…" after a RockUSB-only Undo without ADB, Kiln's rescue flow patches a one-boot image from the panel's own stock boot to re-enable Shelly's launcher without touching Wi-Fi or settings. "One last click" now also reassures users that "Android is starting…" is normal while waiting and shows Zadig/WinUSB (`Blake 2207:0006`) and udev instructions on Windows and Linux.
+
 ## [1.1.0] - 2026-12-10
 
 **Introducing Vitro (experimental native Home Assistant dashboard renderer in Settings → Labs), AirPlay audio, Video & FCast casting, and Shelly 2.8.5 install & upgrade fixes.**
