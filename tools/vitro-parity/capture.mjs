@@ -42,7 +42,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
-import { buildCaseRef, buildSharedRef, checkCorpusTree, checkCorpusWrite, isCommittedCorpus, parseArgs, pick, writeCorpusFile, writeCorpusFiles } from './lib/args.mjs';
+import { buildCaseRef, buildSharedRef, captureEnvRefusal, checkCorpusTree, checkCorpusWrite, isCommittedCorpus, parseArgs, pick, writeCorpusFile, writeCorpusFiles } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { buttonCardTemplates } from './lib/batches.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
@@ -1044,6 +1044,12 @@ async function capture() {
   // version, and share the config and themes the default's capture wrote.
   const ownShared = release === DEFAULT_RELEASE;
   const partial = Boolean(args.cases || args.frames) || !ownShared;
+  // A partial refresh into a corpus whose last full refresh was an older capture environment's would mix the two
+  // (#1869): refs/shared.json records that refresh's revision. Checked before HA's shared inputs, which the new
+  // revision also changes, so the message says why.
+  const committedShared = existsSync(sharedFile) ? JSON.parse(readFileSync(sharedFile, 'utf8')) : null;
+  const refusal = captureEnvRefusal({ partial, committedShared });
+  if (refusal) fail(`capture.mjs capture: ${refusal}`);
   if (ownShared && partial && existsSync(sharedFile) && readFileSync(sharedFile, 'utf8') !== sharedText + '\n') {
     fail('HA\'s shared inputs (version, config or themes) changed since the references were taken: run a full --refresh, without --cases or --frames');
   }

@@ -242,17 +242,45 @@ export function refSource(fake) {
 }
 
 /** Builds the `refs/shared.json` payload with provenance stamped (#1725, #1770). */
+/**
+ * The capture environment's revision, stamped on every reference (`captureEnv`) and on refs/shared.json (#1869).
+ * 1 (or none): taken before the capture checked its browser, so a Linux host may have drawn HA's page with classic
+ * scrollbar gutters and without a CJK font. 2: lib/browser.mjs's launchForCapture and checkCaptureEnv, overlay
+ * scrollbars and a CJK font, as a panel draws. Bump it when the capture's browser changes how HA's page draws.
+ */
+export const CAPTURE_ENV = 2;
+
+/** The capture environment's revision a reference or refs/shared.json records: 1 if it records none. */
+export function refCaptureEnv(json) {
+  return json?.captureEnv ?? 1;
+}
+
+/**
+ * Why a refresh must not run, or null: a partial refresh (--cases, --frames, an older release) keeps the references
+ * it doesn't select, so while refs/shared.json ([committedShared], the last full refresh's) is an older capture
+ * environment's, it would mix this environment's references into an older one's corpus.
+ */
+export function captureEnvRefusal({ partial, committedShared, current = CAPTURE_ENV }) {
+  if (!partial || !committedShared) return null;
+  const committed = refCaptureEnv(committedShared);
+  if (committed === current) return null;
+  return `the committed references were taken in capture environment revision ${committed} (refs/shared.json's `
+    + `"captureEnv"), and this capture is revision ${current} (lib/args.mjs CAPTURE_ENV): a partial refresh would mix `
+    + 'the two. Re-capture the whole corpus: a full --refresh, without --cases or --frames';
+}
+
 export function buildSharedRef({ fake, haVersion, haConfig, themes }) {
   return {
     _comment: 'What every reference shares: HA version, the config fields Vitro reads, and the themes (scrubbed). Written by tools/vitro-parity/capture.mjs.',
     source: refSource(fake),
+    captureEnv: CAPTURE_ENV,
     haVersion,
     haConfig,
     themes,
   };
 }
 
-/** Builds a case reference JSON payload with `source` and `pngSha256` stamped (#1725, #1770). */
+/** Builds a case reference JSON payload with `source`, `pngSha256` and `captureEnv` stamped (#1725, #1770, #1869). */
 export function buildCaseRef({ fake, png, fields }) {
   const { case: caseId, frame, ...rest } = fields;
   return {
@@ -260,6 +288,7 @@ export function buildCaseRef({ fake, png, fields }) {
     ...(frame !== undefined ? { frame } : {}),
     source: refSource(fake),
     pngSha256: sha256Hex(png),
+    captureEnv: CAPTURE_ENV,
     ...rest,
   };
 }
