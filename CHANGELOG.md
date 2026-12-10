@@ -8,6 +8,17 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-10
+
+**Vitro fix: the Home panel's Lights, Climate, Security and Maintenance summaries open Home Assistant's own page again, with a way back.**
+
+### Fixed
+- **Vitro: the Home panel's summaries no longer open an empty "New section" page.** In 1.1.1, tapping Lights, Climate,
+  Security or Maintenance on the Home panel Vitro draws opened an empty "New section" page with no way back. They now
+  open Home Assistant's own page, and Back or Home Assistant's back arrow returns to the Home panel.
+- **Vitro entities rows with an option left empty.** A button row with an empty `action_name` shows "Run" instead of
+  "null", and a weblink row with an empty `name` or `icon` shows no name or no icon, as Home Assistant does.
+
 ## [1.1.1] - 2026-12-10
 
 **Vitro fixes: Home Assistant's Home panel draws natively on a new install and at `/home`, plus picture, island card and calendar fixes.**

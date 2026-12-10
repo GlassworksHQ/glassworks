@@ -11,6 +11,17 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-10
+
+**Vitro fix: the Home panel's Lights, Climate, Security and Maintenance summaries open Home Assistant's own page again, with a way back.**
+
+### Fixed
+- **Vitro: the Home panel's summaries no longer open an empty "New section" page.** In 1.1.1, tapping Lights, Climate,
+  Security or Maintenance on the Home panel Vitro draws opened an empty "New section" page with no way back. They now
+  open Home Assistant's own page, and Back or Home Assistant's back arrow returns to the Home panel.
+- **Vitro entities rows with an option left empty.** A button row with an empty `action_name` shows "Run" instead of
+  "null", and a weblink row with an empty `name` or `icon` shows no name or no icon, as Home Assistant does.
+
 ### Added
 - **Download the APK, no USB cable needed.** The generic Android page on glassworks.dev has a **Download APK** button,
   and Kiln's Android page links the same download when you have no cable or your browser can't use USB. It opens
