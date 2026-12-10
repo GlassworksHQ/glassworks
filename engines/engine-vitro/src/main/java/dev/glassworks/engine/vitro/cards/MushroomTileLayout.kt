@@ -371,9 +371,50 @@ internal fun TileCardView.buildMushroomTemplate() {
         // template-card.ts's computeCssColor: a theme color name is the theme's `--<name>-color`, anything else a CSS color.
         iconColor = templateCssColor(v); refreshAvatar()
     }
+    /** The one retry owed to a picture skipped or failed ([askForPicture]), until it runs, the value changes or the card leaves. */
+    var pictureRetry: Runnable? = null
+    fun cancelPictureRetry() { pictureRetry?.let { ctx.main.removeCallbacks(it) }; pictureRetry = null }
+    /**
+     * Fetches [v] as the picture, unless [PictureFallback] holds it back. One skipped or failed is asked for once more
+     * when its backoff runs out (at once after a sign-in change), with no new delivery: a literal `picture` is
+     * delivered only once (#1845), and a template's may not change. Off screen it waits for the card's return.
+     */
+    fun askForPicture(v: String) {
+        cancelPictureRetry()
+        fun later() {
+            if (!isAttachedToWindow) return
+            val retry = Runnable { pictureRetry = null; if (pictureValue == v && pictureUrl.isEmpty()) askForPicture(v) }
+            pictureRetry = retry
+            ctx.main.postDelayed(retry, PictureFallback.waitMs(v))
+        }
+        pictureUrl = v
+        // One not fetched now ([PictureFallback]: one that failed within the minute).
+        if (PictureFallback.skip(v)) { pictureUrl = ""; later(); return }
+        val gen = PictureFallback.started()
+        ctx.loadImage(v, this) { bmp ->
+            PictureFallback.ended(v, gen, bmp)
+            if (pictureUrl != v) return@loadImage
+            if (bmp != null) {
+                picture.setImageDrawable(CircleCropDrawable(bmp))
+                pictureLoaded = true
+                refreshAvatar()
+            } else {
+                // Failed: the icon stays, and the picture is asked for again after the backoff.
+                pictureUrl = ""
+                later()
+            }
+        }
+    }
+    addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: android.view.View) {
+            if (pictureValue.isNotBlank() && pictureUrl.isEmpty()) askForPicture(pictureValue)
+        }
+        override fun onViewDetachedFromWindow(v: android.view.View) = cancelPictureRetry()
+    })
     bindTpl("picture", "") { v ->
         val valueChanged = v != pictureValue
         pictureValue = v
+        if (valueChanged) cancelPictureRetry()
         if (v == pictureUrl) {
             // Same URL, but after a failed load `pictureUrl` is blank while the value wasn't: a value that now
             // goes blank still drops the icon box, as Mushroom does as soon as `picture` is empty.
@@ -385,21 +426,7 @@ internal fun TileCardView.buildMushroomTemplate() {
         pictureLoaded = false
         picture.setImageDrawable(null)
         refreshAvatar()
-        // One not fetched now ([PictureFallback]: one that failed within the minute, asked for again later).
-        if (v.isNotBlank() && PictureFallback.skip(v)) { pictureUrl = ""; return@bindTpl }
-        val gen = PictureFallback.started()
-        if (v.isNotBlank()) ctx.loadImage(v, this) { bmp ->
-            PictureFallback.ended(v, gen, bmp)
-            if (pictureUrl != v) return@loadImage
-            if (bmp != null) {
-                picture.setImageDrawable(CircleCropDrawable(bmp))
-                pictureLoaded = true
-                refreshAvatar()
-            } else {
-                // Failed: the icon stays, and the next delivery of the same picture asks again.
-                pictureUrl = ""
-            }
-        }
+        if (v.isNotBlank()) askForPicture(v)
     }
     bindTpl("badge_icon", "") { v -> badgeIconName = v; refreshBadge() }
     bindTpl("badge_text", "") { v -> badgeTextValue = v; refreshBadge() }
