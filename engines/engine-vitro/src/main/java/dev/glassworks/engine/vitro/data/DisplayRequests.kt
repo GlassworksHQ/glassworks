@@ -18,7 +18,8 @@ import org.json.JSONObject
  *   again: the domains it would have asked wait for its answer, and those it lacked (or all of them, if HA refused it)
  *   are asked for then, one by one.
  * - **Per domain and integration** ([load]): the icons (HA loads those lazily, per domain), and the words of an
- *   integration's entities or a domain the connect request didn't cover. Each is asked once per connection.
+ *   integration's entities (once the user's language is known) or a domain the connect request didn't cover. Each is
+ *   asked once per connection.
  *
  * - **The components HA loads later** ([componentLoaded]): their words again, once HA's burst of `component_loaded`
  *   events pauses, as HA's frontend refetches (`translations-mixin.ts`, 500 ms), but only theirs.
@@ -75,7 +76,9 @@ internal class DisplayRequests(
 
     /**
      * The startup's turn for every component's words ([loadComponentWords]), sent once the user's language is known
-     * ([languageKnown]): a request in the device's language would only be asked again in theirs (#1793).
+     * ([languageKnown]): a request in the device's language would only be asked again in theirs (#1793). A language
+     * that hasn't come within [LANGUAGE_WAIT_MS] is the one Vitro has, as when HA refuses the subscription: the words
+     * the gate holds back, the integrations' too ([load]), don't wait for an event that never comes (#1826).
      */
     fun loadComponentWordsOnceLanguageKnown() {
         val gen = transport.generation
@@ -83,7 +86,7 @@ internal class DisplayRequests(
             wantedGen = gen
             languageGen == gen && allWordsGen != gen
         }
-        if (now) loadComponentWords(gen)
+        if (now) loadComponentWords(gen) else transport.schedule(LANGUAGE_WAIT_MS) { languageKnown(gen) }
     }
 
     /**
@@ -202,8 +205,12 @@ internal class DisplayRequests(
         ask(gen, "frontend/get_icons", "entity_component", newDomains) { HaDisplay.applyIcons(it, true, newDomains) }
         ask(gen, "frontend/get_translations", "entity_component", words) { HaDisplay.applyTranslations(it, true, words) }
         ask(gen, "frontend/get_icons", "entity", newPlatforms) { HaDisplay.applyIcons(it, false, newPlatforms) }
-        // An integration's words: not once in (its icons may not be), and not twice on this connection and language
-        // (`pw:`, shared with the connect's request, [loadIntegrationWords]): reserved here only for the ones asked now.
+        // An integration's words: not before the user's language is known on this connection (#1826), when the startup
+        // asks for every keyed integration's, this one's included ([loadIntegrationWords]); in the device's language
+        // they would only be asked again in theirs.
+        if (synchronized(lock) { languageGen != gen }) return
+        // Not once in (its icons may not be), and not twice on this connection and language (`pw:`, shared with the
+        // connect's request, [loadIntegrationWords]): reserved here only for the ones asked now.
         val platformWords = displayCount.reserve(gen, newPlatforms.filter { !HaDisplay.hasPlatformWords(it) }.map { "pw:$it" }).map { it.substring(3) }
         ask(gen, "frontend/get_translations", "entity", platformWords) { HaDisplay.applyTranslations(it, false, platformWords) }
     }
@@ -301,3 +308,9 @@ internal class DisplayRequests(
 
 /** HA's frontend's wait after a `component_loaded` event before it asks for the words again (`translations-mixin.ts`). */
 internal const val COMPONENT_LOADED_DEBOUNCE_MS = 500L
+
+/**
+ * How long a connection's startup waits for the user's language ([DisplayRequests.languageKnown]) before the language
+ * Vitro has stays, as when HA refuses the subscription: HA answers it at once, so only a misbehaving HA takes this long.
+ */
+internal const val LANGUAGE_WAIT_MS = 5_000L
