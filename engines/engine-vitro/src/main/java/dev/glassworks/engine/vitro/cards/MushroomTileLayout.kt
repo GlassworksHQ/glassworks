@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -373,18 +374,30 @@ internal fun TileCardView.buildMushroomTemplate() {
     }
     /** The one retry owed to a picture skipped or failed ([askForPicture]), until it runs, the value changes or the card leaves. */
     var pictureRetry: Runnable? = null
-    fun cancelPictureRetry() { pictureRetry?.let { ctx.main.removeCallbacks(it) }; pictureRetry = null }
+    /** Ends [pictureRetry]'s watch for a sign-in change. */
+    var pictureRetryUnwatch: (() -> Unit)? = null
+    fun cancelPictureRetry() {
+        pictureRetry?.let { ctx.main.removeCallbacks(it) }
+        pictureRetry = null
+        pictureRetryUnwatch?.invoke()
+        pictureRetryUnwatch = null
+    }
     /**
      * Fetches [v] as the picture, unless [PictureFallback] holds it back. One skipped or failed is asked for once more
-     * when its backoff runs out (at once after a sign-in change), with no new delivery: a literal `picture` is
-     * delivered only once (#1845), and a template's may not change. Off screen it waits for the card's return.
+     * when its backoff runs out, with no new delivery: a literal `picture` is delivered only once (#1845), and a
+     * template's may not change. Off screen it waits for the card's return.
+     *
+     * The backoff is elapsed realtime, the posted delay uptime, which stops in deep sleep: so a card resuming (the
+     * screen back on, its view shown) plans its retry again from [PictureFallback.waitMs], and a sign-in change, which
+     * ends every backoff (#1838), runs it at once.
      */
     fun askForPicture(v: String) {
         cancelPictureRetry()
         fun later() {
             if (!isAttachedToWindow) return
-            val retry = Runnable { pictureRetry = null; if (pictureValue == v && pictureUrl.isEmpty()) askForPicture(v) }
+            val retry = Runnable { cancelPictureRetry(); if (pictureValue == v && pictureUrl.isEmpty()) askForPicture(v) }
             pictureRetry = retry
+            pictureRetryUnwatch = VitroImageCache.onClear { ctx.main.post { if (pictureRetry === retry) retry.run() } }
             ctx.main.postDelayed(retry, PictureFallback.waitMs(v))
         }
         pictureUrl = v
@@ -411,6 +424,7 @@ internal fun TileCardView.buildMushroomTemplate() {
         }
         override fun onViewDetachedFromWindow(v: android.view.View) = cancelPictureRetry()
     })
+    onResumed = { pictureRetry?.run() }
     bindTpl("picture", "") { v ->
         val valueChanged = v != pictureValue
         pictureValue = v
