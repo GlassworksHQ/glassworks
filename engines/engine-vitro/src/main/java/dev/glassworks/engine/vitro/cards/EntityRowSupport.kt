@@ -550,7 +550,8 @@ internal object EntityRowSupport {
 
         fun bind(ctx: VitroCardContext, newUrl: String?, isSquare: Boolean) {
             square = isSquare
-            if (newUrl == url) return
+            // The same picture again: kept, unless its last load failed (a timeout, a cut body), which is tried again.
+            if (newUrl == url && !(failed && newUrl != null && !isSvgPicture(newUrl))) return
             url = newUrl
             bitmap = null
             failed = newUrl != null && isSvgPicture(newUrl)
