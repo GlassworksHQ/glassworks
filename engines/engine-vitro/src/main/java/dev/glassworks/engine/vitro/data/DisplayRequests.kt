@@ -49,6 +49,31 @@ internal class DisplayRequests(
     private var wantedGen = -1
 
     /**
+     * The connection whose startup follows its components ([followComponents]): the only one a request for every
+     * component's words may go on, or be marked sent on ([loadComponentWords]). Guarded by [lock].
+     */
+    private var followingGen = -1
+
+    /**
+     * Whether connection [gen]'s startup has followed its components: before it has (signing in, or between connections,
+     * [gen] not signed in yet), that startup asks for every word it needs itself.
+     */
+    fun following(gen: Int): Boolean = synchronized(lock) { followingGen == gen }
+
+    /**
+     * A language change's clear ([forget], the words in the old language), as one step with reading the connection it's
+     * for: under [lock], which [followComponents] takes too, so no connection's startup asks for words in between (a
+     * reconnect between reading the generation and the clear forgot the new connection's words, then asked for them
+     * on the old one, which sends nothing: #1834 review). The connection to ask for them again on, or null when its
+     * startup hasn't followed its components yet and asks for them all itself, after this.
+     */
+    fun languageChanged(forget: () -> Unit): Int? = synchronized(lock) {
+        val gen = transport.generation
+        forget()
+        gen.takeIf { followingGen == it }
+    }
+
+    /**
      * The startup's turn for every component's words ([loadComponentWords]), sent once the user's language is known
      * ([languageKnown]): a request in the device's language would only be asked again in theirs (#1793).
      */
@@ -104,8 +129,13 @@ internal class DisplayRequests(
      * Every loaded component's `entity_component` words, in one request, on connection [gen]: the one its caller checked
      * (the gate's, under [lock]), or the current one. A connection that has ended since sends nothing: a reconnect
      * between the check and here must not send the new connection's request before its own language is known.
+     *
+     * Nor one whose startup hasn't followed its components yet ([following]), from another thread (a language change on
+     * HaFrontend's): just signed in, the request would go before its `component_loaded` subscription (#1824); not signed
+     * in yet, it would be marked sent on it and never go (#1826). Its startup asks for them, in the language then.
      */
     fun loadComponentWords(gen: Int = transport.generation) {
+        if (!following(gen)) return
         if (!displayCount.count(gen)) return // counts only on the current connection
         val seq = synchronized(lock) {
             // Checked again under the lock that marks it sent: one that ended after the count settles it and sends nothing.
@@ -126,8 +156,11 @@ internal class DisplayRequests(
             if (gen != transport.generation) return@request
             // Words in a language the user has left since: that language's request is on its way.
             val result = if (res.optBoolean("success", false) && language == HaLocale.current.language) res.optJSONObject("result") else null
-            result?.let { r -> apply { HaDisplay.applyTranslations(r, true, domainsOf(r)) }; wordsIn(gen) }
+            result?.let { r -> apply { HaDisplay.applyTranslations(r, true, domainsOf(r)) } }
+            // What it lacked is asked for (and counted) before the waiting sheets are told: an answer that was the last
+            // one out isn't any more, so they're told now, not after those words' round trip (#1826).
             componentWordsIn(gen, seq)
+            if (result != null) wordsIn(gen)
             settle(gen)
         }
         if (sent < 0) {
@@ -210,6 +243,8 @@ internal class DisplayRequests(
         val gen = transport.generation
         val msg = JSONObject().put("type", "subscribe_events").put("event_type", "component_loaded")
         transport.subscribe(msg, expectedGen = gen) { ev -> componentLoaded(gen, ev.optJSONObject("data")?.optString("component").orEmpty()) }
+        // Once it's queued: a request for every component's words from now on goes after it ([following]).
+        synchronized(lock) { followingGen = gen }
     }
 
     /**
