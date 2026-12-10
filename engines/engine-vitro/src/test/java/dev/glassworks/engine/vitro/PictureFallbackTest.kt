@@ -26,6 +26,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -49,10 +50,23 @@ class PictureFallbackTest {
     private val requests = CopyOnWriteArrayList<String>()
     private val store = EntityStore()
 
+    /** A real 40 x 20 PNG, as HA serves a person's picture. */
+    private val png: ByteArray by lazy {
+        java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             val path = ex.requestURI.path
             requests += path
+            if (path.startsWith("/local/flaky")) {
+                // The first request's body is cut short (a connection reset mid-picture), the next ones are whole.
+                val first = requests.count { it == path } == 1
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, png.size.toLong())
+                ex.responseBody.use { it.write(if (first) png.copyOf(png.size / 3) else png) }
+                return@createContext
+            }
             val (type, body) = if (path.endsWith(".svg")) {
                 "image/svg+xml" to """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>""".toByteArray()
             } else {
@@ -106,6 +120,32 @@ class PictureFallbackTest {
 
     @Test fun aRowWhosePictureDoesntLoadShowsItsIcon() {
         assertFalse("the row's icon shows", rowHidesItsIcon("/local/icons/boiler.png"))
+    }
+
+    @Test fun aRowWhosePictureWasCutShortLoadsItOnTheNextBuild() {
+        // A transient failure isn't remembered: the icon shows for now, and the next build fetches the picture again.
+        val owner = View(activity)
+        activity.setContentView(owner)
+        val badge = EntityRowSupport.RowBadgePicture(owner)
+        val canvas = Canvas(Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888))
+        badge.bind(ctx(), "/local/flaky/person.png", isSquare = false)
+        settle()
+        assertFalse("the icon, while the picture is cut short", badge.draw(canvas, 0, 0, 40))
+        badge.bind(ctx(), "/local/flaky/person.png", isSquare = false)
+        settle()
+        assertEquals("fetched again", 2, requests.count { it == "/local/flaky/person.png" })
+        assertTrue("the picture, once it came whole", badge.draw(canvas, 0, 0, 40))
+    }
+
+    @Test fun aTileWhosePictureWasCutShortFetchesItAgain() {
+        fun state(v: String) = EntityState("person.robin", v, mapOf("friendly_name" to "Robin", "entity_picture" to "/local/flaky/robin.png"))
+        store.putLocal(state("home"))
+        val tile = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "person.robin", "show_entity_picture": true}""")))
+        activity.setContentView(tile)
+        settle()
+        store.putLocal(state("not_home"))
+        settle()
+        assertEquals("fetched again", 2, requests.count { it == "/local/flaky/robin.png" })
     }
 
     @Test fun aTileDoesntFetchAnSvgPicture() {
