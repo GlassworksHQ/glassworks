@@ -3140,10 +3140,10 @@ function connectBridge() {
           el.style.height = ok ? h + 'px' : '0';
         }
       } else if (m.type === 'overflow') {
-        // How far the panel's view of this page reaches past the card's end (vitroOverflowGiven): the card is the
-        // viewport's width less it, once the viewport is the view's width the answer names (`view`, #1721).
+        // How far the panel's view of this page reaches past the card's end, and the island's width, which the card
+        // takes (vitroOverflowGiven, #1721).
         const mount = document.getElementById('mount');
-        if (mount) vitroOverflowGiven(mount, m.end, m.view);
+        if (mount) vitroOverflowGiven(mount, m.end, m.card);
       } else if (m.type === 'trim') {
         // How much narrower than the island's whole device px the card's cell is on HA's page (vitroTrimGiven).
         const mount = document.getElementById('mount');
@@ -3579,7 +3579,8 @@ function vitroOverflowEnd(mount, direction) {
   const over = (Number(mount.scrollWidth) || 0) - (Number(mount.clientWidth) || 0);
   return over > 0 ? Math.ceil(over) : 0;
 }
-// The card is held at a fixed width (vitroPinMount) until the panel says how far its view reaches (vitroOverflowGiven).
+// The card is held at a fixed width (vitroPinMount) while the panel resizes its view, until the panel's answer
+// (vitroOverflowGiven).
 let vitroMountPinned = false;
 function vitroPinMount(mount) {
   const w = mount.getBoundingClientRect().width || 0;
@@ -3590,53 +3591,34 @@ function vitroPinMount(mount) {
 }
 let vitroMountEnd = 0;
 let vitroMountTrim = 0;
-// The viewport width (CSS px) the panel's last answer was sized for, until the page's viewport has it; 0: none awaited.
-// The panel resizes the page's view and sends its answer at once, and the answer can land first: applied against the
-// old viewport, it sized the card 15 px off, a card whose layout follows its width (mini-media-player's) changed its
-// overflow, and the island never went still (#1721). Until then the card keeps its pinned width.
-let vitroMountView = 0;
-let vitroMountWait = null;
+// The island's inside width, CSS px, as the panel's last answer gave it (`card`; 0: none given). The card takes it in
+// px, whatever the page's viewport (#1721). It followed the viewport (`calc(100% - end)`) once, and the viewport reaches
+// the page some frames after the panel resizes the page's view, seconds later on a loaded panel: a 150 px card laid
+// out at 135 or 165 px, a card whose layout follows its width (mini-media-player's) changed its overflow, the panel
+// resized the view again, and the island never went still.
+let vitroMountCard = 0;
 function vitroMountWidth(mount) {
-  if (vitroMountView > 0) return;
+  if (vitroMountCard > 0) {
+    mount.style.width = Math.round((vitroMountCard - vitroMountTrim) * 1000) / 1000 + 'px';
+    return;
+  }
+  // No width given (a full-screen island's answer, which fills its view): the viewport, less the answer's reach.
   const less = Math.round((vitroMountEnd + vitroMountTrim) * 1000) / 1000;
   mount.style.width = less > 0 ? 'calc(100% - ' + less + 'px)' : '';
 }
-function vitroViewportWidth() {
-  const r = document.documentElement && document.documentElement.getBoundingClientRect ? document.documentElement.getBoundingClientRect() : null;
-  return r ? Number(r.width) || 0 : 0;
-}
-// The awaited view has come (within a CSS px), or [force]: the card follows the viewport, less the answer's reach.
-function vitroViewCame(mount, force) {
-  if (vitroMountView > 0 && !force && Math.abs(vitroViewportWidth() - vitroMountView) > 1) return;
-  if (vitroMountWait) { clearTimeout(vitroMountWait); vitroMountWait = null; }
-  vitroMountView = 0;
+function vitroOverflowGiven(mount, end, card) {
+  const e = Number(end);
+  vitroMountEnd = Number.isFinite(e) && e > 0 ? e : 0;
+  const c = Number(card);
+  vitroMountCard = Number.isFinite(c) && c > 0 ? c : 0;
   vitroMountPinned = false;
   vitroMountWidth(mount);
 }
-function vitroOverflowGiven(mount, end, view) {
-  const e = Number(end);
-  vitroMountEnd = Number.isFinite(e) && e > 0 ? e : 0;
-  const v = Number(view);
-  vitroMountView = Number.isFinite(v) && v > 0 ? v : 0;
-  // An answer no pin came before (the panel moved the view on its own: the dashboard's edge nearer or further) holds
-  // the card at the width it has too, until its view comes.
-  if (vitroMountView > 0 && !vitroMountPinned) vitroPinMount(mount);
-  if (vitroMountWait) { clearTimeout(vitroMountWait); vitroMountWait = null; }
-  // A view that never comes (the panel laid the island out otherwise) doesn't hold the card for good. Each answer starts
-  // the second again: a page that re-asks (still pinned) hears the same answer, and waits on from it.
-  if (vitroMountView > 0) vitroMountWait = setTimeout(() => { vitroMountWait = null; vitroViewCame(mount, true); }, 1000);
-  vitroViewCame(mount, false);
-}
-if (typeof window !== 'undefined' && window.addEventListener) {
-  window.addEventListener('resize', () => {
-    const mount = vitroMountView > 0 && typeof document !== 'undefined' ? document.getElementById('mount') : null;
-    if (mount) vitroViewCame(mount, false);
-  });
-}
+// A trim that comes while the card is held for an answer waits for it: the answer applies it.
 function vitroTrimGiven(mount, trim) {
   const t = Number(trim);
   vitroMountTrim = Number.isFinite(t) && t > 0 && t < 1 ? t : 0;
-  vitroMountWidth(mount);
+  if (!vitroMountPinned) vitroMountWidth(mount);
 }
 function vitroOverflowBottom(mount, fixed) {
   if (!mount || !fixed) return 0;
