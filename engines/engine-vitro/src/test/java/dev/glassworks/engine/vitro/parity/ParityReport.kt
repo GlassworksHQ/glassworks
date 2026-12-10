@@ -46,9 +46,9 @@ data class ParityMeasure(
     val vitroSlots: List<CssRect>,
     val texts: List<TextCheck>,
     /**
-     * Text Vitro shows in a card slot that no HA text accounts for: what of each Vitro run no HA run claimed, shown in
-     * the slot and not cut off by an ellipsis, when it holds a word or a number (2 letters or digits; separators and
-     * lone symbols aside). The device run's `text-extra` (ParityGates.matchTexts), on the host (#1814): a unit Vitro
+     * Text Vitro shows in a card slot that no HA text accounts for: each piece of a Vitro run no HA run claimed, shown in
+     * the slot as the capture reads HA's runs ([ParityCompare.extraTexts]) and not cut off by an ellipsis, when it holds
+     * a word or a number (2 letters or digits; separators and lone symbols aside). The device run's `text-extra` (ParityGates.matchTexts), on the host (#1814): a unit Vitro
      * adds ("12 ms" where HA shows "12") is no missing text and too small for the device's ink gates to be sure of.
      */
     val extraTexts: List<String> = emptyList(),
@@ -218,21 +218,37 @@ object ParityCompare {
         return ParityMeasure(emptyPixelDiff, bounds, haSlots, render.slots, texts, extra)
     }
 
-    /** The texts of slot [i]'s [runs] no HA text claimed ([claimed]: which chars of each run one did) that Vitro shows. */
+    /**
+     * The texts of slot [i]'s [runs] no HA text claimed ([claimed]: which chars of each run one did) that Vitro shows.
+     * Each piece a run has left (its chars between claimed ones, not behind an ellipsis or past a line clamp) is judged
+     * whole, as the capture judges an HA run: it shows when more than a pixel of it does, through the ancestors that clip
+     * it, in the slot. A forecast column past its scroller's edge isn't shown, and one the edge cuts is the whole text.
+     */
     fun extraTexts(render: VitroRender, i: Int, runs: List<VitroText>, claimed: Map<VitroText, BooleanArray>): List<String> {
         val extra = ArrayList<String>()
         val slot = render.slots[i]
+        val slotView = render.slotViews.getOrNull(i)
         for (vt in runs) {
             val c = claimed[vt]
-            // Each unclaimed character the slot shows (not past its edge, not behind an ellipsis); a gap is a space.
-            val rest = StringBuilder()
-            for (k in vt.normalized.indices) {
+            // A clamped layout ends before its text does: what's past its last line isn't drawn (and has no position).
+            val laidOut = vt.layout?.let { it.getLineEnd(it.lineCount - 1) } ?: Int.MAX_VALUE
+            fun free(k: Int): Boolean {
                 val o = vt.offsets[k]
-                val shows = (c == null || !c[k]) && !ParityViews.elided(vt, o, o + 1) && render.showsIn(vt, o, o + 1, slot)
-                rest.append(if (shows) vt.normalized[k] else ' ')
+                return (c == null || !c[k]) && o < laidOut && !ParityViews.elided(vt, o, o + 1)
             }
-            val words = rest.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim()
-            if (words.count { it.isLetterOrDigit() } >= 2) extra += words
+            var k = 0
+            while (k < vt.normalized.length) {
+                if (!free(k)) { k++; continue }
+                var end = k
+                while (end < vt.normalized.length && free(end)) end++
+                var a = k
+                var b = end
+                while (a < b && vt.normalized[a] == ' ') a++
+                while (b > a && vt.normalized[b - 1] == ' ') b--
+                val piece = vt.normalized.substring(a, b)
+                if (piece.count { it.isLetterOrDigit() } >= 2 && render.showsIn(vt, vt.offsets[a], vt.offsets[b - 1] + 1, slot, slotView)) extra += piece
+                k = end
+            }
         }
         return extra
     }
