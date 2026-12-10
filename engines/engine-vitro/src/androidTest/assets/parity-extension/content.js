@@ -481,9 +481,10 @@
       if (!held.length) return fn.call(this, ev);
       const rest = all.filter((m) => !held.includes(m));
       if (rest.length) fn.call(this, { data: JSON.stringify(rest.length === 1 ? rest[0] : rest), target: ev.target });
-      const t0 = Date.now();
+      // Timed by performance.now(): the screen's held clock (holdClock) stops Date.now() within 999 ms of its instant.
+      const t0 = performance.now();
       const tick = () => {
-        const waited = Date.now() - t0;
+        const waited = Math.round(performance.now() - t0);
         if (!ready() && waited < LIMIT_MS) { setTimeout(tick, 20); return; }
         window.__gwConfigHold = { ms: waited, timedOut: waited >= LIMIT_MS };
         for (const m of held) fn.call(this, { data: JSON.stringify(m), target: ev.target });
