@@ -2,7 +2,8 @@
  "case": "more-info-cover-garage-closed",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "77de2d9c9e988e3650d24da701f05d7513513bd840509cf7e4096caa91b8858b",
+ "pngSha256": "a04ca8e8a98b6283c6225911ec4e19b32facac31f78f82f97f4fbe084e948382",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -62,7 +63,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Closed",
-   "x": 299.5,
+   "x": 304.5,
    "y": 92,
    "w": 111,
    "h": 42,
@@ -75,7 +76,7 @@
    "slot": 0,
    "clipped": false,
    "text": "3 hours ago",
-   "x": 311.94,
+   "x": 316.94,
    "y": 142.19,
    "w": 86.11,
    "h": 19,
@@ -88,7 +89,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Open",
-   "x": 283,
+   "x": 288,
    "y": 866.39,
    "w": 28,
    "h": 14,
@@ -101,7 +102,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Close",
-   "x": 398,
+   "x": 403,
    "y": 866.39,
    "w": 30,
    "h": 14,
@@ -181,7 +182,8 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.garage.name": "Garage"
    },
    "entity": {}
   }
@@ -190,6 +192,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

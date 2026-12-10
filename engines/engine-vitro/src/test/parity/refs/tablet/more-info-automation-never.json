@@ -2,7 +2,8 @@
  "case": "more-info-automation-never",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "b7742c085e169a8d8bce1faa8c4d7e8da9909933424d68d2528d101adc29f58f",
+ "pngSha256": "3c679e7e38d9b402aa571688f51b42a9d64d3207eb02edf083488f98e61ff004",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -102,7 +103,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Never",
-   "x": 510,
+   "x": 520,
    "y": 181,
    "w": 36,
    "h": 16,
@@ -115,7 +116,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Run actions",
-   "x": 247.5,
+   "x": 252.5,
    "y": 213,
    "w": 75,
    "h": 16,
@@ -190,6 +191,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",
