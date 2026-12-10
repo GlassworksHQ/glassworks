@@ -9,18 +9,22 @@ import android.graphics.Canvas
 import android.util.Log
 import com.caverock.androidsvg.RenderOptions
 import com.caverock.androidsvg.SVG
+import java.io.ByteArrayInputStream
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * An SVG picture by URL (a picture card's `image`, an entities card's picture header), drawn with AndroidSVG
- * (Apache-2.0) as HA's `img` shows it (#1804). [SvgCheck] decides, from the parsed markup, whether AndroidSVG draws it
- * as a browser does and in bounded time; one it doesn't is recorded ([SvgFallback]) and its view goes to HA's frontend.
- * The draw itself runs on a thread of its own with a watchdog: one past [DRAW_TIMEOUT_MS] goes to HA's frontend too.
+ * (Apache-2.0) as HA's `img` shows it (#1804). [SvgCheck] decides, from the same bytes AndroidSVG gets, whether it draws
+ * it as a browser does and in bounded time; one it doesn't is recorded ([SvgFallback]) and its view goes to HA's
+ * frontend. The draw itself runs on a thread of its own with a watchdog: a picture that twice takes more than
+ * [DRAW_TIMEOUT_MS] goes to HA's frontend too, and after [MAX_ABANDONED] draws that never finished, every SVG does.
  */
 internal object SvgPicture {
     private const val TAG = "VitroSvg"
@@ -31,9 +35,6 @@ internal object SvgPicture {
     /** CSS's default object size, the img's size for an SVG with neither a width, a height nor a viewBox. */
     private const val DEFAULT_WIDTH = 300f
     private const val DEFAULT_HEIGHT = 150f
-
-    /** An XML declaration's encoding, read from the start of the markup (after a UTF-8 byte order mark). */
-    private val DECLARED_ENCODING = Regex("""^(?:ï»¿)?\s*<\?xml[^>]{0,200}?encoding\s*=\s*["']([^"']{1,40})["']""")
 
     /** How many elements an SVG's `<use>`s may draw ([SvgCheck]): a floor plan's furniture is a few thousand. */
     const val MAX_USE_REACH = 20_000L
@@ -47,17 +48,37 @@ internal object SvgPicture {
 
     /**
      * How long one SVG may take to draw. A 1.2 MB floor plan took about a second on the parity emulator; the S1 wasn't
-     * measured, and is slower, so the watchdog leaves room for it. Past it the picture goes to HA's frontend.
+     * measured, and is slower, so the watchdog leaves room for it, and a picture's first timeout isn't recorded.
      */
     const val DRAW_TIMEOUT_MS = 5_000L
+
+    /** How many draws the watchdog may leave running (AndroidSVG can't be stopped) before SVGs stop being drawn here. */
+    const val MAX_ABANDONED = 2
+
+    /** Why an SVG goes to HA's frontend once [MAX_ABANDONED] draws are left running. */
+    const val TURNED_OFF = "SVG drawing turned off after $MAX_ABANDONED draws that didn't finish"
 
     /** Tests: the watchdog's time. */
     @Volatile internal var drawTimeoutMs = DRAW_TIMEOUT_MS
 
-    internal fun resetForTests() {}
-
     /** Tests: run as each SVG is drawn, on the SVG thread. */
     @Volatile internal var beforeRenderForTests: (() -> Unit)? = null
+
+    /** The pictures whose draw has passed its time once: the next time, they're recorded. */
+    private val timedOut: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Draws the watchdog left running that haven't finished yet. */
+    private val abandoned = AtomicInteger()
+
+    /** Whether SVGs go to HA's frontend for the rest of the session ([TURNED_OFF]). */
+    @Volatile private var off = false
+
+    /** Tests: a new session's watchdog state. */
+    internal fun resetForTests() {
+        timedOut.clear()
+        abandoned.set(0)
+        off = false
+    }
 
     /** Whether [bytes] (its first [length]) starts as an SVG document, after an XML prolog, comments or a doctype. */
     fun looksLikeSvg(bytes: ByteArray, length: Int = bytes.size): Boolean =
@@ -73,32 +94,15 @@ internal object SvgPicture {
         return path.endsWith(".svg") || path.endsWith(".svgz")
     }
 
-    /**
-     * The encoding [bytes] declares when it isn't UTF-8 (or ASCII, its subset) and the markup holds a character that
-     * reads differently in it (a byte of 0x80 or more): Vitro reads the markup as UTF-8, so such text would draw wrong.
-     * A plain-ASCII file declared ISO-8859-1 (SVG Repo's icons, Illustrator 19's exports) reads the same either way and
-     * stays native. A UTF-16 byte order mark counts as one.
-     */
-    private fun otherEncoding(bytes: ByteArray, length: Int): String? {
-        if (length >= 2 && ((bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) || (bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()))) return "UTF-16"
-        val head = String(bytes, 0, minOf(length, 256), Charsets.ISO_8859_1)
-        val declared = DECLARED_ENCODING.find(head)?.groupValues?.get(1) ?: return null
-        if (declared.lowercase() in setOf("utf-8", "utf8", "us-ascii", "ascii")) return null
-        // A UTF-8 byte order mark (EF BB BF) is the only high byte that may lead an ASCII file.
-        val from = if (length >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) 3 else 0
-        for (k in from until length) if (bytes[k].toInt() and 0x80 != 0) return declared
-        return null
-    }
-
-    /** Why [svg] goes to HA's frontend ([SvgCheck]), or null: AndroidSVG draws it. */
-    fun unsupported(svg: String): String? = SvgCheck.check(svg, MAX_USE_REACH).reason
+    /** Why [svg] (as UTF-8) goes to HA's frontend ([SvgCheck]), or null: AndroidSVG draws it. */
+    fun unsupported(svg: String): String? = svg.toByteArray().let { SvgCheck.check(it, it.size, MAX_USE_REACH).reason }
 
     /**
      * The picture at [url] whose body (its first [length] bytes of [total]) the bitmap decoder couldn't read, looked at
      * on the loader's thread: when it's an SVG [SvgCheck] passes, the job that draws it, for [draw]. When it's one it
-     * doesn't (or one past [MAX_SVG_BYTES], in another encoding, or one [declared] an SVG that isn't seen as one),
-     * recorded ([SvgFallback]) and [needsFrontend] told once, so its view goes to HA's frontend, and null; the job does
-     * the same for one AndroidSVG fails to parse. Null too when it's no SVG at all.
+     * doesn't (or one past [MAX_SVG_BYTES], or one [declared] an SVG that isn't seen as one, or any once SVG drawing is
+     * [TURNED_OFF]), recorded ([SvgFallback]) and [needsFrontend] told once, so its view goes to HA's frontend, and
+     * null; the job does the same for one AndroidSVG fails to parse. Null too when it's no SVG at all.
      */
     fun prepare(
         url: String, bytes: ByteArray, length: Int, total: Long, maxDim: Int, declared: Boolean,
@@ -106,12 +110,11 @@ internal object SvgPicture {
     ): (() -> Bitmap?)? {
         val seen = looksLikeSvg(bytes, length)
         if (!seen && !declared) return null
-        val encoding = otherEncoding(bytes, length)
-        val checked = if (total > MAX_SVG_BYTES || !seen || encoding != null) null else SvgCheck.check(String(bytes, 0, length, Charsets.UTF_8), MAX_USE_REACH)
+        val checked = if (total > MAX_SVG_BYTES || !seen || off) null else SvgCheck.check(bytes, length, MAX_USE_REACH)
         val why = when {
             total > MAX_SVG_BYTES -> "more than ${MAX_SVG_BYTES shr 20} MB of markup"
             !seen -> "markup Vitro doesn't read as an SVG"
-            encoding != null -> "a text encoding other than UTF-8 ($encoding)"
+            off -> TURNED_OFF
             else -> checked?.reason
         }
         if (why != null || checked == null) {
@@ -144,19 +147,30 @@ internal object SvgPicture {
 
         override fun run() {
             if (settled.get()) return
+            if (off) {
+                // Turned off while it waited.
+                if (settled.compareAndSet(false, true)) {
+                    fallBack(url, TURNED_OFF, needsFrontend)
+                    finish(null)
+                }
+                return
+            }
             val runningOn = svgThread
             val timeout = drawTimeoutMs
             val watchdog = watch.schedule({ stuck(this, runningOn, timeout) }, timeout, TimeUnit.MILLISECONDS)
             var drawn: Bitmap? = null
             try {
                 drawn = draw()
+            } catch (e: StackOverflowError) {
+                // The file's: AndroidSVG recursing without end (a reference loop the check missed) does so every time.
+                if (!settled.get()) fallBack(url, "a draw that overflowed AndroidSVG's stack", needsFrontend)
             } catch (e: Error) {
                 // Out of memory mid-draw: the moment's, not the file's. Nothing is recorded, the picture gets null (it's
                 // drawn again the next time its card is built), and the SVG thread lives on.
                 Log.w(TAG, "An SVG draw failed: $e")
             } finally {
                 watchdog.cancel(false)
-                if (settled.compareAndSet(false, true)) finish(drawn)
+                if (settled.compareAndSet(false, true)) finish(drawn) else abandoned.decrementAndGet()
             }
         }
     }
@@ -182,22 +196,30 @@ internal object SvgPicture {
     }
 
     /**
-     * The watchdog: [job]'s draw passed [timeout] ms on [runningOn]. AndroidSVG can't be stopped, so the picture is
-     * recorded (its view goes to HA's frontend) and given null, and the SVG thread is replaced by a fresh one that takes
-     * the pictures waiting behind it. The stuck thread is left to finish or not, a daemon: it costs a core until the
-     * app restarts, never the other SVGs.
+     * The watchdog: [job]'s draw passed [timeout] ms on [runningOn]. AndroidSVG can't be stopped, so the picture is given
+     * null and the SVG thread is replaced by a fresh one that takes the pictures waiting behind it; the stuck thread is
+     * left to finish or not, a daemon. The first time for a picture, that's all (the S1 is slower than the emulator the
+     * timeout was measured on: it's drawn again the next time its card is built); the second, it's recorded and its view
+     * goes to HA's frontend. Once [MAX_ABANDONED] draws are left running, SVGs aren't drawn here for the session.
      */
     private fun stuck(job: Job, runningOn: ThreadPoolExecutor, timeout: Long) {
         if (!job.settled.compareAndSet(false, true)) return
-        fallBack(job.url, "a draw that took more than $timeout ms", job.needsFrontend)
+        val left = abandoned.incrementAndGet()
+        if (!timedOut.add(job.url)) fallBack(job.url, "a draw that took more than $timeout ms", job.needsFrontend)
         job.finish(null)
+        if (left >= MAX_ABANDONED && !off) {
+            off = true
+            Log.w(TAG, "$left SVG draws haven't finished: SVG pictures go to HA's frontend for the rest of the session")
+        }
         synchronized(replacing) {
             if (svgThread !== runningOn) return
-            val fresh = newSvgThread()
-            svgThread = fresh
+            // The old executor takes nothing more (a picture sent now is turned away and asks again), then what waits on
+            // it moves to the fresh one.
+            runningOn.shutdown()
             val waiting = ArrayList<Runnable>()
             runningOn.queue.drainTo(waiting)
-            runningOn.shutdown()
+            val fresh = newSvgThread()
+            svgThread = fresh
             Log.w(TAG, "An SVG draw passed $timeout ms: its thread is left to it, ${waiting.size} waiting SVG(s) move to a fresh one")
             for (r in waiting) if (r is Job) submit(r, 0)
         }
@@ -209,21 +231,21 @@ internal object SvgPicture {
 
     /** [render] with the root's own size read from the markup ([SvgCheck]): tests. */
     fun render(bytes: ByteArray, length: Int, maxDim: Int): Bitmap? {
-        val checked = SvgCheck.check(String(bytes, 0, length, Charsets.UTF_8), Long.MAX_VALUE)
+        val checked = SvgCheck.check(bytes, length, Long.MAX_VALUE)
         return render(bytes, length, maxDim, checked.width, checked.height)
     }
 
     /**
-     * [bytes] (its first [length]) drawn as HA's `img` shows it at full width: at its own shape (its width and height,
-     * where the root gives them: [rootWidth], [rootHeight]; else its viewBox's; else CSS's default object size, 300 x
-     * 150), [maxDim] px on its long edge, scaled to that size whatever size the root names. Null when AndroidSVG can't
-     * parse it (an Exception); an Error (out of memory) is the caller's, never recorded as the file's.
+     * [bytes] (its first [length], the same bytes [SvgCheck] read) drawn as HA's `img` shows it at full width: at its own
+     * shape (its width and height, where the root gives them: [rootWidth], [rootHeight]; else its viewBox's; else CSS's
+     * default object size, 300 x 150), [maxDim] px on its long edge, scaled to that size whatever size the root names.
+     * Null when AndroidSVG can't parse it (an Exception); an Error is the caller's ([Job]).
      */
     fun render(bytes: ByteArray, length: Int, maxDim: Int, rootWidth: Boolean, rootHeight: Boolean): Bitmap? = try {
         beforeRenderForTests?.invoke()
         // Never expanded (an entity declaration goes to HA's frontend before this; this is the second lock).
         SVG.setInternalEntitiesEnabled(false)
-        val svg = SVG.getFromString(String(bytes, 0, length, Charsets.UTF_8))
+        val svg = SVG.getFromInputStream(ByteArrayInputStream(bytes, 0, length))
         // What the root gives itself: AndroidSVG fills in a width or height it doesn't give, which the img doesn't.
         val w = if (rootWidth) svg.documentWidth else -1f
         val h = if (rootHeight) svg.documentHeight else -1f

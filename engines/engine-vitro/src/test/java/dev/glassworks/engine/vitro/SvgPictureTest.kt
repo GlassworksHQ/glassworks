@@ -236,6 +236,13 @@ class SvgPictureTest {
                 """xlink:title="t"""", """xml:id="a"""", """xml:base="b/""""))
             assertEquals(a, "an attribute in another namespace", SvgPicture.unsupported("""$svg<rect $a width="1" height="1"/></svg>"""))
         assertEquals("a circle's centre", "an attribute in another namespace", SvgPicture.unsupported("""$svg<circle x:cx="5" r="1"/></svg>"""))
+        // Another namespace's attribute goes whatever its name; an editor's, only when AndroidSVG doesn't read that name.
+        assertEquals("a name AndroidSVG doesn't read, in another namespace", "an attribute in another namespace", SvgPicture.unsupported("""$svg<rect x:label="a"/></svg>"""))
+        val ink = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" viewBox="0 0 10 10">"""
+        assertEquals("an editor's style", "an attribute in another namespace", SvgPicture.unsupported("""$ink<rect inkscape:style="fill:red"/></svg>"""))
+        assertEquals("a circle's centre in an editor's namespace", "an attribute in another namespace", SvgPicture.unsupported("""$ink<circle inkscape:cx="5" r="1"/></svg>"""))
+        assertEquals("RDF outside <metadata>", "an attribute in another namespace", SvgPicture.unsupported("""$ink<rect rdf:about=""/></svg>"""))
+        assertNull("RDF inside <metadata>", SvgPicture.unsupported("""$ink<metadata><title rdf:about="">Plan</title></metadata><rect inkscape:label="Floor"/></svg>"""))
         // An editor's own attributes stay: Inkscape's labels and layers, sodipodi's arc on a path, xml:space.
         assertNull(SvgPicture.unsupported("""<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" inkscape:version="1.3" sodipodi:docname="plan.svg" viewBox="0 0 10 10"><g inkscape:label="Doors" inkscape:groupmode="layer"><path sodipodi:type="arc" sodipodi:cx="5" sodipodi:cy="5" sodipodi:rx="2" sodipodi:ry="2" sodipodi:nodetypes="cc" d="M0 0L1 1"/></g><text xml:space="preserve" xml:lang="en">Hall</text></svg>"""))
         // AndroidSVG drops a reference in text: "Living &amp; Dining" draws as "Living  Dining", and `&gt;` changes a selector.
