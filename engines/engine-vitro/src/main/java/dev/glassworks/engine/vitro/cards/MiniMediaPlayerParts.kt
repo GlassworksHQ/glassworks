@@ -270,6 +270,29 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
         set(v) { if (field !== v) { field = v; invalidate() } }
     var mode = "cover"
     var radiusPx = 0f
+    /** `--mmp-overlay-color` (the cover's veil, the full-cover gradient's color) and `--mmp-overlay-color-stop`. */
+    private var overlay = OVERLAY
+    private var overlayStop = 0.25f
+    /** The stop as a length, CSS px up from the player's bottom (NaN: [overlayStop], a share of its height). */
+    private var overlayStopCss = Float.NaN
+
+    /**
+     * The theme's `--mini-media-player-overlay-color` ([color], null: unset) and `-overlay-color-stop` ([stop]: a
+     * percentage of the player's height, or a length in px, as `linear-gradient(to top, … <stop>, transparent 100%)`
+     * takes it; anything else keeps the card's 25 %), as style.ts:11-15 takes them (#1666).
+     */
+    fun setOverlay(color: Int?, stop: String?) {
+        val t = stop?.trim().orEmpty()
+        val share = t.takeIf { it.endsWith("%") }?.removeSuffix("%")?.trim()?.toFloatOrNull()?.div(100f)?.coerceIn(0f, 1f)
+        val css = t.takeIf { it.endsWith("px") }?.removeSuffix("px")?.trim()?.toFloatOrNull()?.coerceAtLeast(0f) ?: Float.NaN
+        val c = color ?: OVERLAY
+        val s = share ?: 0.25f
+        if (c == overlay && s == overlayStop && (css == overlayStopCss || (css.isNaN() && overlayStopCss.isNaN()))) return
+        overlay = c
+        overlayStop = s
+        overlayStopCss = css
+        invalidate()
+    }
     /** The player's box in this view, device px (the full-cover gradient's), top and bottom. */
     var playerTop = 0f
     var playerBottom = 0f
@@ -300,13 +323,15 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
         canvas.drawBitmap(bmp, matrix, paint)
         if (mode == "cover") {
             fillPaint.shader = null
-            fillPaint.color = OVERLAY
+            fillPaint.color = overlay
             canvas.drawRect(rect, fillPaint)
         }
         if (mode == "full-cover" || mode == "full-cover-fit") {
             // The player's box has the card's radius too (style.ts:98-102).
             val ph = playerBottom - playerTop
-            fillPaint.shader = LinearGradient(0f, playerBottom, 0f, playerTop, intArrayOf(OVERLAY, OVERLAY, Color.TRANSPARENT), floatArrayOf(0f, 0.25f, 1f), Shader.TileMode.CLAMP)
+            val stop = if (overlayStopCss.isNaN() || ph <= 0f) overlayStop else (overlayStopCss * ctx.dp / ph).coerceIn(0f, 1f)
+            // To `transparent`: Android interpolates the colors premultiplied, as CSS does, so the fade doesn't darken.
+            fillPaint.shader = LinearGradient(0f, playerBottom, 0f, playerTop, intArrayOf(overlay, overlay, Color.TRANSPARENT), floatArrayOf(0f, stop, 1f), Shader.TileMode.CLAMP)
             rect.set(0f, playerTop, w, playerBottom)
             if (ph > 0f) canvas.drawRoundRect(rect, radiusPx, radiusPx, fillPaint)
             fillPaint.shader = null
