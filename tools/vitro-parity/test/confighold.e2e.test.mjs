@@ -25,6 +25,7 @@ const STRATEGY = { views: [{ strategy: { type: 'original-states' } }] };
 const PLAIN = { views: [{ cards: [] }] };
 
 async function open(config, { coalesce = false } = {}) {
+  const hook = hookSource();
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
   const page = await browser.newPage();
@@ -38,8 +39,10 @@ async function open(config, { coalesce = false } = {}) {
       if (!coalesce) ws.send(JSON.stringify(other));
     });
   });
-  await page.setContent('<p>page</p>');
-  await page.addScriptTag({ content: hookSource() });
+  // HA's own origin (routed): a socket from about:blank isn't routed.
+  await page.route('http://127.0.0.1:8123/', (r) => r.fulfill({ contentType: 'text/html', body: '<p>page</p>' }));
+  await page.goto('http://127.0.0.1:8123/');
+  await page.addScriptTag({ content: hook });
   await page.evaluate(() => {
     customElements.define('home-assistant', class extends HTMLElement {
       constructor() { super(); this.__loadedFragmentTranslations = new Set(); this.__inflightFragmentTranslations = new Map(); }
@@ -68,7 +71,7 @@ async function open(config, { coalesce = false } = {}) {
 const ask = (page) => page.evaluate(() => window.gwSocket.send(JSON.stringify({ id: 7, type: 'lovelace/config', url_path: null, force: false })));
 const got = (page) => page.evaluate(() => window.gwGot.slice());
 
-test('config hold: a strategy dashboard waits for the lovelace fragment; the socket\'s other messages don\'t', { skip }, async () => {
+test('config hold: a strategy dashboard waits for the lovelace fragment; the socket\'s other messages don\'t', { skip, timeout: 20_000 }, async () => {
   const { browser, page } = await open(STRATEGY);
   try {
     await page.evaluate(() => window.gwFragment.loading());
@@ -86,7 +89,7 @@ test('config hold: a strategy dashboard waits for the lovelace fragment; the soc
   }
 });
 
-test('config hold: a coalesced answer is split, the config held', { skip }, async () => {
+test('config hold: a coalesced answer is split, the config held', { skip, timeout: 20_000 }, async () => {
   const { browser, page } = await open(STRATEGY, { coalesce: true });
   try {
     await ask(page);
@@ -100,7 +103,7 @@ test('config hold: a coalesced answer is split, the config held', { skip }, asyn
   }
 });
 
-test('config hold: a dashboard with no strategy, or a fragment already in, goes on at once', { skip }, async () => {
+test('config hold: a dashboard with no strategy, or a fragment already in, goes on at once', { skip, timeout: 20_000 }, async () => {
   let { browser, page } = await open(PLAIN);
   try {
     await ask(page);

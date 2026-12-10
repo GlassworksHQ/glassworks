@@ -33,6 +33,8 @@
   // HA's marquee (`ha-marquee-text`, the clock card's date line) held at its start on every element, on HA's page and
   // in an island's alike (holdMarquee, below).
   inject(holdMarquee());
+  // A dashboard HA generates from a strategy, generated once HA has its lovelace strings (holdStrategyConfig, below).
+  if (!location.pathname.includes("/__vitro/island/")) inject(holdStrategyConfig());
   // A Vitro island's page (VitroIslandServer's /__vitro/island/, a GeckoView page of its own inside Vitro): its endless
   // animations cancelled and its others finished, as the run's web probe does on HA's page before each capture
   // (`freeze` in tools/vitro-parity/lib/devicepage.mjs, the same steps). The probe never reaches an island's page, so a
@@ -420,6 +422,80 @@
       return send.apply(this, arguments);
     };
     WS.prototype.__vitroParityHooked = true;
+  })();`;
+  }
+
+  /**
+   * HA's answer to `lovelace/config` held back, when the dashboard it gives has a strategy (on the dashboard or a view),
+   * until HA's page has its `lovelace` strings (the translation fragment HA fetches for the panel), at most 5 s (#1871).
+   *
+   * HA generates a strategy view once, from the `hass.localize` it has when it starts (frontend 20261125.1:
+   * `generateDefaultViewConfig`'s `const { localize } = hass`), and again only when a registry changes, never when a
+   * translation arrives. `original-states` titles its helpers card with a key of that fragment
+   * (`ui.panel.lovelace.strategy.original-states.helpers`), and HA fetches the fragment at about the time it fetches the
+   * dashboard. When the dashboard came first, HA generated the card with no title, a row shorter, and the next card went
+   * to another masonry column than Vitro's (`view/original-states-view`, CI runs 48533414823 and 48546265051; 3 runs in 25
+   * on METIS's emulator). Held, HA generates its first generation as it does when the fragment wins, which it usually
+   * does: the same strings, and still without the backend's integration titles ("light", not "Light"), which HA's first
+   * generation never has and Vitro models (OriginalStatesStrategy.Inputs.titlesInHass). Having HA generate the view
+   * again afterwards gave it the titles too, the view of a later generation, which isn't what HA shows on a fresh load.
+   *
+   * Nothing else waits: another answer on the socket goes on at once, and a dashboard with no strategy isn't held. The
+   * page keeps how long it waited in `window.__gwConfigHold` (the probe's `configHold`). The `lovelace` fragment is
+   * loaded once `home-assistant`'s own bookkeeping (`__loadedFragmentTranslations`, `__inflightFragmentTranslations`:
+   * names the built frontend keeps) says so, and HA has applied it to `hass` by then.
+   */
+  function holdStrategyConfig() {
+    return `(() => {
+    const WS = window.WebSocket;
+    if (!WS || !WS.prototype || WS.prototype.__gwStrategyHold) return;
+    WS.prototype.__gwStrategyHold = true;
+    const LIMIT_MS = 5000;
+    const asked = new WeakMap();
+    const items = (data) => { try { const m = JSON.parse(data); return Array.isArray(m) ? m : [m]; } catch (e) { return null; } };
+    const send = WS.prototype.send;
+    WS.prototype.send = function (data) {
+      if (typeof data === 'string' && data.includes('lovelace/config')) {
+        for (const m of items(data) || []) {
+          if (m && m.type === 'lovelace/config') { if (!asked.has(this)) asked.set(this, new Set()); asked.get(this).add(m.id); }
+        }
+      }
+      return send.apply(this, arguments);
+    };
+    const strategic = (c) => !!c && typeof c === 'object' && (!!c.strategy || (Array.isArray(c.views) && c.views.some((v) => v && v.strategy)));
+    const ready = () => {
+      const ha = document.querySelector('home-assistant');
+      return !!(ha && ha.__loadedFragmentTranslations && ha.__loadedFragmentTranslations.has('lovelace')
+        && !(ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size));
+    };
+    const wrapped = new WeakMap();
+    // HA's handler is one function per connection, kept across a reconnect's new socket: the socket is the one calling.
+    const wrap = (fn) => function (ev) {
+      const ids = asked.get(this);
+      const all = ids && ids.size && typeof ev.data === 'string' ? items(ev.data) : null;
+      const held = all ? all.filter((m) => m && m.type === 'result' && ids.has(m.id) && m.success && strategic(m.result) && !ready()) : [];
+      if (!held.length) return fn.call(this, ev);
+      const rest = all.filter((m) => !held.includes(m));
+      if (rest.length) fn.call(this, { data: JSON.stringify(rest.length === 1 ? rest[0] : rest), target: ev.target });
+      const t0 = Date.now();
+      const tick = () => {
+        const waited = Date.now() - t0;
+        if (!ready() && waited < LIMIT_MS) { setTimeout(tick, 20); return; }
+        window.__gwConfigHold = { ms: waited, timedOut: waited >= LIMIT_MS };
+        for (const m of held) fn.call(this, { data: JSON.stringify(m), target: ev.target });
+      };
+      tick();
+    };
+    const add = WS.prototype.addEventListener;
+    const remove = WS.prototype.removeEventListener;
+    WS.prototype.addEventListener = function (type, fn, opts) {
+      if (type !== 'message' || typeof fn !== 'function') return add.call(this, type, fn, opts);
+      if (!wrapped.has(fn)) wrapped.set(fn, wrap(fn));
+      return add.call(this, type, wrapped.get(fn), opts);
+    };
+    WS.prototype.removeEventListener = function (type, fn, opts) {
+      return remove.call(this, type, (type === 'message' && wrapped.get(fn)) || fn, opts);
+    };
   })();`;
   }
 
