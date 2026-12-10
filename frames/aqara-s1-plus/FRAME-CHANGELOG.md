@@ -9,10 +9,16 @@ its first line is what Home Assistant's Frame update card shows.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-10
+
+**Post-quantum hybrid frame signing (requires Glassworks 1.1 app or later) and background AOT app compilation after updates.**
+
 ### Changed
 - **Signed for post-quantum security. Needs the Glassworks 1.1 app or later.** Frame updates are now signed twice,
-  with the current key and a post-quantum one, so a later update can make the panel require both. Update the S1 app
-  to 1.1 first, because older versions of the app can't install this frame update.
+  with the current Ed25519 key and a post-quantum SLH-DSA key, so a later update can make the panel require both.
+  Update the S1 app to 1.1 first, because older versions of the app can't install this frame update.
+- **The S1 prepares the app's start path after each update.** About a minute after an app update installs, the frame
+  compiles the code the app runs at start in the background at low priority so dashboards open faster on every start.
 
 ## [1.0.0] - 2026-12-01
 
