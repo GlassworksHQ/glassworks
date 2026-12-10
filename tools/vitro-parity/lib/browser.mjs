@@ -18,8 +18,16 @@
 // Touches: launches a browser with a throwaway profile; nothing else.
 import { chromium } from 'playwright-core';
 
-/** The flags a reference capture adds: overlay scrollbars, as a panel's (#1869). */
-export const CAPTURE_ARGS = ['--enable-features=FluentOverlayScrollbar'];
+/**
+ * The flags a reference capture adds: overlay scrollbars, as a panel's (#1869). Chromium keeps only the last
+ * `--enable-features`, so this one also names what playwright-core's own launch enables (its chromiumSwitches.js:
+ * CDPScreenshotNewSurface, unless PLAYWRIGHT_LEGACY_SCREENSHOT is set), or the capture would quietly lose it.
+ * test/capture-env.test.mjs reads Playwright's switches to hold the two together.
+ */
+export function captureArgs(env = process.env) {
+  const features = [...(env.PLAYWRIGHT_LEGACY_SCREENSHOT ? [] : ['CDPScreenshotNewSurface']), 'FluentOverlayScrollbar'];
+  return [`--enable-features=${features.join(',')}`];
+}
 
 export async function launch({ args = [] } = {}) {
   if (process.env.CHROME) return chromium.launch({ headless: true, executablePath: process.env.CHROME, args });
@@ -32,7 +40,7 @@ export async function launch({ args = [] } = {}) {
 
 /** The browser a reference capture draws HA's page in: launch's, with a panel's overlay scrollbars. */
 export function launchForCapture() {
-  return launch({ args: CAPTURE_ARGS });
+  return launch({ args: captureArgs() });
 }
 
 /**
@@ -54,12 +62,20 @@ export async function measureCaptureEnv(page) {
   });
 }
 
-/** Why a browser measured as [env] (measureCaptureEnv) would capture references unlike a panel's; empty if it won't. */
-export function captureEnvProblems(env) {
+/**
+ * Why a browser measured as [env] (measureCaptureEnv) on [platform] would capture references unlike a panel's; empty
+ * if it won't. "国" is 12 px in Noto Sans CJK (Linux) and 12.25 in a Mac's PingFang: within half a pixel of 12.
+ */
+export function captureEnvProblems(env, platform = process.platform) {
   const problems = [];
   if (!(env.gutter === 0)) {
+    // A Mac's scrollbars are overlays unless the system says to show them always; FluentOverlayScrollbar is a Linux
+    // and Windows feature.
+    const fix = platform === 'darwin'
+      ? 'Set System Settings > Appearance > Show scroll bars to "Automatically" or "When scrolling"'
+      : "Use a Chromium with the FluentOverlayScrollbar feature (Playwright's does; CHROME= may point at one without it)";
     problems.push(`its scrollbars take ${env.gutter} px (a panel's take none): HA's More Info content would come out `
-      + `${env.gutter} px narrower. Use a Chromium with the FluentOverlayScrollbar feature (Playwright's does)`);
+      + `${env.gutter} px narrower. ${fix}`);
   }
   if (!(Math.abs(env.cjkAdvance - 12) <= 0.5)) {
     problems.push(`"国" is ${Number(env.cjkAdvance).toFixed(2)} px wide at 12 px, not 12: no CJK font, so ECharts `
