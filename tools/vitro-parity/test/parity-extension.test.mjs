@@ -673,7 +673,7 @@ test("an island's report says how its card's mount lays out, and whether the pag
   report.fn();
   await new Promise((r) => setTimeout(r, 0));
   let st = posts.at(-1).state;
-  assert.deepEqual(st.mount, { w: 150, style: 'calc(100% - 14px)', view: 164 });
+  assert.deepEqual(st.mount, { w: 150, style: 'calc(100% - 14px)', view: 164, changes: 0 });
   assert.equal(st.frames, 1);
   assert.equal(st.sinceFrame, 0);
   // The page stops painting: no frame comes, and the time since its last grows.
@@ -690,5 +690,42 @@ test("an island's report says how its card's mount lays out, and whether the pag
   t = 4400;
   report.fn();
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(posts.at(-1).state.mount, { w: 197.3, style: '197.3px', view: 164 }, 'a change in the mount posts at once');
+  assert.deepEqual(posts.at(-1).state.mount, { w: 197.3, style: '197.3px', view: 164, changes: 0 }, 'a change in the mount posts at once');
+});
+
+test("an island's report counts its mount's width changes, so a width loop shows in it (#1721)", async () => {
+  const { context, timers } = boot({ pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123', elements: [], stored: { gw_control: 'http://127.0.0.1:18444' } });
+  await new Promise((r) => setTimeout(r, 0));
+  const posts = [];
+  context.fetch = (url, init) => { posts.push(JSON.parse(init.body)); return Promise.resolve({}); };
+  context.window.__vitroIsland = { settled: true };
+  context.customElements = { get: () => true };
+  const observers = [];
+  context.ResizeObserver = class { constructor(fn) { this.fn = fn; observers.push(this); } observe(el) { this.el = el; } };
+  const mount = { style: { width: '150px' }, getBoundingClientRect: () => ({ width: 150 }) };
+  context.document.documentElement = { getBoundingClientRect: () => ({ width: 165 }) };
+  const report = timers.find((x) => x.ms === 400);
+  // No mount yet (the card isn't made): nothing watched, and the report says no mount.
+  context.document.getElementById = () => null;
+  report.fn();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(observers.length, 0);
+  context.document.getElementById = (id) => (id === 'mount' ? mount : null);
+  report.fn();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(observers.length, 1);
+  assert.equal(observers[0].el, mount);
+  const size = (w) => observers[0].fn([{ contentRect: { width: w } }]);
+  // Its first size isn't a change; the same width again isn't either.
+  size(150);
+  size(150.02);
+  // The loop: 150, 165, 150, 165.
+  size(165.3);
+  size(150);
+  size(165.3);
+  report.fn();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(posts.at(-1).state.mount.changes, 3);
+  report.fn();
+  assert.equal(observers.length, 1, 'one observer for the mount');
 });
