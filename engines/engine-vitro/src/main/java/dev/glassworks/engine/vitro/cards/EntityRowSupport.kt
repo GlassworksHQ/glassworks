@@ -544,7 +544,7 @@ internal object EntityRowSupport {
 
         /**
          * [newUrl] as the row's picture. Until one has come the row shows its icon, never a blank badge: while it loads,
-         * and when there's none to draw ([PictureFallback]: an SVG, or one that failed within the minute, which a later
+         * and when there's none to draw ([PictureFallback]: one that failed within the minute, an SVG Vitro doesn't draw among them, which a later
          * bind of the same picture asks for again).
          */
         fun bind(ctx: VitroCardContext, newUrl: String?, isSquare: Boolean) {
