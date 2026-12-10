@@ -13,6 +13,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
 import dev.glassworks.engine.vitro.cards.MmpConfig
 import dev.glassworks.engine.vitro.cards.MmpPlayer
+import dev.glassworks.engine.vitro.cards.MmpProgressBar
 import dev.glassworks.engine.vitro.cards.MmpSlider
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.data.EntityState
@@ -698,10 +699,12 @@ class MiniMediaPlayerCardTest {
             "mini-media-player-overlay-color": "rgba(200, 0, 0, 0.5)", "mini-media-player-overlay-color-stop": "60%",
             "mini-media-player-overlay-base-color": "rgb(0, 255, 0)", "mini-media-player-overlay-accent-color": "rgb(0, 0, 255)"}}}"""))
         val red = android.graphics.Color.argb(128, 200, 0, 0)
+        val green = android.graphics.Color.rgb(0, 255, 0)
+        val blue = android.graphics.Color.rgb(0, 0, 255)
         for (artwork in listOf("cover", "full-cover")) {
             val st = store(entity("playing", *playing, "entity_picture" to "/local/a.png"))
             val v = MiniMediaPlayerCardView(context(st).withTheme(ThemeResolver.resolve(catalog, true)),
-                LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den", "artwork": "$artwork"}""")))
+                LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den", "artwork": "$artwork", "hide": {"runtime": false}}""")))
             ShadowLooper.idleMainLooper()
             v.onArtLoaded("/local/a.png", android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888))
             laidOut(v, 324f)
@@ -714,7 +717,34 @@ class MiniMediaPlayerCardTest {
             fun field(n: String) = art.javaClass.getDeclaredField(n).apply { isAccessible = true }.get(art)
             assertEquals("$artwork: the overlay", red, field("overlay"))
             assertEquals("$artwork: its stop", 0.6f, field("overlayStop") as Float, 0.001f)
+            // #1841 review: everything else that takes --mmp-text-color over the art, and the accent's other use.
+            val icons = v.all().filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().filter { it.visibility == View.VISIBLE }
+            val entityIcon = icons.single { it.parent === v }
+            assertEquals("$artwork: the entity icon", green, entityIcon.tintColor)
+            val next = (v.find("Next track") as ViewGroup).getChildAt(0) as dev.glassworks.engine.vitro.ui.MdiIconView
+            assertEquals("$artwork: a control's icon", green, next.tintColor)
+            val media = v.all().filterIsInstance<TextView>().single { it.text.startsWith("Evening") }
+            assertEquals("$artwork: the media line, no cover info color set", green, media.currentTextColor)
+            assertEquals("$artwork: the progress bar", blue, v.all().filterIsInstance<MmpProgressBar>().single().fill)
+            val times = v.all().filterIsInstance<TextView>().filter { it.text.contains(":") && it.visibility == View.VISIBLE }
+            assertEquals("$artwork: the three times", 3, times.size)
+            for (t in times) assertEquals("$artwork: \"${t.text}\"", green, t.currentTextColor)
         }
+        // --mini-media-player-media-cover-info-color, set: the media line over the art takes it (style.ts:369-371).
+        val withInfo = dev.glassworks.engine.vitro.theme.ThemeCatalog.parse(JSONObject("""{"default_theme": "o", "themes": {"o": {
+            "mini-media-player-overlay-base-color": "rgb(0, 255, 0)", "mini-media-player-media-cover-info-color": "rgb(255, 0, 255)",
+            "mini-media-player-overlay-color-stop": "var(--stop)", "stop": "40%"}}}"""))
+        val st = store(entity("playing", *playing, "entity_picture" to "/local/a.png"))
+        val v = MiniMediaPlayerCardView(context(st).withTheme(ThemeResolver.resolve(withInfo, true)),
+            LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den", "artwork": "full-cover"}""")))
+        ShadowLooper.idleMainLooper()
+        v.onArtLoaded("/local/a.png", android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888))
+        laidOut(v, 324f)
+        assertEquals(android.graphics.Color.rgb(255, 0, 255), v.all().filterIsInstance<TextView>().single { it.text.startsWith("Evening") }.currentTextColor)
+        assertEquals("the title keeps the overlay base color", green, v.all().filterIsInstance<TextView>().single { it.text.toString() == "Den Speaker" }.currentTextColor)
+        // The stop through a var(), as the colors are resolved (#1841 review).
+        val art = v.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpArtView>().single()
+        assertEquals(0.4f, art.javaClass.getDeclaredField("overlayStop").apply { isAccessible = true }.get(art) as Float, 0.001f)
     }
 
     @Test

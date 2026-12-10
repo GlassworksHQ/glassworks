@@ -207,7 +207,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
         art.visibility = if (onArt) VISIBLE else GONE
         art.bitmap = if (onArt) bitmap else null
-        art.setOverlay(themeColor("mini-media-player-overlay-color"), ctx.theme.vars["mini-media-player-overlay-color-stop"])
+        art.setOverlay(themeColor("mini-media-player-overlay-color"), ctx.theme.vars["mini-media-player-overlay-color-stop"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
 
         // The icon (main.ts:283-311): the art's thumbnail while active with `artwork: default`, else the state's icon.
         val showIcon = !c.hide("icon")
@@ -244,7 +244,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         mediaView.maxLines = if (short) 1 else Int.MAX_VALUE
         if (!short) { mediaView.ellipsize = null; mediaView.setHorizontallyScrolling(false) } else if (mediaView.ellipsize == null) mediaView.ellipsize = TextUtils.TruncateAt.END
         // `.entity__info__media`: the secondary text at 75 %; dimmed to half in the idle view; white over the art.
-        mediaView.setTextColor(if (inactiveCore || onArt) text else themeColor("secondary-text-color") ?: ctx.theme.secondaryTextColor)
+        mediaView.setTextColor(if (inactiveCore) text else if (onArt) themeColor("mini-media-player-media-cover-info-color") ?: text else themeColor("secondary-text-color") ?: ctx.theme.secondaryTextColor)
         mediaView.alpha = if (inactiveCore) 0.5f else 0.75f
         mediaView.visibility = if (c.hide("info") || c.flow || p.mediaInfo.isEmpty()) GONE else VISIBLE
 
@@ -500,7 +500,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         progress.fill = if (p.isPlaying) accent else ctx.theme.disabledTextColor
         progress.invalidate()
         if (runtime) {
-            val text = if (onArt) Color.WHITE else baseText
+            val text = if (onArt) themeColor("mini-media-player-overlay-base-color") ?: Color.WHITE else baseText // --mmp-text-color (#1841)
             val before = elapsedView.text.length + remainingView.text.length + durationView.text.length
             val at = seekPreview?.let { mmpSeekPosition(it, d) } ?: pos
             elapsedView.setTextIfChanged(MmpPlayer.time(at))
