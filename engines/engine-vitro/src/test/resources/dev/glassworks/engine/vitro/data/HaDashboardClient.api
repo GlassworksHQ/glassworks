@@ -30,6 +30,7 @@ method HaDashboardClient$Listener.onDisconnected(java.lang.String): void
 method HaDashboardClient$Listener.onEveryEntityTooLarge(): void
 method HaDashboardClient$Listener.onLocaleChanged(): void
 method HaDashboardClient$Listener.onResources(java.util.List<dev.glassworks.engine.vitro.model.LovelaceResource>): void
+method HaDashboardClient$Listener.onSentToHomePanel(java.lang.String): void
 method HaDashboardClient$Listener.onServiceCallFailed(java.lang.String): void
 method HaDashboardClient$Listener.onThemes(dev.glassworks.engine.vitro.theme.ThemeCatalog): void
 method HaDashboardClient$Listener.onUserTheme(java.lang.String, java.lang.Boolean): void

@@ -680,6 +680,32 @@ class VitroFallbackReturnTest {
         assertEquals("straight back to it, not through Overview", asked, overviewRequests())
     }
 
+    /**
+     * #1858 review: a panel set to Overview (no config, no `lovelace` dashboard) while Home Assistant is in recovery mode:
+     * the Home panel's view is HA's frontend's. Overview is that page, so Back has nowhere to go; pressing it fetches
+     * nothing (it fetched Overview, went to the Home panel and opened the same page again, every time). Home still works.
+     */
+    @Test fun overviewSentToAHomePanelHomeAssistantsFrontendDrawsIsNoBackTarget() {
+        server.haConfig = JSONObject(server.haConfig.toString()).put("recovery_mode", true)
+        val fb = RecordingEngine()
+        val page = page(engine(fb, settings.copy(dashboard = overview)))
+        page.load(overview)
+        awaitMain("the Home panel in HA's frontend") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        assertFallback(page, fp)
+        assertTrue(fp.loads.toString(), fp.loads.all { it.startsWith("$base/home") })
+        assertFalse("Overview is the page on screen", page.canGoBack)
+        val asked = overviewRequests()
+        val loads = fp.loads.size
+        page.goBack()
+        Thread.sleep(200)
+        idle()
+        assertEquals("Back fetches nothing", asked, overviewRequests())
+        assertEquals("and opens nothing", loads, fp.loads.size)
+        page.loadHome(overview)
+        awaitMain("Home fetches Overview") { overviewRequests() > asked }
+    }
+
     /** Any other dashboard with no saved config is HA's default view, which Vitro draws: no Home panel for it. */
     @Test fun anotherDashboardWithNoConfigIsHomeAssistantsDefaultViewNatively() {
         server.missingDashboards = setOf("lovelace", "wall-test")
