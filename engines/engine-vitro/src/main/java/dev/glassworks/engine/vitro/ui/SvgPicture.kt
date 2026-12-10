@@ -145,6 +145,8 @@ internal object SvgPicture {
     ) : Runnable {
         val settled = AtomicBoolean(false)
 
+        // Any Error mid-draw (out of memory, mostly) must still settle the picture and leave the SVG thread running.
+        @Suppress("TooGenericExceptionCaught")
         override fun run() {
             if (settled.get()) return
             if (off) {
@@ -241,6 +243,8 @@ internal object SvgPicture {
      * default object size, 300 x 150), [maxDim] px on its long edge, scaled to that size whatever size the root names.
      * Null when AndroidSVG can't parse it (an Exception); an Error is the caller's ([Job]).
      */
+    // AndroidSVG throws assorted runtime exceptions on markup it can't parse or draw; each means "can't read it".
+    @Suppress("TooGenericExceptionCaught")
     fun render(bytes: ByteArray, length: Int, maxDim: Int, rootWidth: Boolean, rootHeight: Boolean): Bitmap? = try {
         beforeRenderForTests?.invoke()
         // Never expanded (an entity declaration goes to HA's frontend before this; this is the second lock).
