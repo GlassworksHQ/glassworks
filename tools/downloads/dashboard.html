@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glassworks downloads</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+    --muted-a: #8a8a8a; --muted-b: #c2c2c2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+      --muted-a: #9c9c9c; --muted-b: #5c5c5c;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+    --muted-a: #9c9c9c; --muted-b: #5c5c5c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 2px; }
+  h2 { font-size: 15px; margin: 0 0 2px; }
+  .sub { color: var(--ink-2); margin: 0 0 16px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-top: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .tile .label { color: var(--ink-2); font-size: 13px; }
+  .tile .value { font-size: 28px; font-weight: 600; margin-top: 2px; }
+  .tile.hero .value { font-size: 48px; line-height: 1.1; }
+  .tile .note { color: var(--ink-2); font-size: 12px; margin-top: 2px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--ink-2); font-size: 12px; margin: 8px 0 4px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .key-rect { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .key-line { width: 14px; height: 2px; border-radius: 1px; display: inline-block; }
+  .chart { width: 100%; }
+  .chart svg { display: block; overflow: visible; }
+  .chart text { font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .chart text.cap { fill: var(--ink); font-weight: 600; }
+  .chart [tabindex]:focus { outline: none; }
+  .chart [tabindex]:hover .mark, .chart [tabindex]:focus .mark { filter: brightness(1.12); }
+  .note-list { color: var(--ink-2); font-size: 12px; margin: 8px 0 0; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th { color: var(--ink-2); font-weight: 500; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .chip { font-size: 11px; color: var(--ink-2); border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; margin-left: 6px; }
+  #tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+         border-radius: 8px; padding: 6px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.12); display: none; z-index: 10; }
+  #tip strong { font-size: 14px; display: block; }
+  #tip .row { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
+  footer { color: var(--ink-2); font-size: 12px; margin-top: 16px; }
+  code { font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Glassworks downloads</h1>
+  <p class="sub" id="sub"></p>
+  <div class="tiles" id="tiles"></div>
+
+  <section class="card">
+    <h2>Downloads by version</h2>
+    <p class="sub" style="margin:0">APK downloads of every build in each version, split by release line.</p>
+    <div class="legend" id="legend-versions"></div>
+    <div class="chart" id="chart-versions"></div>
+  </section>
+
+  <section class="card">
+    <h2>Launch curve</h2>
+    <p class="sub" style="margin:0" id="curve-sub"></p>
+    <div class="legend" id="legend-curve"></div>
+    <div class="chart" id="chart-curve"></div>
+    <p class="note-list" id="curve-notes"></p>
+  </section>
+
+  <section class="card">
+    <h2>All app releases</h2>
+    <div class="table-wrap"><table id="table"></table></div>
+  </section>
+
+  <footer id="footer"></footer>
+</main>
+<div id="tip" role="status"></div>
+<script>
+const D = /*DATA*/null;
+const NS = "http://www.w3.org/2000/svg";
+const HOUR = 3600e3;
+const GAP_HOURS = 36;           // no line across snapshot gaps longer than this
+const SERIES = ["--s1", "--s2", "--s3", "--s4"];
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const fmt = (n) => n.toLocaleString("en-US");
+const gen = Date.parse(D.generated);
+const lineName = Object.fromEntries(D.lines);
+const lineIds = D.lines.map((l) => l[0]);
+const minorOf = (v) => v.split(".").slice(0, 2).join(".");
+const cmpVer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+const age = (h) => h <= 48 ? `${Math.max(1, Math.round(h))} h` : `${(h / 24).toFixed(h < 240 ? 1 : 0)} days`;
+const when = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+// Versions (major.minor) with their tags, first publish time and totals.
+const groups = {};
+for (const r of D.releases) {
+  const k = minorOf(r.version);
+  const g = groups[k] ??= { minor: k, tags: [], published: Infinity, byLine: {}, total: 0 };
+  g.tags.push(r.tag);
+  g.published = Math.min(g.published, Date.parse(r.published));
+  g.byLine[r.line] = (g.byLine[r.line] || 0) + r.apk;
+  g.total += r.apk;
+}
+const minors = Object.keys(groups).sort(cmpVer);
+const latest = groups[minors[minors.length - 1]];
+const previous = minors.length > 1 ? groups[minors[minors.length - 2]] : null;
+const total = D.releases.reduce((s, r) => s + r.apk, 0);
+
+// Snapshot series for one version: [{h, v}], starting at 0 downloads at its first publish.
+function curve(g) {
+  const pts = [{ h: 0, v: 0 }];
+  for (const s of D.history) {
+    const t = Date.parse(s.ts);
+    if (t <= g.published) continue;
+    pts.push({ h: (t - g.published) / HOUR, v: g.tags.reduce((a, tag) => a + (s.releases[tag] || 0), 0) });
+  }
+  const last = D.history.length ? Date.parse(D.history[D.history.length - 1].ts) : -Infinity;
+  if (gen - last > 15 * 60e3) pts.push({ h: (gen - g.published) / HOUR, v: g.total });
+  return pts;
+}
+// A version's downloads at age h, only when a snapshot sits within 25% of that age.
+function valueAt(g, h) {
+  let best = null;
+  for (const p of curve(g)) if (p.h > 0 && Math.abs(p.h - h) <= h * 0.25 && (!best || Math.abs(p.h - h) < Math.abs(best.h - h))) best = p;
+  return best;
+}
+
+// ---------- tooltip ----------
+const tip = document.getElementById("tip");
+function showTip(ev, value, rows) {
+  tip.replaceChildren();
+  const s = document.createElement("strong"); s.textContent = value; tip.append(s);
+  for (const [color, text, kind] of rows) {
+    const row = document.createElement("div"); row.className = "row";
+    if (color) { const k = document.createElement("span"); k.className = kind === "rect" ? "key-rect" : "key-line"; k.style.background = color; row.append(k); }
+    row.append(document.createTextNode(text)); tip.append(row);
+  }
+  tip.style.display = "block";
+  const r = ev.target.getBoundingClientRect?.() ?? { left: 0, top: 0, width: 0 };
+  const x = ev.clientX ?? r.left + r.width / 2, y = ev.clientY ?? r.top;
+  const w = tip.offsetWidth, hgt = tip.offsetHeight;
+  tip.style.left = Math.min(window.innerWidth - w - 8, Math.max(8, x + 12)) + "px";
+  tip.style.top = Math.max(8, y - hgt - 12) + "px";
+}
+const hideTip = () => (tip.style.display = "none");
+function hover(el, value, rows) {
+  el.setAttribute("tabindex", "0");
+  el.setAttribute("aria-label", [value, ...rows.map((r) => r[1])].join(", "));
+  el.addEventListener("pointermove", (e) => showTip(e, value, rows));
+  el.addEventListener("focus", (e) => showTip(e, value, rows));
+  el.addEventListener("pointerleave", hideTip);
+  el.addEventListener("blur", hideTip);
+}
+
+// ---------- svg helpers ----------
+function svgEl(tag, attrs = {}, parent) {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  if (parent) parent.append(el);
+  return el;
+}
+function text(parent, x, y, s, attrs = {}) { const t = svgEl("text", { x, y, ...attrs }, parent); t.textContent = s; return t; }
+function niceTicks(max, count = 4) {
+  if (max <= 0) return [0, 1];
+  const raw = max / count, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  const ticks = []; for (let v = 0; v <= max + step * 0.999; v += step) ticks.push(v);
+  return ticks;
+}
+const tickLabel = (v) => v >= 10000 ? `${v / 1000}K` : fmt(v);
+function yAxis(svg, ticks, y, x0, x1) {
+  for (const v of ticks) {
+    svgEl("line", { x1: x0, x2: x1, y1: y(v), y2: y(v), stroke: v === 0 ? css("--axis") : css("--grid"), "stroke-width": 1, "shape-rendering": "crispEdges" }, svg);
+    text(svg, x0 - 6, y(v) + 4, tickLabel(v), { "text-anchor": "end" });
+  }
+}
+// Column segment with optional 4px rounded top; square at the bottom.
+function colPath(x, y, w, h, r) {
+  r = Math.min(r, h, w / 2);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+function legend(id, items, kind) {
+  const el = document.getElementById(id); el.replaceChildren();
+  for (const [color, label] of items) {
+    const s = document.createElement("span"), k = document.createElement("span");
+    k.className = kind === "rect" ? "key-rect" : "key-line"; k.style.background = color;
+    s.append(k, document.createTextNode(label)); el.append(s);
+  }
+}
+
+// ---------- header + tiles ----------
+document.getElementById("sub").textContent =
+  `GitHub release APK counts for ${D.repo} · ${when(gen)} · includes silent updates from existing panels`;
+function tile(label, value, note, hero) {
+  const t = document.createElement("div"); t.className = "tile" + (hero ? " hero" : "");
+  for (const [cls, s] of [["label", label], ["value", value], ["note", note]]) {
+    if (s == null) continue; const d = document.createElement("div"); d.className = cls; d.textContent = s; t.append(d);
+  }
+  document.getElementById("tiles").append(t);
+}
+tile("APK downloads, all time", fmt(total), `${D.releases.length} app releases`, true);
+const latestAge = (gen - latest.published) / HOUR;
+tile(`Version ${latest.minor}`, fmt(latest.total), `first build out ${age(latestAge)} ago`);
+if (previous) {
+  const p = valueAt(previous, latestAge);
+  tile(`${previous.minor} at the same age`, p ? fmt(p.v) : "—",
+       p ? `at ${age(p.h)} · ${latest.total >= p.v ? "+" : ""}${fmt(latest.total - p.v)} for ${latest.minor}`
+         : `no snapshot near ${age(latestAge)}; total now ${fmt(previous.total)}`);
+}
+{
+  const cutoff = gen - 20 * HOUR;
+  const base = [...D.history].reverse().find((s) => Date.parse(s.ts) <= cutoff);
+  if (base) {
+    const then = Object.values(base.releases).reduce((a, b) => a + b, 0);
+    tile("Since last day-old snapshot", `+${fmt(total - then)}`, `since ${when(base.ts)} (${age((gen - Date.parse(base.ts)) / HOUR)} ago)`);
+  } else {
+    tile("Since last day-old snapshot", "—", D.history.length ? `history starts ${when(D.history[0].ts)}` : "no snapshots yet");
+  }
+}
+
+// ---------- downloads by version (stacked columns) ----------
+legend("legend-versions", lineIds.map((id, i) => [css(SERIES[i]), lineName[id]]), "rect");
+function renderVersions() {
+  const host = document.getElementById("chart-versions"); host.replaceChildren();
+  const W = host.clientWidth, H = 260, m = { t: 22, r: 4, b: 24, l: 40 };
+  const svg = svgEl("svg", { width: W, height: H, role: "img", "aria-label": "APK downloads by version, stacked by release line" }, host);
+  const max = Math.max(...minors.map((k) => groups[k].total));
+  const ticks = niceTicks(max), top = ticks[ticks.length - 1];
+  const y = (v) => m.t + (H - m.t - m.b) * (1 - v / top);
+  yAxis(svg, ticks, y, m.l, W - m.r);
+  const band = (W - m.l - m.r) / minors.length, bw = Math.min(24, band * 0.6);
+  minors.forEach((k, i) => {
+    const g = groups[k], x = m.l + band * i + (band - bw) / 2;
+    const parts = lineIds.map((id, j) => [id, j, g.byLine[id] || 0]).filter((p) => p[2] > 0);
+    let acc = 0;
+    parts.forEach(([id, j, v], n) => {
+      const yTop = y(acc + v), yBot = y(acc) - (n > 0 ? 2 : 0);  // 2px surface gap between segments
+      acc += v;
+      const h = Math.max(1, yBot - yTop);
+      const grp = svgEl("g", {}, svg);
+      svgEl("rect", { x: x - 4, y: yTop - 2, width: bw + 8, height: h + 4, fill: "transparent" }, grp);
+      svgEl("path", { class: "mark", d: colPath(x, yTop, bw, h, n === parts.length - 1 ? 4 : 0), fill: css(SERIES[j]) }, grp);
+      hover(grp, fmt(v), [[css(SERIES[j]), `${lineName[id]} · ${k}`, "line"], [null, `${Math.round((v / g.total) * 100)}% of ${k}`]]);
+    });
+    text(svg, x + bw / 2, y(g.total) - 6, tickLabel(g.total), { "text-anchor": "middle", class: "cap" });
+    text(svg, x + bw / 2, H - 6, k, { "text-anchor": "middle" });
+  });
+}
+
+// ---------- launch curve ----------
+const curveGroups = minors.slice(-3).reverse().map((k) => groups[k]);   // latest first
+const curveColor = (i) => css(i === 0 ? "--s1" : i === 1 ? "--muted-a" : "--muted-b");
+const range = [48, 168, 720].find((r) => r >= latestAge * 1.25) ?? latestAge * 1.1;
+document.getElementById("curve-sub").textContent =
+  `APK downloads of each version by hours since its first build, first ${age(range)}. ` +
+  `Points are snapshots from this tool; there's no line across gaps over ${GAP_HOURS} h, since GitHub keeps no history.`;
+legend("legend-curve", curveGroups.map((g, i) => [curveColor(i), g.minor]), "line");
+function renderCurve() {
+  const host = document.getElementById("chart-curve"); host.replaceChildren();
+  const W = host.clientWidth, H = 240, m = { t: 12, r: 64, b: 28, l: 40 };
+  const svg = svgEl("svg", { width: W, height: H, role: "img", "aria-label": "Downloads by hours since release, per version" }, host);
+  const series = curveGroups.map((g, i) => ({ g, i, pts: curve(g).filter((p) => p.h <= range) }));
+  const max = Math.max(1, ...series.flatMap((s) => s.pts.map((p) => p.v)));
+  const ticks = niceTicks(max), top = ticks[ticks.length - 1];
+  const x = (h) => m.l + (W - m.l - m.r) * (h / range), y = (v) => m.t + (H - m.t - m.b) * (1 - v / top);
+  yAxis(svg, ticks, y, m.l, W - m.r);
+  const xStep = range <= 48 ? 12 : range <= 168 ? 24 : 168;
+  for (let h = 0; h <= range + 0.01; h += xStep) text(svg, x(h), H - 8, h === 0 ? "0" : range <= 48 ? `${h} h` : `${h / 24} d`, { "text-anchor": "middle" });
+  const notes = [];
+  for (const { g, i, pts } of [...series].reverse()) {      // latest drawn last, on top
+    const color = curveColor(i);
+    if (pts.length < 2) { notes.push(`${g.minor}: no snapshot in its first ${age(range)}.`); continue; }
+    for (let n = 1; n < pts.length; n++) {
+      if (pts[n].h - pts[n - 1].h > GAP_HOURS) continue;
+      svgEl("line", { x1: x(pts[n - 1].h), y1: y(pts[n - 1].v), x2: x(pts[n].h), y2: y(pts[n].v), stroke: color, "stroke-width": 2, "stroke-linecap": "round" }, svg);
+    }
+    pts.slice(1).forEach((p) => {
+      const grp = svgEl("g", {}, svg);
+      svgEl("circle", { cx: x(p.h), cy: y(p.v), r: 12, fill: "transparent" }, grp);
+      svgEl("circle", { class: "mark", cx: x(p.h), cy: y(p.v), r: 4, fill: color, stroke: css("--surface"), "stroke-width": 2 }, grp);
+      hover(grp, fmt(p.v), [[color, `${g.minor} at ${age(p.h)}`, "line"]]);
+    });
+    const end = pts[pts.length - 1];
+    text(svg, x(end.h) + 8, y(end.v) + 4, `${g.minor} · ${tickLabel(end.v)}`, { class: i === 0 ? "cap" : "" });
+  }
+  document.getElementById("curve-notes").textContent = notes.join(" ");
+}
+
+// ---------- table ----------
+{
+  const t = document.getElementById("table");
+  const head = t.createTHead().insertRow();
+  for (const [s, num] of [["Release line"], ["Version"], ["Published"], ["APK downloads", 1], ["Per day", 1]]) {
+    const th = document.createElement("th"); th.textContent = s; if (num) th.className = "num"; head.append(th);
+  }
+  const body = t.createTBody();
+  for (const r of [...D.releases].sort((a, b) => Date.parse(b.published) - Date.parse(a.published))) {
+    const row = body.insertRow(), days = (gen - Date.parse(r.published)) / (24 * HOUR);
+    const cells = [lineName[r.line], r.version, new Date(r.published).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }),
+                   fmt(r.apk), days >= 1 ? (r.apk / days).toFixed(r.apk / days < 10 ? 1 : 0) : "—"];
+    cells.forEach((s, n) => {
+      const td = row.insertCell(); td.textContent = s; if (n >= 3) td.className = "num";
+      if (n === 1 && r.pre) { const c = document.createElement("span"); c.className = "chip"; c.textContent = "pre-release"; td.append(c); }
+    });
+  }
+}
+document.getElementById("footer").textContent =
+  `${D.history.length} snapshot${D.history.length === 1 ? "" : "s"} in ${D.historyPath}. ` +
+  `Run tools/downloads/downloads.py on release days to fill in the launch curve.`;
+
+function render() { renderVersions(); renderCurve(); }
+render();
+new ResizeObserver(() => render()).observe(document.querySelector("main"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => location.reload());
+</script>
+</body>
+</html>
