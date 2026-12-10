@@ -9,6 +9,24 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-10
+
+**Vitro fixes: Home Assistant's Home panel draws natively on a new install and at `/home`, plus picture, island card and calendar fixes.**
+
+### Fixed
+- **Vitro draws Home Assistant's Home panel on a new install and at `/home`.** When Overview has no saved config, or
+  the panel is set to open `/home`, Vitro now draws the Home panel itself instead of handing it to Home Assistant's
+  frontend. On a new Home Assistant with nothing set up, it draws the welcome too, and its Add new device button opens
+  Home Assistant's integrations page, where Add integration finishes the job.
+- **Vitro pictures.** A picture that redirects through another site back to Home Assistant no longer gets the panel's
+  token. Big pictures waiting their turn no longer get stuck behind other loading pictures. A Mushroom template card's
+  picture that failed to load is asked for again a minute later, instead of staying an icon until the card is rebuilt.
+- **Vitro island cards.** Reload dashboard tries a crashing island card once more. If it keeps crashing, its view stays
+  on Home Assistant's frontend until the app restarts, so a scheduled reload can't keep crashing it.
+- **Vitro calendar.** On a calendar card 870 px or wider, Vitro draws Home Assistant's desktop month: the toolbar on one
+  row, each timed event with its time and title, and multi-day events as one bar.
+- **Vitro mini-media-player.** A theme's negative overlay stop now fades as the browser draws it.
+
 ## [1.1.0] - 2026-12-10
 
 **Introducing Vitro (experimental native Home Assistant dashboard renderer in Settings → Labs), AirPlay audio, Video & FCast casting, and Shelly 2.8.5 install & upgrade fixes.**
