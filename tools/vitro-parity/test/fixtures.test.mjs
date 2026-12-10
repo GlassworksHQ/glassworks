@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { FIXTURE_PREFIX, fixtureFile, fixtureResources } from '../lib/fixtures.mjs';
+import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureResources, OVERSIZED_BYTES } from '../lib/fixtures.mjs';
 
 test('a case lists type: css fixtures only', () => {
   assert.deepEqual(fixtureResources({ id: 'a' }), []);
@@ -42,4 +42,18 @@ test('a fixture request stays inside fixtures/ and serves fonts and sheets', () 
   assert.equal(fixtureFile(dir, '/local/other.css'), null);
   assert.equal(fixtureFile(dir, FIXTURE_PREFIX), null);
   assert.equal(fixtureFile(dir, `${FIXTURE_PREFIX}fonts/%.css`), null);
+});
+
+test('an oversized fixture is its picture padded past the in-memory cap, the same bytes as the fake HA and the host make', async () => {
+  // #1783. The hash is fakehome.py's and ParityFixtures.kt's too (test_fakehome.py, ParityFixturesTest.kt).
+  const { createHash } = await import('node:crypto');
+  const { fileURLToPath } = await import('node:url');
+  const dir = fileURLToPath(new URL('../../../engines/engine-vitro/src/test/parity/fixtures', import.meta.url));
+  const big = fixtureBody(dir, `${FIXTURE_PREFIX}images/banner.oversized.png`);
+  assert.equal(big.type, 'image/png');
+  assert.equal(big.body.length, OVERSIZED_BYTES);
+  assert.equal(createHash('sha256').update(big.body).digest('hex'), '731eb2ecca7d38c194bb85a6b1d0ea937e8753a9626d88bf67228d6fa3fd5f03');
+  assert.equal(fixtureBody(dir, `${FIXTURE_PREFIX}images/nothing.oversized.png`), null, 'no picture to make it from');
+  assert.equal(fixtureBody(dir, `${FIXTURE_PREFIX}../images/banner.oversized.png`), null, 'never outside the fixtures');
+  assert.equal(fixtureBody(dir, `${FIXTURE_PREFIX}images/plan.svg`).type, 'image/svg+xml');
 });

@@ -1,6 +1,8 @@
 {
  "case": "mini-media-player-icon-power-state",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "62ec6b210511a74234b838a70ee4248a4512e3a134dd0a93971eb772517305e9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

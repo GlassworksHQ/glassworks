@@ -1,6 +1,8 @@
 {
  "case": "m-entity-binary-sensor-door-open",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "25c2ba06cbb3e6a6cce0ce8489de4a58fa668783a6fe4b00236817980340d772",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

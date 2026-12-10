@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-cover-cover-opening",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "dcbe8641206f173db776a7e42eea0c07fd63b36c7b8903e0bb67f5ea1b5ebd01",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

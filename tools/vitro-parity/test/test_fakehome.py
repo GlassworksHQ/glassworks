@@ -92,6 +92,19 @@ class Home(unittest.TestCase):
         rows = H.history(["sensor.next"], H.iso(H.NOW - 86400), None)["sensor.next"]
         self.assertTrue(all(not r["s"].startswith("@") for r in rows), rows)
 
+    def test_an_entitys_history_stream_can_be_rejected(self):
+        # An entity's history `{"error": ...}` (#1781): HA's answer when the recorder refuses a history subscription,
+        # so HA's graph footer draws its ha-alert and Vitro's can be compared with it. Only a subscription naming that
+        # entity is refused: a screen's merged fixtures keep the other cases' graphs.
+        self.case({"states": {"sensor.t": {"state": "21", "attributes": {}}, "sensor.u": {"state": "5", "attributes": {}}},
+                   "history": {"sensor.t": {"error": {"code": "unknown_error", "message": "Recorder not running"}}}})
+        out = call({"type": "history/stream", "entity_ids": ["sensor.t"], "start_time": H.iso(H.NOW - 86400)})
+        self.assertEqual(out, [{"id": 1, "type": "result", "success": False,
+                                "error": {"code": "unknown_error", "message": "Recorder not running"}}])
+        out = call({"type": "history/stream", "entity_ids": ["sensor.u"], "start_time": H.iso(H.NOW - 86400)})
+        self.assertTrue(out[0]["success"], out)
+        self.assertEqual(H.states()["sensor.t"]["state"], "21")
+
     def test_history_starts_at_the_window_and_ends_in_the_current_state(self):
         self.case({"states": {"binary_sensor.m": {"state": "off", "last_changed": "-10m", "attributes": {}}},
                    "history": {"binary_sensor.m": {"steps": [["-30h", "off"], ["-3h", "on"], ["-10m", "off"]]}}})
@@ -987,6 +1000,42 @@ class Corpus(unittest.TestCase):
                         stale.append(f"{frame}/{cid}: {req['type']}")
         self.assertEqual(stale, [], "references out of date with their fixtures: recapture them (tools/vitro-parity/run.sh --refresh --cases ...)")
 
+
+
+class OversizedFixtureTest(unittest.TestCase):
+    """#1783: `<name>.oversized.png` is `<name>.png` padded past Vitro's in-memory image cap, made on request."""
+
+    def test_an_oversized_fixture_is_its_picture_padded_to_13_mib(self):
+        import struct
+        import tempfile
+        import zlib
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "images"))
+            ihdr = struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0)
+
+            def chunk(kind, data):
+                return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+            png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(b"\0\1\2\3\4\5\6")) + chunk(b"IEND", b"")
+            with open(os.path.join(d, "images", "a.png"), "wb") as f:
+                f.write(png)
+            saved = dict(H.HOME)
+            try:
+                H.HOME["fixtures_dir"] = d
+                big = H.oversized_fixture("images/a.oversized.png")
+                self.assertEqual(len(big), 13 << 20)
+                self.assertTrue(big.startswith(png[:-12]), "the picture's own chunks first")
+                self.assertTrue(big.endswith(png[-12:]), "its IEND last")
+                self.assertEqual(big[len(png) - 12 + 4:len(png) - 12 + 8], b"vtPd")
+                self.assertIsNone(H.oversized_fixture("images/b.oversized.png"), "no picture to make it from")
+                self.assertIsNone(H.oversized_fixture("images/a.png"))
+                self.assertIsNone(H.oversized_fixture("../a.oversized.png"), "never outside the fixtures")
+                H.HOME["fixtures_dir"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "engines", "engine-vitro", "src", "test", "parity", "fixtures")
+                import hashlib
+                # The same bytes as the capture's (lib/fixtures.mjs) and the host's (ParityFixtures.kt).
+                self.assertEqual(hashlib.sha256(H.oversized_fixture("images/banner.oversized.png")).hexdigest(), "731eb2ecca7d38c194bb85a6b1d0ea937e8753a9626d88bf67228d6fa3fd5f03")
+            finally:
+                H.HOME.clear()
+                H.HOME.update(saved)
 
 if __name__ == "__main__":
     unittest.main()

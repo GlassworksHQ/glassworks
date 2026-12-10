@@ -13,7 +13,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   energy, shortcuts and administrator tiles) and its starting screen; the panel's other views still open in Home
   Assistant's frontend.
 - **More cards drawn natively in Vitro:** mini-media-player, bar-card, clock-weather-card, Mushroom's media player card
-  and `custom:mod-card`. clock-weather-card is native with still icons (`animated_icons: false`).
+  and `custom:mod-card`. clock-weather-card is native when its header's `animated_icons` is `false`.
 - **Sections views draw their header and sidebar natively in Vitro,** and cards and sections can show or hide by the
   view's column count.
 - **More of the entities card is drawn natively in Vitro:** its buttons, graph and picture headers and footers, more row
@@ -24,30 +24,31 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   and the heading card's button badges.
 
 ### Changed
+- **The Beta channel takes SemVer betas like 1.1.0-beta.1.** 1.0.9 and earlier skip them.
 - **Vitro's generated dashboards sort names as Home Assistant does,** numbers, accents and other languages included.
-- **Vitro uses less memory and recovers better on reload.** It trims its image cache when memory runs low, and a
-  reload retries cards that had fallen back to Home Assistant's frontend.
+- **More dashboards stay native in Vitro:** keys Home Assistant ignores no longer send a view to its frontend, and
+  section titles, entity-filter conditions and logbook targets are drawn.
+- **Vitro uses less memory and recovers better on reload.** It trims its image cache when memory runs low, and Reload
+  brings back views that had fallen back to Home Assistant's frontend after repeated crashes.
 
 ### Fixed
 - **Values read as in Home Assistant in Vitro:** duration sensors ("2h 30m", with no stray unit), a thermostat's current
-  temperature ("19 °C", not "19.0 °C"), and a percent sign spaced as your language spaces it.
-- **Options left empty in YAML read as Home Assistant reads them in Vitro.** An empty option (`color:`, `name:`,
-  `icon:`, `title:`) no longer shows "null", an action's empty path no longer opens a "null" page, and an empty
-  `show_header_toggle:`, `show_icon:` or `show_state:` hides what Home Assistant hides.
-- **More Info fixes in Vitro:** states in words at once, an integration's own ones ("Running") included, also for
-  integrations that load after the panel connects or are added while it's connected, full controls once an entity is
-  available again, no stuck "Unknown", and the Activity section for an entity whose first state is unknown.
+  temperature ("19 °C", not "19.0 °C"), a percent sign spaced as your language spaces it, a unit kept on its
+  number's line, and wrapped states in right-to-left languages.
+- **Options left empty in YAML no longer show "null" or open a "null" page in Vitro.**
+- **More Info fixes in Vitro:** state words show at once ("Running" too, even from an integration added later), full
+  controls return when an entity comes back, and no more stuck "Unknown".
 - **Layout fixes in Vitro:** a sections view follows the window's width, picture-entity cards keep their size in grids
   and masonry, and shortcut, alert, toggle-group and compact area cards match Home Assistant's sizes.
-- **Island card fixes in Vitro:** a card's fill and icons show even when they arrive after the card is drawn.
+- **Custom cards in a browser view show their background and icons even when those arrive late.**
 - **Pictures in Vitro:** one over 12 MB, and an image URL with a line break or tab in it, draw as in Home Assistant;
-  an SVG picture by URL opens in Home Assistant's frontend instead of drawing empty.
-- **Sliders follow right-to-left languages in Vitro.**
+  an SVG picture by URL opens in Home Assistant's frontend instead of drawing empty, as does an image URL starting
+  with a space or `//`.
+- **Home Assistant's sliders follow right-to-left languages in Vitro.**
+- **A button-card template that loops no longer stops the whole dashboard loading in Vitro.**
 - **mini-media-player's source menu no longer shows "null"** in Vitro.
 - **A graph whose history Home Assistant can't load shows its error alert in Vitro,** and alerts show their own icon.
-- **The Home dashboard's updates tile counts every update** on a large install.
-- **lululemon Mirror: microphone, camera and location are allowed on fresh installs,** and set-up repairs missing
-  grants.
+- **The Home dashboard's updates tile counts every update in Vitro** on a large install.
 
 ## [1.0.9] - 2026-12-07
 

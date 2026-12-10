@@ -1,6 +1,8 @@
 {
  "case": "t-mushroom-cover-state-open-position-to-closed-position",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "aac90ffa07ebc826b3b6ea51328bed682764d811669603a4840909504288f05b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

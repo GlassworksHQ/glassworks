@@ -1,6 +1,8 @@
 {
  "case": "s-weather-forecast-forecast_type-empty",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "1974615ae52169bd214d30feb064666869ed109eacf389b6f3ca4c1202630807",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

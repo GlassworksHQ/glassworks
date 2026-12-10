@@ -1,6 +1,8 @@
 {
  "case": "r-wall-panel",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a879a7fb8976237dac2d4f229b590a34e14cf721f46af573929baa3cb1202425",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

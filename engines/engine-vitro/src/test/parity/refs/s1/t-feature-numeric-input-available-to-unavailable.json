@@ -1,6 +1,8 @@
 {
  "case": "t-feature-numeric-input-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c8fbd35ea37645ed4b945ff4b4ee8e9809f640bb131a7f5a5eafbde1c6c0da99",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

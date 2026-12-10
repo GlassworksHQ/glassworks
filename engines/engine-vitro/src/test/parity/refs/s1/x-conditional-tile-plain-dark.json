@@ -1,6 +1,8 @@
 {
  "case": "x-conditional-tile-plain-dark",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "2308e97cfd835ffd9d0eca632bc753a43e93184a3c22dced0efcab2c6da14c6b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

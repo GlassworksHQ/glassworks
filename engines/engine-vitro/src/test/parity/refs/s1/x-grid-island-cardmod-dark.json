@@ -1,6 +1,8 @@
 {
  "case": "x-grid-island-cardmod-dark",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8e72f7e100b47698d4e390714d159defddedb3b52db915abd36a488c4461f46d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "more-info-update-installing",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "1eb44c2b8f834e13c1e4485b42e4959752840e795064605e0a9414035f86ba21",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

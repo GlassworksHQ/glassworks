@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-chip-entity-fan-on-speed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b257ce9868db52c70195a72bb91dc707874261d261c7d3cacfac3f205b91b725",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

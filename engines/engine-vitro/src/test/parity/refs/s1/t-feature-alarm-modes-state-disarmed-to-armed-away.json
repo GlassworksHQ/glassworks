@@ -1,6 +1,8 @@
 {
  "case": "t-feature-alarm-modes-state-disarmed-to-armed-away",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6af1778c0c9b6f5913e891f1320cfd11e0c75797945efedf9e4900b7a812ead9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

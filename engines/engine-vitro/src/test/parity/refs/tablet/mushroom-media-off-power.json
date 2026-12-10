@@ -1,6 +1,8 @@
 {
  "case": "mushroom-media-off-power",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "a716248e59590d0acd39e541a291f81b4df5c78836d7416ec1f468a9440dbe2b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

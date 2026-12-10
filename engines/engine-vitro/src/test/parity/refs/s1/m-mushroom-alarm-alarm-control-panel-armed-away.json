@@ -1,6 +1,8 @@
 {
  "case": "m-mushroom-alarm-alarm-control-panel-armed-away",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "1a12b155e22ad63b41c3a7ba19378cc810d788f4f1d63d6661ee5dc6f45b57e5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "m-weather-current-weather-clear-night",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "955f78d62174d4167dc7c4170af29798ba5acd6699cf1bd43417b760e2a76f75",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

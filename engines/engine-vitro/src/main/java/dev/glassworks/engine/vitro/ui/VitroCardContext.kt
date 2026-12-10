@@ -507,8 +507,14 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 if (!public) haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
             }
             try {
-                // Bounded before decoding: a huge asset (with or without a Content-Length) fails, not the heap.
-                if (conn.responseCode in 200..299) decodeDownsampled(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_IMAGE_BYTES, expected = conn.contentLength.toLong()) }, fullColor) else null
+                // Bounded before decoding: a picture past [ImageBody.MAX_IMAGE_BYTES] is spooled to a file and decoded
+                // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
+                // spool's cap bounds): `contentLengthLong` is API 24, and the Mirror runs Android 6.
+                if (conn.responseCode in 200..299) {
+                    conn.inputStream.use { ImageBody.decode(it, conn.contentLength.toLong(), context.cacheDir, fullColor = fullColor) }
+                } else {
+                    null
+                }
             } finally {
                 conn.disconnect()
             }
@@ -627,10 +633,14 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         return accessToken()?.takeIf { it.isNotEmpty() }
     }
 
-    private fun absoluteUrl(raw: String): String = when {
-        raw.startsWith("http://") || raw.startsWith("https://") -> raw
-        raw.startsWith("/") -> haBase.trimEnd('/') + raw
-        else -> haBase.trimEnd('/') + "/" + raw
+    private fun absoluteUrl(rawUrl: String): String {
+        val raw = ImageBody.browserUrl(rawUrl)
+        return when {
+            // The scheme in any case, as the browser reads it (`HTTP://host` is that host's, #1805).
+            raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true) -> raw
+            raw.startsWith("/") -> haBase.trimEnd('/') + raw
+            else -> haBase.trimEnd('/') + "/" + raw
+        }
     }
 
     companion object {
@@ -651,9 +661,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
         /** The largest SVG [loadSvg] reads. */
         private const val MAX_SVG_BYTES = 512 shl 10
-
-        /** The largest encoded image [loadImage] reads; past it the load fails (null). */
-        private const val MAX_IMAGE_BYTES = 12 shl 20
 
         /** The largest REST answer [fetchJson] reads (a calendar's events, statistics); past it, null. */
         private const val MAX_JSON_BYTES = 4 shl 20
@@ -763,18 +770,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             return Embedded(bmp, w, h)
         }
 
-        internal fun decodeDownsampled(bytes: ByteArray, fullColor: Boolean = false): Bitmap? {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            val longest = max(bounds.outWidth, bounds.outHeight)
-            if (longest <= 0) return null
-            var sample = 1
-            while (longest / sample > MAX_IMAGE_DIM) sample *= 2
-            val opts = BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = if (fullColor) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
-            }
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-        }
+        internal fun decodeDownsampled(bytes: ByteArray, fullColor: Boolean = false): Bitmap? = ImageBody.decodeBytes(bytes, fullColor)
     }
 }

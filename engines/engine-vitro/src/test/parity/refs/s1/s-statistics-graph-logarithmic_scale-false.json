@@ -1,6 +1,8 @@
 {
  "case": "s-statistics-graph-logarithmic_scale-false",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "1e5ce1cd30e3e8e997f9a128078babe09bd5678e6590e23f6f7796296a044d8f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

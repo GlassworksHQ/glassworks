@@ -1,6 +1,8 @@
 {
  "case": "s-chip-template-picture-local-vitro-harness-fixtures-images-albu",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "1c04f1a9adcd98eb9f217b387301ad1e7996b90dee856f1c292feafb2a31010e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

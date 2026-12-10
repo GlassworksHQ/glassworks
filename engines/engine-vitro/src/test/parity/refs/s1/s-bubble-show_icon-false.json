@@ -1,6 +1,8 @@
 {
  "case": "s-bubble-show_icon-false",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "7ee4580cc1374e038cbd86d2ec3ed9323aecdf23a18d44efd629d2162fc21451",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

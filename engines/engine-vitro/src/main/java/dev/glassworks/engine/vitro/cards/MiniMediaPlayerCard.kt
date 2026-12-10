@@ -437,7 +437,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         sourceMenu?.dismiss()
         runCatching {
             sourceMenu = PopupMenu(ctx.context, sourceButton).apply {
-                list.forEachIndexed { i, o -> menu.add(0, i, i, o) }
+                list.forEachIndexed { i, o -> menu.add(0, i, i, o.orEmpty()) }
                 setOnMenuItemClickListener { item ->
                     // A click from the menu's window, outside the card's guards.
                     runGuarded("source") {

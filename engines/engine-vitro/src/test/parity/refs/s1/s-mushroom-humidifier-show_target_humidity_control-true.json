@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-humidifier-show_target_humidity_control-true",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "34f4835252b2843e739a84346b98a8baaf189a55ce64c3690e0bd7fbce715622",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

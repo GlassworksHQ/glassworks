@@ -1,6 +1,8 @@
 {
  "case": "more-info-timer-unavailable",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "d4ee3fc37cfc6d4baa5f4913a2cc0f5765c728cea93d765b7126dfb7cbdecafa",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

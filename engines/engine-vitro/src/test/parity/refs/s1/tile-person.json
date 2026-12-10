@@ -1,6 +1,8 @@
 {
  "case": "tile-person",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "bc53525e4306f3738e093c73133fe97fcffee5b98c5ff59d8e2cec09bc8809d8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

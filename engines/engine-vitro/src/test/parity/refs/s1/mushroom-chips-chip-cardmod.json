@@ -1,6 +1,8 @@
 {
  "case": "mushroom-chips-chip-cardmod",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "02d3af66ee76aa7c40a8632e370bf4dff79c39b32af1d1606aa09886babb1ed3",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

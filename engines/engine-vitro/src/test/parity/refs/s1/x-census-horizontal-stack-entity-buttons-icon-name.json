@@ -1,6 +1,8 @@
 {
  "case": "x-census-horizontal-stack-entity-buttons-icon-name",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0cfe5ef1d5a2fd4bca4d805f7458873af53831e07f14f22969ca406aafea7f36",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

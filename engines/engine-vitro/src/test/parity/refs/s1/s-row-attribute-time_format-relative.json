@@ -1,6 +1,8 @@
 {
  "case": "s-row-attribute-time_format-relative",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "7fcd7a5dac554cd9f7b19effd5807962ec9e574fb15f3fc22bee11cbe878d1ab",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

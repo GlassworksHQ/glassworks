@@ -1,6 +1,8 @@
 {
  "case": "x-census-entities-named-rows-cardmod",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "389281a5241d5eddb3bce08ebaef0539076922bd9f2a8add686dca6af774d146",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

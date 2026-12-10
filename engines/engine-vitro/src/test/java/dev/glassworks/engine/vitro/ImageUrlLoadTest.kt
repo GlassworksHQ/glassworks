@@ -1,0 +1,263 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.os.Looper
+import android.view.View
+import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.PictureHeaderFooterView
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ImageBody
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
+import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.zip.CRC32
+
+/**
+ * Image URLs HA's `img` draws that Vitro's loader drew at 0 px (#1783): a picture over the loader's in-memory cap, which
+ * HA shows as any other, and a URL with whitespace around it, which the browser trims from `src`.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ImageUrlLoadTest {
+    private val pendingBefore = VitroCardContext.pendingImageLoads.get()
+    private val requests = CopyOnWriteArrayList<String>()
+
+    /** A real 40 x 20 PNG, and the same picture padded past the in-memory cap with a chunk decoders skip. */
+    private val small = png(40, 20)
+    private val oversized = padded(small, ImageBody.MAX_IMAGE_BYTES + (1 shl 20))
+
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        createContext("/") { ex ->
+            val path = ex.requestURI.path
+            requests += path
+            val body = if (path.contains("oversized")) oversized else small
+            // `chunked` answers with no Content-Length (0 in HttpServer), as a streamed file does.
+            ex.sendResponseHeaders(200, if (path.contains("chunked")) 0 else body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        start()
+    }
+    private val base = "http://127.0.0.1:${server.address.port}"
+
+    @After fun stop() {
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        server.stop(0)
+    }
+
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    private fun ctx() = VitroCardContext(
+        context = activity, haBase = base, store = EntityStore(),
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN },
+        callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, showToast = {},
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
+    private fun load(url: String): Bitmap? {
+        var got: Bitmap? = null
+        var done = false
+        ctx().loadImage(url) { got = it; done = true }
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        assertTrue("the load finished", done)
+        return got
+    }
+
+    @Test fun aPictureOverTheInMemoryCapIsDrawnAsHaShowsIt() {
+        // HA's img shows a picture of any size; Vitro refused one over 12 MiB and its card drew it at 0 px.
+        val bmp = load("/local/plan.oversized.png")
+        assertNotNull("drawn", bmp)
+        assertEquals(40, bmp!!.width)
+        assertEquals(20, bmp.height)
+    }
+
+    @Test fun aPictureOverTheCapWithNoDeclaredLengthIsDrawnToo() {
+        val bmp = load("/local/plan.oversized.chunked.png")
+        assertNotNull("drawn", bmp)
+        assertEquals(40, bmp!!.width)
+    }
+
+    @Test fun aSmallPictureWithNoDeclaredLengthIsReadInMemory() {
+        val bmp = load("/local/banner.chunked.png")
+        assertNotNull("drawn", bmp)
+        assertEquals(40, bmp!!.width)
+    }
+
+    private val spool get() = java.io.File(activity.cacheDir, ImageBody.SPOOL_DIR)
+    private fun spooled() = spool.listFiles().orEmpty().toList()
+
+    @Test fun aPictureOverTheCapLeavesNoFileBehind() {
+        load("/local/plan.oversized.png")
+        assertTrue("spooled pictures are deleted once decoded: ${spooled()}", spooled().isEmpty())
+    }
+
+    @Test fun aPictureFarPastAnyCapIsStillRefusedAndLeavesNoFile() {
+        // The spool has its own cap: a body past it is never written out in full, and what was written goes.
+        assertNull(ImageBody.decode(java.io.ByteArrayInputStream(oversized), expected = -1L, cacheDir = activity.cacheDir, max = 1 shl 10, spoolMax = 1L shl 20, fullColor = false))
+        assertTrue("the file is deleted on the cap's early return: ${spooled()}", spooled().isEmpty())
+    }
+
+    @Test fun aBodyThatFailsMidSpoolLeavesNoFile() {
+        val failing = object : java.io.InputStream() {
+            var left = 3 shl 10
+            override fun read(): Int = if (left-- > 0) 0 else throw java.io.IOException("connection reset")
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (left <= 0) throw java.io.IOException("connection reset")
+                val n = minOf(len, left)
+                left -= n
+                return n
+            }
+        }
+        val thrown = runCatching { ImageBody.decode(failing, expected = -1L, cacheDir = activity.cacheDir, max = 1 shl 10, fullColor = false) }
+        assertTrue("the failure reaches the load, which draws nothing", thrown.isFailure)
+        assertTrue("and its file is gone: ${spooled()}", spooled().isEmpty())
+    }
+
+    @Test fun aSpoolTheDiskHasNoRoomForIsRefused() {
+        // Its declared length (else the cap) and the reserve must fit in what the cache's volume has free.
+        assertNull(ImageBody.decode(java.io.ByteArrayInputStream(oversized), expected = oversized.size.toLong(), cacheDir = activity.cacheDir,
+            max = 1 shl 10, fullColor = false, reserve = Long.MAX_VALUE / 2))
+        assertTrue(spooled().isEmpty())
+    }
+
+    @Test fun aSpoolLeftByAKilledProcessIsSweptBeforeTheFirstSpool() {
+        // A process the low-memory killer ended mid-write leaves its file; the next process's first spool empties the folder.
+        spool.mkdirs()
+        val stale = java.io.File(spool, "image123.tmp").apply { writeBytes(ByteArray(10)) }
+        ImageBody.forgetSweepForTests()
+        assertNotNull(load("/local/plan.oversized.png"))
+        assertTrue("swept: ${spooled()}", !stale.exists() && spooled().isEmpty())
+    }
+
+    @Test fun anImageUrlIsTrimmedAsTheBrowserTrimsSrc() {
+        // The browser strips ASCII whitespace around `src` (and tabs and newlines in it); HA's hassUrl keeps it.
+        // java.net.URL already drops what's around the URL: what's in it (a YAML block scalar's newline) it keeps.
+        val bmp = load("/local/banner.png \t\n")
+        assertNotNull("drawn", bmp)
+        val split = load("/local/ban\nner.png")
+        assertNotNull("a newline in the URL is dropped, as the browser drops it", split)
+        val tabbed = load("/local/ban\tner\r.png")
+        assertNotNull("a tab or a carriage return in it too", tabbed)
+        // One fetch: the three are one URL to the browser, so one picture in the cache.
+        assertEquals(listOf("/local/banner.png"), requests.toList())
+    }
+
+    @Test fun anInnerSpaceIsRequestedPercentEncodedAsTheBrowserEncodesIt() {
+        // Java's URL sends a space as it stands, which is no request line; the browser encodes it (%20).
+        assertNotNull(load("/local/my banner.png"))
+        assertEquals(listOf("/local/my banner.png"), requests.toList())
+    }
+
+    @Test fun anImageUrlIsParsedAsTheWhatwgParserParsesSrc() {
+        // Ends: every C0 control and space. Inside: tab, LF and CR removed, and what's left encoded as the parser does.
+        assertEquals("/local/a.png", ImageBody.browserUrl("\u000c\u0000 /local/a.png \u000b\u001f"))
+        assertEquals("/local/a%20b.png", ImageBody.browserUrl("/local/a b.png"))
+        assertEquals("/local/a%0Cb.png", ImageBody.browserUrl("/local/a\u000cb.png"))
+        assertEquals("/local/caf%C3%A9%F0%9F%8F%A0.png", ImageBody.browserUrl("/local/caf\u00e9\ud83c\udfe0.png"))
+        assertEquals("/local/%22%3C%3E%60%7B%7D%25.png", ImageBody.browserUrl("/local/\"<>`{}%25.png"))
+        assertEquals("a path's quote, a query's apostrophe", "/local/x%22.png?a=%27b%27&c=`{}`", ImageBody.browserUrl("/local/x\".png?a='b'&c=`{}`"))
+        assertEquals("a % stays", "/local/a%2Fb%zz.png", ImageBody.browserUrl("/local/a%2Fb%zz.png"))
+    }
+
+    @Test fun anUpperCaseSchemeIsAnAbsoluteUrl() {
+        // The browser reads a scheme in any case: `HTTP://host/a.png` is that host's, not a path on HA (#1805).
+        assertNotNull(load("HTTP://127.0.0.1:${server.address.port}/local/banner.png"))
+        assertEquals(listOf("/local/banner.png"), requests.toList())
+    }
+
+    @Test fun backslashesAreSlashesInAnHttpUrlsPathAsTheBrowserReadsThem() {
+        // For http(s) the parser takes `\` as `/` before the query; in the query it stays. `^` is in the path set (#1805).
+        assertEquals("/local/a/b.png?x=\\y", ImageBody.browserUrl("\\local\\a\\b.png?x=\\y"))
+        assertEquals("http://192.0.2.10/local/a.png", ImageBody.browserUrl("http:\\\\192.0.2.10\\local\\a.png"))
+        assertEquals("/local/a%5Eb.png?q=^", ImageBody.browserUrl("/local/a^b.png?q=^"))
+    }
+
+    @Test fun theReadThatCrossesTheCapIsSpooledToo() {
+        // With a 1 KiB cap the first 64 KiB read already crosses it, so the whole picture (its header and pixels) is in
+        // that read, which goes to the file after what was held in memory (none here), never dropped (#1805).
+        val bmp = ImageBody.decode(java.io.ByteArrayInputStream(oversized), expected = -1L, cacheDir = activity.cacheDir, max = 1 shl 10, fullColor = false)
+        assertNotNull("decoded from the spool", bmp)
+        assertEquals(40, bmp!!.width)
+        assertTrue(spooled().isEmpty())
+    }
+
+    @Test fun aSpoolThatCantHaveThePermitInTimeGivesUp() {
+        // One spool at a time: a second picture past the cap waits for the first, but not for ever (#1805).
+        ImageBody.spoolPermitForTests.acquire()
+        try {
+            val t0 = System.nanoTime()
+            assertNull(ImageBody.decode(java.io.ByteArrayInputStream(oversized), expected = -1L, cacheDir = activity.cacheDir,
+                max = 1 shl 10, fullColor = false, permitWaitMs = 200))
+            assertTrue("it gave up at its wait", (System.nanoTime() - t0) / 1_000_000 in 150..5_000)
+        } finally {
+            ImageBody.spoolPermitForTests.release()
+        }
+        assertTrue(spooled().isEmpty())
+    }
+
+    @Test fun aPictureHeaderWhoseUrlEndsInWhitespaceTakesItsImagesShape() {
+        val pic = PictureHeaderFooterView(ctx(), JSONObject("""{"type": "picture", "image": "/local/banner.png  "}"""))
+        activity.setContentView(pic)
+        shadowOf(Looper.getMainLooper()).idle()
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        val w = (400 * activity.resources.displayMetrics.density).toInt()
+        pic.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        assertEquals("the image's own shape, 2:1, not 0 px", w / 2, pic.measuredHeight)
+    }
+
+    private companion object {
+        fun chunk(kind: String, data: ByteArray): ByteArray {
+            val out = ByteArrayOutputStream()
+            fun int(v: Int) = out.write(byteArrayOf((v ushr 24).toByte(), (v ushr 16).toByte(), (v ushr 8).toByte(), v.toByte()))
+            int(data.size)
+            val k = kind.toByteArray(Charsets.US_ASCII)
+            out.write(k)
+            out.write(data)
+            int(CRC32().apply { update(k); update(data) }.value.toInt())
+            return out.toByteArray()
+        }
+
+        /** An 8-bit RGB PNG of [w] x [h], one color. */
+        fun png(w: Int, h: Int): ByteArray {
+            val ihdr = java.nio.ByteBuffer.allocate(13).putInt(w).putInt(h).put(8).put(2).put(0).put(0).put(0).array()
+            val raw = ByteArrayOutputStream()
+            repeat(h) { raw.write(0); repeat(w) { raw.write(byteArrayOf(0x40, 0x80.toByte(), 0xC0.toByte())) } }
+            val z = ByteArrayOutputStream().also { o -> java.util.zip.DeflaterOutputStream(o).use { it.write(raw.toByteArray()) } }
+            return byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 13, 10, 26, 10) +
+                chunk("IHDR", ihdr) + chunk("IDAT", z.toByteArray()) + chunk("IEND", ByteArray(0))
+        }
+
+        /**
+         * [png] at [size] bytes: a private ancillary chunk (`vtPd`, which decoders skip) of zeros before its IEND, as the
+         * parity fixtures' `*.oversized.png` (tools/vitro-parity/fakehome.py).
+         */
+        fun padded(png: ByteArray, size: Int): ByteArray {
+            val iend = png.size - 12
+            val pad = size - png.size - 12
+            return png.copyOfRange(0, iend) + chunk("vtPd", ByteArray(pad)) + png.copyOfRange(iend, png.size)
+        }
+    }
+}

@@ -1,6 +1,8 @@
 {
  "case": "t-stack-in-unavailable-to-available",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "2536580cbafe13afcb98f1210714634752ab171853deaeba27e70ceadd9fdbe0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

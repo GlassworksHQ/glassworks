@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
+import dev.glassworks.engine.vitro.model.text
 
 /**
  * `custom:mini-graph-card` 0.13.0 drawn natively (kalkih/mini-graph-card, `src/main.js`, `src/style.js`): its header
@@ -102,7 +103,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
             }
         }
         isClickable = true
-        setGuardedClickListener { tap(mg.tapAction.optString("entity").ifEmpty { null } ?: mg.entities.firstOrNull()?.entity) }
+        setGuardedClickListener { tap(mg.tapAction.text("entity") ?: mg.entities.firstOrNull()?.entity) }
         primary.value.setGuardedClickListener { tap(mg.entities.firstOrNull()?.entity) }
         primary.uom.setGuardedClickListener { tap(mg.entities.firstOrNull()?.entity) }
         secondary?.let { sv -> val id = mg.entities[sv.index].entity; sv.value.setGuardedClickListener { tap(id) }; sv.uom.setGuardedClickListener { tap(id) } }
@@ -114,9 +115,10 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val a = mg.tapAction
         val action = when (a.optString("action", "more-info")) {
             "more-info" -> ActionConfig("more-info")
-            "navigate" -> a.optString("navigation_path").ifEmpty { null }?.let { ActionConfig("navigate", navigationPath = it) }
-            "url" -> a.optString("url").ifEmpty { null }?.let { ActionConfig("url", urlPath = it) }
-            "call-service" -> a.optString("service").ifEmpty { null }?.let { ActionConfig("call-service", service = it, serviceData = a.optJSONObject("service_data") ?: JSONObject()) }
+            // A path, url or service left empty (JSON null) is none, never the text "null" (#1659).
+            "navigate" -> a.text("navigation_path")?.let { ActionConfig("navigate", navigationPath = it) }
+            "url" -> a.text("url")?.let { ActionConfig("url", urlPath = it) }
+            "call-service" -> a.text("service")?.let { ActionConfig("call-service", service = it, serviceData = a.optJSONObject("service_data") ?: JSONObject()) }
             else -> null
         } ?: return
         ctx.performAction(action, entityId)

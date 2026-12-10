@@ -1,6 +1,8 @@
 {
  "case": "tile-area-name-long",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "ea98bda7b9f8189d944e6cfa7d35358106c26c17393656b9208338d498c6674b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "t-chip-weather-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6970ad31cfd2a0785b50a9bc32e0aebb2d3f378a74717f5c166dad7b955a20a6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

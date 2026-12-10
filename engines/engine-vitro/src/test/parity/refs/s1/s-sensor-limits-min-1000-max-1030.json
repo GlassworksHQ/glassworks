@@ -1,6 +1,8 @@
 {
  "case": "s-sensor-limits-min-1000-max-1030",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "7af758c3afa7a0f6fb4ccfa9336474f5de79f96775f795b0d8a09330436c87bd",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

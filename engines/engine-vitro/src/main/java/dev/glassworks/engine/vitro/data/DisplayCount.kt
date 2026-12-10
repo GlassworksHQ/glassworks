@@ -36,6 +36,9 @@ internal class DisplayCount(val count: AtomicInteger, private val generation: ()
     /** Counts one display request of connection [gen]: false, counting nothing, once that connection has ended. */
     fun count(gen: Int): Boolean = lock.locked { if (gen == generation()) { count.incrementAndGet(); true } else false }
 
+    /** Whether the request of connection [gen] being answered is the last one out: its settle re-renders everything. */
+    fun isLast(gen: Int): Boolean = lock.locked { gen == generation() && count.get() == 1 }
+
     /** One display request of connection [gen] settled: true when it was the last one out. Nothing once [gen] has ended. */
     fun settle(gen: Int): Boolean = lock.locked { gen == generation() && count.decrementAndGet() == 0 }
 

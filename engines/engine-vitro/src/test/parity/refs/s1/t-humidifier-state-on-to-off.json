@@ -1,6 +1,8 @@
 {
  "case": "t-humidifier-state-on-to-off",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a83ee8c2c1cfc445bf863bbed117b50522a94697d5f6bcc1945ceb9c840f903f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

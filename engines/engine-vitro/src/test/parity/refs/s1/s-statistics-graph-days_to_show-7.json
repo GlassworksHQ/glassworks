@@ -1,6 +1,8 @@
 {
  "case": "s-statistics-graph-days_to_show-7",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c6b34df87d1e52b3547473c077211c903b8be8c174f400f5e3b1f82cdb85700e",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

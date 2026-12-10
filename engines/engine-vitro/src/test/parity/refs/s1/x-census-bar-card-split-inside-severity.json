@@ -1,6 +1,8 @@
 {
  "case": "x-census-bar-card-split-inside-severity",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3b812659f7c3452b918345869ee3ae6346d219c02e416448ad9cb4d7fe980f6a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

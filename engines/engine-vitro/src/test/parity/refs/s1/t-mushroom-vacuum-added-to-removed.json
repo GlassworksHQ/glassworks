@@ -1,6 +1,8 @@
 {
  "case": "t-mushroom-vacuum-added-to-removed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "754d695f6c8fe431095bbb7fe822e5d591d2b540f55587707f5109b90298d898",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

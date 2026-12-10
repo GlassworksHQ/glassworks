@@ -1,6 +1,8 @@
 {
  "case": "t-mushroom-fan-added-to-removed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "01fae5ab19c4636ce802e3ccb0f1b31426466f416d5dcccb6883af264f94913a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "more-info-timer-presets-light",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "5ecfe08ed2ce8e8412efc52aa051208560bb08504bd77400e4b55e03a3c4bca6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

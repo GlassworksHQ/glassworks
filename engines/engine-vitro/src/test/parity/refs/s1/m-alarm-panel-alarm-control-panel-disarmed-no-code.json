@@ -1,6 +1,8 @@
 {
  "case": "m-alarm-panel-alarm-control-panel-disarmed-no-code",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "106162581ded03ab8e4970388e6de3dd50218f6d4d4c70da12a85e21faecdaea",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

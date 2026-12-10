@@ -1,6 +1,8 @@
 {
  "case": "x-census-apexcharts-card-offset-states",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "996f3fe6b05c4a38566f25b7b2babd72d9821afc14b7420edbcfaef303243501",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

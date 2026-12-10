@@ -1,6 +1,8 @@
 {
  "case": "gauge-needle",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "06e063d9d90c4cd026ed5668d7053a9601da77f6d1d4301e5260a3a5b48435cb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

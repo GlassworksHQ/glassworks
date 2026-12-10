@@ -1,6 +1,8 @@
 {
  "case": "view-layout-grid",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d9fb971d63f1e0bfe3e94d5505ceba186aba8f09b6132b416c3c805896138355",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

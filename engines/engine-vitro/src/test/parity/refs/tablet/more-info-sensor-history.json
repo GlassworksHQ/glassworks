@@ -1,6 +1,8 @@
 {
  "case": "more-info-sensor-history",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "7e0c67d9550922c1eed4dc8efb14ce68e57dca872792488a20daf79b966e4075",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

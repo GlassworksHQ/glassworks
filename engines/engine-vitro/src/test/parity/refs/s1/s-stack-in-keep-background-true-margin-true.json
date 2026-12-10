@@ -1,6 +1,8 @@
 {
  "case": "s-stack-in-keep-background-true-margin-true",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0a4b5366d4382d6a0ca6e038b2952d6a2c98da6772d59ee868423bbec61a6855",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

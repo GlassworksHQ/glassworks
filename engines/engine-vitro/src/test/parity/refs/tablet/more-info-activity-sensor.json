@@ -1,6 +1,8 @@
 {
  "case": "more-info-activity-sensor",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "b9e91234ee1a8ff084fd350ffca89f9fe52030bd3f3490190fa32ac5fcf6db27",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

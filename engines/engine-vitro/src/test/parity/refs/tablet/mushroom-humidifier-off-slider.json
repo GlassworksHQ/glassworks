@@ -1,6 +1,8 @@
 {
  "case": "mushroom-humidifier-off-slider",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "bf1e425683f2016db9f89d3da45c96a16a9b9c524b78c93a21beec1c882ed541",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

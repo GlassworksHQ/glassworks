@@ -1,6 +1,8 @@
 {
  "case": "media-control",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "4b5801dd65a626a4b2e6fd425d7fe9e061e7602850b68d3d2e937049c8f0c35a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

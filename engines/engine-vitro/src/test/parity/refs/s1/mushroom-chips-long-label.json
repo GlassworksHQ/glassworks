@@ -1,6 +1,8 @@
 {
  "case": "mushroom-chips-long-label",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "2a8ba918b2e357d4644ce821c641689137c00506ef8b3212a550befdc51de59a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

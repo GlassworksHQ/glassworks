@@ -1,6 +1,8 @@
 {
  "case": "vertical-stack-in-card-nested",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "df54f91c046621efc6f930f699ed2fb3ff1b66d6a6abd1e95bdf5e2a6305e05f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "s-clock-clock_size-large",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "61368f1090045514e47421e269a6333a89c1a2a1ab35781c2daf930de96940ee",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

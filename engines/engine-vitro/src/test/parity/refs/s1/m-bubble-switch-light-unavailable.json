@@ -1,6 +1,8 @@
 {
  "case": "m-bubble-switch-light-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8a05dd02399bc34f61877368f2d966a4d8de600c1df7438711f0d090bea0d1b9",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

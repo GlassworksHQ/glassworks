@@ -46,8 +46,8 @@ object BlueprintLinks {
      * The git ref the app's blueprints come from: a test build's commit, a release's tag, else `main`. [tag]
      * is the app's own release line's tag for a version (ReleaseLine.tag in core: `aqara-s1-plus-v0.5.0` on
      * the S1, `generic-android-v0.2.0`, `generic-android-legacy-v0.2.0`). A release's versionCode is always
-     * major*10000 + minor*100 + patch of its versionName (build.gradle.kts); a development build's defaults
-     * (0.1.0 with code 1) don't match, so it follows main.
+     * major*10000 + minor*100 + patch of its versionName, or 50 - N below that for a beta `X.Y.0-beta.N`
+     * (build-logic AppVersionCode.kt); a development build's defaults (0.1.0 with code 1) don't match, so it follows main.
      */
     fun ref(build: AppBuild, tag: (version: String) -> String): String = when {
         build.testBuild.isNotEmpty() -> build.testBuild
@@ -55,8 +55,13 @@ object BlueprintLinks {
         else -> "main"
     }
 
-    private fun releaseCode(name: String): Int? =
-        name.split('.').map { it.toIntOrNull() ?: return null }.takeIf { it.size == 3 }?.let { (a, b, c) -> a * 10000 + b * 100 + c }
+    private fun releaseCode(name: String): Int? {
+        val m = Regex("""^(0|[1-9]\d{0,3})\.(0|[1-9]\d?)\.(0|[1-9]\d?)(?:-beta\.([1-9]\d?))?$""").matchEntire(name) ?: return null
+        val (a, b, c) = m.destructured.toList().take(3).map(String::toInt)
+        val release = a * 10000 + b * 100 + c
+        val beta = m.groupValues[4].toIntOrNull() ?: return release
+        return if (c == 0 && beta < 50 && release >= 50) release - 50 + beta else null
+    }
 
     fun raw(ref: String, path: String) = "https://raw.githubusercontent.com/$REPO/$ref/$path"
 

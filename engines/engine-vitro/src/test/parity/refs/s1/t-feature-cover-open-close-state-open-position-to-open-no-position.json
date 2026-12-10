@@ -1,6 +1,8 @@
 {
  "case": "t-feature-cover-open-close-state-open-position-to-open-no-position",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b6ecf6a16974d11ac213bdddc397f698b5d52d58b4bdc6dcec19126a20cda8bd",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

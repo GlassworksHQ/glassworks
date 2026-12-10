@@ -1,0 +1,32 @@
+{
+ "title": "An entities card whose picture header is an SVG by URL (#1783): the card goes to HA's frontend, which draws the SVG",
+ "route": "frontend",
+ "card": {
+  "type": "entities",
+  "title": "Floor plan",
+  "entities": [
+   "light.reading_lamp"
+  ],
+  "header": {
+   "type": "picture",
+   "image": "/local/vitro-harness-fixtures/images/plan.svg"
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.reading_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Reading Lamp"
+    }
+   }
+  }
+ }
+}

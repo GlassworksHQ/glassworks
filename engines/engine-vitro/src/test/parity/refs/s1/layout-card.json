@@ -1,6 +1,8 @@
 {
  "case": "layout-card",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c1a57db43bd9950d3be3f080786239a1c0051cdc11df4e2a5d1fd0f9d1dd37b2",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

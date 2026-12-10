@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, spillsRight, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, buttonCardTemplates, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, spillsRight, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 import { heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
@@ -424,4 +424,24 @@ test('a case off the device is a view with a reason naming its issue', () => {
   checkOffDeviceCases([{ id: 'view-ok', device: false, view_config: { cards: [] }, device_reason: 'tracked in #9999' }]);
   assert.throws(() => checkOffDeviceCases([{ id: 'card-bad', device: false, card: { type: 'tile' }, device_reason: '#9999' }]));
   assert.throws(() => checkOffDeviceCases([{ id: 'view-no-issue', device: false, view_config: { cards: [] }, device_reason: 'flaky' }]));
+});
+
+// #1599: the device run seeded its dashboard with views only, so every button-card naming a template threw "template
+// is missing" in HA and in Vitro alike, and the census cases compared two error cards. The cases' templates sit at the
+// top of the device dashboard too, as capture.mjs puts them on the one HA's references are captured from.
+test('the cases\' button-card templates go at the top of the device dashboard, and two that differ fail', () => {
+  const row = { show_state: true, layout: 'name_state' };
+  const a = { id: 'a', card: { type: 'custom:button-card', template: 'row' }, button_card_templates: { row } };
+  const b = { id: 'b', card: { type: 'custom:button-card', template: ['row', 'big'] }, button_card_templates: { row, big: { size: '40%' } } };
+  assert.deepEqual(buttonCardTemplates([a, b, sensor('c')]), { row, big: { size: '40%' } });
+  assert.deepEqual(buttonCardTemplates([sensor('c')]), {});
+  const other = { id: 'd', card: { type: 'custom:button-card', template: 'row' }, button_card_templates: { row: { show_state: false } } };
+  assert.throws(() => buttonCardTemplates([a, other]), /d: button-card template row is defined differently by another case/);
+  const device = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
+  assert.match(device, /dashboard: \{ title: 'Vitro device parity', \.\.\.dashboardTemplates, views:/, 'the device dashboard carries them');
+  assert.match(device, /buttonCardTemplates\(cases\)/, 'from every case of the run, so a screen split later still has its own');
+  // Checked as the cases load: a conflict fails before the emulator is set up or the fake server started, so it
+  // leaves neither changed (Codacy on #1801).
+  assert.ok(device.indexOf('buttonCardTemplates(cases)') < device.indexOf('await prepare();'), 'before the emulator is set up');
+  assert.ok(device.indexOf('buttonCardTemplates(cases)') < device.indexOf('await startFakeServer('), 'before the fake server starts');
 });

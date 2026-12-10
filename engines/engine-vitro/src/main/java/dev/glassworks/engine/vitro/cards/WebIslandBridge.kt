@@ -71,6 +71,9 @@ abstract class WebIslandBridge internal constructor(
      */
     private val fullSeeds = HashSet<(JSONObject) -> Unit>()
 
+    /** Per-socket resolved-icon diff tracker (#1719). Under [seedLock]. */
+    private val icons = IslandIconTracker(ctx.store.displayGeneration)
+
     /** The connection watcher's handle: on for as long as the island is this card's, a move in the layout included. */
     @Volatile protected var connectionWatch: (() -> Unit)? = null
 
@@ -157,9 +160,13 @@ abstract class WebIslandBridge internal constructor(
      */
     private fun sendNewlyWatched(id: String, to: Set<(JSONObject) -> Unit>) {
         val state = ctx.store[id] ?: return
+        val icon = islandIcon(state)
         val patch = JSONObject().put("type", "patch").put("states", JSONObject().put(id, state.toHassJson()))
-            .put("icons", JSONObject().put(id, islandIcon(state) ?: JSONObject.NULL))
-        for (send in to) if (send !in fullSeeds) send(patch)
+            .put("icons", JSONObject().put(id, icon ?: JSONObject.NULL))
+        for (send in to) if (send !in fullSeeds) {
+            icons.record(send, id, icon)
+            send(patch)
+        }
     }
 
     /**
@@ -201,25 +208,38 @@ abstract class WebIslandBridge internal constructor(
         for (id in initialEntities()) if (watchedEntities.add(id)) followBeyondConfig(id)
         val all = followsAllEntities || walksAllStates
         val seed = JSONObject()
-        val icons = JSONObject()
+        val seedIcons = JSONObject()
+        val tracked = HashMap<String, String?>()
         // In HA's `hass.states` order: a card that walks it (auto-entities) lists what it finds in that order.
         for (state in ctx.store.ordered()) {
             if (!all && state.entityId !in watchedEntities) continue
             seed.put(state.entityId, state.toHassJson())
-            islandIcon(state)?.let { icons.put(state.entityId, it) }
+            val icon = islandIcon(state)
+            if (icon != null) seedIcons.put(state.entityId, icon)
+            tracked[state.entityId] = icon
         }
+        icons.seed(send, tracked)
         if (all) fullSeeds += send else fullSeeds -= send
         val complete = statesComplete()
         // Not HA's answer yet (the store fills as HA's snapshot lands): the page waits to make its card, and this
         // socket is seeded again once it is ([completeSeeds]).
         if (!complete) incompleteSeeds += send
-        send(JSONObject().put("type", "snapshot").put("states", seed).put("icons", icons).put("complete", complete))
+        send(JSONObject().put("type", "snapshot").put("states", seed).put("icons", seedIcons).put("complete", complete))
     }
 
     /** Under [seedLock]: a socket that closed is no longer seeded. */
     protected fun forgetSeed(send: (JSONObject) -> Unit) {
         incompleteSeeds -= send
         fullSeeds -= send
+        icons.forget(send)
+    }
+
+    /** Drops every open socket and its icon/seed tracking on release or hand-over. */
+    protected fun clearSenders() = synchronized(seedLock) {
+        senders.clear()
+        incompleteSeeds.clear()
+        fullSeeds.clear()
+        icons.clear()
     }
 
     /** The entities the page holds and hears of now: handed with the page to the card that takes it ([carriedEntities]). */
@@ -249,20 +269,43 @@ abstract class WebIslandBridge internal constructor(
      */
     internal fun patchFor(changed: Set<String>): JSONObject? {
         val patch = JSONObject()
-        val icons = JSONObject()
+        val patchIcons = JSONObject()
         for (eid in changed) {
             if (!followsAllEntities && !walksAllStates && eid !in watchedEntities) continue
             val state = ctx.store[eid]
             // A removed entity goes as null, for a watched one too, so the card doesn't keep a stale state.
             patch.put(eid, state?.toHassJson() ?: JSONObject.NULL)
-            icons.put(eid, state?.let(::islandIcon) ?: JSONObject.NULL)
+            val icon = state?.let(::islandIcon)
+            patchIcons.put(eid, icon ?: JSONObject.NULL)
+            icons.recordAll(senders, eid, state == null, icon)
         }
         if (patch.length() == 0) return null
-        return JSONObject().put("type", "patch").put("states", patch).put("icons", icons)
+        return JSONObject().put("type", "patch").put("states", patch).put("icons", patchIcons)
+    }
+
+    /** Marks that the card detached and its next attach will re-seed states and icons atomically under [seedLock] (#1771). */
+    protected fun markResyncPending() = synchronized(seedLock) { icons.markResyncPending(true) }
+
+    /** Under [seedLock]: records that every open socket was re-seeded at the current display generation and ends resync. */
+    protected fun noteDisplaySynced() = icons.noteDisplayGen(ctx.store.displayGeneration)
+
+    /**
+     * Subscribes to [EntityStore.DISPLAY_KEY] and catches up when `displayGeneration` moved unless a detach/reattach
+     * resync is pending (in which case both `onDisplay` and `catchUp` skip until `noteDisplaySynced`, #1719, #1771).
+     */
+    protected fun subscribeDisplayIcons(): () -> Unit {
+        val off = ctx.store.subscribe(dev.glassworks.engine.vitro.data.EntityStore.DISPLAY_KEY) {
+            synchronized(seedLock) { icons.onDisplay(senders, ctx.store, ::islandIcon) }
+        }
+        synchronized(seedLock) { icons.catchUp(senders, ctx.store, ::islandIcon) }
+        return off
     }
 
     internal fun handleIslandMessage(msg: JSONObject, send: (JSONObject) -> Unit) {
         when (msg.optString("type")) {
+            "caps" -> if (msg.optBoolean("icons", false)) {
+                synchronized(seedLock) { if (send in senders) icons.markCapable(send) }
+            }
             "watch" -> {
                 val id = msg.optString("entity_id", "")
                 if (id.isBlank()) return

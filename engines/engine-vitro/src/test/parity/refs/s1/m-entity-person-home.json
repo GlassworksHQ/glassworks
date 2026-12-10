@@ -1,6 +1,8 @@
 {
  "case": "m-entity-person-home",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "18090b6a48163124fa83968c79d3e0f52778cfce6b8f068846eaae163739bc77",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

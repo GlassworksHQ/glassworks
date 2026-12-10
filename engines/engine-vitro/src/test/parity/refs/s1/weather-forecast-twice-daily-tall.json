@@ -1,6 +1,8 @@
 {
  "case": "weather-forecast-twice-daily-tall",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "f467210ec309e67e10776f41282cee5105cff99829fad6497d23624a8af8979a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

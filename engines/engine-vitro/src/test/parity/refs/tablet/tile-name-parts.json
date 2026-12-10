@@ -1,6 +1,8 @@
 {
  "case": "tile-name-parts",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "d516cae97f5640c039c7ed4dc3585e7ba39f5956ae660146bbc530a76db55ac5",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "tile-color-brightness",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "441159f79d63850932510220a9b99dbca1112ddbffc16cc5c2ab22d4a619ea70",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

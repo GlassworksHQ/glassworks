@@ -1,6 +1,8 @@
 {
  "case": "x-grid-island-plain-glass",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "5cbbe38bb10c7c848ee34d4cd37fe8c9e23137636d46957a813ef8744c5ca842",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "s-layout-layout-grid-template-columns-1fr-1fr",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "9bbc229d946805077fb8c1b5d22c0099510c8f0152527f8b655bf69345525da6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

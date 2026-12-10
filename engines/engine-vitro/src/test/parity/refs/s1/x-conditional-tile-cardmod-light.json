@@ -1,6 +1,8 @@
 {
  "case": "x-conditional-tile-cardmod-light",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a66c8596c40764d4f74f034238e7e615fb78905add558a95c58cf419b75c25e1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

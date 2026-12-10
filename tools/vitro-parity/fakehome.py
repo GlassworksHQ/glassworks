@@ -21,8 +21,9 @@ HTTP on 127.0.0.1:
 
 What it answers, all from that fixture and the pinned data next to this file:
   - states (subscribe_entities, get_states), the entity, device and area registries, users (config/auth/list);
-  - history/stream, history/history_during_period and REST /api/history/period, recorder statistics and their
-    metadata, todo/item/subscribe, logbook/event_stream, weather/subscribe_forecast, calendar/event/subscribe;
+  - history/stream (or its error: an entity's history `{"error": {"code", "message"}}`), history/history_during_period and
+    REST /api/history/period, recorder statistics and their metadata, todo/item/subscribe, logbook/event_stream,
+    weather/subscribe_forecast, calendar/event/subscribe;
   - render_template, with jinja2 and the HA helpers the corpus uses (states, is_state, state_attr, ...);
   - HA core's entity texts and icons (hacore-<version>.json, from the homeassistant wheel: hacore.py), in the language
     the page asks for, and the signed-in user's frontend profile (frontend/get_user_data, subscribe_user_data);
@@ -536,7 +537,8 @@ class Series:
 
 def _series(eid):
     spec = (fixture().get("history") or {}).get(eid)
-    return Series(eid, spec) if spec else None
+    # An entity whose history the recorder refuses (`{"error": ...}`) has no series: its state is the fixture's own.
+    return Series(eid, spec) if spec and not spec.get("error") else None
 
 
 _ATTR_DOMAINS = {"climate", "humidifier", "water_heater"}     # HA's history keeps every state's attributes for these
@@ -889,6 +891,14 @@ def _render_template(c, m):
 
 
 def _history_stream(c, m):
+    # An entity's history `{"error": {"code", "message"}}`: the recorder refuses a subscription that names it, as HA
+    # answers when it isn't running, so a graph header or footer draws its ha-alert (#1781). Kept per entity, so a
+    # screen of cases with merged fixtures refuses only that entity's graph.
+    hist = fixture().get("history") or {}
+    err = next((hist[e]["error"] for e in m.get("entity_ids") or [] if isinstance(hist.get(e), dict) and hist[e].get("error")), None)
+    if err:
+        return c.result(m["id"], None, success=False,
+                        error={"code": err.get("code", "unknown_error"), "message": err.get("message", "")})
     t0 = parse_time(m.get("start_time"))
     t1 = min(parse_time(m["end_time"]), NOW) if m.get("end_time") else NOW
     _sub(c, m, {"states": history(m.get("entity_ids"), m.get("start_time"), m.get("end_time"),
@@ -1146,6 +1156,37 @@ def fixture_file(rel):
     return full if full.startswith(base + os.sep) and os.path.isfile(full) else None
 
 
+# A fixture picture past Vitro's in-memory image cap (ImageBody.MAX_IMAGE_BYTES, 12 MiB), which HA's img shows as
+# any other (#1783): `<name>.oversized.png` is `<name>.png` made 13 MiB by a chunk of zeros decoders skip (`vtPd`, private
+# and ancillary), before its IEND. Made on request, so the corpus doesn't carry it; ParityRender makes the same bytes.
+OVERSIZED_SUFFIX = ".oversized.png"
+OVERSIZED_BYTES = 13 << 20
+
+
+def oversized_fixture(rel):
+    """`rel`'s padded picture when it names `<name>.oversized.png` and `<name>.png` is a fixture, else None."""
+    if not rel.endswith(OVERSIZED_SUFFIX):
+        return None
+    base = fixture_file(rel[:-len(OVERSIZED_SUFFIX)] + ".png")
+    if not base:
+        return None
+    with open(base, "rb") as f:
+        data = f.read()
+    return pad_png(data, OVERSIZED_BYTES)
+
+
+def pad_png(data, size):
+    """`data` (a PNG ending in its IEND chunk) at `size` bytes: a `vtPd` chunk of zeros before the IEND."""
+    import struct
+    import zlib
+    iend = len(data) - 12
+    if data[iend + 4:iend + 8] != b"IEND":
+        raise ValueError("not a PNG ending in IEND")
+    pad = bytes(size - len(data) - 12)
+    chunk = struct.pack(">I", len(pad)) + b"vtPd" + pad + struct.pack(">I", zlib.crc32(b"vtPd" + pad) & 0xFFFFFFFF)
+    return data[:iend] + chunk + data[iend:]
+
+
 # ---- cameras: one still each, on every path (#1275)
 #
 # A live camera's frame is never the same twice, so the device run could only call its card unsettled. Here a camera
@@ -1243,7 +1284,11 @@ def http_get(path, query):
         if still:
             return 200, still[0], still[1]
     if path.startswith(FIXTURE_PREFIX) and HOME.get("fixtures_dir"):
-        full = fixture_file(path[len(FIXTURE_PREFIX):])
+        rel = path[len(FIXTURE_PREFIX):]
+        full = fixture_file(rel)
+        big = None if full else oversized_fixture(rel)
+        if big is not None:
+            return 200, big, "image/png"
         if not full:
             return 404, b"", "text/plain"
         with open(full, "rb") as f:

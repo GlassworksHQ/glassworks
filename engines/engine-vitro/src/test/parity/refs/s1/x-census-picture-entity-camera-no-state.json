@@ -1,6 +1,8 @@
 {
  "case": "x-census-picture-entity-camera-no-state",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "e72b16d6ca82a20ee4aab30ac38a44d85b9a0a13894151c9f56fb77521b053c1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

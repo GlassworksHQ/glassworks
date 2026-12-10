@@ -1,6 +1,8 @@
 {
  "case": "t-chip-template-unavailable-to-available",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b1c097aff0c78310b3a504b9b910d3e2cf1a4aa5d2c02a118d07afc170972c52",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

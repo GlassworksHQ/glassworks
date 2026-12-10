@@ -1,6 +1,8 @@
 {
  "case": "x-horizontal-stack-island-plain-dark",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c8969f57b5c8c5a78aa6562052141ff7ca434865e5fb9054cc55cc9f9839e541",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

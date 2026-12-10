@@ -1,6 +1,8 @@
 {
  "case": "alarm-panel-armed-away",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "2f0a754b849e716c9fd2ac2a95600679b9b3121342b13b52cb3629a7a26041eb",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "s-picture-entity-camera_view-auto",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "beaa2fa96ac313914f280932630fc95085b2c4fe00ffc387d6ddc3359a3311ad",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

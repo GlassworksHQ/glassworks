@@ -1,6 +1,8 @@
 {
  "case": "tile-scene-never",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "9aebc4169391eb4ea17b9d682d074be7124d21f979893e3faf169c88ebb49cb9",
  "haVersion": "2026.11.0",
  "now": 1794499680000,
  "stable": true,

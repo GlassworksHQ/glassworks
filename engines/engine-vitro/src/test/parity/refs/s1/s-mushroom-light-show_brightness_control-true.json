@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-light-show_brightness_control-true",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6c000fbcb8bb7d10b1406939198df9fe2371bb5c633a6f51749de4b616a8106f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

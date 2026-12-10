@@ -1,6 +1,8 @@
 {
  "case": "markdown-img-natural",
  "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "fae354eb42d20f93b1d1c571807d9ce39f267d4d87c385c91562161b12149bc8",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

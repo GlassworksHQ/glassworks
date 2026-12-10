@@ -1,6 +1,8 @@
 {
  "case": "x-layout-card-tile-cardmod-glass",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c9acc52ccecb71539d5acc6ad84ce977053828f1a9bfba0c90445283ada33ce6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

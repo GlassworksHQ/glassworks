@@ -214,6 +214,16 @@ class FakeHaServer {
     /** `frontend/get_translations`'s `exceptions` resources (flat keys, as HA answers); other categories fail as before. */
     @Volatile var exceptionTranslations: JSONObject = JSONObject()
 
+    /**
+     * `frontend/get_translations`'s `entity_component` resources (flat keys, `component.<domain>.entity_component.…`):
+     * all of them for a request with no `integration` (HA's every loaded component), else those of the domains it
+     * names. Null refuses the category (`unknown_command`), as before.
+     */
+    @Volatile var componentTranslations: JSONObject? = null
+
+    /** `frontend/get_translations`'s `entity` resources (`component.<integration>.entity.…`), as [componentTranslations]. */
+    @Volatile var entityTranslations: JSONObject? = null
+
     /** `frontend/get_translations`'s `title` resources (`component.<domain>.title`). */
     @Volatile var titleTranslations: JSONObject = JSONObject()
 
@@ -386,6 +396,9 @@ class FakeHaServer {
      * at once. The measurement's network ([WarmStartMeasureTest]); `auth` waits too.
      */
     @Volatile var answerDelayMs: (type: String) -> Long = { 0L }
+
+    /** As [answerDelayMs], by the whole command ([JSONObject], its category say): the longer of the two applies. */
+    @Volatile var answerDelayOf: (msg: JSONObject) -> Long = { 0L }
     private val delayer by lazy {
         java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "fake-ha-delay").apply { isDaemon = true } }
     }
@@ -523,7 +536,7 @@ class FakeHaServer {
             }
         }
         if (held) return
-        val delay = answerDelayMs(type)
+        val delay = maxOf(answerDelayMs(type), answerDelayOf(m))
         if (delay > 0) {
             delayer.schedule({ if (!sock.closed) answer(sock, m) }, delay, java.util.concurrent.TimeUnit.MILLISECONDS)
             return
@@ -584,6 +597,18 @@ class FakeHaServer {
             "frontend/get_translations" -> when (m.optString("category")) {
                 "exceptions" -> ok(sock, id, JSONObject().put("resources", exceptionTranslations))
                 "title" -> ok(sock, id, JSONObject().put("resources", titleTranslations))
+                "entity_component" -> componentTranslations?.let { all ->
+                    val names = m.optJSONArray("integration")?.let { a -> (0 until a.length()).map { a.getString(it) } }
+                    val res = JSONObject()
+                    for (k in all.keys()) if (names == null || names.any { k.startsWith("component.$it.") }) res.put(k, all.get(k))
+                    ok(sock, id, JSONObject().put("resources", res))
+                } ?: fail(sock, id, "unknown_command")
+                "entity" -> entityTranslations?.let { all ->
+                    val names = m.optJSONArray("integration")?.let { a -> (0 until a.length()).map { a.getString(it) } }
+                    val res = JSONObject()
+                    for (k in all.keys()) if (names == null || names.any { k.startsWith("component.$it.") }) res.put(k, all.get(k))
+                    ok(sock, id, JSONObject().put("resources", res))
+                } ?: fail(sock, id, "unknown_command")
                 else -> fail(sock, id, "unknown_command")
             }
             // `hass.states` as a list, from the same states `subscribe_entities` answers with.

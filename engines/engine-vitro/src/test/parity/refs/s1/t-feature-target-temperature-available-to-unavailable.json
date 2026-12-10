@@ -1,6 +1,8 @@
 {
  "case": "t-feature-target-temperature-available-to-unavailable",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "dae8011de568feacabb08b32823a94f990eccf0ed13292660e4c719b9b66d653",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

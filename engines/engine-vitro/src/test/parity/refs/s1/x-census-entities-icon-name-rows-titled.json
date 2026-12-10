@@ -1,6 +1,8 @@
 {
  "case": "x-census-entities-icon-name-rows-titled",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "f08a9d09add4cb066f5cbaead721df66e724ab68da40655e54f9fcefd00c0388",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

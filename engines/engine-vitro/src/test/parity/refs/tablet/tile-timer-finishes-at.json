@@ -1,6 +1,8 @@
 {
  "case": "tile-timer-finishes-at",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "b663811c5eae2877c502f4b333e8f84697ef20c99b084437cf96de6a0fccb723",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

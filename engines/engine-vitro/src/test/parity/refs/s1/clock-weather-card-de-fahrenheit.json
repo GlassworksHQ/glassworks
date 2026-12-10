@@ -1,6 +1,8 @@
 {
  "case": "clock-weather-card-de-fahrenheit",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "2b3cc8fdecc166fe67331864a5013c36b417a9fd1c5bcd424f4cb5c470ec9f1f",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

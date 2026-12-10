@@ -1,6 +1,8 @@
 {
  "case": "m-bubble-state-sensor-no-unit",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "08e0553899ce9ccde6f9c58c60a25e72d0d8ba7615100482c232add01842f32a",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

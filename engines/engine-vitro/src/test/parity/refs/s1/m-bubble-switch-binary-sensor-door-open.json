@@ -1,6 +1,8 @@
 {
  "case": "m-bubble-switch-binary-sensor-door-open",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8051afa61cd594bd8eb78696cdc0315566998e821be766b6165675789fad8576",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

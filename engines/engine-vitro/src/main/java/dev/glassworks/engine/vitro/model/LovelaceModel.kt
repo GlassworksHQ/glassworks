@@ -313,15 +313,17 @@ data class ActionConfig(
         fun parse(raw: JSONObject?, defaultAction: String = "more-info"): ActionConfig {
             if (raw == null) return ActionConfig(defaultAction)
             val action = raw.optString("action", defaultAction).ifEmpty { defaultAction }
-            val service = raw.optString("perform_action", "").ifEmpty { raw.optString("service", "") }.ifEmpty { null }
+            // `perform_action || service`, `if (navigation_path)`, `if (url_path)`: a key left empty (JSON null) is none,
+            // never the text "null" (#1659).
+            val service = raw.text("perform_action") ?: raw.text("service")
             val data = raw.optJSONObject("data") ?: raw.optJSONObject("service_data")
             return ActionConfig(
                 action = action,
-                navigationPath = raw.optString("navigation_path", "").ifEmpty { null },
+                navigationPath = raw.text("navigation_path"),
                 service = service,
                 serviceData = data,
                 target = raw.optJSONObject("target"),
-                urlPath = raw.optString("url_path", "").ifEmpty { null },
+                urlPath = raw.text("url_path"),
                 confirmation = parseConfirmation(raw),
                 entity = (raw.opt("entity") as? String)?.trim()?.ifEmpty { null },
                 replace = raw.optBoolean("navigation_replace", false),
@@ -781,12 +783,12 @@ sealed class VisibilityCondition {
 data class CardConfig(
     val type: String,
     val raw: JSONObject,
-    val theme: String? = raw.optString("theme", "").ifEmpty { null },
+    val theme: String? = raw.text("theme"),
     val visibility: List<VisibilityCondition> = VisibilityCondition.parseList(raw.optJSONArray("visibility")),
     val childCards: List<CardConfig> = emptyList(),
 ) {
-    val entity: String? get() = raw.optString("entity", "").ifEmpty { null }
-    val title: String? get() = raw.optString("title", "").ifEmpty { null }
+    val entity: String? get() = raw.text("entity")
+    val title: String? get() = raw.text("title")
     val icon: String? get() = raw.text("icon")
 
     /**
@@ -1078,10 +1080,12 @@ object CardRouter {
             c.entities().forEach { it.referencedEntities(out) }
             actionTargets(c.raw)
             c.raw.optJSONArray("entities")?.let { rows -> for (i in 0 until rows.length()) rowTargets(rows.optJSONObject(i)) }
-            // An entities card's `header` and `footer`: a graph's entity; the buttons' chips' entities and actions.
+            // An entities card's `header` and `footer`: a graph's entity, a picture's actions' entities, and the buttons'
+            // chips' entities and actions.
             if (c.type == "entities") for (key in listOf("header", "footer")) {
                 val hf = c.raw.optJSONObject(key) ?: continue
                 if (hf.optString("type") == "graph") hf.optString("entity", "").trim().takeIf { isEntityId(it) }?.let { out += it }
+                if (hf.optString("type") == "picture") actionTargets(hf)
                 if (hf.optString("type") != "buttons") continue
                 val arr = hf.optJSONArray("entities") ?: continue
                 for (i in 0 until arr.length()) {
@@ -1171,12 +1175,12 @@ object LovelaceParser {
         }
         return ViewConfig(
             index = index,
-            title = raw.optString("title", "").ifEmpty { "View ${index + 1}" },
-            path = raw.optString("path", "").ifEmpty { null },
-            icon = raw.optString("icon", "").ifEmpty { null },
+            title = raw.text("title") ?: "View ${index + 1}",
+            path = raw.text("path"),
+            icon = raw.text("icon"),
             type = inferredType,
-            theme = raw.optString("theme", "").ifEmpty { null },
-            background = raw.optString("background", "").ifEmpty { null },
+            theme = raw.text("theme"),
+            background = raw.text("background"),
             maxColumns = raw.optInt("max_columns", 4).coerceIn(1, 6),
             sections = sections,
             cards = cards,

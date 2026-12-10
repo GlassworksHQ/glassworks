@@ -1,6 +1,8 @@
 {
  "case": "t-row-entity-added-to-removed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "2f66c686d067ce4d7a69ba731397eaf632f5bb8088ec1f5e17b2183d0175bc44",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

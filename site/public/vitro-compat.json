@@ -1558,9 +1558,23 @@
       },
       "entitiesHeaderFooter": {
         "by": "type",
-        "why": "Vitro draws only HA's buttons and graph header and footer on an entities card (#861)",
+        "why": "Vitro draws HA's buttons, graph and picture header and footer on an entities card (#861), and no other type",
         "cases": {
           "graph": "@graphHeaderFooter",
+          "picture": {
+            "keys": {
+              "type": "any",
+              "image": "@imageUrl",
+              "alt_text": "text",
+              "tap_action": "@action",
+              "hold_action": "@action",
+              "double_tap_action": "@action"
+            },
+            "required": [
+              "image"
+            ],
+            "note": "hui-picture-header-footer: its setConfig throws without an image; its actions run with no entity of the card's"
+          },
           "buttons": {
             "keys": {
               "type": "any",
@@ -2702,8 +2716,8 @@
             }
           },
           "otherwise": {
-            "pattern": "^\\s*(?!media-source://|data:)\\S",
-            "why": "a media-source image (or the object form the UI writes) needs HA's media resolver"
+            "pattern": "^(?![\\x00-\\x20]|[/\\\\][\\t\\n\\r]*[/\\\\]|media-source://|data:|[^?#]*\\.[\\t\\n\\r]*[sS][\\t\\n\\r]*[vV][\\t\\n\\r]*[gG](?:[\\t\\n\\r]*[zZ])?[\\t\\n\\r]*(?:[?#]|[\\x00-\\x20]*(?![\\s\\S])))[^\\x00-\\x20]",
+            "why": "a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host, or with a backslash for either slash: \\\\host) is resolved by the browser, not by Vitro's loader; an SVG by URL (a path ending .svg or .svgz, read as the browser reads it: the tabs and line breaks it drops dropped, the C0 controls and spaces it trims at the end trimmed) is drawn whole by HA's img, and Vitro's picture loader decodes bitmaps only"
           }
         },
         "why": "Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly",

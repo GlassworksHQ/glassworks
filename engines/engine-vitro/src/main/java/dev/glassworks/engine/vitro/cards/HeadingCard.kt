@@ -18,6 +18,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
@@ -217,9 +218,9 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             .fixedHeight?.let(::parseLiteralHeightDp)
         val cardMinHeight = maxOf(24f, modHeight ?: 0f)
         minimumHeight = (cardMinHeight * ctx.dp).roundToInt()
-        val heading = config.raw.optString("heading", config.raw.optString("title", "")).ifEmpty { config.name(null).orEmpty() }
-        val subtitle = config.raw.optString("subtitle", "")
-        val isSubtitle = config.raw.optString("heading_style", "title") == "subtitle"
+        val heading = (if (config.raw.has("heading")) config.raw.text("heading") else config.raw.text("title")) ?: config.name(null).orEmpty()
+        val subtitle = config.raw.text("subtitle").orEmpty()
+        val isSubtitle = config.raw.text("heading_style") == "subtitle"
         // hui-heading-card: `0 4px` around a row with 8 px gaps and an 18 px icon; the title is 16 px / 400 on a
         // 25.6 px line, the subtitle 14 px / 500 on a 16.8 px one, 20 px badges beside them. The card is at least 24 px
         // tall with the row at its bottom (`min-height: 24px; justify-content: flex-end`), so a short row sits lower.
@@ -313,12 +314,13 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
      */
     private fun buildBadge(cfg: JSONObject): View {
         val eid = cfg.optString("entity")
-        val explicitIcon = cfg.optString("icon", "").ifEmpty { null }
-        val showIcon = cfg.optBoolean("show_icon", true)
-        val showState = cfg.optBoolean("show_state", true)
-        val colorSpec = cfg.optString("color", "").ifEmpty { null }
+        val explicitIcon = cfg.text("icon")
+        // `{...DEFAULT_CONFIG, ...config}`, then `config.show_icon ?`: missing is the default (shown), a null hides it.
+        val showIcon = if (cfg.isNull("show_icon")) !cfg.has("show_icon") else cfg.optBoolean("show_icon", true)
+        val showState = if (cfg.isNull("show_state")) !cfg.has("show_state") else cfg.optBoolean("show_state", true)
+        val colorSpec = cfg.text("color")
         val content = HaStateDisplay.contentOf(cfg.opt("state_content"))
-        val configuredName = cfg.optString("name", "").ifEmpty { null }
+        val configuredName = cfg.text("name")
         val tap = ActionConfig.parse(cfg.optJSONObject("tap_action"), "none")
         val hold = ActionConfig.parse(cfg.optJSONObject("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(cfg)
@@ -472,7 +474,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 val o = arr.optJSONObject(i)
                 val eid = o?.optString("entity", "") ?: arr.optString(i, "")
                 if (eid.isEmpty() || '.' !in eid) null
-                else eid to o?.optString("icon", "")?.ifEmpty { null }
+                else eid to o?.text("icon")
             }
         }
     }

@@ -1,6 +1,8 @@
 {
  "case": "more-info-cover-garage-closed",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8cc360293b1addfd24aef1ce25a2907da951ab1d4cab06879377d1b06287fb33",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

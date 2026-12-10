@@ -1,6 +1,8 @@
 {
  "case": "s-mushroom-humidifier-layout-vertical",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "89a8edfd0fc14b220918fa2fbe2cab662042ccedf098888e456c41b468398b81",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

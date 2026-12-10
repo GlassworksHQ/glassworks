@@ -1,6 +1,8 @@
 {
  "case": "x-census-button-card-js-icon-styles-tooltip",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6b1e1e2ebcbf78d79b0c57d14dbd1ee2cde11dfcc5c55ab6c489ecfa2e92f28d",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

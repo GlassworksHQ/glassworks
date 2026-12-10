@@ -1,6 +1,8 @@
 {
  "case": "weather-forecast-round-temp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "44a02c983425dd250b3085bc9e280ab91ee752e2cf6fb44707197e62c45782e6",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "x-census-mini-media-player-full-cover-progress-source",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "353cf005e0362f49e5bf5dee65ae9a66ecc2549494ca142ddc0f6910004a1a35",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

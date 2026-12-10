@@ -1,6 +1,8 @@
 {
  "case": "s-row-perform-action-action_name-go",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "172b4510cad9ec4aee0d8785e6a04659df23b2204982f163252ca0b62e8e60ce",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

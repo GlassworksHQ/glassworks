@@ -1,6 +1,8 @@
 {
  "case": "clock-weather-card",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "e2af0eb4e65939608deddf77743a37e95dfb2ec4e6e06c4ea770b9b386099811",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": false,

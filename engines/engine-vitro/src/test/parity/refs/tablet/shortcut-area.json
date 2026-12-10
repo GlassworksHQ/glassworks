@@ -1,6 +1,8 @@
 {
  "case": "shortcut-area",
  "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "6127a3e1093eb2a732c1ffa988f1db2ed19201b1c4acb2a055fa3d8cd888ea95",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

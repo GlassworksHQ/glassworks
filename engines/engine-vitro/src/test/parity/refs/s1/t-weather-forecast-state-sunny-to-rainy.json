@@ -1,6 +1,8 @@
 {
  "case": "t-weather-forecast-state-sunny-to-rainy",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "87b0107bd4b9874733081737ea9556fcd20484ee82cb5c41127a16ecb0144f26",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

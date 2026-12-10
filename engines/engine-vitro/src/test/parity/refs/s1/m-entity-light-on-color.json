@@ -1,6 +1,8 @@
 {
  "case": "m-entity-light-on-color",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "dab2d284f46a01a8a84239782b6004148cf9af3a425af6c7dfb395a6ca6a35cc",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

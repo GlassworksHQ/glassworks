@@ -34,7 +34,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { aliasTransitions, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { aliasTransitions, buttonCardTemplates, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeSource } from './lib/devicepage.mjs';
 import { redrawNote, vitroStep } from './lib/redraw.mjs';
@@ -210,6 +210,13 @@ async function main() {
   }
   // Each transition's changed entities its own, so transitions of one entity can share a screen (lib/batches.mjs).
   cases = aliasTransitions(cases);
+  // The cases' button-card templates, at the top of the dashboard where button-card reads them, as on the one HA's
+  // references were captured from (capture.mjs): without them each templated button-card was its error card, in HA and
+  // in Vitro alike (#1599). Every case's, so a screen split in halves later still has its own;
+  // checked here, as the cases load, so a conflict fails before the emulator or the fake server is touched.
+  let templates;
+  try { templates = buttonCardTemplates(cases); } catch (e) { fail(e.message); }
+  const dashboardTemplates = Object.keys(templates).length ? { button_card_templates: templates } : {};
   const skipped = {};
   for (const c of cases) { const why = skipReason(c); if (why) skipped[c.id] = why; }
   const runnable = cases.filter((c) => !skipped[c.id]);
@@ -250,7 +257,7 @@ async function main() {
   // HA's themes with the grid theme over each (lib/batches.mjs): every card screen's view picks one.
   const themes = { ...(home.themes || {}), themes: withGridThemes(home.themes?.themes || {}) };
   const postHome = () => fake.post('/vitro-parity/home', {
-    ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'), dashboard: { title: 'Vitro device parity', views: [...views.values()].map((b) => b.view) },
+    ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'), dashboard: { title: 'Vitro device parity', ...dashboardTemplates, views: [...views.values()].map((b) => b.view) },
   });
   const res = await postHome();
   const nowEpoch = Math.round(res.now);

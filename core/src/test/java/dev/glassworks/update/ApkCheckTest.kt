@@ -39,6 +39,15 @@ class ApkCheckTest {
         assertTrue(older, older.contains("not newer"))
     }
 
+    @Test fun aBetaInstallsOverTheReleaseBeforeAndItsReleaseOverIt() {
+        val beta = AppVersion.parse("1.3.0-beta.1")!!
+        assertNull(ApkCheck.refusal(archive(name = "1.3.0-beta.1", code = 10251), installed, beta))
+        assertTrue(ApkCheck.refusal(archive(name = "1.3.0-beta.1", code = 10300), installed, beta)!!.contains("does not match"))
+        val onBeta = ApkFacts("sh.edm.s1kiosk", "1.3.0-beta.1", 10251, listOf(releaseKey))
+        assertNull(ApkCheck.refusal(archive(name = "1.3.0-beta.2", code = 10252), onBeta, AppVersion.parse("1.3.0-beta.2")!!))
+        assertNull(ApkCheck.refusal(archive(), onBeta, v130))
+    }
+
     private fun ApkFacts.copyNoSigners() = ApkFacts(packageName, versionName, versionCode, emptyList())
 
     @Test fun signersFallBackToLegacySignatures() {

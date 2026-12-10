@@ -1,6 +1,8 @@
 {
  "case": "t-row-buttons-state-on-dimmed-to-off",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0e9a39c44a26d7f43e7e78d4d6a9f41ace8059e60ed90278b299016d15cf7b7b",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

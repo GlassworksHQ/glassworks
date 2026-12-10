@@ -1,6 +1,8 @@
 {
  "case": "shortcut",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6354491d26e79d845b1b19f96f7cc59b63fb2e09e8b1d6c35c37efefa7846474",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

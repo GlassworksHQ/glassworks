@@ -1,6 +1,8 @@
 {
  "case": "t-mod-removed-to-added",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "4c653e379b8c10430bdcbf1be88f398592c27da1008d2cbf0e982bf81f1227a0",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

@@ -1,6 +1,8 @@
 {
  "case": "s-mini-media-player-name-reading-lamp",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "fd3845d17daafa3b7850dcf240338b2318076d95ec4b76f3512508bf853477b4",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

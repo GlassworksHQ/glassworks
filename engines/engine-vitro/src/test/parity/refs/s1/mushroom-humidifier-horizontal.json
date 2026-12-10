@@ -1,6 +1,8 @@
 {
  "case": "mushroom-humidifier-horizontal",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "17bbc0cbea627934f903cefdb8ee792938d25c029be0bdf7519d837cba23b871",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

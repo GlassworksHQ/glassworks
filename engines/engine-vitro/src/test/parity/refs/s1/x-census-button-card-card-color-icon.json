@@ -1,6 +1,8 @@
 {
  "case": "x-census-button-card-card-color-icon",
  "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "1b48d5bb2f576364aaabc45b8750faf39cd48fb66f90136c07701fbf13b39423",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
