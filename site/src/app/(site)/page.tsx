@@ -14,7 +14,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { SITE_DESCRIPTION, organizationLd, pageMetadata, softwareLd, websiteLd } from "@/lib/seo";
 import { DraftFlag, PostCover, longDate } from "@/components/blog/PostBits";
 import { getPosts } from "@/lib/docs";
-import { NATIVE_CORE_CARDS, NATIVE_HACS_CARDS, storyFacts, timeText } from "@/lib/vitroPage";
+import { storyFacts, timeText } from "@/lib/vitroPage";
 import b from "@/components/blog/Blog.module.css";
 import s from "./page.module.css";
 
@@ -259,10 +259,8 @@ export default async function Home() {
               Your dashboard, without the browser
             </h2>
             <p className={s.sectionLede}>
-              Vitro is an optional Labs mode that draws your existing Home Assistant dashboard straight on any wall panel or tablet, making it faster, smoother,
-              and lighter on memory. It draws the Home overview, {NATIVE_CORE_CARDS.length} built-in cards, and {NATIVE_HACS_CARDS.length} popular HACS cards
-              like Mushroom, and runs anything else in a small built-in web view. Nothing to install in Home Assistant. Turn it on under{" "}
-              <em>Settings → Labs → Vitro renderer</em>.
+              On an Android tablet or wall panel, Vitro draws your existing Home Assistant dashboard natively instead of in a browser, so it loads and
+              scrolls much faster. Anything it can&apos;t draw yet runs in a small web view. Turn it on under <em>Settings → Labs → Vitro renderer</em>.
             </p>
             <div className={s.actions}>
               <Link href="/vitro" className={s.vitroBtn}>
