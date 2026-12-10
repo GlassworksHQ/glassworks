@@ -171,16 +171,19 @@ class IslandOverflowTest {
         assertEquals(17.0, WebIslandCardView.overflowMessage(51, 3f).getDouble("end"), 0.0)
         assertEquals(0.0, WebIslandCardView.overflowMessage(0, 1.5f).getDouble("end"), 0.0)
         assertEquals("overflow", WebIslandCardView.overflowMessage(0, 1.5f).getString("type"))
-        // The view's width it's for, when known (#1721); none otherwise.
-        assertEquals(110.0, WebIslandCardView.overflowMessage(15, 1.5f, 165).getDouble("view"), 0.0)
-        assertFalse(WebIslandCardView.overflowMessage(15, 1.5f).has("view"))
+        // The island's inside, the card's width on the page, when it's laid out (#1721); none otherwise.
+        assertEquals(150.0, WebIslandCardView.overflowMessage(15, 1.5f, 225).getDouble("card"), 0.0)
+        assertFalse(WebIslandCardView.overflowMessage(15, 1.5f).has("card"))
+        assertFalse("no `view` any more", WebIslandCardView.overflowMessage(15, 1.5f, 225).has("view"))
     }
 
     @Test fun aCardThatRunsPastItsEndShowsThereAsOnHasPage() {
         val island = island()
         show(island)
         val sent = connect()
-        assertTrue("a card that never ran past its island hears nothing of it", overflows(sent).isEmpty())
+        // A card that never ran past its island hears only the island's width, the card's on the page (#1721).
+        assertEquals(0.0, overflows(sent).single().getDouble("end"), 0.0)
+        assertEquals(150.0, overflows(sent).single().getDouble("card"), 0.0)
         assertTrue("the island clips its page until it runs past", island.clipChildren)
         sent.clear()
 
@@ -196,8 +199,8 @@ class IslandOverflowTest {
         assertTrue("nor does a layer: it spills, as a native card's content", island.contentSpills)
         assertEquals(View.LAYER_TYPE_NONE, island.layerType)
         assertEquals("the page hears how far", 17.0, overflows(sent).single().getDouble("end"), 0.0)
-        // And for which view: it keeps its card's width until its viewport is that wide (#1721).
-        assertEquals("the 167 px view it's resized to", 167.0, overflows(sent).single().getDouble("view"), 0.0)
+        // And the island's width: the card stays 150 whatever its viewport, here 167 (#1721).
+        assertEquals("the island's 150", 150.0, overflows(sent).single().getDouble("card"), 0.0)
 
         // A new height keeps the reach, and with the same overflow the page hears nothing more.
         sent.clear()
@@ -213,7 +216,7 @@ class IslandOverflowTest {
         assertTrue(island.clipChildren)
         assertFalse(island.contentSpills)
         assertEquals(0.0, overflows(sent).last().getDouble("end"), 0.0)
-        assertEquals("back to the island's 150", 150.0, overflows(sent).last().getDouble("view"), 0.0)
+        assertEquals("the island's 150 still", 150.0, overflows(sent).last().getDouble("card"), 0.0)
         island.release()
     }
 
@@ -270,8 +273,37 @@ class IslandOverflowTest {
         connect()
         resize(island, 240, 17.0)
         val again = connect()
-        assertEquals("overflow", again.first().getString("type"))
-        assertEquals(17.0, again.first().getDouble("end"), 0.0)
+        val types = again.map { it.getString("type") }
+        assertTrue("told before its card is made (the snapshot): $types", types.indexOf("overflow") in 0 until types.indexOf("snapshot"))
+        val told = again.first { it.getString("type") == "overflow" }
+        assertEquals(17.0, told.getDouble("end"), 0.0)
+        assertEquals("and the island's width, the card's (#1721)", 150.0, told.getDouble("card"), 0.0)
+        island.release()
+    }
+
+    /**
+     * #1721: an island that isn't laid out (detached here) answers nothing: it has no room past its end to read
+     * (IslandGeometry.roomPastEnd says 0) and no width, and an answer then told the page its card fills its view. Laid
+     * out again, it answers with its width.
+     */
+    @Test fun anIslandThatIsntLaidOutAnswersOnlyOnceItIs() {
+        val island = island()
+        show(island)
+        val sent = connect()
+        resize(island, 240, 17.0)
+        assertEquals(17, island.overflowEndPx)
+        root.removeView(island)
+        idle()
+        sent.clear()
+        island.handleIslandMessage(JSONObject().put("type", "resize").put("height", 240).put("overflowEnd", 0).put("overflowPinned", true)) {}
+        idle()
+        assertTrue("nothing while it isn't laid out: ${overflows(sent)}", overflows(sent).isEmpty())
+        root.addView(island, FrameLayout.LayoutParams(150, ViewGroup.LayoutParams.WRAP_CONTENT))
+        idle()
+        relayout()
+        val told = overflows(sent).single()
+        assertEquals(0.0, told.getDouble("end"), 0.0)
+        assertEquals("its width, the card's", 150.0, told.getDouble("card"), 0.0)
         island.release()
     }
 

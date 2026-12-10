@@ -646,13 +646,13 @@ abstract class WebIslandBridge internal constructor(
 
         /**
          * The bridge message that tells the page how far its view reaches past the card's end ([endPx] device px, as CSS
-         * px): the page keeps its card the viewport's width less it ([ISLAND_OVERFLOW_JS]). [viewPx] is the view's width
-         * it's for, device px (0: not known): the view is resized as the message goes, and its width reaches the page
-         * some frames after it, so the page keeps its card's width until its viewport has that one (#1721).
+         * px) and how wide the island's inside is ([cardPx] device px, as CSS px; 0: not laid out yet, none sent): the
+         * page makes its card that wide, whatever its viewport, which reaches it some frames after the view is resized
+         * ([ISLAND_OVERFLOW_JS], #1721).
          */
-        internal fun overflowMessage(endPx: Int, dp: Float, viewPx: Int = 0): JSONObject =
+        internal fun overflowMessage(endPx: Int, dp: Float, cardPx: Int = 0): JSONObject =
             JSONObject().put("type", "overflow").put("end", if (endPx > 0) Math.round(endPx / dp * 100.0) / 100.0 else 0.0).apply {
-                if (viewPx > 0) put("view", Math.round(viewPx / dp * 100.0) / 100.0)
+                if (cardPx > 0) put("card", Math.round(cardPx / dp * 100.0) / 100.0)
             }
 
         /**

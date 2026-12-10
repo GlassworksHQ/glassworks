@@ -691,4 +691,7 @@ test("an island's report says how its card's mount lays out, and whether the pag
   report.fn();
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(posts.at(-1).state.mount, { w: 197.3, style: '197.3px', view: 164 }, 'a change in the mount posts at once');
+  // How many times its width changed (#1721: a card chasing its view's width changes on every report).
+  assert.equal(posts[0].state.mountChanges, 0);
+  assert.equal(posts.at(-1).state.mountChanges, 1);
 });

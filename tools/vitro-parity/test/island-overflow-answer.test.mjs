@@ -1,8 +1,8 @@
-// The island page's answer from the panel about how far its view reaches past the card (island/island-overflow.js,
-// #1721), run in Node against a fake mount and viewport. The panel resizes the page's view and sends the answer at
-// once; the view's new width reaches the page some frames later. An answer applied against the old viewport sized
-// the card 15 px off (135 or 165 px for a 150 px island), mini-media-player switched layout, its overflow changed,
-// and the island never went still. Touches nothing.
+// The island page's answer from the panel about how far its view reaches past the card and how wide the island is
+// (island/island-overflow.js, #1721), run in Node against a fake mount and viewport. The panel resizes the page's view
+// and sends the answer at once; the view's new width reaches the page some frames later. A card that followed the
+// viewport was sized against a stale one (165 px for a 150 px island), mini-media-player switched layout, its overflow
+// changed, and the island never went still: the card is the island's width now, whatever the viewport. Touches nothing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -36,51 +36,48 @@ function page(width, card) {
   };
 }
 
-test('an answer that lands before its viewport keeps the card at its width, then follows the view (#1721)', () => {
-  // A 150 px island whose card runs 15 px past its end: pinned at 150, the panel widens the view to 165.
-  const p = page(150, 150);
-  p.ctx.vitroPinMount(p.mount);
-  assert.equal(p.mount.style.width, '150px');
-  p.ctx.vitroOverflowGiven(p.mount, 15, 165);
-  assert.equal(p.mount.style.width, '150px', 'still the old 150 px viewport: calc(100% - 15px) would be 135');
-  p.viewport(165);
-  assert.equal(p.mount.style.width, 'calc(100% - 15px)', 'the 165 px view: the card is 150 again, and follows it');
-  assert.equal(vm.runInContext('vitroMountPinned', p.ctx), false);
-});
-
-test('an answer that shrinks the view waits for it too (#1721)', () => {
-  // Pinned at 150 in a 165 px view, the card's overflow gone: the panel narrows the view to 150, end 0.
+test("the card is the island's width whatever the viewport: a late one never sizes it (#1721)", () => {
+  // CI's failing captures: a 150 px island whose page view still reached 165 px (its old reach) when the panel's
+  // answer said the card no longer ran past it. The card followed the viewport (calc(100% - end)), laid out at 165, its
+  // overflow came back, and the island never went still.
   const p = page(165, 150);
   p.ctx.vitroPinMount(p.mount);
   p.ctx.vitroOverflowGiven(p.mount, 0, 150);
-  assert.equal(p.mount.style.width, '150px', 'still the 165 px viewport: 100% would be 165');
+  assert.equal(p.mount.style.width, '150px', "the island's 150 px, not the stale 165 px viewport");
+  p.advance(5000);
+  assert.equal(p.mount.style.width, '150px', 'and no timer sizes it otherwise later');
   p.viewport(150);
-  assert.equal(p.mount.style.width, '');
+  p.viewport(180);
+  assert.equal(p.mount.style.width, '150px', 'nor any viewport that comes');
+  assert.equal(vm.runInContext('vitroMountPinned', p.ctx), false);
 });
 
-test("an answer whose view never comes applies after a second, and one that names none at once", () => {
+test("a card that runs past the island is still the island's width, the view reaching past it", () => {
   const p = page(150, 150);
   p.ctx.vitroPinMount(p.mount);
-  p.ctx.vitroOverflowGiven(p.mount, 15, 165);
-  p.advance(999);
+  p.ctx.vitroOverflowGiven(p.mount, 15, 150);
   assert.equal(p.mount.style.width, '150px');
-  p.advance(1);
-  assert.equal(p.mount.style.width, 'calc(100% - 15px)', 'not pinned for good');
-  // A full-screen island's answer, or one sent before the island was laid out, names no view.
+  p.viewport(165);
+  assert.equal(p.mount.style.width, '150px');
+});
+
+test('an answer that names no island width follows the viewport, less the reach (a full-screen island)', () => {
   const q = page(150, 150);
   q.ctx.vitroPinMount(q.mount);
   q.ctx.vitroOverflowGiven(q.mount, 15);
   assert.equal(q.mount.style.width, 'calc(100% - 15px)');
+  q.ctx.vitroOverflowGiven(q.mount, 0);
+  assert.equal(q.mount.style.width, '');
 });
 
-test('a trim that comes while the card waits for its view waits with it', () => {
+test("a trim is taken off the island's width", () => {
   const p = page(150, 150);
-  p.ctx.vitroPinMount(p.mount);
-  p.ctx.vitroOverflowGiven(p.mount, 15, 165);
+  p.ctx.vitroOverflowGiven(p.mount, 15, 150);
   p.ctx.vitroTrimGiven(p.mount, 0.2);
-  assert.equal(p.mount.style.width, '150px');
-  p.viewport(165);
-  assert.equal(p.mount.style.width, 'calc(100% - 15.2px)');
+  assert.equal(p.mount.style.width, '149.8px');
+  // A resized island (its next answer): the new width, the trim still off it.
+  p.ctx.vitroOverflowGiven(p.mount, 0, 200);
+  assert.equal(p.mount.style.width, '199.8px');
 });
 
 // The bridge's own `overflow` message (island-bridge.js connectBridge's onmessage) with island-overflow.js: what the
@@ -90,14 +87,13 @@ const bStart = BRIDGE.indexOf('function connectBridge() {');
 const bEnd = BRIDGE.indexOf('\n}\n', bStart) + 3;
 assert.ok(bStart > 0 && bEnd > bStart, 'connectBridge is where this test looks for it');
 
-test("the bridge's overflow message holds the card until the view it names comes (#1721)", () => {
-  const state = { width: 150 };
-  const resize = [];
+test("the bridge's overflow message sizes the card at the island's width it names (#1721)", () => {
+  const state = { width: 165 };
   const mount = { style: {}, getBoundingClientRect: () => ({ width: 150 }) };
   const sockets = [];
   const ctx = vm.createContext({
     document: { documentElement: { getBoundingClientRect: () => ({ width: state.width }) }, getElementById: (id) => (id === 'mount' ? mount : null) },
-    window: { addEventListener: (type, fn) => { if (type === 'resize') resize.push(fn); } },
+    window: { addEventListener: () => {} },
     location: { protocol: 'http:', host: '127.0.0.1:1' },
     VITRO_BASE: '', __VITRO_FILL_slotId__: 'slot',
     WebSocket: class { constructor(url) { this.url = url; sockets.push(this); } send() {} },
@@ -105,10 +101,7 @@ test("the bridge's overflow message holds the card until the view it names comes
   });
   vm.runInContext(SOURCE + '\nvar sock = null;\n' + BRIDGE.slice(bStart, bEnd), ctx);
   ctx.connectBridge();
-  // The panel's answer as WebIslandBridge.overflowMessage writes it, on a page whose card no pin held.
-  sockets[0].onmessage({ data: JSON.stringify({ type: 'overflow', end: 15, view: 165 }) + '\n' });
-  assert.equal(mount.style.width, '150px', 'held at its width while the viewport is still 150');
-  state.width = 165;
-  resize.forEach((fn) => fn());
-  assert.equal(mount.style.width, 'calc(100% - 15px)');
+  // The panel's answer as WebIslandBridge.overflowMessage writes it, the page's viewport still the old 165.
+  sockets[0].onmessage({ data: JSON.stringify({ type: 'overflow', end: 0, card: 150 }) + '\n' });
+  assert.equal(mount.style.width, '150px');
 });

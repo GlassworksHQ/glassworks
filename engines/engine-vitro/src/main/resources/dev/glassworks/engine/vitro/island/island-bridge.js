@@ -1087,10 +1087,10 @@ function connectBridge() {
           el.style.height = ok ? h + 'px' : '0';
         }
       } else if (m.type === 'overflow') {
-        // How far the panel's view of this page reaches past the card's end (vitroOverflowGiven): the card is the
-        // viewport's width less it, once the viewport is the view's width the answer names (`view`, #1721).
+        // How far the panel's view of this page reaches past the card's end, and how wide the island is (`card`): the
+        // card is that wide, whatever the viewport (vitroOverflowGiven, #1721).
         const mount = document.getElementById('mount');
-        if (mount) vitroOverflowGiven(mount, m.end, m.view);
+        if (mount) vitroOverflowGiven(mount, m.end, m.card);
       } else if (m.type === 'trim') {
         // How much narrower than the island's whole device px the card's cell is on HA's page (vitroTrimGiven).
         const mount = document.getElementById('mount');
@@ -1650,7 +1650,7 @@ function wireResize() {
     if (h === lastH && minW === lastMin && end === lastEnd && bottom === lastBottom) return;
     const msg = minW >= 0 ? { type: 'resize', height: h, minWidth: minW } : { type: 'resize', height: h };
     if (end !== lastEnd) {
-      // The panel resizes the view for it: the card keeps its width until the panel's answer ('overflow').
+      // The panel resizes the view for it: the card keeps its width until the panel's answer ('overflow') names it.
       vitroPinMount(mount);
       msg.overflowPinned = true;
     } else if (vitroMountPinned) {

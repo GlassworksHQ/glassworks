@@ -369,14 +369,17 @@ class WebIslandCardView(
                     // handed over was drawn in that build's.
                     documentRan = true
                     synchronized(seedLock) {
-                        // How far the page's view reaches past the card, before the card is made: a page that loads
-                        // again in a view still wider than the island keeps its card at the island's width. Only for an
-                        // island whose card ran past it: any other page's card is the viewport's width already.
-                        if (overflowEndPx > 0 || overflowEndCss > 0f) send(overflowMessage(overflowEndPx, ctx.dp, viewPxFor(overflowEndPx)))
                         // The theme as sent: one that changes before the socket is a sender below (the island attached
                         // onto a card's fill meanwhile, or into a stack) is sent to it again once it is (#1329).
                         val seededTheme = themeMessage().toString()
                         send(JSONObject(seededTheme))
+                        // How far the page's view reaches past the card, and the island's width, before the card is
+                        // made: the card is the island's width from its first layout, whatever the view's (#1721). A
+                        // full-screen island's card is the viewport's.
+                        if (!fillViewport) islandInnerPx().takeIf { it > 0 }?.let { inner ->
+                            innerSent = inner
+                            send(overflowMessage(overflowEndPx, ctx.dp, inner))
+                        }
                         // The cell's exact width, before the card is made (on the snapshot): the card's first layout is
                         // HA's width. None too, to a page that may hold another ([trimTold]).
                         if (trimCss > 0f || trimTold) {
@@ -627,7 +630,7 @@ class WebIslandCardView(
                     // The island left this card (or the card failed): its pin is answered with the reach this card has,
                     // and nothing else changes. A card headed for HA's error card takes no new size.
                     if (islandGone || failure != null) {
-                        if (pinned) send(overflowMessage(overflowEndPx, ctx.dp, viewPxFor(overflowEndPx)))
+                        if (pinned) send(overflowMessage(overflowEndPx, ctx.dp, islandInnerPx()))
                         return@post
                     }
                     // Only a fixed slot can be run past: a report from one whose rows turned `auto` since the page
@@ -643,7 +646,7 @@ class WebIslandCardView(
                         // one ([layoutWatch]), and a pin answered with the reach the page has now.
                         overflowEndCss = end
                         overflowBottomCss = bottom
-                        if (pinned) send(overflowMessage(overflowEndPx, ctx.dp))
+                        if (pinned) send(overflowMessage(overflowEndPx, ctx.dp, islandInnerPx()))
                         return@post
                     }
                     if (pageHeight(v) != pxH) {
@@ -943,6 +946,10 @@ class WebIslandCardView(
      */
     private fun applyOverflow(answer: Boolean = false) {
         if (fillViewport) return
+        // Not laid out (detached, or no width yet): nothing to size the page's view by, and no room past the end to read
+        // (IslandGeometry.roomPastEnd says 0 then): an answer now told the page its card fills the view (#1721).
+        val inner = islandInnerPx()
+        if (!isAttachedToWindow || inner <= 0) return
         val v = islandPage?.view ?: return
         val want = if (overflowEndCss > 0f) minOf(kotlin.math.ceil(overflowEndCss * ctx.dp - 0.01f).toInt(), roomPastEnd()) else 0
         val below = if (overflowBottomCss > 0f) minOf(kotlin.math.ceil(overflowBottomCss * ctx.dp - 0.01f).toInt(), roomBelow()) else 0
@@ -954,19 +961,22 @@ class WebIslandCardView(
             v.layoutParams = pageParams(base, want, below)
             if (want > 0 || below > 0) spillContent(v) else unspillContent(v)
         }
-        // The page hears only of the reach past its end: its card's height is its slot's, whatever the view's.
-        if (!endChanged && !answer) return
-        val msg = overflowMessage(want, ctx.dp, viewPxFor(want))
+        // The page hears of the reach past its end and the island's width: its card's height is its slot's, whatever the
+        // view's. A width it wasn't told is told now (the island resized, or laid out after the page connected).
+        if (!endChanged && !answer && inner == innerSent) return
+        innerSent = inner
+        val msg = overflowMessage(want, ctx.dp, inner)
         synchronized(seedLock) { senders.forEach { it(msg) } }
     }
 
     /**
-     * The width of the page's view when it reaches [endPx] past the island, device px ([pageParams]: the island's inside,
-     * and that much past its end), or 0 before the island is laid out. An estimate from this view's last layout, as the
-     * new one hasn't run yet: the page compares it within a CSS px, and applies the answer after a second whatever it
-     * sees. Read on the bridge's thread too.
+     * The island's inside, device px (its width less its padding), or 0 before it's laid out: the card's width on the page
+     * ([overflowMessage]). Read on the bridge's thread too.
      */
-    private fun viewPxFor(endPx: Int): Int = width.let { w -> if (w > 0) w - paddingLeft - paddingRight + endPx else 0 }
+    private fun islandInnerPx(): Int = width.let { w -> if (w > 0) w - paddingLeft - paddingRight else 0 }
+
+    /** The island width the pages were last told ([applyOverflow], a connect). */
+    @Volatile private var innerSent = 0
 
     /** See [IslandGeometry.exactTrimCss]. */
     internal fun exactTrimCss(): Float = if (fillViewport) 0f else IslandGeometry.exactTrimCss(this, ctx.dp)

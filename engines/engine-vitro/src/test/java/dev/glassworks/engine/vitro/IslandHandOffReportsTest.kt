@@ -297,8 +297,9 @@ class IslandHandOffReportsTest {
             handler.onMessage(JSONObject().put("type", "resize").put("height", 200).put("overflowEnd", 0).put("overflowPinned", true)) { answers += it }
             idle()
             val overflow = answers.filter { it.optString("type") == "overflow" }
-            assertEquals("fill=$fill: the pin is answered on the new bridge: ${answers.map { it.optString("type") }}", 1, overflow.size)
-            assertEquals(0.0, overflow.single().getDouble("end"), 0.0)
+            // The connect tells an island's page its width (#1721); the pin is answered after it.
+            assertEquals("fill=$fill: the pin is answered on the new bridge: ${answers.map { it.optString("type") }}", if (fill) 1 else 2, overflow.size)
+            assertEquals(0.0, overflow.last().getDouble("end"), 0.0)
         }
     }
 

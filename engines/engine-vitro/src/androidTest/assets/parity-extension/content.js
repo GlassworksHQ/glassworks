@@ -453,6 +453,9 @@
     // (hidden, or its surface gone) stops counting, and the time since its last frame grows.
     let frames = 0;
     let lastFrame = performance.now();
+    // How many times the card's mount changed width (#1721: one that kept changing was chasing its view's width).
+    let mountWidth = -1;
+    let mountChanges = 0;
     let frameAsked = false;
     const askFrame = () => {
       if (frameAsked || typeof requestAnimationFrame !== 'function') return;
@@ -562,7 +565,10 @@
             const m = document.getElementById('mount');
             if (!m) return null;
             const r = (el) => Math.round(el.getBoundingClientRect().width * 10) / 10;
-            return { w: r(m), style: (m.style && m.style.width) || '', view: r(document.documentElement) };
+            const w = r(m);
+            if (mountWidth >= 0 && w !== mountWidth) mountChanges++;
+            mountWidth = w;
+            return { w, style: (m.style && m.style.width) || '', view: r(document.documentElement) };
           } catch (err) { return null; } // none in the contract test's sandbox
         })(),
         undefinedElements: all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length,
@@ -578,7 +584,7 @@
       try {
         // The page's clock and its frames go on the posted report only, not the compared state: a moving clock alone
         // doesn't post again (a page whose progress bar stood elsewhere than HA's read another time, #1721).
-        await fetch(control + '/island/state', { method: 'POST', body: JSON.stringify({ id, state: { ...JSON.parse(now), clock: Date.now(), frames, sinceFrame: Math.round(performance.now() - lastFrame) } }), headers: { 'Content-Type': 'text/plain' } });
+        await fetch(control + '/island/state', { method: 'POST', body: JSON.stringify({ id, state: { ...JSON.parse(now), clock: Date.now(), frames, sinceFrame: Math.round(performance.now() - lastFrame), mountChanges } }), headers: { 'Content-Type': 'text/plain' } });
         sent = now;
         sentAt = performance.now();
       } catch (e) { /* the run's server is between batches */ }

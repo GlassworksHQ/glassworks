@@ -51,6 +51,17 @@ class IslandFramesTest {
         assertEquals("s12345678: page no layout reported; Vitro no views", IslandFrames.line(listOf(bare), JSONObject().put("s1234567890", JSONObject()), 1.5f))
     }
 
+    /** #1721: an island card on a screen whose island wait ended before its islands went still isn't judged. */
+    @Test
+    fun anIslandCardOnAScreenWhoseIslandsNeverWentStillIsUnsettled() {
+        fun vitro(outcome: String) = JSONObject().put("islands", JSONObject().put("outcome", outcome))
+        assertEquals("its screen's islands never went still (in, still changing after 5000 ms)",
+            IslandFrames.unsettled(listOf(slot), vitro("in, still changing after 5000 ms")))
+        assertEquals("its screen's islands never went still (out of time)", IslandFrames.unsettled(listOf(slot), vitro("out of time")))
+        assertNull("its islands went still", IslandFrames.unsettled(listOf(slot), vitro("in and still")))
+        assertNull("a native card on that screen is judged", IslandFrames.unsettled(listOf(JSONObject().put("island", false)), vitro("out of time")))
+    }
+
     @Test
     fun aCardWithoutIslandsHasNoLine() {
         assertNull(IslandFrames.line(listOf(JSONObject().put("island", false)), null, 1.5f))

@@ -458,6 +458,7 @@ class DeviceParityReportTest {
                     "it moved on the web side".takeIf { flagged(web, "moving", wIdx) },
                     "it moved in Vitro".takeIf { flagged(vit, "moving", vIdx) },
                     "its island drew nothing where HA's card shows more".takeIf { islands == IslandMiss.Outcome.UNSETTLED },
+                    IslandFrames.unsettled(vIdx.map { vs[it] }, vit),
                     // Most of its crop another card's content: what's left can't stand for the card ([NeighbourSpill.MAX_COVERED]).
                     NeighbourSpill.unjudged(covered),
                     // Vitro's window drew no frame after the layout its dump holds (DeviceParityRun's `framed`): the

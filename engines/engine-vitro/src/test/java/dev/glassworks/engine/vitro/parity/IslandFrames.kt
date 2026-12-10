@@ -33,6 +33,18 @@ internal object IslandFrames {
         return parts.joinToString("; ").ifEmpty { null }
     }
 
+    /**
+     * Why a card's islands make its capture a moment, not its look: its screen's island wait ended before they went
+     * still (DeviceParityRun's `islands.outcome`, "in, still changing after …" or "out of time"). A page whose width
+     * hadn't settled then draws whatever layout it was in (#1721: CI's 150 px mini-media-player laid out at 165), so
+     * an island card there is reported, not judged; null when its islands went still, or it has none.
+     */
+    fun unsettled(slots: List<JSONObject>, vitro: JSONObject): String? {
+        if (slots.none { it.optBoolean("island") }) return null
+        val outcome = vitro.optJSONObject("islands")?.optString("outcome").orEmpty()
+        return "its screen's islands never went still (${outcome})".takeIf { outcome.startsWith("in, still changing") || outcome.startsWith("out of time") }
+    }
+
     private fun island(id: String, state: JSONObject?, view: JSONObject?, density: Float): String {
         val page = state?.let { st ->
             listOfNotNull(
@@ -40,6 +52,7 @@ internal object IslandFrames {
                 st.optJSONObject("mount")?.let { m -> "mount ${num(m, "w")} (${m.optString("style").ifEmpty { "no width" }}) in ${num(m, "view")}" },
                 st.takeIf { it.has("frames") }?.let { "${it.optInt("frames")} frames, the last ${it.optLong("sinceFrame")} ms before its report" },
                 st.takeIf { it.has("age") }?.let { "the report ${it.optLong("age")} ms old at the capture" },
+                st.takeIf { it.has("mountChanges") }?.let { "its mount's width changed ${it.optInt("mountChanges")} times" },
             ).joinToString(", ").ifEmpty { "no layout reported" }
         } ?: "no report"
         val vitro = view?.let { v ->
