@@ -44,14 +44,6 @@
   "region": 0,
   "reason": "The glance card's lines rounded edge by edge as GeckoView rounds them (#1285), 34 and 33 device px where Chrome's whole-px lines are 34 each, on top of GeckoView's 1 px card border (#1284): the glance card at the bottom of this masonry column is 2.5 px off Chrome's in all; the device run judges the look (2026-12-01, fake HA)"
  },
- "s1/calendar-month-bars": {
-  "pixel": 0.0987,
-  "bounds": 0,
-  "font": 1,
-  "missingText": 5,
-  "region": 0.59,
-  "reason": "the card is 870 px or wider here, HA's desktop calendar (hui-calendar-card's narrow under 870): its toolbar on one row (Today, arrows, title, view buttons) and each timed event a dot with its time and title; Vitro draws the narrow calendar every panel column gets (two-row toolbar, dots without their text), so five times and titles are missing. The bars, levels and '+N more' match (2026-12-01, fake HA)"
- },
  "s1/layout-card": {
   "pixel": 0.0261,
   "bounds": 1.4,
@@ -275,14 +267,6 @@
   "missingText": 0,
   "region": 0.04,
   "reason": "sub-pixel text: the same texts and sizes, 1 px apart since Vitro lays its letter-spaced tile text out on linear advances; the stack's 2 px bounds are older (2026-11-29, fake HA)"
- },
- "tablet/calendar-month-bars": {
-  "pixel": 0.0926,
-  "bounds": 0,
-  "font": 1,
-  "missingText": 5,
-  "region": 0.59,
-  "reason": "the card is 870 px or wider here, HA's desktop calendar (hui-calendar-card's narrow under 870): its toolbar on one row (Today, arrows, title, view buttons) and each timed event a dot with its time and title; Vitro draws the narrow calendar every panel column gets (two-row toolbar, dots without their text), so five times and titles are missing. The bars, levels and '+N more' match (2026-12-01, fake HA)"
  },
  "tablet/logbook-user": {
   "pixel": 0.007,
