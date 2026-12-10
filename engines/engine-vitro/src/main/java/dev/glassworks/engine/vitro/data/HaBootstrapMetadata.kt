@@ -121,12 +121,12 @@ internal class HaBootstrapMetadata(
         private set
 
     /**
-     * The url paths of the panels HA's frontend may route to for this user, from `get_panels` on this connection: HA
-     * itself leaves out an admin-only one for anyone but an administrator, with `frontend/update_panel`'s
-     * `require_admin` override applied, which `lovelace/dashboards/list` doesn't see. Null until it has answered, or
-     * when it refused.
+     * The url paths of the panels HA's frontend may route to for this user, from `get_panels` on this connection, each
+     * with its `component_name` (`lovelace` for a dashboard, the only panels `lovelace/config` is for; `light`, `home`, …
+     * draw themselves). HA leaves out an admin-only one for anyone but an administrator, with `frontend/update_panel`'s
+     * `require_admin` override applied, which `lovelace/dashboards/list` doesn't see. Null until answered, or refused.
      */
-    @Volatile private var panels: Set<String>? = null
+    @Volatile private var panels: Map<String, String>? = null
 
     /**
      * True once the latest `get_panels` has answered, with the panels or with an error. False again while HA's panels
@@ -196,11 +196,11 @@ internal class HaBootstrapMetadata(
     }
 
     /**
-     * Whether [urlPath]'s dashboard (`lovelace` for none) is among the panels HA listed for this user on this connection
-     * (`get_panels`; for an administrator, every dashboard that exists, so not one deleted or renamed since): false until HA
-     * answered, or when it refused. What a kept config ([WarmDashboardCache]) needs besides [mayOpen], true for an admin anywhere.
+     * Whether [urlPath]'s dashboard (`lovelace` for none) is a Lovelace dashboard ([panels]) HA listed for this user on this
+     * connection (for an admin, any that exists): false until HA answered, when it refused, and for another panel (`light`).
+     * What a kept config ([WarmDashboardCache]) needs besides [mayOpen], true for an admin anywhere.
      */
-    fun isPanel(urlPath: String?): Boolean = panels?.contains(urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL) == true
+    fun isPanel(urlPath: String?): Boolean = panels?.get(urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL) == "lovelace"
 
     /**
      * Asks HA for this user's panels (`get_panels`, as HA's frontend does on connect and on every `panels_updated`).
@@ -215,7 +215,7 @@ internal class HaBootstrapMetadata(
             // A dropped connection asks again on the reconnect.
             if (isTransportError(res)) return@request
             val result = res.optJSONObject("result")
-            val got = if (res.optBoolean("success", false) && result != null) result.keys().asSequence().toSet() else null
+            val got = result?.takeIf { res.optBoolean("success", false) }?.let { r -> r.keys().asSequence().associateWith { r.optJSONObject(it)?.optString("component_name").orEmpty() } }
             accessLock.locked {
                 if (generation != panelsGeneration.get()) return@request
                 panels = got
@@ -319,7 +319,7 @@ internal class HaBootstrapMetadata(
     }
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
-    private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { currentUser }, { panels })
+    private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { currentUser }, { panels?.keys })
 
     /** Whether [urlPath] is still the dashboard the page shows: a generated config for another one goes nowhere. */
     private fun stillShown(urlPath: String?) = !closed.get() && dashboardActive && requestedDashboardPath == urlPath
@@ -327,12 +327,12 @@ internal class HaBootstrapMetadata(
     /**
      * [urlPath] has no saved config: HA's frontend shows its default view, except for the default dashboard when HA
      * has no `lovelace` dashboard (`ha-panel-lovelace.ts` `_fetchConfig`): that goes to the Home panel (#1855). A
-     * path that is no panel (a dashboard deleted since, or panels HA refused) is HA's router's to answer, not a view.
+     * path that is no Lovelace dashboard ([isPanel]: one deleted since, panels refused, HA's `/light`) is HA's to draw.
      */
     private fun noConfig(urlPath: String?, fetch: Int) {
         val path = urlPath?.ifEmpty { null } ?: DEFAULT_DASHBOARD_PANEL
         if (path != DEFAULT_DASHBOARD_PANEL) {
-            return if (panels?.contains(path) == true) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig())
+            return if (isPanel(path)) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig())
             else listener.onDashboardConfigFailed(urlPath, CONFIG_NOT_FOUND)
         }
         transport.request(JSONObject().put("type", "lovelace/dashboards/list")) { res ->
