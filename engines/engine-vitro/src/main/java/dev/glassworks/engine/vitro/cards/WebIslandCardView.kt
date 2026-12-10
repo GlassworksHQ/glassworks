@@ -390,8 +390,11 @@ class WebIslandCardView(
                         // again in a view still wider than the island keeps its card at the island's width. Only for an
                         // island whose card ran past it, or was told a width: any other page's card is the viewport's
                         // width already.
+                        // The width it's told is recorded as told, or the island's next layout tells it again (#1840).
                         if (overflowEndPx > 0 || overflowEndCss > 0f || cardToldPx > 0) {
-                            send(overflowMessage(overflowEndPx, ctx.dp, cardPx().takeIf { it > 0 } ?: cardToldPx))
+                            val card = cardPx().takeIf { it > 0 } ?: cardToldPx
+                            cardToldPx = card
+                            send(overflowMessage(overflowEndPx, ctx.dp, card))
                         }
                         // The theme as sent: one that changes before the socket is a sender below (the island attached
                         // onto a card's fill meanwhile, or into a stack) is sent to it again once it is (#1329).
