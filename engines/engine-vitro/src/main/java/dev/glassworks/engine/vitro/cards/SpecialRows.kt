@@ -291,7 +291,8 @@ internal object SpecialRows {
         val name = text(ctx, 14f, ctx.theme.primaryTextColor, view = CutNameText(ctx.context))
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
-        val label = row.raw?.optString("action_name", "")?.ifEmpty { null } ?: haUi("ui.card.service.run", "Run")
+        // `action_name ? action_name : localize(…run)`: a truthy check, so a key left empty (JSON null) is "Run" too.
+        val label = row.raw?.truthyText("action_name") ?: haUi("ui.card.service.run", "Run")
         val button = text(ctx, 14f, onPrimary(ctx), Inter.MEDIUM).apply {
             text = label
             gravity = Gravity.CENTER
@@ -383,7 +384,10 @@ internal object SpecialRows {
             applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
         }
         val icon = addIcon(ctx, layout)
-        icon.setIcon(row.icon ?: "mdi:link", ctx.theme.stateIconColor)
+        // No icon only for a key left empty (`icon:`), which replaces HA's default ([EntityRowConfig]'s weblink): an
+        // empty ha-icon, and the row as tall as its text's line box, as hui-text-row's (s-row-weblink-icon-null).
+        row.icon?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
+        showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
         // A link's underline as GeckoView draws it: a crisp pixel that skips the descenders ([GeckoUnderline]).
         val name = text(ctx, 14f, ctx.theme.primaryColor, view = GeckoUnderlineText(ctx.context).apply { underlineAll = true }).apply {
             text = row.name
