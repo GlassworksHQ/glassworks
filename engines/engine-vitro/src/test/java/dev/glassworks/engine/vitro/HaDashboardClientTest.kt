@@ -885,14 +885,49 @@ class HaDashboardClientTest {
         c.roundTrip()
         clock.advance(COMPONENT_LOADED_DEBOUNCE_MS)
         awaitCondition("its component's words") { asksNaming("miele").isNotEmpty() }
-        server.entityRegistryDisplay!!.getJSONArray("entities")
-            .put(JSONObject().put("ei", "sensor.dryer_phase").put("pl", "miele").put("tk", "program_phase"))
-        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        registryGainsADryer()
         c.roundTrip()
         clock.advance(HaDashboardClient.REGISTRY_DEBOUNCE_MS)
         awaitCondition("its entities' words") { HaDisplay.hasPlatformWords("miele") }
         c.roundTrip()
         assertEquals(listOf("entity_component" to listOf("miele"), "entity" to listOf("miele")),
+            asksNaming("miele").map { it.optString("category") to it.integrations() })
+        assertFalse("its More Info doesn't wait", c.loadDisplayFor(listOf("sensor.dryer_phase")))
+    }
+
+    /** A `miele` entity with a `translation_key` the registry gains, told by `entity_registry_updated`. */
+    private fun registryGainsADryer() {
+        server.entityRegistryDisplay!!.getJSONArray("entities")
+            .put(JSONObject().put("ei", "sensor.dryer_phase").put("pl", "miele").put("tk", "program_phase"))
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+    }
+
+    /**
+     * #1824: as HA sends them, the registry's update comes before the integration's `component_loaded`: its entities'
+     * words are asked for once the registry's refetch has them, and the burst that ends after it doesn't ask for them
+     * again (one `pw:` reservation since it loaded), only for its component's.
+     */
+    @Test
+    fun anIntegrationWhoseRegistryUpdateComesFirstHasItsWordsAskedForOnce() {
+        keyedRegistry()
+        server.entityTranslations!!.put("component.miele.entity.sensor.program_phase.state.drying", "Drying")
+        val clock = ManualClock()
+        val c = startingClient(clock, state = "RUNNING")
+        awaitCondition("the integration's words at connect") { HaDisplay.hasPlatformWords("home_connect") }
+        c.roundTrip()
+        registryGainsADryer()
+        c.roundTrip()
+        clock.advance(100)
+        componentLoaded("miele")
+        componentLoaded("miele.sensor")
+        c.roundTrip()
+        clock.advance(HaDashboardClient.REGISTRY_DEBOUNCE_MS - 100) // the registry's refetch, 400 ms into the burst
+        awaitCondition("its entities' words") { HaDisplay.hasPlatformWords("miele") }
+        c.roundTrip()
+        clock.advance(100) // the burst's end
+        awaitCondition("its component's words") { asksNaming("miele").any { it.optString("category") == "entity_component" } }
+        c.roundTrip()
+        assertEquals(listOf("entity" to listOf("miele"), "entity_component" to listOf("miele")),
             asksNaming("miele").map { it.optString("category") to it.integrations() })
         assertFalse("its More Info doesn't wait", c.loadDisplayFor(listOf("sensor.dryer_phase")))
     }
