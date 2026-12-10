@@ -214,23 +214,27 @@ object ParityCompare {
             val slotAt = render.slots[t.slot]
             texts += TextCheck(t.text, t.size, size, (x - slotAt.x) - t.box.x, (center - slotAt.y) - (t.box.y + t.box.h / 2))
         }
-        val extra = ArrayList<String>()
-        for ((i, runs) in vitroTexts) {
-            val slot = render.slots[i]
-            for (vt in runs) {
-                val c = claimed[vt]
-                // Each unclaimed character the slot shows (not past its edge, not behind an ellipsis); a gap is a space.
-                val rest = StringBuilder()
-                for (k in vt.normalized.indices) {
-                    val o = vt.offsets[k]
-                    val shows = (c == null || !c[k]) && !ParityViews.elided(vt, o, o + 1) && render.showsIn(vt, o, o + 1, slot)
-                    rest.append(if (shows) vt.normalized[k] else ' ')
-                }
-                val words = rest.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim()
-                if (words.count { it.isLetterOrDigit() } >= 2) extra += words
-            }
-        }
+        val extra = vitroTexts.flatMap { (i, runs) -> extraTexts(render, i, runs, claimed) }
         return ParityMeasure(emptyPixelDiff, bounds, haSlots, render.slots, texts, extra)
+    }
+
+    /** The texts of slot [i]'s [runs] no HA text claimed ([claimed]: which chars of each run one did) that Vitro shows. */
+    fun extraTexts(render: VitroRender, i: Int, runs: List<VitroText>, claimed: Map<VitroText, BooleanArray>): List<String> {
+        val extra = ArrayList<String>()
+        val slot = render.slots[i]
+        for (vt in runs) {
+            val c = claimed[vt]
+            // Each unclaimed character the slot shows (not past its edge, not behind an ellipsis); a gap is a space.
+            val rest = StringBuilder()
+            for (k in vt.normalized.indices) {
+                val o = vt.offsets[k]
+                val shows = (c == null || !c[k]) && !ParityViews.elided(vt, o, o + 1) && render.showsIn(vt, o, o + 1, slot)
+                rest.append(if (shows) vt.normalized[k] else ' ')
+            }
+            val words = rest.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim()
+            if (words.count { it.isLetterOrDigit() } >= 2) extra += words
+        }
+        return extra
     }
 
     /** Visual diff and HA | Vitro | diff strip for the report. */
