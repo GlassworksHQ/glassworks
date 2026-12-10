@@ -47,11 +47,14 @@ class VitroFallbackReturnTest {
     private val living = "$base/wall-test/living"
     private val wall = "$base/wall-test/wall"
     /**
-     * A dashboard HA's frontend draws, not Vitro: Overview with no saved config and no dashboard called `lovelace`,
-     * which HA's frontend sends to its Home panel (`ha-panel-lovelace.ts`). Any other dashboard with no config is
-     * HA's default view, which Vitro draws.
+     * A dashboard HA's frontend draws, not Vitro: one made from a strategy Vitro doesn't generate (Areas). Until #1855
+     * these tests used Overview with no saved config and no dashboard called `lovelace`, which HA's frontend sends to
+     * its Home panel; Vitro draws that panel now, so Overview is no longer HA's frontend's ([overview]).
      */
-    private val noConfig = "$base/lovelace"
+    private val webDash = "$base/web-test"
+
+    /** Overview: no saved config and no dashboard called `lovelace` in [setUp], so HA's Home panel (`/home`). */
+    private val overview = "$base/lovelace"
     private val settings = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = living)
 
     private lateinit var activity: Activity
@@ -63,6 +66,8 @@ class VitroFallbackReturnTest {
     @Before fun setUp() {
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         server.missingDashboards = setOf("lovelace")
+        server.dashboards = org.json.JSONArray(server.dashboards.toString()).put(JSONObject().put("url_path", "web-test").put("title", "Web"))
+        server.dashboardConfigs = mapOf("web-test" to JSONObject("""{"strategy": {"type": "areas"}}"""))
     }
 
     @After fun tearDown() {
@@ -427,10 +432,10 @@ class VitroFallbackReturnTest {
         assertEquals(0, fp.reloads)
     }
 
-    @Test fun aDashboardHomeAssistantHasNoConfigForIsNoReturnTarget() {
+    @Test fun aDashboardHomeAssistantsFrontendDrawsIsNoReturnTarget() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
-        page.load(noConfig)
+        page.load(webDash)
         awaitMain("fallback") { fb.opens.isNotEmpty() }
         val fp = fb.fallbackPage()
         assertFallback(page, fp)
@@ -440,13 +445,13 @@ class VitroFallbackReturnTest {
         idle()
         assertNative(page, fp)
         assertEquals(living, host.locations.last())
-        assertEquals(listOf(noConfig), fp.loads.toList())
+        assertEquals(listOf(webDash), fp.loads.toList())
     }
 
-    @Test fun startedOnADashboardWithNoConfigBackGoesToTheDashboardThePanelIsSetTo() {
+    @Test fun startedOnADashboardHomeAssistantsFrontendDrawsBackGoesToTheDashboardThePanelIsSetTo() {
         val fb = RecordingEngine()
         val page = page(engine(fb))
-        page.load(noConfig)
+        page.load(webDash)
         awaitMain("fallback") { fb.opens.isNotEmpty() }
         val fp = fb.fallbackPage()
         page.goBack()
@@ -455,10 +460,10 @@ class VitroFallbackReturnTest {
         assertEquals(living, host.locations.last())
     }
 
-    @Test fun setToADashboardWithNoConfigReloadReloadsHomeAssistantsPage() {
+    @Test fun setToADashboardHomeAssistantsFrontendDrawsReloadReloadsHomeAssistantsPage() {
         val fb = RecordingEngine()
-        val page = page(engine(fb, settings.copy(dashboard = noConfig)))
-        page.load(noConfig)
+        val page = page(engine(fb, settings.copy(dashboard = webDash)))
+        page.load(webDash)
         awaitMain("fallback") { fb.opens.isNotEmpty() }
         val fp = fb.fallbackPage()
         page.reload()
@@ -467,14 +472,14 @@ class VitroFallbackReturnTest {
         assertFallback(page, fp)
     }
 
-    @Test fun aDashboardGivenAConfigLaterIsAReturnTargetAgain() {
+    @Test fun aDashboardGivenViewsLaterIsAReturnTargetAgain() {
         val fb = RecordingEngine()
-        val page = page(engine(fb, settings.copy(dashboard = noConfig)))
-        page.load(noConfig)
+        val page = page(engine(fb, settings.copy(dashboard = webDash)))
+        page.load(webDash)
         awaitMain("fallback") { fb.opens.isNotEmpty() }
         // Someone takes control of it in HA: the next load draws it natively.
-        server.missingDashboards = emptySet()
-        page.load(noConfig)
+        server.dashboardConfigs = emptyMap()
+        page.load(webDash)
         awaitMain("native") { host.messages("ready").isNotEmpty() }
         page.load("$base/energy")
         val fp = fb.fallbackPage()
@@ -573,20 +578,113 @@ class VitroFallbackReturnTest {
     @Test fun aDashboardHomeAssistantsFrontendDrawsIsNotHandedBackInALoop() {
         val fb = RecordingEngine()
         val page = page(engine(fb))
-        page.load(noConfig)
+        page.load(webDash)
         awaitMain("fallback") { fb.opens.isNotEmpty() }
         val fp = fb.fallbackPage()
-        // Its frontend reports the dashboard it loaded: no saved config, so it stays HA's.
-        fb.fallbackOpen().host.onLocationChange(noConfig)
+        // Its frontend reports the dashboard it loaded: a strategy Vitro doesn't draw, so it stays HA's.
+        fb.fallbackOpen().host.onLocationChange(webDash)
         idle()
         assertFallback(page, fp)
-        assertEquals(listOf(noConfig), fp.loads.toList())
-        assertEquals(noConfig, host.locations.last())
+        assertEquals(listOf(webDash), fp.loads.toList())
+        assertEquals(webDash, host.locations.last())
 
         // Another dashboard from its sidebar is Vitro's.
         fb.fallbackOpen().host.onLocationChange(living)
         awaitMain("native") { host.messages("ready").isNotEmpty() }
         assertNative(page, fp)
+    }
+
+    /**
+     * HA's sidebar to Overview, which HA's frontend sends straight on to its Home panel (`_redirectToHome`). Until #1855
+     * Overview was [aDashboardHomeAssistantsFrontendDrawsIsNotHandedBackInALoop]'s dashboard; Vitro draws it now, as
+     * the Home panel. HA's `/home` report, when it comes before the hand-back runs, keeps HA's page
+     * ([homeAssistantsHomePanelStaysInTheFallback]). Either way nothing goes back and forth.
+     */
+    @Test fun overviewFromHomeAssistantsPageOnItsWayToTheHomePanelIsNoLoop() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        page.load("$base/energy")
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        fpHost.onLocationChange(overview)
+        fpHost.onLocationChange("$base/home")
+        Thread.sleep(150)
+        idle()
+        assertFallback(page, fp)
+        assertEquals(listOf("$base/energy"), fp.loads.toList())
+        assertEquals(0, overviewRequests())
+        // Overview alone (the redirect not reported yet): handed back, and Vitro sends it to the Home panel itself.
+        val readies = host.messages("ready").size
+        fpHost.onLocationChange(overview)
+        awaitMain("the Home panel") { host.messages("ready").size > readies }
+        assertNative(page, fp)
+        assertEquals("$base/home", host.locations.last())
+        // HA's own redirect, reported late, finds the fallback behind the native view: nothing loads.
+        fpHost.onLocationChange("$base/home")
+        idle()
+        assertNative(page, fp)
+        // Back returns to HA's page it came from; Overview, replaced by the Home panel as in HA, is no step.
+        page.goBack()
+        idle()
+        assertFallback(page, fp)
+        assertEquals(listOf("$base/energy", "$base/energy"), fp.loads.toList())
+    }
+
+    // ---- Overview with no config: HA's Home panel, drawn by Vitro (#1855) ----
+
+    /**
+     * A panel set to Overview, which has no config and no `lovelace` dashboard, from a cold start: HA's Home panel,
+     * natively, at `/home` with the query, as HA's frontend replaces the route. Back has nowhere to go, and Home draws
+     * it again: neither goes back and forth between Overview and `/home`.
+     */
+    @Test fun overviewWithNoConfigIsTheHomePanelNativelyAndBackAndHomeDoNotLoop() {
+        val fb = RecordingEngine()
+        val page = page(engine(fb, settings.copy(dashboard = overview)))
+        page.load("$overview/0?external_auth=1")
+        awaitMain("the Home panel") { host.messages("ready").isNotEmpty() }
+        assertTrue("never HA's page", fb.opens.none { it.background == Color.BLACK })
+        assertEquals("$base/home?external_auth=1", host.locations.last())
+        assertEquals("overview", vitroView(page).let { it.dashboard!!.views[it.currentViewIndex].path })
+        assertEquals(1, overviewRequests())
+        assertFalse("Overview is no step back", page.canGoBack)
+        page.goBack()
+        idle()
+        assertEquals("$base/home?external_auth=1", host.locations.last())
+
+        val readies = host.messages("ready").size
+        page.loadHome(overview)
+        awaitMain("the Home panel again") { host.messages("ready").size > readies }
+        assertEquals("$base/home", host.locations.last())
+        assertFalse(page.canGoBack)
+        assertTrue("never HA's page", fb.opens.none { it.background == Color.BLACK })
+    }
+
+    /** From the Home panel Overview became, a page HA's frontend shows: Back is the Home panel again, natively. */
+    @Test fun backFromAPageOpenedOverTheHomePanelReturnsToItNatively() {
+        val fb = RecordingEngine()
+        val page = page(engine(fb, settings.copy(dashboard = overview)))
+        page.load(overview)
+        awaitMain("the Home panel") { host.messages("ready").isNotEmpty() }
+        page.load("$base/energy")
+        val fp = fb.fallbackPage()
+        assertFallback(page, fp)
+        val readies = host.messages("ready").size
+        val asked = overviewRequests()
+        page.goBack()
+        awaitMain("the Home panel") { host.messages("ready").size > readies }
+        assertNative(page, fp)
+        assertEquals("$base/home", host.locations.last())
+        assertEquals("straight back to it, not through Overview", asked, overviewRequests())
+    }
+
+    /** Any other dashboard with no saved config is HA's default view, which Vitro draws: no Home panel for it. */
+    @Test fun anotherDashboardWithNoConfigIsHomeAssistantsDefaultViewNatively() {
+        server.missingDashboards = setOf("lovelace", "wall-test")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/wall-test")
+        assertTrue("never HA's page", fb.opens.none { it.background == Color.BLACK })
+        assertEquals("$base/wall-test", host.locations.last())
+        assertEquals("sections", vitroView(page).dashboard!!.views.single().type)
     }
 
     // ---- HA's Home panel and Back to the panel's dashboard (the lululemon Mirror, 2026-11-28) ----
@@ -596,8 +694,11 @@ class VitroFallbackReturnTest {
 
     /**
      * HA's router replaces a route the user has no panel for (or any, before its panels arrive) with its default panel,
-     * `/home?<query>` in 2026.11: HA's Home panel, not Overview. It stays HA's: Vitro neither asks for Overview's config
-     * nor hands the page back, which on the Mirror (Overview with no config) left the panel on HA's page.
+     * `/home?<query>` in 2026.11: HA's Home panel, not Overview. Vitro draws that panel itself since #1855, but this
+     * stays HA's page: HA's page reports where it went, not whether it replaced the route. Handed back, the page HA's
+     * router replaced would be a step in Vitro's history, and Back would open it, HA's router send it to `/home`, and
+     * the hand-back bring it back again: a loop. Vitro neither asks for Overview's config nor hands the page back; Back
+     * goes to the panel's dashboard, natively, and stays there.
      */
     @Test fun homeAssistantsHomePanelStaysInTheFallback() {
         val fb = RecordingEngine(lockedDown = true)
@@ -612,6 +713,13 @@ class VitroFallbackReturnTest {
         assertEquals(listOf("$base/config/dashboard"), fp.loads.toList())
         assertEquals(0, overviewRequests())
         assertEquals("$base/home?external_auth=1", host.locations.last())
+        val readies = host.messages("ready").size
+        page.goBack()
+        awaitMain("the panel's dashboard") { host.messages("ready").size > readies }
+        assertNative(page, fp)
+        assertEquals(living, host.locations.last())
+        assertEquals("HA's page isn't opened again", listOf("$base/config/dashboard"), fp.loads.toList())
+        assertFalse(page.canGoBack)
     }
 
     /**
@@ -649,7 +757,7 @@ class VitroFallbackReturnTest {
         idle()
         page.load("$base/logbook")
         idle()
-        page.load(noConfig)
+        page.load(webDash)
         awaitMain("no config in the fallback") { fb.fallbackPage().loads.size == 2 }
         page.load("$base/history")
         idle()
@@ -669,20 +777,20 @@ class VitroFallbackReturnTest {
      * another page still goes there, never stranding the panel on that page. On it, Back has nowhere else to go.
      */
     @Test fun backReturnsToAConfiguredDashboardHomeAssistantsFrontendDraws() {
-        val overview = "$noConfig/0"
+        val configured = "$webDash/0"
         val fb = RecordingEngine()
-        val page = page(engine(fb, settings.copy(dashboard = overview)))
-        page.load(overview)
+        val page = page(engine(fb, settings.copy(dashboard = configured)))
+        page.load(configured)
         awaitMain("the dashboard in the fallback") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
         page.load("$base/history")
         idle()
         val fp = fb.fallbackPage()
-        assertEquals(listOf(overview, "$base/history"), fp.loads.toList())
+        assertEquals(listOf(configured, "$base/history"), fp.loads.toList())
 
         assertTrue(page.canGoBack)
         page.goBack()
         awaitMain("back on the dashboard") { fp.loads.size == 3 }
-        assertEquals(overview, fp.loads.last())
+        assertEquals(configured, fp.loads.last())
         assertFallback(page, fp)
         assertFalse("nowhere else to go", page.canGoBack)
     }

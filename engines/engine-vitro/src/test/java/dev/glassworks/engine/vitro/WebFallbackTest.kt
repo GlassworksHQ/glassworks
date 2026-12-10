@@ -162,26 +162,54 @@ class WebFallbackTest {
     }
 
     /**
-     * A panel set to the Home panel starts on HA's page, as before Vitro drew any of it, with its deep link: Back from it
-     * has nowhere to go and loads nothing (it reloaded HA's page).
+     * A panel set to the Home panel draws it natively from a cold start, before the connection has Home Assistant's
+     * config (#1855: it started on HA's page, and HA's page never handed it back). Back on it has nowhere to go.
      */
-    @Test fun aColdStartOnTheHomePanelIsHAsPageAndBackLoadsNothing() {
+    @Test fun aColdStartOnTheHomePanelIsVitrosAndBackLoadsNothing() {
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
         val p = page(settings.copy(dashboard = "$base/home"))
         p.load("$base/home")
-        idle()
-        val fp = pageFallback()!!
-        assertEquals(listOf("$base/home"), fp.loads.toList())
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        val vv = vitroView(p)
+        assertNull("drawn natively: ${pageFallback()?.loads}", pageFallback())
+        assertEquals(View.VISIBLE, vv.visibility)
+        assertEquals("overview", vv.dashboard!!.views[vv.currentViewIndex].path)
+        assertEquals("$base/home", host.locations.last())
         assertFalse("nowhere to go back to", p.canGoBack)
         p.goBack()
         idle()
-        Thread.sleep(200)
-        idle()
-        assertEquals("no reload", listOf("$base/home"), fp.loads.toList())
-        assertEquals(0, fp.restarts)
-        val deepLink = "$base/home?more-info-entity-id=light.lounge_lamp"
-        p.load(deepLink)
-        idle()
-        assertEquals("its deep link kept", deepLink, fp.loads.last())
+        assertNull(pageFallback())
+        assertEquals(View.VISIBLE, vv.visibility)
+    }
+
+    /** A cold start on a Home panel view Vitro doesn't draw: the panel natively, then that view in HA's frontend. */
+    @Test fun aColdStartOnAHomePanelViewHAsFrontendDrawsGoesThereOnceTheViewsAreKnown() {
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
+        val p = page(settings.copy(dashboard = "$base/home/areas-lounge"))
+        p.load("$base/home/areas-lounge")
+        awaitMain("the area's view in HA's frontend") { pageFallback()?.loads?.isNotEmpty() == true }
+        assertEquals(listOf("$base/home/areas-lounge"), pageFallback()!!.loads.toList())
+        assertEquals(View.GONE, vitroView(p).visibility)
+    }
+
+    /** Recovery mode from a cold start: the Home panel's recovery-mode view is HA's frontend's, as on a load once known. */
+    @Test fun aColdStartOnTheHomePanelInRecoveryModeIsHAsPage() {
+        server.haConfig = JSONObject(server.haConfig.toString()).put("recovery_mode", true)
+        val p = page(settings.copy(dashboard = "$base/home"))
+        p.load("$base/home")
+        awaitMain("HA's frontend") { pageFallback()?.loads?.isNotEmpty() == true }
+        assertEquals(listOf("$base/home"), pageFallback()!!.loads.toList())
+        assertEquals(View.GONE, vitroView(p).visibility)
+    }
+
+    /** A cold start while Home Assistant starts: the Home panel's starting card, natively. */
+    @Test fun aColdStartOnTheHomePanelWhileHomeAssistantStartsDrawsItsStartingCard() {
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
+        val p = page(settings.copy(dashboard = "$base/home"))
+        p.load("$base/home")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        assertNull("drawn natively", pageFallback())
+        assertTrue("the starting card", treeOf(vitroView(p)).any { it is dev.glassworks.engine.vitro.cards.StartingCardView })
     }
 
     /**

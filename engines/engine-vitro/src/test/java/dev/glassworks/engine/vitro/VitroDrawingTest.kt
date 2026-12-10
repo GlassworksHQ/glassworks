@@ -191,17 +191,18 @@ class VitroDrawingTest {
         assertTrue(d.views.isEmpty())
     }
 
-    @Test fun aDashboardHomeAssistantHasNoConfigForIsHomeAssistantsWhole() {
-        // Overview with no config and no `lovelace` dashboard: HA's frontend sends it to its Home panel.
+    @Test fun overviewWithNoConfigIsTheHomePanelDrawnByVitro() {
+        // Overview with no config and no `lovelace` dashboard: HA's frontend sends it to its Home panel, which Vitro
+        // draws (#1855: it was HA's page, "a dashboard Home Assistant has no saved config for").
         server.missingDashboards = setOf("lovelace")
         val engine = engine()
         val page = open(engine)
         page.load("$base/lovelace")
-        awaitMain("fallback") { engine.drawing()?.shown != null }
+        awaitMain("the Home panel's overview") { engine.drawing()?.shown != null }
         val shown = engine.drawing()!!.shown!!
-        assertEquals(VitroDrawing.THIS_DASHBOARD, shown.name)
-        assertEquals(VitroDrawing.NO_CONFIG, shown.frontend)
-        assertTrue(engine.drawing()!!.views.isEmpty())
+        assertNull("drawn natively: ${shown.frontend}", shown.frontend)
+        assertEquals("$base/home", host.locations.last())
+        assertTrue(engine.drawing()!!.views.isNotEmpty())
     }
 
     @Test fun aStrategyDashboardIsHomeAssistantsWhole() {
