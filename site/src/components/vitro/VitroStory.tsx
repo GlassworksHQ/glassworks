@@ -101,14 +101,20 @@ function CardBody({ c, x, y }: { c: Card; x: number; y: number }) {
           <circle cx={x + 14} cy={y + 14} r="3" className={s.live} />
         </>
       );
-    case "gauge":
+    case "gauge": {
+      // a half ring centered on the card, and the value arc on the same circle, two thirds of the way round
+      const cx = x + w / 2;
+      const cy = y + 66;
+      const r = 30;
+      const a = (2 / 3) * Math.PI;
       return (
         <>
-          <path d={`M${x + 26} ${y + 66} A 30 30 0 1 1 ${x + w - 26} ${y + 66}`} className={s.arcBg} />
-          <path d={`M${x + 26} ${y + 66} A 30 30 0 0 1 ${x + w / 2 + 18} ${y + 28}`} className={s.arc} />
-          <rect x={x + w / 2 - 12} y={y + 52} width="24" height="7" rx="3.5" className={s.line} />
+          <path d={`M${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`} className={s.arcBg} />
+          <path d={`M${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx - r * Math.cos(a)} ${cy - r * Math.sin(a)}`} className={s.arc} />
+          <rect x={cx - 12} y={cy - 14} width="24" height="7" rx="3.5" className={s.line} />
         </>
       );
+    }
     case "buttons":
       return (
         <>
