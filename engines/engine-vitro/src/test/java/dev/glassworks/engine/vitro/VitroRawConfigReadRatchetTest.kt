@@ -10,110 +10,192 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Keeps raw `optString(` reads of card, row and element config from growing (#1817, the rest of #1659). A YAML key left
- * empty arrives as JSON null, and Android's org.json reads it with `optString` as the text "null": a section header
- * that reads "null", a tap that navigates to "null". New code reads a config key with `JSONObject.text`
- * (`model/ConfigText.kt`), which reads null and "" as none.
+ * Keeps raw `optString` reads of card, row and element config from growing back (#1817, the rest of #1659).
  *
- * Every Kotlin file in the engine's config code ([SCOPE]: cards/, model/, compat/ and ui/) has at most [ALLOWED]'s
- * count of `optString(` calls (on a receiver or an implicit one, `with(raw) { optString(…) }`; a declaration isn't one),
- * comments and string literals aside: today's, when this was written. Some read HA's own
- * data, not config; they count all the same, and moving them to `text` (or a typed read) lowers the count. The count
- * only goes down: a file under its allowance fails until its entry comes down to match, and a file at none, or gone,
- * until its entry goes.
+ * A YAML key left empty (`name:`) reaches a card as JSON `null`, and Android's org.json reads that with `optString` as
+ * the text "null". Config is read with the null-aware helpers instead: `text()` (`model/ConfigText.kt`), or
+ * `truthyText()`/`nullishText()` (`cards/ConfigText.kt`) where HA's own check isn't a plain truthy one.
+ *
+ * [ALLOWED] lists, per file, how many raw config reads it has today. A file counted per file, not per line, so moving
+ * code around in it changes nothing. The test fails when a file reads more than its allowance (a new raw read: use a
+ * helper), and when it reads fewer (one went away: lower the entry, or remove it at zero), so the list only shrinks.
+ *
+ * What counts as a config read ([RawReads.count]):
+ * - **Where:** only files under [SCOPE], the folders that read card, row and element config (`cards/`, `model/`,
+ *   `compat/`, `ui/`). The rest of the engine reads HA's own data: WebSocket replies and registries (`data/`), camera
+ *   streams, energy prefs, theme files, the island bridge and Clarity's commands.
+ * - **What:** every `optString(` there, on a `JSONObject` or a `JSONArray`, unless its receiver is plainly HA's data
+ *   rather than config: a chain with a name from [PAYLOAD] in it (`stateObj.attributes`, `msg`, `error`,
+ *   `ctx.haConfig()`, `unitSystem`, statistics `meta`…). A receiver the scan can't place (`o`, `c`, `it`) counts as
+ *   config: in a card that is what it usually is, and a payload read can say so by its name.
+ * - **Not:** a read the same line has already guarded with `isNull(` (the helpers themselves, and
+ *   `if (c.isNull(k)) … else c.optString(k)`), and anything in a comment or a string.
  */
 class VitroRawConfigReadRatchetTest {
     private val engine = RepoFiles.modules.single { RepoFiles.rel(it) == "engines/engine-vitro" }
 
-    /** Each in-scope main Kotlin source by its path below the engine's package, with its raw `optString(` count. */
+    /** Each in-scope main Kotlin source with raw config reads, by its path below the engine's package. */
     private val counts: Map<String, Int> by lazy {
         RepoFiles.sources(atLeast = 200, inModules = listOf(engine)) { it.extension == "kt" }
             .map { f -> RepoFiles.packagePath(f).removePrefix(PKG_PATH) to f }
-            .filter { (path, _) -> SCOPE.any { path.startsWith(it) } && path !in EXEMPT }
-            .associate { (path, f) -> path to RawReads.count(f.readText()) }
+            .filter { (path, _) -> SCOPE.any { path.startsWith(it) } }
+            .associate { (path, f) -> path to RawReads.count(KotlinComments.code(f.readText())) }
+            .filterValues { it > 0 }
     }
 
     @Test
-    fun noConfigFileReadsWithRawOptStringPastItsAllowance() {
-        val problems = RawReads.check(counts, ALLOWED)
+    fun noFileReadsConfigWithRawOptStringBeyondItsAllowance() {
+        val problems = Ratchet.check(counts, ALLOWED)
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
-        assertTrue("the scan sees the engine's config code", counts.size > 150 && "cards/EntitiesCard.kt" in counts)
+        assertTrue("the scan sees the card files", counts.size > 50 && "model/LovelaceModel.kt" in counts)
+    }
+
+    // ---- Each check catches what it is for ----
+
+    @Test
+    fun theRatchetCatchesNewReadsAndAsksToShrink() {
+        val counts = mapOf("cards/A.kt" to 3, "cards/B.kt" to 5, "cards/C.kt" to 1, "cards/D.kt" to 2)
+        val allowed = mapOf("cards/B.kt" to 4, "cards/C.kt" to 2, "cards/D.kt" to 2, "cards/Gone.kt" to 1)
+        val problems = Ratchet.check(counts, allowed)
+        assertEquals(listOf("cards/A.kt", "cards/B.kt", "cards/C.kt", "cards/Gone.kt"), problems.map { it.substringBefore(' ') })
+        assertTrue(problems[0], problems[0].contains("not in ALLOWED"))
+        assertTrue(problems[1], problems[1].contains("over its allowance of 4"))
+        assertTrue(problems[2], problems[2].contains("lower its entry in ALLOWED to 1"))
+        assertTrue(problems[3], problems[3].contains("remove its entry"))
     }
 
     @Test
-    fun theRatchetFailsGrowthAnUnlistedFileALoweredCountAndAnEntryLeftBehind() {
-        assertEquals("comments and strings aside", 2, RawReads.count(
-            "val a = o.optString(\"x\") // o.optString(\"y\")\n/* b.optString(\"z\") */ val s = \".optString(\"; val c = o.optString(\"w\", \"\")",
-        ))
-        // A call on an implicit receiver counts as a dotted one does; a declaration of an optString isn't a read.
-        assertEquals("implicit receivers count", 2, RawReads.count(
-            "val t = config.run { optString(\"title\") }\nval n = with(raw) { optString(\"name\", \"\") }",
-        ))
-        assertEquals("declarations don't", 0, RawReads.count(
-            "fun optString(k: String) = k\noverride fun optString(key: String): String = \"\"\n" +
-                "private fun JSONObject.optString(k: String, d: String) = d\nval myoptString = 1; val x = notoptString(\"y\")",
-        ))
-        val allowed = mapOf("cards/A.kt" to 2, "cards/B.kt" to 3, "cards/C.kt" to 1, "cards/Gone.kt" to 4)
-        val problems = RawReads.check(mapOf("cards/A.kt" to 3, "cards/B.kt" to 1, "cards/C.kt" to 0, "cards/D.kt" to 1, "cards/E.kt" to 0), allowed)
-        assertEquals(
-            listOf(
-                "cards/A.kt reads config with raw optString 3 times, over its allowance of 2: read a config key with JSONObject.text " +
-                    "(model/ConfigText.kt), which reads a key left empty (JSON null) as none, not \"null\" (#1659)",
-                "cards/B.kt is down to 1 raw optString read(s) from 3: lowered: update the allowlist, ALLOWED[\"cards/B.kt\"] = 1",
-                "cards/C.kt has no raw optString read now: remove its entry from ALLOWED",
-                "cards/D.kt reads config with raw optString 1 time(s) and has no allowance: read a config key with JSONObject.text " +
-                    "(model/ConfigText.kt), which reads a key left empty (JSON null) as none, not \"null\" (#1659)",
-                "cards/Gone.kt is gone: remove its entry from ALLOWED",
-            ),
-            problems,
+    fun theCountTellsConfigReadsFromHaData() {
+        val config = listOf(
+            """val a = config.raw.optString("name", "")""",
+            """val b = raw.optJSONObject("tap_action")?.optString("navigation_path")""",
+            "val c = row.raw\n    .optString(\"icon\")",
+            """val d = (0 until arr.length()).map { arr.optString(it) }""",
+            """fun JSONObject.k() = optString("bare")""",
+            """val e = o.optString("entity", "").ifEmpty { null }""",
         )
-        assertEquals("at its allowance: nothing to say", emptyList<String>(), RawReads.check(mapOf("cards/A.kt" to 2), mapOf("cards/A.kt" to 2)))
+        for (src in config) assertEquals(src, 1, RawReads.count(KotlinComments.code(src)))
+        val notConfig = listOf(
+            """val d = stateObj.attributes.optString("friendly_name")""",
+            """val e = msg.optJSONObject("result")?.optString("id")""",
+            "val e = msg\n    .optJSONObject(\"result\")\n    ?.optString(\"id\")",
+            """val f = ctx.haConfig().optJSONObject("unit_system")?.optString("temperature")""",
+            """val g = error?.optString("code")""",
+            """val h = if (raw.isNull("x")) null else raw.optString("x")""",
+            """val i = raw.text("x")""",
+            """// raw.optString("in a comment")""",
+            """val j = "raw.optString(in a string)"""",
+            """val k = raw.myoptString("x")""",
+        )
+        for (src in notConfig) assertEquals(src, 0, RawReads.count(KotlinComments.code(src)))
+        assertEquals(2, RawReads.count(KotlinComments.code("""raw.optString("a") + card.raw.optString("b")""")))
     }
 
-    internal object RawReads {
-        /** [src]'s `.optString(` calls, comments and string literals aside ([KotlinComments.code]). */
-        fun count(src: String): Int {
-            val code = KotlinComments.code(src)
-            return CALL.findAll(code).count { m ->
-                val lineStart = code.lastIndexOf('\n', m.range.first) + 1
-                !DECLARED.containsMatchIn(code.substring(lineStart, m.range.first))
-            }
-        }
-
-        /** An `optString(` call: on a receiver (`o.optString(`) or an implicit one (`with(raw) { optString(` }). */
-        private val CALL = Regex("""\boptString\(""")
-
-        /** What comes before a declaration's name on its line: `fun `, or an extension's `fun JSONObject.`. */
-        private val DECLARED = Regex("""\bfun\s+(?:[\w.<>?, ]+\.)?$""")
-
+    private object Ratchet {
         fun check(counts: Map<String, Int>, allowed: Map<String, Int>): List<String> {
             val problems = ArrayList<String>()
-            val use = "read a config key with JSONObject.text (model/ConfigText.kt), which reads a key left empty (JSON null) as none, not \"null\" (#1659)"
             for ((path, n) in counts.toSortedMap()) {
-                val a = allowed[path]
+                val allowance = allowed[path]
                 when {
-                    a == null && n > 0 -> problems += "$path reads config with raw optString $n time(s) and has no allowance: $use"
-                    a == null -> Unit
-                    n > a -> problems += "$path reads config with raw optString $n times, over its allowance of $a: $use"
-                    n == 0 -> problems += "$path has no raw optString read now: remove its entry from ALLOWED"
-                    n < a -> problems += "$path is down to $n raw optString read(s) from $a: lowered: update the allowlist, ALLOWED[\"$path\"] = $n"
+                    allowance == null -> problems += "$path has $n raw optString reads of config and is not in ALLOWED: $FIX"
+                    n > allowance -> problems += "$path has $n raw optString reads of config, over its allowance of $allowance: $FIX"
+                    n < allowance -> problems += "$path is down to $n raw optString reads of config: lower its entry in ALLOWED to $n"
                 }
             }
-            for (path in allowed.keys - counts.keys) problems += "$path is gone: remove its entry from ALLOWED"
+            for (path in allowed.keys - counts.keys) problems += "$path has no raw optString reads of config left: remove its entry from ALLOWED"
             return problems.sortedBy { it.substringBefore(' ') }
+        }
+
+        const val FIX = "read card, row and element config with text() (model/ConfigText.kt), or truthyText()/nullishText() " +
+            "(cards/ConfigText.kt) where HA's check isn't a truthy one (#1659); a read of HA's own data names its receiver " +
+            "for it (attributes, msg, error, haConfig(), …: PAYLOAD in this test)"
+    }
+
+    /** Raw `optString` reads of config in code that [KotlinComments.code] has blanked the comments and strings of. */
+    private object RawReads {
+        private val READ = Regex("""(?<![\w$])optString\(""")
+
+        fun count(code: String): Int = READ.findAll(code).count { m -> isConfigRead(code, m.range.first) }
+
+        private fun isConfigRead(code: String, at: Int): Boolean {
+            val lineStart = code.lastIndexOf('\n', at - 1) + 1
+            if ("isNull(" in code.substring(lineStart, at)) return false
+            return names(receiver(code, at)).none { it in PAYLOAD }
+        }
+
+        /**
+         * The expression `optString` at [at] is called on: `card.raw.optJSONObject("x")` for
+         * `card.raw.optJSONObject("x")?.optString(…)`, across a chain's line breaks; "" for a bare call.
+         */
+        fun receiver(code: String, at: Int): String {
+            var i = at
+            if (code.getOrNull(i - 1) != '.') return ""
+            i--
+            if (code.getOrNull(i - 1) == '?') i--
+            val end = i
+            var depth = 0
+            var k = i - 1
+            while (k >= 0) {
+                val c = code[k]
+                when {
+                    c == ')' || c == ']' -> depth++
+                    c == '(' || c == '[' -> if (depth == 0) break else depth--
+                    depth > 0 -> Unit
+                    c.isLetterOrDigit() || c == '_' || c == '.' || c == '?' || c == '!' -> Unit
+                    c.isWhitespace() -> {
+                        // A chain broken over lines (`msg\n  .optJSONObject(…)`, or `.optString(` itself on the next
+                        // line) goes on; anything else ends it.
+                        val next = code.substring(k, end).trimStart()
+                        if (!(next.isEmpty() || next.startsWith(".") || next.startsWith("?."))) break
+                    }
+                    else -> break
+                }
+                k--
+            }
+            return code.substring(k + 1, end)
+        }
+
+        /** The names a receiver chain is made of, at its top level: `ctx`, `haConfig`, `optJSONObject` for `ctx.haConfig().optJSONObject(…)`. */
+        fun names(chain: String): List<String> {
+            val out = ArrayList<String>()
+            val cur = StringBuilder()
+            var depth = 0
+            fun flush() { if (cur.isNotEmpty()) { out += cur.toString(); cur.clear() } }
+            for (c in chain) {
+                when {
+                    c == '(' || c == '[' -> { if (depth == 0) flush(); depth++ }
+                    c == ')' || c == ']' -> depth--
+                    depth > 0 -> Unit
+                    c.isLetterOrDigit() || c == '_' -> cur.append(c)
+                    else -> flush()
+                }
+            }
+            flush()
+            return out
         }
     }
 
-    companion object {
+    private companion object {
         const val PKG_PATH = "dev/glassworks/engine/vitro/"
 
-        /** The engine's config code: cards, rows and elements, the model that parses them, the compat checks and the UI. */
+        /** The engine's folders that read card, row and element config. */
         val SCOPE = listOf("cards/", "model/", "compat/", "ui/")
 
-        /** The null-aware accessors themselves: `text` and `truthyText`/`nullishText`, each guarded by `isNull`. */
-        val EXEMPT = setOf("model/ConfigText.kt", "cards/ConfigText.kt")
+        /**
+         * Names that mark a receiver as HA's own data, not config: an entity's state and attributes, a WebSocket reply
+         * or event, HA's core config and user, and recorder metadata.
+         */
+        val PAYLOAD = setOf(
+            "attributes", "attrs", "stateObj",
+            "msg", "message", "result", "res", "response", "event", "payload", "error", "err",
+            "haConfig", "haUser", "user", "currentUser", "unitSystem", "units", "components", "resources",
+            "meta", "metadata",
+        )
 
-        /** Each file's raw `optString(` reads today (#1817): only ever lowered, never raised. */
+        /**
+         * Raw config reads per file when this was written (2026-12-10). Lower an entry when a read moves to a helper
+         * (the test says to what), and remove it at zero. Never raise one: read the new key with a helper.
+         */
         val ALLOWED: Map<String, Int> = mapOf(
             "cards/AlarmPanelCard.kt" to 1,
             "cards/AlertCard.kt" to 2,
@@ -123,89 +205,81 @@ class VitroRawConfigReadRatchetTest {
             "cards/ButtonCard.kt" to 1,
             "cards/ButtonCardModel.kt" to 1,
             "cards/CalendarCard.kt" to 4,
-            "cards/ClockCard.kt" to 10,
-            "cards/ClockWeatherCardModel.kt" to 3,
-            "cards/CustomButtonCard.kt" to 15,
+            "cards/ClockCard.kt" to 8,
+            "cards/ClockWeatherCardModel.kt" to 2,
+            "cards/ConfigText.kt" to 2,
+            "cards/CustomButtonCard.kt" to 13,
             "cards/DateCard.kt" to 6,
-            "cards/EntitiesCard.kt" to 2,
+            "cards/EntitiesCard.kt" to 1,
             "cards/EntitiesHeaderFooter.kt" to 5,
             "cards/EntityCard.kt" to 2,
             "cards/EntityRowControls.kt" to 1,
-            "cards/EntityRowSupport.kt" to 8,
+            "cards/EntityRowSupport.kt" to 1,
             "cards/FullCalendarLocale.kt" to 3,
             "cards/GaugeCard.kt" to 2,
-            "cards/GraphFooterView.kt" to 5,
-            "cards/HaConfirmDialog.kt" to 2,
+            "cards/GraphFooterView.kt" to 3,
+            "cards/HaConfirmDialog.kt" to 1,
             "cards/HaHistory.kt" to 1,
-            "cards/HaLogbook.kt" to 3,
-            "cards/HaStateDisplay.kt" to 4,
+            "cards/HaLogbook.kt" to 1,
             "cards/HeadingCard.kt" to 6,
-            "cards/HistoryGraphCard.kt" to 5,
-            "cards/HomeAdminCards.kt" to 4,
+            "cards/HistoryGraphCard.kt" to 2,
+            "cards/HomeAdminCards.kt" to 3,
             "cards/HomeSummaryCard.kt" to 1,
             "cards/IframeCard.kt" to 8,
-            "cards/LayoutCard.kt" to 14,
-            "cards/LegacyWeatherCard.kt" to 5,
-            "cards/LogbookCard.kt" to 1,
-            "cards/MarkdownCard.kt" to 3,
+            "cards/LayoutCard.kt" to 13,
+            "cards/LegacyWeatherCard.kt" to 3,
+            "cards/MarkdownCard.kt" to 2,
             "cards/MiniGraphCard.kt" to 1,
             "cards/MiniGraphCompat.kt" to 3,
-            "cards/MiniGraphConfig.kt" to 11,
+            "cards/MiniGraphConfig.kt" to 9,
             "cards/MoreInfoControls.kt" to 1,
-            "cards/MoreInfoHistory.kt" to 7,
-            "cards/MoreInfoSheet.kt" to 3,
+            "cards/MoreInfoHistory.kt" to 1,
+            "cards/MoreInfoSheet.kt" to 1,
             "cards/MoreInfoStateCards.kt" to 1,
-            "cards/MoreInfoUpdate.kt" to 5,
+            "cards/MoreInfoUpdate.kt" to 1,
             "cards/MoreInfoVacuum.kt" to 1,
-            "cards/MoreInfoWeather.kt" to 1,
-            "cards/MushroomChipsCard.kt" to 13,
+            "cards/MushroomChipsCard.kt" to 10,
             "cards/MushroomNumberCard.kt" to 2,
             "cards/MushroomParts.kt" to 1,
             "cards/MushroomSelectCard.kt" to 1,
-            "cards/MushroomTileLayout.kt" to 3,
             "cards/MushroomTitleCard.kt" to 3,
             "cards/PictureCard.kt" to 6,
             "cards/PictureElementsCard.kt" to 14,
-            "cards/PictureHeaderFooterView.kt" to 4,
+            "cards/PictureHeaderFooterView.kt" to 3,
             "cards/ShortcutCard.kt" to 4,
             "cards/SpecialRows.kt" to 8,
             "cards/StackInCard.kt" to 2,
-            "cards/StatisticCard.kt" to 6,
-            "cards/StatisticsGraphCard.kt" to 7,
+            "cards/StatisticCard.kt" to 3,
+            "cards/StatisticsGraphCard.kt" to 4,
             "cards/SwipeCard.kt" to 2,
-            "cards/TemplateVariables.kt" to 4,
-            "cards/ThermostatCard.kt" to 2,
-            "cards/TileCard.kt" to 4,
+            "cards/TemplateVariables.kt" to 3,
+            "cards/ThermostatCard.kt" to 1,
+            "cards/TileCard.kt" to 2,
             "cards/TileCardFeatures.kt" to 4,
             "cards/TileCardModeFeatures.kt" to 5,
             "cards/TileCardNumericFeatures.kt" to 2,
             "cards/TileFeatureControls.kt" to 1,
-            "cards/TodoListCard.kt" to 5,
+            "cards/TodoListCard.kt" to 4,
             "cards/ToggleGroupCard.kt" to 3,
-            "cards/WeatherCard.kt" to 4,
-            "cards/WeatherForecastHelpers.kt" to 3,
-            "cards/WebIslandBridge.kt" to 13,
-            "cards/WebIslandCardView.kt" to 2,
-            "cards/WebIslandPage.kt" to 3,
+            "cards/WeatherCard.kt" to 2,
+            "cards/WebIslandBridge.kt" to 2,
+            "cards/WebIslandPage.kt" to 1,
             "compat/ButtonCardCompat.kt" to 3,
             "compat/DataImages.kt" to 2,
             "compat/IslandCardSizes.kt" to 3,
             "compat/NativeOptions.kt" to 5,
             "compat/WebFallback.kt" to 12,
             "model/EntityFilterConfig.kt" to 2,
-            "model/EntityRowConfig.kt" to 7,
+            "model/EntityRowConfig.kt" to 4,
             "model/HaConfigErrors.kt" to 1,
-            "model/HomeDashboardStrategy.kt" to 4,
-            "model/HomeEntityFilters.kt" to 2,
-            "model/HomeSummaries.kt" to 1,
-            "model/LovelaceModel.kt" to 28,
+            "model/HomeDashboardStrategy.kt" to 3,
+            "model/HomeEntityFilters.kt" to 1,
+            "model/LovelaceModel.kt" to 27,
             "model/OriginalStatesStrategy.kt" to 7,
             "model/ViewChrome.kt" to 3,
             "ui/ActionGestures.kt" to 1,
-            "ui/HaGridLayout.kt" to 4,
-            "ui/VitroCardBuilder.kt" to 2,
-            "ui/VitroCardContext.kt" to 2,
-            "ui/VitroSession.kt" to 2,
+            "ui/HaGridLayout.kt" to 3,
+            "ui/VitroCardContext.kt" to 1,
             "ui/VitroView.kt" to 1,
             "ui/VitroViewBuilders.kt" to 1,
         )
