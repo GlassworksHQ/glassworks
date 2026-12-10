@@ -281,8 +281,8 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private fun showPicture(url: String?) {
         if (url == pictureUrl) return
         pictureUrl = url
-        // An SVG by URL: the look with no picture, kept as this picture so it isn't asked for again ([EntityRowSupport.isSvgPicture]).
-        if (url == null || EntityRowSupport.isSvgPicture(url)) {
+        // An SVG by URL: the look with no picture, kept as this picture so it isn't asked for again ([PictureFallback.isSvg]).
+        if (url == null || PictureFallback.isSvg(url)) {
             picture.setImageDrawable(null)
             picture.visibility = GONE
             header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))

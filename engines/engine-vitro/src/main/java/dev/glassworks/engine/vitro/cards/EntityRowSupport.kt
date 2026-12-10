@@ -529,14 +529,6 @@ internal object EntityRowSupport {
     /** `state-badge.ts:210`: `update` badges have `has-no-radius` (square); others are circular (`border-radius: 50%`). */
     fun isSquareBadge(entityId: String): Boolean = entityId.substringBefore('.') == "update"
 
-    /**
-     * An SVG picture by URL (its path ends `.svg` or `.svgz`): HA's state-badge, tile and area card draw it whole, and
-     * Vitro's picture loader decodes bitmaps only, so a card shows what it shows with no picture and doesn't fetch it
-     * (Vitro draws one in 1.1.1, #1811).
-     */
-    fun isSvgPicture(url: String): Boolean =
-        url.trim().substringBefore('#').substringBefore('?').lowercase().let { it.endsWith(".svg") || it.endsWith(".svgz") }
-
     /** Draws a 40×40 cover-scaled `state-badge` image (circular or square) directly on a row's Canvas. */
     class RowBadgePicture(private val owner: View, private val onChanged: () -> Unit = {}) {
         /** Whether the row's icon gives way to the picture: one is loading or shown ([onChanged] says when it changes). */
@@ -553,10 +545,10 @@ internal object EntityRowSupport {
         fun bind(ctx: VitroCardContext, newUrl: String?, isSquare: Boolean) {
             square = isSquare
             // The same picture again: kept, unless its last load failed (a timeout, a cut body), which is tried again.
-            if (newUrl == url && !(failed && newUrl != null && !isSvgPicture(newUrl))) return
+            if (newUrl == url && !(failed && newUrl != null && !PictureFallback.isSvg(newUrl))) return
             url = newUrl
             bitmap = null
-            failed = newUrl != null && isSvgPicture(newUrl)
+            failed = newUrl != null && PictureFallback.isSvg(newUrl)
             paint.shader = null
             shaderSize = -1
             if (newUrl != null && !failed) {

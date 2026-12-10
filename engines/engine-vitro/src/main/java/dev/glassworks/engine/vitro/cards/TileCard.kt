@@ -956,8 +956,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         pictureUrl = url
         pictureView?.setImageDrawable(null)
         showPicture(false)
-        // An SVG by URL stays the icon, kept as this picture so it isn't asked for again ([EntityRowSupport.isSvgPicture]).
-        if (url == null || EntityRowSupport.isSvgPicture(url)) return
+        // An SVG by URL stays the icon, kept as this picture so it isn't asked for again ([PictureFallback.isSvg]).
+        if (url == null || PictureFallback.isSvg(url)) return
         ctx.loadImage(url, this) { bmp ->
             if (pictureUrl != url) return@loadImage
             // A failed load (HA's image server down) isn't remembered: the next draw with this picture asks again.
