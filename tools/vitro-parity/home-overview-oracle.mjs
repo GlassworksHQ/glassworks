@@ -3,14 +3,15 @@
 // Runs Home Assistant's own Home overview generator (`HomeOverviewViewStrategy.generate`,
 // src/panels/lovelace/strategies/home/home-overview-view-strategy.ts, Apache-2.0, at the build frontend_pin.py pins) on
 // Vitro's Home overview fixtures, and writes what it generates next to each fixture as the answer Vitro's port must give
-// (`HomeOverviewOracleTest`). The generator is HA's TypeScript as it is, run by node with its types stripped; the
+// (`HomeOverviewOracleTest`). The same for the Lights panel the overview's Lights summary opens (`LightViewStrategy`,
+// src/panels/light/strategies/light-view-strategy.ts) on its fixtures (`LightPanelOracleTest`). The generator is HA's TypeScript as it is, run by node with its types stripped; the
 // `@customElement` decorators its strategy files carry (node can't strip decorators) are taken off as each file loads,
 // and Lit's `ReactiveElement` is an empty class. A few modules the generator's imports pull in only for their types or
 // for the frontend's UI are stood in for (named below), each with the functions the generator calls, copied.
 //
 // What it touches: reads HA's source from ~/.cache/glassworks-perf/src (branches.mjs fetch; this adds the folders it
 // needs that branches.mjs doesn't to that sparse checkout), reads and writes
-// engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/home-overview/*.json. No network but that git
+// engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/{home-overview,light-panel}/*.json. No network but that git
 // sparse checkout, no Home Assistant.
 //
 //   node tools/vitro-parity/home-overview-oracle.mjs          # write each fixture's `expected`
@@ -24,7 +25,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..", "..");
-const FIXTURES = path.join(REPO, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/home-overview");
+const RESOURCES = path.join(REPO, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro");
 const PIN = execFileSync("python3", [path.join(HERE, "frontend_pin.py"), "--version"], { encoding: "utf8" }).trim();
 const CACHE = path.join(process.env.GW_PERF_CACHE || path.join(os.homedir(), ".cache", "glassworks-perf"), "src");
 const SRC = path.join(CACHE, `home-assistant__frontend-${PIN}`);
@@ -103,6 +104,13 @@ const STUBS = {
     export const computeAlertActiveStates = (entityId) => { switch (entityId.substr(0, entityId.indexOf("."))) {
       case "alarm_control_panel": return ["triggered"]; case "cover": return ["open"]; case "lock": return ["jammed", "unlocked", "open"]; default: return ["on"]; } };
     export const isAlertActive = (stateObj) => computeAlertActiveStates(stateObj.entity_id).includes(stateObj.state);`,
+  // The tile features' support checks the Lights panel's tiles import through areas-strategy-helper.ts, each a Lit
+  // element's module that pulls in HA's UI. The panel asks for no feature (`computeAreaTileCardConfig(hass, false)`),
+  // so none is ever called: each throws, and a fixture that reaches one fails the oracle rather than guessing.
+  ...Object.fromEntries(["alarm-modes", "cover-open-close", "fan-speed", "light-brightness", "lock-commands", "target-temperature"].map((f) => {
+    const name = "supports" + f.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join("") + "CardFeature";
+    return [`card-features/hui-${f}-card-feature`, `export const ${name} = () => { throw new Error("${name} isn't stood in for"); };`];
+  })),
   // src/data/usage_prediction.ts
   "data/usage_prediction": `export const getCommonControlsUsagePrediction = (hass) => hass.callWS({ type: "usage_prediction/common_control" });`,
 };
@@ -137,6 +145,14 @@ export async function load(url, ctx, next) {
 globalThis.customElements = { get: () => undefined, define: () => {}, whenDefined: async () => {} };
 
 const { HomeOverviewViewStrategy } = await import(pathToFileURL(path.join(SRC, "src/panels/lovelace/strategies/home/home-overview-view-strategy.ts")).href);
+const { LightViewStrategy } = await import(pathToFileURL(path.join(SRC, "src/panels/light/strategies/light-view-strategy.ts")).href);
+
+/** Each fixture folder and the generator HA's frontend runs on it. */
+const GENERATORS = [
+  { dir: "home-overview", generate: (fx, hass) => HomeOverviewViewStrategy.generate(fx.strategy, hass) },
+  // `LIGHT_LOVELACE_VIEW_CONFIG`'s strategy: the Lights panel takes no options.
+  { dir: "light-panel", generate: (fx, hass) => LightViewStrategy.generate({ type: "light" }, hass) },
+];
 
 /** `hass.entities` from `list_for_display`'s compressed answer, as HA's frontend expands it. */
 function expandEntities(display) {
@@ -182,12 +198,13 @@ function hassOf(fx) {
 
 const check = process.argv.includes("--check");
 let differ = 0;
-for (const name of fs.readdirSync(FIXTURES).filter((f) => f.endsWith(".json")).sort()) {
-  const file = path.join(FIXTURES, name);
+for (const { dir, generate } of GENERATORS) for (const fileName of fs.readdirSync(path.join(RESOURCES, dir)).filter((f) => f.endsWith(".json")).sort()) {
+  const name = `${dir}/${fileName}`;
+  const file = path.join(RESOURCES, dir, fileName);
   const fx = JSON.parse(fs.readFileSync(file, "utf8"));
   let expected;
   try {
-    expected = JSON.parse(JSON.stringify(await HomeOverviewViewStrategy.generate(fx.strategy, hassOf(fx))));
+    expected = JSON.parse(JSON.stringify(await generate(fx, hassOf(fx))));
   } catch (err) {
     // The oracle's own failure isn't HA's answer: stop, and fix the fixture or the stand-ins.
     if (err instanceof HarnessError || err?.code === "ERR_MODULE_NOT_FOUND") {

@@ -1,0 +1,73 @@
+{
+ "_comment": "Lights in no area only: one section headed Lights",
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.light.lights": "Lights",
+  "ui.panel.lovelace.strategy.light.other_lights": "Other lights",
+  "ui.panel.lovelace.strategy.light.on": "On",
+  "ui.panel.lovelace.strategy.light.off": "Off",
+  "ui.panel.lovelace.strategy.light.turn_on_area": "Off, turn on all lights in {area}",
+  "ui.panel.lovelace.strategy.light.turn_off_area": "On, turn off all lights in {area}"
+ },
+ "panels": [
+  "home",
+  "light",
+  "climate",
+  "security"
+ ],
+ "states": [
+  {
+   "entity_id": "light.a",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.b",
+   "state": "on",
+   "attributes": {}
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "light.a"
+   },
+   {
+    "ei": "light.b"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "devices": [],
+ "areas": [],
+ "floors": [],
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Lights"
+     },
+     {
+      "type": "tile",
+      "entity": "light.a"
+     },
+     {
+      "type": "tile",
+      "entity": "light.b"
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}

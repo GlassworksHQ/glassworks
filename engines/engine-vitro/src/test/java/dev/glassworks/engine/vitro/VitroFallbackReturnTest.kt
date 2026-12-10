@@ -703,34 +703,64 @@ class VitroFallbackReturnTest {
     }
 
     /**
-     * The Home panel's Light summary (`/light?historyBack=1`) opens HA's own Light panel, which draws itself from its
-     * strategy: never the "New section" view of a dashboard with no config, which stranded a Shelly XL there. Back is
-     * the Home panel again, natively.
+     * The Home panel's Light summary (`/light?historyBack=1`) opens HA's Lights panel, which Vitro draws itself (#1893):
+     * its one view, generated from HA's `light` strategy, under the panel's header (a subview's toolbar, titled
+     * "Lights"). No page of HA's opens. Back, the toolbar's arrow as the host's key, is the Home panel again.
      */
-    @Test fun theHomePanelsLightSummaryOpensHomeAssistantsLightPanelAndBackReturnsNatively() {
+    @Test fun theHomePanelsLightSummaryOpensTheLightsPanelNativelyAndBackReturns() {
         val fb = RecordingEngine()
         val page = homePanel(fb)
+        val readies = host.messages("ready").size
         summaryTile(page, "light").performClick()
-        awaitMain("HA's Light panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
-        val fp = fb.fallbackPage()
-        assertFallback(page, fp)
-        assertEquals(listOf("$base/light?historyBack=1"), fp.loads.toList())
-        assertEquals("the Home panel stays the dashboard Vitro holds", "overview", vitroView(page).dashboard!!.views.first().path)
+        awaitMain("the Lights panel") { host.messages("ready").size > readies }
+        assertTrue("no page of HA's opens", fb.opens.isEmpty())
+        assertEquals("$base/light?historyBack=1", host.locations.last())
+        val view = vitroView(page).let { it.dashboard!!.views[it.currentViewIndex] }
+        assertTrue("the panel's header is a subview's toolbar", view.subview)
+        assertEquals("sections", view.type)
+        assertTrue("the lounge lamp's tile", view.sections.flatMap { it.cards }.any { it.type == "tile" && it.raw.optString("entity") == "light.lounge_lamp" })
         assertTrue(page.canGoBack)
 
-        val readies = host.messages("ready").size
+        val back = host.messages("ready").size
         page.goBack()
-        awaitMain("the Home panel") { host.messages("ready").size > readies }
-        assertNative(page, fp)
+        awaitMain("the Home panel") { host.messages("ready").size > back }
         assertEquals("$base/home/overview", host.locations.last())
         assertEquals("overview", vitroView(page).let { it.dashboard!!.views[it.currentViewIndex].path })
+        assertTrue("still no page of HA's", fb.opens.isEmpty())
     }
 
-    /** Every summary that opens one of HA's panels hands it to HA's frontend, with its query. */
-    @Test fun everySummaryPanelIsHomeAssistantsPage() {
+    /** The Lights panel's own back arrow (HA's `goBack()`) goes Back the same way: to the Home panel, natively. */
+    @Test fun theLightsPanelsBackArrowReturnsToTheHomePanel() {
         val fb = RecordingEngine()
         val page = homePanel(fb)
-        val paths = listOf("/light?historyBack=1", "/climate?historyBack=1", "/security?historyBack=1",
+        val readies = host.messages("ready").size
+        summaryTile(page, "light").performClick()
+        awaitMain("the Lights panel") { host.messages("ready").size > readies }
+        val arrow = all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
+            .single { it.isShown && it.contentDescription?.toString() == "Back" }
+        val back = host.messages("ready").size
+        arrow.performClick()
+        awaitMain("the Home panel") { host.messages("ready").size > back }
+        assertEquals("$base/home/overview", host.locations.last())
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    /** A Lights panel HA doesn't list for this user (`get_panels`) is HA's page to answer, as before Vitro drew it. */
+    @Test fun aLightsPanelHomeAssistantDoesntListIsHomeAssistantsPage() {
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        server.otherPanels = summaryPanels - "light"
+        page.load("$base/light?historyBack=1")
+        awaitMain("HA's page") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        assertFallback(page, fb.fallbackPage())
+        assertEquals(listOf("$base/light?historyBack=1"), fb.fallbackPage().loads.toList())
+    }
+
+    /** Every summary that opens one of HA's panels Vitro doesn't draw yet hands it to HA's frontend, with its query. */
+    @Test fun everySummaryPanelButLightsIsHomeAssistantsPage() {
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        val paths = listOf("/climate?historyBack=1", "/security?historyBack=1",
             "/maintenance?historyBack=1&backPath=/home", "/energy?historyBack=1&backPath=/home")
         for (path in paths) {
             val loads = fb.opens.size.let { if (it == 0) 0 else fb.fallbackPage().loads.size }
@@ -748,16 +778,16 @@ class VitroFallbackReturnTest {
     }
 
     /**
-     * HA's own back arrow on its Light panel (`goBack()`): the fallback's fresh page has no history, so HA navigates to
+     * HA's own back arrow on its Security panel (`goBack()`): the fallback's fresh page has no history, so HA navigates to
      * `/` and its router to the Home panel. Vitro takes that as Back, to the Home panel natively.
      */
-    @Test fun homeAssistantsBackArrowOnTheLightPanelReturnsToTheHomePanelNatively() {
+    @Test fun homeAssistantsBackArrowOnTheSecurityPanelReturnsToTheHomePanelNatively() {
         val fb = RecordingEngine()
         val page = homePanel(fb)
-        summaryTile(page, "light").performClick()
-        awaitMain("HA's Light panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        summaryTile(page, "security").performClick()
+        awaitMain("HA's Security panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
         val fp = fb.fallbackPage()
-        fb.fallbackOpen().host.onLocationChange("$base/light?historyBack=1")
+        fb.fallbackOpen().host.onLocationChange("$base/security?historyBack=1")
         idle()
         assertFallback(page, fp)
         // HA's page going to a view of the Home panel (an area) is no way back: it stays HA's page.
@@ -766,8 +796,8 @@ class VitroFallbackReturnTest {
         idle()
         assertFallback(page, fp)
         assertEquals("$base/home/areas-lounge?historyBack=1", host.locations.last())
-        // HA's arrow there goes back within HA's page (it has history now), to the Light panel: still HA's page.
-        fb.fallbackOpen().host.onLocationChange("$base/light?historyBack=1")
+        // HA's arrow there goes back within HA's page (it has history now), to the Security panel: still HA's page.
+        fb.fallbackOpen().host.onLocationChange("$base/security?historyBack=1")
         Thread.sleep(150)
         idle()
         assertFallback(page, fp)
@@ -776,20 +806,20 @@ class VitroFallbackReturnTest {
         awaitMain("the Home panel") { host.messages("ready").size > readies }
         assertNative(page, fp)
         assertEquals("$base/home/overview", host.locations.last())
-        assertEquals("HA's page isn't opened again", listOf("$base/light?historyBack=1"), fp.loads.toList())
-        assertFalse("the Light panel is no step back", page.canGoBack)
+        assertEquals("HA's page isn't opened again", listOf("$base/security?historyBack=1"), fp.loads.toList())
+        assertFalse("the Security panel is no step back", page.canGoBack)
     }
 
     /**
      * The same arrow when the user's default panel isn't `home` (`getDefaultPanelUrlPath`: their own or the system's
      * `default_panel`): HA sends `/` to that dashboard, here one Vitro draws. Still Back, to the Home panel the Light
-     * panel came from, not that dashboard; and the Light panel is no step back after it.
+     * panel came from, not that dashboard; and the Security panel is no step back after it.
      */
     @Test fun homeAssistantsBackArrowReturnsToTheHomePanelWhateverTheDefaultPanel() {
         val fb = RecordingEngine()
         val page = homePanel(fb)
-        summaryTile(page, "light").performClick()
-        awaitMain("HA's Light panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        summaryTile(page, "security").performClick()
+        awaitMain("HA's Security panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
         val fp = fb.fallbackPage()
         val readies = host.messages("ready").size
         val asked = server.commands("lovelace/config").count { it.optString("url_path") == "wall-test" }
@@ -802,15 +832,15 @@ class VitroFallbackReturnTest {
         assertEquals("$base/home/overview", host.locations.last())
         assertEquals("overview", vitroView(page).let { it.dashboard!!.views[it.currentViewIndex].path })
         assertEquals("the default dashboard isn't opened", asked, server.commands("lovelace/config").count { it.optString("url_path") == "wall-test" })
-        assertFalse("the Light panel is no step back", page.canGoBack)
+        assertFalse("the Security panel is no step back", page.canGoBack)
     }
 
     /** Once HA's page has moved on from the page Vitro opened (an area), going to a dashboard is HA's own move, not its arrow. */
-    @Test fun homeAssistantsOwnMoveAfterLeavingTheLightPanelIsNoBack() {
+    @Test fun homeAssistantsOwnMoveAfterLeavingTheSecurityPanelIsNoBack() {
         val fb = RecordingEngine()
         val page = homePanel(fb)
-        summaryTile(page, "light").performClick()
-        awaitMain("HA's Light panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        summaryTile(page, "security").performClick()
+        awaitMain("HA's Security panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
         val fp = fb.fallbackPage()
         fb.fallbackOpen().host.onLocationChange("$base/home/areas-lounge?historyBack=1")
         fb.fallbackOpen().host.onLocationChange("$base/home")
@@ -824,8 +854,8 @@ class VitroFallbackReturnTest {
     @Test fun aDialogOverADashboardRootIsNoBack() {
         val fb = RecordingEngine()
         val page = homePanel(fb)
-        summaryTile(page, "light").performClick()
-        awaitMain("HA's Light panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        summaryTile(page, "security").performClick()
+        awaitMain("HA's Security panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
         val fp = fb.fallbackPage()
         fb.fallbackOpen().host.onLocationChange("$base/home?more-info-entity-id=light.lounge_lamp")
         Thread.sleep(150)
@@ -841,8 +871,8 @@ class VitroFallbackReturnTest {
     @Test fun aLocationAfterTheArrowBeforeItsBackRunsDropsTheBack() {
         val fb = RecordingEngine()
         val page = homePanel(fb)
-        summaryTile(page, "light").performClick()
-        awaitMain("HA's Light panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        summaryTile(page, "security").performClick()
+        awaitMain("HA's Security panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
         val fp = fb.fallbackPage()
         fb.fallbackOpen().host.onLocationChange("$base/home")
         fb.fallbackOpen().host.onLocationChange("$base/config/dashboard")
@@ -850,16 +880,16 @@ class VitroFallbackReturnTest {
         idle()
         assertFallback(page, fp)
         assertEquals("$base/config/dashboard", host.locations.last())
-        assertEquals("HA's page isn't reopened", listOf("$base/light?historyBack=1"), fp.loads.toList())
+        assertEquals("HA's page isn't reopened", listOf("$base/security?historyBack=1"), fp.loads.toList())
     }
 
-    /** Started on `/light?historyBack=1` with nothing Vitro drew before it: HA's arrow is HA's to follow, in its page. */
+    /** Started on `/security?historyBack=1` with nothing Vitro drew before it: HA's arrow is HA's to follow, in its page. */
     @Test fun homeAssistantsBackArrowWithNothingToGoBackToStaysHomeAssistants() {
         server.otherPanels = summaryPanels
         val fb = RecordingEngine()
-        val page = page(engine(fb, settings.copy(dashboard = "$base/light?historyBack=1")))
-        page.load("$base/light?historyBack=1")
-        awaitMain("HA's Light panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        val page = page(engine(fb, settings.copy(dashboard = "$base/security?historyBack=1")))
+        page.load("$base/security?historyBack=1")
+        awaitMain("HA's Security panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
         val fp = fb.fallbackPage()
         fb.fallbackOpen().host.onLocationChange("$base/home")
         Thread.sleep(150)

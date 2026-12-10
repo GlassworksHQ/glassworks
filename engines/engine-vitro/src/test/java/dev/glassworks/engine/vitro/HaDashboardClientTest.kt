@@ -2615,10 +2615,10 @@ class HaDashboardClientTest {
 
     @Test
     fun anotherPanelOfHaIsNeverTheDefaultViewButHaFrontendsPage() {
-        // The Home panel's summaries go to HA's own strategy panels (`/light?historyBack=1`, …): they are among the
+        // The Home panel's summaries go to HA's own strategy panels (`/climate?historyBack=1`, …): they are among the
         // user's panels, but no Lovelace dashboard, so `lovelace/config` has no config for them. HA's frontend draws
-        // them; the "New section" view stranded the panel there.
-        val others = listOf("light", "climate", "security", "maintenance", "energy")
+        // them; the "New section" view stranded the panel there. (The Lights panel Vitro draws itself, below.)
+        val others = listOf("climate", "security", "maintenance", "energy")
         server.otherPanels = others.associateWith { it }
         val c = connected()
         for (path in others) {
@@ -2632,6 +2632,33 @@ class HaDashboardClientTest {
         awaitCondition("the default config") { listener.configs.any { it.first == "missing" } }
         assertEquals("sections", listener.configs.last().second.views.single().type)
         assertTrue("a kept config is only ever a dashboard's", c.isPanel("missing") && !c.isPanel("light") && c.isPanel(null))
+    }
+
+    @Test
+    fun haLightsPanelIsGeneratedFromItsStrategyNeverAskedOfLovelace() {
+        // `/light`: HA's Lights panel, drawn natively (#1893). It has no Lovelace config: its one view comes from HA's
+        // `light` strategy over the states and registries, titled as the panel's header.
+        server.otherPanels = mapOf("light" to "light", "home" to "home")
+        val c = connected()
+        c.fetchDashboard("light")
+        awaitCondition("the Lights panel") { listener.configs.any { it.first == "light" } }
+        val view = listener.configs.last { it.first == "light" }.second.views.single()
+        assertTrue(view.subview)
+        assertEquals("sections", view.type)
+        assertTrue(view.sections.flatMap { it.cards }.any { it.type == "tile" && it.raw.optString("entity") == "light.lounge_lamp" })
+        assertTrue("never asked of Lovelace", server.commands("lovelace/config").none { it.optString("url_path") == "light" })
+        assertTrue(listener.failedConfigs.none { it.first == "light" })
+    }
+
+    @Test
+    fun haLightsPanelNotListedForTheUserIsHaFrontendsToAnswer() {
+        // HA lists no `light` panel of component `light` here:
+        // HA's frontend answers the URL, as before Vitro drew the panel.
+        val c = connected()
+        c.fetchDashboard("light")
+        awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "light" } }
+        assertEquals(listOf("light" to HaDashboardClient.CONFIG_NOT_FOUND), listener.failedConfigs.toList())
+        assertTrue(listener.configs.none { it.first == "light" })
     }
 
     @Test

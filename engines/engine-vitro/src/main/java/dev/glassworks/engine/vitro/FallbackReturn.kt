@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.LightPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
@@ -18,13 +19,14 @@ internal object FallbackReturn {
     /**
      * True when [url], where Home Assistant's frontend went, is a dashboard of the page's Home Assistant ([proxyOrigin])
      * that Vitro draws itself. Not one HA's frontend had to draw ([isWebDashboard]), a sign-in's return, edit mode,
-     * nor HA's Home panel ([HomeDashboardStrategy.webOnly]: a loop).
+     * HA's Home panel ([HomeDashboardStrategy.webOnly]: a loop), nor the Lights panel without its back arrow
+     * ([LightPanel.webOnly]), which Vitro would only send back.
      */
     fun handsBack(url: String, proxyOrigin: String?, isWebDashboard: (String) -> Boolean): Boolean {
         val origin = OAuth.origin(url) ?: return false
         if (!VitroCardContext.sameOrigin(origin, proxyOrigin) || !LovelaceParser.isDashboardUrl(url)) return false
         // HA's own More Info dialog over the view (a script's fields): it stays HA's until the dialog closes.
-        if (inFrontendWorkflow(url) || HomeDashboardStrategy.webOnly(url, null, handBack = true)) return false
+        if (inFrontendWorkflow(url) || HomeDashboardStrategy.webOnly(url, null, handBack = true) || LightPanel.webOnly(url)) return false
         return !isWebDashboard(url)
     }
 
