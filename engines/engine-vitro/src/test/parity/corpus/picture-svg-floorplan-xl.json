@@ -1,0 +1,14 @@
+{
+ "title": "Picture: an SVG by URL that Vitro draws with AndroidSVG (#1804): An extra-large floor plan (about 1 MB): 300 rooms of furniture, labels and detail, for decode time and memory",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/svg/floorplan-xl.svg"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

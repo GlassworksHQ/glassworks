@@ -260,6 +260,51 @@ class VitroDrawingTest {
         assertTrue(wallNow.islands.isEmpty())
     }
 
+    @Test fun aViewWithAnSvgPictureVitroCantDrawGoesToHomeAssistantsFrontend() {
+        // #1804: the picture loaded, and its SVG uses what AndroidSVG doesn't draw: its view goes to HA's frontend, the
+        // other views stay Vitro's.
+        val plan = """{"title": "Plan", "path": "plan", "cards": [{"type": "picture", "image": "/local/plan.svg"}]}"""
+        val kitchen = """{"title": "Kitchen", "path": "kitchen", "cards": [{"type": "picture", "image": "/local/other.svg"}]}"""
+        server.dashboardConfig = views(living, plan, kitchen)
+        val engine = engine()
+        val page = open(engine)
+        ready(page, "$base/wall-test/living")
+        try {
+            assertNull(engine.drawing()!!.views[1].frontend)
+            dev.glassworks.engine.vitro.ui.SvgFallback.record("$base/local/plan.svg", "a filter")
+            ready(page, "$base/wall-test/kitchen")
+            val why = engine.drawing()!!.views[1].frontend
+            assertTrue("$why", why?.contains("is an SVG with a filter") == true)
+            assertNull("another picture's view stays", engine.drawing()!!.views[2].frontend)
+        } finally {
+            dev.glassworks.engine.vitro.ui.SvgFallback.clear()
+        }
+    }
+
+    @Test fun theEnginesSvgHookSendsTheViewOnScreenToHomeAssistantsFrontend() {
+        // The loader's report goes through the engine's session (VitroEngine's svgNeedsFrontend), which leaves the view
+        // on screen at once: no other view is opened to get there.
+        val plan = """{"title": "Plan", "path": "plan", "cards": [{"type": "picture", "image": "/local/plan.svg?token=s3cr3t"}]}"""
+        server.dashboardConfig = views(living, plan)
+        val engine = engine()
+        val page = open(engine)
+        ready(page, "$base/wall-test/plan")
+        try {
+            assertNull(engine.drawing()!!.shown!!.frontend)
+            org.robolectric.shadows.ShadowLog.clear()
+            dev.glassworks.engine.vitro.ui.SvgFallback.record("$base/local/plan.svg?token=s3cr3t", "a filter")
+            // A URL with credentials in it too (`user:pass@`): the log names the path alone (#1811 review).
+            vitroView(page).session!!.svgNeedsFrontend("http://u:s3cr3t@192.0.2.10:8123/local/plan.svg?token=s3cr3t", "a filter")
+            awaitMain("the view on screen went to HA's frontend") { engine.drawing()?.shown?.frontend != null }
+            assertTrue(engine.drawing()!!.shown!!.frontend!!.contains("is an SVG with a filter"))
+            // A picture's query can carry a token: the log names the path only (CodeRabbit on #1811).
+            val logged = org.robolectric.shadows.ShadowLog.getLogs().map { it.msg }
+            assertTrue(logged.toString(), logged.any { "/local/plan.svg" in it } && logged.none { "s3cr3t" in it })
+        } finally {
+            dev.glassworks.engine.vitro.ui.SvgFallback.clear()
+        }
+    }
+
     @Test fun subviewsAndViewsHiddenFromThisUserAreNotListedUnlessOnScreen() {
         val secret = """{"title": "Secret", "path": "secret", "visible": false, "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
         val sub = """{"title": "Detail", "path": "detail", "subview": true, "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""

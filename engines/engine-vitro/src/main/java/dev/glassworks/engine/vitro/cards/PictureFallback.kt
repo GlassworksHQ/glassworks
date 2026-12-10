@@ -11,20 +11,15 @@ import dev.glassworks.engine.vitro.ui.VitroImageCache
  * When a card's picture by URL (an entities row's `state-badge`, a tile's `show_entity_picture`, an area card's picture)
  * isn't fetched: the card shows what it shows with no picture (the icon, the look without one).
  *
- * - An SVG by URL ([isSvg]), never, until Vitro draws one.
- * - One whose load ended with no picture less than [BACKOFF_MS] ago ([failed]): a timeout, a cut-short body, a 404, a
- *   captive portal's page. Each is transient: the card asks again after the backoff, so a fast sensor's card, rebuilt
- *   on every update, doesn't ask Home Assistant for a missing picture every second. At most [MAX_FAILED] are held, and
- *   only under the sign-in they failed with: after a sign-in change ([VitroImageCache.clear]) each is asked for at once.
+ * One whose load ended with no picture less than [BACKOFF_MS] ago ([failed]): a timeout, a cut-short body, a 404, a
+ * captive portal's page, or an SVG Vitro's check sends away (#1811: the loader draws the others, and short-circuits a
+ * recorded one with no fetch). The card asks again after the backoff, so a fast sensor's card, rebuilt on every update,
+ * doesn't ask Home Assistant for a missing picture every second. At most [MAX_FAILED] are held, and only under the
+ * sign-in they failed with: after a sign-in change ([VitroImageCache.clear]) each is asked for at once. A view never
+ * leaves for HA's frontend over such a picture: only a card's own `image` names an SVG as its view's reason
+ * (`ui/SvgFallback`).
  */
 internal object PictureFallback {
-    /**
-     * An SVG picture by URL (its path ends `.svg` or `.svgz`): HA's state-badge, tile and area card draw it whole, and
-     * Vitro's picture loader decodes bitmaps only (Vitro draws one in 1.1.1, #1811: this is the one check it changes).
-     */
-    fun isSvg(url: String): Boolean =
-        url.trim().substringBefore('#').substringBefore('?').lowercase().let { it.endsWith(".svg") || it.endsWith(".svgz") }
-
     /** How long a picture that failed isn't asked for again. */
     const val BACKOFF_MS = 60_000L
 
@@ -39,8 +34,8 @@ internal object PictureFallback {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Failure>) = size > MAX_FAILED
     }
 
-    /** Whether a card leaves [url] unfetched now: an SVG, or one that failed within [BACKOFF_MS] under this sign-in. */
-    fun skip(url: String): Boolean = isSvg(url) || synchronized(failedAt) {
+    /** Whether a card leaves [url] unfetched now: one that failed within [BACKOFF_MS] under this sign-in. */
+    fun skip(url: String): Boolean = synchronized(failedAt) {
         failedAt[url]?.let { it.gen == VitroImageCache.generation && SystemClock.elapsedRealtime() - it.at < BACKOFF_MS } ?: false
     }
 

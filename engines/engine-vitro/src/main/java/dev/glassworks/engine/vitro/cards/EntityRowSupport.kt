@@ -551,7 +551,7 @@ internal object EntityRowSupport {
             })
         }
 
-        /** [newUrl] as the row's picture: the row shows its icon until one has come ([PictureFallback] says when it isn't asked for). */
+        /** [newUrl] as the row's picture; its icon, never a blank badge, until one comes ([PictureFallback]: none for a minute after a failure). */
         fun bind(ctx: VitroCardContext, newUrl: String?, isSquare: Boolean) {
             square = isSquare
             lastCtx = ctx

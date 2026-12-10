@@ -53,6 +53,8 @@ dependencies {
     // Live cameras: HA's HLS stream on ExoPlayer (the version core already ships).
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
+    // SVG pictures by URL (#1804): AndroidSVG draws the ones that use only what it draws as a browser does.
+    implementation("com.caverock:androidsvg-aar:1.4")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

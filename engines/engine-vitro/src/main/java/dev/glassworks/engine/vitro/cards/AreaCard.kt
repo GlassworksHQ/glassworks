@@ -281,13 +281,13 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private fun showPicture(url: String?) {
         if (url == pictureUrl) return
         pictureUrl = url
-        // The look with no picture for one not fetched now ([PictureFallback]): an SVG, kept as this picture; one that
-        // failed within the minute, which a later render asks for again.
+        // The look with no picture for one not fetched now ([PictureFallback]): one that failed (or an SVG Vitro doesn't
+        // draw) within the minute, which a later render asks for again.
         if (url == null || PictureFallback.skip(url)) {
             picture.setImageDrawable(null)
             picture.visibility = GONE
             header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
-            if (url != null && !PictureFallback.isSvg(url)) pictureUrl = null
+            if (url != null) pictureUrl = null
             return
         }
         val gen = PictureFallback.started()
