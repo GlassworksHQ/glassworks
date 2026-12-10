@@ -683,8 +683,8 @@ class VitroFallbackReturnTest {
         val fb = RecordingEngine()
         val page = readyPage(fb, "$base/wall-test")
         assertTrue("never HA's page", fb.opens.none { it.background == Color.BLACK })
-        assertEquals("$base/wall-test", host.locations.last())
         assertEquals("sections", vitroView(page).dashboard!!.views.single().type)
+        assertEquals("not the Home panel", 0, server.commands("frontend/get_system_data").size)
     }
 
     // ---- HA's Home panel and Back to the panel's dashboard (the lululemon Mirror, 2026-11-28) ----
@@ -950,7 +950,7 @@ class VitroFallbackReturnTest {
         val page = readyPage(RecordingEngine())
         awaitMain("dashboards") { host.messages("dashboards").isNotEmpty() }
         val list = org.json.JSONArray(host.messages("dashboards").single().getString("json"))
-        assertEquals(listOf("wall-test"), (0 until list.length()).map { list.getJSONObject(it).getString("url_path") })
+        assertEquals("no admin-only", listOf("wall-test", "web-test"), (0 until list.length()).map { list.getJSONObject(it).getString("url_path") })
         assertNotNull(page)
     }
 
