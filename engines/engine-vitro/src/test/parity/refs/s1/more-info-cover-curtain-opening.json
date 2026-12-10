@@ -2,7 +2,8 @@
  "case": "more-info-cover-curtain-opening",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "077b7607120594fca81a3d4f6bfa6e2e4a5bf6da52483fa064f7d0fafa996631",
+ "pngSha256": "d06f903f6a90dcffb533fb6d72d64f7c38fb2ff9d7d7545426c56c002e392fb4",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -50,7 +51,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Opening · 40%",
-   "x": 362,
+   "x": 367,
    "y": 92,
    "w": 226,
    "h": 42,
@@ -63,7 +64,7 @@
    "slot": 0,
    "clipped": false,
    "text": "10 minutes ago",
-   "x": 418.8,
+   "x": 423.8,
    "y": 142.19,
    "w": 112.41,
    "h": 19,
@@ -131,7 +132,8 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.curtain.name": "Curtain"
    },
    "entity": {}
   }
@@ -140,6 +142,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

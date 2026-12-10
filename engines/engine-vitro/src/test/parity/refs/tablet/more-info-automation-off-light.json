@@ -2,7 +2,8 @@
  "case": "more-info-automation-off-light",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "54c6365ffda8f01178e28c51386f8a2d3f4757d984a4f12d51552ecb965d9242",
+ "pngSha256": "9cbd74a4578a0e55ed38a9e1f5ad34e369c6c2f941498d493a0f2b33dfdfabb8",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -102,7 +103,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Yesterday",
-   "x": 484,
+   "x": 494,
    "y": 181,
    "w": 62,
    "h": 16,
@@ -115,7 +116,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Run actions",
-   "x": 247.5,
+   "x": 252.5,
    "y": 213,
    "w": 75,
    "h": 16,
@@ -190,6 +191,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",
