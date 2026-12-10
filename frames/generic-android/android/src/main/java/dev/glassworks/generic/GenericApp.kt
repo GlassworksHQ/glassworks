@@ -53,6 +53,12 @@ class GenericApp : Application(), GlassworksApp {
          */
         const val LEGACY_APPLICATION_ID = "dev.glassworks.generic_android.legacy"
 
+        /**
+         * The Google Play build's id (#1499): the generic app as Play installs and updates it (the `play` build type).
+         * Its own app next to the GitHub one, with Play's signing key, so neither installs over the other.
+         */
+        const val PLAY_APPLICATION_ID = "dev.glassworks.play"
+
         /** The device as this app sees it: [GenericAndroid], with Android's standard proximity and light sensors. */
         fun frame(app: Application): GenericAndroid =
             GenericAndroid(app, presence = ProximityPresence("Glassworks.Screen"), light = AmbientLight("Glassworks.Screen"))
@@ -61,16 +67,19 @@ class GenericApp : Application(), GlassworksApp {
          * The runtime on [frame]: GeckoView with the kiosk's extension, and this app's panes ([GenericParts]). [vitro]:
          * Settings → Labs had Vitro on when the process started ([engine]).
          */
-        internal fun runtime(frame: Frame, build: AppBuild, vitro: Boolean = false): GlassworksRuntime =
-            GlassworksRuntime(frame, build, engine(build, vitro = vitro), GenericParts(), releases = releaseLine(BuildConfig.APPLICATION_ID))
+        internal fun runtime(frame: Frame, build: AppBuild, vitro: Boolean = false, applicationId: String = BuildConfig.APPLICATION_ID): GlassworksRuntime =
+            GlassworksRuntime(frame, build, engine(build, applicationId, vitro = vitro), GenericParts(), releases = releaseLine(applicationId))
 
         /**
          * The releases this build updates from: the legacy build's own line (#198), its debug build's
-         * (`applicationIdSuffix ".debug"`) included, else the generic app's. A debug legacy build on the generic
-         * line would be offered releases that need Android 8.
+         * (`applicationIdSuffix ".debug"`) included, the Google Play build's (#1499), which Play installs, else the
+         * generic app's. A debug legacy build on the generic line would be offered releases that need Android 8.
          */
-        internal fun releaseLine(applicationId: String): ReleaseLine =
-            if (legacy(applicationId)) ReleaseLine.GENERIC_ANDROID_LEGACY else ReleaseLine.GENERIC_ANDROID
+        internal fun releaseLine(applicationId: String): ReleaseLine = when {
+            legacy(applicationId) -> ReleaseLine.GENERIC_ANDROID_LEGACY
+            applicationId == PLAY_APPLICATION_ID -> ReleaseLine.GENERIC_ANDROID_PLAY
+            else -> ReleaseLine.GENERIC_ANDROID
+        }
 
         private fun legacy(applicationId: String) = applicationId.removeSuffix(".debug") == LEGACY_APPLICATION_ID
 

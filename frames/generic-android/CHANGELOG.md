@@ -12,6 +12,9 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **A Google Play build, ready for its first upload.** `dev.glassworks.play` is the Android 8+ app as Google Play
+  installs and updates it: it never downloads an update itself. When Play serves a newer version, Home Assistant's
+  update card says so, and Install opens Google Play on the panel, where someone taps Update. It isn't on Play yet.
 - **Download the APK, no USB cable needed.** The generic Android page on glassworks.dev has a **Download APK** button,
   and Kiln's Android page links the same download when you have no cable or your browser can't use USB. It opens
   Kiln's download page on the tablet, which picks the build that fits: 64 or 32-bit, or the legacy build for

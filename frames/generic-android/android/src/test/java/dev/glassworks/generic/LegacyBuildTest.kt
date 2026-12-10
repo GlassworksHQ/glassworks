@@ -56,9 +56,9 @@ class LegacyBuildTest {
         .filter { !testConfiguration.containsMatchIn(it) }
         .flatMap { line -> dependency.findAll(line).map { it.groupValues[1] } }
 
-    /** The dependencies lines of this build file that the legacy build gets: all but the debug and release ones. */
+    /** The dependencies lines of this build file that the legacy build gets: all but the debug, release and Play (#1499) ones. */
     private fun legacyDependencies(): Set<String> = buildFile.substringAfter("\ndependencies {").lines()
-        .filter { !it.trim().startsWith("debugImplementation(") && !it.trim().startsWith("releaseImplementation(") }
+        .filter { line -> listOf("debugImplementation(", "releaseImplementation(", "\"playImplementation\"(").none { line.trim().startsWith(it) } }
         .flatMap { line -> dependency.findAll(line).map { it.groupValues[1] } }.toSet()
 
     @Test fun itsIdIsTheOneTheAppPicksItsReleaseLineBy() {
@@ -70,9 +70,10 @@ class LegacyBuildTest {
 
     @Test fun eachBuildHasOneEngine() {
         assertTrue(""""legacyImplementation"(project(":engine-gecko-legacy"))""" in buildFile)
-        assertEquals("GeckoView 159 only in debug and release", setOf(":engine-gecko-legacy"), legacyDependencies().filter { it.startsWith(":engine-gecko") }.toSet())
+        assertEquals("GeckoView 159 only in debug, release and Play", setOf(":engine-gecko-legacy"), legacyDependencies().filter { it.startsWith(":engine-gecko") }.toSet())
         assertTrue("""debugImplementation(project(":engine-gecko"))""" in buildFile)
         assertTrue("""releaseImplementation(project(":engine-gecko"))""" in buildFile)
+        assertTrue(""""playImplementation"(project(":engine-gecko"))""" in buildFile)
     }
 
     /** It runs modules that declare minSdk 26 from API 23: each must be named, or the legacy build's manifest merge fails. */
