@@ -37,13 +37,21 @@
       },
       "adb": {
         "title": "One last click",
-        "body": "The panel is starting its new software. Leave its screen alone for a moment while it finishes booting.",
-        "pick": "Blake (2207:0006)"
+        "body": "The panel is starting its new software. Seeing \"Android is starting…\" on the screen is normal while it waits for this step.",
+        "pick": "Blake (2207:0006)",
+        "drivers": {
+          "win": "On Windows, Blake (2207:0006) is a separate USB device from Rockchip Loader. If it doesn't appear in Chrome's list, open Zadig → Options → List All Devices, pick Blake (2207:0006), install WinUSB, close any adb.exe, and replug with a USB-C to USB-A cable.",
+          "linux": "If Blake (2207:0006) doesn't appear, add a udev rule for 2207:0006, stop any local adb server (adb kill-server), and replug."
+        }
       },
       "connect": {
         "title": "Connect to your panel",
         "body": "Plug it into this computer with Glassworks running.",
-        "pick": "Blake (2207:0006)"
+        "pick": "Blake (2207:0006)",
+        "drivers": {
+          "win": "If Blake (2207:0006) doesn't appear in Chrome's list, open Zadig → Options → List All Devices, give Blake (2207:0006) the WinUSB driver, close any adb.exe, and replug with a USB-C to USB-A cable.",
+          "linux": "If Blake (2207:0006) doesn't appear, add a udev rule for 2207:0006, stop any local adb server (adb kill-server), and replug."
+        }
       }
     },
     "time": {
@@ -89,6 +97,12 @@
         "back": "Glassworks is removed and Shelly's launcher is back on",
         "stillOn": "Shelly's launcher is back on, but Glassworks is still active"
       }
+    },
+    "rescue": {
+      "title": "Re-enable Shelly's launcher",
+      "lede": "Use this if your panel is stuck on \"Shelly Wall Display is starting…\" after Undo. Kiln patches a one-boot rescue image from your panel's own stock boot to turn Shelly's launcher back on, keeping your Wi-Fi and settings intact.",
+      "doneTitle": "Shelly's launcher is coming back",
+      "restored": "Your panel is restarting to turn Shelly's launcher back on — wait about a minute for Shelly's home screen to appear. Once it's back up, run Undo → Restore original software once more to put your untouched stock boot image back."
     },
     "silent": {
       "on": {

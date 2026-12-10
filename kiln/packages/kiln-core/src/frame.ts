@@ -11,7 +11,27 @@ import type { RecoveryData } from './recovery';
 /** Done's Silent updates block for one state: a word in the grants list's colours (y on, n neutral, w attention), and one line. */
 export interface SilentWords { word: string; tone: 'y' | 'n' | 'w'; line: string }
 
-export interface AskCopy { title: string; body: string; pick: string }
+export interface AskCopy {
+  title: string;
+  body: string;
+  pick: string;
+  /** Optional per-OS USB driver / troubleshooting note shown inside the "Your turn" sheet. */
+  drivers?: { win?: string; linux?: string };
+}
+
+/** Copy for an optional one-boot launcher rescue flow (`/<frame>/rescue`). */
+export interface RescueWords {
+  title: string;
+  lede: string;
+  doneTitle: string;
+  restored: string;
+}
+
+/** One-boot launcher rescue hook: patches a clean stock boot image to re-enable the vendor launcher without touching user data. */
+export interface RescueCode {
+  assets: readonly string[];
+  patchBoot(boot: Uint8Array, asset: (name: string) => Promise<Uint8Array>, log: (l: string) => void): Promise<Uint8Array>;
+}
 
 /** What Kiln's screens say for a frame: its installer.json `words`. */
 export interface FrameWords {
@@ -52,6 +72,8 @@ export interface FrameWords {
   recoverySteps?: string[];
   /** Optional hardware warning shown prominently on the Connect screen (e.g. a USB cable requirement). */
   recoveryNote?: { title: string; body: string };
+  /** Optional one-boot launcher rescue copy (`/<frame>/rescue`). */
+  rescue?: RescueWords;
 }
 
 /** How long a frame's install usually takes (FrameWords `time`). `why`: where the times come from. */
@@ -91,6 +113,8 @@ export interface FrameCode {
   updateStates: readonly string[];
   /** Undo's `keep` depth: the device's own apps back, ours removed or disabled. */
   giveBack(p: PanelShell, on: (step: string, detail?: string) => void): Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }>;
+  /** Optional one-boot launcher rescue patcher (`/<frame>/rescue`). */
+  rescueBoot?: RescueCode;
 }
 
 /** A frame's own USB for the wizard (FrameCode `usb`). */
@@ -219,5 +243,6 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
     throw new Error('installer.json words.recoverySteps: one non-empty line per step');
   }
   if (o.recoveryNote !== undefined) need(o.recoveryNote, 'recoveryNote.', ['title', 'body']);
+  if (o.rescue !== undefined) need(o.rescue, 'rescue.', ['title', 'lede', 'doneTitle', 'restored']);
   return o;
 }

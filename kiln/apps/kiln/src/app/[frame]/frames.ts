@@ -33,6 +33,11 @@ export const UNDO_ROUTES: Readonly<Record<string, string>> = {
 /** The wizard's Undo only (restore-backup): the step that gives the device back to its own apps before recovery mode. */
 export const UNDO_REMOVE_ROUTE: Readonly<Record<string, string>> = { 'undo/remove': 'Undo: remove app' };
 
+/** Optional one-boot launcher rescue routes (for frames declaring `words.rescue`). */
+export const RESCUE_ROUTES: Readonly<Record<string, string>> = {
+  rescue: 'Rescue', 'rescue/run': 'Rescue: run', 'rescue/done': 'Rescue: done',
+};
+
 /**
  * A frame's step routes under its own and their titles: each flow step's `route` (installer.json), the standard flow's,
  * and undo's when its way back is a restore. A frame can't leave the standard flow's out: its routes are every frame's.
@@ -47,5 +52,6 @@ export function routesOf(id: string): Record<string, string> {
   if (i.onDevice) own[i.onDevice.route] = i.onDevice.title;
   const backup = i.wayBack?.how === 'restore-backup';
   const restores = backup || Object.values(i.flows ?? {}).some((f) => f.wayBack?.how === 'restore-blocks');
-  return { ...own, ...STANDARD_ROUTES, ...(restores ? UNDO_ROUTES : {}), ...(backup ? UNDO_REMOVE_ROUTE : {}) };
+  const rescue = !!(i.words as { rescue?: unknown } | undefined)?.rescue;
+  return { ...own, ...STANDARD_ROUTES, ...(restores ? UNDO_ROUTES : {}), ...(backup ? UNDO_REMOVE_ROUTE : {}), ...(rescue ? RESCUE_ROUTES : {}) };
 }

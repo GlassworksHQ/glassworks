@@ -60,7 +60,7 @@ export function Wizard({ session, frame, base }: { session: Session; frame: Kiln
         : s.screen === 'undo' ? <Undo {...p} />
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} />}
-      <YourTurn s={s} session={session} asks={frame.asks} />
+      <YourTurn s={s} session={session} asks={frame.asks} driversGuide={frame.help.drivers} />
       <p className="visually-hidden" aria-live="polite">{announce(s, frame)}</p>
     </Shell>
   );

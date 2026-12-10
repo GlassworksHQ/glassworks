@@ -39,16 +39,19 @@ export function Connect({ s, session, frame }: P) {
   const driver = os === 'other' ? undefined : frame.drivers[os];
   const steps = frame.recoverySteps;
   const undo = s.flow === 'undo';
+  const rescue = s.flow === 'rescue';
   const depth = undo ? undoDepth(s.undo, frame) : undefined;
   const wipes = depth === 'factory' && !!frame.wayBack?.wipe;
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">Put the panel in recovery mode</h2>
-      <p className="lede">{undo
-        ? (wipes
-          ? 'Once it connects, Kiln will restore your backup and erase the panel.'
-          : 'Once it connects, Kiln will restore your original software from your backup.')
-        : `Nothing changes on ${frame.the} yet. Kiln backs up your original software first, before writing anything.`}</p>
+      <h2 id="h">{rescue && frame.rescue ? frame.rescue.title : 'Put the panel in recovery mode'}</h2>
+      <p className="lede">{rescue && frame.rescue
+        ? frame.rescue.lede
+        : undo
+          ? (wipes
+            ? 'Once it connects, Kiln will restore your backup and erase the panel.'
+            : 'Once it connects, Kiln will restore your original software from your backup.')
+          : `Nothing changes on ${frame.the} yet. Kiln backs up your original software first, before writing anything.`}</p>
       {undo && s.undo.appsBack && <Note tone="ok" title={frame.undo.giveBack.back} />}
       {undo && !s.undo.appsBack && s.undo.tried && (
         <Note tone="info" title={s.undo.skipped ? `Skipped removing ${frame.app}` : `Couldn’t remove ${frame.app} first`}>
@@ -56,7 +59,7 @@ export function Connect({ s, session, frame }: P) {
         </Note>
       )}
       {/* how long the whole install takes, from the frame's words, in the same line as a choice card's */}
-      {!undo && <Usually time={frame.time?.total} />}
+      {!undo && !rescue && <Usually time={frame.time?.total} />}
       {frame.recoveryNote && <Note tone="info" title={frame.recoveryNote.title}>{frame.recoveryNote.body}</Note>}
       <DriverNote os={os} line={driver} guide={frame.help.drivers} />
       {steps?.length
@@ -65,13 +68,13 @@ export function Connect({ s, session, frame }: P) {
             <Instructions steps={steps.map((x) => rich(x))} label="Recovery mode, by hand" />
           </div>
         : <Recovery data={frame.recovery} />}
-      {!undo && s.changed && <Note tone="info">{s.changed === 'unknown' ? 'Kiln can’t tell whether an earlier attempt in this tab changed the panel.' : 'An earlier attempt already changed the panel.'}</Note>}
+      {!undo && !rescue && s.changed && <Note tone="info">{s.changed === 'unknown' ? 'Kiln can’t tell whether an earlier attempt in this tab changed the panel.' : 'An earlier attempt already changed the panel.'}</Note>}
       <BrowserAsk listed={frame.felPick} short={frame.short} the={frame.the ?? `the ${frame.short}`}>
         It shows a list of devices. Pick <code>{frame.felPick}</code>, which is your panel in recovery mode, then click Connect.
       </BrowserAsk>
       <LastRun />
-      <BuiltOn credits={stepCredits(frame.id, frame.credits, undo ? ['boot'] : undefined)} />
-      <Foot back={undo && s.undo.appsBack ? { run: () => void session.click('undo', () => session.openUndo()) } : undefined} busy={!!s.busy}>
+      <BuiltOn credits={stepCredits(frame.id, frame.credits, undo || rescue ? ['boot'] : undefined)} />
+      <Foot back={rescue ? { run: () => void session.click('undo', () => session.openUndo()) } : undo && s.undo.appsBack ? { run: () => void session.click('undo', () => session.openUndo()) } : undefined} busy={!!s.busy}>
         <span className="links">
           <Dialog.Root>
             <Dialog.Trigger className="btn ghost">Show me a photo</Dialog.Trigger>
@@ -86,7 +89,7 @@ export function Connect({ s, session, frame }: P) {
             </Dialog.Portal>
           </Dialog.Root>
           {/* an earlier attempt changed the panel (a reload mid-write): going back is as near as installing again */}
-          {!undo && s.changed && s.changed !== 'unknown' && <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo', () => session.openUndo())}>Undo with your backup</button>}
+          {!undo && !rescue && s.changed && s.changed !== 'unknown' && <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo', () => session.openUndo())}>Undo with your backup</button>}
         </span>
         <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('connect', () => session.connectFel())}>Connect</button>
       </Foot>
@@ -95,9 +98,11 @@ export function Connect({ s, session, frame }: P) {
 }
 
 /** 3 · Your turn: a sheet over the step when the browser needs a click. */
-export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardState; session: StandardSession; asks: Partial<Record<AskKind, AskCopy>>; the?: string }) {
+export function YourTurn({ s, session, asks, the = 'the panel', driversGuide }: { s: WizardState; session: StandardSession; asks: Partial<Record<AskKind, AskCopy>>; the?: string; driversGuide?: string }) {
+  const os = useMemo(() => hostOs(), []);
   const ask = s.ask;
   const copy = ask && asks[ask.kind];
+  const driver = os === 'other' ? undefined : copy?.drivers?.[os];
   return (
     <Dialog.Root open={!!ask}>
       <Dialog.Portal>
@@ -107,6 +112,7 @@ export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardSta
             <span className="label"><span className="pulse" />Your turn</span>
             <Dialog.Title asChild><h3>{copy.title}</h3></Dialog.Title>
             <Dialog.Description>{copy.body} Your browser asks for a fresh confirmation whenever a USB device switches modes, so pick <code>{copy.pick}</code> in the list.</Dialog.Description>
+            <DriverNote os={os} line={driver} guide={driversGuide} />
             <button type="button" className="btn ember pulsing" disabled={ask.busy} onClick={() => void session.asks.click()}>{`Choose ${the}`}</button>
             {ask.busy && <p className="status work" role="status">{`Select ${the} in the browser list…`}</p>}
             {ask.error && <p className="status err" role="alert">{ask.error}</p>}
@@ -149,12 +155,13 @@ export function Firing({ s, frame }: P) {
   const steps = firingSteps(s, frame.short);
   const at = steps.findIndex((m) => !m.done);
   const undo = s.flow === 'undo';
+  const rescue = s.flow === 'rescue';
   // how long a step usually takes, where the frame's words say: the restart is the install's first boot
-  const time = (m: (typeof steps)[number]) => (!undo && m.step ? frame.time?.steps?.[m.step] : undefined);
+  const time = (m: (typeof steps)[number]) => (!undo && !rescue && m.step ? frame.time?.steps?.[m.step] : undefined);
   const rows: ProgressRow[] = steps.map((m, i) => ({ id: m.text, label: m.text, state: m.done ? 'done' : i === at ? 'now' : 'next', ...(time(m) ? { time: time(m) } : {}) }));
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{undo ? 'Restoring original software' : 'Installing Glassworks'}</h2>
+      <h2 id="h">{undo ? 'Restoring original software' : rescue ? (frame.rescue?.title ?? 'Rescuing launcher') : 'Installing Glassworks'}</h2>
       <Hands the={frame.the ?? `the ${frame.short}`} />
       <Progress rows={rows} label={s.progress.title} aside={eta(s, now)} />
       {/* what keeps the person safe while it writes (issue 672): the backup comes first, and every write is read back */}
@@ -361,7 +368,9 @@ export function Done({ s, session, frame, children }: SP & { children?: ReactNod
       {s.flow === 'install' && <BuiltOn credits={stepCredits(frame.id, frame.credits)} />}
       {s.flow === 'install' && <StarOnGitHub />}
       <Foot back={null}>
-        {s.flow === 'install' && session.canUndo ? <button type="button" className="btn ghost" onClick={() => void session.undo()}>Undo</button> : <span />}
+        {(s.flow === 'install' || s.flow === 'rescue') && session.canUndo
+          ? <button type="button" className="btn ghost" onClick={() => void session.undo()}>{s.flow === 'rescue' ? 'Restore original boot (Undo)' : 'Undo'}</button>
+          : <span />}
         <Link className={`btn ${d.backup ? 'ghost' : 'ember'}`} href="/">Back to Kiln</Link>
       </Foot>
     </section>
@@ -420,6 +429,12 @@ export function Undo({ s, session, frame }: P) {
         </button>
       </Foot>
       <p className="small">Prefer the command line? <code>{frame.help.undoCli}</code></p>
+      {frame.rescue && frame.rescueBoot && (
+        <p className="small">
+          Stuck on the “starting…” screen after Undo?{' '}
+          <button type="button" className="link" disabled={!!s.busy} onClick={() => session.openRescue()}>{frame.rescue.title}</button>
+        </p>
+      )}
     </section>
   );
 }
