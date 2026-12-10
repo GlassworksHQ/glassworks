@@ -53,7 +53,10 @@ class ImageUrlLoadTest {
     /** A `stall` picture's body stops past the in-memory cap until this opens (its load holds the spool meanwhile). */
     private val stallGate = java.util.concurrent.CountDownLatch(1)
 
-    /** A `slow` picture's answer waits for this (its load holds one of the loader's threads meanwhile). */
+    /**
+     * A `slow` picture's body comes a byte a second until this opens (its load holds one of the loader's threads
+     * meanwhile, and never reaches the read timeout).
+     */
     private val slowGate = java.util.concurrent.CountDownLatch(1)
 
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -74,7 +77,18 @@ class ImageUrlLoadTest {
                 ex.close()
                 return@createContext
             }
-            if (path.contains("slow")) slowGate.await(60, java.util.concurrent.TimeUnit.SECONDS)
+            if (path.contains("slow")) {
+                ex.sendResponseHeaders(200, small.size.toLong())
+                ex.responseBody.use { out ->
+                    var sent = 0
+                    while (sent < small.size - 1 && !slowGate.await(1, java.util.concurrent.TimeUnit.SECONDS)) {
+                        out.write(small, sent++, 1)
+                        out.flush()
+                    }
+                    out.write(small, sent, small.size - sent)
+                }
+                return@createContext
+            }
             if (path == "/local/utf16") {
                 val body = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 1\"/>".toByteArray(Charsets.UTF_16)
                 ex.responseHeaders.add("Content-Type", "image/svg+xml")
@@ -832,11 +846,11 @@ class ImageUrlLoadTest {
         val waiting = listOf(startLoad(c, "/local/c.oversized.png"), startLoad(c, "/local/d.oversized.png"))
         awaitCondition("both asked for") { requests.containsAll(listOf("/local/c.oversized.png", "/local/d.oversized.png")) }
         Thread.sleep(200) // their headers read: each is waiting for the spool now
-        // Two on the loader's free threads, three queued behind them. HA's read timeout (8 s) bounds the wait below.
+        // Two on the loader's free threads, three queued behind them, until the end of the test.
         val slow = (1..5).map { startLoad(c, "/local/$it.slow.png") }
         awaitCondition("two slow pictures asked for") { requests.count { it.contains("slow") } >= 2 }
         stallGate.countDown()
-        awaitCondition("both waiters loaded, the loader still busy", timeoutMs = 4_000,
+        awaitCondition("both waiters loaded, the loader still busy", timeoutMs = 20_000,
             tick = { shadowOf(Looper.getMainLooper()).idle() }) { waiting.all { it.done } }
         waiting.forEach { assertNotNull("each waiter's picture", it.bitmap) }
         assertTrue("the loader still busy", slow.none { it.done })
