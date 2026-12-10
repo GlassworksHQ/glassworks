@@ -918,6 +918,12 @@ class ImageUrlLoadTest {
         } finally {
             blocked.countDown()
         }
+        // The threads free again: the turn it was given passes on, and a later waiter has its own.
+        slowGate.countDown()
+        val later = java.util.concurrent.CountDownLatch(1)
+        ImageBody.whenSpoolFree(System.nanoTime() + 60_000_000_000L, giveUp = {}) { later.countDown(); ImageBody.endTurn() }
+        assertTrue("a later waiter's turn", later.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue(!retried.get())
     }
 
     @Test fun aPictureHeaderWhoseUrlEndsInWhitespaceTakesItsImagesShape() {
