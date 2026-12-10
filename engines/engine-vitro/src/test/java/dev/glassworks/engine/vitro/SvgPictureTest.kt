@@ -107,12 +107,19 @@ class SvgPictureTest {
         // Plain ASCII declared ISO-8859-1 (SVG Repo's icons, Illustrator 19's exports) reads the same in UTF-8 (#1811 review).
         val ascii = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><text>Cafe</text></svg>"
         assertEquals("ASCII declared ISO-8859-1", true to emptyList<String>(), prepared(("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>" + ascii).toByteArray(Charsets.ISO_8859_1)))
+        // AndroidSVG gives kxml the bytes, which decodes them in the encoding the declaration names, wherever it ends:
+        // any but UTF-8 (or plain ASCII declared ISO-8859-1) goes to HA's frontend (#1811 review: `+ADw-` is `<` in UTF-7).
+        assertEquals("UTF-7", false, prepared(("<?xml version=\"1.0\" encoding=\"UTF-7\"?>" + ascii).toByteArray()).first)
+        assertEquals("a declaration padded past 256 bytes", false to listOf("a text encoding other than UTF-8 (windows-1252)"),
+            prepared(("<?xml version=\"1.0\"" + " ".repeat(300) + "encoding=\"windows-1252\"?>" + body).toByteArray(Charsets.ISO_8859_1)))
+        assertEquals("plain ASCII in another encoding", false to listOf("a text encoding other than UTF-8 (ISO-8859-2)"),
+            prepared(("<?xml version=\"1.0\" encoding=\"ISO-8859-2\"?>" + ascii).toByteArray()))
         assertEquals("a UTF-8 byte order mark", true to emptyList<String>(), prepared(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + body).toByteArray()))
     }
 
     @Test fun theRootIsTheFirstElementNotAnSvgInAComment() {
         // An `<svg …>` in a comment, CDATA or the DOCTYPE before the root isn't the root: its size isn't the picture's.
-        val bmp = draw("""<?xml version="1.0"?><!-- <svg width="10" height="10"> --><!DOCTYPE svg [ ]><svg xmlns="http://www.w3.org/2000/svg" width="400" height="100"><rect width="400" height="100" fill="red"/></svg>""")
+        val bmp = draw("""<?xml version="1.0"?><!-- <svg width="10" height="10"> --><!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg" width="400" height="100"><rect width="400" height="100" fill="red"/></svg>""")
         assertEquals(200, bmp.width)
         assertEquals("the root's 4:1, not the comment's 1:1", 50, bmp.height)
         assertFalse("an svg in a comment isn't an SVG", SvgPicture.looksLikeSvg("<!-- <svg> --><html><body/></html>".toByteArray()))
@@ -166,23 +173,27 @@ class SvgPictureTest {
         fun bomb(idAttr: (Int) -> String, href: (Int) -> String = { """href="#l$it"""" }) = head +
             (1..9).joinToString("") { l -> "<g ${idAttr(l)}>" + "<use ${href(l - 1)}/>".repeat(10) + "</g>" } + "</defs><use ${href(9)}/></svg>"
         val reason = "more than ${SvgPicture.MAX_USE_REACH} elements drawn by <use>"
-        assertEquals("xml:id", reason, SvgPicture.unsupported(bomb({ """xml:id="l$it"""" })))
+        // xml:id: AndroidSVG takes whichever of id and xml:id comes first, so the check doesn't guess (#1811 review).
+        assertEquals("xml:id", "an attribute in another namespace", SvgPicture.unsupported(bomb({ """xml:id="l$it"""" })))
         assertEquals("an id AndroidSVG trims", reason, SvgPicture.unsupported(bomb({ """id=" l$it """" })))
         assertEquals("an id in character references", reason, SvgPicture.unsupported(bomb({ """id="&#108;$it"""" })))
         assertEquals("an href in a namespace bound to xlink", reason, SvgPicture.unsupported(bomb({ """id="l$it"""" }, { """l:href="#l$it"""" })))
         assertEquals("an id-like text in another attribute first", reason, SvgPicture.unsupported(bomb({ """data-x=" id='z$it'" id="l$it"""" })))
-        // Two elements with one id: getElementById finds the first, so the bomb is the first and the small one second.
-        assertEquals("the first of two with one id", reason, SvgPicture.unsupported(bomb({ """id="l$it"""" }).replace("</defs>", """<rect id="l9"/></defs>""")))
+        // Two elements with one id: which one a <use> draws is AndroidSVG's to say, so the check doesn't guess.
+        assertEquals("two with one id", "an id used twice", SvgPicture.unsupported(bomb({ """id="l$it"""" }).replace("</defs>", """<rect id="l9"/></defs>""")))
     }
 
-    @Test fun aUseDrawsTheFirstElementWithItsIdAndNestingHasAnEnd() {
-        // getElementById finds the first element with an id: a <use> of it draws that one, whatever comes after.
+    @Test fun anIdUsedTwiceAndNestingTooDeepGoToHa() {
+        // Which of two elements with one id a <use> draws is AndroidSVG's (one in a <title> isn't in its tree at all):
+        // the check doesn't guess, the file goes to HA's frontend (#1811 review: strict, not faithful).
         val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs>"""
         val big = """<g id="x">""" + "<rect/>".repeat(SvgPicture.MAX_USE_REACH.toInt()) + "</g>"
         val small = """<rect id="x"/>"""
-        assertEquals("the big one first", "more than ${SvgPicture.MAX_USE_REACH} elements drawn by <use>",
-            SvgPicture.unsupported("$svg$big$small</defs><use href=\"#x\"/></svg>"))
-        assertNull("the small one first", SvgPicture.unsupported("$svg$small$big</defs><use href=\"#x\"/></svg>"))
+        assertEquals("the big one first", "an id used twice", SvgPicture.unsupported("$svg$big$small</defs><use href=\"#x\"/></svg>"))
+        assertEquals("the small one first", "an id used twice", SvgPicture.unsupported("$svg$small$big</defs><use href=\"#x\"/></svg>"))
+        assertEquals("one in a <title>", "an id used twice", SvgPicture.unsupported("""$svg<title id="x"/>$big</defs><use href="#x"/></svg>"""))
+        assertEquals("id and xml:id together", "an attribute in another namespace",
+            SvgPicture.unsupported("""<svg xmlns="http://www.w3.org/2000/svg"><rect id="a" xml:id="b"/></svg>"""))
         // Elements nest at most MAX_DEPTH deep: AndroidSVG draws each level recursively.
         fun nested(n: Int) = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">""" + "<g>".repeat(n) + "<rect/>" + "</g>".repeat(n) + "</svg>"
         assertNull(SvgPicture.unsupported(nested(SvgCheck.MAX_DEPTH - 2)))
@@ -210,9 +221,70 @@ class SvgPictureTest {
         // the sheet's end.
         val ns = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg" xmlns:s="http://www.w3.org/2000/svg" viewBox="0 0 10 10">"""
         assertEquals("a style rule on an element type with a class or state (`g.bars rect`)", SvgPicture.unsupported("""$ns<svg:style>g.bars rect { fill: red; }</svg:style></svg>"""))
-        assertEquals("geometry set in CSS", SvgPicture.unsupported("""$ns<rect s:style="height: 3px" width="1"/></svg>"""))
+        assertEquals("an attribute in another namespace", SvgPicture.unsupported("""$ns<rect s:style="height: 3px" width="1"/></svg>"""))
         assertEquals("a style rule on an element type with a class or state (`g.bars rect`)",
             SvgPicture.unsupported("""$ns<style><![CDATA[ .a { fill: red; } /* </style> */ g.bars rect { fill: grey; } ]]></style></svg>"""))
+    }
+
+    @Test fun whatTheCheckCantBeSureOfGoesToHa() {
+        // Wherever the check and AndroidSVG could read a file differently, it goes to HA's frontend (#1811 review).
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:x="urn:x" viewBox="0 0 10 10">"""
+        // AndroidSVG reads all of a <style>'s text, to its end; the check, the text between elements.
+        assertEquals("a <style> with elements in it", SvgPicture.unsupported("""$svg<style>.a { fill: red; }<x:b/>g.bars rect { fill: grey; }</style></svg>"""))
+        // AndroidSVG reads attributes by their local name: in any namespace, a style is a style.
+        for (a in listOf("""x:clip-path="url(#c)"""", """x:mask="url(#m)"""", """x:style="fill:red"""", """x:class="a"""", """x:fill="red"""",
+                """xlink:title="t"""", """xml:id="a"""", """xml:base="b/""""))
+            assertEquals(a, "an attribute in another namespace", SvgPicture.unsupported("""$svg<rect $a width="1" height="1"/></svg>"""))
+        assertEquals("a circle's centre", "an attribute in another namespace", SvgPicture.unsupported("""$svg<circle x:cx="5" r="1"/></svg>"""))
+        // An editor's own attributes stay: Inkscape's labels and layers, sodipodi's arc on a path, xml:space.
+        assertNull(SvgPicture.unsupported("""<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" inkscape:version="1.3" sodipodi:docname="plan.svg" viewBox="0 0 10 10"><g inkscape:label="Doors" inkscape:groupmode="layer"><path sodipodi:type="arc" sodipodi:cx="5" sodipodi:cy="5" sodipodi:rx="2" sodipodi:ry="2" sodipodi:nodetypes="cc" d="M0 0L1 1"/></g><text xml:space="preserve" xml:lang="en">Hall</text></svg>"""))
+        // AndroidSVG drops a reference in text: "Living &amp; Dining" draws as "Living  Dining", and `&gt;` changes a selector.
+        assertEquals("a character or entity reference in text", SvgPicture.unsupported("""$svg<text>Living &amp; Dining</text></svg>"""))
+        assertEquals("a character or entity reference in text", SvgPicture.unsupported("""$svg<text>Caf&#233;</text></svg>"""))
+        assertNull("in an attribute, the two agree", SvgPicture.unsupported("""$svg<rect id="a&amp;b" width="1" height="1"/></svg>"""))
+        // A DOCTYPE's own declarations (an attribute's default) are the parser's to apply: none is read.
+        assertEquals("a DOCTYPE with declarations", SvgPicture.unsupported("""<!DOCTYPE svg [<!ATTLIST rect style CDATA "height: 3px">]><svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>"""))
+        assertEquals("an element with two hrefs", SvgPicture.unsupported("""$svg<use href="#a" xlink:href="#b"/></svg>"""))
+        // Text along a path: each glyph measured and placed along it.
+        assertEquals("a <textPath>", SvgPicture.unsupported("""$svg<defs><path id="p" d="M0 0L9 9"/></defs><text><textPath href="#p">Hi</textPath></text></svg>"""))
+    }
+
+    @Test fun onlySimpleSelectorsAreRead() {
+        // AndroidSVG matches selectors by backtracking: a type, a class (or classes), an id, or one inside another
+        // (#1811 review).
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">"""
+        assertNull(SvgPicture.unsupported("$svg<style>rect { fill: red; } .a { fill: red; } .room.on { fill: red; } #t { fill: red; } .bars rect, g rect { fill: red; }</style></svg>"))
+        for (s in listOf(".a .b .c", ".a > .b", ".a + .b", ".a ~ .b", "*", ".a:hover", "[fill]", "#a.b"))
+            assertEquals(s, "a CSS selector other than a type, class or id, or one inside another", SvgPicture.unsupported("$svg<style>$s { fill: red; }</style></svg>"))
+        assertEquals("a CSS at-rule other than @font-face", SvgPicture.unsupported("$svg<style>@media screen { .a { fill: red; } }</style></svg>"))
+        assertNull("a font, which AndroidSVG skips", SvgPicture.unsupported("$svg<style>@font-face { font-family: x; src: url(data:font/woff2;base64,AA); }</style></svg>"))
+    }
+
+    @Test fun gradientsThatInheritInALoopOrTooDeepGoToHa() {
+        // AndroidSVG follows a gradient's href with no end: A to B to C to B overflows its stack (#1811 review).
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">"""
+        fun g(id: String, href: String?) = "<linearGradient id=\"$id\"" + (href?.let { " href=\"#$it\"" } ?: "") + "/>"
+        val reason = "gradients that inherit in a loop or more than 8 deep"
+        assertEquals(reason, SvgPicture.unsupported("$svg<defs>${g("a", "b")}${g("b", "c")}${g("c", "b")}</defs><rect fill=\"url(#a)\"/></svg>"))
+        assertEquals(reason, SvgPicture.unsupported("$svg<defs>" + (0 until 10).joinToString("") { g("g$it", if (it < 9) "g${it + 1}" else null) } + "</defs></svg>"))
+        assertNull(SvgPicture.unsupported("$svg<defs>${g("a", "b")}${g("b", "c")}${g("c", null)}</defs><rect fill=\"url(#a)\"/></svg>"))
+    }
+
+    @Test fun aUseOfALongPathWeighsItsData() {
+        // Drawing a path is its data's length: a hundred <use>s of a 30,000-character path draw as much as thirty
+        // thousand rects (#1811 review).
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">"""
+        val path = "<path id=\"p\" d=\"M0 0" + " L1 1".repeat(6_000) + "\"/>"
+        assertEquals("more than ${SvgPicture.MAX_USE_REACH} elements drawn by <use>", SvgPicture.unsupported("$svg<defs>$path</defs>" + "<use href=\"#p\"/>".repeat(100) + "</svg>"))
+        assertNull(SvgPicture.unsupported("$svg<defs>$path</defs>" + "<use href=\"#p\"/>".repeat(10) + "</svg>"))
+    }
+
+    @Test fun everyCorpusSvgStaysNative() {
+        // The corpus's SVGs carry what real exports carry (Inkscape's namespaces and editor attributes, ha-floorplan's
+        // classes and uses, gradients, clips and masks): the strict check sends none of them to HA's frontend.
+        val files = java.io.File("src/test/parity/fixtures/images/svg").listFiles { f -> f.name.endsWith(".svg") }.orEmpty()
+        assertTrue("the corpus's SVGs: ${files.size}", files.size >= 8)
+        for (f in files) assertNull(f.name, SvgPicture.unsupported(f.readText()))
     }
 
     @Test fun aQuotedLocalReferenceIsLocal() {
@@ -242,6 +314,7 @@ class SvgPictureTest {
         assertNull("a namespace URL is no reference", SvgPicture.unsupported("""<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"><rect/></svg>"""))
         assertNull("filter: none", SvgPicture.unsupported("""$svg<style>.a { filter: none; }</style></svg>"""))
         assertNull("a type alone", SvgPicture.unsupported("""$svg<style>rect { fill: grey; } .bars rect { fill: red; }</style></svg>"""))
+        assertNull("an Illustrator export", SvgPicture.unsupported("""<?xml version="1.0" encoding="utf-8"?><!-- Generator: Adobe Illustrator 27.0.0 --><svg version="1.1" id="Layer_1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" viewBox="0 0 100 100" style="enable-background:new 0 0 100 100;" xml:space="preserve"><style type="text/css">.st0{fill:#FFFFFF;} .st1{fill:none;stroke:#000000;stroke-miterlimit:10;}</style><rect class="st0" width="100" height="100"/><path class="st1" d="M10 10L90 90"/></svg>"""))
     }
 
     @Test fun aLongRuleBodyIsScannedInLinearTime() {
@@ -254,7 +327,7 @@ class SvgPictureTest {
         val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><style>$sheet</style></svg>"""
         assertNull(SvgPicture.unsupported(svg))
         assertEquals("the rules after it are still read", "a style rule on an element type with a class or state (`g.bars rect`)",
-            SvgPicture.unsupported(svg.replace(".room { fill: red; }", ".room { fill: red; } @media (min-width: 1px) { g.bars rect { fill: grey; } }")))
+            SvgPicture.unsupported(svg.replace(".room { fill: red; }", ".room { fill: red; } g.bars rect { fill: grey; }")))
         val ms = (System.nanoTime() - started) / 1_000_000
         assertTrue("both scans took $ms ms: linear is milliseconds, the quadratic regex tens of seconds", ms < 8_000)
     }

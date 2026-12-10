@@ -90,10 +90,14 @@ class ImageUrlLoadTest {
     }
     private val svgFallbacks = CopyOnWriteArrayList<Pair<String, String>>()
 
-    @org.junit.Before fun newSession() = dev.glassworks.engine.vitro.ui.SvgFallback.clear()
+    @org.junit.Before fun newSession() {
+        dev.glassworks.engine.vitro.ui.SvgFallback.clear()
+        dev.glassworks.engine.vitro.ui.SvgPicture.resetForTests()
+    }
 
     @After fun stop() {
         dev.glassworks.engine.vitro.ui.SvgFallback.clear()
+        dev.glassworks.engine.vitro.ui.SvgPicture.resetForTests()
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
         server.stop(0)
     }
@@ -318,34 +322,53 @@ class ImageUrlLoadTest {
         assertTrue("nothing recorded", svgFallbacks.isEmpty() && dev.glassworks.engine.vitro.ui.SvgFallback.isEmpty)
     }
 
-    @Test fun aDrawThatNeverEndsGoesToHaAndTheOthersAreStillDrawn() {
-        // AndroidSVG can't be stopped: a draw past its time is recorded and given nothing, and the SVG thread is
-        // replaced, so the pictures behind it are drawn on a fresh one (#1811 review).
+    @Test fun aDrawThatNeverEndsIsTriedOnceMoreThenGoesToHa() {
+        // AndroidSVG can't be stopped: a draw past its time is given nothing, and the SVG thread is replaced, so the
+        // pictures behind it are drawn on a fresh one. The first time, nothing is recorded (the S1 is slower than the
+        // emulator the time was measured on); the second, the picture goes to HA's frontend; and with two draws left
+        // running, every SVG does for the session (#1811 reviews).
         val stuck = java.util.concurrent.CountDownLatch(1)
-        val first = java.util.concurrent.atomic.AtomicBoolean(true)
+        val renders = java.util.concurrent.atomic.AtomicInteger()
         dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = 300
-        dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = { if (first.getAndSet(false)) stuck.await(60, java.util.concurrent.TimeUnit.SECONDS) }
+        dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = {
+            val n = renders.incrementAndGet()
+            if (n == 1 || n == 3) stuck.await(60, java.util.concurrent.TimeUnit.SECONDS)
+        }
         try {
             val c = ctx()
-            var plan: Bitmap? = null
-            var planCame = false
-            var other: Bitmap? = null
-            c.loadImage("/local/plan.svg") { plan = it; planCame = true }
-            Thread.sleep(100)
-            c.loadImage("/local/plan2.svg") { other = it }
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while ((!planCame || other == null) && System.nanoTime() < deadline) {
-                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
-                Thread.sleep(5)
+            fun loadNow(url: String): Pair<Boolean, Bitmap?> {
+                var came = false
+                var got: Bitmap? = null
+                c.loadImage(url) { got = it; came = true }
+                val deadline = System.nanoTime() + 10_000_000_000L
+                while (!came && System.nanoTime() < deadline) {
+                    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
+                    Thread.sleep(5)
+                }
+                return came to got
             }
-            assertTrue("the stuck one was given up", planCame)
-            assertNull(plan)
+            assertEquals("the stuck one given up", true to null, loadNow("/local/plan.svg"))
+            assertTrue("not recorded the first time: ${svgFallbacks.toList()}", svgFallbacks.isEmpty())
+            assertNotNull("the next drawn on a fresh thread", loadNow("/local/plan2.svg").second)
+            assertEquals("tried again, and given up again", true to null, loadNow("/local/plan.svg"))
             assertEquals(listOf("$base/local/plan.svg" to "a draw that took more than 300 ms"), svgFallbacks.toList())
-            assertNotNull("the one behind it drawn on a fresh thread", other)
+            assertEquals("two draws left running: every SVG goes to HA's frontend", true to null, loadNow("/local/plan3.svg"))
+            assertEquals("$base/local/plan3.svg" to "SVG drawing turned off after 2 draws that didn't finish", svgFallbacks.last())
         } finally {
             stuck.countDown()
             dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = null
             dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = dev.glassworks.engine.vitro.ui.SvgPicture.DRAW_TIMEOUT_MS
+        }
+    }
+
+    @Test fun aStackOverflowWhileDrawingIsTheFiles() {
+        // AndroidSVG recursing with no end does so on every draw: recorded, unlike out of memory (#1811 review).
+        dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = { throw StackOverflowError("test") }
+        try {
+            assertNull(load("/local/plan.svg"))
+            assertEquals(listOf("$base/local/plan.svg" to "a draw that overflowed AndroidSVG's stack"), svgFallbacks.toList())
+        } finally {
+            dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = null
         }
     }
 

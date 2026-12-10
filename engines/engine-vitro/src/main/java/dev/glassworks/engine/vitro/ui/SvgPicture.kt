@@ -54,6 +54,8 @@ internal object SvgPicture {
     /** Tests: the watchdog's time. */
     @Volatile internal var drawTimeoutMs = DRAW_TIMEOUT_MS
 
+    internal fun resetForTests() {}
+
     /** Tests: run as each SVG is drawn, on the SVG thread. */
     @Volatile internal var beforeRenderForTests: (() -> Unit)? = null
 
