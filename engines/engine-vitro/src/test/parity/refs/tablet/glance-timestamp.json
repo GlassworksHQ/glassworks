@@ -2,7 +2,7 @@
  "case": "glance-timestamp",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "b829e8418a72eba4c71789cb2e6104e92a774602d3cbb9779b994f00f5b0d36e",
+ "pngSha256": "88589faf751d7ddeee092a724683b03eb3c517527744d5b7495685b7229de3bf",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +36,22 @@
    "slot": 0,
    "clipped": false,
    "text": "Next sunrise",
-   "x": 94.59,
+   "x": 95,
    "y": 20,
-   "w": 77.81,
+   "w": 77,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "In 3 hours",
+   "x": 102.5,
+   "y": 98.39,
+   "w": 62,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +62,22 @@
    "slot": 0,
    "clipped": false,
    "text": "Router uptime",
-   "x": 322.63,
+   "x": 322.5,
    "y": 20,
-   "w": 87.75,
+   "w": 88,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3 days",
+   "x": 346,
+   "y": 98.39,
+   "w": 41,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -115,9 +141,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.timestamp.name": "Timestamp",
+    "component.sensor.entity_component.uptime.name": "Uptime"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

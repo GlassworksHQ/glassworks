@@ -2,8 +2,8 @@
  "case": "tile-scene-relative",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "863da65d8720e2708dd5200b3be453313b5248b585019850a15d4465865a9138",
- "haVersion": "2026.11.0",
+ "pngSha256": "a58185a1719e541595400d8a34e1f4bd98ba03546b32790c73b967542247cee7",
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -36,12 +36,25 @@
    "slot": 0,
    "clipped": false,
    "text": "Movie night",
-   "x": 85.77,
+   "x": 84.94,
    "y": 62.59,
-   "w": 74.45,
+   "w": 76.11,
    "h": 16,
    "size": 14,
    "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2 hours ago",
+   "x": 88.3,
+   "y": 88.8,
+   "w": 69.41,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }
@@ -76,5 +89,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
