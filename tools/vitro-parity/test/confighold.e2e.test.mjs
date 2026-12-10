@@ -13,12 +13,17 @@ const skip = !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it';
 
 const CONTENT = fileURLToPath(new URL('../../../engines/engine-vitro/src/androidTest/assets/parity-extension/content.js', import.meta.url));
 
-/** A page-world script content.js injects: [name]'s template, as it is. */
+/** A page-world script content.js injects: [name]'s template, as it is (found by its literal start and end). */
 function pageScript(name) {
-  const m = readFileSync(CONTENT, 'utf8').match(new RegExp(`function ${name}\\(\\) \\{\\n {4}return \`([\\s\\S]*?)\`;\\n {2}\\}`));
-  assert.ok(m, `content.js has ${name}`);
+  const src = readFileSync(CONTENT, 'utf8');
+  const open = `function ${name}() {\n    return \``;
+  const start = src.indexOf(open);
+  assert.ok(start >= 0, `content.js has ${name}`);
+  const from = start + open.length;
+  const end = src.indexOf('`;\n  }', from);
+  assert.ok(end > from, `content.js's ${name} ends`);
   // The templates have no ${} of their own; a backslash-escaped backtick would be unescaped by the template.
-  return m[1].replace(/\\`/g, '`');
+  return src.slice(from, end).split('\\`').join('`');
 }
 
 const STRATEGY = { views: [{ strategy: { type: 'original-states' } }] };
