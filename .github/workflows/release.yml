@@ -131,8 +131,33 @@ jobs:
         with:
           persist-credentials: false
 
+      # The runtime is reproducible and checked against the committed hashes twice, here and in sign-bundle, so the one
+      # pr.yml's size job built and cached on main is the same bytes. Reusing it saves the rebuild, and a release no
+      # longer depends on snapshot.ubuntu.com (#1763). Restore only: the release writes no cache. Any older entry
+      # (restore-keys) is fine too, as long as it matches the committed hashes file for file; anything else is rebuilt.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/sisdk-cache
+          key: sisdk-${{ hashFiles('frames/aqara-s1-plus/tools/radio/build-sisdk-runtime.sh', 'frames/aqara-s1-plus/tools/radio/sisdk-runtime.sha256', 'frames/aqara-s1-plus/tools/radio/sisdk/**') }}
+          restore-keys: sisdk-
+
       - name: Silicon Labs runtime (no zigbeed), checked against frames/aqara-s1-plus/tools/radio/sisdk-runtime.sha256
-        run: frames/aqara-s1-plus/tools/radio/build-sisdk-runtime.sh
+        run: |
+          out=frames/aqara-s1-plus/tools/radio/out/sisdk
+          hashes=frames/aqara-s1-plus/tools/radio/sisdk-runtime.sha256
+          # Only regular files and directories: the build makes no links, and `find -type f` alone would skip one.
+          # Modes don't count: artifacts drop them and sign-bundle sets its own.
+          if [ -d "$HOME/sisdk-cache" ] && [ -z "$(find "$HOME/sisdk-cache" ! -type f ! -type d)" ] &&
+             diff -q <(cd "$HOME/sisdk-cache" && find . -type f | LC_ALL=C sort | xargs sha256sum) "$hashes" >/dev/null; then
+            echo "The cached runtime matches $hashes file for file: reusing it"
+            mkdir -p "$out" && cp -R "$HOME/sisdk-cache/." "$out/"
+          else
+            echo "No cached runtime matches $hashes: building it"
+            frames/aqara-s1-plus/tools/radio/build-sisdk-runtime.sh
+          fi
+          # The same check sign-bundle runs, so a wrong runtime fails here, before the slow builds wait on it.
+          [ -z "$(find "$out" ! -type f ! -type d)" ] || { echo "::error::$out holds something other than files"; exit 1; }
+          diff <(cd "$out" && find . -type f | LC_ALL=C sort | xargs sha256sum) "$hashes"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
