@@ -67,6 +67,7 @@ import dev.glassworks.engine.vitro.ui.gaveUpReason
 import dev.glassworks.engine.vitro.ui.islandPagesGone
 import dev.glassworks.engine.vitro.ui.learnedViewReason
 import dev.glassworks.engine.vitro.ui.matchedNeedFrontend
+import dev.glassworks.engine.vitro.ui.svgNeedsFrontend
 import dev.glassworks.engine.vitro.ui.onSubview
 import dev.glassworks.engine.vitro.ui.subviewBack
 import dev.glassworks.web.HaPageData
@@ -838,6 +839,7 @@ class VitroEngine(
             islandCardSize = { view, card, size -> vitroView.islandCardSize(card, size, view.serverGen) },
             islandFailed = { view, card, reason -> vitroView.cardFailedInIsland(card, reason, view.resources) },
             matchedNeedFrontend = { card, reason -> vitroView.matchedNeedFrontend(card, reason) },
+            svgNeedsFrontend = { url, reason -> vitroView.svgNeedsFrontend(url, reason) },
             haConnected = { haConnected },
             haConnectionEpoch = { connectionEpoch },
             watchConnection = { onChange ->

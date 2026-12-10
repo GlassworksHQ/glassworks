@@ -300,6 +300,24 @@ class MiniMediaPlayerCardTest {
         return v
     }
 
+    /**
+     * #1666: the entity icon is `--mdc-icon-size: calc(var(--mmp-unit) * 0.6)`, as the strip's buttons are, centered in
+     * its circle. HA's page (tools/vitro-parity/debug/mini-media-probe.mjs, w324, `artwork: none`): the glyph 24 px at
+     * x 25 at scale 1, 30 px at x 27 at scale 1.25 (its circle 40 and 50 px at x 17), from the card's edge.
+     */
+    @Test
+    fun theEntityIconIsSixTenthsOfAUnitAtEveryScale() {
+        val dp = activity.resources.displayMetrics.density
+        for ((scale, size, x) in listOf(Triple("", 24f, 25f), Triple(""", "scale": 1.25""", 30f, 27f))) {
+            // With a picture too, as the corpus's player has: `artwork: none` draws the icon all the same.
+            val v = laidOut(card(store(entity("playing", *playing, "entity_picture" to "/local/album.png")), """, "artwork": "none"$scale"""), 324f) as ViewGroup
+            val icon = (0 until v.childCount).map(v::getChildAt).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single()
+            assertEquals("scale '$scale': its width", size * dp, icon.width.toFloat(), 1f)
+            assertEquals("scale '$scale': its height", size * dp, icon.height.toFloat(), 1f)
+            assertEquals("scale '$scale': its left", x * dp, icon.left.toFloat(), 1f)
+        }
+    }
+
     @Test
     fun aShrunkButtonKeepsItsIconWhereItsInnerButtonCentersIt() {
         // Collapsed, the power button shrinks to its 40 px unit; HA's inner button stays 48 px, its icon 12 px in

@@ -162,6 +162,12 @@ class VitroSession(
      */
     val matchedNeedFrontend: (card: CardConfig, reason: String) -> Unit = { _, _ -> },
     /**
+     * The SVG picture at [url] (as a card's config gives it) is one Vitro doesn't draw as HA does ([reason]; #1804,
+     * [dev.glassworks.engine.vitro.ui.SvgFallback]): the views holding it go to HA's frontend. Main thread. The
+     * default (tests, no engine) does nothing.
+     */
+    val svgNeedsFrontend: (url: String, reason: String) -> Unit = { _, _ -> },
+    /**
      * Whether the page's connection to Home Assistant is up now: what a web island's `hass.connected` says. The
      * default (tests, no engine) is up.
      */
