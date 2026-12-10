@@ -150,7 +150,19 @@ object HomeDashboardStrategy {
             dash == PANEL && (handBack || editing || !drawsView(view, haConfig))
         }
 
-    fun eventPath(type: String?, pageUrl: String?): String? = null
+    /**
+     * Where a `fire-dom-event`'s Home panel event ([ActionConfig.homePanelEvent], `home_panel.type`) hands off to HA's
+     * frontend, or null for none. `ha-panel-home.ts` `_handleLLCustomEvent` answers `add_integration` with
+     * `showAddIntegrationDialog`. No URL opens that dialog without a brand or a domain (the integrations page's `/add`
+     * just returns), so the tap opens the integrations page, whose "Add integration" opens it. Only on the Home panel
+     * ([pageUrl] on [PANEL]): nothing else in HA's frontend listens for these events, so the tap does nothing there.
+     * `assign_area` isn't handled: its view goes to HA's frontend whole.
+     */
+    fun eventPath(type: String?, pageUrl: String?): String? =
+        ADD_INTEGRATION_PATH.takeIf { type == "add_integration" && pageUrl != null && LovelaceParser.parseRoute(pageUrl).first == PANEL }
+
+    /** HA's integrations page (`/config/integrations/dashboard`), which holds the add-integration dialog. */
+    const val ADD_INTEGRATION_PATH = "/config/integrations/dashboard"
 
     /** A sections view of one section holding one card of [type] (HA's starting and recovery-mode dashboards). */
     private fun oneCardView(type: String): JSONObject {
