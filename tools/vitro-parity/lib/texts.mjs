@@ -43,25 +43,47 @@ export const slotTexts = (slot) => {
   // input_number More Info) and a timer's hh/mm/ss fields show it as text, and Vitro draws it as text. The value alone:
   // HA's text field draws a unit as its own suffix element after the box (`°C`), which the walk reads as its own run,
   // right after this one. Only boxes that show their value as typed: not a checkbox, slider or password, and not a
-  // placeholder (an empty box shows no value). Measured with the box's own font, placed by its padding and alignment,
-  // and vertically centered as Chromium centers an input's line.
+  // placeholder (an empty box shows no value), and not a value drawn in a transparent color. Measured with the box's
+  // own font, placed by its alignment within the box's text area, and vertically centered as Chromium centers an
+  // input's line. A <textarea> isn't read: no corpus case shows one.
   const TEXT_INPUTS = new Set(['text', 'number', 'search', 'tel', 'url', 'email']);
+  const clear = (c) => !c || c === 'transparent' || /^rgba\(.*,\s*0\)$/.test(c);
   let measure;
+  const widthOf = (text, s) => measure.measureText(text).width + (parseFloat(s.letterSpacing) || 0) * text.length;
+  // The width of the box's text area: its content box less what Chromium draws beside the text inside the box, at its
+  // end (a number box's spin button, 15 px with Chromium's own; a search box's clear button). That lives in the box's
+  // user-agent shadow root, out of the page's reach, so it's read off how far the box scrolls with a value wider than
+  // itself; then the value and scroll go back as they were (a value set from script fires no event).
+  const textArea = (n, s, contentW) => {
+    const value = n.value, scroll = n.scrollLeft;
+    const wide = '9'.repeat(Math.ceil(contentW / Math.max(1, widthOf('9', s))) + 8);
+    n.value = wide;
+    n.scrollLeft = 1e7;
+    const max = n.scrollLeft;
+    n.value = value;
+    n.scrollLeft = scroll;
+    // scrollLeft is whole pixels, and so is the button: round what it takes.
+    return Math.max(0, contentW - Math.max(0, Math.round(contentW - (widthOf(wide, s) - max))));
+  };
   const inputRun = (n) => {
     if (!TEXT_INPUTS.has(n.type)) return null;
     const text = String(n.value ?? '').replace(/\s+/g, ' ').trim();
     if (!text || !visible(n)) return null;
     const s = getComputedStyle(n);
+    if (clear(s.color) || clear(s.webkitTextFillColor || s.color)) return null;
     const px = (v) => parseFloat(v) || 0;
     const b = n.getBoundingClientRect();
-    const left = b.left + px(s.borderLeftWidth) + px(s.paddingLeft), right = b.right - px(s.borderRightWidth) - px(s.paddingRight);
+    const rtl = s.direction === 'rtl';
+    let left = b.left + px(s.borderLeftWidth) + px(s.paddingLeft), right = b.right - px(s.borderRightWidth) - px(s.paddingRight);
     const top = b.top + px(s.borderTopWidth) + px(s.paddingTop), bottom = b.bottom - px(s.borderBottomWidth) - px(s.paddingBottom);
     measure = measure || document.createElement('canvas').getContext('2d');
     measure.font = s.font || `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const area = textArea(n, s, right - left);
+    if (rtl) left = right - area; else right = left + area;
     const m = measure.measureText(text);
-    const w = m.width + px(s.letterSpacing) * text.length;
+    const w = widthOf(text, s);
     const h = (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) || px(s.fontSize);
-    const align = s.textAlign === 'end' ? (s.direction === 'rtl' ? 'left' : 'right') : s.textAlign === 'start' ? (s.direction === 'rtl' ? 'right' : 'left') : s.textAlign;
+    const align = s.textAlign === 'end' ? (rtl ? 'left' : 'right') : s.textAlign === 'start' ? (rtl ? 'right' : 'left') : s.textAlign;
     const x = align === 'right' ? right - w : align === 'center' ? (left + right - w) / 2 : left - n.scrollLeft;
     const y = (top + bottom - h) / 2;
     const r = { left: x, top: y, right: x + w, bottom: y + h, width: w, height: h };

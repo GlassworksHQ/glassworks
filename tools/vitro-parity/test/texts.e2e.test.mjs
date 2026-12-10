@@ -61,31 +61,77 @@ test('texts: a centered text its own card cuts on both sides stays its card', { 
   assert.equal(date.clipped, true);
 });
 
-test('texts: an input box shows its value as text, before the unit HA draws after it (#1814)', { skip }, async () => {
-  // A number row's box as HA's text field draws it: the value right-aligned in the box, the unit its own element after
-  // it. A switch's checkbox, a slider and an empty box show no value text.
-  const html = `<ha-card style="position:absolute;left:0;top:0;width:300px;height:56px">
-    <div style="position:absolute;left:16px;top:8px;display:flex;align-items:center;font:14px sans-serif">
-      <input type="number" value="16.5" style="width:80px;padding:0 4px;border:0;text-align:right;font:14px sans-serif">
-      <span>°C</span>
-      <input type="checkbox" checked><input type="range" value="40"><input type="text" placeholder="Name"><input type="hidden" value="secret">
-    </div></ha-card>`;
-  const [c] = await texts(html, [{ x: 0, y: 0, w: 300, h: 56 }]);
-  assert.deepEqual(c.map((t) => t.text), ['16.5', '°C']);
-  const value = c[0];
-  assert.equal(value.clipped, false);
-  assert.equal(value.size, 14);
-  // Right-aligned: it ends at the box's content edge (16 + 80 - 4 px of padding).
-  assert.ok(Math.abs(value.x + value.w - 92) < 0.5, `ends at ${value.x + value.w}`);
-  assert.ok(value.w > 20 && value.w < 40, `width ${value.w}`);
+// Each run with the red ink the page drew in its row band: [left, right] in CSS px, or null. The screenshot goes back
+// into the page as an image, whose canvas gives the pixels (no PNG decoder needed).
+async function inked(html, slot, rows) {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 500, height: 200 } });
+    await page.setContent(`<style>body{margin:0;background:#000}</style>${html}`);
+    const runs = await page.evaluate(slotTexts, slot);
+    const png = (await page.screenshot()).toString('base64');
+    const ink = await page.evaluate(async ({ png, rows }) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${png}`;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data;
+      return rows.map(([y0, y1]) => {
+        let l = null, r = null;
+        for (let y = y0; y < y1; y++) for (let x = 0; x < c.width; x++) {
+          const i = (y * c.width + x) * 4;
+          if (d[i] > 120 && d[i + 1] < 60 && d[i + 2] < 60) { l = l === null ? x : Math.min(l, x); r = r === null ? x + 1 : Math.max(r, x + 1); }
+        }
+        return l === null ? null : [l, r];
+      });
+    }, { png, rows });
+    return { runs, ink };
+  } finally {
+    await browser.close();
+  }
+}
+
+// HA's number boxes: the value right-aligned, Chromium's spin button (15 px) at the box's end, inside its padding.
+const box = (top, type, align, value, extra = '') =>
+  `<input type="${type}" value="${value}" style="position:absolute;left:20px;top:${top}px;width:100px;height:24px;padding:0 4px;border:0;text-align:${align};font:16px sans-serif;color:#f00;background:#000;${extra}">`;
+
+test('texts: an input box shows its value as text, where the page draws it (#1814)', { skip }, async () => {
+  const html = `<style>.nospin::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}</style>
+    ${box(0, 'number', 'right', '86.5')}${box(40, 'number', 'right', '24.5', '" class="nospin')}
+    ${box(80, 'text', 'center', '30')}${box(120, 'text', 'left', '00')}`;
+  const { runs, ink } = await inked(html, { x: 0, y: 0, w: 500, h: 200 }, [[0, 24], [40, 64], [80, 104], [120, 144]]);
+  assert.deepEqual(runs.map((t) => t.text), ['86.5', '24.5', '30', '00']);
+  for (const [i, t] of runs.entries()) {
+    const [l, r] = ink[i];
+    // Ink sits inside the advance by a glyph's side bearings: about a pixel each side (no "1", whose bearing is wider).
+    assert.ok(Math.abs(t.x - l) <= 2 && Math.abs(t.x + t.w - r) <= 2, `${t.text}: recorded ${t.x}–${t.x + t.w}, drawn ${l}–${r}`);
+    assert.equal(t.clipped, false);
+    assert.equal(t.size, 16);
+  }
+  // The spin button takes the end of the first box: its value ends well before the padding edge (116).
+  assert.ok(runs[0].x + runs[0].w < 106, `ends at ${runs[0].x + runs[0].w}`);
 });
 
-test('texts: a timer field shows its zero-padded value, and a value wider than its box is cut', { skip }, async () => {
+test('texts: a box with no value, a transparent one and a non-text input show no text; the unit after a box is its own run', { skip }, async () => {
+  const html = `<ha-card style="position:absolute;left:0;top:0;width:400px;height:56px">
+    <div style="position:absolute;left:16px;top:8px;display:flex;align-items:center;font:14px sans-serif;color:#fff">
+      <input type="number" value="16.5" style="width:80px;border:0;text-align:right;font:14px sans-serif">
+      <span>°C</span>
+      <input type="checkbox" checked><input type="range" value="40"><input type="text" placeholder="Name"><input type="hidden" value="secret">
+      <input type="password" value="hunter2"><input value="hidden" style="color:transparent"><input value="filled" style="-webkit-text-fill-color:transparent">
+    </div></ha-card>`;
+  const [c] = await texts(html, [{ x: 0, y: 0, w: 400, h: 56 }]);
+  assert.deepEqual(c.map((t) => t.text), ['16.5', '°C']);
+});
+
+test('texts: a value wider than its box is cut', { skip }, async () => {
   const html = `<ha-card style="position:absolute;left:0;top:0;width:300px;height:56px">
-    <input value="00" style="position:absolute;left:10px;top:10px;width:40px;border:0;padding:0;font:16px sans-serif">
     <input value="A long value its box cuts" style="position:absolute;left:100px;top:10px;width:40px;border:0;padding:0;font:16px sans-serif">
     </ha-card>`;
   const [c] = await texts(html, [{ x: 0, y: 0, w: 300, h: 56 }]);
-  assert.deepEqual(c.map((t) => [t.text, t.clipped]), [['00', false], ['A long value its box cuts', true]]);
-  assert.equal(c[0].x, 10);
+  assert.deepEqual(c.map((t) => [t.text, t.clipped, t.x]), [['A long value its box cuts', true, 100]]);
 });
