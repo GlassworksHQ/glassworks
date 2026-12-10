@@ -592,7 +592,7 @@ class ImageUrlLoadTest {
         val release = ImageBody.holdSpoolForTests()
         val ran = CopyOnWriteArrayList<Int>()
         val far = System.nanoTime() + 60_000_000_000L
-        (1..3).forEach { n -> ImageBody.whenSpoolFree(far, giveUp = { ran += -n }) { ran += n } }
+        for (n in 1..3) ImageBody.whenSpoolFree(far, giveUp = { ran += -n }) { ran += n }
         assertEquals("none while the spool is taken", emptyList<Int>(), ran.toList())
         release()
         assertEquals("the first one's turn", listOf(1), ran.toList())

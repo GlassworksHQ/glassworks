@@ -38,15 +38,17 @@ internal class HaFetch(private val haBase: () -> String, private val accessToken
                 configure()
                 if (withToken) token(target.toString())?.let { setRequestProperty("Authorization", "Bearer $it") }
             }
-            val code = try {
-                conn.responseCode
-            } catch (e: Exception) {
-                conn.disconnect()
-                throw e
+            // The caller's to close once it's the answer; this hop's, here, if it's a redirect or reading it failed.
+            var answer = false
+            val location = try {
+                if (conn.responseCode !in REDIRECT_CODES) {
+                    answer = true
+                    return conn
+                }
+                conn.getHeaderField("Location")
+            } finally {
+                if (!answer) conn.disconnect()
             }
-            if (code !in REDIRECT_CODES) return conn
-            val location = conn.getHeaderField("Location")
-            conn.disconnect()
             // Relative to the hop that sent it, as the browser resolves it.
             target = URL(target, location ?: return null)
         }
