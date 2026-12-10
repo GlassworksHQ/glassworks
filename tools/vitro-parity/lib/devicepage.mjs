@@ -995,6 +995,60 @@ export async function masonrySettle(opts) {
 }
 
 /**
+ * A view HA generates from a strategy, generated from HA's translations as a page that is done loading has them, not
+ * as the page's timing left them (#1871).
+ *
+ * `hui-view` generates a strategy view once, from the `hass.localize` it has then (frontend 20261125.1:
+ * `_initializeConfig`, `generateLovelaceViewStrategy`), and generates it again only when the strategy's registries
+ * change (`checkStrategyShouldRegenerate`), never when a translation arrives. `original-states` titles its helpers card
+ * with `ui.panel.lovelace.strategy.original-states.helpers`, a key of the `lovelace` fragment, which HA fetches
+ * (`_loadFragmentTranslations`) alongside the backend's `title` translations that the strategy awaits. When the
+ * strategy ran first, the card had no title, one row shorter: the emulator's web side put the next card in another
+ * masonry column than Vitro (`view/original-states-view`, CI runs 48533414823 and 48546265051). Any registry change
+ * on a panel that runs for days generates the view again with the title, the settled view Vitro draws (#1386).
+ *
+ * So while one of HA's translation fragments is on its way, a strategy view is pending. Once none is, a view whose
+ * `hass.localize` isn't the one the probe last had it generate with is generated again by HA's own `_initializeConfig`
+ * (what HA's own refresh calls on a registry change; `_setConfig` keeps every card when the config comes out the
+ * same), at most [MAX_REGENERATIONS] times a page, and never on a capture's probe (`freeze`), which only counts it.
+ *
+ * Returns `pending` (views waiting on a fragment or on a generation) and `regenerations` (this page's, in all). Runs
+ * inside HA's page: self-contained, as [pageProbe].
+ */
+export async function strategySettle(opts) {
+  const MAX_REGENERATIONS = 4;
+  const GENERATE_WAIT_MS = 5000;
+  const views = [];
+  const walk = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'hui-view') views.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+  walk(document);
+  const out = { pending: 0, regenerations: window.__gwStrategyRegenerations || 0 };
+  const strategic = views.filter((v) => {
+    const raw = v.lovelace && v.lovelace.config && v.lovelace.config.views && v.lovelace.config.views[v.index];
+    return !!(raw && raw.strategy) && typeof v._initializeConfig === 'function' && !!(v.hass && v.hass.localize);
+  });
+  if (!strategic.length) return out;
+  const ha = document.querySelector('home-assistant');
+  const inflight = ha && ha.__inflightFragmentTranslations;
+  if (inflight && inflight.size) { out.pending += strategic.length; return out; }
+  for (const view of strategic) {
+    if (view.__gwStrategyLocalize === view.hass.localize) continue;
+    if ((opts && opts.freeze) || (window.__gwStrategyRegenerations || 0) >= MAX_REGENERATIONS) {
+      if (opts && opts.freeze) out.pending++;
+      continue;
+    }
+    window.__gwStrategyRegenerations = (window.__gwStrategyRegenerations || 0) + 1;
+    view.__gwStrategyLocalize = view.hass.localize;
+    try {
+      await Promise.race([view._initializeConfig(), new Promise((ok) => setTimeout(ok, GENERATE_WAIT_MS))]);
+    } catch (e) { /* HA shows its own error card */ }
+    // New cards, if the config changed: the run's other flags (icons, updates, masonry) wait for them on its next probe.
+    out.pending++;
+  }
+  out.regenerations = window.__gwStrategyRegenerations || 0;
+  return out;
+}
+
+/**
  * HA's graph footers (`hui-graph-base`, the line under a sensor card or an entity card's graph footer), measured as HA
  * measures them on a page that is done loading, not as the page's timing left them.
  *
@@ -1211,7 +1265,9 @@ export function apexSettle(opts) {
 
 /**
  * The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. With `moreInfo`, HA's
- * More Info dialog for that entity is opened if it isn't yet ([moreInfoDialog]), and read as the one slot. HA's masonry
+ * More Info dialog for that entity is opened if it isn't yet ([moreInfoDialog]), and read as the one slot. A strategy
+ * view generated before HA's translations were in is generated again ([strategySettle]): `strategyPending` (a flag the
+ * run waits on) and `strategyRegenerations`. HA's masonry
  * columns are checked first ([masonrySettle]), then the page probed, and each top-level card's slot gets its masonry
  * `column`; the result carries `masonryPending` (a flag the run waits on), `masonryRelayouts` and `masonry`. The graph
  * footers are measured as a settled page has them ([graphSettle]) before the probe reads the page: `graphsPending`, `graphsReset` and `graphs`;
@@ -1220,6 +1276,7 @@ export function apexSettle(opts) {
  */
 export function probeSource(topLevelViewCards) {
   return `async (opts) => {
+    const st = await (${strategySettle})(opts);
     const m = await (${masonrySettle})(opts);
     const g = await (${graphSettle})(opts);
     const a = (${apexSettle})(opts);
@@ -1231,6 +1288,8 @@ export function probeSource(topLevelViewCards) {
       const cards = (${topLevelViewCards})(document).filter((c) => { const b = c.getBoundingClientRect(); return b.width >= 1 && b.height >= 1; });
       if (cards.length === r.slots.length) cards.forEach((c, i) => { if (m.columnOf.has(c)) r.slots[i].column = m.columnOf.get(c); });
     }
+    r.strategyPending = st.pending;
+    r.strategyRegenerations = st.regenerations;
     r.masonryPending = m.pending;
     r.masonryRelayouts = m.relayouts;
     r.masonry = m.views;

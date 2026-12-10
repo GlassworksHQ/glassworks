@@ -279,8 +279,11 @@ class DeviceParityRun {
                     // Nor while a graph footer's viewBox isn't the one a fresh mount measures (graphsPending): HA reads a footer's size
                     // only when its points change, so the footer can keep a px or two more than its settled height until the
                     // probe has HA measure it again (lib/devicepage.mjs, graphSettle).
+                    // Nor while a strategy view waits on HA's translations (strategyPending): HA generates it once, from the
+                    // strings it has then, and a view generated before the lovelace fragment arrived kept a card with no
+                    // title; the probe has HA generate it again (lib/devicepage.mjs, strategySettle, #1871).
                     // A count that has held for 3 s is what the page keeps (a card's code the fake doesn't serve stays undefined).
-                    val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending", "formatsPending", "mediaPending", "masonryPending", "graphsPending").map { d.optInt(it) }
+                    val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending", "formatsPending", "mediaPending", "masonryPending", "graphsPending", "strategyPending").map { d.optInt(it) }
                     if (flags != lastFlags) { lastFlags = flags; flagsSince = SystemClock.elapsedRealtime() }
                     if (engine == "web" && waited < timeoutMs / 2 && flags.any { it > 0 } && SystemClock.elapsedRealtime() - flagsSince < 3_000) continue
                     // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
