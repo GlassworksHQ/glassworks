@@ -61,13 +61,14 @@ docker build --platform "$PLATFORM" -t "$BUILDER_IMAGE" - <<EOF
 FROM $BASE_IMAGE
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 # ca-certificates first (the snapshot service is https only; apt checks the archive signatures anyway),
-# then everything else from the pinned snapshot.
+# then everything else from the pinned snapshot. snapshot.ubuntu.com answers 502/503 now and then (#1763), so
+# apt retries each download (the packages, and the hash the result is checked against, stay the same).
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
  && printf 'deb https://snapshot.ubuntu.com/ubuntu/%s jammy main universe\ndeb https://snapshot.ubuntu.com/ubuntu/%s jammy-updates main universe\ndeb https://snapshot.ubuntu.com/ubuntu/%s jammy-security main universe\n' \
       $SNAPSHOT $SNAPSHOT $SNAPSHOT > /etc/apt/sources.list \
  && rm -rf /var/lib/apt/lists/* \
- && apt-get -o Acquire::Check-Valid-Until=false update \
- && apt-get install -y --no-install-recommends \
+ && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=10 update \
+ && apt-get -o Acquire::Retries=10 install -y --no-install-recommends \
       gcc-arm-linux-gnueabihf binutils-arm-linux-gnueabihf libc6-armhf-cross libc6-dev-armhf-cross libstdc++6-armhf-cross \
       libgcc-s1-armhf-cross git file \
  && rm -rf /var/lib/apt/lists/* \
