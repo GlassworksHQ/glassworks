@@ -129,13 +129,13 @@ data class ParityFrame(
  * sizes and the texts it shows. How the card looks is the device run's to judge (DeviceParityReportTest), on Android:
  * desktop Chromium against Robolectric can't tell a Vitro bug from how two hosts rasterize.
  */
-data class Threshold(val bounds: Double = 2.0, val font: Double = 1.0, val missingText: Int = 0) {
+data class Threshold(val bounds: Double = 2.0, val font: Double = 1.0, val missingText: Int = 0, val extraText: Int = 0) {
     companion object {
         fun parse(o: JSONObject?): Threshold {
             val d = Threshold()
             if (o == null) return d
             require(!o.has("pixel") && !o.has("region")) { "a case's threshold can't set pixel or region: the host harness judges structure only" }
-            return Threshold(o.optDouble("bounds", d.bounds), o.optDouble("font", d.font), o.optInt("missingText", d.missingText))
+            return Threshold(o.optDouble("bounds", d.bounds), o.optDouble("font", d.font), o.optInt("missingText", d.missingText), o.optInt("extraText", d.extraText))
         }
     }
 }
@@ -403,7 +403,16 @@ class ParityReference(val png: File, val json: JSONObject) {
         }.orEmpty()
     }
 
+    /**
+     * Whether the capture may have stopped before HA's last text: `lib/texts.mjs` keeps at most [TEXT_CAP] runs, so a
+     * reference that holds that many can lack some of what HA shows.
+     */
+    val textsCapped: Boolean get() = (json.optJSONArray("texts")?.length() ?: 0) >= TEXT_CAP
+
     companion object {
+        /** The most text runs the capture keeps for a page (`lib/texts.mjs`'s `out.slice(0, 300)`). */
+        const val TEXT_CAP = 300
+
         /** Whether [box] (relative to [slot]) overlaps the slot by no more than 1 CSS px on either axis. */
         internal fun touchesOnly(box: CssRect, slot: CssRect): Boolean =
             box.right <= 1.0 || box.x >= slot.w - 1.0 || box.bottom <= 1.0 || box.y >= slot.h - 1.0

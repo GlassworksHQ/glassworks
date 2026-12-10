@@ -1,6 +1,6 @@
 import type { FrameDesign } from "@glassworks/frame-card";
 import { describe, expect, it } from "vitest";
-import { frameById, frames, heroPanel, installLink } from "./frames";
+import { downloadLink, frameById, frames, heroPanel, installLink } from "./frames";
 
 const fake = (id: string, extra: Partial<FrameDesign>) => ({ id, name: id, install: {}, ...extra }) as FrameDesign;
 
@@ -30,5 +30,17 @@ describe("installLink", () => {
     expect(installLink(fake("alone", {}), [base])).toBeUndefined();
     expect(installLink(frameById("google-pixel-tablet")!)?.href).toBe("https://kiln.glassworks.dev/android");
     expect(installLink(frameById("samsung-galaxy-tab-a-10-1-2016")!)?.href).toBe("https://kiln.glassworks.dev/android");
+  });
+});
+
+describe("downloadLink", () => {
+  it("links Kiln's on-device download page for generic Android and the tested devices on it", () => {
+    expect(downloadLink(frameById("generic-android")!)?.href).toBe("https://kiln.glassworks.dev/android/tablet");
+    expect(downloadLink(frameById("google-pixel-tablet")!)?.href).toBe("https://kiln.glassworks.dev/android/tablet");
+  });
+
+  it("has none for a frame whose installer declares no on-device page", () => {
+    expect(downloadLink(frameById("aqara-s1-plus")!)).toBeUndefined();
+    expect(downloadLink(fake("alone", {}))).toBeUndefined();
   });
 });

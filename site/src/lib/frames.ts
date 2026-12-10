@@ -90,6 +90,26 @@ export function installLink(f: FrameDesign, list: FrameDesign[] = frames): { hre
   return f.install.href ? { href: new URL(f.install.href).href, kiln: false } : undefined;
 }
 
+/**
+ * Kiln's page that downloads the app's APK from the device's own browser, no computer (installer.json `onDevice`,
+ * /android/tablet for generic Android): for a frame that installs from Kiln and declares one, or a tested device whose
+ * base does. Kiln picks the build there (32 or 64-bit, or the legacy build for Android 6 and 7), so this links the page,
+ * never one APK.
+ */
+export function downloadLink(f: FrameDesign, list: FrameDesign[] = frames): { href: string } | undefined {
+  const owner = f.kiln ? f : f.kind === "tested" && f.base ? list.find((x) => x.id === f.base) : undefined;
+  if (!owner?.kiln) return undefined;
+  let installer: { onDevice?: { route?: string } };
+  try {
+    installer = JSON.parse(fs.readFileSync(path.join(FRAMES, owner.id, "design", "installer.json"), "utf8"));
+  } catch {
+    return undefined;
+  }
+  const route = installer.onDevice?.route;
+  if (!route) return undefined;
+  return { href: new URL(`${owner.kiln.replace(/\/+$/, "")}/${route}`, KILN).href };
+}
+
 /** The home page's hero panel: a frame, its Kiln page and its page here. */
 export type HeroPanel = { frame: FrameDesign; href: string; page: string };
 

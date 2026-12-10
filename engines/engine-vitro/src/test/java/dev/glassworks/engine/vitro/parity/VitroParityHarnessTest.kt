@@ -203,6 +203,7 @@ class VitroParityHarnessTest {
             }
             val structural = ParityCompare.measureStructure(case, ref, render)
             if (structural.slotsHa != structural.slotsVitro) notes += "HA shows ${structural.slotsHa} card slot(s), Vitro ${structural.slotsVitro}"
+            if (structural.extraUnjudged) notes += "HA's reference holds ${ParityReference.TEXT_CAP} texts, as many as the capture keeps: text only Vitro shows isn't judged"
             if (structural.cutTexts.isNotEmpty()) notes += "cut by Vitro's ellipsis on the host (the device run judges where text is cut): " + structural.cutTexts.take(3).joinToString { "“$it”" }
             // No slots to compare: the host checks nothing of it (the device run judges how it looks).
             if (structural.slotsHa == 0 && structural.slotsVitro == 0) notes += if (case.card != null) "HA and Vitro both hide the card after the change: nothing structural to check"

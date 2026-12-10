@@ -7,7 +7,8 @@
 #     the committed references; needs no device and no Home Assistant. This is what CI runs.
 #   - With --refresh: the corpus's refs/ and assets/ folders, which capture.mjs rewrites. The committed corpus is
 #     captured from the fake Home Assistant (tools/perf/fakeha.py + fakehome.py on 127.0.0.1, fed each case's own
-#     fixture): no real HA, no credentials. Needs python3 with jinja2, Node 22+ and Chromium or Google Chrome; the
+#     fixture): no real HA, no credentials. Needs python3 with jinja2, Node 22+, Chromium or Google Chrome, and a CJK
+#     font (Ubuntu: fonts-noto-cjk; the capture checks it, see README "A capture host draws as a panel"); the
 #     first run downloads HA's pinned frontend and the pinned community cards into ~/.cache/glassworks-perf.
 #     Never touches a panel; no adb.
 #   - --local: a local corpus of real dashboards (default ~/.t3/glassworks-m1/vitro-parity/harness-local), which never

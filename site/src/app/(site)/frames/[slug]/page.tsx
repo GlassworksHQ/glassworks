@@ -11,7 +11,7 @@ import { ClarityChipLink } from "@/components/clarity/ClarityChipLink";
 import { CompletenessPanel } from "@/components/completeness/Completeness";
 import { RecipeList } from "@/components/Recipes";
 import { CLARITY, clarityFor, vitroFor } from "@/lib/clarity";
-import { frameById, frames, installLink } from "@/lib/frames";
+import { downloadLink, frameById, frames, installLink } from "@/lib/frames";
 import { obtainiumLink } from "@/lib/obtainium";
 import { recipesForFrame } from "@/lib/recipes";
 import { getDocs } from "@/lib/docs";
@@ -60,6 +60,7 @@ async function Device({ params }: { params: Params }) {
   if (!d) notFound();
   const install = installLink(d);
   const obtainium = obtainiumLink(d);
+  const download = downloadLink(d);
   const base = d.base ? frameById(d.base) : undefined;
   const c = clarityFor(d.id);
   // Vitro's grade beside it, once frame.json publishes it; "Turn on Vitro" goes to /vitro's how-to
@@ -124,6 +125,12 @@ async function Device({ params }: { params: Params }) {
             {install && !install.kiln && (
               <a href={install.href} className={m.btn}>
                 Open {new URL(install.href).host}
+              </a>
+            )}
+            {download && (
+              <a href={download.href} className={m.btn}>
+                <DownloadGlyph />
+                Download APK
               </a>
             )}
             {obtainium && (

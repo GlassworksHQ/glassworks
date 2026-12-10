@@ -539,7 +539,8 @@ export function Failure({ s, session, help }: { s: WizardState; session: Standar
 }
 
 /** The browser check, as a screen only when it fails. */
-export function Browser() {
+/** `children`: what else the frame offers without USB (a download from the device's own browser), as the card's foot. */
+export function Browser({ children }: { children?: ReactNode } = {}) {
   const secure = typeof window !== 'undefined' && isSecureContext;
   return (
     <section className="card err" aria-labelledby="h">
@@ -547,6 +548,7 @@ export function Browser() {
       <p className="lede">{secure
         ? 'This browser can’t talk to USB devices. Open Kiln in Chrome or Edge on a computer, or Chrome on Android.'
         : 'Browsers only allow USB connections from a secure page (HTTPS or localhost).'}</p>
+      {children && <div className="foot"><span /><div className="foot-main">{children}</div></div>}
     </section>
   );
 }

@@ -2,7 +2,8 @@
  "case": "more-info-weather-minimal-light",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "a01cf02813e2deed3ba02b07c8cd6805d2b8891996bcaa882f1a4d295c6f6476",
+ "pngSha256": "a18d1c6a8893d37e8a5d6e25c9617b5a455c28338700a9fc6a0253de7bc6e529",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -75,7 +76,7 @@
    "slot": 0,
    "clipped": false,
    "text": "17",
-   "x": 623,
+   "x": 633,
    "y": 99.2,
    "w": 32,
    "h": 33,
@@ -88,7 +89,7 @@
    "slot": 0,
    "clipped": true,
    "text": "°C",
-   "x": 662,
+   "x": 672,
    "y": 100.2,
    "w": 25,
    "h": 28,
@@ -199,6 +200,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

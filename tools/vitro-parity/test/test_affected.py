@@ -510,6 +510,8 @@ class ChooseTest(unittest.TestCase):
         prov_only = {**base, "source": "fakeha", "haVersion": "2026.12.0b2", "now": 1794499680000, "pngSha256": "a" * 64}
         self.assertTrue(A.ref_json_diff_is_provenance_only(base, prov_only))
         self.assertTrue(A.ref_json_diff_is_provenance_only(prov_only, {**prov_only, "pngSha256": "b" * 64}))
+        # A stamp of the capture environment's revision (#1869) records where it was taken, not what was drawn.
+        self.assertTrue(A.ref_json_diff_is_provenance_only(base, {**base, "captureEnv": 2}))
         # Any non-provenance change (added, modified, removed, nested) still affects the case.
         self.assertFalse(A.ref_json_diff_is_provenance_only(base, {**prov_only, "stable": False}))
         self.assertFalse(A.ref_json_diff_is_provenance_only(base, {**prov_only, "viewport": {"width": 498, "height": 121}}))

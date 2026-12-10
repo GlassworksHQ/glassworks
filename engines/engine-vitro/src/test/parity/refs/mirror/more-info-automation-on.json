@@ -2,7 +2,8 @@
  "case": "more-info-automation-on",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "ce9758d1c3806bb6b1648910bf83948bb1a27f48aa94c8e1f958bec6ca3bc236",
+ "pngSha256": "ad6635940ee9c15a361f7a4384ddad59cce5f06004cfcaa31545d3ee52d0ac1d",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -101,7 +102,7 @@
    "slot": 0,
    "clipped": false,
    "text": "2 hours ago",
-   "x": 612,
+   "x": 622,
    "y": 181,
    "w": 74,
    "h": 16,
@@ -114,7 +115,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Run actions",
-   "x": 317.5,
+   "x": 322.5,
    "y": 213,
    "w": 75,
    "h": 16,
@@ -189,6 +190,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

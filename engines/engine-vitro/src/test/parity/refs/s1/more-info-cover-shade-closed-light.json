@@ -2,7 +2,8 @@
  "case": "more-info-cover-shade-closed-light",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7b676efb0dc052399a76066c6f9e2a1ce6af1d9558765e78729df82e8a5ae5aa",
+ "pngSha256": "78204476ef18e12b41890244857f659542b27633202bf4e63e395ed56e1f70a8",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -63,7 +64,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Closed",
-   "x": 419.5,
+   "x": 424.5,
    "y": 92,
    "w": 111,
    "h": 42,
@@ -76,7 +77,7 @@
    "slot": 0,
    "clipped": false,
    "text": "2 hours ago",
-   "x": 431.94,
+   "x": 436.94,
    "y": 142.19,
    "w": 86.11,
    "h": 19,
@@ -157,7 +158,8 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.shade.name": "Shade"
    },
    "entity": {}
   }
@@ -166,6 +168,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",

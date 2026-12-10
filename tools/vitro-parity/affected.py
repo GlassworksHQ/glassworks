@@ -141,7 +141,7 @@ HOST_ONLY = tuple("!tools/vitro-parity/" + p for p in (
 CORPUS_HOST_ONLY = ("baseline.json", "open.json", "a11y-open.json", "layout.json", "branches.json", "frames.json")
 # Keys in a committed reference JSON (`refs/*/*.json`, `refs/shared.json`) that only record where/when the reference
 # was captured, never what was drawn or laid out: changing only these can't affect the device parity run.
-REF_PROVENANCE_KEYS = frozenset({"source", "haVersion", "now", "pngSha256"})
+REF_PROVENANCE_KEYS = frozenset({"source", "haVersion", "now", "pngSha256", "captureEnv"})
 
 
 # ---------------------------------------------------------------------------------------------------------------- Kotlin

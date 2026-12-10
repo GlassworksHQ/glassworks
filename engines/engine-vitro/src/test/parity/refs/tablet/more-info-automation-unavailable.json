@@ -2,7 +2,8 @@
  "case": "more-info-automation-unavailable",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "9a7ff8b7914ebf855012d94c84afc70d8e357bef6c9aed9a2b204c805cc90607",
+ "pngSha256": "c4476016a12cf54ff9ecfc21bf71500b4f5531d6684138dbf418c69b04f7c7b2",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -76,7 +77,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Unavailable",
-   "x": 474,
+   "x": 484,
    "y": 103.8,
    "w": 72,
    "h": 16,
@@ -115,7 +116,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Never",
-   "x": 510,
+   "x": 520,
    "y": 181,
    "w": 36,
    "h": 16,
@@ -128,7 +129,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Run actions",
-   "x": 247.5,
+   "x": 252.5,
    "y": 213,
    "w": 75,
    "h": 16,
@@ -199,6 +200,23 @@
   "is_admin": false
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/entity_registry/get",
