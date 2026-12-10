@@ -1,0 +1,124 @@
+{
+ "title": "HA 2026.12: More Info of a scene (#1894): Activate, then its members as tiles (more-info-content's section): three devices in two areas, so each tile names its device and shows its area beside the state; the lights with their brightness slider inline",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "scene.lights_on"
+ },
+ "more_info": "scene.lights_on",
+ "expect": {
+  "scene.lights_on": "2026-11-12T15:30:00+00:00",
+  "light.sofa_lamp": "on",
+  "light.kitchen_strip": "on",
+  "switch.coffee_maker": "off"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "scene.lights_on": {
+    "state": "2026-11-12T15:30:00+00:00",
+    "last_changed": -3600,
+    "attributes": {
+     "entity_id": [
+      "light.sofa_lamp",
+      "light.kitchen_strip",
+      "switch.coffee_maker"
+     ],
+     "id": "1700000000101",
+     "friendly_name": "Lights on"
+    }
+   },
+   "light.sofa_lamp": {
+    "state": "on",
+    "last_changed": -1800,
+    "attributes": {
+     "friendly_name": "Sofa Lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 0,
+     "color_mode": "brightness",
+     "brightness": 153
+    }
+   },
+   "light.kitchen_strip": {
+    "state": "on",
+    "last_changed": -1800,
+    "attributes": {
+     "friendly_name": "Kitchen Strip",
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "supported_features": 0,
+     "color_mode": "color_temp",
+     "brightness": 255,
+     "color_temp_kelvin": 3000,
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535
+    }
+   },
+   "switch.coffee_maker": {
+    "state": "off",
+    "last_changed": -5400,
+    "attributes": {
+     "friendly_name": "Coffee Maker"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "scene.lights_on",
+    "pl": "homeassistant"
+   },
+   {
+    "ei": "light.sofa_lamp",
+    "pl": "hue",
+    "di": "dev-sofa",
+    "en": "Lamp"
+   },
+   {
+    "ei": "light.kitchen_strip",
+    "pl": "hue",
+    "di": "dev-strip",
+    "en": "Strip"
+   },
+   {
+    "ei": "switch.coffee_maker",
+    "pl": "tplink",
+    "di": "dev-coffee"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-sofa",
+    "name": "Sofa",
+    "area_id": "living_room"
+   },
+   {
+    "id": "dev-strip",
+    "name": "Kitchen counter",
+    "area_id": "kitchen"
+   },
+   {
+    "id": "dev-coffee",
+    "name": "Coffee Maker",
+    "area_id": "kitchen"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "living_room",
+    "name": "Living Room"
+   },
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen"
+   }
+  ]
+ }
+}

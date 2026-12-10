@@ -1,0 +1,138 @@
+{
+ "title": "HA 2026.12: More Info of a light group (#1894): the group's brightness control, then its members as tiles with the light main control's feature (brightness, more-info-content's default); one area, so no area beside the state; an on/off member without a slider",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "light.living_room_lights"
+ },
+ "more_info": "light.living_room_lights",
+ "expect": {
+  "light.living_room_lights": "on",
+  "light.floor_lamp": "on",
+  "light.ceiling": "on",
+  "light.shelf_strip": "off"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "light.living_room_lights": {
+    "state": "on",
+    "last_changed": -1200,
+    "attributes": {
+     "entity_id": [
+      "light.floor_lamp",
+      "light.ceiling",
+      "light.shelf_strip"
+     ],
+     "friendly_name": "Living Room Lights",
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "color_mode": "color_temp",
+     "brightness": 170,
+     "color_temp_kelvin": 2700,
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535,
+     "supported_features": 40
+    }
+   },
+   "light.floor_lamp": {
+    "state": "on",
+    "last_changed": -1800,
+    "attributes": {
+     "friendly_name": "Floor Lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 0,
+     "color_mode": "brightness",
+     "brightness": 102
+    }
+   },
+   "light.ceiling": {
+    "state": "on",
+    "last_changed": -1800,
+    "attributes": {
+     "friendly_name": "Ceiling",
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "supported_features": 0,
+     "color_mode": "color_temp",
+     "brightness": 230,
+     "color_temp_kelvin": 2700,
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535
+    }
+   },
+   "light.shelf_strip": {
+    "state": "off",
+    "last_changed": -1800,
+    "attributes": {
+     "friendly_name": "Shelf Strip",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.living_room_lights",
+    "pl": "group"
+   },
+   {
+    "ei": "light.floor_lamp",
+    "pl": "hue",
+    "di": "dev-floor",
+    "en": "Light"
+   },
+   {
+    "ei": "light.ceiling",
+    "pl": "hue",
+    "di": "dev-ceiling",
+    "en": "Light"
+   },
+   {
+    "ei": "light.shelf_strip",
+    "pl": "shelly",
+    "di": "dev-shelf",
+    "en": "Light"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-floor",
+    "name": "Floor Lamp",
+    "area_id": "living_room"
+   },
+   {
+    "id": "dev-ceiling",
+    "name": "Ceiling",
+    "area_id": "living_room"
+   },
+   {
+    "id": "dev-shelf",
+    "name": "Shelf Strip",
+    "area_id": "living_room"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "living_room",
+    "name": "Living Room"
+   },
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen"
+   }
+  ]
+ }
+}
