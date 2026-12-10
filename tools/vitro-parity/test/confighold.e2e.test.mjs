@@ -154,7 +154,7 @@ test('config hold: a fragment that never loads holds it 5 s at most', { skip, ti
   }
 });
 
-test('config hold: HA's bookkeeping saying loaded isn't enough; it waits for the strings in hass.localize', { skip, timeout: 20_000 }, async () => {
+test("config hold: HA's bookkeeping saying loaded isn't enough; it waits for the strings in hass.localize", { skip, timeout: 20_000 }, async () => {
   const { browser, page } = await open(STRATEGY);
   try {
     await page.evaluate(() => window.gwFragment.bookedOnly());
