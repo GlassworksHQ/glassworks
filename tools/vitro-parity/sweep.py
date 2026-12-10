@@ -980,8 +980,9 @@ def coverage(report_path, out_md=None, out_json=None):
     cases = {cid: json.loads(t) for cid, t in on_disk().items()}
     rows = {}
     for a in arms:
-        t = rows.setdefault(a["target"], {"found": 0, "visual": 0, "case": 0, "pass": 0, "away": 0, "open": 0, "fail": 0,
-                                          "null": 0, "nullMatch": 0})
+        t = rows.setdefault(a["target"], {"found": 0, "visual": 0, "case": 0, "pass": 0, "away": 0, "open": 0, "fail": 0})
+        t.setdefault("null", 0)
+        t.setdefault("nullMatch", 0)
         if a["arm"] is None:
             # the null axis's arms (#1866) are the sweep's own, not the source's: counted apart, so "Arms found" stays
             # what branches.json has
