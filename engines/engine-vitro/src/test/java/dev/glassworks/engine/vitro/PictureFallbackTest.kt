@@ -323,6 +323,26 @@ class PictureFallbackTest {
         assertTrue("the picture", showsPicture(card))
     }
 
+    @Test fun aTemplateCardsRequestDroppedWhileHiddenIsAskedForAgainWhenItsBackAndShown() {
+        // #1857 review: the retry fires while the card is attached but hidden (its request waits to be shown), then the
+        // card leaves before it shows, which drops that wait. Back and shown, it asks again.
+        PictureFallback.failed("/local/real/robin.png")
+        val card = templateCard("/local/real/robin.png")
+        activity.setContentView(card)
+        settle()
+        card.visibility = View.GONE
+        aMinuteLater()
+        settle()
+        assertEquals("nothing while hidden", 0, requests.count { it == "/local/real/robin.png" })
+        activity.setContentView(View(activity))
+        settle()
+        card.visibility = View.VISIBLE
+        activity.setContentView(card)
+        settle()
+        assertEquals("asked for once it's back and shown", 1, requests.count { it == "/local/real/robin.png" })
+        assertTrue("the picture", showsPicture(card))
+    }
+
     /** Whether [v] shows a picture: an image view with a drawable on it, on screen. */
     private fun showsPicture(v: View) = all(v).filterIsInstance<android.widget.ImageView>()
         .any { it.visibility == View.VISIBLE && it.drawable != null }
