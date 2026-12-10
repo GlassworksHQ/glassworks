@@ -73,4 +73,67 @@ class IslandCompositeTest {
         assertEquals(0, IslandComposite.blackRowsAtBottom(px, w, h, 100, 20, 120, 400))
         assertEquals(0, IslandComposite.blackRowsAtBottom(px, w, h, -50, -50, 0, 0))
     }
+
+    /**
+     * #1599, run 47717062438's first attempt, shard 3, screen `b171`: `x-census-horizontal-stack-button-card-template-name-state`
+     * at w498 is one slot, 1008 x 240 px, holding two island button-cards side by side. Both were captured pure black,
+     * with the stack's gap between them in the page's #111111. The slot as a whole is neither one flat fill nor black
+     * all the way across, so it counted as drawn and was graded a regression at every width. Each island's own rect is
+     * pure black to its bottom: the card wasn't drawn, and couldn't be compared.
+     */
+    private val pageGrey = 0xFF111111.toInt()
+    private val stackW = 1100
+    private val stackH = 300
+    private val slot = intArrayOf(40, 20, 1008, 240)
+    private val left = intArrayOf(40, 20, 486, 240)
+    private val right = intArrayOf(562, 20, 486, 240)
+
+    /** The screen: the page's grey, with [fills] painted over each rect in order. */
+    private fun stackShot(vararg fills: Pair<IntArray, Int>): IntArray {
+        val px = IntArray(stackW * stackH) { pageGrey }
+        for ((r, c) in fills) for (y in r[1] until r[1] + r[3]) for (x in r[0] until r[0] + r[2]) px[y * stackW + x] = c
+        return px
+    }
+
+    private fun crop(px: IntArray): (Int, Int, Int, Int) -> IntArray = { x, y, w, h ->
+        IntArray(w * h) { i -> px[(y + i / w) * stackW + x + i % w] }
+    }
+
+    private fun partial(px: IntArray, islands: List<IntArray> = listOf(left, right)) =
+        IslandComposite.slotPartlyComposited(stackW, stackH, slot, islands, inset = 12, pixels = crop(px))
+
+    @Test
+    fun aStackOfTwoBlackIslandsIsUndrawnThoughItsGapIsNot() {
+        val px = stackShot(left to IslandComposite.BLACK, right to IslandComposite.BLACK)
+        // The slot alone isn't black all the way across: the gap between the islands is the page's grey.
+        assertFalse(IslandComposite.partlyComposited(crop(px)(52, 32, 984, 216), 984, 216, 0, 0, 984, 216, 12))
+        assertTrue(partial(px))
+    }
+
+    @Test
+    fun oneBlackIslandOfTwoIsUndrawnToo() {
+        assertTrue(partial(stackShot(left to card, right to IslandComposite.BLACK)))
+        assertTrue(partial(stackShot(left to IslandComposite.BLACK, right to card)))
+    }
+
+    @Test
+    fun aStackOfDrawnIslandsIsDrawn() {
+        assertFalse(partial(stackShot(left to card, right to card)))
+        // A dark card a level above black is drawn, as for a slot.
+        assertFalse(partial(stackShot(left to 0xFF010101.toInt(), right to pageGrey)))
+        // Without its islands' rects (a slot with no island page), only the slot counts, as before.
+        assertFalse(partial(stackShot(left to IslandComposite.BLACK, right to IslandComposite.BLACK), islands = emptyList()))
+    }
+
+    @Test
+    fun aSlotBlackAllAcrossIsUndrawnWithoutItsIslands() {
+        assertTrue(partial(stackShot(slot to IslandComposite.BLACK), islands = emptyList()))
+    }
+
+    @Test
+    fun anIslandPastTheScreenIsClampedNeverReadOutOfBounds() {
+        val off = intArrayOf(stackW - 100, stackH - 100, 400, 400)
+        assertFalse(partial(stackShot(left to card, right to card), islands = listOf(off)))
+        assertFalse(partial(stackShot(), islands = listOf(intArrayOf(-500, -500, 10, 10))))
+    }
 }

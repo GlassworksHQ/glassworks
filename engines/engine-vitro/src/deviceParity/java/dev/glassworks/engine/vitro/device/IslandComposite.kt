@@ -48,4 +48,24 @@ internal object IslandComposite {
      */
     fun partlyComposited(px: IntArray, stride: Int, height: Int, x: Int, y: Int, w: Int, h: Int, minRows: Int): Boolean =
         blackRowsAtBottom(px, stride, height, x, y, w, h) >= minRows.coerceAtLeast(1)
+
+    /**
+     * Whether a card's [slot] (x, y, w and h, screen px) is only partly composited, inset by [inset] on every side as
+     * the run looks inside a card, with [inset] rows as the band's least height. [pixels] reads a rect of the capture,
+     * already clamped to its [screenW] x [screenH], as ARGB row by row.
+     */
+    fun slotPartlyComposited(
+        screenW: Int, screenH: Int, slot: IntArray, islands: List<IntArray>, inset: Int,
+        pixels: (x: Int, y: Int, w: Int, h: Int) -> IntArray,
+    ): Boolean = listOf(slot).any { r -> rectPartlyComposited(screenW, screenH, r, inset, pixels) }
+
+    private fun rectPartlyComposited(
+        screenW: Int, screenH: Int, r: IntArray, inset: Int, pixels: (x: Int, y: Int, w: Int, h: Int) -> IntArray,
+    ): Boolean {
+        if (r[2] - 2 * inset <= 0 || r[3] - 2 * inset <= 0 || screenW <= 0 || screenH <= 0) return false
+        val x0 = (r[0] + inset).coerceIn(0, screenW - 1); val y0 = (r[1] + inset).coerceIn(0, screenH - 1)
+        val x1 = (r[0] + r[2] - inset).coerceIn(x0 + 1, screenW); val y1 = (r[1] + r[3] - inset).coerceIn(y0 + 1, screenH)
+        val w = x1 - x0; val h = y1 - y0
+        return partlyComposited(pixels(x0, y0, w, h), w, h, 0, 0, w, h, inset)
+    }
 }
