@@ -46,7 +46,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      * [ISLAND_LOSS_WINDOW_MS] (a card that crashes its content process, or a view whose islands the system keeps
      * killing). Their views go to HA's frontend, one page for all of it, until Reload tries the card again, once
      * ([retryGiveUps]), or another Home Assistant ([forgetServer]). A card edited since is another card, and gets its
-     * own chances.
+     * own chances. All of it lives as long as the page ([VitroView]): a new page starts with none.
      */
     val gaveUpIslands = java.util.concurrent.ConcurrentHashMap<String, String>()
 
@@ -55,6 +55,12 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      * ([retryGiveUps]). Main thread.
      */
     private val retriedIslands = HashSet<String>()
+
+    /**
+     * Page losses of the [retriedIslands] since their retry, by card: not windowed, and kept through Reloads, so
+     * [MAX_ISLAND_LOSSES] of them give a card up for good however far apart they come (#1862 review). Main thread.
+     */
+    private val retriedLosses = HashMap<String, Int>()
 
     /** The given-up cards each [gaveUpViews] entry went for, by its key: Reload gives a view back with its cards'. */
     private val gaveUpViewCards = HashMap<String, MutableSet<String>>()
@@ -138,17 +144,26 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         val key = card.raw.toString()
         // Given up already, yet built again (its view's key changed): its view goes now.
         gaveUpIslands[key]?.let { return it }
+        if (key in retriedIslands) {
+            // Tried again by a Reload: each loss since counts, whatever the time or the Reloads between them.
+            val losses = (retriedLosses[key] ?: 0) + 1
+            if (losses < MAX_ISLAND_LOSSES) { retriedLosses[key] = losses; return null }
+            retriedLosses.remove(key)
+            Log.w(TAG, "Island ${card.type}: its page stopped $MAX_ISLAND_LOSSES times since Reload tried it again; HA's frontend draws it from now on")
+            return giveUp(card, key)
+        }
         val times = islandLosses.getOrPut(key) { ArrayDeque() }
         times.addLast(now)
         while (times.isNotEmpty() && now - times.first() > ISLAND_LOSS_WINDOW_MS) times.removeFirst()
         while (times.size > MAX_ISLAND_LOSSES) times.removeFirst()
         if (times.size < MAX_ISLAND_LOSSES) return null
         islandLosses.remove(key)
-        val reason = "a `${card.type}` card whose island page stopped $MAX_ISLAND_LOSSES times in a row"
-        gaveUpIslands[key] = reason
         Log.w(TAG, "Island ${card.type}: its page stopped $MAX_ISLAND_LOSSES times within ${ISLAND_LOSS_WINDOW_MS / 60_000} min; handing it to HA's frontend")
-        return reason
+        return giveUp(card, key)
     }
+
+    private fun giveUp(card: CardConfig, key: String): String =
+        "a `${card.type}` card whose island page stopped $MAX_ISLAND_LOSSES times in a row".also { gaveUpIslands[key] = it }
 
     /** Clears island page-loss history and card/view give-ups, the retried ones too (another Home Assistant). */
     fun clearGiveUps() {
@@ -157,14 +172,18 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         gaveUpIslands.clear()
         gaveUpViews.clear()
         retriedIslands.clear()
+        retriedLosses.clear()
         gaveUpViewCards.clear()
     }
 
     /**
      * Reload: each card given up is tried again (#1549), with its views, but once: one given up again since its retry
      * stays with HA's frontend, whoever presses Reload, an automation on a schedule included, so a card that crashes
-     * its page costs its crashes once more, not on every reload (#1826). The app's restart, an edit to the card, or
-     * another Home Assistant gives it its chances afresh.
+     * its page costs its crashes once more, not on every reload (#1826): a retried card's losses since are counted
+     * across Reloads ([retriedLosses]). Other cards' losses start over. A new page (the app's restart, or the activity
+     * recreated: a locale or font scale change), an edit to the card, or another Home Assistant gives it its chances
+     * afresh. A view stays with HA's frontend while one of its cards does ([gaveUpViewCards]), even one a conditional
+     * card or auto-entities no longer shows: HA's frontend draws that view as well.
      */
     fun retryGiveUps() {
         VitroThreads.assertMain("IslandCoordinator.retryGiveUps")
