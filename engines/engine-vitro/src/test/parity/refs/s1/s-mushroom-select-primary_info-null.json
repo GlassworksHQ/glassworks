@@ -1,0 +1,150 @@
+{
+ "case": "s-mushroom-select-primary_info-null",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6425a68451d0e4eca0bc51838070bb67efb506067e17a1708cc1e136b7e96461",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 262,
+  "height": 136
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 246,
+   "h": 120,
+   "type": "mushroom-select-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Heat Pump Mode",
+   "x": 56,
+   "y": 17,
+   "w": 111.41,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Eco",
+   "x": 56,
+   "y": 36,
+   "w": 21.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Eco",
+   "x": 32,
+   "y": 79,
+   "w": 23.75,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "select.select_option": {
+   "s": "Eco",
+   "a": {
+    "options": [
+     "Comfort",
+     "Eco",
+     "Away"
+    ],
+    "friendly_name": "Heat Pump Mode"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "select.select_option",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Heat Pump"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "select"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "select": {
+     "_": {
+      "default": "mdi:format-list-bulleted"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.select.entity_component._.state_attributes.options.name": "Options"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

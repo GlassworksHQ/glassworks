@@ -596,7 +596,7 @@ BEHAVIOR = re.compile(r"(^|_)(tap|hold|double_tap)_action$")
 # Android's org.json, as the text "null" (`optString`). So each string field Vitro claims gets one more arm, `null`
 # (`s-<target>-<field>-null`), and HA's drawing of it is the spec. The targets it runs on, by glob: the families whose
 # references have been captured so far. Widen it a family at a time (each new case needs its HA reference).
-NULL_AXIS = ("card:tile", "card:entity", "card:button", "card:heading", "row:*")
+NULL_AXIS = ("card:tile", "card:entity", "card:button", "card:heading", "row:*", "card:custom:mushroom-*", "chip:*")
 NULL_ARM = {"value": None, "from": ["#1866: a YAML key left empty reaches the card as JSON null"]}
 
 
