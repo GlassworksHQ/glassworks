@@ -3,6 +3,7 @@
 The branch sweep (sweep.py): the committed s-* cases are what the generator makes from branches.json, each one Vitro
 draws has a reference, every arm the source has is either a case or skipped with a reason, and the two misses of
 2026-11-28 are among the cases."""
+import fnmatch
 import json
 import os
 import sys
@@ -50,6 +51,28 @@ class SweepTest(unittest.TestCase):
         # and an empty one, and the enum values a field is compared with
         self.assertIn("s-mushroom-template-icon-empty", self.cases)
         self.assertIn("s-tile-features_position-inline", self.cases)
+
+    def test_a_string_field_left_empty_is_a_case(self):
+        # #1866: `name:` in YAML is JSON null, which HA's checks read as left out or as set, and Android's optString as
+        # the text "null": each string field Vitro claims, on the null axis's targets, gets a case with it null.
+        case = self.cases["s-tile-name-null"]
+        self.assertIn("name", case["card"])
+        self.assertIsNone(case["card"]["name"])
+        self.assertEqual(case["branches"], [{"field": "name", "arm": "null"}])
+        self.assertIsNone(self.cases["s-row-attribute-suffix-null"]["card"]["entities"][0]["suffix"])
+        null_arms = [a for a in self.arms if a["arm"] is None]
+        self.assertTrue(null_arms)
+        b = json.load(open(S.BRANCHES, encoding="utf-8"))["targets"]
+        native = S.load_native_options()
+        for a in null_arms:
+            # only string fields Vitro claims, never a tap's, and only on the targets NULL_AXIS names
+            self.assertIn("string", b[a["target"]]["fields"][a["field"]]["kind"].split("|"), a)
+            self.assertIn(a["field"], S.claimed_keys(a["target"], native), a)
+            self.assertNotRegex(a["field"], S.BEHAVIOR, a)
+            self.assertTrue(any(fnmatch.fnmatchcase(a["target"], g) for g in S.NULL_AXIS), a)
+        # a boolean field gets none, nor does a target off the axis
+        self.assertNotIn("s-tile-hide_state-null", self.cases)
+        self.assertFalse([cid for cid in self.cases if cid.startswith("s-mushroom-") and cid.endswith("-null")])
 
     def test_a_committed_route_holds_only_for_the_same_inputs(self):
         # A case whose config or fixture changed under the same id needs a fresh route (ParityRoutesDumpTest).

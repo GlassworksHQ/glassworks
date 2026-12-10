@@ -462,6 +462,30 @@ class ParityHarnessSelfTest {
     }
 
     @Test
+    fun aCaseReadsAKeyLeftEmptyAsAPanelDoes() {
+        // #1866: `name:` is JSON null, which Android's org.json reads as the text "null" and the host JVM's org.json:json
+        // as left out. The harness runs under Robolectric, whose sandbox gives Vitro Android's org.json, so a case's
+        // null reaches the cards as on a panel (as the sweep's null cases need). Read the host's way, every one would
+        // pass whatever Vitro does with it: this pins that, should the harness or its dependencies ever change it.
+        val root = java.nio.file.Files.createTempDirectory("parity").toFile()
+        val row = JSONObject().put("entity", "light.x").put("name", JSONObject.NULL)
+        val card = JSONObject().put("type", "entities").put("title", JSONObject.NULL).put("entities", org.json.JSONArray().put(row))
+        val dash = ParityCase.parse("t", JSONObject(JSONObject().put("card", card).toString())).dashboardJson(root)
+        val read = dash.getJSONArray("views").getJSONObject(0).getJSONArray("sections").getJSONObject(0)
+            .getJSONArray("cards").getJSONObject(0)
+        assertEquals("null", read.optString("title"))
+        assertEquals("null", read.optString("title", "fallback"))
+        assertEquals("null", read.getJSONArray("entities").getJSONObject(0).optString("name"))
+        assertEquals("a key it has", "light.x", read.getJSONArray("entities").getJSONObject(0).optString("entity"))
+        assertEquals("a key it lacks", "fallback", read.optString("icon", "fallback"))
+        // and the views a case gives whole, too
+        val view = JSONObject().put("type", "panel")
+            .put("cards", org.json.JSONArray().put(JSONObject().put("type", "tile").put("name", JSONObject.NULL)))
+        val v = ParityCase.parse("v", JSONObject().put("view_config", view)).dashboardJson(root).getJSONArray("views").getJSONObject(0)
+        assertEquals("null", v.getJSONArray("cards").getJSONObject(0).optString("name"))
+    }
+
+    @Test
     fun theReferencesDisplayDataReachesTheCardsAndIsDroppedAfter() {
         org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
         val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()

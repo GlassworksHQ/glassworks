@@ -570,6 +570,8 @@ def slug(v):
         return "unset"
     if v == "":
         return "empty"
+    if v is None:
+        return "null"
     if v == []:
         return "empty-list"
     if v is True:
@@ -588,6 +590,20 @@ def target_slug(target):
 
 
 BEHAVIOR = re.compile(r"(^|_)(tap|hold|double_tap)_action$")
+
+# The null axis (#1866): a YAML key left empty (`name:`) reaches a card as JSON null, which no branch in the source
+# names, and which a card can read three ways: as left out (`config.x ? …`), as set (`config.x !== undefined`), or, on
+# Android's org.json, as the text "null" (`optString`). So each string field Vitro claims gets one more arm, `null`
+# (`s-<target>-<field>-null`), and HA's drawing of it is the spec. The targets it runs on, by glob: the families whose
+# references have been captured so far. Widen it a family at a time (each new case needs its HA reference).
+NULL_AXIS = ("card:tile", "card:entity", "card:button", "card:heading", "row:*")
+NULL_ARM = {"value": None, "from": ["#1866: a YAML key left empty reaches the card as JSON null"]}
+
+
+def null_arm(target, field, spec, claimed):
+    """Whether [field] of [target] gets the null axis's arm: a string field Vitro claims, on a target NULL_AXIS names."""
+    return ("string" in spec["kind"].split("|") and field in claimed and not BEHAVIOR.search(field)
+            and any(fnmatch.fnmatchcase(target, g) for g in NULL_AXIS))
 
 # Cases whose HA render the capture couldn't take, by id, with why: their arms have no case.
 UNCAPTURED = {
@@ -683,7 +699,7 @@ def plan(native=None):
             continue
         base_case[target] = add(target, f"{target}: minimal config (branch sweep)", card, fx, expect, [{"field": None, "arm": "base"}])
         for f, spec in sorted(fields.items()):
-            for a in spec["arms"]:
+            for a in spec["arms"] + ([NULL_ARM] if null_arm(target, f, spec, claimed) else []):
                 rec = {"target": target, "field": f, "arm": a["value"], "claimed": f in claimed}
                 if BEHAVIOR.search(f) or spec["kind"] == "action" or ((target, f) in BEHAVIOR_FIELDS and a["value"] != "$unset"):
                     rec["skip"] = "behavior: changes what a tap does, not the drawing"
