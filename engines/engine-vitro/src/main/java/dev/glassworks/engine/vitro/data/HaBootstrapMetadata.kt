@@ -669,6 +669,7 @@ internal class HaBootstrapMetadata(
     /** The words of a language the user just picked: HA's backend translations again, and its frontend strings. */
     private fun languageChanged() {
         val gen = transport.generation
+        languageChangeSeamForTests?.invoke()
         storeWriteLock.locked {
             if (closed.get()) return
             HaDisplay.forgetTranslations()
@@ -940,3 +941,6 @@ internal class HaBootstrapMetadata(
         val DISPLAY_REGISTRIES = setOf(HassRegistries.Kind.ENTITIES, HassRegistries.Kind.DEVICES, HassRegistries.Kind.AREAS)
     }
 }
+
+/** Tests: runs as a language change starts, before it forgets the words in the old language (a reconnect then, #1834). */
+@Volatile internal var languageChangeSeamForTests: (() -> Unit)? = null

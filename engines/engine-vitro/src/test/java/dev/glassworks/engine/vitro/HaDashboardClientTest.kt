@@ -1078,6 +1078,41 @@ class HaDashboardClientTest {
     }
 
     /**
+     * #1834 review: a reconnect while a language change starts (on HaFrontend's thread, before it forgets the words in
+     * the old language): the new connection's words, asked for and in, are forgotten only to be asked for again on it,
+     * every component's included, never left missing until another refresh.
+     */
+    @Test
+    fun aReconnectAsALanguageChangeStartsLeavesNoWordsMissing() {
+        server.componentTranslations = JSONObject()
+            .put("component.update.entity_component._.state.on", "Update available")
+            .put("component.light.entity_component._.state.on", "On")
+        val gate = java.util.concurrent.CountDownLatch(1)
+        try {
+            val language = aLanguageChangeFromHasStrings(gate)
+            val c = connected()
+            awaitCondition("every component's words on connection 1") { HaDisplay.hasWords("update") }
+            dev.glassworks.engine.vitro.data.languageChangeSeamForTests = {
+                dev.glassworks.engine.vitro.data.languageChangeSeamForTests = null
+                server.dropConnection()
+                awaitConnection(2, "every component's words asked for in the new language") {
+                    everyComponentsWordsOn(2).any { it.optString("language") == language }
+                }
+                c.roundTrip() // and in
+            }
+            gate.countDown()
+            assertTrue("the strings' callback ran", dev.glassworks.engine.vitro.data.HaFrontend.awaitIdle(20_000))
+            awaitCondition("every component's words again, after the change forgot them", timeoutMs = 5_000) { HaDisplay.hasWords("update") }
+            assertEquals("asked for again on connection 2", 2, everyComponentsWordsOn(2).size)
+        } finally {
+            gate.countDown()
+            dev.glassworks.engine.vitro.data.languageChangeSeamForTests = null
+            dev.glassworks.engine.vitro.data.HaFrontend.beforeInstall = null
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    /**
      * #1826: the connect request's answer, the last display request out, brings a waiting sheet's words and leaves a
      * domain it lacked to ask for: the sheet is told then, not once that domain's words are in a round trip later.
      */
