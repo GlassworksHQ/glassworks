@@ -95,27 +95,10 @@ class GenericAndroid(
     override fun panes(ctx: PaneContext, device: ScheduledExecutorService) = emptyList<Pane>()
 
     /**
-     * The Device page, named after the device: silent updates, the update channel (#605), the home screen and turning the
-     * screen off (setup's This device step, #403), device owner, model, the frame version on a device frame, and Android.
+     * The Device page, named after the device: the standard rows ([deviceItems]), with no root update service.
      */
     override fun deviceSection(context: Context, running: (String) -> Pane?): SettingsSection =
-        SettingsSection(DEVICE, friendlyName().ifBlank { "Device" }, listOfNotNull(
-            silentUpdatesItem(context) { SilentUpdates.read(context, SilentUpdates.Root.NONE) },
-            UpdateChannelRow.item(context),
-            SettingsItem.Info({ HOME_TITLE }, { if (Platform.isHomeApp(context)) HOME_YES else HOME_NO }, fixable = { !Platform.isHomeApp(context) }),
-            SettingsItem.Info({ SCREEN_OFF_TITLE }, {
-                when {
-                    sleepMode == SleepMode.BACKLIGHT_OFF -> SCREEN_OFF_BACKLIGHT
-                    !adminActive(context) -> SCREEN_OFF_NO
-                    SilentUpdates.deviceOwner(context) -> SCREEN_OFF_YES_OWNER
-                    else -> SCREEN_OFF_YES
-                }
-            }, fixable = { sleepMode == SleepMode.LOCK && !adminActive(context) }),
-            SettingsItem.Info({ OWNER_TITLE }, { if (SilentUpdates.deviceOwner(context)) "Yes: Glassworks can restart the device and turn the screen off when idle" else "No" }),
-            SettingsItem.Info({ MODEL_TITLE }, { "${hardware.manufacturer} ${hardware.model}".trim() }),
-            *frameRelease?.let { frameVersionItems(context, it, FrameUpdateModel.installs(it, agent)) }.orEmpty().toTypedArray(),
-            SettingsItem.Info({ ANDROID_TITLE }, { Build.VERSION.RELEASE.orEmpty() }),
-        ))
+        SettingsSection(DEVICE, friendlyName().ifBlank { "Device" }, deviceItems(context, this) { SilentUpdates.Root.NONE })
 
     companion object {
         /**
@@ -199,6 +182,31 @@ class GenericAndroid(
                 ) { done -> updates()?.installFrame(done) ?: done("The update service isn't running.") },
             )
         }
+
+        /**
+         * The Device page's standard rows on [frame]: silent updates, the update channel (#605), the home screen and
+         * turning the screen off (setup's This device step, #403), device owner, model, the frame version and update on
+         * a frame with releases of its own (#139), and Android. [root] says whether the frame's root update service is
+         * there ([SilentUpdates.Root.NONE] on a frame without one); it is read with the silent updates row, so keep it
+         * cheap. A device frame without a Device page of its own (the Shelly XL's) shows these.
+         */
+        fun deviceItems(context: Context, frame: Frame, root: () -> SilentUpdates.Root): List<SettingsItem> = listOf(
+            silentUpdatesItem(context) { SilentUpdates.read(context, root()) },
+            UpdateChannelRow.item(context),
+            SettingsItem.Info({ HOME_TITLE }, { if (Platform.isHomeApp(context)) HOME_YES else HOME_NO }, fixable = { !Platform.isHomeApp(context) }),
+            SettingsItem.Info({ SCREEN_OFF_TITLE }, {
+                when {
+                    frame.sleepMode == SleepMode.BACKLIGHT_OFF -> SCREEN_OFF_BACKLIGHT
+                    !adminActive(context) -> SCREEN_OFF_NO
+                    SilentUpdates.deviceOwner(context) -> SCREEN_OFF_YES_OWNER
+                    else -> SCREEN_OFF_YES
+                }
+            }, fixable = { frame.sleepMode == SleepMode.LOCK && !adminActive(context) }),
+            SettingsItem.Info({ OWNER_TITLE }, { if (SilentUpdates.deviceOwner(context)) "Yes: Glassworks can restart the device and turn the screen off when idle" else "No" }),
+            SettingsItem.Info({ MODEL_TITLE }, { "${frame.hardware.manufacturer} ${frame.hardware.model}".trim() }),
+            *frame.frameRelease?.let { frameVersionItems(context, it, FrameUpdateModel.installs(it, frame.agent)) }.orEmpty().toTypedArray(),
+            SettingsItem.Info({ ANDROID_TITLE }, { Build.VERSION.RELEASE.orEmpty() }),
+        )
 
         /**
          * Every frame's Device page row (#422): whether updates install with nobody at the screen, and how to make
