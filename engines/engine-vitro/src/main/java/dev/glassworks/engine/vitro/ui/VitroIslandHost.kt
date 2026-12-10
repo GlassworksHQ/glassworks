@@ -199,8 +199,8 @@ internal fun VitroView.forEachCard(v: View, action: (CardSurface) -> Unit) {
     if (v is android.view.ViewGroup) for (i in 0 until v.childCount) forEachCard(v.getChildAt(i), action)
 }
 
-/** Clears island loss history and card/view give-ups so Reload can retry previously given-up views (#1549). */
-internal fun VitroView.clearIslandGiveUps() = islands.clearGiveUps()
+/** Reload tries given-up island cards and their views again (#1549), each once ([IslandCoordinator.retryGiveUps]). */
+internal fun VitroView.retryIslandGiveUps() = islands.retryGiveUps()
 
 /**
  * The content of island [pages] went away (a crashed or killed content process): they draw nothing again. A dead
@@ -223,7 +223,7 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
     for ((card, views) in lost.values) {
         val reason = islands.countIslandLoss(card, now) ?: continue
         gaveUp = true
-        for (index in views) dashboard?.views?.getOrNull(index)?.let { islands.gaveUpViews[islands.viewKey(it)] = reason }
+        for (index in views) dashboard?.views?.getOrNull(index)?.let { islands.giveUpView(it, card, reason) }
     }
     islands.closePooledIn(pages)
     val hit = HashSet<Int>()

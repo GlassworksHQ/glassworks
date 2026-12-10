@@ -60,13 +60,13 @@ import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.cardFailedInIsland
-import dev.glassworks.engine.vitro.ui.clearIslandGiveUps
 import dev.glassworks.engine.vitro.ui.fallbackReason
 import dev.glassworks.engine.vitro.ui.leaveForFrontend
 import dev.glassworks.engine.vitro.ui.gaveUpReason
 import dev.glassworks.engine.vitro.ui.islandPagesGone
 import dev.glassworks.engine.vitro.ui.learnedViewReason
 import dev.glassworks.engine.vitro.ui.matchedNeedFrontend
+import dev.glassworks.engine.vitro.ui.retryIslandGiveUps
 import dev.glassworks.engine.vitro.ui.svgNeedsFrontend
 import dev.glassworks.engine.vitro.ui.onSubview
 import dev.glassworks.engine.vitro.ui.subviewBack
@@ -1152,9 +1152,9 @@ class VitroEngine(
          * page reload itself.
          */
         override fun reload() {
-            // Asked for: dashboards that failed to read and islands given up after crashes are tried again (#1549).
+            // Dashboards that failed to read and islands given up after crashes are tried again (#1549), each island once (#1826).
             failedDashboards.clear()
-            vitroView.clearIslandGiveUps()
+            vitroView.retryIslandGiveUps()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
                 // The page itself too: Reload tries a dashboard whose config failed natively again.
