@@ -37,7 +37,6 @@
 // languages.json records, so the keys Chromium gives are that capture's. The tables marked "source": "node" take theirs
 // from the Node that runs it, which languages.json records as `durationNode` (their other data stays `node`'s). A full
 // run takes every key from one capture again and drops `durationNode`.
-import { chromium } from 'playwright-core';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -308,6 +307,8 @@ function capture(tag) {
   return out;
 }
 
+// Only a full capture needs the browser: --check and --strings run without playwright (CI's scripts job).
+const { chromium } = await import('playwright-core');
 const browser = await (async () => {
   const opts = process.env.CHROME ? { executablePath: process.env.CHROME } : {};
   try { return await chromium.launch({ headless: true, ...opts }); } catch (e) {
