@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
-import org.json.JSONArray
 
 /**
  * Which More Info dialogs Vitro's sheet ([MoreInfoSheet]) draws, and which go to Home Assistant's frontend instead.
@@ -38,11 +37,11 @@ internal object MoreInfoRoute {
         if (s?.attributes?.containsKey("custom_ui_more_info") == true) "a custom more-info element (custom_ui_more_info)" else null
 
     /**
-     * What every control view of the sheet's own leaves to HA's frontend: a custom more-info element ([customUi]), and
-     * a group entity's members, which more-info-content lists under its control (`attributes.entity_id`).
+     * What every control view of the sheet's own leaves to HA's frontend: a custom more-info element ([customUi]). A
+     * group's or a scene's members, which more-info-content lists under its control, the sheet draws itself
+     * ([MoreInfoMembers], #1894).
      */
-    fun entityGap(domain: String, s: EntityState?): String? =
-        customUi(s) ?: if (memberCount(s) > 0) "a group's member list in $domain's dialog" else null
+    fun entityGap(s: EntityState?): String? = customUi(s)
 
     /** A domain HA has a dialog of its own for, which the sheet doesn't draw: HA's frontend, after [customUi]. */
     fun haDialog(domain: String, s: EntityState?): String? = customUi(s) ?: "$domain's dialog"
@@ -61,12 +60,6 @@ internal object MoreInfoRoute {
 
     /** `DOMAINS_HIDE_DEFAULT_MORE_INFO` whose state row is a control the sheet doesn't draw. */
     internal val HA_ROW_CONTROLS = setOf("input_text", "text")
-
-    private fun memberCount(s: EntityState?): Int = when (val v = s?.attributes?.get("entity_id")) {
-        is List<*> -> v.size
-        is JSONArray -> v.length()
-        else -> 0
-    }
 }
 
 /** HA's `supportsFeature`: [bit] is set in the entity's `supported_features`. */

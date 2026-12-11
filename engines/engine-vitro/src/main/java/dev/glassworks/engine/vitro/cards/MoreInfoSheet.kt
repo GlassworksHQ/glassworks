@@ -21,7 +21,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
@@ -610,7 +609,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             MoreInfoBinding(buildSensor(id, stateRow = false))
         } else {
             controlShape = MoreInfoControlShape.of(id.substringBefore('.'), s)
-            presenter.mount(host, id, s)
+            withMembersSection(ctx, body, id, presenter.mount(host, id, s), { r -> inFrontend?.invoke(id, "info", "More Info: $r") }) { members = it }
         }
         binding = bound
         releasers += {
@@ -628,6 +627,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** The dialog showing ([buildBody]), for [reconnected]. */
     private var binding: MoreInfoBinding? = null
+
+    /** The members section under the dialog's control ([withMembersSection]), while the info view shows. */
+    private var members: MoreInfoMembersView? = null
 
     /** What the sheet gives a [MoreInfoPresenter]. */
     private inner class SheetHost : MoreInfoHost {
@@ -707,7 +709,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         /** more-info-siren: the toggle; the tones, volume and duration open a view of their own ("More controls"). */
         val SIREN: MoreInfoPresenter = object : Adapter(setOf("siren"), build = { id, domain, _ -> buildToggle(id, domain) }) {
             override fun handOff(entityId: String, state: EntityState?): String? =
-                MoreInfoRoute.entityGap("siren", state)
+                MoreInfoRoute.entityGap(state)
                     ?: if (state.supports(SIREN_TONES or SIREN_VOLUME or SIREN_DURATION)) "siren's advanced controls" else null
         }
 
@@ -724,18 +726,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** more-info-fan's speed; its preset menu, direction and oscillation are HA's ([MoreInfoGaps.fan]). */
         val FAN: MoreInfoPresenter = object : Adapter(setOf("fan"), build = { id, _, s -> buildFan(id, s) }) {
-            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap("fan", state) ?: MoreInfoGaps.fan(state)
-        }
-
-        /**
-         * A camera's dialog has no history (HA's `_shouldShowHistory`). HA 2026.12's dialog adds a microphone button
-         * for a camera whose capabilities say `two_way_audio` (`more-info-camera.ts`), which the sheet doesn't draw
-         * yet (#1895): known when More Info opens, the dialog is HA's from the start ([cameraGap]); learned while the
-         * sheet shows, it goes to HA's then ([buildCamera]), as HA's own dialog only shows the button once the answer is in.
-         */
-        val CAMERA: MoreInfoPresenter = object : Adapter(setOf("camera"), hasHistoryTab = false, build = { id, _, _ -> buildCamera(id) }) {
-            override fun handOff(entityId: String, state: EntityState?, store: EntityStore?): String? =
-                handOff(entityId, state) ?: cameraGap(entityId, state, store)
+            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap(state) ?: MoreInfoGaps.fan(state)
         }
 
         val CLIMATE: MoreInfoPresenter = Adapter(setOf("climate")) { id, _, _ -> buildClimate(id) }
@@ -748,7 +739,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** more-info-lock's lock and unlock; a lock that opens has HA's Open button ([MoreInfoGaps.lock]). */
         val LOCK: MoreInfoPresenter = object : Adapter(setOf("lock"), build = { id, _, _ -> buildLock(id) }) {
-            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap("lock", state) ?: MoreInfoGaps.lock(state)
+            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap(state) ?: MoreInfoGaps.lock(state)
         }
 
         val MEDIA_PLAYER: MoreInfoPresenter = Adapter(setOf("media_player")) { id, _, _ -> buildMedia(id) }
@@ -756,11 +747,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         /** Drawn from HA's own parts (the state header, the modes select) inside its 24 px `.content`. */
         val ALARM: MoreInfoPresenter = Adapter(setOf("alarm_control_panel"), MoreInfoPadding.CONTENT) { id, _, s -> buildAlarm(id, s) }
 
-        val ACTION: MoreInfoPresenter = Adapter(setOf("script", "scene")) { id, domain, _ -> buildAction(id, domain) }
+        val ACTION: MoreInfoPresenter = Adapter(setOf("script")) { id, _, _ -> buildScript(id) }
 
         /**
          * HA's default dialog with the domain's state row: a select's menu, a button's Press ([MoreInfoStateCard]). Its
-         * own presenter, as these are dialogs the sheet draws (a group's member list goes to HA's).
+         * own presenter, as these are dialogs the sheet draws.
          */
         val STATE_ROW: MoreInfoPresenter = Adapter(setOf("select", "input_select", "button", "input_button"),
             MoreInfoPadding.SENSOR, hasHistoryTab = false) { id, _, _ -> buildSensor(id, stateRow = true) }
@@ -771,16 +762,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             override fun handOff(entityId: String, state: EntityState?): String? =
                 MoreInfoRoute.handOff(entityId, state)
         }
-
-        /** Why HA shows the camera's dialog: its microphone button, by what [store]'s connection knows of [entityId] now. */
-        internal fun cameraGap(entityId: String, state: EntityState?, store: EntityStore?): String? {
-            // HA's player asks only a camera with the STREAM feature; without it, `two_way_audio: false` (ha-camera-stream).
-            if (store == null || !state.supports(dev.glassworks.engine.vitro.camera.CameraStreamChoice.FEATURE_STREAM)) return null
-            return if (dev.glassworks.engine.vitro.camera.CameraKnowledge.of(store).twoWayAudio(entityId) == true) CAMERA_TWO_WAY else null
-        }
-
-        /** The hand-off's reason for a two-way camera. */
-        internal const val CAMERA_TWO_WAY = "camera's two-way audio"
 
         /** HA's `SirenEntityFeature` bits behind its advanced controls. */
         private const val SIREN_TONES = 4
@@ -946,6 +927,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             wheel?.visibility = if (m == LightMode.COLOR) VISIBLE else GONE
             temp?.visibility = if (m == LightMode.TEMP) VISIBLE else GONE
             modeButtons.forEach { (k, b) -> b.chosen = k == m }
+            members?.mainControl = MoreInfoMembers.controlOf(m)
             if (changed) {
                 when (m) {
                     LightMode.BRIGHTNESS -> slider
@@ -1732,12 +1714,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
     }
 
-    private fun buildAction(id: String, domain: String): (EntityState?) -> Unit {
+    private fun buildScript(id: String): (EntityState?) -> Unit {
         val timeLabel = timeLabel()
-        val (caption, service) = if (domain == "script") HaText.ui("ui.card.script.run") to "turn_on"
-        else HaText.ui("ui.card.scene.activate") to "turn_on"
         val button = text(16f, Color.WHITE, Inter.MEDIUM).apply {
-            this.text = caption
+            this.text = HaText.ui("ui.card.script.run")
             gravity = Gravity.CENTER
             setPadding(ctx.px(36f), 0, ctx.px(36f), 0)
             background = GradientDrawable().apply {
@@ -1748,139 +1728,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             ripple(this)
             // A script with fields never runs from here without them: HA's own dialog, with their form, takes More
             // Info for such a script (VitroView.openMoreInfo), and this sheet doesn't start it.
-            setOnGuardedClick {
-                if (domain == "script") EntityRowControls.runScript(ctx, id, onFields = {})
-                else ctx.callService(domain, service, JSONObject().put("entity_id", id), null)
-            }
+            setOnGuardedClick { EntityRowControls.runScript(ctx, id, onFields = {}) }
         }
         addCentered(button, topDp = 24f, heightDp = 52f)
         addCentered(timeLabel, topDp = 12f)
         return { s -> timeLabel.text = relativeTime(s) }
-    }
-
-    private fun buildCamera(id: String): (EntityState?) -> Unit {
-        val image = AspectImageView(ctx.context).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            background = GradientDrawable().apply {
-                cornerRadius = 16f * ctx.dp
-                setColor(CardSurface.withAlpha(theme.primaryTextColor, 0.06f))
-            }
-            clipToOutline = true
-        }
-        // The live players' views, over the still, in its rounded shape. The feed starts once the sheet is in a window
-        // that shows, pauses while the window is hidden (the screen off, the app in the background) and goes on when it
-        // shows again, as on the picture cards.
-        var feedRef: LiveCameraFeed? = null
-        // Posted, so the first state bind lands first; until then the feed waits.
-        var bound = false
-        var open = true
-        var started = false
-        var windowVisible = false
-        fun follow() {
-            val f = feedRef ?: return
-            if (!open || !bound) return
-            runCatching {
-                if (windowVisible) {
-                    if (!started) {
-                        started = true
-                        f.start()
-                    } else {
-                        f.setActive(true)
-                    }
-                } else if (started) {
-                    f.setActive(false)
-                }
-            }
-        }
-        val streamHost = object : FrameLayout(ctx.context) {
-            override fun onAttachedToWindow() {
-                super.onAttachedToWindow()
-                // Android calls back on attach only when the window isn't GONE: read it here.
-                windowVisible = windowVisibility == VISIBLE
-                follow()
-            }
-
-            override fun onWindowVisibilityChanged(visibility: Int) {
-                super.onWindowVisibilityChanged(visibility)
-                windowVisible = visibility == VISIBLE
-                follow()
-            }
-        }.apply {
-            background = GradientDrawable().apply {
-                cornerRadius = 16f * ctx.dp
-                setColor(Color.TRANSPARENT)
-            }
-            clipToOutline = true
-        }
-        val frame = FrameLayout(ctx.context).apply {
-            addView(image, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(streamHost, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(liveBadge(), LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
-                topMargin = ctx.px(10f); marginEnd = ctx.px(10f)
-            })
-        }
-        body.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(8f) })
-        val status = text(14f, theme.secondaryTextColor, Inter.MEDIUM)
-        body.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(12f) })
-
-        var picture: String? = ctx.store[id]?.entityPicture
-        // HA's ha-camera-stream (WebRTC, HLS, then MJPEG), snapshots every 1.5 s if none plays.
-        // It comes first for a video slot: with every slot held by the cards behind, it takes one of theirs.
-        val feed = LiveCameraFeed(ctx, id, { picture }, host = streamHost, cardType = "more-info", foreground = true, still = image) { bmp ->
-            image.setImageBitmap(bmp)
-        }
-        feedRef = feed
-        // The capabilities the players ask for: a two-way camera's dialog is HA's once they say so ([Presenters.CAMERA]).
-        // Posted: an answer already in when the body builds hands off after the build, not inside it.
-        val stopListening = dev.glassworks.engine.vitro.camera.CameraKnowledge.of(ctx.store).whenAnswered(id) {
-            ctx.main.post {
-                val handOff = inFrontend
-                if (open && !dismissed && trace == null && handOff != null) {
-                    Presenters.cameraGap(id, ctx.store[id], ctx.store)?.let { reason -> handOff(id, "info", "More Info: $reason") }
-                }
-            }
-        }
-        releasers += {
-            open = false
-            stopListening()
-            feed.stop()
-        }
-        ctx.main.post {
-            bound = true
-            follow()
-        }
-        return { s ->
-            picture = s?.entityPicture
-            val label = when (s?.state) {
-                null -> HaText.ui("state.default.unknown")
-                "idle" -> "Idle"
-                "streaming" -> "Streaming"
-                "recording" -> "Recording"
-                else -> s.formattedState()
-            }
-            status.text = listOf(label, relativeTime(s)).filter { it.isNotEmpty() }.joinToString(" · ")
-        }
-    }
-
-    /** The green `LIVE` pill over the camera picture. */
-    private fun liveBadge(): LinearLayout = LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(ctx.px(8f), ctx.px(4f), ctx.px(10f), ctx.px(4f))
-        background = GradientDrawable().apply {
-            cornerRadius = 999f
-            setColor(0xE62E7D32.toInt())
-        }
-        addView(View(ctx.context).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.WHITE)
-            }
-        }, LinearLayout.LayoutParams(ctx.px(6f), ctx.px(6f)).apply { marginEnd = ctx.px(6f) })
-        addView(text(11f, Color.WHITE, Inter.MEDIUM).apply {
-            this.text = "LIVE"
-            setCssLetterSpacing(0.08f)
-        })
     }
 
     /**

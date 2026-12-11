@@ -100,7 +100,7 @@ class CameraTwoWayHandOffTest {
     fun aKnownTwoWayCameraOpensHasDialog() {
         assertNull("unknown: HA's dialog has no button yet", MoreInfoRoute.handOff(id, camera(), store))
         answer(capabilities(true))
-        assertEquals(MoreInfoSheet.Presenters.CAMERA_TWO_WAY, MoreInfoRoute.handOff(id, camera(), store))
+        assertEquals(dev.glassworks.engine.vitro.cards.MoreInfoCameraPresenter.TWO_WAY, MoreInfoRoute.handOff(id, camera(), store))
         // HA never asks a camera without the STREAM feature: no button.
         assertNull(MoreInfoRoute.handOff(id, camera(features = 0), store))
         // Nothing to ask without the connection's knowledge.
