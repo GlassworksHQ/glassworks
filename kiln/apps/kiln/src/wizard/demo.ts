@@ -398,7 +398,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       return;
     case 'undo-reset-no-usb': // step 2 in factory mode when no panel was picked: try again or continue to recovery mode
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, note: { kind: 'ok', title: t('undo.unreachable.title'), sub: t('undo.unreachable.wipes', { reason: t('undo.noPanelPicked'), app: frame.app }) } } });
+      dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, note: { kind: 'ok', title: t('undo.unreachable.title'), sub: t('undo.unreachable.wipes', { reason: t('undo.noPanelPicked'), app: frame.app }, ['reason']) } } });
       dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
       return;
     case 'undo-unreadable': // this browser has a backup, but IndexedDB fails to read it

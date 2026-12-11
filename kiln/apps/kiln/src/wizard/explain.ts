@@ -117,13 +117,13 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
   const fix = (before && e instanceof BackupRefused) || e instanceof WipeRefused || e instanceof WipeFailed
     ? rule!.fix
     : before && named('NotFoundError')(e) && at === pickAt
-    ? t('explain.fix.thenUndo', { fix: rule!.fix })
+    ? t('explain.fix.thenUndo', { fix: rule!.fix }, ['fix'])
     : changed
       ? t('explain.fix.undo')
       : rule?.fix ?? (installed ? t('explain.fix.installed') : t('explain.fix.startAgain'));
   return {
     title: rule?.title ?? (changed ? t('explain.title.writing') : t('explain.title.other')),
-    body: t('explain.body', { said, fix }),
+    body: t('explain.body', { said, fix }, ['said', 'fix']),
     happened: said,
     fix,
     wrote: changed,

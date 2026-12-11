@@ -387,11 +387,12 @@ export class Session extends StandardSession {
       if (depth === 'factory') {
         // the restore needs no Android: allow going on without the clean-up, for a backup it can restore
         if (!started && !(await this.checkUndoBackup(files))) return;
-        const sub = wipes ? t('undo.unreachable.wipes', { reason: sent, app: this.d.frame.app }) : t('undo.unreachable.keep', { reason: sent });
+        // the reason is ours when nothing was picked, else the engine's (which stays English)
+        const sub = wipes ? t('undo.unreachable.wipes', { reason: sent, app: this.d.frame.app }, ['reason']) : t('undo.unreachable.keep', { reason: sent }, ['reason']);
         this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, ...(started ? { locked: true } : {}), note: { kind: 'ok', title: t('undo.unreachable.title'), sub } } });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: t('undo.connectFailed.title'), sub: started ? t('undo.connectFailed.started', { reason: sent }) : t('undo.connectFailed.body', { reason: sent }) } } });
+      this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: t('undo.connectFailed.title'), sub: started ? t('undo.connectFailed.started', { reason: sent }, ['reason']) : t('undo.connectFailed.body', { reason: sent }, ['reason']) } } });
     } finally {
       // each give-back picks the panel again: let go of this one's USB first
       await (panel as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
