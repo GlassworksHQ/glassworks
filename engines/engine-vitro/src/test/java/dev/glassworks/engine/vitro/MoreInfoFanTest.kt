@@ -77,9 +77,12 @@ class MoreInfoFanTest {
         // `fanPercentageToSpeed(67)`: medium is the current speed; a tap on it sends nothing.
         select.options.getValue("medium").performClick()
         assertEquals(emptyList<String>(), services)
-        // `fanSpeedToPercentage`: `Math.floor(3 * 33.33)`.
+        // `fanSpeedToPercentage`: `Math.floor(3 * 33.333333333333336)`, 100 in JavaScript's doubles as here.
         select.options.getValue("high").performClick()
-        assertEquals(listOf("""fan.set_percentage {"entity_id":"$ID","percentage":99}"""), services)
+        assertEquals(listOf("""fan.set_percentage {"entity_id":"$ID","percentage":100}"""), services)
+        // `speedValue`: the pick shows at once.
+        assertEquals(android.graphics.drawable.GradientDrawable::class.java, select.options.getValue("high").background?.javaClass)
+        assertEquals(null, select.options.getValue("medium").background)
         // No power button with speed buttons.
         assertTrue(shown(sheet, View::class.java).none { it.contentDescription == "Turn off" })
     }
