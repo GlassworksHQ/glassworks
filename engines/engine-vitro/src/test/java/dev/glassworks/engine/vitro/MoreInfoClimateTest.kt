@@ -109,7 +109,10 @@ class MoreInfoClimateTest {
         val shown = menus(sheet)
         assertEquals(listOf("Modus", "Kühlen"), texts(shown[0]))
         assertEquals(listOf("Voreinstellung", "Öko"), texts(shown[1]))
-        assertEquals("Kühlt", all(sheet).filterIsInstance<ThermostatDialView>().first { it.isShown }.label)
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().first { it.isShown }
+        assertEquals("Kühlt", dial.label)
+        // TalkBack reads the dial's description: HA's words there too (HeyDeer on #1917).
+        assertTrue("${dial.contentDescription}", dial.contentDescription.toString().contains("Kühlt"))
     }
 
     @Test
