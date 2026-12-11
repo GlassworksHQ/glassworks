@@ -1,0 +1,8 @@
+{
+ "title": "HA's History panel with nothing picked: its start state, \"Start by choosing…\" (#1736)",
+ "route": "frontend",
+ "panel": "/history",
+ "fixture": {
+  "states": {}
+ }
+}

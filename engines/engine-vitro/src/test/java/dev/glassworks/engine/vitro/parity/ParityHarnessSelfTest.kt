@@ -387,6 +387,22 @@ class ParityHarnessSelfTest {
         assertTrue(!ParityCompare.haCuts(t(282.0, clipped = false), slot))
     }
 
+    /** A `panel` case (#1736): a page of HA's frontend by its URL, which Vitro hands to HA's frontend for now. */
+    @Test
+    fun aPanelCaseIsHasPageRoutedToItsFrontend() {
+        val root = ParityFiles.committed
+        val ok = ParityCase.parse("p", JSONObject().put("panel", "/history?entity_id=sensor.a").put("route", "frontend"))
+        assertEquals("/history?entity_id=sensor.a", ok.panel)
+        assertEquals(ParityRoute.FRONTEND, ParityRoute.of(ok, root)?.first)
+        assertTrue(ParityRoute.of(ok, root)?.second.orEmpty().contains("history panel"))
+        fun refused(o: JSONObject) = runCatching { ParityCase.parse("p", o) }.isFailure
+        assertTrue("a path on HA", refused(JSONObject().put("panel", "history").put("route", "frontend")))
+        assertTrue("not native yet", refused(JSONObject().put("panel", "/history")))
+        assertTrue("a page of its own", refused(JSONObject().put("panel", "/history").put("route", "frontend").put("card", JSONObject().put("type", "tile"))))
+        assertTrue("compared as HA draws it", refused(JSONObject().put("panel", "/history").put("route", "frontend").put("compare", "route")))
+        assertTrue("no dashboard to build", runCatching { ok.dashboardJson(root) }.isFailure)
+    }
+
     @Test
     fun aCaseWithAMistypedFrameIsCaught() {
         val ids = setOf("s1", "tablet", "mirror")

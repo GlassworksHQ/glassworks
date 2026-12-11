@@ -303,6 +303,10 @@ def panels():
     out[DASHBOARD] = {"component_name": "lovelace", "icon": "mdi:view-dashboard", "title": "Vitro harness",
                       "config": {"mode": "storage"}, "url_path": DASHBOARD, "require_admin": False,
                       "show_in_sidebar": False, "config_panel_domain": None}
+    # HA core's built-in History panel (`frontend.async_register_built_in_panel(hass, "history", "history",
+    # "mdi:chart-box")`): the harness's panel cases open it (`"panel": "/history?…"`, #1736).
+    out["history"] = {"component_name": "history", "icon": "mdi:chart-box", "title": "history", "config": None,
+                      "url_path": "history", "require_admin": False, "config_panel_domain": None}
     return out
 
 
