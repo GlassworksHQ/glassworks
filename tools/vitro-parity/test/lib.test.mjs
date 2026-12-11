@@ -557,7 +557,7 @@ test('keepCall keeps the energy preferences and info only from the fake HA', asy
   }
 });
 
-test('keepCall keeps the add-target picker's registry reads only from the fake HA and only on a panel's page', async () => {
+test("keepCall keeps the add-target picker's registry reads only from the fake HA and only on a panel's page", async () => {
   const { keepCall } = await import('../lib/wsdata.mjs');
   for (const type of ['config/device_registry/list', 'config/area_registry/list', 'config/label_registry/list', 'config_entries/get', 'frontend/get_translations']) {
     const call = { request: { type } };
