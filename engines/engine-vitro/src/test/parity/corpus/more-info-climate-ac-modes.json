@@ -1,0 +1,82 @@
+{
+ "title": "HA 2026.12: More Info of an AC with fan, swing and horizontal swing modes and presets (#1906, the maintainer's report: supported_features 395 plus swing and presets): Mode, Preset, Fan mode, Swing mode and Horizontal swing mode menus",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "climate.living_room"
+ },
+ "more_info": "climate.living_room",
+ "expect": {
+  "climate.living_room": "cool"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "climate.living_room": {
+    "state": "cool",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Living Room",
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "current_temperature": 26,
+     "hvac_modes": [
+      "off",
+      "cool",
+      "dry",
+      "fan_only",
+      "heat_cool"
+     ],
+     "temperature": 24,
+     "hvac_action": "cooling",
+     "fan_modes": [
+      "low",
+      "medium",
+      "high",
+      "auto"
+     ],
+     "fan_mode": "auto",
+     "swing_modes": [
+      "off",
+      "vertical",
+      "horizontal",
+      "both"
+     ],
+     "swing_mode": "vertical",
+     "swing_horizontal_modes": [
+      "off",
+      "on"
+     ],
+     "swing_horizontal_mode": "off",
+     "preset_modes": [
+      "none",
+      "eco",
+      "boost",
+      "sleep"
+     ],
+     "preset_mode": "none",
+     "supported_features": 955
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.living_room",
+    "pl": "demo",
+    "di": "dev-living-room-thermostat",
+    "en": "Thermostat"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-thermostat",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

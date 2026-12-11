@@ -1,0 +1,58 @@
+{
+ "title": "HA 2026.12, light theme: More Info of a thermostat in heat/cool with a low and a high target (#1906): the range dial, its − and + on the low end, and the Mode menu",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "dark": false,
+ "card": {
+  "type": "tile",
+  "entity": "climate.living_room"
+ },
+ "more_info": "climate.living_room",
+ "expect": {
+  "climate.living_room": "heat_cool"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "climate.living_room": {
+    "state": "heat_cool",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Living Room",
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "current_temperature": 21.5,
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool",
+      "heat_cool"
+     ],
+     "temperature": null,
+     "target_temp_low": 20,
+     "target_temp_high": 24,
+     "hvac_action": "idle",
+     "supported_features": 386
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.living_room",
+    "pl": "demo",
+    "di": "dev-living-room-thermostat",
+    "en": "Thermostat"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-thermostat",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

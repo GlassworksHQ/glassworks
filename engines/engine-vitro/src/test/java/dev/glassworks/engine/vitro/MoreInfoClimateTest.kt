@@ -89,7 +89,8 @@ class MoreInfoClimateTest {
         // PRESET 16, FAN 8, SWING 32, SWING_HORIZONTAL 512; a list missing hides its menu.
         val sheet = open("supported_features" to (1 or 8 or 16 or 32 or 512), "preset_modes" to listOf("eco", "comfort"),
             "preset_mode" to "eco", "fan_modes" to listOf("low"), "swing_modes" to listOf("off", "vertical"), "swing_mode" to "off")
-        assertEquals(listOf("Mode", "Preset", "Fan mode", "Swing mode"), menus(sheet).map { texts(it).first() })
+        // Without HA's translations, each attribute's own words (computeAttributeNameDisplay's fallback).
+        assertEquals(listOf("Mode", "Preset mode", "Fan mode", "Swing mode"), menus(sheet).map { texts(it).first() })
     }
 
     @Test

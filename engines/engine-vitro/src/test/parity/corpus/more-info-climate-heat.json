@@ -1,0 +1,53 @@
+{
+ "title": "HA 2026.12: More Info of a thermostat heating to one target (#1906): the current temperature, the 320 px dial with \"Heating\" and its − and +, and the Mode menu",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "climate.living_room"
+ },
+ "more_info": "climate.living_room",
+ "expect": {
+  "climate.living_room": "heat"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "climate.living_room": {
+    "state": "heat",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Living Room",
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "current_temperature": 21.5,
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "temperature": 22,
+     "hvac_action": "heating",
+     "supported_features": 385
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.living_room",
+    "pl": "demo",
+    "di": "dev-living-room-thermostat",
+    "en": "Thermostat"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-thermostat",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

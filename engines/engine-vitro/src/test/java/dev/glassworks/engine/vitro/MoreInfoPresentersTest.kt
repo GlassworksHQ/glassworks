@@ -135,6 +135,8 @@ class MoreInfoPresentersTest {
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            // HA's config: formatEntityAttributeValue takes the temperature's unit from its unit system.
+            haConfig = { org.json.JSONObject().put("unit_system", org.json.JSONObject().put("temperature", "°C")) },
         )
         for ((current, shown) in listOf(19 to "19\u00A0°C", 18.25 to "18.25\u00A0°C")) {
             store.putLocal(EntityState("climate.hall", "heat", mapOf("current_temperature" to current, "temperature" to 21.0,
