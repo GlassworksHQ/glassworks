@@ -1,7 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 package dev.glassworks.generic
 
 import dev.glassworks.engine.gecko.GeckoPinHarness
@@ -70,6 +66,17 @@ class RestartWaitsForGeckoTest {
         assertFalse(done())
         h.advance(600)
         assertTrue(done())
+    }
+
+    @Test
+    fun `a helper that answers late still has the restart go 5 s after it was asked`() = harness(notRunning = true).use { h ->
+        val done = h.beforeRestart()
+        h.advance(4_000)
+        h.helperInstalled()
+        h.advance(900)
+        assertFalse(done())
+        h.advance(200)
+        assertTrue("not 2.5 s after the late answer", done())
     }
 
     @Test

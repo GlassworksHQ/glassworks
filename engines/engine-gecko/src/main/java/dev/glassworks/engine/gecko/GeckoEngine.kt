@@ -132,7 +132,7 @@ class GeckoEngine(
      * add-ons it starts at launch (`addonStartup.json.lz4`) about 1.5 s after an install. The app's restart kills the
      * process without letting Gecko shut down, so a restart in between (setup's, when it finds Home Assistant on a
      * new install) left a helper Gecko never starts again. So: done once the helper has answered and that save is due,
-     * at once when it was long ago, and never later than [RESTART_WAIT_MAX_MS] from now.
+     * at once when it was long ago, and never later than [RESTART_WAIT_MAX_MS] after the call.
      */
     override fun beforeRestart(done: () -> Unit) {
         val h = helper ?: return done() // no page opened in this process: Gecko has installed nothing
@@ -140,15 +140,15 @@ class GeckoEngine(
         var finished = false
         val finish = Runnable { if (!finished) { finished = true; done() } }
         main.postDelayed(finish, RESTART_WAIT_MAX_MS)
+        // The deadline above stays: a helper that answers late gets its save time only within it.
         val afterSave = Runnable {
             val wait = (helperSettledAt ?: SystemClock.elapsedRealtime()) + ADDON_SAVE_MS - SystemClock.elapsedRealtime()
             if (wait <= 0) {
                 main.removeCallbacks(finish)
                 finish.run()
             } else {
-                Log.i(logTag, "Restart waits $wait ms for Gecko to save its add-ons")
-                main.removeCallbacks(finish)
-                main.postDelayed(finish, minOf(wait, RESTART_WAIT_MAX_MS))
+                Log.i(logTag, "Restart waits up to $wait ms for Gecko to save its add-ons")
+                main.postDelayed(finish, wait)
             }
         }
         if (helperSettledAt != null) afterSave.run()
@@ -225,7 +225,8 @@ class GeckoEngine(
                 // The helper only started now (#1890). A page that began before it has no window.externalApp, and
                 // Home Assistant's frontend gave up on signing in when it found none. Load that page again. Once: the
                 // cached result stays restarted, and a later session (after a content process crash) has the helper.
-                if (h?.restarted == true && !lateHelperHandled && !closed && s === session) {
+                if (h?.restarted == true) main.post {
+                    if (lateHelperHandled || closed || s !== session) return@post
                     lateHelperHandled = true
                     pageBegan?.let {
                         Log.i(logTag, "Helper extension started late; loading the page again")
