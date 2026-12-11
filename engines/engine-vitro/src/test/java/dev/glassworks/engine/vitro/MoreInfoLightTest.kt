@@ -22,6 +22,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -171,5 +172,38 @@ class MoreInfoLightTest {
         // Off, no handle: the whole height.
         slider.active = false
         assertEquals((1f - 49f / 99f) * h, slider.barTop(), 0.5f)
+    }
+
+    @Test
+    fun anUnavailableLightsSlidersTakeNoTouchKeyOrTalkBackEdit() {
+        // ha-state-control-light-brightness and light-color-temp-picker: `.disabled=${state === UNAVAILABLE}`.
+        val sheet = open("unavailable", "supported_color_modes" to listOf("color_temp"), "min_color_temp_kelvin" to 2000, "max_color_temp_kelvin" to 6500)
+        val slider = all(sheet).filterIsInstance<VerticalSliderPillView>().single { it.isShown }
+        val temp = all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.ColorTempSliderView>().single()
+        for (v in listOf<View>(slider, temp)) {
+            assertFalse(v.isEnabled)
+            val down = android.view.MotionEvent.obtain(0L, 0L, android.view.MotionEvent.ACTION_DOWN, 10f, 10f, 0)
+            val up = android.view.MotionEvent.obtain(0L, 10L, android.view.MotionEvent.ACTION_UP, 10f, 10f, 0)
+            assertFalse(v.onTouchEvent(down))
+            v.onTouchEvent(up)
+            assertFalse(v.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+            assertFalse(v.onKeyDown(android.view.KeyEvent.KEYCODE_MOVE_END, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MOVE_END)))
+        }
+        ShadowLooper.idleMainLooper()
+        assertEquals(emptyList<String>(), services)
+    }
+
+    @Test
+    fun theBrightnessSlidersTalkBackRangeStartsAtOne() {
+        // ha-control-slider's `min` is 1 for a light: TalkBack and keys can't reach 0 % (off) either.
+        val sheet = open("on", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 3)
+        val slider = all(sheet).filterIsInstance<VerticalSliderPillView>().single { it.isShown }
+        val info = android.view.accessibility.AccessibilityNodeInfo.obtain()
+        slider.onInitializeAccessibilityNodeInfo(info)
+        assertEquals(1f, info.rangeInfo.min)
+        slider.onKeyDown(android.view.KeyEvent.KEYCODE_MOVE_HOME, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MOVE_HOME))
+        slider.onKeyUp(android.view.KeyEvent.KEYCODE_MOVE_HOME, android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MOVE_HOME))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","brightness_pct":1}"""), services)
     }
 }

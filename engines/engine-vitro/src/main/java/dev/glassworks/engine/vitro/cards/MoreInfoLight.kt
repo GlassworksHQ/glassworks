@@ -249,6 +249,9 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             b.isEnabled = !unavailable
             b.alpha = if (unavailable) 0.5f else 1f
         }
+        // ha-state-control-light-brightness and light-color-temp-picker: `.disabled` while unavailable.
+        slider.isEnabled = !unavailable
+        temp?.isEnabled = !unavailable
         for (v in listOf(power, white)) {
             v.isEnabled = !unavailable
             v.alpha = if (unavailable) 0.5f else 1f

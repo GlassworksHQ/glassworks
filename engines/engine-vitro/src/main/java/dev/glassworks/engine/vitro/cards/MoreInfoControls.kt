@@ -259,9 +259,9 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
     var onChange: ((Int) -> Unit)? = null
     var onRelease: ((Int) -> Unit)? = null
 
-    /** TalkBack and keys: a 0–100 % slider, as HA's `ha-control-slider` is. */
+    /** TalkBack and keys: a [min]–100 % slider, as HA's `ha-control-slider` is (a light's never reaches 0 %). */
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
-        min = { 0 }, max = { 100 }, step = { 1 },
+        min = { Math.round(this@VerticalSliderPillView.min) }, max = { 100 }, step = { 1 },
         value = { Math.round(targetPct) },
         preview = { v ->
             pctAnimator?.cancel()
@@ -285,11 +285,12 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         access.onInitialize(info)
     }
 
+    // `ha-control-slider`'s `disabled` (an unavailable entity): no drag, key or TalkBack edit.
     override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean =
-        access.perform(action, arguments) ?: super.performAccessibilityAction(action, arguments)
+        (if (isEnabled) access.perform(action, arguments) else null) ?: super.performAccessibilityAction(action, arguments)
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
-        access.keyDown(keyCode) || super.onKeyDown(keyCode, event)
+        isEnabled && access.keyDown(keyCode) || super.onKeyDown(keyCode, event)
 
     override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean =
         access.keyUp(event) || super.onKeyUp(keyCode, event)
@@ -385,6 +386,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
@@ -658,11 +660,12 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
         access.onInitialize(info)
     }
 
+    // `ha-control-slider`'s `disabled` (an unavailable entity): no drag, key or TalkBack edit.
     override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean =
-        access.perform(action, arguments) ?: super.performAccessibilityAction(action, arguments)
+        (if (isEnabled) access.perform(action, arguments) else null) ?: super.performAccessibilityAction(action, arguments)
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
-        access.keyDown(keyCode) || super.onKeyDown(keyCode, event)
+        isEnabled && access.keyDown(keyCode) || super.onKeyDown(keyCode, event)
 
     override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean =
         access.keyUp(event) || super.onKeyUp(keyCode, event)
@@ -727,6 +730,7 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
