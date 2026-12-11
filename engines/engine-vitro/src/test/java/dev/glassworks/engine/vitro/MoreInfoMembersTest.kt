@@ -108,10 +108,11 @@ class MoreInfoMembersTest {
     @Test
     fun theTilesNameTheDeviceAndTheAreaOnlyWhereTheMembersDiffer() {
         HaDisplay.applyDevices(JSONArray("""[{"id": "d-1", "name": "Desk", "area_id": "office"}, {"id": "d-2", "name": "Shelf", "area_id": "hall"}]"""))
-        registry("""[{"ei": "light.a", "di": "d-1", "en": "Lamp"}, {"ei": "light.b", "di": "d-2", "en": "Lamp"}, {"ei": "light.c", "di": "d-1", "en": "Strip"}]""")
+        registry("""[{"ei": "light.a", "di": "d-1", "en": "Lamp"}, {"ei": "light.b", "di": "d-2", "en": "Lamp"}, {"ei": "light.c", "di": "d-1", "en": "Strip"}, {"ei": "light.d", "di": "d-1", "en": "Lamp"}]""")
         light("light.a", "brightness")
         light("light.b", "brightness")
         light("light.c", "brightness")
+        light("light.d", "brightness")
         fun of(vararg ids: String) = MoreInfoMembers.tiles(ids.toList(), MoreInfoMembers.BRIGHTNESS, store).first()
         // Two devices, one name: the device alone, and the area beside the state.
         val twoDevices = of("light.a", "light.b")
@@ -123,6 +124,8 @@ class MoreInfoMembersTest {
         assertEquals("""["state"]""", oneDevice.getJSONArray("state_content").toString())
         assertEquals("inline", oneDevice.getString("features_position"))
         assertEquals(12, oneDevice.getJSONObject("grid_options").getInt("columns"))
+        // One device, one name: the entity's name still, so the tile has a label.
+        assertEquals("""[{"type":"entity"}]""", of("light.a", "light.d").getJSONArray("name").toString())
         // Names and devices both differ: both.
         assertEquals("""[{"type":"device"},{"type":"entity"}]""", of("light.b", "light.c").getJSONArray("name").toString())
     }
