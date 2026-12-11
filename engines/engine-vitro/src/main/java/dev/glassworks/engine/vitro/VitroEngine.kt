@@ -356,7 +356,8 @@ class VitroEngine(
          */
         private val fallbackHost = object : PageHost {
             override fun onPageStart(url: String) { if (fallbackInFront()) host.onPageStart(url) }
-            override fun onPageStop(success: Boolean) { curtain.painted(); if (fallbackInFront()) host.onPageStop(success) }
+            // A load that stopped isn't a page painted: only a failed one uncovers HA's page (its error).
+            override fun onPageStop(success: Boolean) { if (!success) curtain.painted(); if (fallbackInFront()) host.onPageStop(success) }
             override fun onFirstPaint() {
                 fallbackPainted = true
                 curtain.painted()
@@ -1415,11 +1416,12 @@ class VitroEngine(
             }
             fallbackFront = false
             vitroView.visibility = View.VISIBLE
-            islandSurfaces.show()
             vitroView.dashboardShown = true
-            // The native view fades in over HA's page, which goes once it's in.
-            val fp = fallbackPage ?: return curtain.finish()
+            // The native view fades in over HA's page, which goes once it's in; then its islands' surfaces, which can't
+            // fade with it, show again.
+            val fp = fallbackPage ?: return curtain.finish().also { islandSurfaces.show() }
             curtain.back(left && fp.view.visibility == View.VISIBLE) {
+                islandSurfaces.show()
                 fp.view.visibility = View.GONE
                 // Home Assistant's frontend doesn't keep running behind the native view: the page starts over, empty.
                 if (left) {
@@ -1453,7 +1455,7 @@ class VitroEngine(
             fallbackFront = true
             // The native view stays over the page until it paints; then it goes, its islands stop painting under the
             // fallback's page, and Android 6 stops showing their surfaces.
-            curtain.forward(vitroView.visibility == View.VISIBLE && vitroView.dashboardShown) {
+            curtain.forward(vitroView.visibility == View.VISIBLE && vitroView.dashboardShown, beforeFade = { islandSurfaces.hide(vitroView) }) {
                 vitroView.visibility = View.GONE
                 vitroView.dashboardShown = false
                 islandSurfaces.hide(vitroView)

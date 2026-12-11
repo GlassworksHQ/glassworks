@@ -211,6 +211,18 @@ class HandoffCurtainTest {
     }
 
     @Test
+    fun whatCantFadeGoesAsTheFadeStarts() {
+        val c = curtain()
+        c.forward(nativeShown = true, beforeFade = { settled += "surfaces hidden" }) { settled += "gone" }
+        after(HandoffCurtain.VEIL_DELAY_MS + 10)
+        assertEquals("nothing while it covers", emptyList<String>(), settled)
+        c.painted()
+        assertEquals("before the first faded frame", listOf("surfaces hidden"), settled)
+        after(HandoffCurtain.FADE_MS + 50)
+        assertEquals(listOf("surfaces hidden", "gone"), settled)
+    }
+
+    @Test
     fun theMarksLightClimbsTheStackAndRestsOnTop() {
         assertEquals(1f, GlassMarkView.glow(0f, 0), 0.001f)
         assertEquals(1f, GlassMarkView.glow(0.375f, 1), 0.001f)

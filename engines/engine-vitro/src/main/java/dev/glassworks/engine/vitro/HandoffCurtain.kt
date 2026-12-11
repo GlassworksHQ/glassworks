@@ -69,6 +69,8 @@ internal class HandoffCurtain(
         private set
 
     private var settle: (() -> Unit)? = null
+    /** What runs as the native view starts to fade out over HA's page ([forward]'s `beforeFade`). */
+    private var fadeStart: (() -> Unit)? = null
     private var startedAt = 0L
 
     /** The fade under way, stepped on the curtain's own clock ([now]) a frame at a time; null when none. */
@@ -85,8 +87,9 @@ internal class HandoffCurtain(
     /**
      * HA's frontend takes the page: the native view (shown now when [nativeShown]) stays over it until [painted], and
      * [settle] runs when it has gone. With the native view not on screen (a page after another of HA's), at once.
+     * [beforeFade] runs as it starts to fade out: what can't fade with it (the islands' surfaces) goes then.
      */
-    fun forward(nativeShown: Boolean, settle: () -> Unit) {
+    fun forward(nativeShown: Boolean, beforeFade: () -> Unit = {}, settle: () -> Unit) {
         // Another page before this one painted: the native view keeps covering, and the hide is the new step's to run.
         // A return under way completes first (HA's page goes and starts over), then the native view covers the new one.
         if (covering) {
@@ -94,6 +97,7 @@ internal class HandoffCurtain(
             fade?.let { f -> fade = null; main.removeCallbacks(f) }
             main.removeCallbacks(cap)
             this.settle = settle
+            fadeStart = beforeFade
             step = Step.OPENING
             native.alpha = 1f
             veil?.let { it.animate().cancel(); it.alpha = 1f }
@@ -105,6 +109,7 @@ internal class HandoffCurtain(
         finish()
         if (!nativeShown) return settle()
         this.settle = settle
+        fadeStart = beforeFade
         step = Step.OPENING
         startedAt = now()
         native.alpha = 1f
@@ -122,6 +127,8 @@ internal class HandoffCurtain(
         main.removeCallbacks(cap)
         if (now() - startedAt < VEIL_DELAY_MS || !animating(container.context)) return finish()
         step = Step.REVEALING
+        fadeStart?.invoke()
+        fadeStart = null
         veil?.animate()?.cancel()
         animate(from = 1f, to = 0f, FADE_MS) { a ->
             native.alpha = a
@@ -158,6 +165,7 @@ internal class HandoffCurtain(
         veil = null
         val s = settle
         settle = null
+        fadeStart = null
         step = Step.IDLE
         native.alpha = 1f
         if (runSettle) s?.invoke()

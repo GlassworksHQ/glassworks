@@ -116,7 +116,7 @@ class VitroFallbackReturnTest {
 
     /** HA's frontend has the page: once it paints (the fake's right away), the native view that covered it goes (#1892). */
     private fun assertFallback(page: Page, fp: RecordingPage) {
-        idle()
+        settleHandoff()
         assertEquals("the native view is gone", View.GONE, vitroView(page).visibility)
         assertEquals("the fallback page is in front", View.VISIBLE, fp.view.visibility)
     }
@@ -256,6 +256,48 @@ class VitroFallbackReturnTest {
         assertNative(page, fp)
         assertEquals(1f, vv.alpha)
         assertEquals("HA's page starts over once it's covered", restarts + 1, fp.restarts)
+    }
+
+    /** A load that stopped before its page painted isn't a page on screen: only a failed one uncovers it. */
+    @Test fun aPageStopBeforeThePaintKeepsTheNativeViewOverItAndAFailedOneUncoversIt() {
+        val fb = RecordingEngine(paints = false)
+        val page = readyPage(fb)
+        page.load("$base/energy")
+        idle()
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        fpHost.onPageStop(true)
+        settleHandoff()
+        assertEquals("still covering its unpainted page", View.VISIBLE, vitroView(page).visibility)
+        fpHost.onPageStop(false)
+        settleHandoff()
+        assertFallback(page, fp)
+    }
+
+    /**
+     * The islands' surfaces can't fade with the native view: they go as it starts to fade out over HA's page, and show
+     * again only once it has faded back in.
+     */
+    @Test fun islandSurfacesGoAsTheFadeStartsAndComeBackOnceTheReturnIsIn() {
+        val fb = RecordingEngine(surfaces = true, paints = false)
+        val page = readyPage(fb, wall)
+        awaitMain("an island") { fb.islandPages().isNotEmpty() }
+        val surface = (fb.islandPages().single().view as ViewGroup).getChildAt(0) as SurfaceView
+        page.load("$base/energy")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(HandoffCurtain.VEIL_DELAY_MS + 50))
+        assertEquals("covering: the island still shows on the native view", View.VISIBLE, surface.visibility)
+        fb.fallbackOpen().host.onFirstPaint()
+        idle()
+        assertEquals("the native view is fading out", View.VISIBLE, vitroView(page).visibility)
+        assertEquals("its island already gone", View.INVISIBLE, surface.visibility)
+        val fp = fb.fallbackPage()
+        assertFallback(page, fp)
+
+        page.goBack()
+        idle()
+        assertEquals("fading in over HA's page: the island waits", View.INVISIBLE, surface.visibility)
+        assertNative(page, fp)
+        assertEquals(View.VISIBLE, surface.visibility)
     }
 
     // ---- Paths the app is asked to open ----
