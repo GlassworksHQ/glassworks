@@ -22,8 +22,8 @@
  "fixture": {
   "states": {
    "sensor.office_humidity": {
-    "state": "46",
-    "last_changed": -900,
+    "state": "47",
+    "last_changed": -480,
     "attributes": {
      "state_class": "measurement",
      "unit_of_measurement": "%",
@@ -32,8 +32,8 @@
     }
    },
    "sensor.phone_battery": {
-    "state": "78",
-    "last_changed": -1800,
+    "state": "88",
+    "last_changed": -480,
     "attributes": {
      "state_class": "measurement",
      "unit_of_measurement": "%",
@@ -42,8 +42,8 @@
     }
    },
    "sensor.bedroom_humidity": {
-    "state": "51",
-    "last_changed": -1200,
+    "state": "54",
+    "last_changed": -480,
     "attributes": {
      "state_class": "measurement",
      "unit_of_measurement": "%",

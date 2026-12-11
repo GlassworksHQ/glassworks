@@ -40,8 +40,8 @@
     }
    },
    "sensor.office_temperature": {
-    "state": "21.4",
-    "last_changed": -600,
+    "state": "21.3",
+    "last_changed": -480,
     "attributes": {
      "state_class": "measurement",
      "unit_of_measurement": "°C",
