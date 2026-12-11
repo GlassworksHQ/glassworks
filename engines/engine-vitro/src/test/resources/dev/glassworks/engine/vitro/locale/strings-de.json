@@ -1,5 +1,6 @@
 {
  "panel.climate": "Raumklima",
+ "panel.history": "Verlauf",
  "panel.light": "Beleuchtung",
  "panel.maintenance": "Wartung",
  "panel.security": "Sicherheit",
@@ -141,8 +142,11 @@
  "ui.common.cancel": "Abbrechen",
  "ui.common.clear": "Löschen",
  "ui.common.close": "Schließen",
+ "ui.common.menu": "Menü",
+ "ui.common.next": "Weiter",
  "ui.common.none": "Kein",
  "ui.common.ok": "OK",
+ "ui.common.previous": "Zurück",
  "ui.common.submit": "OK",
  "ui.components.absolute_time.never": "Niemals",
  "ui.components.calendar.today": "Heute",
@@ -226,6 +230,13 @@
  "ui.notification_toast.action_failed": "Die Aktion {service} konnte nicht ausgeführt werden.",
  "ui.notification_toast.connection_lost": "Verbindung getrennt. Wird erneut verbunden …",
  "ui.panel.config.devices.unnamed_device": "Unbenannter {type}",
+ "ui.panel.history.change_sources": "Quellen ändern",
+ "ui.panel.history.no_results": "Für die aktuelle Auswahl liegen keine Verlaufsdaten vor. Versuche, die Ziele, Filter oder den Zeitraum zu ändern.",
+ "ui.panel.history.no_results_title": "Keine Ergebnisse gefunden",
+ "ui.panel.history.sources": "Quellen",
+ "ui.panel.history.sources_count": "Quellen: {count}",
+ "ui.panel.history.start_search": "Wähle oben Bereiche, Geräte, Entitäten oder Labels aus, um deren Verlauf anzuzeigen",
+ "ui.panel.history.start_search_title": "Noch nichts anzuzeigen",
  "ui.panel.lovelace.cards.actions.action_confirmation": "Bist du sicher, dass du die Aktion „{action}“ ausführen möchtest?",
  "ui.panel.lovelace.cards.actions.no_action": "Keine auszuführende Aktion angegeben",
  "ui.panel.lovelace.cards.actions.no_entity_more_info": "Keine Entität für Detailansicht angegeben",
@@ -282,5 +293,6 @@
  "ui.panel.lovelace.views.unnamed_view": "Unbenannte Ansicht",
  "ui.panel.lovelace.warning.attribute_not_numeric": "Attribut {attribute} ist nicht numerisch",
  "ui.panel.lovelace.warning.entity_non_numeric": "Entität ist nicht-numerisch: {entity}",
- "ui.panel.lovelace.warning.entity_unavailable": "Entität ist derzeit nicht verfügbar: {entity}"
+ "ui.panel.lovelace.warning.entity_unavailable": "Entität ist derzeit nicht verfügbar: {entity}",
+ "ui.sidebar.sidebar_toggle": "Seitenleiste umschalten"
 }

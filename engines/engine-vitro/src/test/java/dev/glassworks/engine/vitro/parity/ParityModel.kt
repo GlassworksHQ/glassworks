@@ -235,8 +235,8 @@ data class ParityCase(
     val buttonCardTemplates: JSONObject? = null,
     /**
      * `panel`: a page of HA's frontend that isn't a dashboard, by its URL path and query (`/history?entity_id=…&
-     * start_date=…&end_date=…`, HA's History panel, #1736), captured and compared as a whole page. Vitro has no native
-     * panel yet: its route is `frontend` ([ParityRoute.of]).
+     * start_date=…&end_date=…`, HA's History panel, #1736), captured and compared as a whole page. Its route is
+     * `native` where Vitro draws the panel at the frame's width, else `frontend` ([ParityRoute.of]).
      */
     val panel: String? = null,
 ) {
@@ -308,7 +308,7 @@ data class ParityCase(
                     require(!o.has("card") && !o.has("view_config") && o.optString("dashboard").isBlank()) {
                         "$id: a `panel` case is a page of its own: no card, view_config or dashboard"
                     }
-                    require(o.optString("route") == ParityRoute.FRONTEND) { "$id: Vitro draws no panel yet: a `panel` case is `route: frontend`" }
+                    require(o.optString("route") in setOf(ParityRoute.FRONTEND, ParityRoute.NATIVE)) { "$id: a `panel` case is `route: native` where Vitro draws it, else `frontend`" }
                     require(o.optString("compare", "render") == "render") { "$id: a `panel` case is compared as HA draws it: no `compare: route`" }
                 },
                 buttonCardTemplates = o.optJSONObject("button_card_templates")?.also {
@@ -352,8 +352,16 @@ object ParityRoute {
     /** The route of [case]'s view (its first card for `island`), and why; null for a local case of a real dashboard. */
     fun of(case: ParityCase, root: java.io.File, frame: ParityFrame? = null): Pair<String, String?>? {
         if (case.dashboard != null) return null
-        // A page of HA's frontend that isn't a dashboard: Vitro has no native panel yet (#1736).
-        case.panel?.let { return FRONTEND to "HA's ${it.removePrefix("/").substringBefore('?')} panel: Vitro has no native panel yet" }
+        // A page of HA's frontend that isn't a dashboard (#1736): native where Vitro draws it at the frame's width
+        // (NativePanels), else HA's frontend's.
+        case.panel?.let { url ->
+            // Without a frame (the route dump), the case's narrowest: a case of narrow frames only is native there. A
+            // fresh app's: HA's frontend has shown no History targets, so none of HA's stored sources apply.
+            val width = frame?.width ?: case.frames?.let { ids -> ParityFrame.load().filter { it.id in ids }.minOfOrNull { it.width } }
+            val why = dev.glassworks.engine.vitro.panels.NativePanels.frontendReason(url, width?.toFloat() ?: Float.MAX_VALUE,
+                dev.glassworks.engine.vitro.panels.FrontendHistoryTargets.fresh())
+            return if (why == null) NATIVE to null else FRONTEND to "HA's ${url.removePrefix("/").substringBefore('?')} panel: $why"
+        }
         // A view HA's `original-states` strategy generates is routed as Vitro generates it (ParityStrategy).
         val ref = frame?.let { ParityReference.find(root, it, case) }
         val dashboard = dev.glassworks.engine.vitro.model.LovelaceParser.parseDashboard(ParityStrategy.expand(case.dashboardJson(root), case, root, ref))

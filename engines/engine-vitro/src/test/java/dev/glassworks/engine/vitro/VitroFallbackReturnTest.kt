@@ -16,6 +16,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.After
@@ -35,7 +36,7 @@ import org.robolectric.annotation.Config
 import kotlin.math.roundToInt
 
 /**
- * The way back from a page Vitro doesn't draw (`/energy`, `/history`, `/config/...`), which the fallback engine shows:
+ * The way back from a page Vitro doesn't draw (`/energy`, `/todo`, `/config/...`), which the fallback engine shows:
  * Back, Reload dashboard and Home Assistant's own moves to a dashboard return to the native view, and nothing of either
  * side shows over the other.
  */
@@ -86,8 +87,8 @@ class VitroFallbackReturnTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     private fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
 
-    private fun engine(fb: RecordingEngine, cfg: EngineSettings = settings) = VitroEngine(
-        fallback = fb, settings = { cfg }, enabled = { true },
+    private fun engine(fb: RecordingEngine, cfg: EngineSettings = settings, testDashboard: String? = null) = VitroEngine(
+        fallback = fb, settings = { cfg }, enabled = { true }, testDashboard = { testDashboard },
         tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
     ).also { engines += it }
 
@@ -97,7 +98,7 @@ class VitroFallbackReturnTest {
         idle()
     }
 
-    private fun readyPage(fb: RecordingEngine, url: String = living): Page = page(engine(fb)).also {
+    private fun readyPage(fb: RecordingEngine, url: String = living, testDashboard: String? = null): Page = page(engine(fb, testDashboard = testDashboard)).also {
         it.load(url)
         awaitMain("ready") { host.messages("ready").isNotEmpty() }
     }
@@ -158,7 +159,7 @@ class VitroFallbackReturnTest {
     @Test fun backFromAFallbackPageThePanelStartedOnGoesToTheDashboard() {
         val fb = RecordingEngine()
         val page = page(engine(fb))
-        page.load("$base/history")
+        page.load("$base/todo")
         idle()
         val fp = fb.fallbackPage()
         assertTrue("nothing native yet", server.connectUrls.isEmpty())
@@ -173,7 +174,7 @@ class VitroFallbackReturnTest {
         page.goBack()
         idle()
         assertNative(page, fp)
-        assertEquals(listOf("$base/history"), fp.loads.toList())
+        assertEquals(listOf("$base/todo"), fp.loads.toList())
     }
 
     // ---- Through a page change (the core's held picture, #1159) ----
@@ -325,6 +326,128 @@ class VitroFallbackReturnTest {
         assertEquals("with its island", View.VISIBLE, surface.visibility)
     }
 
+    /**
+     * HA's History panel (#1736): on a narrow panel (HA's 870 px breakpoint, where its sources pane is closed) with
+     * entity targets, Vitro draws it over the native view, and Back returns to the view it came from. Wider, or for a
+     * device target, it stays HA's frontend's; the native panel's sources chip opens it there too.
+     */
+    @Test fun theHistoryPanelIsNativeWhereVitroDrawsItAndBackReturns() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val history = "$base/history?entity_id=sensor.living_room_temperature&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z"
+        page.load(history)
+        idle()
+        val vv = vitroView(page)
+        val panel = vv.nativePanel
+        assertNotNull("drawn natively", panel)
+        assertTrue("no fallback page for it", fb.opens.none { it.background == Color.BLACK })
+        assertEquals(history, host.locations.last())
+        assertEquals(listOf("sensor.living_room_temperature"), panel!!.shown.entityIds)
+
+        // Previous: the range moves back by its length here, the page's location replaced with the panel's new URL.
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        all(panel).single { it.contentDescription == "Previous" }.performClick()
+        idle()
+        val moved = "$base/history?entity_id=sensor.living_room_temperature&start_date=2026-11-10T16%3A00%3A00.000Z&end_date=2026-11-11T16%3A00%3A00.000Z"
+        assertEquals(moved, host.locations.last())
+        assertNotNull("still native", vv.nativePanel)
+
+        // The Sources chip: HA's sources sheet, in HA's frontend at the panel's URL.
+        val chip = all(panel).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "Sources: 1" }.parent as View
+        chip.performClick()
+        idle()
+        assertEquals(listOf("$base/history?entity_id=sensor.living_room_temperature&start_date=2026-11-10T16%3A00%3A00.000Z&end_date=2026-11-11T16%3A00%3A00.000Z"),
+            fb.fallbackPage().loads.toList())
+        settleHandoff()
+        // HA's page painted over it: the panel stopped and went, its history no longer followed under the page.
+        assertNull("HA's page took it", vv.nativePanel)
+
+        page.goBack()
+        idle()
+        page.load(history)
+        idle()
+        assertNotNull(vv.nativePanel)
+
+        page.goBack()
+        idle()
+        assertNull("Back closes it", vv.nativePanel)
+        assertEquals(living, host.locations.last())
+
+        // A device target: HA's frontend.
+        page.load("$base/history?device_id=d1")
+        idle()
+        assertNull(vv.nativePanel)
+        assertEquals("$base/history?device_id=d1", fb.fallbackPage().loads.last())
+    }
+
+    @Test fun theDashboardUnderTheHistoryPanelReportsNoLocationWhenItsConfigChanges() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val history = "$base/history?entity_id=sensor.living_room_temperature"
+        page.load(history)
+        idle()
+        assertNotNull(vitroView(page).nativePanel)
+        // HA's dashboard config changes while the panel owns the page: the dashboard under it gives up the route.
+        val asked = server.commands("lovelace/config").size
+        server.dashboardConfig = JSONObject(server.dashboardConfig.toString()).put("title", "Changed")
+        server.pushEvent(server.eventSubscriptionId("lovelace_updated")!!, JSONObject().put("event_type", "lovelace_updated"))
+        // Whatever the client fetches for it lands (a second at most) and builds nothing that claims the page.
+        val until = System.currentTimeMillis() + 1_000
+        while (System.currentTimeMillis() < until && server.commands("lovelace/config").size == asked) { idle(); Thread.sleep(20) }
+        repeat(10) { idle(); Thread.sleep(20) }
+        assertEquals(history, host.locations.last())
+        assertNotNull(vitroView(page).nativePanel)
+        // Back: the dashboard again, its route its own.
+        page.goBack()
+        awaitMain("living") { host.locations.last() == living }
+    }
+
+    @Test fun anotherAllowedHasHistoryIsItsFrontendsNotReadThroughThisOnesSession() {
+        // Two Home Assistants are the panel's (its own, and a test hold's): the page's client is on the first.
+        val other = "http://192.0.2.20:8123"
+        val fb = RecordingEngine()
+        val page = readyPage(fb, testDashboard = "$other/lovelace/0")
+        val url = "$other/history?entity_id=sensor.living_room_temperature"
+        page.load(url)
+        idle()
+        assertNull("not drawn with this HA's session", vitroView(page).nativePanel)
+        assertEquals(url, fb.fallbackPage().loads.last())
+    }
+
+    @Test fun targetsHasFrontendShowedOpenThereAsItsStoredFiltersMayNarrowThem() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val picked = "$base/history?entity_id=sensor.living_room_temperature"
+        val other = "$base/history?entity_id=sensor.outside_temperature"
+        // HA's frontend shows the panel on these targets (the user picked them there): its storage may hold filters
+        // for them now, which Vitro can't read.
+        page.load("$base/todo")
+        awaitMain("fallback") { fb.opens.isNotEmpty() }
+        fb.fallbackOpen().host.onLocationChange("$picked&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z")
+        idle()
+        page.load(living)
+        awaitMain("native") { host.messages("ready").isNotEmpty() }
+
+        page.load(picked)
+        idle()
+        assertNull("HA's frontend's: its filters may narrow them", vitroView(page).nativePanel)
+        assertEquals(picked, fb.fallbackPage().loads.last())
+        // Targets it never showed can't be its stored ones: native.
+        page.load(other)
+        idle()
+        assertNotNull(vitroView(page).nativePanel)
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp")
+    @Test fun theHistoryPanelStaysHasWhereItsSourcesPaneShows() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        page.load("$base/history?entity_id=sensor.living_room_temperature")
+        idle()
+        assertNull(vitroView(page).nativePanel)
+        assertEquals(listOf("$base/history?entity_id=sensor.living_room_temperature"), fb.fallbackPage().loads.toList())
+    }
+
     // ---- Paths the app is asked to open ----
 
     /**
@@ -335,11 +458,11 @@ class VitroFallbackReturnTest {
     @Test fun aPathTheAppIsAskedToOpenReachesTheFallbackAsAUrlOnHomeAssistant() {
         val fb = RecordingEngine(lockedDown = true)
         val page = page(engine(fb))
-        page.load("/history?entity_id=light.kitchen#top")
+        page.load("/todo?entity_id=light.kitchen#top")
         idle()
         val fp = fb.fallbackPage()
         assertFallback(page, fp)
-        assertEquals(listOf("$base/history?entity_id=light.kitchen#top"), fp.loads.toList())
+        assertEquals(listOf("$base/todo?entity_id=light.kitchen#top"), fp.loads.toList())
 
         page.goBack()
         awaitMain("the dashboard") { host.messages("ready").isNotEmpty() }
@@ -347,7 +470,7 @@ class VitroFallbackReturnTest {
         idle()
         page.load("config/dashboard")
         idle()
-        assertEquals(listOf("$base/history?entity_id=light.kitchen#top", "$base/logbook", "$base/config/dashboard"), fp.loads.toList())
+        assertEquals(listOf("$base/todo?entity_id=light.kitchen#top", "$base/logbook", "$base/config/dashboard"), fp.loads.toList())
         assertTrue("every load has Home Assistant's origin", fp.loads.all { it.startsWith("$base/") })
 
         // A dashboard path draws natively, on Home Assistant's origin.
@@ -359,15 +482,15 @@ class VitroFallbackReturnTest {
 
     @Test fun aPathOnANonDefaultPortOrADefaultOneGoesOnTheOriginAsThePanelWritesIt() {
         for ((dashboard, expected) in listOf(
-            "http://192.0.2.10:80/lovelace/0" to "http://192.0.2.10/history",
-            "https://192.0.2.10:443/lovelace/0" to "https://192.0.2.10/history",
-            "https://192.0.2.10:8443/lovelace/0" to "https://192.0.2.10:8443/history",
+            "http://192.0.2.10:80/lovelace/0" to "http://192.0.2.10/todo",
+            "https://192.0.2.10:443/lovelace/0" to "https://192.0.2.10/todo",
+            "https://192.0.2.10:8443/lovelace/0" to "https://192.0.2.10:8443/todo",
             // A host java.net.URI reads none from (an underscore): the origin as Android's Uri reads it.
-            "http://home_assistant:8123/lovelace/0" to "http://home_assistant:8123/history",
+            "http://home_assistant:8123/lovelace/0" to "http://home_assistant:8123/todo",
         )) {
             val fb = RecordingEngine(lockedDown = true)
             val page = page(engine(fb, settings.copy(dashboard = dashboard)))
-            page.load("/history")
+            page.load("/todo")
             idle()
             assertEquals(dashboard, listOf(expected), fb.fallbackPage().loads.toList())
         }
@@ -376,7 +499,7 @@ class VitroFallbackReturnTest {
     @Test fun aPathWithNoHomeAssistantToGoOnLoadsNothing() {
         val fb = RecordingEngine(lockedDown = true)
         val page = page(engine(fb, settings.copy(dashboard = null)))
-        page.load("/history")
+        page.load("/todo")
         idle()
         assertTrue("no fallback page for it", fb.opens.none { it.background == Color.BLACK })
     }
@@ -386,13 +509,13 @@ class VitroFallbackReturnTest {
         val fb = RecordingEngine(lockedDown = true)
         val page = readyPage(fb)
         val ctx = vitroView(page).cardContext(testTheme(), viewIndex = 0)!!
-        ctx.navigate("/history?hours_to_show=24#graph")
+        ctx.navigate("/todo?hours_to_show=24#graph")
         idle()
         val fp = fb.fallbackPage()
         assertFallback(page, fp)
-        assertEquals(listOf("$base/history?hours_to_show=24#graph"), fp.loads.toList())
+        assertEquals(listOf("$base/todo?hours_to_show=24#graph"), fp.loads.toList())
         // A scheme-relative path names a host: it goes nowhere.
-        ctx.navigate("//192.0.2.30/history")
+        ctx.navigate("//192.0.2.30/todo")
         idle()
         assertEquals(1, fp.loads.size)
     }
@@ -411,13 +534,13 @@ class VitroFallbackReturnTest {
         assertEquals(1, fp.restarts)
 
         // The next visit uses that empty page as it is.
-        page.load("$base/history")
+        page.load("$base/todo")
         assertFallback(page, fp)
         assertEquals(1, fp.restarts)
         // A second page Vitro sends while one shows starts over too.
         page.load("$base/logbook")
         assertEquals(2, fp.restarts)
-        assertEquals(listOf("$base/energy", "$base/history", "$base/logbook"), fp.loads.toList())
+        assertEquals(listOf("$base/energy", "$base/todo", "$base/logbook"), fp.loads.toList())
         assertEquals("one fallback page for all of them", 1, fb.opens.count { it.background == Color.BLACK })
 
         // Back from it goes to the native view, not through the pages HA's frontend drew on the way (one of them can
@@ -425,7 +548,7 @@ class VitroFallbackReturnTest {
         page.goBack()
         idle()
         assertNative(page, fp)
-        assertEquals(listOf("$base/energy", "$base/history", "$base/logbook"), fp.loads.toList())
+        assertEquals(listOf("$base/energy", "$base/todo", "$base/logbook"), fp.loads.toList())
     }
 
     @Test fun aMoreInfoOpenBeforeTheFallbackClosesAndDoesNotTakeTheFirstBack() {
@@ -434,7 +557,7 @@ class VitroFallbackReturnTest {
         val vv = vitroView(page)
         vv.openMoreInfo("light.lounge_lamp")
         idle()
-        page.load("$base/history")
+        page.load("$base/todo")
         val fp = fb.fallbackPage()
         assertFalse("closed, not waiting to show over the dashboard again", vv.closeMoreInfo())
 
@@ -870,8 +993,8 @@ class VitroFallbackReturnTest {
         val readies = host.messages("ready").size
         summaryTile(page, "light").performClick()
         awaitMain("the Lights panel") { host.messages("ready").size > readies }
-        page.load("$base/history")
-        awaitMain("HA's History page") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        page.load("$base/todo")
+        awaitMain("HA's to-do page") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
         val vv = vitroView(page)
         // Light, then dark: whichever it was, one of them is a change, which builds the views again.
         vv.setUserTheme(null, false)
@@ -1197,17 +1320,17 @@ class VitroFallbackReturnTest {
         val fp = fb.fallbackPage()
         fb.fallbackOpen().host.onLocationChange("$base/home?external_auth=1")
         idle()
-        page.load("/history")
+        page.load("/todo")
         idle()
         assertFallback(page, fp)
-        assertEquals(listOf("$base/config/dashboard", "$base/history"), fp.loads.toList())
+        assertEquals(listOf("$base/config/dashboard", "$base/todo"), fp.loads.toList())
 
         val before = host.messages("ready").size
         page.goBack()
         awaitMain("the panel's dashboard") { host.messages("ready").size > before }
         assertNative(page, fp)
         assertEquals(living, host.locations.last())
-        assertEquals("HA's pages are no steps back", listOf("$base/config/dashboard", "$base/history"), fp.loads.toList())
+        assertEquals("HA's pages are no steps back", listOf("$base/config/dashboard", "$base/todo"), fp.loads.toList())
         assertEquals(0, overviewRequests())
         assertFalse(page.canGoBack)
     }
@@ -1222,7 +1345,7 @@ class VitroFallbackReturnTest {
         idle()
         page.load(webDash)
         awaitMain("no config in the fallback") { fb.fallbackPage().loads.size == 2 }
-        page.load("$base/history")
+        page.load("$base/todo")
         idle()
         val fp = fb.fallbackPage()
         assertFallback(page, fp)
@@ -1245,10 +1368,10 @@ class VitroFallbackReturnTest {
         val page = page(engine(fb, settings.copy(dashboard = configured)))
         page.load(configured)
         awaitMain("the dashboard in the fallback") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
-        page.load("$base/history")
+        page.load("$base/todo")
         idle()
         val fp = fb.fallbackPage()
-        assertEquals(listOf(configured, "$base/history"), fp.loads.toList())
+        assertEquals(listOf(configured, "$base/todo"), fp.loads.toList())
 
         assertTrue(page.canGoBack)
         page.goBack()
@@ -1270,7 +1393,7 @@ class VitroFallbackReturnTest {
         val fp = fb.fallbackPage()
         fb.fallbackOpen().host.onLocationChange("$base/home?external_auth=1")
         idle()
-        page.load("/history")
+        page.load("/todo")
         idle()
 
         val before = host.messages("ready").size
@@ -1281,7 +1404,7 @@ class VitroFallbackReturnTest {
         page.goBack()
         idle()
         assertNative(page, fp)
-        assertEquals(listOf("$base/config/dashboard", "$base/history"), fp.loads.toList())
+        assertEquals(listOf("$base/config/dashboard", "$base/todo"), fp.loads.toList())
     }
 
     /**
@@ -1301,9 +1424,9 @@ class VitroFallbackReturnTest {
         idle()
         assertEquals("no reload", listOf(dash), fp.loads.toList())
 
-        page.load("/history")
+        page.load("/todo")
         idle()
-        assertEquals("http://home_assistant:8123/history", fp.loads.last())
+        assertEquals("http://home_assistant:8123/todo", fp.loads.last())
         assertTrue(page.canGoBack)
         page.goBack()
         idle()
@@ -1484,7 +1607,7 @@ class VitroFallbackReturnTest {
         val restarts = fp.restarts
         val loads = fp.loads.size
         fpHost.onContentGone(killed = true)
-        page.load("$base/history") // before the main looper runs the posted restart
+        page.load("$base/todo") // before the main looper runs the posted restart
         assertEquals("restarted before the load", restarts + 1, fp.restarts)
         assertEquals(loads + 1, fp.loads.size)
         idle()

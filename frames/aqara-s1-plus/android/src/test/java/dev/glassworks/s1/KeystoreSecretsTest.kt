@@ -372,10 +372,12 @@ class KeystoreSecretsTest {
         // The others open only files without secrets: PaneFiles opens SecretFiles' files through it, the
         // wall base its energy counter (s1base), the timers their anchor (timers), setup its answers to the device's
         // own steps (setup, #403), the audio halo whether it showed its first-time hint (audio_halo), the copy of Home
-        // Assistant's page storage without its credentials (ha_page_storage) and Vitro's island port (vitro_island,
-        // #881), which the factory reset clears (HaPageData).
+        // Assistant's page storage without its credentials (ha_page_storage), Vitro's island port (vitro_island,
+        // #881) and the History target sets HA's frontend showed (vitro_native_panels, #1736: HA origins and entity
+        // ids, never a token), which the factory reset clears (HaPageData).
         assertEquals(
-            setOf("SecretFiles.kt", "PaneFiles.kt", "WallBase.kt", "TimerOverlay.kt", "SetupPrefs.kt", "AudioHalo.kt", "HaPageStorage.kt", "VitroEngine.kt", "HaPageData.kt"),
+            setOf("SecretFiles.kt", "PaneFiles.kt", "WallBase.kt", "TimerOverlay.kt", "SetupPrefs.kt", "AudioHalo.kt", "HaPageStorage.kt", "VitroEngine.kt", "HaPageData.kt",
+                "FrontendHistoryTargets.kt"),
             opens,
         )
         for (literal in SecretFiles.SECRETS.keys) {
