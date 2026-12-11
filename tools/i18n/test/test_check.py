@@ -120,14 +120,18 @@ class Catalogs(unittest.TestCase):
     def test_web_catalogs_take_any_root(self):
         r = Repo({'demo.title': 'Timers'})
         self.addCleanup(r.close)
-        write(r.root, 'web/src/i18n/catalogs/setup/en.json', {'setup.title': 'Set up', 'setup.gone': 'Unused'})
+        write(r.root, 'web/src/i18n/catalogs/setup/en.json',
+              {'setup.title': 'Set up', 'setup.gone': 'Unused', 'setup.browser.ready': 'Ready', 'setup.browser.bad': 'No'})
         write(r.root, 'web/src/i18n/catalogs/setup/de.json', {'setup.title': 'Einrichten {x}'})
-        write(r.root, 'web/src/App.ts', "const a = t('setup.title'); const b = t(\"setup.nope\", { n: 1 });\n")
+        write(r.root, 'web/src/App.ts', "const a = t('setup.title'); const b = t(\"setup.nope\", { n: 1 });\n"
+              # A key built from a literal start counts every key under it; a local helper's t('first-start') isn't a key.
+              "const c = t(`setup.browser.${state}`); const d = t('first-start');\n")
         code, problems = r.problems('--web', 'web/src/i18n/catalogs=web/src')
         self.assertEqual(1, code)
         self.assertTrue(any("uses ['x'], English []" in p for p in problems), problems)
         self.assertTrue(any('App.ts:1: asks for setup.nope' in p for p in problems), problems)
         self.assertTrue(any('setup.gone is never asked for' in p for p in problems), problems)
+        self.assertEqual(3, len(problems), problems)
 
     def test_the_repo_passes(self):
         import io

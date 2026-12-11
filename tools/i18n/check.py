@@ -184,6 +184,8 @@ class Catalog:
     used: set
     # Where each used key is asked for, for the message.
     where: dict
+    # Literal starts of keys built at run time (t(`shell.browser.${state}`)): every English key under one is asked for.
+    prefixes: set = field(default_factory=set)
 
 
 def load_languages(path: Path = LANGUAGES) -> dict:
@@ -223,23 +225,29 @@ def kotlin_catalogs(root: Path) -> list[Catalog]:
         texts = {p: p.read_text(encoding='utf-8') for p in sources}
         for cat in sorted(c for c in folder.iterdir() if c.is_dir()):
             names = {m.group(1) for t in texts.values() for m in CATALOG_BINDING.finditer(t) if m.group(2) == cat.name}
-            used, where = set(), {}
+            used, where, prefixes = set(), {}, set()
             for p, t in texts.items():
                 for n in names:
-                    for m in re.finditer(r'(?<![\w.])' + re.escape(n) + r'(?:\.text)?\(\s*"([^"\\$]+)"', t):
+                    for m in re.finditer(r'(?<![\w.])' + re.escape(n) + r'(?:\.text)?\(\s*"([^"\\$]+)("|\$\{)', t):
+                        if m.group(2) != '"':
+                            prefixes.add(m.group(1))  # T("timers.${kind}"): a key built from a literal start
+                            continue
                         used.add(m.group(1))
                         where.setdefault(m.group(1), f'{rel(p, root)}:{t.count(chr(10), 0, m.start()) + 1}')
-            out.append(Catalog(f'{rel(module, root)}: {cat.name}', cat, used, where))
+            out.append(Catalog(f'{rel(module, root)}: {cat.name}', cat, used, where, prefixes))
     return out
 
 
-WEB_CALL = re.compile(r'''(?<![\w.$])t\(\s*(['"])([^'"\\$]+)\1''')
+# `t('key')`, `t("key", {...})`. A key has a dot (`shell.title`), so a local helper's `t('first-start')` isn't one.
+WEB_CALL = re.compile(r'''(?<![\w.$])t\(\s*(['"])([^'"\\$\s]+\.[^'"\\$\s]+)\1''')
+# t(`shell.browser.${state}`): a key built from a literal start.
+WEB_TEMPLATE = re.compile(r'''(?<![\w.$])t\(\s*`([^`$\s]+\.[^`$\s]*)\$\{''')
 WEB_SOURCES = ('.ts', '.tsx', '.js', '.mjs', '.svelte', '.vue', '.html')
 
 
 def web_catalogs(catalogs: Path, sources: Path, root: Path) -> list[Catalog]:
     """Each namespace of a web catalog root: all of them share the keys asked for under [sources]."""
-    used, where = set(), {}
+    used, where, prefixes = set(), {}, set()
     for p in walk(sources, '*'):
         if p.suffix not in WEB_SOURCES or not p.is_file() or 'test' in p.relative_to(sources).parts:
             continue
@@ -247,10 +255,11 @@ def web_catalogs(catalogs: Path, sources: Path, root: Path) -> list[Catalog]:
         for m in WEB_CALL.finditer(t):
             used.add(m.group(2))
             where.setdefault(m.group(2), f'{rel(p, root)}:{t.count(chr(10), 0, m.start()) + 1}')
+        prefixes.update(m.group(1) for m in WEB_TEMPLATE.finditer(t))
     out = [Catalog(f'{rel(ns, root)}', ns, set(), {}) for ns in sorted(catalogs.iterdir()) if ns.is_dir()]
     # The namespaces share the code: a key is used if asked for anywhere; each is checked against all of English.
     for c in out:
-        c.used, c.where = used, where
+        c.used, c.where, c.prefixes = used, where, prefixes
     return out
 
 
@@ -316,7 +325,8 @@ def check_catalogs(catalogs: list[Catalog], languages: dict, root: Path, shared_
     if shared_keys and catalogs:
         # Web namespaces: the code's keys against every namespace's English together.
         c = catalogs[0]
-        problems += usage_problems(Catalog(rel(c.folder.parent, root), c.folder.parent, c.used, c.where), set(english_all), root)
+        problems += usage_problems(Catalog(rel(c.folder.parent, root), c.folder.parent, c.used, c.where, c.prefixes),
+                                   set(english_all), root)
     return problems
 
 
@@ -338,8 +348,11 @@ def plural_problems(where: str, key: str, parsed: Parsed, lang: str, languages: 
 def usage_problems(c: Catalog, english: set, root: Path) -> list[str]:
     out = []
     for k in sorted(c.used - english):
-        out.append(f'{c.where.get(k, c.name)}: asks for {k}, which {rel(c.folder, root)}/en.json lacks')
-    for k in sorted(english - c.used):
+        out.append(f'{c.where.get(k, c.name)}: asks for {k}, which no en.json under {rel(c.folder, root)} has')
+    for prefix in sorted(c.prefixes):
+        if not any(k.startswith(prefix) for k in english):
+            out.append(f'{rel(c.folder, root)}: the code builds keys from {prefix}..., and en.json has none')
+    for k in sorted(k for k in english - c.used if not any(k.startswith(p) for p in c.prefixes)):
         out.append(f'{rel(c.folder, root)}/en.json: {k} is never asked for in the code')
     return out
 

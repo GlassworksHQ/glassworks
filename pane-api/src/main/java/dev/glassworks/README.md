@@ -295,7 +295,7 @@ home that already has the panel.
 ## Adding text
 
 Every word a pane shows comes from its catalog, so the panel can speak the Home Assistant user's language. English
-is the source; the other languages are translations of it.
+is the source; the other languages are translations of it. The plan and the rules: [docs/i18n.md](../../../../../../docs/i18n.md).
 
 1. Put the English in `src/main/resources/dev/glassworks/i18n/<pane>/en.json`, a flat object of keys to texts. A key
    says where the text lives (`timers.board.title`), never what it says.
