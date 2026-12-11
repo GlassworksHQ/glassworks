@@ -138,15 +138,17 @@ class HistoryPanelViewTest {
         assertTrue("the first subscription is closed", first.closed)
         assertEquals(2, subs.size)
         assertEquals("2025-12-10T16:00:00.000Z", subs[1].msg.getString("start_time"))
-        // The first range's answers land late: dropped, still loading.
+        // The first range's answers land late, after the second range's statistics: dropped, still loading.
+        val firstStats = statsCalls.removeAt(0)
+        answerStats()
         first.onEvent(doorStream("on" to nowMs - 3 * 3_600_000L), true)
-        statsCalls.removeAt(0)(true, JSONObject(), null)
+        firstStats(true, JSONObject(), null)
         idle()
         assertTrue(charts(view).isEmpty())
         assertTrue(HaText.ui("ui.panel.history.no_results_title") !in texts(view))
-        // The second range's answers draw.
+        // The second range's answer draws.
         subs[1].onEvent(doorStream("off" to nowMs), true)
-        answerStats()
+        idle()
         assertEquals(1, charts(view).size)
     }
 
