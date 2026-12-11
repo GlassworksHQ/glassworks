@@ -63,6 +63,8 @@ class MoreInfoVacuumCleanAreasTest {
                {"area_id": "hall", "name": "Hall", "floor_id": "ground"},
                {"area_id": "shed", "name": "Shed"}]""",
         ))
+        // `hass.floors`, which the panel follows once an area is on a floor.
+        HaDisplay.applyFloors(JSONArray(FLOORS))
         store.putLocal(EntityState(ID, "docked", mapOf(
             "supported_features" to features, "friendly_name" to "Robot",
             "fan_speed" to "standard", "fan_speed_list" to listOf("quiet", "standard"),
@@ -90,7 +92,6 @@ class MoreInfoVacuumCleanAreasTest {
                 val options = JSONObject().put("vacuum", JSONObject().put("area_mapping", areaMapping))
                 done(true, JSONObject().put("entity_id", ID).put("options", options), null)
             }
-            "config/floor_registry/list" -> done(true, JSONArray(FLOORS), null)
             else -> done(false, null, null)
         }
     }

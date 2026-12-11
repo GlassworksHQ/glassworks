@@ -139,6 +139,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var updater: ((EntityState?) -> Unit)? = null
     private val releasers = ArrayList<() -> Unit>()
     private var showingHistory = false
+
+    /** The child view in the dialog's place ([showChild]), or null for the dialog itself. */
+    private var child: MoreInfoChild? = null
+    private val closeIcon = MdiIconView(ctx.context)
+
+    /** The header's place for a child view's action (HA's `viewHeaderTag`), before the History button. */
+    private val headerActions = FrameLayout(ctx.context)
     private var dismissed = false
 
     /** Closed, or closing: its exit may still be running (VitroView tidies one a detach cut short). */
@@ -203,10 +210,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val side = ctx.px(if (wide) 8f else 4f)
             setPadding(side, 0, side, 0)
         }
-        val closeIcon = MdiIconView(ctx.context)
         val closeButton = iconButton(closeIcon, "mdi:close").apply {
             contentDescription = HaText.ui("ui.common.close")
-            setOnGuardedClick { dismiss() }
+            setOnGuardedClick { if (child != null) closeChild() else dismiss() }
         }
         this.closeButton = closeButton
         header.addView(closeButton, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
@@ -223,6 +229,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             buildBody()
             fadeIn(body)
         }
+        header.addView(headerActions, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(48f)))
         header.addView(historyButton, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
         panel.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(HEADER_HEIGHT)))
 
@@ -256,6 +263,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         unsub?.invoke()
         this.entityId = entityId
         showingHistory = false
+        leaveChild()
         dismissed = false
         dismissReported = false
         // Followed before its state is read: a state that arrives or changes while the body is built is then told to
@@ -304,6 +312,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * without reopening the sheet (#1711). Clarity's harness ([trace]) times the sheet whatever the route.
      */
     private fun onState(id: String, s: EntityState?) {
+        // A child view stays as it is (its own view of the entity); only the header's name follows.
+        if (child != null) return run { updater?.invoke(s) }
         val available = s != null && !s.isUnavailable
         // Going available -> unavailable deliberately keeps mounted controls and only re-binds (HA keeps supported_* on unavailable entities).
         if (available && !showingHistory && (!routed || MoreInfoControlShape.of(id.substringBefore('.'), s) != controlShape)) {
@@ -327,7 +337,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** Back and Escape close the sheet, as Escape closes HA's dialog. */
     override fun dispatchGuardedKey(event: android.view.KeyEvent): Boolean {
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK || event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
-            if (event.action == android.view.KeyEvent.ACTION_UP && !dismissed) dismiss()
+            if (event.action == android.view.KeyEvent.ACTION_UP && !dismissed) { if (child != null) closeChild() else dismiss() }
             return true
         }
         return super.dispatchGuardedKey(event)
@@ -680,6 +690,52 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         override fun historyLoaded(): Boolean = this@MoreInfoSheet.historyLoaded()
 
         override fun pad(padding: MoreInfoPadding) = this@MoreInfoSheet.pad(padding)
+
+        override fun showChild(child: MoreInfoChild) = this@MoreInfoSheet.showChild(child)
+
+        override fun closeChild() = this@MoreInfoSheet.closeChild()
+    }
+
+    /** [MoreInfoChild] in the dialog's place: HA's back arrow, the child's title and header action, no History. */
+    private fun showChild(c: MoreInfoChild) {
+        val id = entityId ?: return
+        releaseBody()
+        body.removeAllViews()
+        fillHeight(false)
+        child = c
+        releasers += c.release
+        body.setPadding(0, 0, 0, 0)
+        body.addView(c.content, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        footerSlot.removeAllViews()
+        footerSlot.visibility = GONE
+        c.footer?.let { host.setFooter(it) }
+        headerActions.removeAllViews()
+        c.headerAction?.let { headerActions.addView(it, FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f))) }
+        historyButton.visibility = GONE
+        closeIcon.setIcon("mdi:arrow-left", theme.primaryTextColor)
+        closeButton?.contentDescription = HaText.ui("ui.dialogs.more_info_control.back_to_info")
+        updater = { st -> setTitle(id, st) }
+        setTitle(id, ctx.store[id])
+        fadeIn(body)
+    }
+
+    /** Back from a child view to the dialog, built again. */
+    private fun closeChild() {
+        val id = entityId ?: return
+        if (!leaveChild()) return
+        showHistoryButton(id)
+        buildBody()
+        fadeIn(body)
+    }
+
+    /** The header as the dialog's own again; false when no child view was showing. */
+    private fun leaveChild(): Boolean {
+        if (child == null) return false
+        child = null
+        headerActions.removeAllViews()
+        closeIcon.setIcon("mdi:close", theme.primaryTextColor)
+        closeButton?.contentDescription = HaText.ui("ui.common.close")
+        return true
     }
 
     private val host = SheetHost()
@@ -777,8 +833,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun setTitle(id: String, s: EntityState?) {
         val parts = HaDisplay.nameParts(id, s?.friendlyName ?: id)
         val crumbs = listOfNotNull(parts.area, parts.device, parts.entity)
-        val main = crumbs.lastOrNull() ?: id
-        val crumb = crumbs.dropLast(1).joinToString(" ▸ ")
+        // A child view's title is its own (`_computeViewTitle`), over the whole name (HA pops none off the breadcrumb).
+        val viewTitle = child?.title
+        val main = viewTitle ?: crumbs.lastOrNull() ?: id
+        val crumb = (if (viewTitle != null) crumbs else crumbs.dropLast(1)).joinToString(" ▸ ")
         if (titleView.text?.toString() != main) titleView.text = main
         if (breadcrumbView.text?.toString() != crumb) breadcrumbView.text = crumb
         breadcrumbView.visibility = if (crumb.isEmpty()) GONE else VISIBLE
