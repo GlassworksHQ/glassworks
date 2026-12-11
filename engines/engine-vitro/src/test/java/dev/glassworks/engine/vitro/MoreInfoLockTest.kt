@@ -50,6 +50,8 @@ class MoreInfoLockTest {
 
     /** The services the sheet called, each with the callback that answers it. */
     private val calls = ArrayList<Pair<String, (Boolean) -> Unit>>()
+    private val deferred = mutableListOf<(Boolean, Any?, JSONObject?) -> Unit>()
+    private var delayRegistry = false
     private var entry: JSONObject? = JSONObject().put("entity_id", LOCK).put("options", JSONObject())
 
     @After fun tearDown() {
@@ -62,7 +64,11 @@ class MoreInfoLockTest {
         context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
         resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
         callServiceThen = { domain, service, data, _, done -> calls += "$domain.$service ${data?.toString()}" to done },
-        callWs = { msg, done -> if (msg.optString("type") == "config/entity_registry/get") done(entry != null, entry, null) },
+        callWs = { msg, done ->
+            if (msg.optString("type") == "config/entity_registry/get") {
+                if (delayRegistry) deferred += done else done(entry != null, entry, null)
+            }
+        },
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
 
@@ -104,6 +110,63 @@ class MoreInfoLockTest {
         store.putLocal(EntityState(LOCK, "unlocked", mapOf("friendly_name" to "Front door")))
         idle()
         assertFalse(sheet.switch().onTop())
+    }
+
+    @Test
+    fun twoRefusalsRestoreHaStateInEitherReplyOrder() {
+        for (order in listOf(listOf(0, 1), listOf(1, 0))) {
+            calls.clear()
+            val sheet = open("locked")
+            sheet.switch().performClick()
+            sheet.switch().performClick()
+            assertEquals(listOf("lock.unlock", "lock.lock"), sent().map { it.substringBefore(' ') })
+            for (index in order) {
+                calls[index].second(false)
+                idle()
+                assertEquals("Unlock", sheet.switch().contentDescription)
+            }
+        }
+    }
+
+    @Test
+    fun anOlderRegistryAnswerCannotDispatchAfterANewerAction() {
+        delayRegistry = true
+        val sheet = open("locked", "code_format" to "^\\d{4}$")
+        sheet.switch().performClick()
+        sheet.switch().performClick()
+        val reply = JSONObject("""{"options":{"lock":{"default_code":"4321"}}}""")
+        deferred.reversed().forEach { it(true, reply, null) }
+        idle()
+        assertEquals(listOf("""lock.lock {"entity_id":"$LOCK"}"""), sent())
+    }
+
+    @Test
+    fun aCodePromptFromAReplacedSheetCannotSendItsAction() {
+        val sheet = open("locked", "code_format" to "^\\d{4}$")
+        sheet.switch().performClick()
+        idle()
+        val prompt = HaCodeDialog.lastView!!
+        val replacement = open("unlocked")
+        replacement.switch().performClick()
+        prompt.codeInput.setText("1234")
+        prompt.submitButton!!.performClick()
+        idle()
+        assertEquals(listOf("""lock.lock {"entity_id":"$LOCK"}"""), sent())
+    }
+
+    @Test
+    fun unavailableLocksRejectEvenRetainedJammedAndUnknownButtons() {
+        for (state in listOf("jammed", "unknown")) {
+            val sheet = open(state)
+            val buttons = all(sheet).filter { it.isShown && (it is TextControlButton || it is HaControlButton) }
+            assertEquals(2, buttons.size)
+            store.putLocal(EntityState(LOCK, "unavailable", mapOf("friendly_name" to "Front door")))
+            idle()
+            buttons.forEach { it.performClick() }
+            idle()
+            assertTrue("$state sent a service", calls.isEmpty())
+            assertTrue("$state left a button enabled", buttons.none { it.isEnabled })
+        }
     }
 
     @Test
