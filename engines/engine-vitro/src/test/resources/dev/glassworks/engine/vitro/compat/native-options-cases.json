@@ -758,6 +758,8 @@
       "card": { "type": "heading", "heading": "Kitchen", "badges": [{ "type": "button", "icon": "mdi:power", "text": "Off", "visibility": [{ "condition": "time", "after": "08:00:00" }] }] } },
     { "what": "a heading badge shown by a user condition, which a badge doesn't follow yet", "route": "frontend",
       "card": { "type": "heading", "heading": "Kitchen", "badges": [{ "type": "entity", "entity": "light.kitchen", "visibility": [{ "condition": "user", "users": ["0123456789abcdef"] }] }] } },
+    { "what": "a humidifier's tile, its action badge drawn (HA's Climate panel's tiles)", "route": "native",
+      "card": { "type": "tile", "entity": "humidifier.bedroom" } },
     { "what": "a tile's trend graph on a temperature sensor (HA's Climate panel's area sensors)", "route": "native",
       "card": { "type": "tile", "entity": "sensor.lounge_temperature", "features": [{ "type": "trend-graph" }] } },
     { "what": "a tile's trend graph of 6 hours at low detail", "route": "native",
