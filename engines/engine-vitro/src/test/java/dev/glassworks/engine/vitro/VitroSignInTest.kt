@@ -273,6 +273,37 @@ class VitroSignInTest {
         assertTrue("the toast: ${vitroView(p).toastMessages}", vitroView(p).toastMessages.any { it.contains("light/turn_on") })
     }
 
+    @Test fun onlyAnExplicitLockRefusalRestoresTheSwitchBeforeAnotherSnapshot() {
+        val view = vitroView(readyPage())
+        val store = view.session!!.store
+        val lock = "lock.front_door"
+        fun snapshot() {
+            store.putLocal(EntityState(lock, "locked", mapOf("friendly_name" to "Front door")))
+            idle()
+        }
+        snapshot()
+        view.openMoreInfo(lock)
+        idle()
+        fun findSwitch(group: ViewGroup): HaControlSwitchView? {
+            for (i in 0 until group.childCount) {
+                val child = group.getChildAt(i)
+                if (child is HaControlSwitchView) return child
+                if (child is ViewGroup) findSwitch(child)?.let { return it }
+            }
+            return null
+        }
+        val toggle = checkNotNull(findSwitch(view.openSheet!!))
+        server.callServiceError = JSONObject().put("code", "disconnected")
+        toggle.performClick()
+        awaitMain("lost reply reported") { view.toastMessages.any { it.contains("lock/unlock") } }
+        assertEquals("Lock", toggle.contentDescription)
+        snapshot()
+        assertEquals("Unlock", toggle.contentDescription)
+        server.callServiceError = JSONObject().put("code", "home_assistant_error")
+        toggle.performClick()
+        awaitMain("explicit refusal rolls back") { toggle.contentDescription == "Unlock" }
+    }
+
     // ---- The core's answer ----
 
     @Test fun theCoresAnswerMapsToTheThreeStates() {
