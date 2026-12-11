@@ -627,6 +627,18 @@ class ScreenPolicy(
         }
     }
 
+    /**
+     * The camera saw someone arrive while the proximity sensor already read near ([PresenceRelay.onArrival], #1922), so
+     * [near] didn't change: the same as an approach. A phone's proximity sensor that reads near while the screen is
+     * off mustn't keep the camera from waking it. Main thread.
+     */
+    fun arrived() {
+        if (!started) return
+        Log.i(logTag, "presence arrived (near already)")
+        lastActivity = SystemClock.elapsedRealtime()
+        if (!screenOn && prefs.approachWakes) wake("approach")
+    }
+
     private fun onPresence(nowNear: Boolean, raw: Float) {
         proximityRaw = raw
         if (nowNear == near) return

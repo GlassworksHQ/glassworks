@@ -71,7 +71,7 @@ class GlassworksRuntime(
     override val screen = ScreenPolicy(
         presence, frame.light, app.components.admin, settings = ::KioskPrefs,
         logTag = "Glassworks.Screen", wakeLockTag = "glassworks:wake", sleepMode = frame.sleepMode,
-    )
+    ).also { screen -> presence.onArrival = screen::arrived }
 
     private var definitions: List<PaneDefinition>? = null
 
