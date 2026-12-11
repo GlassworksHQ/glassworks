@@ -1,0 +1,141 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.VerticalSliderPillView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+/**
+ * The sheet's light dialog as HA's `more-info-light` draws it (#1908, frontend 20261125.5): the brightness in the
+ * header, the slider's `brightness_pct` (never off), the power and white buttons, the favorite colors only for an
+ * entity with a registry entry (its own, else HA's defaults), and the effect menu.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class MoreInfoLightTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val services = ArrayList<String>()
+    private var entry: JSONObject? = JSONObject().put("entity_id", ID).put("options", JSONObject())
+
+    @After fun tearDown() = HaDisplay.reset()
+
+    private fun ctx() = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+        resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+        callService = { domain, service, data, _ -> services += "$domain.$service ${data?.toString()}" }, navigate = {},
+        openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        callWs = { msg, done -> if (msg.optString("type") == "config/entity_registry/get") done(entry != null, entry, null) },
+    )
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
+    private fun named(v: View, prefix: String) = all(v).filter { it.isShown && it.contentDescription?.toString()?.startsWith(prefix) == true }
+
+    private fun open(state: String = "on", vararg attrs: Pair<String, Any?>): MoreInfoSheet {
+        store.putLocal(EntityState(ID, state, mapOf("friendly_name" to "Ceiling") + attrs))
+        val sheet = MoreInfoSheet(ctx()) {}
+        activity.setContentView(sheet)
+        sheet.show(ID)
+        ShadowLooper.idleMainLooper()
+        return sheet
+    }
+
+    @Test
+    fun theHeaderShowsTheBrightnessAndTheSliderNeverTurnsTheLightOff() {
+        val sheet = open("on", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 153)
+        assertTrue(texts(sheet).toString(), "60%" in texts(sheet) || "60 %" in texts(sheet))
+        val slider = all(sheet).filterIsInstance<VerticalSliderPillView>().single { it.isShown }
+        slider.onRelease!!.invoke(0)
+        // `ha-control-slider` min 1, and HA's `brightness_pct`.
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","brightness_pct":1}"""), services)
+    }
+
+    @Test
+    fun thePowerAndWhiteButtonsAreHas() {
+        val sheet = open("on", "supported_color_modes" to listOf("hs", "white"), "color_mode" to "white", "brightness" to 200)
+        named(sheet, "Toggle").single().performClick()
+        named(sheet, "Set white").single().performClick()
+        assertEquals(listOf(
+            """light.turn_off {"entity_id":"$ID"}""",
+            """light.turn_on {"entity_id":"$ID","white":true}""",
+        ), services)
+        // No white mode: no white button.
+        val plain = open("on", "supported_color_modes" to listOf("hs"), "color_mode" to "hs", "brightness" to 200)
+        assertTrue(named(plain, "Set white").isEmpty())
+    }
+
+    @Test
+    fun theFavoritesAreHasDefaultsOnlyForAnEntityWithAnEntry() {
+        // A color-temperature light, 2000–6000 K: four temperatures across its range, no colors.
+        val sheet = open("on", "supported_color_modes" to listOf("color_temp"), "color_mode" to "color_temp", "brightness" to 200,
+            "min_color_temp_kelvin" to 2000, "max_color_temp_kelvin" to 6500)
+        val favorites = named(sheet, "Set favorite color")
+        assertEquals(4, favorites.size)
+        favorites.last().performClick()
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","color_temp_kelvin":6500}"""), services)
+        // A color light adds HA's four colors.
+        val color = open("on", "supported_color_modes" to listOf("hs", "color_temp"), "color_mode" to "hs", "brightness" to 200,
+            "min_color_temp_kelvin" to 2000, "max_color_temp_kelvin" to 6500)
+        assertEquals(8, named(color, "Set favorite color").size)
+        // No registry entry: none (HA shows them only with `this.entry`).
+        entry = null
+        assertTrue(named(open("on", "supported_color_modes" to listOf("hs"), "color_mode" to "hs"), "Set favorite color").isEmpty())
+    }
+
+    @Test
+    fun theEntrysOwnFavoritesWinAndAnEmptyListHidesThem() {
+        entry = JSONObject().put("entity_id", ID).put("options", JSONObject().put("light", JSONObject()
+            .put("favorite_colors", JSONArray().put(JSONObject().put("hs_color", JSONArray().put(120).put(100))))))
+        val sheet = open("on", "supported_color_modes" to listOf("hs"), "color_mode" to "hs", "brightness" to 200)
+        val one = named(sheet, "Set favorite color")
+        assertEquals(1, one.size)
+        one.single().performClick()
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","hs_color":[120,100]}"""), services)
+        entry = JSONObject().put("entity_id", ID).put("options", JSONObject().put("light", JSONObject().put("favorite_colors", JSONArray())))
+        assertTrue(named(open("on", "supported_color_modes" to listOf("hs"), "color_mode" to "hs"), "Set favorite color").isEmpty())
+    }
+
+    @Test
+    fun theEffectMenuSetsAnotherEffect() {
+        val sheet = open("on", "supported_color_modes" to listOf("rgb"), "color_mode" to "rgb", "brightness" to 255,
+            "supported_features" to 4, "effect_list" to listOf("none", "rainbow"), "effect" to "rainbow")
+        val menu = all(sheet).filterIsInstance<HaControlSelectMenu>().single { it.isShown }
+        assertEquals(listOf("Effect", "rainbow"), texts(menu))
+        menu.onPick!!.invoke("rainbow")
+        menu.onPick!!.invoke("none")
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","effect":"none"}"""), services)
+        // Without EFFECT, or without the list: no menu.
+        val none = open("on", "supported_color_modes" to listOf("rgb"), "color_mode" to "rgb", "effect_list" to listOf("rainbow"))
+        assertTrue(all(none).filterIsInstance<HaControlSelectMenu>().none { it.isShown })
+    }
+
+    private companion object {
+        const val ID = "light.ceiling"
+    }
+}
