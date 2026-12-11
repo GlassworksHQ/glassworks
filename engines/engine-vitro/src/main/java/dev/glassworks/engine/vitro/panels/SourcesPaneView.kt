@@ -103,7 +103,8 @@ internal class SourcesPaneView(
             val box = FrameLayout(ctx.context).apply {
                 background = GradientDrawable().apply {
                     cornerRadius = 12f * ctx.dp
-                    setColor(color("ha-color-fill-neutral-quiet-resting", 0x0FFFFFFF))
+                    // `--ha-color-fill-neutral-quiet-resting`: neutral-05 dark, neutral-95 light (as More Info's Stop).
+                    setColor(color("ha-color-fill-neutral-quiet-resting", if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt()))
                 }
                 setPadding(ctx.px(24f), 0, ctx.px(24f), 0)
                 minimumHeight = ctx.px(92f)
