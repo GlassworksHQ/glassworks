@@ -48,7 +48,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     // `useSidebarTabs`: a single column and a sidebar labelling both tabs (while it shows: [SectionsViewLayout.tabsUsed]).
     // Its tab shows it where the sections start; the content's hides it.
     val tabbed = stacked && view.sidebar?.tabbed == true
-    val sideTabChosen = tabbed && view.index in viewCache.sidebarTabs
+    val sideTabChosen = tabbed && viewCache.viewKey(view) in viewCache.sidebarTabs
     // The pinned cards (card-mod `position: fixed`) each part sends to the overlay, by where they start in it.
     val pins = scheduler.pendingPinned
     val sidePinsFrom = pins?.size ?: 0
@@ -100,6 +100,8 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
             built.contentPins = boxPins(pins, contentPinsFrom, pins.size)
         }
         built.tabs = buildSidebarTabs(view, ctx, built)
+        // A tab shown or hidden runs or pauses its islands, as a view shown or hidden does.
+        built.onTabApplied = { built.post { updateIslandsShown() } }
     }
     // The grid counted its columns as it was built (the sidebar's included): the frame takes the same count.
     content.onChildVisibilityChanged?.invoke(true)
@@ -146,12 +148,18 @@ private fun VitroView.boxPins(pins: MutableList<Pair<View, FrameLayout.LayoutPar
  */
 private fun VitroView.buildSidebarTabs(view: ViewConfig, ctx: VitroCardContext, frame: SectionsViewLayout): SidebarTabsView {
     val sb = view.sidebar!!
+    val key = viewCache.viewKey(view)
     // Kept with the tab chosen, so a view built again (a theme, a locale, a column count) keeps both tabs' scrolls.
-    val scrollTops = viewCache.sidebarScrolls.getOrPut(view.index) { IntArray(2) }
-    val chosen = view.index in viewCache.sidebarTabs
+    val scrollTops = viewCache.sidebarScrolls.getOrPut(key) { IntArray(2) }
+    // A sidebar its conditions hide as it's built has no tab: the content's is the one shown when it shows again, as
+    // the live hide path leaves it (`_sidebarTabActive = false`).
+    if (frame.sidebar?.visibility == View.GONE) viewCache.sidebarTabs -= key
+    val chosen = key in viewCache.sidebarTabs
+    // This view's own scroll, wherever it is (a view shown later, or cached behind another), never the one on screen.
+    fun ownScroll() = generateSequence(frame.parent) { it.parent }.filterIsInstance<android.widget.ScrollView>().firstOrNull()
     val tabs = SidebarTabsView(ctx, sb.contentLabel!!, sb.sidebarLabel!!, chosen) { side ->
-        if (side) viewCache.sidebarTabs += view.index else viewCache.sidebarTabs -= view.index
-        val scroll = currentScroll()
+        if (side) viewCache.sidebarTabs += key else viewCache.sidebarTabs -= key
+        val scroll = ownScroll()
         scroll?.let { scrollTops[if (side) 0 else 1] = it.scrollY }
         frame.sidebarTab = side
         // Once the tab shown is laid out: scrolled before, the other tab's height would clamp it.
@@ -377,6 +385,9 @@ internal class SectionsViewLayout(
     var contentPins: List<View> = emptyList()
     var sidePins: List<View> = emptyList()
 
+    /** Runs after the tabs show one part and hide the other ([applyTab]). */
+    var onTabApplied: (() -> Unit)? = null
+
     /** The room the content and the sidebar leave under them for the tab switcher, while it's used. */
     var tabsPadPx = 0
 
@@ -407,6 +418,7 @@ internal class SectionsViewLayout(
         sideBox?.visibility = if (used && !sidebarTab) View.GONE else View.VISIBLE
         contentPins.forEach { it.visibility = contentBox.visibility }
         sidePins.forEach { it.visibility = sideBox?.visibility ?: View.VISIBLE }
+        onTabApplied?.invoke()
         tabs?.visibility = if (used) View.VISIBLE else View.GONE
     }
 

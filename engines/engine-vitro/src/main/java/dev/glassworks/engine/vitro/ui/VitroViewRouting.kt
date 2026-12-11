@@ -59,8 +59,11 @@ internal fun VitroView.rebuildForFonts() {
     fontsStale = false
     val cfg = dashboard ?: return
     if (cfg.views.getOrNull(currentViewIndex) == null) return
+    // HA's page re-renders in place: the view stays where it was scrolled.
+    val scrolledTo = currentScroll()?.scrollY ?: 0
     dropBuiltViews(keepIslands = true)
     renderView(currentViewIndex, forceRebuild = true)
+    if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
 }
 
 /**
@@ -68,8 +71,11 @@ internal fun VitroView.rebuildForFonts() {
  * new theme over its bridge ([WebIslandCardView.handOff]).
  */
 internal fun VitroView.rebuildForTheme() {
+    // HA's page re-renders in place: the view stays where it was scrolled.
+    val scrolledTo = currentScroll()?.scrollY ?: 0
     dropBuiltViews(keepIslands = true)
     dashboard?.let { renderView(currentViewIndex, forceRebuild = true) }
+    if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
 }
 
 /**

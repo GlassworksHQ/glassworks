@@ -278,7 +278,7 @@ class SectionsSlicesTest {
         val view = sectionsView("home", sections(1)).put("max_columns", 1).put("sidebar", JSONObject().put("sections", sections(1, "side"))
             .put("content_label", "Devices").put("sidebar_label", "Activity"))
         val config = dashboard(view)
-        val sideTab: (VitroView) -> Unit = { it.viewCache.sidebarTabs += 0 }
+        val sideTab: (VitroView) -> Unit = { it.viewCache.sidebarTabs += "home" }
         val vv = vitroView(config, sliced = true, before = sideTab)
         val (waiting, cards) = sidebarWaiting(vv)
         assertTrue("the first screen is built: $waiting of $cards wait", waiting < cards)
