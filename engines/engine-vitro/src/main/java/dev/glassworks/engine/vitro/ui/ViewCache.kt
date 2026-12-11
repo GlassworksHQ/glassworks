@@ -66,6 +66,12 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
      */
     val staleViews = HashSet<Int>()
 
+    /**
+     * The views whose sidebar's tab is the one shown ([SidebarTabsView]): HA keeps it in the page's history state, so
+     * the view built again (a theme, a column count) shows the same tab.
+     */
+    val sidebarTabs = HashSet<Int>()
+
     /** For each cached view, the scripts its islands could load when it was built ([IslandScripts]). */
     val builtScripts = HashMap<Int, IslandScripts>()
 
