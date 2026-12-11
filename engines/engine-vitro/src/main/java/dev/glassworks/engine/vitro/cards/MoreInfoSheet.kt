@@ -694,8 +694,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             final override val domains: Set<String>,
             final override val padding: MoreInfoPadding = MoreInfoPadding.CONTROL,
             final override val hasHistoryTab: Boolean = true,
+            /** What of HA's dialog this view leaves out ([MoreInfoGaps]), after what every dialog of the sheet's does. */
+            private val gap: (EntityState?) -> String? = { null },
             private val build: MoreInfoSheet.(id: String, domain: String, initial: EntityState?) -> (EntityState?) -> Unit,
         ) : MoreInfoPresenter {
+            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap(state) ?: gap(state)
+
             final override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
                 val sheet = (host as? SheetHost)?.sheet ?: error("${domains.first()}'s view is still MoreInfoSheet's own")
                 return MoreInfoBinding(sheet.build(entityId, entityId.substringBefore('.'), initial))
@@ -725,11 +729,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
 
         /** more-info-fan's speed; its preset menu, direction and oscillation are HA's ([MoreInfoGaps.fan]). */
-        val FAN: MoreInfoPresenter = object : Adapter(setOf("fan"), build = { id, _, s -> buildFan(id, s) }) {
-            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap(state) ?: MoreInfoGaps.fan(state)
-        }
+        val FAN: MoreInfoPresenter = Adapter(setOf("fan"), gap = MoreInfoGaps::fan) { id, _, s -> buildFan(id, s) }
 
-        val CLIMATE: MoreInfoPresenter = Adapter(setOf("climate")) { id, _, _ -> buildClimate(id) }
+        val CLIMATE: MoreInfoPresenter = Adapter(setOf("climate"), gap = MoreInfoGaps::climate) { id, _, _ -> buildClimate(id) }
 
         /**
          * The cover dialog before HA 2026.12 (2026.12's is [MoreInfoCoverView]): not registered, [MoreInfoCoverPresenter]
@@ -738,9 +740,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val COVER: MoreInfoPresenter = Adapter(setOf("cover")) { id, _, s -> buildCover(id, s) }
 
         /** more-info-lock's lock and unlock; a lock that opens has HA's Open button ([MoreInfoGaps.lock]). */
-        val LOCK: MoreInfoPresenter = object : Adapter(setOf("lock"), build = { id, _, _ -> buildLock(id) }) {
-            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap(state) ?: MoreInfoGaps.lock(state)
-        }
+        val LOCK: MoreInfoPresenter = Adapter(setOf("lock"), gap = MoreInfoGaps::lock) { id, _, _ -> buildLock(id) }
 
         val MEDIA_PLAYER: MoreInfoPresenter = Adapter(setOf("media_player")) { id, _, _ -> buildMedia(id) }
 

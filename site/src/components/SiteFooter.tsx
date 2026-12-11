@@ -34,6 +34,7 @@ export function SiteFooter({ layout = "sidebar" }: { layout?: "sidebar" | "quiet
           <Link href="/blog">Blog</Link>
           <Link href="/brand">Brand</Link>
           <Link href="/trademarks">Trademarks</Link>
+          <Link href="/privacy">Privacy</Link>
           <a href={KILN}>Kiln ↗</a>
           <a href={links.discord}>Discord ↗</a>
           <a href="/blog/feed.xml">Feed</a>

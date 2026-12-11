@@ -602,10 +602,10 @@ before Play has the update. A missing marker only costs the card; Play still upd
 1. The release side: a `release.yml` job that builds and uploads the signed bundle through the Play Developer API
    (a service account's key in the `release-signing` environment), and a scheduled `play-sync.yml` that reads the
    production track and uploads the marker to each release Play serves.
-2. `glassworks.dev/privacy`, the store listing (screenshots, feature graphic) and the Play Console declarations: the
-   foreground service types (microphone for the wake word, connectedDevice for the Bluetooth proxy and Improv, camera
-   for presence, location, which the Bluetooth proxy's scan needs on Android 12+), device admin and
-   `SYSTEM_ALERT_WINDOW`.
+2. The store listing (screenshots, feature graphic; the privacy policy is
+   [glassworks.dev/privacy](https://www.glassworks.dev/privacy)) and the Play Console declarations: the foreground
+   service types (microphone for the wake word, connectedDevice for the Bluetooth proxy and Improv, camera for
+   presence, location, which the Bluetooth proxy's scan needs on Android 12+), device admin and `SYSTEM_ALERT_WINDOW`.
 3. A personal developer account's closed test: 12 or more testers opted in for 14 days before production.
 4. A real-device run of the Play build on Android 16 or newer (back, orientation, the update card's Install).
 
