@@ -628,7 +628,7 @@ class ScreenPolicy(
     }
 
     /**
-     * Someone arrived at one presence source while another already read near ([PresenceRelay.onArrival], #1922), so
+     * The camera saw someone arrive while the proximity sensor already read near ([PresenceRelay.onArrival], #1922), so
      * [near] didn't change: the same as an approach. A phone's proximity sensor that reads near while the screen is
      * off mustn't keep the camera from waking it. Main thread.
      */

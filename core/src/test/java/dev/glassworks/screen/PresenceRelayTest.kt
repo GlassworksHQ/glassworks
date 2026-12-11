@@ -98,11 +98,12 @@ class PresenceRelayTest {
         r.offer(true, 0.3f) // still there: no second arrival
         assertEquals(1, arrivals)
         r.offer(false, 0f)
-        s.listener!!(false, 5f) // a hand going near while the camera already sees someone
-        r.offer(true, 0.2f)
-        s.listener!!(true, 0f)
+        r.offer(true, 0.2f) // they come back while the sensor still reads near
         assertEquals(2, arrivals)
-        assertEquals(listOf(true, true, true, true, false, true, true), got)
+        s.listener!!(false, 5f)
+        s.listener!!(true, 0f) // the sensor goes near again (the screen turning off) while the camera sees someone
+        assertEquals("the frame's sensor going near is no arrival: it would wake the screen it just turned off", 2, arrivals)
+        assertEquals(listOf(true, true, true, true, true, true, true), got)
         r.stop(ctx)
         r.offer(true, 0.2f)
         assertEquals("nothing while stopped", 2, arrivals)

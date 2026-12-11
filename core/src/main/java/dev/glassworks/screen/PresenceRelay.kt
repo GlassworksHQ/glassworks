@@ -12,9 +12,10 @@ import android.content.Context
  * either says so: a phone's proximity sensor reads far all the time someone stands across the room, and
  * mustn't clear the camera's near. With no offers it is the frame's source unchanged. Main thread.
  *
- * Someone arriving at either source is an arrival ([onArrival]), also while the other already reads near and the
- * combined reading doesn't change: some phones' proximity sensors read near for as long as the screen is off (a
- * Galaxy A41, #1922), and the camera seeing someone walk up must still wake it.
+ * The pane seeing someone arrive is an arrival ([onArrival]), also while the frame's sensor already reads near and
+ * the combined reading doesn't change: some phones' proximity sensors read near for as long as the screen is off (a
+ * Galaxy A41, #1922), and the camera seeing someone walk up must still wake it. The frame's sensor going near is never
+ * one: on those phones it does so as the screen turns off, and would wake the screen straight back up.
  */
 class PresenceRelay(private val own: PresenceSource?) : PresenceSource {
     private var listener: ((Boolean, Float) -> Unit)? = null
@@ -22,8 +23,8 @@ class PresenceRelay(private val own: PresenceSource?) : PresenceSource {
     private var offeredNear = false
 
     /**
-     * Called when one source goes from far to near while the other already reads near, so the combined reading stays
-     * near and its listener sees no change ([ScreenPolicy.arrived]). Main thread, only while started.
+     * Called when the pane's reading goes from far to near while the frame's sensor already reads near, so the combined
+     * reading stays near and its listener sees no change ([ScreenPolicy.arrived]). Main thread, only while started.
      */
     var onArrival: (() -> Unit)? = null
 
@@ -43,7 +44,8 @@ class PresenceRelay(private val own: PresenceSource?) : PresenceSource {
     private fun reading(own: Boolean, offered: Boolean, raw: Float) {
         val l = listener ?: return
         val wasNear = ownNear || offeredNear
-        val arrived = (own && !ownNear) || (offered && !offeredNear)
+        // Only the pane's: a stuck proximity sensor goes near as the screen turns off, which is no one arriving.
+        val arrived = offered && !offeredNear
         ownNear = own
         offeredNear = offered
         l(ownNear || offeredNear, raw)
