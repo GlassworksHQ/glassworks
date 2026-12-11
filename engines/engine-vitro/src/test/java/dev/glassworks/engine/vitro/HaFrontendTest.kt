@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -40,6 +41,47 @@ class HaFrontendTest {
         served["$origin/static/translations/lovelace/de-d1.json"] =
             """{"ui":{"panel":{"lovelace":{"cards":{"todo-list":{"add_item":"Eintrag hinzufügen"}}}},"common":{"cancel":"(fragment)"}}}"""
         served["$origin/static/translations/en-e1.json"] = """{"state":{"default":{"unavailable":"Unavailable"}}}"""
+        served["$origin/static/translations/config/de-d1.json"] =
+            """{"ui":{"panel":{"config":{"integrations":{"caption":"Integrationen"},"automation":{"caption":"Automatisierungen"}}}}}"""
+        listOf("en-e1", "de-d2", "en-e2").forEach { served["$origin/static/translations/config/$it.json"] = "{}" }
+    }
+
+    @Test
+    fun offlineATableCachedBeforeTheConfigWordsStillServes() {
+        assertTrue(HaFrontend.load(origin, "de"))
+        // A cache from before the config words: the old table only (core and Lovelace words), and HA out of reach.
+        File(cache, "strings-v2-de-d1.json").delete()
+        File(cache, "strings-de-d1.json").writeText("""{"ui.common.cancel":"Alt","state.default.unavailable":"Nicht verfügbar"}""")
+        HaText.reset()
+        assertTrue(HaFrontend.loadCached(origin, "de"))
+        assertEquals("Alt", HaText.installed()["ui.common.cancel"])
+        assertNull("no config words in it: the wide History layout waits", HaText.installed()["ui.panel.config.integrations.caption"])
+    }
+
+    @Test
+    fun ofTheConfigFragmentOnlyTheWordsVitroDrawsAreKept() {
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertEquals("Integrationen", HaText.ui("ui.panel.config.integrations.caption"))
+        // The rest of the config panels' words stay out of the table, and out of its cache.
+        assertNull(HaText.installed()["ui.panel.config.automation.caption"])
+        val kept = File(cache, "strings-v2-de-d1.json").readText()
+        assertTrue(kept.contains("Integrationen"))
+        assertFalse(kept.contains("Automatisierungen"))
+    }
+
+    @Test
+    fun withoutItsConfigFragmentTheTableIsUsedButNotKept() {
+        served.remove("$origin/static/translations/config/de-d1.json")
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertEquals("Eintrag hinzufügen", HaText.ui("ui.panel.lovelace.cards.todo-list.add_item"))
+        assertNull(HaText.installed()["ui.panel.config.integrations.caption"])
+        assertFalse(File(cache, "strings-v2-de-d1.json").exists())
+        // A table cached before the config words (`strings-…`) isn't read: the next load asks HA.
+        File(cache, "strings-de-d1.json").writeText("""{"ui.common.cancel":"Alt"}""")
+        served["$origin/static/translations/config/de-d1.json"] = """{"ui":{"panel":{"config":{"integrations":{"caption":"Integrationen"}}}}}"""
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertEquals("Integrationen", HaText.ui("ui.panel.config.integrations.caption"))
+        assertEquals("Abbrechen", HaText.ui("ui.common.cancel"))
     }
 
     @After fun tearDown() {
@@ -73,7 +115,7 @@ class HaFrontendTest {
     fun theCacheIsPerFrontendVersionAndLanguageAndServesAnHaThatCantBeReached() {
         assertTrue(HaFrontend.load(origin, "de"))
         assertTrue(File(cache, "meta-abc123.json").isFile)
-        assertTrue(File(cache, "strings-de-d1.json").isFile)
+        assertTrue(File(cache, "strings-v2-de-d1.json").isFile)
         // The same frontend again: only its index is fetched, the rest is the cache's.
         asked.clear()
         HaText.reset()
@@ -103,13 +145,13 @@ class HaFrontendTest {
         served.remove("$origin/static/translations/lovelace/de-d1.json")
         assertTrue(HaFrontend.load(origin, "de"))
         assertEquals("Nicht verfügbar", HaText.ui("state.default.unavailable"))
-        assertFalse(File(cache, "strings-de-d1.json").exists())
+        assertFalse(File(cache, "strings-v2-de-d1.json").exists())
         // The next load asks for both files again, and keeps the whole table.
         served["$origin/static/translations/lovelace/de-d1.json"] = """{"ui":{"panel":{"lovelace":{"cards":{"todo-list":{"add_item":"Eintrag hinzufügen"}}}}}}"""
         asked.clear()
         assertTrue(HaFrontend.load(origin, "de"))
         assertTrue("$origin/static/translations/lovelace/de-d1.json" in asked)
-        assertTrue(File(cache, "strings-de-d1.json").isFile)
+        assertTrue(File(cache, "strings-v2-de-d1.json").isFile)
         assertEquals("Eintrag hinzufügen", HaText.ui("ui.panel.lovelace.cards.todo-list.add_item"))
     }
 
