@@ -614,7 +614,7 @@ internal class HaBootstrapMetadata(
      * notification for nothing would look like a state change to every listener.
      */
     private fun settleDisplay(gen: Int) {
-        if (displayCount.settle(gen) && displayChanged.getAndSet(false) && !closed.get()) store.renotifyAll()
+        if (displayCount.settle(gen) && displayChanged.getAndSet(false) && !closed.get()) { store.renotifyAll(); generated.configChanged() }
     }
 
     /**

@@ -152,15 +152,16 @@ internal class GeneratedDashboards(
     }
 
     /**
-     * The config ([canonical]), panels and HA's strings ([HaText.version]) the Home, Lights or Climate panel's last generation read:
-     * [configChanged] with the same is none.
+     * The config ([canonical]), panels, HA's strings ([HaText.version]) and the sensor classes' words the Home, Lights or
+     * Climate panel's last generation read: [configChanged] with the same is none.
      */
     private var homeRead: Any? = null
 
     /** The Lights or Climate panel's generation waits for this connection's panels ([readPanel]): their answer ([configChanged]) runs it. */
     private var awaitingPanels = false
 
-    private fun readNow(config: JSONObject, panelsNow: Map<String, String>?) = listOf(canonical(config), panelsNow, HaText.version)
+    private fun readNow(config: JSONObject, panelsNow: Map<String, String>?) =
+        listOf(canonical(config), panelsNow, HaText.version, SENSOR_NAMES.map { HaDisplay.deviceClassName("sensor", it) })
 
     /** The generation run the alert entities' changes start again: the one that followed them, never a later start's. */
     private var alertRun: (() -> Unit)? = null
@@ -271,7 +272,8 @@ internal class GeneratedDashboards(
 
     /**
      * Home Assistant's config, its panels or HA's strings changed (`core_config_updated`, `get_panels`, a language's
-     * strings installed): the Home or Lights panel is generated again, as HA's regenerates on `hass.localize` too.
+     * strings installed, the integrations' words arriving): the Home, Lights or Climate panel is generated again, as
+     * HA's regenerates on `hass.localize` too.
      */
     fun configChanged() {
         // The same config, panels and strings the panel was generated with (the first answers on a connection, a
@@ -707,6 +709,9 @@ internal class GeneratedDashboards(
             if (own == null) transport.request(msg, onResult = answer)
             else transport.schedule(0) { answer(JSONObject().put("success", true).put("result", own)) }
         }
+
+        /** The sensor classes the Climate panel names its areas' sensors by: their words arriving generate it again. */
+        private val SENSOR_NAMES = listOf("temperature", "humidity")
 
         /** `component.<domain>.entity_component.<class>.name`: an integration's name for a device class. */
         private val COMPONENT_NAME = Regex("""component\.([^.]+)\.entity_component\.([^.]+)\.name""")
