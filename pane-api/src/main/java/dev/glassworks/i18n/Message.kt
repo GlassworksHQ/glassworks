@@ -16,7 +16,7 @@ class MessageError(what: String, val source: String, val at: Int) : IllegalArgum
  * The web apps read the same subset (kiln/packages/i18n/src/message.ts) and both pass the cases in
  * tools/i18n/message-vectors.json, so a message says the same on the panel and in a browser:
  *
- * - A plural picks `=N` first, then the language's CLDR category ([PluralRules]), then `other`. `#` is the number in
+ * - A plural picks `=N` first (`=01` is `=1`), then the language's CLDR category ([PluralRules]), then `other`. `#` is the number in
  *   the language's grouping ("1,200", "1.200"); outside a plural it is plain text, and it still works in a select
  *   inside a plural. `other` is required; an option given twice, or a plural key that isn't a CLDR category or `=N`,
  *   is an error.
@@ -188,8 +188,10 @@ class Message private constructor(val source: String, private val nodes: List<No
                 ws()
                 if (src.getOrNull(i) == '}') { i++; break }
                 if (i >= src.length) fail("unclosed {")
-                val key = word()
-                if (plural && key !in PLURAL_KEYS && !EXACT.matches(key)) fail("not a plural form: $key")
+                val word = word()
+                if (plural && word !in PLURAL_KEYS && !EXACT.matches(word)) fail("not a plural form: $word")
+                // `=01` is `=1`: the same selector, so both in one plural is a duplicate.
+                val key = if (plural && EXACT.matches(word)) "=" + word.substring(1).trimStart('0').ifEmpty { "0" } else word
                 if (key in options) fail("$key twice")
                 ws()
                 if (src.getOrNull(i) != '{') fail("expected {")

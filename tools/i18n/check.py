@@ -154,6 +154,8 @@ def parse(src: str) -> Parsed:
             key = word()
             if kind == 'plural' and key not in PLURAL_KEYS and not EXACT.match(key):
                 fail(f'not a plural form: {key}')
+            if kind == 'plural' and EXACT.match(key):
+                key = '=' + (key[1:].lstrip('0') or '0')  # `=01` is `=1`
             if key in keys:
                 fail(f'{key} twice')
             keys.append(key)

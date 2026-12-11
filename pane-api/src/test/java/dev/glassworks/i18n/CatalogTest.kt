@@ -78,6 +78,15 @@ class CatalogTest {
     }
 
     @Test
+    fun onlyRealKeysAreLookedUp() {
+        val missing = ArrayList<String>()
+        Catalog.onMissing = { _, k -> missing += k }
+        assertEquals("toString", T("toString"))
+        assertEquals("constructor", T("constructor"))
+        assertEquals(listOf("toString", "constructor"), missing)
+    }
+
+    @Test
     fun theLanguagesItHas() {
         assertEquals(listOf("en", "de", "pl"), T.languages())
         assertEquals(emptyList<String>(), Catalog("none").languages())
