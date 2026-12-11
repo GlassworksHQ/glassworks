@@ -170,10 +170,11 @@ class MoreInfoLightTest {
         val h = slider.height.toFloat()
         assertTrue(w > 0f && h > 0f)
         assertEquals((1f - 49f / 99f) * (h - 2f * w / 8f - 4f * dp), slider.barTop(), 0.5f)
+        assertTrue(slider.showHandle)
+        // Off: no handle room (the bar is empty then, so the whole height is what it travels).
         store.putLocal(EntityState(ID, "off", mapOf("friendly_name" to "Ceiling", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness")))
         ShadowLooper.idleMainLooper()
-        slider.setPercent(50)
-        assertEquals((1f - 49f / 99f) * h, slider.barTop(), 0.5f)
+        assertFalse(slider.showHandle)
     }
 
     @Test
