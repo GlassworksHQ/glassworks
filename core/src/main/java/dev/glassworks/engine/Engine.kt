@@ -52,6 +52,13 @@ interface Engine {
      * dashboard in a browser, as GeckoView does, and so whenever Vitro is off. Cheap, and safe on any thread.
      */
     fun drawing(): Drawing? = null
+
+    /**
+     * The app is about to kill its own process to restart it (MainActivity.restartProcess). [done] runs on the main
+     * thread once nothing the engine is saving would be lost with the process: at once for most engines. GeckoView
+     * saves some of its profile a moment after a change, and a kill before then leaves it broken for good (#1890).
+     */
+    fun beforeRestart(done: () -> Unit) = done()
 }
 
 /** What an engine starts with. */
