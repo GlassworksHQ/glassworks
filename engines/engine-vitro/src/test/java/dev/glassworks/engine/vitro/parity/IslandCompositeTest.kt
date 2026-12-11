@@ -23,6 +23,95 @@ class IslandCompositeTest {
     private fun shot(w: Int, h: Int, blackFrom: Int, fill: Int = card) =
         IntArray(w * h) { i -> if (i / w >= blackFrom) IslandComposite.BLACK else fill }
 
+    /**
+     * #1945: an island whose page's view reaches past it (its overflow, `reach`: Vitro island 71 px, its page's view 73)
+     * drew its card, and its view's last columns were still pure black, a surface not composited there yet: CI captured
+     * a black line beside the card (w150/x-grid-island-cardmod-light, run 48808851125). A screenshot 40 x 30 px, an
+     * island at x 0..19 whose page's view reaches 2 px past it (x 20 and 21); HA's light page around it.
+     */
+    private val light = 0xFFFAFAFA.toInt()
+
+    private fun reachShot(black: (x: Int, y: Int) -> Boolean) = IntArray(40 * 30) { i -> if (black(i % 40, i / 40)) IslandComposite.BLACK else light }
+
+    private fun seam(px: IntArray, island: IntArray = intArrayOf(0, 0, 20, 30), reach: Int = 2, inset: Int = 4) =
+        IslandComposite.reachSeam(40, 30, island, reach, inset) { x, y, w, h -> IntArray(w * h) { i -> px[(y + i / w) * 40 + x + i % w] } }
+
+    @Test
+    fun aBlackColumnWhereTheIslandsPageReachesPastItIsASurfaceNotComposited() {
+        assertTrue("in the reach", seam(reachShot { x, _ -> x == 21 }))
+        assertTrue("its first column", seam(reachShot { x, _ -> x == 20 }))
+    }
+
+    /**
+     * Looked at inside the island's top and bottom [inset] rows, as every island check is: a reach column black all the
+     * way down but for those rows (the page's own edge drawn there) is a seam all the same.
+     */
+    @Test
+    fun theReachIsLookedAtInsideTheInsetRows() {
+        assertTrue(seam(reachShot { x, y -> x == 21 && y in 4 until 26 }))
+        // And one light pixel inside them is enough to make it drawn.
+        assertFalse(seam(reachShot { x, y -> x == 21 && y in 4 until 26 && y != 15 }))
+    }
+
+    /** VitroDump's slot: each shown island's rect with its own view's reach, in the order of its ids (#1945). */
+    @Test
+    fun aSlotsIslandsPairEachRectWithItsOwnReach() {
+        val slot = org.json.JSONObject(
+            """{"x": 0, "y": 0, "w": 200, "h": 80, "islandIds": ["s1", "s2", "s3"],
+               "islandRects": [[0, 0, 71, 80], [79, 0, 71, 80], [158, 0, 40, 80]],
+               "islandViews": [{"w": 71, "page": 73, "reach": 1}, {"w": 71, "page": 71, "reach": 0}]}""",
+        )
+        val islands = IslandComposite.islands(slot)
+        assertEquals(listOf(0, 79, 158), islands.map { it.rect[0] })
+        assertEquals("each its own reach; none in the dump is none", listOf(1, 0, 0), islands.map { it.reach })
+        assertEquals(listOf(71, 71, 40), islands.map { it.rect[2] })
+        assertEquals(emptyList<IslandComposite.Island>(), IslandComposite.islands(org.json.JSONObject("{}")))
+    }
+
+    /**
+     * A card's own black border on the island's last column is the card, drawn: only the reach, where the card never
+     * draws, can hold a seam (Codacy on #1969). Else such a card held the wait to its deadline.
+     */
+    @Test
+    fun aCardsBlackBorderOnTheIslandsOwnEdgeIsNoSeam() {
+        assertFalse(seam(reachShot { x, _ -> x == 19 }))
+        assertFalse("its last two columns", seam(reachShot { x, _ -> x == 18 || x == 19 }))
+    }
+
+    /**
+     * An island all but off the screen leaves a few rows of it on the capture: too few to tell a seam from a black
+     * pixel, so not looked at (Codacy on #1969). The least is [inset] rows, the 8 dp the run looks inside an island.
+     */
+    @Test
+    fun aFewRowsOfAnIslandAreTooFewToCallASeam() {
+        // The island from y 20 down past the screen's 30 rows: inside its 8-row inset, rows 28 and 29 on it.
+        assertFalse(seam(reachShot { x, _ -> x == 21 }, island = intArrayOf(0, 20, 20, 30), inset = 8))
+        // One row on it.
+        assertFalse(seam(reachShot { x, y -> x == 21 && y == 29 }, island = intArrayOf(0, 25, 20, 30), inset = 4))
+        // Enough rows on it: looked at.
+        assertTrue(seam(reachShot { x, _ -> x == 21 }, island = intArrayOf(0, -10, 20, 30), inset = 8))
+    }
+
+    @Test
+    fun aDrawnReachOrAShortBlackMarkIsNot() {
+        assertFalse("drawn", seam(reachShot { _, _ -> false }))
+        // Black only part of the way down (a card's own dark mark), inside the inset rows: drawn.
+        assertFalse("part of the height", seam(reachShot { x, y -> x == 21 && y in 4..12 }))
+        // Black beyond the page's view (the next card's own edge): not this island's.
+        assertFalse("past the page's view", seam(reachShot { x, _ -> x == 25 }))
+        // A near-black column, as a dark theme draws: only opaque #000000 counts.
+        val px = IntArray(40 * 30) { i -> if (i % 40 == 21) 0xFF010101.toInt() else light }
+        assertFalse("near black", seam(px))
+    }
+
+    @Test
+    fun anIslandWhosePageDoesNotReachPastItHasNoSeam() {
+        assertFalse(seam(reachShot { x, _ -> x == 21 }, reach = 0))
+        // The dump's reach bounds it: a black column past it is the next card's, not this island's.
+        assertFalse("past its reach of 1", seam(reachShot { x, _ -> x == 21 }, reach = 1))
+        assertFalse("wholly off the screen", seam(reachShot { x, _ -> x == 21 }, island = intArrayOf(60, 0, 20, 30)))
+    }
+
     @Test
     fun anIslandBlackFromALineToItsBottomIsOnlyPartlyComposited() {
         val px = shot(120, 200, blackFrom = 60)
