@@ -172,12 +172,15 @@ class MoreInfoFanTest {
         // Back with other speeds (the options built again): enabled; unavailable again, disabled again.
         store.putLocal(EntityState(ID, "on", mapOf("friendly_name" to "Ceiling", "supported_features" to (1 or 2), "percentage_step" to 100, "percentage" to 100)))
         ShadowLooper.idleMainLooper()
-        assertEquals(listOf("on", "off"), select.options.keys.toList())
-        assertTrue(select.options.values.all { it.isEnabled })
+        // (Coming back available builds the dialog again: the select is found again.)
+        val back = shown(sheet, FanSpeedSelect::class.java).single() as FanSpeedSelect
+        assertEquals(listOf("on", "off"), back.options.keys.toList())
+        assertTrue(back.options.values.all { it.isEnabled })
         store.putLocal(EntityState(ID, "unavailable", mapOf("friendly_name" to "Ceiling", "supported_features" to (1 or 2), "percentage_step" to 100)))
         ShadowLooper.idleMainLooper()
-        assertTrue(select.options.values.none { it.isEnabled })
-        select.options.getValue("on").performClick()
+        val gone = shown(sheet, FanSpeedSelect::class.java).single() as FanSpeedSelect
+        assertTrue(gone.options.values.none { it.isEnabled })
+        gone.options.getValue("on").performClick()
         assertEquals(emptyList<String>(), services)
     }
 
