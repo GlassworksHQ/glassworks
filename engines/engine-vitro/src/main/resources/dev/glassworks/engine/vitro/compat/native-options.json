@@ -586,8 +586,7 @@
     "badgeCondition": {
       "by": "condition",
       "default": "state",
-      "why": "a heading badge's condition that changes with the time or the signed-in user, which a badge doesn't follow yet",
-      "note": "HA's hui-heading-badge (ConditionalListenerMixin) hides a badge whose conditions fail with display: none, the view's column count its view_columns context as a card's; HeadingCardView follows states and the screen",
+      "why": "a heading badge's time or user condition, which a badge doesn't follow yet",
       "cases": {
         "state": {"keys": {"condition": "any", "entity": "any", "entity_id": "any", "state": "any", "state_not": "any", "attribute": "any"}},
         "numeric_state": {"keys": {"condition": "any", "entity": "any", "entity_id": "any", "above": "any", "below": "any", "attribute": "any"}},

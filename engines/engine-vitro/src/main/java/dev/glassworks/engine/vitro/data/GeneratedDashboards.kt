@@ -463,13 +463,12 @@ internal class GeneratedDashboards(
                 fun ok(r: JSONObject?) = r?.optBoolean("success", false) == true
                 fun noFloors(r: JSONObject?) = r === all["floors"] && r?.optJSONObject("error")?.optString("code") == "unknown_command"
                 fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }
+                // An older Home Assistant without floors answers `unknown_command`: no floors, as `hass.floors` is then.
+                // Any other refusal is HA's to answer: a view without the floors would drop their lights.
+                val refused = listOf(all["states"], all["areas"], all["floors"]).firstOrNull { !ok(it) && !noFloors(it) }
                 when {
                     all.values.any { it == null || HaDashboardClient.isTransportError(it) } -> done(null, null)
-                    // An older Home Assistant without floors answers `unknown_command`: no floors, as `hass.floors` is then.
-                    // Any other refusal is HA's to answer: a view without the floors would drop their lights.
-                    listOf(all["states"], all["areas"], all["floors"]).any { !ok(it) && !noFloors(it) } ->
-                        done(null, listOf(all["states"], all["areas"], all["floors"]).first { !ok(it) && !noFloors(it) }
-                            ?.optJSONObject("error")?.optString("code", "").orEmpty().ifEmpty { "unknown_error" })
+                    refused != null -> done(null, refused.optJSONObject("error")?.optString("code", "").orEmpty().ifEmpty { "unknown_error" })
                     else -> {
                         val states = all.getValue("states")!!.optJSONArray("result")
                         val ids = (0 until (states?.length() ?: 0)).mapNotNull { states!!.optJSONObject(it)?.optString("entity_id")?.ifEmpty { null } }
@@ -479,7 +478,7 @@ internal class GeneratedDashboards(
                                 reg.optJSONObject(HassRegistries.Kind.ENTITIES.key),
                                 reg.optJSONObject(HassRegistries.Kind.DEVICES.key),
                                 list(all.getValue("areas")!!.optJSONArray("result")),
-                                list(all["floors"]?.takeIf(::ok)?.optJSONArray("result")),
+                                list(all["floors"]?.takeIf { ok(it) }?.optJSONArray("result")),
                             ),
                             localize = { key, args -> HaText.ui(key, args) },
                             homePanel = panelsNow?.containsKey(HomeDashboardStrategy.PANEL) == true,

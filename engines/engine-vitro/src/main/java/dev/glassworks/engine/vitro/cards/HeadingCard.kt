@@ -273,7 +273,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             row.lineBox = height * ctx.dp
             setPadding(ctx.px(4f), ((cardMinHeight - height).coerceAtLeast(0f) * ctx.dp).roundToInt(), ctx.px(4f), 0)
         }
-        applyRowHeight(rowHeightFor(badgeConfigs.indices().filter(::badgeShown)))
+        applyRowHeight(rowHeightFor(badgeConfigs.indices().filter { badgeShown(it) }))
         val content = row.content
         config.icon?.takeIf { it.isNotBlank() }?.let { iconName ->
             content.addView(MdiIconView(ctx.context).apply { setIcon(iconName, textColor) },
@@ -336,7 +336,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             val checkBadges = {
                 conditional.forEach { (i, v) -> v.visibility = if (badgeShown(i)) VISIBLE else GONE }
                 row.restackBadges()
-                val height = rowHeightFor(badgeConfigs.indices().filter(::badgeShown))
+                val height = rowHeightFor(badgeConfigs.indices().filter { badgeShown(it) })
                 if (height != rowHeight) { applyRowHeight(height); setTitle(title) }
             }
             checkBadges()
