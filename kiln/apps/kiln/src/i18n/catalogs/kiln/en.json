@@ -1,0 +1,15 @@
+{
+  "shell.home": "Glassworks Kiln, pick another panel",
+  "shell.language": "Language",
+  "shell.browser.ready": "Ready",
+  "shell.browser.needsHttps": "Needs HTTPS",
+  "shell.browser.useChrome": "Use Chrome or Edge",
+  "shell.rail.backTo": "Back to {step}",
+  "shell.rail.locked": "{lock}, so the steps before this one are done for good.",
+  "shell.done": "Done",
+  "shell.allDone": "{count, plural, other {All # steps done}}",
+  "shell.stepOf": "Step {at} of {count}",
+  "shell.steps": "Steps",
+  "shell.steps.description": "Where you are in the install, and the steps you can go back to",
+  "shell.close": "Close"
+}

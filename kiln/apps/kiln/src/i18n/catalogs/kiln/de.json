@@ -1,0 +1,15 @@
+{
+  "shell.home": "Glassworks Kiln, ein anderes Panel wählen",
+  "shell.language": "Sprache",
+  "shell.browser.ready": "Bereit",
+  "shell.browser.needsHttps": "Braucht HTTPS",
+  "shell.browser.useChrome": "Nutze Chrome oder Edge",
+  "shell.rail.backTo": "Zurück zu {step}",
+  "shell.rail.locked": "{lock}, daher sind die Schritte davor endgültig abgeschlossen.",
+  "shell.done": "Fertig",
+  "shell.allDone": "{count, plural, one {Der einzige Schritt ist erledigt} other {Alle # Schritte erledigt}}",
+  "shell.stepOf": "Schritt {at} von {count}",
+  "shell.steps": "Schritte",
+  "shell.steps.description": "Wo du in der Installation bist und zu welchen Schritten du zurückkannst",
+  "shell.close": "Schließen"
+}

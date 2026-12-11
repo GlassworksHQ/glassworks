@@ -11,6 +11,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Mark } from './Mark';
 import { Stack } from './Stack';
 import { FlowAction, GoControl, LinkContext, LockGlyph, NavContext, type Go, type NavValue } from './Nav';
+import { LanguagePicker } from './LanguagePicker';
+import { useKilnT } from '../i18n/kiln';
 
 /** A flow's own action (Start over, Restore the original system): under the rail, and in the phone's Steps sheet. */
 export interface FlowActionSpec { label: string; icon?: 'restart' | 'restore'; run(): void }
@@ -26,12 +28,13 @@ const demoOn = () => process.env.NODE_ENV === 'development' || process.env.NEXT_
  * as a browser without WebUSB, on any page, so its Browser screen can be seen in Chrome.
  */
 export function useBrowserChip(): Chip | undefined {
-  const [chip, setChip] = useState<Chip>();
+  const t = useKilnT();
+  const [state, setState] = useState<'ready' | 'needsHttps' | 'useChrome'>();
   useEffect(() => {
     const usb = 'usb' in navigator && !(demoOn() && new URLSearchParams(location.search).get('browser') === 'no-usb');
-    setChip(usb && isSecureContext ? { kind: 'ok', text: 'Ready' } : { kind: 'bad', text: usb ? 'Needs HTTPS' : 'Use Chrome or Edge' });
+    setState(usb && isSecureContext ? 'ready' : usb ? 'needsHttps' : 'useChrome');
   }, []);
-  return chip;
+  return useMemo(() => (state ? { kind: state === 'ready' ? 'ok' : 'bad', text: t(`shell.browser.${state}`) } : undefined), [state, t]);
 }
 
 /** Whether the page is at phone width (the stylesheet's 760px), following it as the window changes. False without matchMedia. */
@@ -72,13 +75,14 @@ export function backOf(steps: readonly RailStep[]): { back?: Go; locked?: boolea
 }
 
 function Rail({ steps, onGo }: { steps: RailStep[]; onGo?: () => void }) {
+  const t = useKilnT();
   return (
     <ol className="steps">
       {steps.map((s) => (
         <li key={s.name} className={`${s.mark}${s.sub ? ' has-sub' : ''}${s.mark === 'done' && s.go ? ' can-go' : ''}`} aria-current={!s.sub && (s.mark === 'now' || s.mark === 'turn' || s.mark === 'bad') ? 'step' : undefined}>
           <span className="mk" />
           {s.mark === 'done' && s.go
-            ? <GoControl go={s.go} className="step-go" onDone={onGo} aria-label={`Back to ${s.name}`}>{s.name}</GoControl>
+            ? <GoControl go={s.go} className="step-go" onDone={onGo} aria-label={t('shell.rail.backTo', { step: s.name })}>{s.name}</GoControl>
             : <span className="step-name">{s.name}</span>}
           {s.sub && (
             <ol className="sub">
@@ -97,11 +101,12 @@ function Rail({ steps, onGo }: { steps: RailStep[]; onGo?: () => void }) {
 
 /** What the rail says under its steps: once, why the done ones can't be returned to, then the flow's own actions. */
 function RailFoot({ steps, lock, actions, run = (a) => a.run() }: { steps: RailStep[]; lock?: string; actions?: readonly FlowActionSpec[]; run?: (a: FlowActionSpec) => void }) {
+  const t = useKilnT();
   const locked = !!lock && steps.some((s) => s.mark === 'done' && s.lock);
   if (!locked && !actions?.length) return null;
   return (
     <div className="rail-foot">
-      {locked && <p className="rail-note"><LockGlyph /><span>{`${lock}, so the steps before this one are done for good.`}</span></p>}
+      {locked && <p className="rail-note"><LockGlyph /><span>{t('shell.rail.locked', { lock })}</span></p>}
       {!!actions?.length && <div className="rail-actions">{actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => run(a)}>{a.label}</FlowAction>)}</div>}
     </div>
   );
@@ -122,12 +127,13 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
   back?: Go | null;
   children: ReactNode;
 }) {
+  const t = useKilnT();
   const steps = useMemo(() => withSubLinks(given, href), [given, href]);
   const now = Math.max(0, steps.findIndex((s) => s.mark !== 'done'));
   const allDone = steps.every((s) => s.mark === 'done');
   const at = allDone ? steps.length : now + 1;
   const cur = steps[now];
-  const curName = allDone ? 'Done' : cur?.sub?.find((x) => x.mark !== 'done')?.name ?? cur?.name ?? '';
+  const curName = allDone ? t('shell.done') : cur?.sub?.find((x) => x.mark !== 'done')?.name ?? cur?.name ?? '';
   const [sheet, setSheet] = useState(false);
   // an action from the Steps sheet runs once the sheet has gone: its own dialog (Start over) must not open under a closing one
   const after = useRef<FlowActionSpec | undefined>(undefined);
@@ -170,12 +176,15 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
       <div className="pline" aria-hidden="true"><i style={{ width: `${allDone ? 100 : ((now + 0.5) / steps.length) * 100}%` }} /></div>
       <header className="top">
         {/* client-side, so a running install keeps going while the picker shows (wizard/registry.ts) */}
-        <Link className="brand" href="/" aria-label="Glassworks Kiln, pick another panel">
+        <Link className="brand" href="/" aria-label={t('shell.home')}>
           <Mark />
           <span className="wide">Glassworks <b>Kiln</b></span>
           <span className="narrow">Kiln</span>
         </Link>
-        {chip && <span className={`chip ${chip.kind}`}><span className="dot" />{chip.text}</span>}
+        <span className="top-end">
+          <LanguagePicker />
+          {chip && <span className={`chip ${chip.kind}`}><span className="dot" />{chip.text}</span>}
+        </span>
       </header>
       <div className="body">
         <nav className="rail" aria-label="Steps">
@@ -187,21 +196,21 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
         <div className="stepbar">
           <span className="sb-stack" aria-hidden="true"><Stack level={level} error={error} width={46} /></span>
           <span className="sb-t">
-            <span className="sb-n">{allDone ? `All ${steps.length} steps done` : `Step ${at} of ${steps.length}`}</span>
+            <span className="sb-n">{allDone ? t('shell.allDone', { count: steps.length }) : t('shell.stepOf', { at, count: steps.length })}</span>
             <b>{curName}</b>
           </span>
           <Dialog.Root open={sheet} onOpenChange={setSheet}>
-            <Dialog.Trigger className="btn ghost sm sb-steps">Steps</Dialog.Trigger>
+            <Dialog.Trigger className="btn ghost sm sb-steps">{t('shell.steps')}</Dialog.Trigger>
             <Dialog.Portal>
               <Dialog.Overlay className="overlay" />
               {/* after a step or a flow action, focus stays put: the action's own dialog opens as the sheet closes, and focus
                   going back to Steps would close it. Close and Escape give focus back to Steps, as usual */}
               <Dialog.Content className="sheet steps-sheet" onCloseAutoFocus={(e) => { if (handOff.current) e.preventDefault(); handOff.current = false; }}>
-                <Dialog.Title asChild><h3>Steps</h3></Dialog.Title>
-                <Dialog.Description className="visually-hidden">Where you are in the install, and the steps you can go back to</Dialog.Description>
+                <Dialog.Title asChild><h3>{t('shell.steps')}</h3></Dialog.Title>
+                <Dialog.Description className="visually-hidden">{t('shell.steps.description')}</Dialog.Description>
                 <Rail steps={steps} onGo={() => { handOff.current = true; setSheet(false); }} />
                 <RailFoot steps={steps} lock={lock} actions={actions} run={(a) => { after.current = a; handOff.current = true; setSheet(false); }} />
-                <Dialog.Close className="btn ghost">Close</Dialog.Close>
+                <Dialog.Close className="btn ghost">{t('shell.close')}</Dialog.Close>
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>

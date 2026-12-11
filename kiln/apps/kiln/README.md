@@ -229,6 +229,25 @@ To turn reports off, remove the variables and redeploy (a deployment keeps the v
 check that `/api/report` answers 503: the sheet falls back to GitHub's form. To rotate the key, generate a new
 one on the app, update `REPORT_APP_PRIVATE_KEY`, redeploy, then delete the old key.
 
+## Languages
+
+Kiln speaks the browser's language, or the one picked in the header, which this browser remembers (`kiln.lang`). The
+panel's `/setup` page speaks the phone's or computer's language. The plan is in [docs/i18n.md](../../../docs/i18n.md),
+and the formatter both share is [`@glassworks/i18n`](../../packages/i18n) (the same ICU subset as the panel apps, held
+to `tools/i18n/message-vectors.json`).
+
+- **Catalogs** are `src/i18n/catalogs/<namespace>/<lang>.json`, English the source. `setup` is everything `/setup` can
+  show (`src/setup/`, `src/lan/`, and the shared `Nav.tsx`). `kiln` is the rest, and `/setup` never bundles it.
+- **In a component**, `const t = useSetupT()` or `useKilnT()`, then `t('nav.startOver.body', { the })`. Keys say where
+  the text lives, never the English itself. A key a language lacks shows in English.
+- **A new language** is a file in each namespace, its loader in `src/i18n/setup.ts` and `kiln.ts`, and its tag in
+  `src/i18n/available.ts`. `test/i18n.test.tsx` checks all three agree, and that every translation keeps English's
+  keys and arguments.
+- **No flash of English.** The first render matches the server's English HTML. `src/i18n/early.ts` hides the page
+  before the first paint when the language isn't English, until its text has loaded (2.5 s at most).
+- `/setup` is one script (`lan/vite.config.ts` turns off code splitting), because the panel serves only the files
+  `LanSetup.PAGE_TYPES` names.
+
 ## The panel's setup page
 
 The panel serves a small build of Kiln's setup steps at `http://<panel>:8099/setup` (#34), so a panel
