@@ -412,13 +412,15 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         // .trailing has flex-shrink: 0. WRAP_CONTENT would cap the chip at the remaining width
         // before the context has had a chance to shrink to zero.
         val time = timeChip(e)
+        lineBox(ctx, time, 12f, 1f, gecko = true)
         val unbounded = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         time.measure(unbounded, unbounded)
         val second = LinearLayout(ctx.context).apply {
             clipChildren = false
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(context, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            // An empty .secondary-text still takes the free width but has no line box.
+            addView(context, LinearLayout.LayoutParams(0, if (context.text.isEmpty()) 0 else WRAP_CONTENT, 1f))
             badge?.let { addView(it, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(8f) }) }
             addView(time, LinearLayout.LayoutParams(time.measuredWidth, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
         }
@@ -433,8 +435,11 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         return LinearLayout(ctx.context).apply {
             clipChildren = false
             orientation = LinearLayout.HORIZONTAL
+            // .entry uses minmax(60px, auto). The chevron centers in the track while the
+            // list content starts at the top, even when there is no context under the name.
+            minimumHeight = ctx.px(60f)
             gravity = Gravity.CENTER_VERTICAL
-            addView(content, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(content, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { gravity = Gravity.TOP })
             addView(MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", ctx.theme.secondaryTextColor) },
                 LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginStart = ctx.px(8f) })
         }
