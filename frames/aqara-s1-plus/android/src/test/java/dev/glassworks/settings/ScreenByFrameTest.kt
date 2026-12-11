@@ -3,6 +3,7 @@ package dev.glassworks.settings
 import dev.glassworks.s1.frame.TestFrames
 import android.app.Application
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
@@ -28,6 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBuild
 import org.robolectric.shadows.ShadowSensor
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.KioskPrefs
@@ -280,5 +282,36 @@ class ScreenByFrameTest {
         prefs.screenMode = "presence"; prefs.idleOffSec = 300
         val rows = screen(AqaraS1Plus()).first
         assertEquals(CoreSettings.LOCK_TURNS_OFF, rows.filterIsInstance<SettingsItem.Info>().single().detail())
+    }
+
+    private fun notifications(on: Boolean) = shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(on)
+
+    /** #1930: on a Samsung, notifications off mean nothing can wake the screen: first on the page, amber, on both surfaces. */
+    @Test fun aSamsungWithNotificationsOffSaysTheScreenCantWakeOnThePanelAndOnManage() {
+        ShadowBuild.setManufacturer("samsung")
+        notifications(false)
+        val (rows, html) = screen(generic())
+        assertEquals(CoreSettings.WAKE_BLOCKED_TITLE, rows.titles().first())
+        val note = rows.filterIsInstance<SettingsItem.Info>().single { it.title() == CoreSettings.WAKE_BLOCKED_TITLE }
+        assertTrue("amber: the person can fix it", note.fixable())
+        assertEquals(CoreSettings.wakeBlockedDetail(AppBuild.PRODUCT), note.detail())
+        assertTrue("Apps → ${AppBuild.PRODUCT} → Notifications" in note.detail())
+        assertTrue(html, """<span class="fix">${note.detail()}</span>""" in html)
+    }
+
+    @Test fun aSamsungWithNotificationsOnHasNoNote() {
+        ShadowBuild.setManufacturer("samsung")
+        notifications(true)
+        val (rows, html) = screen(generic())
+        assertFalse(rows.titles().toString(), CoreSettings.WAKE_BLOCKED_TITLE in rows.titles())
+        assertFalse(CoreSettings.WAKE_BLOCKED_TITLE in html)
+    }
+
+    /** Elsewhere notifications off hide the app's notification, but the screen still wakes: nothing to say. */
+    @Test fun anotherMakersDeviceWithNotificationsOffHasNoNote() {
+        ShadowBuild.setManufacturer("Google")
+        notifications(false)
+        assertFalse(CoreSettings.WAKE_BLOCKED_TITLE in screen(generic()).first.titles())
+        assertFalse(CoreSettings.WAKE_BLOCKED_TITLE in screen(AqaraS1Plus()).first.titles())
     }
 }

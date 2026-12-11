@@ -69,8 +69,8 @@ describe('the command sequence, per Android version', () => {
   it('Android 14: grants what the app asks for, reads each back, starts it with the URL and hands over to setup', async () => {
     const { p, res } = await run(LEVELS.api34!);
     expect(res.grants).toEqual([
-      { what: 'microphone', result: 'granted' }, { what: 'camera', result: 'not-asked' }, { what: 'secure-settings', result: 'granted' },
-      { what: 'overlay', result: 'granted' }, { what: 'device-admin', result: 'granted' },
+      { what: 'microphone', result: 'granted' }, { what: 'camera', result: 'not-asked' }, { what: 'notifications', result: 'granted' },
+      { what: 'secure-settings', result: 'granted' }, { what: 'overlay', result: 'granted' }, { what: 'device-admin', result: 'granted' },
     ]);
     expect(res.plan.identified).toMatchObject({ tested: true, model: { name: 'Pixel Tablet', frame: 'google-pixel-tablet' } });
     expect(res.plan.abi).toBe('arm64-v8a');
@@ -82,6 +82,21 @@ describe('the command sequence, per Android version', () => {
     const order = ['getprop ro.build.version.sdk', 'pm install', 'pm grant', 'am start -n', 'cmd package set-home-activity', 'open localabstract:s1kiosk_setup'].map(at);
     expect(order.every((i) => i >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  // #1930: Samsung's One UI won't let an app whose notifications are off turn the screen on
+  it('notifications: granted from Android 13, never asked below it, where the permission does not exist', async () => {
+    const grantsIt = (cmds: string[]) => cmds.includes(`pm grant ${GENERIC.package} android.permission.POST_NOTIFICATIONS`);
+    const s21 = await run({ ...LEVELS.api34!, sdk: 35, release: '15', manufacturer: 'samsung', model: 'SM-G998N' });
+    expect(grantsIt(s21.p.cmds)).toBe(true);
+    expect(s21.res.grants.find((g) => g.what === 'notifications')).toEqual({ what: 'notifications', result: 'granted' });
+    for (const o of [LEVELS.api29!, { ...LEVELS.api34!, sdk: 32, release: '12L' }]) {
+      const { p, res } = await run(o);
+      expect(grantsIt(p.cmds)).toBe(false);
+      expect(res.grants.find((g) => g.what === 'notifications')).toEqual({ what: 'notifications', result: 'not-asked' });
+    }
+    const refused = await run({ ...LEVELS.api34!, refuseGrant: ['android.permission.POST_NOTIFICATIONS'] });
+    expect(refused.res.grants.find((g) => g.what === 'notifications')?.result).toBe('refused');
   });
 
   it('updates the app in place when it is there, and says so', async () => {

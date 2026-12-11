@@ -1435,12 +1435,15 @@ open class MainActivity : Activity() {
 
     /**
      * What the panes that are on need and the app declares (#461), at start and when a pane turns on later, each once,
-     * while the activity is in front. Never on a screen without touch: nobody could answer there.
+     * while the activity is in front, and notifications on Android 13+ (#1930): the service's notification needs them,
+     * and Samsung's One UI won't let an app whose notifications are off turn the screen on. Never on a screen without
+     * touch: nobody could answer there.
      */
     private fun requestRuntimePermissions() {
         if (askingPermissions) return
-        val wanted = glassworks.paneDefinitions(this).permissionsToAsk(touch = touchScreen, declared = declaredPermissions, granted = ::granted) -
-            answeredPermissions
+        val wanted = glassworks.paneDefinitions(this).permissionsToAsk(
+            touch = touchScreen, declared = declaredPermissions, granted = ::granted, app = listOfNotNull(Platform.notificationPermission),
+        ) - answeredPermissions
         if (wanted.isEmpty()) return
         askingPermissions = true
         requestPermissions(wanted.toTypedArray(), REQ_STARTUP)
