@@ -156,7 +156,9 @@ const FRONTEND_MODULES = {
   homeOverview: "src/panels/lovelace/strategies/home/home-overview-view-strategy.ts",
   light: "src/panels/light/strategies/light-view-strategy.ts",
 };
-const frontendModule = (name) => import(pathToFileURL(under(SRC, FRONTEND_MODULES[name])).href);
+const frontendModule = (name) =>
+  // eslint-disable-next-line no-unsanitized/method -- an allowlisted module, checked to stay under the pinned frontend (under)
+  import(pathToFileURL(under(SRC, FRONTEND_MODULES[name])).href);
 const { HomeOverviewViewStrategy } = await frontendModule("homeOverview");
 const { LightViewStrategy } = await frontendModule("light");
 
@@ -218,7 +220,14 @@ function fixtureDir(dir) {
   return under(RESOURCES, dir);
 }
 
-for (const { dir, generate } of GENERATORS) for (const fileName of fs.readdirSync(fixtureDir(dir)).filter((f) => f.endsWith(".json")).sort()) {
+/** A generator's fixture files, by name: [fixtureDir] allows only the folders [GENERATORS] names, under the test resources. */
+function fixtureFiles(dir) {
+  const folder = fixtureDir(dir);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- an allowlisted folder, checked to stay under the test resources (fixtureDir)
+  return fs.readdirSync(folder).filter((f) => f.endsWith(".json")).sort(); // nosemgrep: javascript.pathtraversal.rule-non-literal-fs-filename
+}
+
+for (const { dir, generate } of GENERATORS) for (const fileName of fixtureFiles(dir)) {
   const name = `${dir}/${fileName}`;
   const file = under(fixtureDir(dir), fileName);
   const fx = JSON.parse(fs.readFileSync(file, "utf8"));
