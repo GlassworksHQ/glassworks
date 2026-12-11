@@ -155,12 +155,19 @@ class MoreInfoLockTest {
     }
 
     @Test
-    fun unavailableLocksRejectEvenRetainedJammedAndUnknownButtons() {
+    fun unavailableLocksRejectEvenRetainedJammedAndUnknownButtons() = checkRetainedButtons {
+        store.putLocal(EntityState(LOCK, "unavailable", mapOf("friendly_name" to "Front door")))
+    }
+
+    @Test
+    fun dismissedSheetsDisableJammedAndUnknownButtons() = checkRetainedButtons { it.dismiss() }
+
+    private fun checkRetainedButtons(deactivate: (MoreInfoSheet) -> Unit) {
         for (state in listOf("jammed", "unknown")) {
             val sheet = open(state)
             val buttons = all(sheet).filter { it.isShown && (it is TextControlButton || it is HaControlButton) }
             assertEquals(2, buttons.size)
-            store.putLocal(EntityState(LOCK, "unavailable", mapOf("friendly_name" to "Front door")))
+            deactivate(sheet)
             idle()
             buttons.forEach { it.performClick() }
             idle()
