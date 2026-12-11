@@ -11,7 +11,7 @@
 //
 // What it touches: reads HA's source from ~/.cache/glassworks-perf/src (branches.mjs fetch; this adds the folders it
 // needs that branches.mjs doesn't to that sparse checkout), reads and writes
-// engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/{home-overview,light-panel,climate-panel}/*.json. No network but that git
+// engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/{home-overview,light-panel,climate-panel,maintenance-panel}/*.json. No network but that git
 // sparse checkout, no Home Assistant.
 //
 //   node tools/vitro-parity/home-overview-oracle.mjs          # write each fixture's `expected`
@@ -44,6 +44,8 @@ const CC = pathToFileURL(path.join(SRC, "src/panels/lovelace/strategies/usage_pr
 // Stand-ins: Lit (the strategies extend its ReactiveElement only to be custom elements), and what the generator
 // reaches through an import only to draw HA's UI.
 const STUBS = {
+  // Maintenance imports the registry modules for its summary helpers. The view itself never subscribes.
+  "home-assistant-js-websocket": `export const createCollection = () => { throw new Error("unexpected registry subscription"); };`,
   "lit": `export class ReactiveElement {} export class LitElement {} export const html = () => ""; export const css = () => ""; export const nothing = undefined;`,
   "lit/decorators": `export const customElement = () => (c) => c; export const property = () => () => {}; export const state = () => () => {}; export const query = () => () => {};`,
   // src/data/energy.ts: the overview calls getEnergyPreferences only through preloadHomeEnergyPreferences, which the
@@ -164,6 +166,7 @@ function under(root, rel) {
 /** The generators' modules in HA's pinned frontend checkout, by name: nothing else is imported from it. */
 const FRONTEND_MODULES = {
   homeOverview: "src/panels/lovelace/strategies/home/home-overview-view-strategy.ts",
+  maintenance: "src/panels/maintenance/strategies/maintenance-view-strategy.ts",
   light: "src/panels/light/strategies/light-view-strategy.ts",
   climate: "src/panels/climate/strategies/climate-view-strategy.ts",
 };
@@ -171,6 +174,7 @@ const frontendModule = (name) =>
   // eslint-disable-next-line no-unsanitized/method -- an allowlisted module, checked to stay under the pinned frontend (under)
   import(pathToFileURL(under(SRC, FRONTEND_MODULES[name])).href);
 const { HomeOverviewViewStrategy } = await frontendModule("homeOverview");
+const { MaintenanceViewStrategy } = await frontendModule("maintenance");
 const { LightViewStrategy } = await frontendModule("light");
 const { ClimateViewStrategy } = await frontendModule("climate");
 
@@ -183,6 +187,11 @@ const GENERATORS = [
     dir: "home-overview",
     files: fs.readdirSync("engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/home-overview"),
     generate: (fx, hass) => HomeOverviewViewStrategy.generate(fx.strategy, hass),
+  },
+  {
+    dir: "maintenance-panel",
+    files: fs.readdirSync("engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/maintenance-panel"),
+    generate: (fx, hass) => MaintenanceViewStrategy.generate({ type: "maintenance" }, hass),
   },
   // `LIGHT_LOVELACE_VIEW_CONFIG`'s strategy: the Lights panel takes no options.
   {

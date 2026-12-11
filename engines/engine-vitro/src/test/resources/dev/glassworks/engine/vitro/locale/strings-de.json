@@ -294,6 +294,8 @@
  "ui.panel.lovelace.strategy.light.other_lights": "Andere Leuchten",
  "ui.panel.lovelace.strategy.light.turn_off_area": "Ein, alle Leuchten in {area} ausschalten",
  "ui.panel.lovelace.strategy.light.turn_on_area": "Aus, alle Leuchten in {area} einschalten",
+ "ui.panel.lovelace.strategy.maintenance.devices": "Geräte",
+ "ui.panel.lovelace.strategy.maintenance.other_devices": "Andere Geräte",
  "ui.panel.lovelace.strategy.original-states.empty_state_action": "Zur Integrationen-Seite gehen",
  "ui.panel.lovelace.strategy.original-states.empty_state_content": "Auf dieser Seite kannst du deine Geräte steuern, allerdings scheinst du noch keine Geräte eingerichtet zu haben.",
  "ui.panel.lovelace.strategy.original-states.empty_state_title": "Willkommen zuhause",
