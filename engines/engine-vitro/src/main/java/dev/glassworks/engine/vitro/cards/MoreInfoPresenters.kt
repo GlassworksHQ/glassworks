@@ -16,7 +16,7 @@ internal object MoreInfoPresenters {
         MoreInfoSheet.Presenters.SIREN,
         MoreInfoSheet.Presenters.HA_DIALOG_TOGGLE,
         MoreInfoSheet.Presenters.FAN,
-        MoreInfoSheet.Presenters.CAMERA,
+        MoreInfoCameraPresenter,
         MoreInfoClimatePresenter,
         MoreInfoCoverPresenter,
         MoreInfoTimerPresenter,

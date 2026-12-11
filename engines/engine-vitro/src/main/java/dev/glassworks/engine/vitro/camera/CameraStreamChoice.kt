@@ -21,6 +21,18 @@ object CameraStreamChoice {
     /** HA's `CameraEntityFeature.STREAM`: without it the frontend never asks for capabilities and plays MJPEG. */
     const val FEATURE_STREAM = 2
 
+    /**
+     * `camera/capabilities`' `two_way_audio`, read as HA's camera More Info reads it (`capabilities?.two_way_audio ??
+     * false`, then as a condition, frontend 20261125.1 `more-info-camera.ts`): JavaScript's truthiness.
+     */
+    fun twoWayAudio(result: Any?): Boolean = when (val v = (result as? JSONObject)?.opt("two_way_audio")) {
+        null, JSONObject.NULL -> false
+        is Boolean -> v
+        is Number -> v.toDouble().let { it != 0.0 && !it.isNaN() }
+        is String -> v.isNotEmpty()
+        else -> true
+    }
+
     private val NONE = emptyList<PlannedStream>()
     private val MJPEG = listOf(PlannedStream(CameraStreamKind.MJPEG, true))
 
