@@ -42,15 +42,14 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { frontendKeys } from './lib/localekeys.mjs';
+
+import { TEST_LANGUAGES, kotlinFiles, testStrings, translationFiles, usedKeys } from './lib/localestrings.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
 const OUT = join(ROOT, 'engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/locale');
 const SRC = join(ROOT, 'engines/engine-vitro/src/main/java');
 const TEST_OUT = join(ROOT, 'engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/locale');
-// The languages the tests and the parity corpus read in.
-const TEST_LANGUAGES = ['en', 'de', 'fr'];
 // The tables ship in the app, labelled with the frontend they came from: only the pinned build (the selected release's,
 // GW_VITRO_PARITY_HA, else the corpus's default), never a stub GW_PERF_FRONTEND points at.
 if (process.env.GW_PERF_FRONTEND) {
@@ -63,43 +62,64 @@ const FRONTEND_VERSION = execFileSync('python3', [join(HERE, 'frontend_pin.py'),
 // The number locales formatNumber picks for a number_format other than "language" (numberFormatToLocale).
 const NUMBER_TAGS = ['en-US', 'de-CH', 'it', 'sv', 'cs'];
 
-function translationFiles(dir) {
-  const out = {};
-  for (const f of readdirSync(dir)) {
-    const m = f.match(/^(.+)-[0-9a-f]{32}\.json$/);
-    if (m) out[m[1]] = join(dir, f);
-  }
-  return out;
-}
-
-function flatten(tree, prefix = '', out = {}) {
-  for (const [k, v] of Object.entries(tree)) {
-    if (v && typeof v === 'object') flatten(v, `${prefix}${k}.`, out);
-    else out[`${prefix}${k}`] = v;
-  }
-  return out;
-}
-
-function kotlinFiles(dir, out = []) {
-  for (const f of readdirSync(dir)) {
-    const p = join(dir, f);
-    if (statSync(p).isDirectory()) kotlinFiles(p, out);
-    else if (f.endsWith('.kt')) out.push(p);
-  }
-  return out;
+/** Every Kotlin source of Vitro's, by path: where the keys come from ([usedKeys]). */
+function sources() {
+  return Object.fromEntries(kotlinFiles(SRC).map((f) => [f, readFileSync(f, 'utf8')]));
 }
 
 /**
- * Every key Vitro's code asks HaText for: any string literal shaped like a frontend key (`"ui.card.lock.lock"`,
- * `"state.default.unknown"`, a panel's name such as `"panel.light"`), wherever it is passed from. A literal that isn't one of HA's keys fails the run below.
+ * The test string files as the generator makes them, and what's wrong with the key list: keys HA's English doesn't
+ * have, built keys whose source moved ([BUILT_KEYS] in lib/localekeys.mjs).
  */
-function usedKeys() {
-  const keys = new Set();
-  for (const f of kotlinFiles(SRC)) {
-    const s = readFileSync(f, 'utf8');
-    for (const k of frontendKeys(s)) keys.add(k);
+function strings() {
+  const { keys, stale } = usedKeys(sources());
+  const { files, missing } = testStrings(FRONTEND, keys);
+  return { keys, files, missing, stale };
+}
+
+const CHECK = process.argv.includes('--check');
+const STRINGS_ONLY = process.argv.includes('--strings');
+if (CHECK || STRINGS_ONLY) {
+  // No browser: the test strings, and the frontend the tables say they came from, against the pinned one.
+  const { keys, files, missing, stale } = strings();
+  const problems = [];
+  if (missing.length) problems.push(`keys Vitro uses that HA's frontend ${FRONTEND_VERSION} doesn't have:
+  ${missing.join('
+  ')}`);
+  if (stale.length) problems.push(`built keys whose source no longer builds them (BUILT_KEYS in tools/vitro-parity/lib/localekeys.mjs):
+  ${stale.join('
+  ')}`);
+  if (STRINGS_ONLY) {
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(TEST_OUT, name), text);
+    console.log(`${keys.length} strings, from frontend ${FRONTEND_VERSION}: ${TEST_OUT}`);
+  } else {
+    for (const [name, text] of Object.entries(files)) {
+      let committed = '';
+      try { committed = readFileSync(join(TEST_OUT, name), 'utf8'); } catch { /* none: every key is new */ }
+      if (committed === text) continue;
+      const was = committed ? JSON.parse(committed) : {};
+      const now = JSON.parse(text);
+      const lines = [];
+      for (const k of Object.keys(now)) if (!(k in was)) lines.push(`+ ${k}`); else if (was[k] !== now[k]) lines.push(`~ ${k}`);
+      for (const k of Object.keys(was)) if (!(k in now)) lines.push(`- ${k}`);
+      if (!lines.length) lines.push('(the same keys and words, written differently)');
+      problems.push(`${name} isn't what the generator makes (+ it adds, - it drops, ~ it changes):
+  ${lines.join('
+  ')}`);
+    }
+    const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
+    if (recorded.frontend !== FRONTEND_VERSION) problems.push(`languages.json is frontend ${recorded.frontend}'s, the pin is ${FRONTEND_VERSION}: run locale-data.mjs in full`);
+    const shipped = Object.keys(translationFiles(join(FRONTEND, 'static/translations'))).sort();
+    if (JSON.stringify(recorded.languages) !== JSON.stringify(shipped)) problems.push(`languages.json's languages aren't the frontend's: run locale-data.mjs in full`);
   }
-  return [...keys].sort();
+  if (problems.length) {
+    console.error(problems.join('
+') + (CHECK ? '
+Run node tools/vitro-parity/locale-data.mjs --strings (a frontend key the code builds: BUILT_KEYS), never edit the string files by hand.' : ''));
+    process.exit(1);
+  }
+  if (CHECK) console.log(`locale strings: ${Object.keys(files).join(', ')} are what the generator makes (${keys.length} keys, frontend ${FRONTEND_VERSION})`);
+  process.exit(0);
 }
 
 // Runs in the page: everything Vitro needs from Intl for one tag.
@@ -306,6 +326,20 @@ const browser = await (async () => {
 const page = await browser.newPage();
 await page.route('**/*', (r) => r.abort());
 const browserVersion = browser.version();
+// The tables are one browser's capture: another Chromium (or Node's ICU, which fills the locales Chromium lacks) gives
+// other data, and a full run then rewrites tables nothing else changed (#1966: about 12 on another computer). Only
+// with --new-browser, on purpose, and THIRD-PARTY-NOTICES.md's entry follows.
+{
+  const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
+  const other = recorded.browser !== browserVersion ? `Chromium ${browserVersion}, but the tables are ${recorded.browser}'s`
+    : recorded.node?.icu !== process.versions.icu ? `Node's ICU ${process.versions.icu}, but the tables took ${recorded.node?.icu}'s` : null;
+  if (other && !process.argv.includes('--new-browser') && !process.argv.includes('--duration-only')) {
+    console.error(`${other}: a full run would change tables nothing else did. Run with that browser (CHROME=<path>) and Node, ` +
+      'or with --new-browser to capture them all again on purpose. Only the test strings: --strings.');
+    await browser.close();
+    process.exit(2);
+  }
+}
 
 const core = translationFiles(join(FRONTEND, 'static/translations'));
 const fragments = readdirSync(join(FRONTEND, 'static/translations'), { withFileTypes: true })
@@ -392,18 +426,15 @@ for (const t of Object.values(tables)) {
   t.names = names;
 }
 
-const keys = usedKeys();
-const missing = new Set(keys);
+const { keys, files: stringFiles, missing: missingKeys, stale } = strings();
+const missing = new Set(missingKeys);
 mkdirSync(TEST_OUT, { recursive: true });
-for (const lang of TEST_LANGUAGES) {
-  const flat = flatten(JSON.parse(readFileSync(core[lang], 'utf8')));
-  for (const frag of fragments) {
-    const file = translationFiles(join(FRONTEND, 'static/translations', frag))[lang];
-    if (file) for (const [k, v] of Object.entries(flatten(JSON.parse(readFileSync(file, 'utf8'))))) if (!(k in flat)) flat[k] = v;
-  }
-  const strings = {};
-  for (const k of keys) if (typeof flat[k] === 'string') { strings[k] = flat[k]; if (lang === 'en') missing.delete(k); }
-  writeFileSync(join(TEST_OUT, `strings-${lang}.json`), JSON.stringify(strings, Object.keys(strings).sort(), 1) + '\n');
+for (const [name, text] of Object.entries(stringFiles)) writeFileSync(join(TEST_OUT, name), text);
+if (stale.length) {
+  console.error(`built keys whose source no longer builds them (BUILT_KEYS in tools/vitro-parity/lib/localekeys.mjs):
+  ${stale.join('
+  ')}`);
+  process.exitCode = 1;
 }
 for (const tag of Object.keys(tables)) writeFileSync(join(OUT, `${tag}.json`), JSON.stringify(tables[tag]) + '\n');
 if (missing.size) {
