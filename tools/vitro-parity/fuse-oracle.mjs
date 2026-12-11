@@ -40,7 +40,10 @@ if (!fs.existsSync(path.join(SRC, "src/resources/fuseMultiTerm.ts"))) {
 
 // Fuse.js: the version HA's build pins, from this tool's own dependencies.
 const require = createRequire(import.meta.url);
-const fusePkg = JSON.parse(fs.readFileSync(require.resolve("fuse.js/package.json"), "utf8"));
+// Its package.json isn't exported: the one above its entry point.
+let fuseDir = path.dirname(require.resolve("fuse.js"));
+while (!fs.existsSync(path.join(fuseDir, "package.json"))) fuseDir = path.dirname(fuseDir);
+const fusePkg = JSON.parse(fs.readFileSync(path.join(fuseDir, "package.json"), "utf8"));
 const haPin = JSON.parse(fs.readFileSync(path.join(SRC, "package.json"), "utf8")).dependencies["fuse.js"];
 if (fusePkg.version !== haPin) {
   console.error(`fuse.js ${fusePkg.version} is installed, HA's frontend ${PIN} pins ${haPin}: npm ci (or update package.json)`);
