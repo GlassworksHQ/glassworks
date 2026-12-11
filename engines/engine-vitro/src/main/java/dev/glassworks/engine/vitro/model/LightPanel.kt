@@ -16,7 +16,8 @@ import org.json.JSONObject
  * sidebar's menu button, which Vitro doesn't draw: that page stays HA's ([webOnly]).
  *
  * Vitro draws the view as a subview, whose toolbar is the panel's header ([dev.glassworks.engine.vitro.ui.subviewBackRow]
- * draws it with the header's padding, [isPanelPath]), and whose Back goes the way `goBack()` does.
+ * draws it with the header's padding, by [dev.glassworks.engine.vitro.ui.VitroView.drawnDashboard]), and whose Back goes
+ * the way `goBack()` does.
  */
 object LightPanel {
     /** The panel's url path and its `get_panels` `component_name`. */
@@ -49,9 +50,6 @@ object LightPanel {
      * their `component_name`; null when HA refused them. A pending answer is the caller's to wait for): HA's page answers there, not Vitro.
      */
     fun unlisted(urlPath: String?, panels: Map<String, String>?): Boolean = urlPath == PANEL && panels?.get(PANEL) != PANEL
-
-    /** True when [path] (`/light`, from [dev.glassworks.engine.vitro.ui.VitroView.dashboardRoot]) is the panel's. */
-    fun isPanelPath(path: String?): Boolean = path == "/$PANEL"
 
     /**
      * True when [url] opens the panel without `historyBack`: its header then holds the sidebar's menu button, not a back

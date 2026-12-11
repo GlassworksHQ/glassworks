@@ -279,6 +279,21 @@ class PlainConfigParityTest {
         assertEquals(((24f - 18f) * activity.resources.displayMetrics.density).roundToInt(), tappable.paddingTop)
     }
 
+    @Test @org.robolectric.annotation.Config(qualifiers = "w680dp") fun aHeadingBadgesScreenConditionFollowsAResize() {
+        // CodeRabbit on #1900: a resize the activity isn't recreated for (a split screen) reaches the view as a
+        // configuration change, and a badge's `screen` condition reads the new width, as HA's matchMedia listener does.
+        val json = """{"type": "heading", "heading": "Kitchen", "badges": [
+            {"type": "button", "icon": "mdi:power", "text": "Wide", "visibility": [{"condition": "screen", "media_query": "(min-width: 700px)"}]}]}"""
+        val h = dev.glassworks.engine.vitro.cards.HeadingCardView(ctx(), card(json))
+        activity.setContentView(h)
+        idle()
+        assertTrue(texts(h).toString(), "Wide" !in texts(h))
+        org.robolectric.RuntimeEnvironment.setQualifiers("w720dp")
+        h.dispatchConfigurationChanged(activity.resources.configuration)
+        idle()
+        assertTrue(texts(h).toString(), "Wide" in texts(h))
+    }
+
     @Test fun mushroomCardsOnTheTilePathTakeMushroomsIconColors() {
         // Mushroom 5.3.0's renderIcon (HA's references: mushroom-cover-closing, mushroom-entity-timestamp).
         val theme = ThemeResolver.resolve(ThemeCatalog(), true)

@@ -993,6 +993,7 @@ class VitroEngine(
             vitroView.onTabNavigation = { currentUrl?.let(::remember) }
             vitroView.pageBack = { backInHistory() }
             vitroView.dashboardRoot = { "/" + (currentDashboardPath?.takeUnless { it == NO_DASHBOARD } ?: "lovelace") }
+            vitroView.drawnDashboard = { displayedDashboard?.second }
             vitroView.onThemeResolved = { theme -> reportThemeToHost(theme) }
             vitroView.currentUserId = { currentUserId() }
             vitroView.haOrigin = { currentOrigin }

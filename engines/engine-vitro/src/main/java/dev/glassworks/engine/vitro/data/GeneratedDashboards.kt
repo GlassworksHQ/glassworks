@@ -145,8 +145,16 @@ internal class GeneratedDashboards(
         alertsKnown = false
     }
 
-    /** The config ([canonical]) and panels the Home panel's last generation read: [configChanged] with the same is none. */
+    /**
+     * The config ([canonical]), panels and HA's strings ([HaText.version]) the Home or Lights panel's last generation read:
+     * [configChanged] with the same is none.
+     */
     private var homeRead: Any? = null
+
+    /** The Lights panel's generation waits for this connection's panels ([readLight]): their answer ([configChanged]) runs it. */
+    private var awaitingPanels = false
+
+    private fun readNow(config: JSONObject, panelsNow: Map<String, String>?) = listOf(canonical(config), panelsNow, HaText.version)
 
     /** The generation run the alert entities' changes start again: the one that followed them, never a later start's. */
     private var alertRun: (() -> Unit)? = null
@@ -255,14 +263,22 @@ internal class GeneratedDashboards(
         else -> v
     }
 
-    /** Home Assistant's config changed (`core_config_updated`, [HaCoreConfig]): the Home panel's is generated again. */
+    /**
+     * Home Assistant's config, its panels or HA's strings changed (`core_config_updated`, `get_panels`, a language's
+     * strings installed): the Home or Lights panel is generated again, as HA's regenerates on `hass.localize` too.
+     */
     fun configChanged() {
-        // The same config and panels the Home panel was generated with (the first answers on a connection, a
+        // The same config, panels and strings the panel was generated with (the first answers on a connection, a
         // `panels_updated` that changed nothing for this user) aren't a change: HA's panel doesn't generate again then.
-        val now = listOf(canonical(haConfig()), panels())
-        // Before the first read, nothing was generated yet: the generation on its way reads them as they are.
-        if (lock.locked { homeRead == null || now == homeRead }) return
-        onConfigChange?.invoke()
+        val now = readNow(haConfig(), panels())
+        // Before the first read, nothing was generated yet: the generation on its way reads them as they are. Unless
+        // it waited for the panels: their answer runs it, the same panels or not.
+        val run = lock.locked {
+            val waited = awaitingPanels && panelsKnown()
+            if (waited) awaitingPanels = false
+            waited || homeRead != null && now != homeRead
+        }
+        if (run) onConfigChange?.invoke()
     }
 
     /**
@@ -298,6 +314,7 @@ internal class GeneratedDashboards(
             securitySeen = UNREAD
             securityValue = null
             homeRead = null
+            awaitingPanels = false
             generatedPaths += urlPath
             // The Home and Lights panels also follow Home Assistant's config and panels (its start: [configChanged]); the
             // Home panel its `security` system data too.
@@ -411,7 +428,7 @@ internal class GeneratedDashboards(
             if (left.decrementAndGet() == 0) {
                 val config = haConfig()
                 val panelsNow = panels()
-                lock.locked { if (epoch == mine) homeRead = listOf(canonical(config), panelsNow) }
+                lock.locked { if (epoch == mine) homeRead = readNow(config, panelsNow) }
                 val areas = lastAreas
                 if (areas == null) return@settle done(null, results["areaError"]?.optString("code") ?: "unknown_error")
                 val strategy = HomeDashboardStrategy.config(
@@ -444,8 +461,7 @@ internal class GeneratedDashboards(
      * connection's panels not answered yet decide nothing: the panel keeps its view, and their answer generates it again.
      */
     private fun readLight(mine: Int, done: (JSONObject?, String?) -> Unit) {
-        if (!panelsKnown()) return done(null, null)
-        if (LightPanel.unlisted(LightPanel.PANEL, panels())) return done(null, HaDashboardClient.CONFIG_NOT_FOUND)
+        if (!lightListed(mine, panels(), done)) return
         val reg = registries ?: return done(null, null)
         val commands = linkedMapOf(
             "states" to JSONObject().put("type", "get_states"),
@@ -454,12 +470,14 @@ internal class GeneratedDashboards(
         )
         val results = HashMap<String, JSONObject?>()
         val left = java.util.concurrent.atomic.AtomicInteger(commands.size)
-        val settle = { key: String, res: JSONObject? ->
+        val settle = settle@{ key: String, res: JSONObject? ->
             synchronized(results) { results[key] = res }
             if (left.decrementAndGet() == 0) {
                 val all = synchronized(results) { HashMap(results) }
                 val panelsNow = panels()
-                lock.locked { if (epoch == mine) homeRead = listOf(canonical(haConfig()), panelsNow) }
+                // Checked again as the reads end: the panels may have gone, or be a new connection's not answered yet.
+                if (!lightListed(mine, panelsNow, done)) return@settle
+                lock.locked { if (epoch == mine) homeRead = readNow(haConfig(), panelsNow) }
                 fun ok(r: JSONObject?) = r?.optBoolean("success", false) == true
                 fun noFloors(r: JSONObject?) = r === all["floors"] && r?.optJSONObject("error")?.optString("code") == "unknown_command"
                 fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }
@@ -485,6 +503,23 @@ internal class GeneratedDashboards(
             }
         }
         for ((key, msg) in commands) if (transport.request(msg) { settle(key, it) } < 0) settle(key, null)
+    }
+
+    /**
+     * Whether the Lights panel is HA's to have now ([panelsNow]); [done] is told otherwise. Panels not answered yet on
+     * this connection decide nothing: nothing now, and their answer runs generation [mine] again ([configChanged]).
+     */
+    private fun lightListed(mine: Int, panelsNow: Map<String, String>?, done: (JSONObject?, String?) -> Unit): Boolean {
+        if (!panelsKnown()) {
+            lock.locked { if (epoch == mine) awaitingPanels = true }
+            done(null, null)
+            return false
+        }
+        if (LightPanel.unlisted(LightPanel.PANEL, panelsNow)) {
+            done(null, HaDashboardClient.CONFIG_NOT_FOUND)
+            return false
+        }
+        return true
     }
 
     /**

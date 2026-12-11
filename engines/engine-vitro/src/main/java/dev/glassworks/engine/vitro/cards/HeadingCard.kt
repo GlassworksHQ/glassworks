@@ -506,6 +506,12 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         unsubs.clear()
     }
 
+    /** A resize the activity isn't recreated for (a split screen): a badge's `screen` condition reads the new width. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        refreshers.forEach { it() }
+    }
+
     companion object {
         private fun JSONArray.indices(): List<Int> = (0 until length()).toList()
 

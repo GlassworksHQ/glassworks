@@ -49,7 +49,11 @@ import java.util.concurrent.CopyOnWriteArrayList
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PictureFallbackLowsTest {
-    private val pendingBefore = VitroCardContext.pendingImageLoads.get()
+    /**
+     * The picture loads on their way as this test starts: none of another class's, which [forget] lets end first. The
+     * count is the whole JVM's, so one of theirs ending during this test would read as this test's own (#1916).
+     */
+    private var pendingBefore = 0
     private val requests = CopyOnWriteArrayList<String>()
     private val store = EntityStore()
     private val templates = HashMap<String, (String) -> Unit>()
@@ -69,7 +73,15 @@ class PictureFallbackLowsTest {
     }
     private val base = "http://127.0.0.1:${server.address.port}"
 
-    @Before fun forget() = PictureFallback.forgetForTests()
+    @Before fun forget() {
+        val until = System.currentTimeMillis() + 10_000
+        while (VitroCardContext.pendingImageLoads.get() != 0 && System.currentTimeMillis() < until) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        pendingBefore = VitroCardContext.pendingImageLoads.get()
+        PictureFallback.forgetForTests()
+    }
 
     @After fun stop() {
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
@@ -95,9 +107,8 @@ class PictureFallbackLowsTest {
     }
 
     /**
-     * Until the server has had [n] requests for [path]: the load is on its way, its answer not yet delivered. The wait is
-     * on the request itself, not on [settle]: [pendingBefore] counts the whole JVM's loads, so another class's load that
-     * ends during this test can bring the count back down while this test's own is still on its way (#1916).
+     * Until the server has had [n] requests for [path]: the load is on its way, its answer not yet delivered. A test
+     * that checks a request was made waits on the request itself, not on [settle] (#1916).
      */
     private fun awaitRequests(path: String, n: Int, message: String? = null) {
         val until = System.currentTimeMillis() + 10_000

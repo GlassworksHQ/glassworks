@@ -31,6 +31,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import kotlin.math.roundToInt
 
 /**
  * The way back from a page Vitro doesn't draw (`/energy`, `/history`, `/config/...`), which the fallback engine shows:
@@ -743,6 +744,32 @@ class VitroFallbackReturnTest {
         awaitMain("the Home panel") { host.messages("ready").size > back }
         assertEquals("$base/home/overview", host.locations.last())
         assertTrue(fb.opens.isEmpty())
+    }
+
+    /**
+     * CodeRabbit on #1900: the Lights panel's header keeps its 12 px padding on a narrow screen when a theme change
+     * rebuilds it after the page went on to HA's own page (the route then names no dashboard, the drawn one still Lights).
+     */
+    @Test fun theLightsPanelsHeaderKeepsItsPaddingWhenRebuiltAfterThePageLeftIt() {
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        val readies = host.messages("ready").size
+        summaryTile(page, "light").performClick()
+        awaitMain("the Lights panel") { host.messages("ready").size > readies }
+        page.load("$base/history")
+        awaitMain("HA's History page") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        val vv = vitroView(page)
+        // Light, then dark: whichever it was, one of them is a change, which builds the views again.
+        vv.setUserTheme(null, false)
+        idle()
+        vv.setUserTheme(null, true)
+        idle()
+        val bars = all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
+            .filter { it.icon == "mdi:arrow-left" }.map { it.parent as View }
+        assertTrue("the Lights panel's header is still built", bars.isNotEmpty())
+        val dp = activity.resources.displayMetrics.density
+        assertTrue("narrow: ${activity.resources.configuration.screenWidthDp} dp", activity.resources.configuration.screenWidthDp <= 870)
+        bars.forEach { assertEquals("ha-top-app-bar-fixed's 12 px, not hui-root's narrow 4", (12 * dp).roundToInt(), it.paddingLeft) }
     }
 
     /** A Lights panel HA doesn't list for this user (`get_panels`) is HA's page to answer, as before Vitro drew it. */

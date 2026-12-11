@@ -2692,6 +2692,69 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun haLightsPanelChangedWhilePanelsWereLoadingIsGeneratedOnceTheyAnswer() {
+        // CodeRabbit on #1900: a registry change while `get_panels` was pending (`panels_updated`) generated nothing;
+        // the panels' answer, the same as before, then ran nothing either, and the change never showed.
+        server.otherPanels = mapOf("light" to "light")
+        server.entityRegistryDisplay = JSONObject("""{"entities": [{"ei": "light.lounge_lamp", "ai": "lounge"}], "entity_categories": {}}""")
+        val c = connected()
+        c.fetchDashboard("light")
+        fun headings() = listener.configs.last { it.first == "light" }.second.views.single().sections.flatMap { it.cards }
+            .filter { it.type == "heading" }.map { it.raw.optString("heading") }
+        awaitCondition("the Lights panel") { listener.configs.any { it.first == "light" } }
+        server.holdPanels = true
+        val asked = server.commands("get_panels").size
+        server.pushEvent(server.eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
+        awaitCondition("the panels asked again") { server.commands("get_panels").size > asked }
+        val areas = server.commands("config/area_registry/list").size
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Living room"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitCondition("the areas read again") { server.commands("config/area_registry/list").size > areas }
+        Thread.sleep(300)
+        server.releasePanels()
+        awaitCondition("the new name, once the panels answered") { "Living room" in headings() }
+    }
+
+    @Test
+    fun haLightsPanelHaStopsListingWhileItsReadsArePendingIsHaFrontendsToAnswer() {
+        // CodeRabbit on #1900: the panels are checked again as the reads end, not only as they start.
+        server.otherPanels = mapOf("light" to "light")
+        server.holdStates = true
+        val c = connected()
+        c.fetchDashboard("light")
+        awaitCondition("the Lights panel's states asked for") { server.commands("get_states").isNotEmpty() }
+        server.otherPanels = emptyMap()
+        val asked = server.commands("get_panels").size
+        server.pushEvent(server.eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
+        awaitCondition("the panels answered") { server.commands("get_panels").size > asked }
+        Thread.sleep(300)
+        server.releaseStates()
+        awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "light" } }
+        assertEquals(listOf("light" to HaDashboardClient.CONFIG_NOT_FOUND), listener.failedConfigs.toList())
+        assertTrue("never drawn natively", listener.configs.none { it.first == "light" })
+    }
+
+    @Test
+    fun haLightsPanelIsGeneratedAgainWithHasNewStrings() {
+        // CodeRabbit on #1900: `ha-panel-light` generates again when `hass.localize` changes. Vitro's generated panel
+        // takes HA's strings as they are when it's made, so new ones (another language, or the first to arrive) make it again.
+        server.otherPanels = mapOf("light" to "light")
+        try {
+            val c = connected()
+            c.fetchDashboard("light")
+            fun title() = listener.configs.last { it.first == "light" }.second.views.single().title
+            awaitCondition("the Lights panel") { listener.configs.any { it.first == "light" } }
+            dev.glassworks.engine.vitro.data.HaText.install("es", mapOf("panel.light" to "Luces"))
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "es")))
+            awaitCondition("generated again with HA's new strings") { title() == "Luces" }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaText.reset()
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    @Test
     fun haLightsPanelWhoseFloorsHaRefusesIsHaFrontendsToAnswer() {
         // Only a Home Assistant without floors (`unknown_command`) has none: any other refusal would drop their lights.
         server.otherPanels = mapOf("light" to "light")

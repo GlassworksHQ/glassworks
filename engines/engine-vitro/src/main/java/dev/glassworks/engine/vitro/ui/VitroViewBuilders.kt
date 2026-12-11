@@ -80,7 +80,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
     val color = listOf("app-header-text-color", "sidebar-text-color")
         .firstNotNullOfOrNull { ThemeResolver.parseColor(theme.vars[it]) } ?: theme.primaryTextColor
     val height = ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f)
-    val side = px(if (narrow && !LightPanel.isPanelPath(dashboardRoot())) 4f else 12f)
+    val side = px(if (narrow && drawnDashboard() != LightPanel.PANEL) 4f else 12f)
     val (borderCssPx, borderColor) = headerBorder(theme.vars["app-header-border-bottom"], theme.vars["divider-color"])
     val border = if (borderCssPx > 0f) (borderCssPx * dp).toInt().coerceAtLeast(1) else 0
     val toolbar = SubviewToolbar(context, border, borderColor).apply {

@@ -816,13 +816,27 @@ class Cameras(unittest.TestCase):
         self.assertEqual(diffs, [])
 
 
+SERVICE_NAME = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+
+
 def without_action_names(v):
-    """[v] with every action's service name (`perform_action`, `service`) left out: a service is no entity."""
+    """[v] without its actions' literal service names (`perform_action: light.turn_on`): a service is no entity. A
+    template there (button-card's `[[[ … ]]]`) stays, with the entities it reads."""
     if isinstance(v, dict):
-        return {k: without_action_names(x) for k, x in v.items() if k not in ("perform_action", "service")}
+        return {k: without_action_names(x) for k, x in v.items()
+                if not (k in ("perform_action", "service") and isinstance(x, str) and SERVICE_NAME.match(x))}
     if isinstance(v, list):
         return [without_action_names(x) for x in v]
     return v
+
+
+class ActionNamesTest(unittest.TestCase):
+    def test_a_literal_service_is_no_entity_and_a_templates_entities_stay(self):
+        card = {"tap_action": {"perform_action": "light.turn_on", "service": "light.toggle"},
+                "hold_action": {"service": "[[[ return states['light.kitchen'].state === 'on' ? 'light.turn_off' : 'light.turn_on'; ]]]"}}
+        named = set(ID.findall(json.dumps(without_action_names(card))))
+        self.assertEqual(without_action_names(card)["tap_action"], {})
+        self.assertIn("light.kitchen", named)
 
 
 class Corpus(unittest.TestCase):
