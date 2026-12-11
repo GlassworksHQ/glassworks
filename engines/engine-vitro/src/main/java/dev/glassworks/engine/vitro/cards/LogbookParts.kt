@@ -311,7 +311,7 @@ internal class LogbookRow(context: Context) : android.widget.LinearLayout(contex
  * A list row's first line (`.primary`, a flex row 8 px apart, baselines aligned): the [subject] takes what [value]
  * leaves (`flex: 1 1 auto`, cut short), and the value its own width, at most 60 % (`flex: 0 0 auto; max-width: 60%`).
  */
-internal class LogbookListPrimary(context: Context, private val subject: android.widget.TextView, private val value: android.widget.TextView, private val gap: Int) : ViewGroup(context) {
+internal class LogbookListPrimary(context: Context, private val subject: ClippedNameText, private val value: TextView, private val gap: Int) : ViewGroup(context) {
     init {
         addView(subject)
         addView(value)
@@ -321,11 +321,16 @@ internal class LogbookListPrimary(context: Context, private val subject: android
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         val hasValue = value.text.isNotEmpty()
+        val limit = w * 0.6f
         val valueW = if (hasValue) {
-            value.measure(MeasureSpec.makeMeasureSpec((w * 0.6f).roundToInt(), MeasureSpec.AT_MOST), unspecified)
+            value.measure(MeasureSpec.makeMeasureSpec(limit.roundToInt(), MeasureSpec.AT_MOST), unspecified)
             value.measuredWidth
         } else 0
-        val subjectW = (w - valueW - if (hasValue) gap else 0).coerceAtLeast(0)
+        // Keep the fractional flex allocation when the value reaches its 60% limit.
+        val used = if (hasValue && valueW == limit.roundToInt()) limit else valueW.toFloat()
+        val subjectPx = (w - used - if (hasValue) gap else 0).coerceAtLeast(0f)
+        subject.fitName(subjectPx / resources.displayMetrics.density)
+        val subjectW = subjectPx.roundToInt()
         subject.measure(MeasureSpec.makeMeasureSpec(subjectW, MeasureSpec.EXACTLY), unspecified)
         if (!hasValue) value.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY), unspecified)
         setMeasuredDimension(w, maxOf(subject.measuredHeight, value.measuredHeight))

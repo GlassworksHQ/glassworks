@@ -393,18 +393,26 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val display = if (id != null && s != null) HaLogbook.entityDisplay(id, s, detail) else null
         val subject = display?.first ?: entityName(e).orEmpty()
         // Gecko clips the first letters when even one letter and the ellipsis cannot fit.
-        fun label(size: Float, color: Int, weight: Int = Inter.REGULAR) = extLabel(ctx, size, color, weight, cut = true).apply {
+        val subjectView = ClippedNameText(ctx.context, ctx.dp).apply {
+            textSize = 14f
+            setTextColor(ctx.theme.primaryTextColor)
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f)
+            includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+            text = subject
         }
-        val subjectView = label(14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { text = subject }
         val valueView = extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply {
             text = value
             gravity = Gravity.END
         }
         lineBox(ctx, subjectView, 14f, 1.6f, cumulative = true)
         lineBox(ctx, valueView, 14f, 1.6f, cumulative = true)
-        val context = label(12f, ctx.theme.secondaryTextColor).apply { text = display?.second.orEmpty() }
+        val context = extLabel(ctx, 12f, ctx.theme.secondaryTextColor, cut = true).apply {
+            text = display?.second.orEmpty()
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
         lineBox(ctx, context, 12f, 1.6f, cumulative = true)
         val badge = HaLogbook.rowCause(e, usersFeed.users) { eid -> ctx.store[eid] }?.let { c ->
             logbookCauseBadge(ctx, c, usersFeed.users, fallbackIcon = c.brandDomain?.let(::domainIcon))
