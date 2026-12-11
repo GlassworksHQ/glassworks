@@ -319,7 +319,7 @@ test('the to-do, logbook and forecast subscriptions are recorded and waited for,
   sock.sent({ id: 1, type: 'todo/item/subscribe', entity_id: 'todo.x' });
   sock.sent({ id: 2, type: 'logbook/event_stream', start_time: 'a', end_time: 'b', entity_ids: ['light.x'] });
   sock.sent({ id: 3, type: 'weather/subscribe_forecast', entity_id: 'weather.x', forecast_type: 'daily' });
-  sock.sent({ id: 4, type: 'config/area_registry/list' }); // not a card's data
+  sock.sent({ id: 4, type: 'auth/current_user' }); // not a card's data
   assert.deepEqual(pendingFirstEvents(rec.calls), ['todo/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast']);
   sock.received({ id: 1, type: 'event', event: { items: [{ uid: '0f3c9a8e2b6d4e1f8a7c5b3d9e2f1a0b', summary: 'A' }, { uid: 'f00d', summary: 'B' }] } });
   // The logbook's history in parts: a partial one isn't enough.
@@ -554,6 +554,16 @@ test('keepCall keeps the energy preferences and info only from the fake HA', asy
   for (const type of ['energy/get_prefs', 'energy/info']) {
     assert.equal(keepCall({ request: { type } }, true, { type: 'home-summary' }), true, type);
     assert.equal(keepCall({ request: { type } }, false, { type: 'home-summary' }), false, type);
+  }
+});
+
+test('keepCall keeps the add-target picker's registry reads only from the fake HA and only on a panel's page', async () => {
+  const { keepCall } = await import('../lib/wsdata.mjs');
+  for (const type of ['config/device_registry/list', 'config/area_registry/list', 'config/label_registry/list', 'config_entries/get', 'frontend/get_translations']) {
+    const call = { request: { type } };
+    assert.equal(keepCall(call, true, { panel: '/history' }), true, type);
+    assert.equal(keepCall(call, false, { panel: '/history' }), false, type);
+    assert.equal(keepCall(call, true, { type: 'tile' }), false, type);
   }
 });
 

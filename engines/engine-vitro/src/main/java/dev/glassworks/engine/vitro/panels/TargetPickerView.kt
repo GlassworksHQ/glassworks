@@ -61,6 +61,20 @@ internal class TargetPickerView(
     private var section: TargetPickerItems.Type? = null
     private var rows: List<TargetPickerItems.Row> = emptyList()
 
+    private val adapter = object : BaseAdapter() {
+        override fun getCount() = rows.size
+        override fun getItem(position: Int) = rows[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getViewTypeCount() = 2
+        override fun getItemViewType(position: Int) = if (rows[position] is TargetPickerItems.Row.Title) 0 else 1
+        override fun isEnabled(position: Int) = rows[position] is TargetPickerItems.Row.Item
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View = when (val r = rows[position]) {
+            is TargetPickerItems.Row.Title -> titleView(r.text)
+            is TargetPickerItems.Row.Item -> itemView(r, highlighted = position == firstItem())
+        }
+    }
+
+
     init {
         // A tap outside closes the picker (the popover's light dismiss, the sheet's backdrop).
         isClickable = true
@@ -210,19 +224,6 @@ internal class TargetPickerView(
         rows = TargetPickerItems.rows(inputs(), search.text?.toString().orEmpty(), section)
         adapter.notifyDataSetChanged()
         list.setSelection(0)
-    }
-
-    private val adapter = object : BaseAdapter() {
-        override fun getCount() = rows.size
-        override fun getItem(position: Int) = rows[position]
-        override fun getItemId(position: Int) = position.toLong()
-        override fun getViewTypeCount() = 2
-        override fun getItemViewType(position: Int) = if (rows[position] is TargetPickerItems.Row.Title) 0 else 1
-        override fun isEnabled(position: Int) = rows[position] is TargetPickerItems.Row.Item
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View = when (val r = rows[position]) {
-            is TargetPickerItems.Row.Title -> titleView(r.text)
-            is TargetPickerItems.Row.Item -> itemView(r, highlighted = position == firstItem())
-        }
     }
 
     /** The row Enter would pick: the first while a search is typed (`_resetSelectedItem` then highlights it). */
