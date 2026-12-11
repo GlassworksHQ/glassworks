@@ -53,7 +53,7 @@ internal object IslandComposite {
      * Whether a card's [slot] (x, y, w and h, screen px), or any island of it ([islands], each its own rect), is only
      * partly composited, each rect inset by [inset] on every side as the run looks inside a card, with [inset] rows as the
      * band's least height. [pixels] reads a rect of the capture, already clamped to its [screenW] x [screenH], as ARGB
-     * row by row.
+     * row by row. A rect with no part on the capture is never partly composited.
      *
      * Each island on its own, too (#1599): a card that holds two islands side by side (a horizontal stack of island
      * button-cards) has the stack's gap between them, drawn in the page's color. Both islands uncomposited, pure black
@@ -69,8 +69,11 @@ internal object IslandComposite {
         screenW: Int, screenH: Int, r: IntArray, inset: Int, pixels: (x: Int, y: Int, w: Int, h: Int) -> IntArray,
     ): Boolean {
         if (r[2] - 2 * inset <= 0 || r[3] - 2 * inset <= 0 || screenW <= 0 || screenH <= 0) return false
-        val x0 = (r[0] + inset).coerceIn(0, screenW - 1); val y0 = (r[1] + inset).coerceIn(0, screenH - 1)
-        val x1 = (r[0] + r[2] - inset).coerceIn(x0 + 1, screenW); val y1 = (r[1] + r[3] - inset).coerceIn(y0 + 1, screenH)
+        // The rect's part on the capture. None (an island wholly off the screen, a swipe-card's next page): nothing of
+        // it to look at, never a strip of the screen's edge in its place.
+        val x0 = maxOf(r[0] + inset, 0); val y0 = maxOf(r[1] + inset, 0)
+        val x1 = minOf(r[0] + r[2] - inset, screenW); val y1 = minOf(r[1] + r[3] - inset, screenH)
+        if (x1 <= x0 || y1 <= y0) return false
         val w = x1 - x0; val h = y1 - y0
         return partlyComposited(pixels(x0, y0, w, h), w, h, 0, 0, w, h, inset)
     }
