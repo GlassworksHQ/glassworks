@@ -62,7 +62,7 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
     private val slider = VerticalSliderPillView(ctx.context, ctx.theme.activeColor("fan")).apply {
         // `_valueChanged`: `set_percentage` with the slider's value, `steppedValue` (snapped to `percentage_step`, then
         // within 0–100) and not rounded: `round-value` rounds only what the slider shows, so a step of 100 / 7 sends
-        // 42.857142857142854.
+        // 42.85714285714286.
         onRelease = {
             val step = step(ctx.store[entityId])
             val value = (Math.round(releasedValue / step) * step).coerceIn(0.0, 100.0)

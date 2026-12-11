@@ -121,11 +121,11 @@ class MoreInfoFanTest {
         power.performClick()
         assertEquals("""fan.turn_off {"entity_id":"$ID"}""", services.last())
         // `steppedValue` isn't rounded (`round-value` only rounds what's shown): a step of 100 / 7 (8 speeds, so the
-        // slider) sends 3 steps, 42.857142857142854, as HA's doubles make it.
+        // slider) sends 3 steps, 42.85714285714286, as HA's doubles make it.
         val sevenths = open("on", "supported_features" to 1, "percentage_step" to 100.0 / 7, "percentage" to 0)
         val s7 = shown(sevenths, VerticalSliderPillView::class.java).single() as VerticalSliderPillView
         s7.release(47f)
-        assertEquals("""fan.set_percentage {"entity_id":"$ID","percentage":42.857142857142854}""", services.last())
+        assertEquals("""fan.set_percentage {"entity_id":"$ID","percentage":42.85714285714286}""", services.last())
         // Without TURN_ON or TURN_OFF: no power button.
         val plain = open("on", "supported_features" to 1, "percentage" to 50)
         assertTrue(all(plain).none { it.isShown && it.contentDescription == "Turn off" })
