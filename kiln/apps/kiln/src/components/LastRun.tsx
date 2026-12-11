@@ -3,8 +3,12 @@
 // picker and on Connect, so moving on from the Error screen doesn't lose what went wrong.
 import { useSyncExternalStore } from 'react';
 import { failureLog, registry } from '../wizard/registry';
+import { useText } from '../i18n/I18n';
+import { useKilnT } from '../i18n/kiln';
 
 export function LastRun() {
+  const t = useKilnT();
+  const tx = useText();
   const f = useSyncExternalStore(registry.subscribe, registry.lastFailure, () => undefined);
   if (!f) return null;
   const download = () => {
@@ -16,8 +20,8 @@ export function LastRun() {
   };
   return (
     <p className="small" role="status">
-      Your last attempt stopped: {f.failure.title}.{' '}
-      <button type="button" className="link" onClick={download}>Download log</button>
+      {t('lastRun.stopped', { title: tx(f.failure.title) })}{' '}
+      <button type="button" className="link" onClick={download}>{t('lastRun.download')}</button>
     </p>
   );
 }

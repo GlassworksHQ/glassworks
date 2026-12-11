@@ -2,6 +2,8 @@
 // A frame's recovery steps: the player's drawing, and the step chips under it that follow it.
 import { useEffect, useRef, useState } from 'react';
 import { LABELS, mount, type RecoveryData } from './player';
+import { useText } from '../i18n/I18n';
+import { useKilnT } from '../i18n/kiln';
 
 export function Recovery({ data }: { data: RecoveryData }) {
   const svg = useRef<SVGSVGElement>(null);
@@ -11,11 +13,14 @@ export function Recovery({ data }: { data: RecoveryData }) {
     p.play();
     return () => p.stop();
   }, [data]);
-  const label = (st: RecoveryData['steps'][number]) => data.labels?.[st] ?? LABELS[st];
+  const t = useKilnT();
+  const tx = useText();
+  // a frame's own labels are its words; Kiln's are made texts (player.ts)
+  const label = (st: RecoveryData['steps'][number]) => data.labels?.[st] ?? tx(LABELS[st]!);
   return (
     <>
       <div className="recview">
-        <svg ref={svg} role="img" aria-label={`How to put the ${data.name} in recovery mode: ${data.steps.map(label).join(', ')}. ${data.button?.what ?? ''}`} />
+        <svg ref={svg} role="img" aria-label={t('recovery.label', { name: data.name, steps: data.steps.map(label).join(', '), button: data.button?.what ?? '' })} />
       </div>
       <ol className="beats" aria-hidden="true">
         {data.steps.map((st, i) => <li key={st} className={i === beat ? 'on' : beat > i ? 'past' : ''}>{i + 1} · {label(st)}</li>)}

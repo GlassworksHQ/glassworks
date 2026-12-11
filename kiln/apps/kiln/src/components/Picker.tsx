@@ -117,10 +117,17 @@ function useRunning(): { href: string; name: string } | undefined {
 }
 
 /** Compact tested-device radio chip that preserves full screen-reader descriptions (`testedText`, summary, tags). */
+/** A Clarity grade as a person reads it: "Clarity A (provisional)", or why it has none. (Search reads clarityShortLabel's English.) */
+function clarityText(t: ReturnType<typeof useKilnT>, c: FrameClarity): string {
+  if (c.state === 'graded') return c.provisional ? t('picker.clarity.provisional', { name: c.name, grade: c.grade }) : t('picker.clarity.graded', { name: c.name, grade: c.grade });
+  return c.state === 'not-comparable' ? t('picker.clarity.notComparable', { name: c.name }) : t('picker.clarity.remeasure', { name: c.name });
+}
+
 function TestedChip({ f, onActivate }: { f: FrameDesign; onActivate?: (e: MouseEvent<HTMLButtonElement>) => void }) {
+  const t = useKilnT();
   const id = useId();
   const clarity = CLARITY[f.id];
-  const osLabel = f.tested ? (f.tested.os === 'stock' ? 'Stock Android' : f.tested.os) : undefined;
+  const osLabel = f.tested ? (f.tested.os === 'stock' ? t('picker.stockAndroid') : f.tested.os) : undefined;
   const tags = cardTags(f.ratings);
   return (
     <>
@@ -135,7 +142,7 @@ function TestedChip({ f, onActivate }: { f: FrameDesign; onActivate?: (e: MouseE
         {osLabel && <small>· {osLabel}</small>}
         {clarity?.state === 'graded' && (
           <span className={`${p.tGrade} ${p[`c_${clarity.band}`]}`}>
-            {clarity.grade}{clarity.provisional ? ' provisional' : ''}
+            {clarity.provisional ? t('picker.chip.provisional', { grade: clarity.grade }) : clarity.grade}
           </span>
         )}
       </RadioGroup.Item>
@@ -171,30 +178,30 @@ function BasePick({ f, onActivate }: { f: FrameDesign; onActivate?: (e: MouseEve
 
 /** A frame's Clarity in the inspector. `vitro`: its grade on Vitro, shown under the frame's own where frame.json publishes it. */
 function ClarityBlock({ frameId, clarity, vitro = false }: { frameId: string; clarity?: FrameClarity; vitro?: boolean }) {
+  const t = useKilnT();
   if (!clarity) {
     return (
       <div className={p.clarityRow}>
         <div className={p.claritySealOff} aria-hidden="true">—</div>
         <div className={p.clarityText}>
           <div className={p.clarityTop}>
-            <span className={p.clarityLabel}>Clarity · not measured yet</span>
+            <span className={p.clarityLabel}>{t('usb.done.notMeasured')}</span>
           </div>
-          <span className={p.clarityDesc}>Performance hasn&apos;t been benchmarked on this device yet.</span>
+          <span className={p.clarityDesc}>{t('picker.clarity.none')}</span>
         </div>
       </div>
     );
   }
   const reportHref = `https://www.glassworks.dev/frames/${frameId}#clarity`;
   if (clarity.state !== 'graded') {
-    const label = clarity.state === 'not-comparable' ? 'not comparable' : 're-measure';
     return (
       <div className={p.clarityRow}>
         <div className={p.claritySealOff} aria-hidden="true">—</div>
         <div className={p.clarityText}>
           <div className={p.clarityTop}>
-            <span className={p.clarityLabel}>{clarity.name} · {label}</span>
+            <span className={p.clarityLabel}>{clarityText(t, clarity)}</span>
             <a className={p.clarityLink} href={reportHref} target="_blank" rel="noreferrer">
-              Full report ↗
+              {t('picker.clarity.report')}
             </a>
           </div>
           {clarity.why && <span className={p.clarityDesc}>{clarity.why}</span>}
@@ -204,14 +211,16 @@ function ClarityBlock({ frameId, clarity, vitro = false }: { frameId: string; cl
   }
   return (
     <div className={p.clarityRow}>
-      <div className={p.claritySeal} aria-label={`${clarityShortLabel(clarity)}${vitro ? ' with Vitro' : ''}`}>{clarity.grade}</div>
+      <div className={p.claritySeal} aria-label={vitro ? t('picker.clarity.withVitro', { clarity: clarityText(t, clarity) }) : clarityText(t, clarity)}>{clarity.grade}</div>
       <div className={p.clarityText}>
         <div className={p.clarityTop}>
           <span className={p.clarityLabel}>
-            {clarity.name}{vitro ? ' with Vitro' : ''} {clarity.grade}{clarity.provisional ? ' · provisional' : ''}
+            {vitro
+              ? (clarity.provisional ? t('picker.clarity.vitroProvisional', { name: clarity.name, grade: clarity.grade }) : t('picker.clarity.vitro', { name: clarity.name, grade: clarity.grade }))
+              : (clarity.provisional ? t('picker.clarity.lineProvisional', { name: clarity.name, grade: clarity.grade }) : t('picker.clarity.graded', { name: clarity.name, grade: clarity.grade }))}
           </span>
-          <a className={p.clarityLink} href={reportHref} target="_blank" rel="noreferrer" aria-label={vitro ? 'Vitro full report' : undefined}>
-            Full report ↗
+          <a className={p.clarityLink} href={reportHref} target="_blank" rel="noreferrer" aria-label={vitro ? t('picker.clarity.vitroReport') : undefined}>
+            {t('picker.clarity.report')}
           </a>
         </div>
         {clarity.meaning && (
@@ -241,6 +250,7 @@ function Inspector({
   inDialog?: boolean;
   onContinue: () => void;
 }) {
+  const t = useKilnT();
   const clarity = CLARITY[design.id];
   const credit = cardCredit(design);
   const isPortrait = design.model.body.height > design.model.body.width * 1.3;
@@ -251,7 +261,7 @@ function Inspector({
         <DeviceModel
           id={`inspector-${design.id}`}
           model={design.model}
-          label={`${design.name} running Glassworks`}
+          label={t('picker.running', { name: design.name })}
           screen={RENDERS[design.id]}
           aspect={isPortrait ? 0.95 : 1.85}
           priority
@@ -274,9 +284,9 @@ function Inspector({
 
       {data?.picker && (
         <div className={p.needs} role="group" aria-labelledby={needsId}>
-          <h3 id={needsId}>What you&apos;ll need</h3>
+          <h3 id={needsId}>{t('picker.needs')}</h3>
           <ul>
-            <li>Chrome or Edge on this computer</li>
+            <li>{t('picker.needs.browser')}</li>
             {data.picker.needs.map((x) => <li key={x}>{x}</li>)}
             {/* the install's time, from the frame's words: the same words its first screen says */}
             {data.words?.time?.total && <li>{data.words.time.total.charAt(0).toUpperCase() + data.words.time.total.slice(1)}</li>}
@@ -287,12 +297,12 @@ function Inspector({
 
       <div className={p.railFoot}>
         <button type="button" className={`btn ember ${p.cta}`} disabled={!frame} onClick={onContinue}>
-          Continue
+          {t('common.continue')}
         </button>
         <span className={p.returning}>
-          <span>{`Already installed on ${design.name}?`}</span>
-          <Link className="link" href={`${frame}${ROUTES['set-up']}`}>Finish setting up</Link>
-          {undo && <><span aria-hidden="true">·</span><Link className="link" href={`${frame}${ROUTES.undo}`}>Undo an install</Link></>}
+          <span>{t('picker.already', { name: design.name })}</span>
+          <Link className="link" href={`${frame}${ROUTES['set-up']}`}>{t('picker.finishSetUp')}</Link>
+          {undo && <><span aria-hidden="true">·</span><Link className="link" href={`${frame}${ROUTES.undo}`}>{t('usb.find.undo')}</Link></>}
         </span>
       </div>
     </div>
@@ -301,7 +311,7 @@ function Inspector({
 
 export function Picker() {
   const chip = useBrowserChip();
-  const tk = useKilnT();
+  const t = useKilnT();
   const router = useRouter();
   const running = useRunning();
   const narrow = useNarrow(980);
@@ -376,7 +386,7 @@ export function Picker() {
   return (
     <div className={p.page}>
       <header className="top">
-        <Link className="brand" href="/" aria-label={tk('shell.home')}>
+        <Link className="brand" href="/" aria-label={t('shell.home')}>
           <Mark />
           <span className="wide">Glassworks <b>Kiln</b></span>
           <span className="narrow">Kiln</span>
@@ -390,25 +400,25 @@ export function Picker() {
       <main>
         <section className="picker" aria-labelledby="pick">
           <div className={p.head}>
-            <h2 id="pick">Pick your panel</h2>
-            <p className="lede">Choose the device you want to set up. Kiln shows its Clarity grade, what you&apos;ll need, and the way back before anything starts.</p>
+            <h2 id="pick">{t('picker.title')}</h2>
+            <p className="lede">{t('picker.lede')}</p>
           </div>
 
           {running && (
             <div className="running" role="status">
-              <span>Kiln is still working on your {running.name}.</span>
-              <Link className="link" href={running.href}>Return to install</Link>
+              <span>{t('picker.running.working', { name: running.name })}</span>
+              <Link className="link" href={running.href}>{t('picker.running.return')}</Link>
             </div>
           )}
           <LastRun />
 
           <div className={p.toolbar}>
-            <div className={p.filters} role="group" aria-label="Filter devices">
+            <div className={p.filters} role="group" aria-label={t('picker.filter')}>
               {([
-                ['all', 'All'],
-                ['stock', 'Stock OS'],
-                ['custom', 'Custom OS'],
-                ['hardware', 'Hardware panes'],
+                ['all', t('picker.filter.all')],
+                ['stock', t('picker.filter.stock')],
+                ['custom', t('picker.filter.custom')],
+                ['hardware', t('picker.filter.hardware')],
               ] as const).map(([key, label]) => (
                 <button
                   key={key}
@@ -430,22 +440,22 @@ export function Picker() {
               <input
                 className={p.search}
                 type="search"
-                aria-label="Search panels"
+                aria-label={t('picker.search')}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search panels…"
+                placeholder={t('picker.search.placeholder')}
               />
             </div>
           </div>
 
           <div className={p.split}>
             <div className={p.catalog} ref={catalogRef}>
-              <RadioGroup.Root value={design?.id ?? ''} onValueChange={setPicked} aria-label="Ready to install" className={p.catalog}>
+              <RadioGroup.Root value={design?.id ?? ''} onValueChange={setPicked} aria-label={t('picker.ready')} className={p.catalog}>
                 {fullFrames.length > 0 && (
                   <>
                     <div className={p.groupHead}>
-                      <h3 className={p.group} id="full-frames">Full frames</h3>
-                      <span className={p.groupHint}>Stock OS, dedicated hardware panes &amp; full undo</span>
+                      <h3 className={p.group} id="full-frames">{t('picker.full')}</h3>
+                      <span className={p.groupHint}>{t('picker.full.hint')}</span>
                     </div>
                     <div className="frames" aria-labelledby="full-frames">
                       {fullFrames.map((f) => <FrameCard key={f.id} f={f} onActivate={activateMobile} />)}
@@ -456,8 +466,8 @@ export function Picker() {
                 {deviceFrames.length > 0 && (
                   <>
                     <div className={p.groupHead}>
-                      <h3 className={p.group} id="more-frames">More Kiln frames</h3>
-                      <span className={p.groupHint}>Custom OS or in-place installs</span>
+                      <h3 className={p.group} id="more-frames">{t('picker.more')}</h3>
+                      <span className={p.groupHint}>{t('picker.more.hint')}</span>
                     </div>
                     <div className="frames" aria-labelledby="more-frames">
                       {deviceFrames.map((f) => <FrameCard key={f.id} f={f} onActivate={activateMobile} />)}
@@ -469,14 +479,14 @@ export function Picker() {
                   <div className={`glass ${p.testedStrip}`} aria-labelledby="android-group">
                     <div className={p.testedTop}>
                       <div className={p.testedMeta}>
-                        <h3 className={p.testedTitle} id="android-group">Any Android tablet or phone</h3>
-                        <p className={p.testedSub}>Standard unrooted app over USB or sideload — no OS changes.</p>
+                        <h3 className={p.testedTitle} id="android-group">{t('picker.android')}</h3>
+                        <p className={p.testedSub}>{t('picker.android.hint')}</p>
                       </div>
                       {genericBase && <BasePick f={genericBase} onActivate={activateMobile} />}
                     </div>
                     {testedFrames.length > 0 && (
                       <div className={p.testedChips}>
-                        <span className={p.testedLbl}>Tested:</span>
+                        <span className={p.testedLbl}>{t('picker.tested')}</span>
                         {testedFrames.map((f) => <TestedChip key={f.id} f={f} onActivate={activateMobile} />)}
                       </div>
                     )}
@@ -485,15 +495,15 @@ export function Picker() {
 
                 {visible.length === 0 && (
                   <div className={p.empty}>
-                    <span>No panels match that filter.</span>
-                    <button type="button" className="btn ghost sm" onClick={clearFilters}>Clear filters</button>
+                    <span>{t('picker.empty')}</span>
+                    <button type="button" className="btn ghost sm" onClick={clearFilters}>{t('picker.clear')}</button>
                   </div>
                 )}
               </RadioGroup.Root>
 
               {SOON.length > 0 && (
                 <>
-                  <h3 className={p.group} id="soon">Coming soon</h3>
+                  <h3 className={p.group} id="soon">{t('picker.soon')}</h3>
                   <RadioGroup.Root className="frames" aria-labelledby="soon" disabled>
                     {SOON.map((f) => <FrameCard key={f.id} f={f} />)}
                   </RadioGroup.Root>
@@ -502,7 +512,7 @@ export function Picker() {
             </div>
 
             {!narrow && (
-              <aside className={`glass ${p.rail}`} aria-label="Selected panel">
+              <aside className={`glass ${p.rail}`} aria-label={t('picker.selected')}>
                 {design ? (
                   <Inspector
                     design={design}
@@ -514,9 +524,9 @@ export function Picker() {
                   />
                 ) : (
                   <div className={p.emptyRail}>
-                    <h3>No panel selected</h3>
-                    <p>Clear your search or choose another filter to pick a device.</p>
-                    <button type="button" className={`btn ember ${p.cta}`} disabled>Continue</button>
+                    <h3>{t('picker.none.title')}</h3>
+                    <p>{t('picker.none.body')}</p>
+                    <button type="button" className={`btn ember ${p.cta}`} disabled>{t('common.continue')}</button>
                   </div>
                 )}
               </aside>
@@ -527,12 +537,12 @@ export function Picker() {
             <div className={`glass ${p.mobileBar}`}>
               <div className={p.mobilePicked}>
                 <b>{design.name}</b>
-                {CLARITY[design.id] && <span className="small">{clarityShortLabel(CLARITY[design.id]!)}</span>}
+                {CLARITY[design.id] && <span className="small">{clarityText(t, CLARITY[design.id]!)}</span>}
               </div>
               <div className={p.mobileActions}>
-                <button ref={detailsBtnRef} type="button" className="btn ghost sm" onClick={openDetails}>Details</button>
+                <button ref={detailsBtnRef} type="button" className="btn ghost sm" onClick={openDetails}>{t('picker.details')}</button>
                 {!mobileSheetOpen && (
-                  <button type="button" className="btn ember sm" disabled={!frame} onClick={goContinue}>Continue</button>
+                  <button type="button" className="btn ember sm" disabled={!frame} onClick={goContinue}>{t('common.continue')}</button>
                 )}
               </div>
             </div>
@@ -549,10 +559,10 @@ export function Picker() {
                   }}
                 >
                   <div className={p.sheetTop}>
-                    <span className={p.sheetKicker}>Selected panel</span>
-                    <Dialog.Close className="btn ghost sm">Close</Dialog.Close>
+                    <span className={p.sheetKicker}>{t('picker.selected')}</span>
+                    <Dialog.Close className="btn ghost sm">{t('common.close')}</Dialog.Close>
                   </div>
-                  <Dialog.Description className="visually-hidden">Install details for {design.name}</Dialog.Description>
+                  <Dialog.Description className="visually-hidden">{t('picker.sheet.description', { name: design.name })}</Dialog.Description>
                   <Inspector
                     design={design}
                     data={data}

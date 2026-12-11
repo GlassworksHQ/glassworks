@@ -6,6 +6,7 @@
 import { ProxyError, downloadWhole } from '@glassworks/kiln-core';
 import { ships, type Support } from '@glassworks/frame-card';
 import { download, loadRelease, type Abi, type Line, type Release } from '../device/onDevice/model';
+import { kilnText as t } from '../i18n/kiln';
 
 /** Where a page's APK comes from: the newest release, or a file the tester picks. */
 export type ApkFrom = 'release' | 'local';
@@ -109,7 +110,7 @@ export async function releaseApk(of: ReleaseLine & { from?: ListedRelease }, get
   const dl = { fetch: get, stallMs: o.stallMs ?? RELEASE_STALL_MS, ...(o.retries !== undefined ? { retries: o.retries } : {}), ...(o.sleep ? { sleep: o.sleep } : {}) };
   onState({ state: 'looking' });
   const r: Release = of.from ?? await listed(of.line, get, dl.stallMs);
-  if (r.state === 'error') throw new Error(`Couldn't check for releases: ${r.why}`);
+  if (r.state === 'error') throw new Error(t('release.error.check', { why: r.why }, ['why']));
   const apk = download(r, of.abi);
   if (r.state !== 'out' || !apk) throw new NoRelease();
   const { tag } = r;
@@ -117,17 +118,17 @@ export async function releaseApk(of: ReleaseLine & { from?: ListedRelease }, get
 
   // GitHub's own SHA-256 of the file, from Kiln's route, so Refract only carries the bytes; else the release's .sha256
   let want = r.digests?.[name] ?? '';
-  if (!want && o.requireDigest) throw new Error(`Couldn't verify the release checksum for ${version} (GitHub's list didn't give one)`);
+  if (!want && o.requireDigest) throw new Error(t('release.error.noDigest', { version }));
   if (!want) {
     let sum: Uint8Array;
     try {
       sum = await downloadWhole(`${apk.href}.sha256`, dl);
     } catch (e) {
-      throw new Error(`Couldn't verify the release checksum for ${version} (${e instanceof ProxyError ? e.message : String(e)})`);
+      throw new Error(t('release.error.digest', { version, reason: e instanceof ProxyError ? e.message : String(e) }));
     }
     want = new TextDecoder().decode(sum).trim().split(/\s+/)[0]?.toLowerCase() ?? '';
   }
-  if (!/^[0-9a-f]{64}$/.test(want)) throw new Error(`The release checksum for ${version} wasn't valid`);
+  if (!/^[0-9a-f]{64}$/.test(want)) throw new Error(t('release.error.badDigest', { version }));
 
   onState({ state: 'downloading', tag, version, name, got: 0 });
   let before = 0;
@@ -138,9 +139,9 @@ export async function releaseApk(of: ReleaseLine & { from?: ListedRelease }, get
       onProgress: (got, size) => { if (step(got, before, size)) onState({ state: 'downloading', tag, version, name, got, ...(size ? { size } : {}) }); before = got; },
     });
   } catch (e) {
-    throw new Error(`Couldn't download Glassworks ${version} (${e instanceof ProxyError ? e.message : String(e)})`);
+    throw new Error(t('release.error.download', { version, reason: e instanceof ProxyError ? e.message : String(e) }));
   }
   const sha256 = hex(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>));
-  if (sha256 !== want) throw new Error(`The downloaded file didn't match the published release, so Kiln discarded it`);
+  if (sha256 !== want) throw new Error(t('release.error.mismatch'));
   return { bytes, ready: { state: 'ready' as const, tag, version, name, size: bytes.length, sha256 }, release: r };
 }

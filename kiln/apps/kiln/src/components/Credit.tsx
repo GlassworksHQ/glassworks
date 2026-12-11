@@ -5,6 +5,8 @@ import type { FrameCredit } from '@glassworks/frame-card';
 import type { StepCredits } from '@glassworks/kiln-core';
 import { FRAMES } from '../frames/catalog';
 import s from './Credit.module.css';
+import { useKilnT } from '../i18n/kiln';
+import { rich } from '../i18n/rich';
 
 /**
  * The credits a frame's steps use, each once, in step order; `only` keeps those steps. An id the frame
@@ -32,25 +34,29 @@ const Glyph = () => (
  * hands over, e.g. `image`): "This image is built by <its maker> as part of <the project>."
  */
 export function Credit({ c, built }: { c: FrameCredit; built?: string }) {
+  const t = useKilnT();
   return (
     <p className={`small ${s.credit}`}>
       <Glyph />
       <span>{built
-        ? <>This {built} is built by <To l={c.who} /> as part of <To l={c.project} />.</>
-        : <>Uses <To l={c.project} /> by <To l={c.who} />.</>}</span>
+        ? rich(t, 'credit.built', { who: <To l={c.who} />, project: <To l={c.project} /> }, { what: built })
+        : rich(t, 'credit.uses', { project: <To l={c.project} />, who: <To l={c.who} /> })}</span>
     </p>
   );
 }
 
 /** Everything an install used, in one line: "Built on sunxi-tools by linux-sunxi and Magisk by topjohnwu." */
 export function BuiltOn({ credits }: { credits: readonly FrameCredit[] }) {
+  const t = useKilnT();
   if (!credits.length) return null;
+  // the list in English's way ("A, B and C"), its joining words the language's
+  const list = credits.map((c, i) => (
+    <span key={c.id}>{i === 0 ? '' : i === credits.length - 1 ? ` ${t('credit.and')} ` : ', '}{rich(t, 'credit.item', { project: <To l={c.project} />, who: <To l={c.who} /> })}</span>
+  ));
   return (
     <p className={`small ${s.credit}`}>
       <Glyph />
-      <span>Built on {credits.map((c, i) => (
-        <span key={c.id}>{i === 0 ? '' : i === credits.length - 1 ? ' and ' : ', '}<To l={c.project} /> by <To l={c.who} /></span>
-      ))}.</span>
+      <span>{rich(t, 'credit.builtOn', { list })}</span>
     </p>
   );
 }

@@ -726,7 +726,7 @@ export function UsbPage({ frame: dev, demo: sim, base }: { frame: UsbFrame; demo
   const renew = useCallback(() => registry.set(standardEntry(usbStandard(dev, keptApp(dev, base)), base)), [dev, base]);
   const live = start.real ?? demo;
   if (entry && (onStandard || (entry.handed && status(ws) !== 'finished'))) {
-    return <StandardRoutes entry={entry} renew={renew} before={['Device', 'Connect', 'Install']} outcome={live ? <UsbOutcome session={live} /> : undefined} />;
+    return <StandardRoutes entry={entry} renew={renew} before={[t('usb.rail.device'), t('wizard.rail.connect'), t('wizard.rail.install')]} outcome={live ? <UsbOutcome session={live} /> : undefined} />;
   }
   if (onStandard) return null;
   return live ? <Screens session={live} base={base} /> : null;
