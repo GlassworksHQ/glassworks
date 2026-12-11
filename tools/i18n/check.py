@@ -8,7 +8,12 @@ formatter reads (pane-api's Message, kiln/packages/i18n's message.ts), English (
 - every language is one of languages.json's, and has only keys English has;
 - a translation uses the same arguments as English, and its plurals give each form its language needs, and no form
   it doesn't have (CLDR, languages.json);
-- every key the code asks for is in `en.json`, and every key in `en.json` is asked for.
+- every key the code asks for is in `en.json`, and every key in `en.json` is asked for;
+- on the web, a translation may name a form of an argument English names (`{the.dat}` for `{the}`), one of its
+  language's `forms` (languages.json), for a Noun the code passes (kiln/packages/i18n, translator.ts).
+
+And each frame's translated words, `frames/<id>/design/words/<lang>.json`: only installer.json's text, in its shape,
+and a `theForms` beside a `the` giving only that language's forms (docs/i18n.md, "A frame's words").
 
 Where they are:
 
@@ -192,7 +197,7 @@ class Catalog:
 
 def load_languages(path: Path = LANGUAGES) -> dict:
     data = json.loads(path.read_text(encoding='utf-8'))
-    return {tag: {'categories': set(v['plural']) | {'other'}, 'counts': set(v['counts'])}
+    return {tag: {'categories': set(v['plural']) | {'other'}, 'counts': set(v['counts']), 'forms': set(v.get('forms', []))}
             for tag, v in data.items() if not tag.startswith('_')}
 
 
@@ -327,8 +332,11 @@ def check_catalogs(catalogs: list[Catalog], languages: dict, root: Path, shared_
                 except MessageError as e:
                     problems.append(f'{where}: {k}: {e} in {json.dumps(v, ensure_ascii=False)}')
                     continue
-                if k in parsed_en and p.arguments != parsed_en[k].arguments:
-                    problems.append(f'{where}: {k} uses {sorted(p.arguments)}, English {sorted(parsed_en[k].arguments)}')
+                if k in parsed_en and not same_arguments(p.arguments, parsed_en[k].arguments,
+                                                         languages[lang]['forms'] if shared_keys else set()):
+                    problems.append(f'{where}: {k} uses {sorted(p.arguments)}, English {sorted(parsed_en[k].arguments)}'
+                                    + (f' (forms {lang} has: {", ".join(sorted(languages[lang]["forms"]))})'
+                                       if shared_keys and languages[lang]['forms'] else ''))
                 problems += plural_problems(where, k, p, lang, languages)
         if not shared_keys:
             problems += usage_problems(c, set(en), root)
@@ -338,6 +346,17 @@ def check_catalogs(catalogs: list[Catalog], languages: dict, root: Path, shared_
         problems += usage_problems(Catalog(rel(c.folder.parent, root), c.folder.parent, c.used, c.where, c.prefixes),
                                    set(english_all), root)
     return problems
+
+
+def same_arguments(translated: set, english: set, forms: set) -> bool:
+    """Whether a translation names English's arguments: each one, as itself or as one of [forms] (`{the.dat}`), and no other."""
+    def base(a: str) -> str | None:
+        if a in english:
+            return a
+        name, dot, form = a.partition('.')
+        return name if dot and name in english and form in forms else None
+    bases = [base(a) for a in translated]
+    return None not in bases and set(bases) == english
 
 
 def plural_problems(where: str, key: str, parsed: Parsed, lang: str, languages: dict) -> list[str]:
@@ -365,6 +384,92 @@ def usage_problems(c: Catalog, english: set, root: Path) -> list[str]:
     for k in sorted(k for k in english - c.used if not any(k.startswith(p) for p in c.prefixes)):
         out.append(f'{rel(c.folder, root)}/en.json: {k} is never asked for in the code')
     return out
+
+
+# ------------------------------------------------------------------------------------------------ a frame's words
+
+# installer.json's sections with text a person reads, and in each, the keys that aren't: notes for maintainers (`why`),
+# the names a browser's USB list shows (`pick`, `felPick`, `listed`), links and commands, and what the code reads as
+# data (a release line, a board, an ABI, asset and storage names, a status's tone, a row's id). In `flows` and
+# `onDevice`, only a step's `title` is text. And whatever the key, an English value that reads as a link, a path or an
+# identifier (`kiln.mirror.flashed`, `arm64-v8a`, `msm8916`) isn't text either.
+FRAME_TEXT = ('words', 'device', 'picker', 'flows', 'onDevice')
+FRAME_TITLES_ONLY = {'flows', 'onDevice'}
+NOT_FRAME_TEXT = {'$comment', 'why', 'pick', 'picks', 'felPick', 'listed', 'help', 'undoCli', 'follow', 'route', 'id',
+                  'guide', 'line', 'abi', 'board', 'assets', 'storage', 'tone', 'level3'}
+NOT_TEXT_VALUE = re.compile(r'\S*(://|[/_.:#@=])\S*|\S*\d\S*|[a-z]+(-[a-z0-9]+)+')
+
+
+def is_frame_text(english: str) -> bool:
+    """Whether an installer.json string reads as text a person reads, not a link, path or identifier."""
+    return bool(english.strip()) and not NOT_TEXT_VALUE.fullmatch(english.strip())
+
+
+def check_frame_words(root: Path, languages: dict) -> list[str]:
+    problems = []
+    for words in sorted((root / 'frames').glob('*/design/words/*.json')):
+        where = rel(words, root)
+        lang = words.stem
+        if lang == 'en' or lang not in languages:
+            problems.append(f'{where}: {lang} is not a translation languages.json has (English is installer.json)')
+            continue
+        installer = words.parent.parent / 'installer.json'
+        try:
+            english = json.loads(installer.read_text(encoding='utf-8'))
+            data = json.loads(words.read_text(encoding='utf-8'))
+        except (OSError, ValueError) as e:
+            problems.append(f'{where}: not JSON beside an installer.json ({e})')
+            continue
+        if not isinstance(data, dict):
+            problems.append(f'{where}: not an object')
+            continue
+        for k, v in data.items():
+            if k not in FRAME_TEXT:
+                problems.append(f'{where}: {k}: not a section with text ({", ".join(FRAME_TEXT)})')
+            elif k not in english:
+                problems.append(f'{where}: {k}: installer.json has none')
+            else:
+                problems += frame_words_problems(where, k, v, english[k], languages[lang]['forms'], k in FRAME_TITLES_ONLY)
+    return problems
+
+
+def frame_words_problems(where: str, path: str, value, english, forms: set, titles_only: bool) -> list[str]:
+    """[value] against installer.json's [english] at [path]: the same shape, text only, and `theForms` beside `the`."""
+    if isinstance(english, str):
+        if (titles_only and not path.endswith('.title')) or not is_frame_text(english):
+            return [f'{where}: {path}: not text a person reads']
+        return [] if isinstance(value, str) and value.strip() else [f'{where}: {path}: should be text, as in installer.json']
+    if isinstance(english, list):
+        if not isinstance(value, list) or len(value) != len(english):
+            return [f'{where}: {path}: should be a list of {len(english)}, as in installer.json']
+        out = []
+        for i, (v, e) in enumerate(zip(value, english)):
+            out += frame_words_problems(where, f'{path}[{i}]', v, e, forms, titles_only)
+        return out
+    if isinstance(english, dict):
+        if not isinstance(value, dict):
+            return [f'{where}: {path}: should be an object, as in installer.json']
+        out = []
+        for k, v in value.items():
+            at = f'{path}.{k}'
+            if k == 'theForms' and isinstance(english.get('the'), str):
+                if not isinstance(v, dict):
+                    out.append(f'{where}: {at}: should be an object of forms to text')
+                    continue
+                for form, text in v.items():
+                    if form not in forms:
+                        has = ', '.join(sorted(forms)) or 'none'
+                        out.append(f'{where}: {at}.{form}: not a form this language has (languages.json: {has})')
+                    elif not isinstance(text, str) or not text.strip():
+                        out.append(f'{where}: {at}.{form}: should be text')
+            elif k in NOT_FRAME_TEXT:
+                out.append(f'{where}: {at}: not text a person reads, so not translated')
+            elif k not in english:
+                out.append(f'{where}: {at}: installer.json has none')
+            else:
+                out += frame_words_problems(where, at, v, english[k], forms, titles_only)
+        return out
+    return [f'{where}: {path}: not text a person reads']
 
 
 # ------------------------------------------------------------------------------------------------ the ratchet
@@ -513,6 +618,8 @@ def main(argv=None) -> int:
                 problems.append(f'{cats}: no such folder')
             continue
         problems += check_catalogs(web_catalogs(cats_p, src_p, root), languages, root, shared_keys=True)
+
+    problems += check_frame_words(root, languages)
 
     if not a.no_ratchet:
         counts = ratchet_counts(root)

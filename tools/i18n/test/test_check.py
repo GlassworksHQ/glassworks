@@ -150,6 +150,79 @@ class Catalogs(unittest.TestCase):
         self.assertTrue(any('setup.gone is never asked for' in p for p in problems), problems)
         self.assertEqual(3, len(problems), problems)
 
+    def test_a_web_translation_may_name_a_form_its_language_has(self):
+        r = Repo({'demo.title': 'Timers'})
+        self.addCleanup(r.close)
+        write(r.root, 'web/src/i18n/catalogs/kiln/en.json',
+              {'k.off': 'Nothing changes on {the} yet', 'k.plug': 'Plug in {the}', 'k.bad': 'Undo {the}', 'k.drop': 'On {the}'})
+        write(r.root, 'web/src/i18n/catalogs/kiln/de.json',
+              {'k.off': 'An {the.dat} ändert sich nichts', 'k.plug': 'Steck {the} ein',
+               'k.bad': 'Mit {the.ins}', 'k.drop': 'Auf {other.dat}'})
+        write(r.root, 'web/src/App.ts', "t('k.off'); t('k.plug'); t('k.bad'); t('k.drop');\n")
+        code, problems = r.problems('--web', 'web/src/i18n/catalogs=web/src')
+        self.assertEqual(1, code)
+        self.assertTrue(any("k.bad uses ['the.ins']" in p and 'forms de has: acc, dat, gen' in p for p in problems), problems)
+        self.assertTrue(any("k.drop uses ['other.dat']" in p for p in problems), problems)
+        self.assertEqual(2, len(problems), problems)
+
+    def test_a_kotlin_translation_names_no_form_yet(self):
+        r = Repo({'demo.title': 'Close {the}'}, {'de': {'demo.title': 'Schließ {the.acc}'}})
+        self.addCleanup(r.close)
+        code, problems = r.problems()
+        self.assertEqual(1, code)
+        self.assertTrue(any("demo.title uses ['the.acc'], English ['the']" in p for p in problems), problems)
+
+    def test_a_frames_words(self):
+        r = Repo({'demo.title': 'Timers'})
+        self.addCleanup(r.close)
+        write(r.root, 'frames/demo/design/installer.json', {
+            'route': '/demo',
+            'flows': {'install': {'steps': [{'id': 'boot', 'title': 'First boot', 'transport': 'adb'}]}},
+            'words': {'name': 'Demo Panel', 'the': 'the panel', 'felPick': 'USB Device (1f3a:efe8)',
+                      'recoverySteps': ['**Unplug it**', '**Hold the button**'],
+                      'time': {'total': 'about 10 minutes', 'why': 'the README'}}})
+        write(r.root, 'frames/demo/design/words/de.json', {
+            'flows': {'install': {'steps': [{'title': 'Erster Start'}]}},
+            'words': {'the': 'das Panel', 'theForms': {'dat': 'dem Panel'}, 'time': {'total': 'etwa 10 Minuten'},
+                      'recoverySteps': ['**Zieh den Stecker**', '**Halt die Taste**']}})
+        self.assertEqual((0, []), r.problems())
+        write(r.root, 'frames/demo/design/words/de.json', {
+            'route': '/de',
+            'flows': {'install': {'steps': [{'transport': 'usb'}]}},
+            'words': {'theForms': {'ins': 'Panelem', 'gen': ''}, 'felPick': 'USB-Gerät', 'time': {'why': 'die README'},
+                      'recoverySteps': ['nur einer'], 'nope': 'x'}})
+        write(r.root, 'frames/demo/design/words/en.json', {'words': {'the': 'the panel'}})
+        code, problems = r.problems()
+        self.assertEqual(1, code)
+        for want in ('de.json: route: not a section with text', 'steps[0].transport: not text a person reads',
+                     'words.theForms.ins: not a form this language has (languages.json: acc, dat, gen)',
+                     'words.theForms.gen: should be text', 'words.felPick: not text a person reads',
+                     'words.time.why: not text a person reads', 'words.recoverySteps: should be a list of 2',
+                     'words.nope: installer.json has none', 'en.json: en is not a translation'):
+            self.assertTrue(any(want in p for p in problems), (want, problems))
+        self.assertEqual(9, len(problems), problems)
+
+    def test_a_frames_words_leave_its_data_alone(self):
+        r = Repo({'demo.title': 'Timers'})
+        self.addCleanup(r.close)
+        write(r.root, 'frames/demo/design/installer.json', {'device': {
+            'short': 'tablet', 'the': 'the tablet', 'board': 'msm8916', 'apk': {'line': 'generic-android', 'abi': 'arm64-v8a'},
+            'drivers': {'guide': 'https://example.com/x#y', 'win': 'Use Zadig once'},
+            'storage': {'flag': 'kiln.mirror.flashed'}, 'silent': {'on': {'word': 'On', 'tone': 'y'}},
+            'odd': {'name': 'glassworks-in-place', 'path': 'tools/x.sh'}}})
+        write(r.root, 'frames/demo/design/words/de.json', {'device': {
+            'short': 'Tablet', 'the': 'das Tablet', 'drivers': {'win': 'Nimm einmal Zadig'}, 'silent': {'on': {'word': 'An'}}}})
+        self.assertEqual((0, []), r.problems())
+        write(r.root, 'frames/demo/design/words/de.json', {'device': {
+            'board': 'x', 'apk': {'line': 'x', 'abi': 'x'}, 'drivers': {'guide': 'x'}, 'storage': {'flag': 'x'},
+            'silent': {'on': {'tone': 'w'}}, 'odd': {'name': 'x', 'path': 'x'}}})
+        code, problems = r.problems()
+        self.assertEqual(1, code)
+        for want in ('device.board', 'device.apk.line', 'device.apk.abi', 'device.drivers.guide', 'device.storage',
+                     'device.silent.on.tone', 'device.odd.name', 'device.odd.path'):
+            self.assertTrue(any(f'{want}: not text a person reads' in p for p in problems), (want, problems))
+        self.assertEqual(8, len(problems), problems)
+
     def test_the_repo_passes(self):
         import io
         from contextlib import redirect_stdout

@@ -7,7 +7,8 @@
   "type": "module",
   "exports": {
     "./catalog": "./src/catalog.ts",
-    "./kiln": "./src/kiln.ts"
+    "./kiln": "./src/kiln.ts",
+    "./words": "./src/words.ts"
   },
   "scripts": {
     "test": "vitest run",
@@ -17,6 +18,7 @@
     "@glassworks/aqara-s1-plus-installer": "0.0.0",
     "@glassworks/frame-card": "0.0.0",
     "@glassworks/generic-android-installer": "0.0.0",
+    "@glassworks/i18n": "0.0.0",
     "@glassworks/kiln-core": "0.0.0",
     "@glassworks/lululemon-mirror-installer": "0.0.0",
     "@glassworks/shelly-wall-display-xl-installer": "0.0.0"

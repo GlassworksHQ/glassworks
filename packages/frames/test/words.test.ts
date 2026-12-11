@@ -1,0 +1,71 @@
+// A frame's words in another language: every file is reachable, and they lay over the English without breaking a frame.
+import { readdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { FRAME_WORDS, frameWordsIn, nounOf, overlay } from '../src/words';
+import { INSTALLERS } from '../src/catalog';
+
+const repo = join(import.meta.dirname, '../../..');
+
+describe("a frame's words", () => {
+  it('loads every words file there is, and only those', async () => {
+    const files: Record<string, string[]> = {};
+    for (const id of readdirSync(join(repo, 'frames'))) {
+      const dir = join(repo, 'frames', id, 'design/words');
+      if (existsSync(dir)) files[id] = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
+    }
+    expect(Object.fromEntries(Object.entries(FRAME_WORDS).map(([id, l]) => [id, Object.keys(l).sort()]))).toEqual(files);
+    for (const [id, langs] of Object.entries(FRAME_WORDS)) for (const lang of Object.keys(langs)) expect(await frameWordsIn(id, lang)).toBeTruthy();
+  });
+
+  it('has none for English, an unknown frame or language, or a name every object inherits', async () => {
+    expect(await frameWordsIn('aqara-s1-plus', 'en')).toBeUndefined();
+    expect(await frameWordsIn('nope', 'de')).toBeUndefined();
+    expect(await frameWordsIn('aqara-s1-plus', 'toString')).toBeUndefined();
+    expect(await frameWordsIn('constructor', 'de')).toBeUndefined();
+  });
+
+  it('names the S1 in German, each case its own', async () => {
+    const de = await frameWordsIn('aqara-s1-plus', 'de');
+    const the = nounOf('the panel', de?.words);
+    expect(the).toEqual({ text: 'das Panel', forms: { acc: 'das Panel', dat: 'dem Panel', gen: 'des Panels' }, en: 'the panel' });
+    expect(nounOf('the Mirror', (await frameWordsIn('lululemon-mirror', 'de'))?.device).forms?.acc).toBe('den Mirror');
+    expect(nounOf('the panel')).toEqual({ text: 'the panel', forms: {}, en: 'the panel' });
+  });
+
+  it('lays text over text and leaves the rest of a frame alone', () => {
+    const run = () => 'ran';
+    const english = {
+      the: 'the panel', run, n: 3,
+      asks: { connect: { title: 'Connect to your panel', pick: 'USB' } },
+      steps: ['one', 'two'], other: ['a', 'b'],
+    };
+    const out = overlay(english, {
+      the: 'das Panel', run: 'not code', n: 'drei', extra: 'x',
+      asks: { connect: { title: 'Mit deinem Panel verbinden' }, toString: 'x' },
+      steps: ['eins', 'zwei'], other: ['nur einer'],
+    });
+    expect(out).toEqual({
+      the: 'das Panel', run, n: 3,
+      asks: { connect: { title: 'Mit deinem Panel verbinden', pick: 'USB' } },
+      steps: ['eins', 'zwei'], other: ['a', 'b'],
+    });
+    expect(english.the).toBe('the panel');
+    expect(overlay(english, undefined)).toBe(english);
+    expect(overlay({ title: 'Undo' }, { title: '  ' })).toEqual({ title: 'Undo' });
+  });
+
+  it("lays each frame's file over its installer.json without losing a field", async () => {
+    for (const [id, langs] of Object.entries(FRAME_WORDS)) {
+      for (const lang of Object.keys(langs)) {
+        const words = (await frameWordsIn(id, lang))!;
+        const installer = INSTALLERS[id] as unknown as Record<string, unknown>;
+        for (const [section, patch] of Object.entries(words)) {
+          const english = installer[section];
+          expect(english, `${id} ${lang} ${section}`).toBeTruthy();
+          expect(Object.keys(overlay(english, patch) as object).sort()).toEqual(Object.keys(english as object).sort());
+        }
+      }
+    }
+  });
+});
