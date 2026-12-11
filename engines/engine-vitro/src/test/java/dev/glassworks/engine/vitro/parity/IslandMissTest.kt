@@ -157,11 +157,14 @@ class IslandMissTest {
         val slot = intArrayOf(10, 10, 300, 80)
         val left = intArrayOf(10, 10, 140, 80)
         val right = intArrayOf(170, 10, 140, 80)
-        fun shot(vararg fills: Pair<IntArray, (Int, Int) -> Int>): Capture {
+        // Vitro's capture at the slot's place; HA's ([web]) has its card 40 px right and 5 px down, as HA's page lays it
+        // out on a screen of its own: its islands' places are found at their offsets in the slot.
+        fun shot(vararg fills: Pair<IntArray, (Int, Int) -> Int>, dx: Int = 0, dy: Int = 0): Capture {
             val px = IntArray(sw * sh) { page }
-            for ((r, f) in fills) for (y in 0 until r[3]) for (x in 0 until r[2]) px[(r[1] + y) * sw + r[0] + x] = f(x, y)
-            return Capture(px, sw, sh) { slot }
+            for ((r, f) in fills) for (y in 0 until r[3]) for (x in 0 until r[2]) px[(r[1] + dy + y) * sw + r[0] + dx + x] = f(x, y)
+            return Capture(px, sw, sh) { intArrayOf(slot[0] + dx, slot[1] + dy, slot[2], slot[3]) }
         }
+        fun web(vararg fills: Pair<IntArray, (Int, Int) -> Int>) = shot(*fills, dx = 40, dy = 5)
         val black: (Int, Int) -> Int = { _, _ -> IslandComposite.BLACK }
         val vit = JSONObject()
             .put("screen", JSONObject().put("w", sw).put("h", sh).put("density", 1.0))
@@ -172,13 +175,13 @@ class IslandMissTest {
             .put("missedIslands", JSONArray(listOf(0)))
         val vitroBlack = shot(left to black, right to black)
         fun card(web: Capture) = DeviceParityReportTest.islandOutcome(vit, listOf(0), listOf(0), web, vitroBlack)
-        assertEquals(DRAWN, card(shot(left to black, right to black)))
-        assertEquals(MISSED, card(shot(left to ::drawn, right to ::drawn)))
+        assertEquals(DRAWN, card(web(left to black, right to black)))
+        assertEquals(MISSED, card(web(left to ::drawn, right to ::drawn)))
         // HA black under one island only: the other island wasn't drawn.
-        assertEquals(MISSED, card(shot(left to black, right to ::drawn)))
+        assertEquals(MISSED, card(web(left to black, right to ::drawn)))
         // Without its islands' rects (an older result), only the slot counts: HA's slot isn't black all across.
         vit.getJSONObject("dump").getJSONArray("slots").getJSONObject(0).remove("islandRects")
-        assertEquals(MISSED, card(shot(left to black, right to black)))
+        assertEquals(MISSED, card(web(left to black, right to black)))
     }
 
     @Test
