@@ -404,13 +404,15 @@ class VitroFallbackReturnTest {
     }
 
     @Config(qualifiers = "w1280dp-h800dp")
-    @Test fun theHistoryPanelStaysHasWhereItsSourcesPaneShows() {
+    @Test fun theHistoryPanelIsNativeBesideItsSourcesPaneWhereWide() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
         page.load("$base/history?entity_id=sensor.living_room_temperature")
         idle()
-        assertNull(vitroView(page).nativePanel)
-        assertEquals(listOf("$base/history?entity_id=sensor.living_room_temperature"), fb.fallbackPage().loads.toList())
+        val panel = vitroView(page).nativePanel
+        assertNotNull("drawn natively", panel)
+        assertTrue("its sources pane beside the results", panel!!.paneShown)
+        assertTrue("no fallback page for it", fb.opens.none { it.background == Color.BLACK })
     }
 
     // ---- Paths the app is asked to open ----

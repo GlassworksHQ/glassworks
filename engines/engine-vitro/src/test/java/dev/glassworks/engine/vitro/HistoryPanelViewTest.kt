@@ -48,8 +48,11 @@ class HistoryPanelViewTest {
     private val watched = ArrayList<String>()
     private val store = EntityStore()
     private val navigated = ArrayList<String>()
+    private val frontend = ArrayList<String>()
+    private val temp = "sensor.office_temperature"
+    private val range = "start_date=2025-12-10T13%3A00%3A00.000Z&end_date=2025-12-10T16%3A00%3A00.000Z"
 
-    private fun panel(url: String = "/history?entity_id=$door&start_date=2025-12-10T13%3A00%3A00.000Z&end_date=2025-12-10T16%3A00%3A00.000Z"): HistoryPanelView {
+    private fun panel(url: String = "/history?entity_id=$door&$range", wide: Boolean = false): HistoryPanelView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val session = testSession(
             store = store,
@@ -63,7 +66,7 @@ class HistoryPanelViewTest {
             watchEntity = { watched += it },
         )
         val ctx = testContext(activity, store, session = session, viewIndex = -1)
-        val view = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs), {}, { navigated += it }, {})
+        val view = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs), { frontend += it }, { navigated += it }, {}, wide)
         activity.setContentView(FrameLayout(activity).apply { addView(view, ViewGroup.LayoutParams(-1, -1)) })
         idle()
         return view
@@ -167,5 +170,93 @@ class HistoryPanelViewTest {
         // Followed once: a later state doesn't ask again.
         putDoor()
         assertEquals(listOf(door), watched)
+    }
+
+    private fun putTemp() {
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(temp, JSONObject()
+            .put("s", "21.3").put("lc", (nowMs - 600_000) / 1000.0)
+            .put("a", JSONObject().put("friendly_name", "Office Temperature").put("unit_of_measurement", "°C").put("device_class", "temperature")))))
+        idle()
+    }
+
+    private fun tap(view: View, description: String) {
+        all(view).first { it.contentDescription?.toString() == description }.performClick()
+        idle()
+    }
+
+    @Test
+    fun wideThePaneListsTheTargetsAndRemovingOneMovesTheUrl() {
+        putDoor()
+        putTemp()
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true)
+        assertTrue(view.paneShown)
+        val sources = HaText.ui("ui.panel.history.sources_count", "count" to 2)
+        // The pane's header chip; the toolbar's is left out while the pane shows (`_sourcesShown() && !narrow`).
+        assertEquals(listOf(sources), texts(view).filter { it == sources })
+        assertTrue(texts(view).containsAll(listOf("Front Door", "Office Temperature", HaText.ui("ui.components.target-picker.type.entities"),
+            HaText.ui("ui.components.target-picker.add_target"), HaText.ui("ui.components.filter-entity-types.caption"),
+            HaText.ui("ui.panel.config.integrations.caption"))))
+        // The door's remove button: the URL replaced without it, the history asked for the temperature alone.
+        tap(view, HaText.ui("ui.common.remove") + " Front Door")
+        assertEquals("/history?entity_id=$temp&$range", navigated.last())
+        assertEquals(listOf(temp), (0 until subs.last().msg.getJSONArray("entity_ids").length()).map { subs.last().msg.getJSONArray("entity_ids").getString(it) })
+        assertTrue("Front Door" !in texts(view))
+        assertTrue(HaText.ui("ui.panel.history.sources_count", "count" to 1) in texts(view))
+        // Clear: no targets, HA's start states in the pane and the results.
+        tap(view, HaText.ui("ui.components.subpage-data-table.clear_filter"))
+        assertEquals("/history?$range", navigated.last())
+        assertTrue(texts(view).containsAll(listOf(HaText.ui("ui.panel.history.no_targets"), HaText.ui("ui.panel.history.start_search_title"))))
+        assertTrue("nothing to clear", all(view).none { it.contentDescription?.toString() == HaText.ui("ui.components.subpage-data-table.clear_filter") })
+        assertTrue("all stays native", frontend.isEmpty())
+    }
+
+    @Test
+    fun wideThePaneClosesFromItsChipAndTheToolbarsReopensIt() {
+        putDoor()
+        val view = panel(wide = true)
+        val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
+        fun chips() = all(view).filterIsInstance<TextView>().filter { it.text.toString() == label }.toList()
+        chips().single().let { (it.parent as View).performClick() }
+        idle()
+        assertTrue(!view.paneShown)
+        assertTrue("Front Door" !in texts(view))
+        chips().single().let { (it.parent as View).performClick() }
+        idle()
+        assertTrue(view.paneShown)
+        assertTrue("Front Door" in texts(view))
+        assertTrue(frontend.isEmpty())
+    }
+
+    @Test
+    fun wideAddTargetAndTheFiltersOpenHasPicker() {
+        putDoor()
+        val view = panel(wide = true)
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        assertEquals(List(3) { "/history?entity_id=$door&$range" }, frontend)
+    }
+
+    @Test
+    fun wideATargetHaHasNoneOfReadsEntityNotFound() {
+        val missing = "sensor.missing_meter"
+        val view = panel("/history?entity_id=$missing&$range", wide = true)
+        assertTrue(missing in texts(view))
+        assertTrue("not before HA answered", HaText.ui("ui.components.target-picker.entity_not_found") !in texts(view))
+        // HA's answer covers it without a state: it doesn't exist.
+        store.markSnapshot(emptySet())
+        idle()
+        assertTrue(texts(view).toString(), HaText.ui("ui.components.target-picker.entity_not_found") in texts(view))
+    }
+
+    @Test
+    fun narrowTheChipIsHasSheet() {
+        putDoor()
+        val view = panel()
+        assertTrue(!view.paneShown)
+        val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
+        (all(view).filterIsInstance<TextView>().single { it.text.toString() == label }.parent as View).performClick()
+        idle()
+        assertEquals(listOf("/history?entity_id=$door&$range"), frontend)
     }
 }
