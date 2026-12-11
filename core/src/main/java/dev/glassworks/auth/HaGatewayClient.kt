@@ -82,6 +82,22 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             DashboardOptions.fromJson(list, includeAdmin = isAdmin)
         }
 
+    /** The profile's answer to [profileLanguage]: [tag] is null when the profile has no language saved. */
+    data class ProfileLanguage(val tag: String?)
+
+    /**
+     * The HA user's profile language (`frontend/get_user_data` key `language`, its `language`), as HA's frontend reads
+     * it (docs/i18n.md). Null when HA didn't answer; a [ProfileLanguage] with no tag when the profile has none, which
+     * means the browser's language, on a panel the Android one. HA's server-wide `language` is never read.
+     */
+    fun profileLanguage(haBase: String, accessToken: String): ProfileLanguage? =
+        signedIn(haBase, accessToken) { ws, _ ->
+            val m = ask(ws, 1, JSONObject().put("type", "frontend/get_user_data").put("key", "language")) ?: return@signedIn null
+            if (!m.optBoolean("success", false)) return@signedIn null
+            val value = m.optJSONObject("result")?.optJSONObject("value")
+            ProfileLanguage(value?.takeUnless { it.isNull("language") }?.optString("language")?.trim()?.takeIf { it.isNotEmpty() })
+        }
+
     /**
      * [body] on a websocket signed in with [token]; null when HA didn't answer. When HA refuses the token itself, the
      * answer is [refusedMeans] (a token HA no longer takes is as good as deleted), else null.

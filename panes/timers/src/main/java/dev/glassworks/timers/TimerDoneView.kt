@@ -37,6 +37,9 @@ import dev.glassworks.assist.OrbBakes.Companion.bitmap
 import dev.glassworks.assist.ThemedBackdrop
 import dev.glassworks.theme.Themes
 import kotlin.math.sin
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("timers")
 
 /**
  * "Timer done": adapts to the Assist look picked on the Appearance page:
@@ -149,7 +152,7 @@ class TimerDoneView(
         sub.typeface = Inter.typeface(context, Inter.REGULAR, 17f)
         sub.setTextColor(MU)
         styleLabel(restHead, FA)
-        restHead.text = "Still running"
+        restHead.text = T("timers.done.still_running")
         styleLabel(rest, MU)
         restRow.addView(restHead, LinearLayout.LayoutParams(-2, -2))
         restRow.addView(rest, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(14f) })
@@ -272,6 +275,9 @@ class TimerDoneView(
         sub.text = t.sub
         sub.visibility = if (t.sub.isEmpty()) View.GONE else View.VISIBLE
         rest.text = t.rest
+        // Again at each new text, so a new language shows at the next timer that finishes.
+        restHead.text = T("timers.done.still_running")
+        hint.text = if (touch) TAP_HINT else SELF_HINT
         restRow.visibility = if (t.rest.isEmpty()) View.GONE else View.VISIBLE
         applyEdgeTexts(t)
     }
@@ -280,7 +286,7 @@ class TimerDoneView(
         edgeLabel.text = if (t.sub.isEmpty()) t.label else "${t.label}  ·  ${t.sub}"
         styleMain(edgeMain, t.main, (edgeCardPx - px(60f)).coerceAtLeast(1))
         edgeMain.text = t.main
-        edgeRest.text = if (t.rest.isEmpty()) "" else "Still running  ${t.rest}"
+        edgeRest.text = if (t.rest.isEmpty()) "" else "${T("timers.done.still_running")}  ${t.rest}"
         edgeRest.visibility = if (t.rest.isEmpty()) View.GONE else View.VISIBLE
         edgeHint.text = if (touch) TAP_HINT else SELF_HINT
     }
@@ -548,9 +554,9 @@ class TimerDoneView(
         const val EDGE_CARD_MAX_DP = 640f
         /** As the voice overlay's: room each side of the texts on a narrow screen. */
         const val GUTTER_DP = 32f
-        const val TAP_HINT = "Tap anywhere to dismiss"
+        val TAP_HINT: String get() = T("timers.done.tap_to_dismiss")
         /** [TimerBoard.DONE_HOLD_MS] in words: how it ends where nothing can be tapped. */
-        const val SELF_HINT = "Closes by itself after a minute"
+        val SELF_HINT: String get() = T("timers.done.closes_by_itself")
         private val TX = Color.parseColor("#f4f4f5")
         private val MU = Color.parseColor("#a1a1aa")
         private val FA = Color.parseColor("#63636b")

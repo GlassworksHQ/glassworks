@@ -51,6 +51,7 @@ TEST_INPUTS = APK_INPUTS + (
     'frames/aqara-s1-plus/tools/debloat/debloat.sh', 'frames/generic-android/installer/src/devices.ts',
     'frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh',  # CaptivePortalTest: the portal's ports are the helper's
     '**/sh/edm/**',
+    'tools/i18n/message-vectors.json',  # MessageTest: the formatter cases the web's passes too
 )
 
 # Clarity's tests: tools/perf, and the frames' budgets and published grades they read.

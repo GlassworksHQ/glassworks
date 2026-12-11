@@ -144,6 +144,20 @@ object HaAuth {
         }
     }
 
+    /**
+     * Asks the dashboard's Home Assistant for the signed-in user's profile language
+     * ([HaGatewayClient.profileLanguage]) and answers on a thread of its own: null when it couldn't ask or HA didn't
+     * answer. Only to the Home Assistant of the sign-in stored when it starts ([ProfileLanguageAsk]). For
+     * dev.glassworks.i18n.PanelLanguage.
+     */
+    fun askProfileLanguage(done: (HaGatewayClient.ProfileLanguage?) -> Unit) = ProfileLanguageAsk.ask(
+        stored = { stored },
+        token = { got -> accessToken(force = false) { a -> got((a as? Access.Ok)?.accessToken) } },
+        background = { work -> Thread(work, "ha-language").apply { isDaemon = true }.start() },
+        read = { base, token -> HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }.profileLanguage(base, token) },
+        done = done,
+    )
+
     private fun notifyChanged() {
         val v = signedIn
         main.post { listeners.forEach { runCatching { it(v) } } }

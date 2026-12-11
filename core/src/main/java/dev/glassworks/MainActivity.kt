@@ -20,6 +20,8 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Toast
 import dev.glassworks.engine.Page
+import dev.glassworks.i18n.Language
+import dev.glassworks.i18n.PanelLanguage
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.TrustedPages
@@ -268,6 +270,7 @@ open class MainActivity : Activity() {
         restartedInSetup = restarted || recreated?.getBoolean(STATE_RESTARTED_IN_SETUP) == true
         glassworks.paneDefinitions(this) // first: a step's one-time check runs before discovery can save an HA URL
         HaAuth.init(this)
+        startLanguage()
         intent?.let { screenExtras(it, runtime.app::trustsExtras) }
         applyIntent(intent, fromNewIntent = false)
         // VitroSentinel turned Vitro off after it crashed the app at start: the panel says so once (Labs keeps why).
@@ -1332,6 +1335,7 @@ open class MainActivity : Activity() {
      * core's sections and the panes', in the order every settings surface uses.
      */
     private fun showSettings() {
+        panelLanguage?.menuOpened()
         // Resolved once per opening: the model is made again on each refresh tick (#235 N4).
         deviceSettings = S1Settings.hasDeviceSettings(glassworks, this)
         settingsOverlay.reload = ::settingsModel
@@ -1339,6 +1343,29 @@ open class MainActivity : Activity() {
         settingsOverlay.show(settingsModel())
         handler.removeCallbacks(settingsTick)
         handler.postDelayed(settingsTick, 500)
+    }
+
+    /**
+     * The panel's language (docs/i18n.md): the Android one, read again here since a new one recreates the activity,
+     * then the HA profile's, which [PanelLanguage] follows for the process. A change draws the open settings menu again
+     * in it; the Manage page builds its sections at each request, so its next one is in it.
+     */
+    private fun startLanguage() {
+        Language.refresh()
+        Language.addListener(languageListener)
+        if (panelLanguage != null) return
+        panelLanguage = PanelLanguage(signedIn = { HaAuth.signedIn }, ask = HaAuth::askProfileLanguage, log = { Log.i(TAG, it) }).also { l ->
+            // For the process, as the language: never removed.
+            HaAuth.addListener(l::signedInChanged)
+            l.start(glassworks.engine::watchLanguage)
+        }
+    }
+
+    private val languageListener: () -> Unit = {
+        handler.post {
+            Log.i(TAG, "Language: ${Language.current}")
+            if (::settingsOverlay.isInitialized) settingsOverlay.languageChanged()
+        }
     }
 
     /** The frame has its own settings app, resolved when the menu opens ([showSettings]). */
@@ -1774,6 +1801,7 @@ open class MainActivity : Activity() {
 
     override fun onDestroy() {
         HaAuth.removeListener(authListener)
+        Language.removeListener(languageListener)
         overlays.forEach { it.destroy() }
         HaAuth.threadJoin.removeListener(threadJoinListener)
         SetupSignals.removeListener(setupSignalListener)
@@ -1800,6 +1828,9 @@ open class MainActivity : Activity() {
     }
 
     companion object {
+        /** The process's [PanelLanguage], made by the first activity ([startLanguage]). Main thread. */
+        private var panelLanguage: PanelLanguage? = null
+
         /**
          * Drops [intent]'s extras unless [trusted] (AppParts.trustsExtras), so an entry point other apps can use
          * changes no setting (#23). Returns whether it dropped any. Public for tests.

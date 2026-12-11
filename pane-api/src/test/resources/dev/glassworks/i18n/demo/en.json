@@ -1,0 +1,6 @@
+{
+  "demo.hello": "Hello {name}",
+  "demo.steps": "{n, plural, =0 {No steps} one {# step} other {# steps}}",
+  "demo.english_only": "Only in English",
+  "demo.broken_in_de": "{n, plural, one {# panel} other {# panels}}"
+}

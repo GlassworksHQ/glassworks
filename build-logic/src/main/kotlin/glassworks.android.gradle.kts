@@ -122,6 +122,7 @@ fun Test.readsRepoFiles(repo: File) {
         "frames/aqara-s1-plus/tools/bracket/base_emulator.py", "build.gradle.kts",
         "build-logic/src/main/kotlin/glassworks.android.gradle.kts", // LegacyTestAppManifestTest: the default minSdk
         "frames/generic-android/installer/src/devices.ts", // GenericAndroidKnownTest: Kiln's models with a frame
+        "tools/i18n/message-vectors.json", // MessageTest (pane-api): the cases the web's formatter passes too
     )
     // Only :glassworks-core and :pane-camera read Markdown/docs/changelog; keeping them off :kiosk and other
     // modules lets docs-only PRs hit the Gradle build cache for every unaffected module.

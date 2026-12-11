@@ -1,0 +1,22 @@
+{
+  "timers.length.second": "{n}-Sekunden",
+  "timers.length.minute": "{n}-Minuten",
+  "timers.length.hour": "{n}-Stunden",
+  "timers.list.last": "{rest} und {last}",
+  "timers.done.title": "{count, plural, one {Timer abgelaufen} other {# Timer abgelaufen}}",
+  "timers.done.count": "{count, plural, one {# Timer} other {# Timer}}",
+  "timers.done.length": "{length}-Timer",
+  "timers.done.lengths": "{lengths}-Timer",
+  "timers.done.still_running": "Läuft noch",
+  "timers.done.tap_to_dismiss": "Zum Schließen irgendwo tippen",
+  "timers.done.closes_by_itself": "Schließt sich nach einer Minute von selbst",
+  "timers.running.paused": "{name} {time} pausiert",
+  "timers.more": "+{count} weitere",
+  "timers.tag.paused": "{name} · pausiert",
+  "timers.board.title": "Timer · {count}",
+  "timers.board.left": "noch {time}",
+  "timers.board.paused": "Pausiert",
+  "timers.board.hide": "Ausblenden",
+  "timers.chip.hide": "Timer ausblenden",
+  "timers.chip.drag": "Zum Verschieben ziehen"
+}

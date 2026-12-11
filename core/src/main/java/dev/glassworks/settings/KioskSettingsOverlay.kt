@@ -225,6 +225,15 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     /**
+     * The panel's language changed (dev.glassworks.i18n.Language): while open, the menu is made again from a new model
+     * and drawn in it, on the page it was on. An open sheet (a picker, a question) closes, as on [show].
+     */
+    fun languageChanged() {
+        if (!isShowing) return
+        reload?.invoke()?.let(::show)
+    }
+
+    /**
      * Back: closes the topmost layer only, an open sheet (a picker, an editor, a question), then a pane's
      * own dialog, then the menu (#63 round 2: Back on a picker closed the whole menu).
      */
