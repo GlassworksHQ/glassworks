@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -486,6 +485,9 @@ class VitroEngine(
 
         /** The hand-off between the native view and HA's frontend, so it never looks like the app starting over (#1892). */
         private val curtain = HandoffCurtain(container, vitroView, main, dark = { vitroView.darkMode })
+
+        /** The native dashboard's picture, [capture]'s answer while it covers HA's loading page (#1905, #1892). */
+        private val handoff = HandoffPicture(container, vitroView) { Log.i(logTag, it) }
 
         /** True when [url] is a dashboard HA had no config for, or a Home panel view Vitro doesn't draw: no way back to Vitro. */
         private fun isWebDashboard(url: String): Boolean =
@@ -1304,21 +1306,7 @@ class VitroEngine(
                 if (fallbackPainted) activeFallback.capture(done) else main.post { done(null) }
                 return
             }
-            main.post {
-                val w = container.width
-                val h = container.height
-                if (w <= 0 || h <= 0) {
-                    done(null)
-                    return@post
-                }
-                val bmp = runCatching {
-                    Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
-                        // With the screen off the cards wait: they're brought up to date for this picture alone.
-                        vitroView.drawCurrent { container.draw(Canvas(b)) }
-                    }
-                }.getOrNull()
-                done(bmp)
-            }
+            main.post { done(handoff.draw()) }
         }
 
         private fun handleFromHost(m: JSONObject) {
