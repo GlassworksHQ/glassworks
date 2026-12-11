@@ -74,18 +74,25 @@ object JsSort {
  * numeric collation, runs of digits compared as numbers ("Room 2" before "Room 10"). From Android 7 it is ICU's own
  * collator; on Android 6 (no `android.icu`) and on a host JVM, [approximate] stands in.
  */
-class HaStringCompare(locale: Locale = Locale.getDefault()) : Comparator<String> {
+class HaStringCompare(
+    locale: Locale = Locale.getDefault(),
+    /**
+     * `caseInsensitiveStringCompare` (`sensitivity: "accent"`): case doesn't order, accents still do. ICU's secondary
+     * strength; the approximation's tie-break at the same strength.
+     */
+    private val caseInsensitive: Boolean = false,
+) : Comparator<String> {
     /**
      * ICU's own numeric collation (API 24 and later, behind [dev.glassworks.platform.Platform.hasIcuCollator]):
      * `Intl.Collator(undefined, { numeric: true })` at its default tertiary strength, the collator HA's `stringCompare`
      * uses. Null before API 24, where [approximate] stands in.
      */
     private val icu: Comparator<Any>? = runCatching {
-        if (dev.glassworks.platform.Platform.hasIcuCollator) icuCollator(locale) else null
+        if (dev.glassworks.platform.Platform.hasIcuCollator) icuCollator(locale, caseInsensitive) else null
         // A plain JVM (a host test) has no Android platform to ask: the approximation, as on Android 6.
     }.getOrNull()
     private val primary = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
-    private val full = Collator.getInstance(locale).apply { strength = Collator.TERTIARY }
+    private val full = Collator.getInstance(locale).apply { strength = if (caseInsensitive) Collator.SECONDARY else Collator.TERTIARY }
 
     override fun compare(a: String, b: String): Int = icu?.compare(a, b) ?: approximate(a, b)
 
@@ -136,8 +143,11 @@ class HaStringCompare(locale: Locale = Locale.getDefault()) : Comparator<String>
 
     companion object {
         /** API 24: called only behind [dev.glassworks.platform.Platform.hasIcuCollator] (tools/legacy/api23-baseline.txt). */
-        private fun icuCollator(locale: Locale): Comparator<Any> =
+        private fun icuCollator(locale: Locale, caseInsensitive: Boolean): Comparator<Any> =
             (android.icu.text.Collator.getInstance(android.icu.util.ULocale.forLocale(locale)) as android.icu.text.RuleBasedCollator)
-                .apply { numericCollation = true }
+                .apply {
+                    numericCollation = true
+                    if (caseInsensitive) strength = android.icu.text.Collator.SECONDARY
+                }
     }
 }
