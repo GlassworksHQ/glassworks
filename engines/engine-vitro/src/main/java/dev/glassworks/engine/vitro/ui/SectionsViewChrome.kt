@@ -45,17 +45,24 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     // there); a sidebar its `visibility` hides now has no place, so its cards wait.
     val sideSteps = ArrayList<Pair<Int, CardStep>>()
     val stacked = maxColumns <= 1
+    // `useSidebarTabs`: a single column and a sidebar labelling both tabs (while it shows: [SectionsViewLayout.tabsUsed]).
+    // Its tab shows it where the sections start; the content's hides it.
+    val tabbed = stacked && view.sidebar?.tabbed == true
+    val sideTabChosen = tabbed && view.index in viewCache.sidebarTabs
+    // The pinned cards (card-mod `position: fixed`) each part sends to the overlay, by where they start in it.
+    val pins = scheduler.pendingPinned
+    val sidePinsFrom = pins?.size ?: 0
     val sidebar = view.sidebar?.let { sb ->
         val none = dev.glassworks.engine.vitro.model.ViewHeader.NONE
         val sideView = view.copy(sections = sb.sections, sidebar = null, header = none, badges = if (stacked) emptyList() else view.badges)
         val slicing = scheduler.pendingSteps != null && scheduler.sliceSections && sb.sections.isNotEmpty()
-        val sideStart = if (slicing && stacked) {
+        val sideStart = if (slicing && stacked && !tabbed) {
             IntArray(1).also { sectionSlices(view.copy(sidebar = null, header = none), ctx, { 1 }, rowGap, bottom = it) }[0]
         } else {
             0
         }
         val sideSlices = if (slicing) {
-            val hidden = if (conditionsHoldNow(sb.visibility, ctx)) emptySet() else sb.sections.indices.toSet()
+            val hidden = if (conditionsHoldNow(sb.visibility, ctx) && (!tabbed || sideTabChosen)) emptySet() else sb.sections.indices.toSet()
             sectionSlices(sideView, ctx, { 1 }, rowGap, gone = hidden, startPx = sideStart, quiet = hidden)
         } else {
             null
@@ -75,18 +82,25 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
             if (sideSlices != null) settleHiddenSections(sideView, ctx, { 1 }, rowGap, sideViews, sideSlices, sideSteps, sideStart)
         }
     }
+    val contentPinsFrom = pins?.size ?: 0
     var frame: SectionsViewLayout? = null
     val content = buildSectionsLayout(view, ctx, widthDp, sidebarShown = { sidebar != null && sidebar.visibility != View.GONE },
         onColumns = { total -> frame?.columnCount = total }, extraSteps = sideSteps)
-    // `useSidebarTabs`: a single column and a sidebar labelling both tabs (while it shows: [SectionsViewLayout.tabsUsed]).
-    val tabbed = stacked && view.sidebar?.tabbed == true
     val built = SectionsViewLayout(context, px(colGap), px(rowGap), dim("ha-view-sections-column-max-width", 500f) * dp, content, header, sidebar, tabbed).apply {
         singleColumn = maxColumns <= 1
         // `.content` and `hui-view-sidebar`'s `padding-bottom: calc(var(--ha-space-14) + var(--ha-space-3))`: room for the pill.
         tabsPadPx = px(56f + 12f)
     }
     frame = built
-    if (tabbed) built.tabs = buildSidebarTabs(view, ctx, built)
+    if (tabbed) {
+        // A tab's pinned cards are inside it in HA, so the hidden tab's (`display: none`) aren't drawn: each goes in a
+        // box of its tab's in the overlay, which the tabs show and hide.
+        if (pins != null) {
+            built.sidePins = boxPins(pins, sidePinsFrom, contentPinsFrom)
+            built.contentPins = boxPins(pins, contentPinsFrom, pins.size)
+        }
+        built.tabs = buildSidebarTabs(view, ctx, built)
+    }
     // The grid counted its columns as it was built (the sidebar's included): the frame takes the same count.
     content.onChildVisibilityChanged?.invoke(true)
     // The sidebar shown or hidden: the sections take its column or give it back, and its tab shows or goes.
@@ -109,20 +123,39 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
 }
 
 /**
+ * The pinned cards [pins] holds from [from] to [to], each put in a box of its own that takes its place in the overlay,
+ * so a tab hides its pinned cards without touching their own visibility (their sections' conditions).
+ */
+private fun VitroView.boxPins(pins: MutableList<Pair<View, FrameLayout.LayoutParams>>, from: Int, to: Int): List<View> =
+    (from until to).map { i ->
+        val (card, lp) = pins[i]
+        fun fill(size: Int) = if (size == ViewGroup.LayoutParams.WRAP_CONTENT) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
+        val box = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
+            addView(card, FrameLayout.LayoutParams(fill(lp.width), fill(lp.height)))
+        }
+        pins[i] = box to lp
+        box
+    }
+
+/**
  * HA's tab switcher for [view]'s sidebar on a single column ([SidebarTabsView]), in the view's overlay (`position:
  * fixed`): 12 px over the bottom, centered. The tab chosen is the view's ([ViewCache.sidebarTabs], as HA keeps it in the
  * page's history state), and each tab keeps its own scroll, as HA's `_toggleView` restores it.
  */
 private fun VitroView.buildSidebarTabs(view: ViewConfig, ctx: VitroCardContext, frame: SectionsViewLayout): SidebarTabsView {
     val sb = view.sidebar!!
-    val scrollTops = IntArray(2)
+    // Kept with the tab chosen, so a view built again (a theme, a locale, a column count) keeps both tabs' scrolls.
+    val scrollTops = viewCache.sidebarScrolls.getOrPut(view.index) { IntArray(2) }
     val chosen = view.index in viewCache.sidebarTabs
     val tabs = SidebarTabsView(ctx, sb.contentLabel!!, sb.sidebarLabel!!, chosen) { side ->
         if (side) viewCache.sidebarTabs += view.index else viewCache.sidebarTabs -= view.index
         val scroll = currentScroll()
         scroll?.let { scrollTops[if (side) 0 else 1] = it.scrollY }
         frame.sidebarTab = side
-        scroll?.post { scroll.scrollTo(0, scrollTops[if (side) 1 else 0]) }
+        // Once the tab shown is laid out: scrolled before, the other tab's height would clamp it.
+        scroll?.let { scrollOnLayout(it, scrollTops[if (side) 1 else 0]) }
     }
     frame.sidebarTab = chosen
     scheduler.pendingPinned?.add(tabs to FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
@@ -340,6 +373,10 @@ internal class SectionsViewLayout(
             applyTab()
         }
 
+    /** The content's and the sidebar's pinned cards' boxes in the overlay ([boxPins]): shown with their tab. */
+    var contentPins: List<View> = emptyList()
+    var sidePins: List<View> = emptyList()
+
     /** The room the content and the sidebar leave under them for the tab switcher, while it's used. */
     var tabsPadPx = 0
 
@@ -368,6 +405,8 @@ internal class SectionsViewLayout(
         val used = tabsUsed()
         contentBox.visibility = if (used && sidebarTab) View.GONE else View.VISIBLE
         sideBox?.visibility = if (used && !sidebarTab) View.GONE else View.VISIBLE
+        contentPins.forEach { it.visibility = contentBox.visibility }
+        sidePins.forEach { it.visibility = sideBox?.visibility ?: View.VISIBLE }
         tabs?.visibility = if (used) View.VISIBLE else View.GONE
     }
 

@@ -72,6 +72,15 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
      */
     val sidebarTabs = HashSet<Int>()
 
+    /** Each tabbed view's scroll on its content's tab and its sidebar's, kept as HA's `_toggleView` keeps them. */
+    val sidebarScrolls = HashMap<Int, IntArray>()
+
+    /** Another dashboard or server: its views start on the content's tab, at the top (a new page's history entry). */
+    fun forgetViewState() {
+        sidebarTabs.clear()
+        sidebarScrolls.clear()
+    }
+
     /** For each cached view, the scripts its islands could load when it was built ([IslandScripts]). */
     val builtScripts = HashMap<Int, IslandScripts>()
 
