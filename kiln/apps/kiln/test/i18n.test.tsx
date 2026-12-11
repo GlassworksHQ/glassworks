@@ -39,6 +39,10 @@ describe('catalogs', () => {
       expect(await loadKiln(lang)).toEqual(read('kiln', lang));
     }
     expect(await loadKiln('xx')).toEqual({});
+    for (const odd of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(await loadSetup(odd), odd).toEqual({});
+      expect(await loadKiln(odd), odd).toEqual({});
+    }
   });
 
   it("keeps each translation to English's keys and arguments, and every message well formed", () => {

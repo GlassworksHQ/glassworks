@@ -8,7 +8,7 @@ export interface Translator {
   /** The language this translator speaks (a BCP 47 tag). */
   readonly lang: string;
   /** The text for [key] with [args] filled in. */
-  t(key: string, args?: Args): string;
+  t: (key: string, args?: Args) => string;
 }
 
 /**

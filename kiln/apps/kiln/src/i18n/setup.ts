@@ -7,7 +7,8 @@ const others: Record<string, () => Promise<{ default: Catalog }>> = {
   de: () => import('./catalogs/setup/de.json'),
 };
 
-export const loadSetup: Loader = async (lang) => (await others[lang]?.())?.default ?? {};
+// own keys only: a tag like `constructor` must not reach Object.prototype
+export const loadSetup: Loader = async (lang) => (Object.hasOwn(others, lang) ? (await others[lang]!()).default : {});
 
 /** `t` for the setup screens. */
 export const useSetupT = hookFor('setup', en);

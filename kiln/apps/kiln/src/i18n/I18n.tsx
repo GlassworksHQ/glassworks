@@ -16,7 +16,7 @@ type Catalogs = Partial<Record<Namespace, Catalog>>;
 interface Value {
   lang: string;
   catalogs: Catalogs;
-  choose?(lang: string): void;
+  choose?: (lang: string) => void;
 }
 
 const I18nContext = createContext<Value>({ lang: 'en', catalogs: {} });
@@ -92,7 +92,7 @@ export function hookFor(ns: Namespace, english: Catalog): () => (key: string, ar
 }
 
 /** The language shown, and how to pick another (absent outside a provider). */
-export function useLanguage(): { lang: string; choose?(lang: string): void } {
+export function useLanguage(): { lang: string; choose?: (lang: string) => void } {
   const { lang, choose } = useContext(I18nContext);
   return { lang, choose };
 }

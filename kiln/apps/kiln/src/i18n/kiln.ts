@@ -7,7 +7,8 @@ const others: Record<string, () => Promise<{ default: Catalog }>> = {
   de: () => import('./catalogs/kiln/de.json'),
 };
 
-export const loadKiln: Loader = async (lang) => (await others[lang]?.())?.default ?? {};
+// own keys only: a tag like `constructor` must not reach Object.prototype
+export const loadKiln: Loader = async (lang) => (Object.hasOwn(others, lang) ? (await others[lang]!()).default : {});
 
 /** `t` for Kiln's own screens. */
 export const useKilnT = hookFor('kiln', en);
