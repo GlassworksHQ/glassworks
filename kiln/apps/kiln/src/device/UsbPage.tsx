@@ -39,7 +39,7 @@ import { usbPrefill } from '../report/prefill';
 import { OnDevicePage } from './onDevice/OnDevicePage';
 import { UsbSession, usbMode, usbOpen, type Device, type UsbState } from './usbSession';
 import type { ApkFrom } from '../release/apk';
-import { cap, useText } from '../i18n/I18n';
+import { cap, useLanguage, useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
 import { rich } from '../i18n/rich';
 import './usb.css';
@@ -389,14 +389,16 @@ function GrantList({ grants, updates }: { grants: UsbGrant[]; updates?: UsbSilen
 function Refusals({ grants, updates }: { grants: UsbGrant[]; updates?: UsbSilentUpdates }) {
   const t = useKilnT();
   const tx = useText();
+  const { lang } = useLanguage();
   const dev = useDevice();
   const lines = grants.filter((g) => g.result === 'refused').map((g) => tx(grantText(dev, g.what).without));
   if (updates?.state === 'refused') lines.push(t('usb.refusals.updatesLine'));
   if (!lines.length) return null;
   const what = grants.filter((g) => g.result === 'refused').map((g) => grantText(dev, g.what).name.toLowerCase());
   if (updates?.state === 'refused') what.push(t('usb.refusals.updatesName'));
-  // the frame's own words for each grant, listed in English's way until they have per-language lists
-  return <div className="warnbox" role="status">{t('usb.refusals', { short: dev.short, what: what.join(', '), lines: lines.join(', and ') })}</div>;
+  // the lists are joined the page language's way ("a, b, and c", "a, b und c")
+  const list = new Intl.ListFormat(lang, { type: 'conjunction' });
+  return <div className="warnbox" role="status">{t('usb.refusals', { short: dev.short, what: list.format(what), lines: list.format(lines) })}</div>;
 }
 
 function deviceLine(dev: UsbFrame, s: UsbState): string {
