@@ -307,7 +307,8 @@ internal class SelectFlow(private val ctx: VitroCardContext) : ViewGroup(ctx.con
         kids.forEach { it.measure(childSpec, getChildMeasureSpec(childH, 0, it.layoutParams.height)) }
         rows.clear()
         if (!wraps) {
-            rows += kids
+            // No menus shown: no row (an empty one has no height to lay out).
+            if (n > 0) rows += kids
             val w = kids.sumOf { it.measuredWidth } + gap * (n - 1).coerceAtLeast(0)
             setMeasuredDimension(w, kids.maxOfOrNull { it.measuredHeight } ?: 0)
             return
@@ -332,7 +333,8 @@ internal class SelectFlow(private val ctx: VitroCardContext) : ViewGroup(ctx.con
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         var y = 0
-        for (row in rows) {
+        // An empty row (none is measured, but a subclass or a future change could add one) has nothing to lay out.
+        for (row in rows.filter { it.isNotEmpty() }) {
             val w = row.sumOf { it.measuredWidth } + gap * (row.size - 1)
             var x = if (wraps) (width - w) / 2 else 0
             val rowH = row.maxOf { it.measuredHeight }

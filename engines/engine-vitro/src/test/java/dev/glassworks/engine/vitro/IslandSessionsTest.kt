@@ -325,6 +325,29 @@ class IslandSessionsTest {
         assertOnePagePerIsland(p)
     }
 
+    @Test fun anIslandOnTheSidebarsTabRunsOnlyWhileItsTabIsShown() {
+        // CodeRabbit on #1957: one column, a sidebar labelling both tabs, a custom card on the sidebar's. The content's
+        // tab shows first, so the island waits paused; choosing the sidebar's tab runs it, and going back pauses it.
+        server.dashboardConfig = JSONObject("""{"views": [{"path": "a", "type": "sections",
+            "sections": [{"type": "grid", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}],
+            "sidebar": {"content_label": "Devices", "sidebar_label": "Activity",
+                "sections": [{"type": "grid", "cards": [{"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+        val a = islandPages().single()
+        fun tab(label: String) {
+            fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+            all(vitroView(p)).first { it.isClickable && it.contentDescription == label }.performClick()
+            idle()
+        }
+        assertFalse("the content's tab: the sidebar's island waits", a.active)
+        tab("Activity")
+        assertTrue("its tab shown: it runs", a.active)
+        tab("Devices")
+        assertFalse(a.active)
+    }
+
     @Test fun aCardThatTakesAPausedPageFromAHiddenViewRunsIt() {
         // The same card on two views: a theme change rebuilds the view on screen, which may take the hidden view's page.
         server.dashboardConfig = JSONObject("""{"views": [

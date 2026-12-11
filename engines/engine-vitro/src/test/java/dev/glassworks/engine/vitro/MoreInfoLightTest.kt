@@ -158,9 +158,10 @@ class MoreInfoLightTest {
     }
 
     @Test
-    fun theSlidersBarLeavesRoomForTheHandleAsHasDoes() {
-        // ha-control-slider: with the handle shown, `--slider-size` is the height less two `--handle-margin`s
-        // (thickness / 8) and the 4 px handle, so 50 % (of 1–100) sits (1 − 49/99) of that size from the top.
+    fun theSlidersBarLeavesRoomForTheHandleWhileTheLightIsOn() {
+        // ha-state-control-light-brightness: `.showHandle=${stateActive(stateObj)}`. With it, `--slider-size` is the
+        // height less two `--handle-margin`s (thickness / 8) and the 4 px handle, so 50 % (of 1–100) sits
+        // (1 − 49/99) of that size from the top; off, the whole height.
         val sheet = open("on", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 128)
         val slider = all(sheet).filterIsInstance<VerticalSliderPillView>().single { it.isShown }
         slider.setPercent(50)
@@ -169,9 +170,11 @@ class MoreInfoLightTest {
         val h = slider.height.toFloat()
         assertTrue(w > 0f && h > 0f)
         assertEquals((1f - 49f / 99f) * (h - 2f * w / 8f - 4f * dp), slider.barTop(), 0.5f)
-        // Off, no handle: the whole height.
-        slider.active = false
-        assertEquals((1f - 49f / 99f) * h, slider.barTop(), 0.5f)
+        assertTrue(slider.showHandle)
+        // Off: no handle room (the bar is empty then, so the whole height is what it travels).
+        store.putLocal(EntityState(ID, "off", mapOf("friendly_name" to "Ceiling", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness")))
+        ShadowLooper.idleMainLooper()
+        assertFalse(slider.showHandle)
     }
 
     @Test

@@ -67,15 +67,11 @@ internal fun EntityState?.supports(bit: Int): Boolean =
     ((this?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0) and bit != 0
 
 /**
- * What HA's lock and fan dialogs draw that the sheet's don't, by HA's `LockEntityFeature` and `FanEntityFeature` bits
- * (`src/data/lock.ts`, `src/data/fan.ts`): each sends the dialog to HA's frontend, with its reason. (The climate's
- * menu bits are here too, for [MoreInfoClimateView].)
+ * What HA's lock dialog draws that the sheet's doesn't, by HA's `LockEntityFeature` bits (`src/data/lock.ts`): it sends
+ * the dialog to HA's frontend, with its reason. (The climate's menu bits are here too, for [MoreInfoClimateView].)
  */
 internal object MoreInfoGaps {
     const val LOCK_OPEN = 1
-    const val FAN_OSCILLATE = 2
-    const val FAN_DIRECTION = 4
-    const val FAN_PRESET_MODE = 8
 
     /** more-info-lock's Open button, for a lock that supports `OPEN`. */
     fun lock(s: EntityState?): String? = if (s.supports(LOCK_OPEN)) "lock's Open button" else null
@@ -87,12 +83,6 @@ internal object MoreInfoGaps {
 
     /** HA's `LightEntityFeature.EFFECT` (`data/light.ts`): more-info-light's effect menu ([MoreInfoLightView]). */
     const val LIGHT_EFFECT = 4
-
-    /** more-info-fan's preset mode menu (with its `preset_modes`), its direction and its oscillation switch. */
-    fun fan(s: EntityState?): String? {
-        val preset = s.supports(FAN_PRESET_MODE) && s?.attributes?.get("preset_modes") != null
-        return if (preset || s.supports(FAN_OSCILLATE or FAN_DIRECTION)) "fan's preset mode, direction and oscillation controls" else null
-    }
 }
 
 /** HA's `VacuumEntityFeature` (`src/data/vacuum.ts`). */
