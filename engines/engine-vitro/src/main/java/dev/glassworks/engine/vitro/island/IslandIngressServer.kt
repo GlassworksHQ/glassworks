@@ -181,12 +181,12 @@ internal class IslandIngressServer(
         }
 
         /**
-         * What this server serves: a path under ingress, written plainly. Its raw form under [PREFIX], no dot segment,
-         * backslash or escaped slash ([VitroIslandServer.safePath]), and no escape that changes where HA routes it.
+         * What this server serves: a path under ingress, written plainly. Its raw form under [PREFIX], with no dot
+         * segment (escaped or not), backslash or escaped slash or backslash ([VitroIslandServer.safePath]) and no empty
+         * segment: what escapes remain can't change its segments, so HA routes it where it says.
          */
         internal fun servable(path: String): Boolean =
-            path.startsWith(PREFIX) && VitroIslandServer.safePath(path) && "//" !in path &&
-                percentDecoded(path).let { it.startsWith(PREFIX) && VitroIslandServer.safePath(it) && "//" !in it }
+            path.startsWith(PREFIX) && VitroIslandServer.safePath(path) && "//" !in path
 
         /**
          * The `ingress_session` value in a request's [cookie] header: the first one, as a browser lists the most
