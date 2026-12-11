@@ -2618,7 +2618,7 @@ class HaDashboardClientTest {
         // The Home panel's summaries go to HA's own strategy panels (`/security?historyBack=1`, …): they are among the
         // user's panels, but no Lovelace dashboard, so `lovelace/config` has no config for them. HA's frontend draws
         // them; the "New section" view stranded the panel there. (The Lights and Climate panels Vitro draws itself, below.)
-        val others = listOf("security", "maintenance", "energy")
+        val others = listOf("security", "energy")
         server.otherPanels = others.associateWith { it }
         val c = connected()
         for (path in others) {
@@ -2857,6 +2857,29 @@ class HaDashboardClientTest {
         awaitCondition("the Climate panel, its sensor named before the words") { name() == "Temperature" }
         server.releaseComponentTranslations()
         awaitCondition("the sensor's name in the words") { name() == "Température" }
+    }
+
+    @Test
+    fun haMaintenancePanelIncludesHealthyBatteriesAndResolvedProblems() {
+        server.otherPanels = mapOf("maintenance" to "maintenance")
+        server.initialEntities = JSONObject(
+            """{"sensor.battery":{"s":"95","a":{"device_class":"battery"}},
+                "binary_sensor.filter":{"s":"off","a":{"device_class":"problem"}},
+                "sensor.voltage":{"s":"3","a":{"device_class":"voltage"}}}""",
+        )
+        server.entityRegistryDisplay = JSONObject(
+            """{"entities":[{"ei":"sensor.battery","di":"fan"},{"ei":"binary_sensor.filter","di":"fan"}],"entity_categories":{}}""",
+        )
+        val c = connected()
+        c.fetchDashboard("maintenance")
+        awaitCondition("the Maintenance panel") { listener.configs.any { it.first == "maintenance" } }
+        val view = listener.configs.last { it.first == "maintenance" }.second.views.single()
+        assertTrue(view.subview)
+        val tiles = view.sections.flatMap { it.cards }.filter { it.type == "tile" }.map { it.raw }
+        assertEquals(listOf("sensor.battery", "binary_sensor.filter"), tiles.map { it.getString("entity") })
+        assertEquals("device", tiles.first().getJSONObject("name").getString("type"))
+        assertEquals("entity", tiles.last().getJSONArray("name").getJSONObject(1).getString("type"))
+        assertTrue(server.commands("lovelace/config").none { it.optString("url_path") == "maintenance" })
     }
 
     @Test

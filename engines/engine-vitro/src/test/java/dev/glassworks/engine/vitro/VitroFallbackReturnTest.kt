@@ -1101,12 +1101,28 @@ class VitroFallbackReturnTest {
         assertEquals("$base/climate", fb.fallbackPage().loads.last())
     }
 
+    @Test fun theMaintenancePanelsBackArrowReturnsToHome() {
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        val before = host.messages("ready").size
+        page.load("$base/maintenance?historyBack=1&backPath=/home")
+        awaitMain("native Maintenance panel") { host.messages("ready").size > before }
+        assertTrue(fb.opens.isEmpty())
+        assertEquals("$base/maintenance?historyBack=1&backPath=/home", host.locations.last())
+        val back = host.messages("ready").size
+        all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
+            .single { it.isShown && it.contentDescription?.toString() == "Back" }.performClick()
+        awaitMain("back to Home") { host.messages("ready").size > back }
+        assertEquals("$base/home/overview", host.locations.last())
+        assertTrue(fb.opens.isEmpty())
+    }
+
     /** Every summary that opens one of HA's panels Vitro doesn't draw yet hands it to HA's frontend, with its query. */
-    @Test fun everySummaryPanelButLightsAndClimateIsHomeAssistantsPage() {
+    @Test fun remainingWebSummaryPanelsKeepTheirQueryAndReturnToHome() {
         val fb = RecordingEngine()
         val page = homePanel(fb)
         val paths = listOf("/security?historyBack=1",
-            "/maintenance?historyBack=1&backPath=/home", "/energy?historyBack=1&backPath=/home")
+            "/energy?historyBack=1&backPath=/home")
         for (path in paths) {
             val loads = fb.opens.size.let { if (it == 0) 0 else fb.fallbackPage().loads.size }
             page.load(path)
