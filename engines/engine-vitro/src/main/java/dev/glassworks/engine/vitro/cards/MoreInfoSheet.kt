@@ -706,7 +706,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
         }
 
-        val LIGHT: MoreInfoPresenter = Adapter(setOf("light")) { id, _, s -> buildLight(id, s) }
+        val LIGHT: MoreInfoPresenter = Adapter(setOf("light"), gap = MoreInfoGaps::light) { id, _, s -> buildLight(id, s) }
 
         val TOGGLE: MoreInfoPresenter = Adapter(setOf("switch", "input_boolean")) { id, domain, _ -> buildToggle(id, domain) }
 

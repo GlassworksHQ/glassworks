@@ -169,6 +169,17 @@ class MoreInfoPresentersTest {
     }
 
     @Test
+    fun aLightWithEffectsGoesToHaUntilTheSheetDrawsTheMenu() {
+        // #1908: more-info-light's effect menu (`supportsEffects && effect_list`), which the sheet's view doesn't draw.
+        fun reason(vararg attrs: Pair<String, Any?>) = MoreInfoRoute.handOff("light.strip", EntityState("light.strip", "on", mapOf(*attrs)))
+        assertEquals("light's effect menu", reason("supported_features" to (4 or 32), "effect_list" to listOf("rainbow", "none")))
+        assertEquals("EFFECT without a list: HA shows no menu", null, reason("supported_features" to 4))
+        assertEquals("a list without the feature: none either", null, reason("supported_features" to 32, "effect_list" to listOf("rainbow")))
+        assertEquals(null, reason("supported_color_modes" to listOf("hs", "color_temp")))
+        assertEquals("a custom more-info element (custom_ui_more_info)", reason("supported_features" to 4, "effect_list" to listOf("x"), "custom_ui_more_info" to "x"))
+    }
+
+    @Test
     fun aLockThatOpensAndAFanWithMoreThanSpeedGoToHa() {
         fun reason(id: String, vararg attrs: Pair<String, Any?>) = MoreInfoRoute.handOff(id, EntityState(id, "on", mapOf(*attrs)))
         assertEquals(null, reason("lock.door"))

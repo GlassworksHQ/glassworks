@@ -85,6 +85,16 @@ internal object MoreInfoGaps {
     const val CLIMATE_SWING_MODE = 32
     const val CLIMATE_SWING_HORIZONTAL_MODE = 512
 
+    /** HA's `LightEntityFeature.EFFECT` (`data/light.ts`). */
+    const val LIGHT_EFFECT = 4
+
+    /**
+     * more-info-light's effect menu (#1908), which the sheet's light view doesn't draw yet: `supportsEffects &&
+     * stateObj.attributes.effect_list`, as its `render()` checks.
+     */
+    fun light(s: EntityState?): String? =
+        if (s.supports(LIGHT_EFFECT) && s?.attributes?.get("effect_list") != null) "light's effect menu" else null
+
     /** more-info-fan's preset mode menu (with its `preset_modes`), its direction and its oscillation switch. */
     fun fan(s: EntityState?): String? {
         val preset = s.supports(FAN_PRESET_MODE) && s?.attributes?.get("preset_modes") != null

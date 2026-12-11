@@ -1384,19 +1384,30 @@ open class MainActivity : Activity() {
         runtime.engine.beforeRestart(::killAndRestart)
     }
 
-    /** Schedules the app's start in a new process, then ends this one ([restartProcess]). */
+    /**
+     * Has the app start again in a new process, then ends this one ([restartProcess]). On screen, [RestartActivity]
+     * starts it: an alarm's start would be a background one, which Android 10+ allows only for the Home app or one
+     * that may draw over other apps, so a generic app installed from the browser just closed (#1926). Off screen (a
+     * restart from the Manage page with another app in front), that activity can't start either, so the alarm does,
+     * where the app may.
+     */
     private fun killAndRestart() {
         VitroSentinel.restarting() // the app's own restart isn't a failed start: a start that stayed up clears its strikes
-        val pi = PendingIntent.getActivity(
-            this, 0,
-            Intent(this, glassworks.components.mainActivity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            Platform.backgroundStartOptions(),
-        )
-        (getSystemService(ALARM_SERVICE) as AlarmManager)
-            .set(AlarmManager.RTC, System.currentTimeMillis() + 600, pi)
         // the setup screen comes back first in the new process, so the dashboard never shows in between
         prefs.markSetupUpAtRestart(::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview)
+        val main = glassworks.components.mainActivity
+        val onScreen = resumed && RestartActivity.start(this, main)
+        Log.i(TAG, "restarting: ${if (onScreen) "reopened by RestartActivity" else "reopened by an alarm"}")
+        if (!onScreen) {
+            val pi = PendingIntent.getActivity(
+                this, 0,
+                Intent(this, main).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                Platform.backgroundStartOptions(),
+            )
+            (getSystemService(ALARM_SERVICE) as AlarmManager)
+                .set(AlarmManager.RTC, System.currentTimeMillis() + 600, pi)
+        }
         finishAffinity()
         exitProcess(0)
     }
