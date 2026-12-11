@@ -257,10 +257,10 @@ ${foot(viewer)}"""
                 ?: item.cards?.let { lines -> cards(v, section, key, item, lines) } ?: edit(item.title, safe { SettingsChange.shown(item) })
             is SettingsItem.SignIn -> edit(item.title, safe { item.shown(item.isSet()) })
             // As the panel: a line that says what's missing and can be set is amber (fixable).
-            // About's star line: the panel shows GitHub's address; here the row links to it, in a new tab.
+            // About's star line: the panel shows GitHub's address; here the row links to it, in a new tab (the address on its own line, as there).
             is SettingsItem.Info -> if (safe { item.title() } == CoreSettings.STAR_TITLE) {
                 """<a class="row" href="https://${CoreSettings.STAR_ADDRESS}" target="_blank" rel="noopener noreferrer"><div><b>${esc(CoreSettings.STAR_TITLE)}</b>""" +
-                    """<span>${esc(safe { item.detail() })}</span></div><i class="chev" aria-hidden="true">↗</i></a>"""
+                    """<span class="lines">${esc(safe { item.detail() })}</span></div><i class="chev" aria-hidden="true">↗</i></a>"""
             } else row(safe { item.title() }, safe { item.detail() }, fix = runCatching { item.fixable() }.getOrDefault(false))
             is SettingsItem.Note -> """<div class="row static note"><span>${esc(safe { item.text() })}</span></div>"""
             // Another section's page opens here as on the panel; what the link opens, its twin under its title (#518).
@@ -696,7 +696,7 @@ details.off summary::-webkit-details-marker{display:none}details.off summary::af
 .row.bp .act{display:flex;align-items:center;gap:10px;flex:none}.row .chip{display:inline-flex;font-size:${Tokens.Chip.TEXT}px}.pill:disabled{opacity:.45;cursor:not-allowed}
 .slr{display:flex;align-items:center;gap:14px}.slr input{flex:1;min-width:0;accent-color:var(--sky)}.pill.sm{padding:7px 16px;font-size:14px}
 .gl{margin:24px 0 4px;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint);font-weight:600}
-.st{display:flex;align-items:center;gap:10px;padding:16px 0 8px;color:var(--muted);font-size:15px}.st.bad span{color:var(--rose)}.row span.fix{color:var(--work-ink)}
+.st{display:flex;align-items:center;gap:10px;padding:16px 0 8px;color:var(--muted);font-size:15px}.st.bad span{color:var(--rose)}.row span.fix{color:var(--work-ink)}.row span.lines{white-space:pre-line}
 .sr{display:flex;align-items:center;gap:16px;min-height:46px;border-top:1px solid var(--edge);font-size:15.5px}.sr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sr em{font-style:normal;color:var(--muted);text-align:right}.sr.quiet span{color:var(--muted)}.sr.quiet em{color:var(--faint)}
 .ptl{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:12px;padding:10px 0 14px}

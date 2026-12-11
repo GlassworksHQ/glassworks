@@ -24,6 +24,9 @@ class ManageAboutStarTest {
         assertTrue(page, row.isNotEmpty())
         val inRow = row.substringBefore("</a>")
         assertTrue(inRow, inRow.contains("<b>Enjoying Glassworks?</b>") && inRow.contains("Star it on GitHub to help others find it."))
+        // the address on its own line, as on the panel: the detail's line break kept, not run on
+        assertTrue(inRow, inRow.contains("<span class=\"lines\">Star it on GitHub to help others find it.\ngithub.com/GlassworksHQ/glassworks</span>"))
+        assertTrue(page, page.contains(".row span.lines{white-space:pre-line}"))
         assertFalse("not the static row other Info items get", page.contains("""<div class="row static"><div><b>Enjoying Glassworks?</b>"""))
     }
 }
