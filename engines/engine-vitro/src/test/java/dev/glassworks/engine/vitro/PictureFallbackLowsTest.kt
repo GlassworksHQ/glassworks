@@ -94,11 +94,15 @@ class PictureFallbackLowsTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    /** Until the server has had [n] requests for [path]: the load is on its way, its answer not yet delivered. */
-    private fun awaitRequests(path: String, n: Int) {
+    /**
+     * Until the server has had [n] requests for [path]: the load is on its way, its answer not yet delivered. The wait is
+     * on the request itself, not on [settle]: [pendingBefore] counts the whole JVM's loads, so another class's load that
+     * ends during this test can bring the count back down while this test's own is still on its way (#1916).
+     */
+    private fun awaitRequests(path: String, n: Int, message: String? = null) {
         val until = System.currentTimeMillis() + 10_000
         while (requests.count { it == path } < n && System.currentTimeMillis() < until) Thread.sleep(10)
-        assertEquals(n, requests.count { it == path })
+        assertEquals(message, n, requests.count { it == path })
     }
 
     private val canvas = Canvas(Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888))
@@ -113,8 +117,8 @@ class PictureFallbackLowsTest {
         VitroImageCache.clear()
         settle()
         badge.bind(ctx(), "/local/people/robin.png", isSquare = false)
+        awaitRequests("/local/people/robin.png", 2, "asked again at once")
         settle()
-        assertEquals("asked again at once", 2, requests.count { it == "/local/people/robin.png" })
         assertTrue("and drawn", badge.draw(canvas, 0, 0, 40))
     }
 
@@ -128,8 +132,8 @@ class PictureFallbackLowsTest {
         VitroImageCache.clear()
         settle()
         store.putLocal(state("not_home"))
-        settle()
-        assertEquals("asked again on the next render", 2, requests.count { it == "/local/people/robin.png" })
+        shadowOf(Looper.getMainLooper()).idle()
+        awaitRequests("/local/people/robin.png", 2, "asked again on the next render")
     }
 
     @Test fun aPictureThatFailedBeforeASignInChangeIsAskedForAgainAtOnce() {
