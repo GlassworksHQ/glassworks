@@ -39,10 +39,11 @@
     "grants": {
       "microphone": { "name": "Microphone", "without": "Assist won't be able to hear you" },
       "camera": { "name": "Camera", "without": "the camera pane won't have a picture" },
+      "notifications": { "name": "Notifications", "without": "on a Samsung, the screen can't turn itself on" },
       "secure-settings": { "name": "Automatic location", "without": "the Bluetooth proxy can't turn Location on automatically" },
       "overlay": { "name": "Show over other apps", "without": "pairing codes can't appear over other apps" },
       "device-admin": { "name": "Turn the screen off", "without": "Glassworks can't turn the screen off automatically" },
-      "why": "What the generic app does with each (read in its code, 2026-11-18): secure settings let the Bluetooth proxy turn Location on; the device admin is what turns the screen off when idle (lockNow)"
+      "why": "What the generic app does with each (read in its code, 2026-11-18): secure settings let the Bluetooth proxy turn Location on; the device admin is what turns the screen off when idle (lockNow); notifications (Android 13+) are what Samsung's One UI checks before it lets an app turn the screen on (#1930)"
     },
     "screenLock": {
       "line": "This tablet has a PIN, pattern, or password, so someone would need to unlock it whenever the screen turns off. Glassworks keeps the screen awake until you choose an idle timeout in Screen settings. Before turning on an idle timeout, set Settings → Security → Screen lock to None or Swipe.",

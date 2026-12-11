@@ -61,6 +61,12 @@ class GenericAndroid(
     /** A device frame's own (the lululemon Mirror does not auto-rotate); any other device may when it has an accelerometer. */
     override val mayAutoRotate = deviceFrame?.mayAutoRotate ?: true
 
+    /**
+     * A Samsung (#1930): One UI cancels a screen wake from an app whose notifications are off (read on a Galaxy S21
+     * Ultra, Android 15). A device frame (the lululemon Mirror) is none.
+     */
+    override val wakeNeedsNotifications = deviceFrame == null && wakeNeedsNotifications(Platform.manufacturer)
+
     /** A device frame's own ([SleepMode.BACKLIGHT_OFF] on the lululemon Mirror); Android's screen off on any other device. */
     override val sleepMode: SleepMode = deviceFrame?.sleepMode ?: SleepMode.LOCK
 
@@ -112,6 +118,9 @@ class GenericAndroid(
 
         /** Google's dock manager, on the Pixel Tablet and its charging speaker dock (read on one, 2026-11-17). */
         const val DOCK_MANAGER = "com.google.android.apps.nest.dockmanager.app"
+
+        /** Samsung's One UI won't turn the screen on for an app whose notifications are off ([Frame.wakeNeedsNotifications]). */
+        fun wakeNeedsNotifications(manufacturer: String): Boolean = manufacturer.equals("samsung", ignoreCase = true)
 
         /** [Dock.YES] when the frame says it docks ([frameDocks]) or a dock manager is installed ([dockManager]); else [Dock.IF_SEEN]. */
         fun dockOf(frameDocks: Boolean, dockManager: Boolean): Dock = if (frameDocks || dockManager) Dock.YES else Dock.IF_SEEN
