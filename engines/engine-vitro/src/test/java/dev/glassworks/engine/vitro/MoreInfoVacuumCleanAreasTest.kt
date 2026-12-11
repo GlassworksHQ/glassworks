@@ -1,0 +1,225 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.MoreInfoRoute
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * #1907: a vacuum that cleans by area (`CLEAN_AREA`) gets Vitro's own More Info, with HA's "Cleaning · By area" row
+ * opening its clean-areas view (`ha-more-info-view-vacuum-clean-areas`, frontend 20261125.5): the areas mapped to the
+ * vacuum's segments (its registry entry's `options.vacuum.area_mapping`), grouped by floor in the floor registry's order,
+ * picked in order (a badge with each one's place), and "Start cleaning" calling `vacuum.clean_area` with them in that
+ * order. Mapping segments to areas edits configuration: HA's frontend does it.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class MoreInfoVacuumCleanAreasTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val calls = ArrayList<Pair<String, JSONObject?>>()
+    private val handedOff = ArrayList<String>()
+    private val store = EntityStore()
+
+    /** What `config/entity_registry/get` answers for the vacuum: its segments' area mapping ([mapping]'s areas). */
+    private var mapping: List<String> = listOf("kitchen", "hall", "office")
+    private var admin = false
+
+    @After fun forget() = HaDisplay.reset()
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun sheet(features: Int = CLEAN_AREA or START or STATE or FAN_SPEED): MoreInfoSheet {
+        HaDisplay.applyAreas(JSONArray(
+            """[{"area_id": "office", "name": "Office", "floor_id": "first"},
+               {"area_id": "kitchen", "name": "Kitchen", "icon": "mdi:stove", "floor_id": "ground"},
+               {"area_id": "garage", "name": "Garage", "floor_id": "ground"},
+               {"area_id": "hall", "name": "Hall", "floor_id": "ground"},
+               {"area_id": "shed", "name": "Shed"}]""",
+        ))
+        store.putLocal(EntityState(ID, "docked", mapOf(
+            "supported_features" to features, "friendly_name" to "Robot",
+            "fan_speed" to "standard", "fan_speed_list" to listOf("quiet", "standard"),
+        )))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> calls += "$d.$s" to data },
+            callWs = { msg, done -> answer(msg, done) },
+            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haUser = { JSONObject().put("id", "u1").put("is_admin", admin) },
+        )
+        return MoreInfoSheet(ctx) {}.also {
+            it.inFrontend = { _, _, reason -> handedOff += reason }
+            it.show(ID)
+            idle()
+        }
+    }
+
+    private fun answer(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) = when (msg.optString("type")) {
+        "config/entity_registry/get" -> done(true, JSONObject().put("entity_id", ID).put("options", JSONObject().put("vacuum",
+            JSONObject().put("area_mapping", JSONObject().also { m -> mapping.forEach { m.put(it, JSONArray().put("seg-$it")) } })))), null)
+        "config/floor_registry/list" -> done(true, JSONArray(
+            """[{"floor_id": "ground", "name": "Ground floor", "level": 0, "icon": null},
+               {"floor_id": "first", "name": "First floor", "level": 1, "icon": null}]""",
+        ), null)
+        else -> done(false, null, null)
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun shown(v: View): Boolean = v.visibility == View.VISIBLE && (v.parent as? View)?.let(::shown) ?: true
+    private fun MoreInfoSheet.texts() = all(this).filterIsInstance<TextView>().filter { shown(it) && it.text.isNotEmpty() }.map { it.text.toString() }
+    private fun MoreInfoSheet.named(label: String) = all(this).single { shown(it) && it.contentDescription?.toString() == label }
+    private fun MoreInfoSheet.byArea() = all(this).single { shown(it) && it.isClickable && all(it).any { t -> t is TextView && t.text == "By area" } }
+    private fun MoreInfoSheet.areaCard(name: String) = named(name)
+
+    private fun MoreInfoSheet.openAreas(): MoreInfoSheet {
+        byArea().performClick()
+        idle()
+        return this
+    }
+
+    @Test
+    fun aVacuumThatCleansByAreaOpensVitrosOwnMoreInfo() {
+        val s = EntityState(ID, "docked", mapOf("supported_features" to (CLEAN_AREA or START or STATE)))
+        assertNull(MoreInfoRoute.handOff(ID, s))
+        // The maintainer's vacuum (#1907).
+        assertNull(MoreInfoRoute.handOff(ID, EntityState(ID, "docked", mapOf("supported_features" to 31676))))
+    }
+
+    @Test
+    fun theMainViewHasACleaningByAreaRowBesideTheFanSpeed() {
+        val s = sheet()
+        assertTrue(s.texts().containsAll(listOf("Cleaning", "By area")))
+        // Without CLEAN_AREA, no row.
+        assertFalse("By area" in sheet(START or STATE or FAN_SPEED).texts())
+    }
+
+    @Test
+    fun theAreaViewListsTheMappedAreasByFloorInTheRegistriesOrder() {
+        val s = sheet().openAreas()
+        val texts = s.texts()
+        assertTrue("its title", "Clean areas" in texts)
+        assertTrue("the entity's name over it", "Robot" in texts)
+        // Floors in the floor registry's order, each with its mapped areas in the area registry's order; the garage
+        // isn't mapped, the office is on the first floor.
+        val order = listOf("Ground floor", "Kitchen", "Hall", "First floor", "Office")
+        assertEquals(order, texts.filter { it in order })
+        assertFalse("Garage" in texts)
+        assertTrue("The order in which areas are cleaned may not be supported by your vacuum." in texts)
+        assertTrue("Start cleaning" in texts)
+        assertFalse("nothing picked: it can't start", s.named("Start cleaning").isEnabled)
+        assertFalse("no History in a child view", all(s).any { shown(it) && it.contentDescription == "History" })
+        assertTrue("back, not close", all(s).any { shown(it) && it.contentDescription == "Back to info" })
+    }
+
+    @Test
+    fun areasArePickedInOrderAndStartCleaningSendsThemSo() {
+        val s = sheet().openAreas()
+        s.areaCard("Office").performClick()
+        s.areaCard("Kitchen").performClick()
+        s.areaCard("Hall").performClick()
+        s.areaCard("Hall").performClick() // picked again: off
+        idle()
+        assertTrue("Office is first", s.areaCard("Office").isSelected && all(s.areaCard("Office")).any { it is TextView && it.text == "1" })
+        assertTrue(s.areaCard("Kitchen").isSelected && all(s.areaCard("Kitchen")).any { it is TextView && it.text == "2" })
+        assertFalse(s.areaCard("Hall").isSelected)
+        val start = s.named("Start cleaning (2)")
+        assertTrue(start.isEnabled)
+        start.performClick()
+        idle()
+        assertEquals("vacuum.clean_area", calls.single().first)
+        val data = calls.single().second!!
+        assertEquals(ID, data.getString("entity_id"))
+        assertEquals(listOf("office", "kitchen"), data.getJSONArray("cleaning_area_id").let { a -> (0 until a.length()).map { a.getString(it) } })
+        assertTrue("back to the main view", "By area" in s.texts())
+    }
+
+    @Test
+    fun allAreasPicked() {
+        val s = sheet().openAreas()
+        listOf("Kitchen", "Hall", "Office").forEach { s.areaCard(it).performClick() }
+        idle()
+        assertTrue(s.named("Start cleaning (3)").isEnabled)
+    }
+
+    @Test
+    fun oneFloorAloneHasNoLabelAndAnAreaWithNoFloorIsUnderOtherAreas() {
+        mapping = listOf("kitchen", "hall")
+        assertFalse("Ground floor" in sheet().openAreas().texts())
+        mapping = listOf("kitchen", "shed")
+        val texts = sheet().openAreas().texts()
+        val order = listOf("Ground floor", "Kitchen", "Other areas", "Shed")
+        assertEquals(order, texts.filter { it in order })
+    }
+
+    @Test
+    fun noAreasMappedSaysSoAndOnlyAnAdminCanConfigureItInHomeAssistant() {
+        mapping = emptyList()
+        val texts = sheet().openAreas().texts()
+        assertTrue("No areas mapped" in texts)
+        assertTrue("Ask an administrator to map your vacuum's segments to areas." in texts)
+        assertFalse("Configure" in texts)
+        assertFalse("Start cleaning" in texts)
+
+        admin = true
+        val s = sheet().openAreas()
+        assertTrue("Map your vacuum's segments to areas in your home to start cleaning by area." in s.texts())
+        all(s).single { shown(it) && it.isClickable && all(it).any { t -> t is TextView && t.text == "Configure" } }.performClick()
+        assertEquals("mapping segments to areas is HA's", 1, handedOff.size)
+    }
+
+    @Test
+    fun anAdminWithAMappingGetsTheMappingButtonInTheHeaderWhichIsHomeAssistants() {
+        assertFalse(all(sheet().openAreas()).any { it.contentDescription == "Configure area mapping" && shown(it) })
+        admin = true
+        val s = sheet().openAreas()
+        s.named("Configure area mapping").performClick()
+        assertEquals(1, handedOff.size)
+    }
+
+    @Test
+    fun backReturnsToTheMainView() {
+        val s = sheet().openAreas()
+        s.named("Back to info").performClick()
+        idle()
+        val texts = s.texts()
+        assertTrue("By area" in texts)
+        assertFalse("Clean areas" in texts)
+        assertTrue("close again", all(s).any { shown(it) && it.contentDescription == "Close" })
+    }
+
+    private companion object {
+        const val ID = "vacuum.robot"
+        const val FAN_SPEED = 32
+        const val STATE = 4096
+        const val START = 8192
+        const val CLEAN_AREA = 16384
+    }
+}
