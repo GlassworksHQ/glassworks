@@ -816,6 +816,15 @@ class Cameras(unittest.TestCase):
         self.assertEqual(diffs, [])
 
 
+def without_action_names(v):
+    """[v] with every action's service name (`perform_action`, `service`) left out: a service is no entity."""
+    if isinstance(v, dict):
+        return {k: without_action_names(x) for k, x in v.items() if k not in ("perform_action", "service")}
+    if isinstance(v, list):
+        return [without_action_names(x) for x in v]
+    return v
+
+
 class Corpus(unittest.TestCase):
     """The committed corpus: each case's fixture serves what its card shows, and is made up."""
 
@@ -834,7 +843,8 @@ class Corpus(unittest.TestCase):
             if not isinstance(fx, dict):
                 missing.append(f"{cid}: no fixture")
                 continue
-            named = {m for m in ID.findall(json.dumps(doc.get("card") or doc.get("view_config"))) if m.split(".")[0] in DOMAINS and not m.startswith("sun.") and not m.split(".", 1)[1].startswith("missing")}
+            # An action's name (`perform_action: light.turn_on`, the Lights panel's heading badges) is a service, no entity.
+            named = {m for m in ID.findall(json.dumps(without_action_names(doc.get("card") or doc.get("view_config")))) if m.split(".")[0] in DOMAINS and not m.startswith("sun.") and not m.split(".", 1)[1].startswith("missing")}
             named = {m for m in named if not re.match(r"^(todo|calendar|person)\.(item|event)", m)}
             # A transition case (transitions.py): its states before, then its change; what it expects is the state after.
             change = (doc.get("transition") or {}).get("states") or {}
