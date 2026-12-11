@@ -1,0 +1,62 @@
+{
+ "_comment": "No climate entity and no area sensor: no section (made up)",
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.climate.devices": "Devices",
+  "ui.panel.lovelace.strategy.climate.other_devices": "Other devices",
+  "component.sensor.entity_component.temperature.name": "Temperature",
+  "component.sensor.entity_component.humidity.name": "Humidity"
+ },
+ "panels": [
+  "home",
+  "light",
+  "climate",
+  "security"
+ ],
+ "states": [
+  {
+   "entity_id": "light.k",
+   "state": "on",
+   "attributes": {}
+  },
+  {
+   "entity_id": "sensor.t",
+   "state": "20",
+   "attributes": {
+    "device_class": "temperature"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "light.k",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.t",
+    "ai": "kitchen"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "devices": [],
+ "areas": [
+  {
+   "area_id": "kitchen",
+   "name": "Kitchen",
+   "floor_id": null
+  }
+ ],
+ "floors": [],
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": []
+ },
+ "frontend": "20261125.1"
+}

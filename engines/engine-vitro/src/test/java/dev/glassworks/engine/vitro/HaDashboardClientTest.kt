@@ -2615,10 +2615,10 @@ class HaDashboardClientTest {
 
     @Test
     fun anotherPanelOfHaIsNeverTheDefaultViewButHaFrontendsPage() {
-        // The Home panel's summaries go to HA's own strategy panels (`/climate?historyBack=1`, …): they are among the
+        // The Home panel's summaries go to HA's own strategy panels (`/security?historyBack=1`, …): they are among the
         // user's panels, but no Lovelace dashboard, so `lovelace/config` has no config for them. HA's frontend draws
-        // them; the "New section" view stranded the panel there. (The Lights panel Vitro draws itself, below.)
-        val others = listOf("climate", "security", "maintenance", "energy")
+        // them; the "New section" view stranded the panel there. (The Lights and Climate panels Vitro draws itself, below.)
+        val others = listOf("security", "maintenance", "energy")
         server.otherPanels = others.associateWith { it }
         val c = connected()
         for (path in others) {
@@ -2631,7 +2631,7 @@ class HaDashboardClientTest {
         c.fetchDashboard("missing")
         awaitCondition("the default config") { listener.configs.any { it.first == "missing" } }
         assertEquals("sections", listener.configs.last().second.views.single().type)
-        assertTrue("a kept config is only ever a dashboard's", c.isPanel("missing") && !c.isPanel("light") && c.isPanel(null))
+        assertTrue("a kept config is only ever a dashboard's", c.isPanel("missing") && !c.isPanel("light") && !c.isPanel("climate") && c.isPanel(null))
     }
 
     @Test
@@ -2812,6 +2812,62 @@ class HaDashboardClientTest {
         awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "light" } }
         assertEquals(listOf("light" to HaDashboardClient.CONFIG_NOT_FOUND), listener.failedConfigs.toList())
         assertTrue(listener.configs.none { it.first == "light" })
+    }
+
+    @Test
+    fun haClimatePanelIsGeneratedFromItsStrategyNeverAskedOfLovelace() {
+        // `/climate`: HA's Climate panel, drawn natively (#1893), as the Lights panel is: its one view comes from HA's
+        // `climate` strategy over the states (their attributes pick each tile's feature) and registries.
+        server.otherPanels = mapOf("climate" to "climate")
+        server.initialEntities = JSONObject(
+            """{"climate.lounge": {"s": "heat", "a": {"supported_features": 1}}, "sensor.lounge_t": {"s": "21", "a": {"device_class": "temperature"}}}""",
+        )
+        server.entityRegistryDisplay = JSONObject("""{"entities": [{"ei": "climate.lounge", "ai": "lounge"}, {"ei": "sensor.lounge_t", "ai": "lounge"}], "entity_categories": {}}""")
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge", "temperature_entity_id": "sensor.lounge_t"}]""")
+        // The sensor class's name in the user's language (`hass.localize`'s `entity_component` words), not HA's English fallback.
+        server.componentTranslations = JSONObject().put("component.sensor.entity_component.temperature.name", "Température")
+        val c = connected()
+        awaitCondition("the sensor words") { HaDisplay.deviceClassName("sensor", "temperature") == "Température" }
+        c.fetchDashboard("climate")
+        awaitCondition("the Climate panel") { listener.configs.any { it.first == "climate" } }
+        val view = listener.configs.last { it.first == "climate" }.second.views.single()
+        assertTrue(view.subview)
+        assertEquals("Température", view.sections.flatMap { it.cards }.first { it.raw.optString("entity") == "sensor.lounge_t" }.raw.optString("name"))
+        val tiles = view.sections.flatMap { it.cards }.filter { it.type == "tile" }
+            .map { it.raw.optString("entity") to it.raw.optJSONArray("features")?.optJSONObject(0)?.optString("type") }
+        assertEquals(listOf("sensor.lounge_t" to "trend-graph", "climate.lounge" to "target-temperature"), tiles)
+        assertTrue("never asked of Lovelace", server.commands("lovelace/config").none { it.optString("url_path") == "climate" })
+        assertTrue(listener.failedConfigs.none { it.first == "climate" })
+    }
+
+    @Test
+    fun haClimatePanelIsGeneratedAgainWhenTheSensorWordsArriveAfterIt() {
+        // CodeRabbit on #1940: HA's panel generates again when `hass.localize` changes, so an area's sensor named before
+        // the integrations' words arrive takes their name once they do, not HA's English fallback for good.
+        server.otherPanels = mapOf("climate" to "climate")
+        server.initialEntities = JSONObject("""{"sensor.lounge_t": {"s": "21", "a": {"device_class": "temperature"}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities": [{"ei": "sensor.lounge_t", "ai": "lounge"}], "entity_categories": {}}""")
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge", "temperature_entity_id": "sensor.lounge_t"}]""")
+        server.componentTranslations = JSONObject().put("component.sensor.entity_component.temperature.name", "Température")
+        server.holdComponentTranslations = true
+        val c = connected()
+        c.fetchDashboard("climate")
+        fun name() = listener.configs.lastOrNull { it.first == "climate" }?.second?.views?.single()?.sections
+            ?.flatMap { it.cards }?.firstOrNull { it.raw.optString("entity") == "sensor.lounge_t" }?.raw?.optString("name")
+        awaitCondition("the Climate panel, its sensor named before the words") { name() == "Temperature" }
+        server.releaseComponentTranslations()
+        awaitCondition("the sensor's name in the words") { name() == "Température" }
+    }
+
+    @Test
+    fun haClimatePanelNotListedForTheUserIsHaFrontendsToAnswer() {
+        // HA lists the Lights panel here, not the Climate one: HA's frontend answers `/climate`.
+        server.otherPanels = mapOf("light" to "light")
+        val c = connected()
+        c.fetchDashboard("climate")
+        awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "climate" } }
+        assertEquals(listOf("climate" to HaDashboardClient.CONFIG_NOT_FOUND), listener.failedConfigs.toList())
+        assertTrue(listener.configs.none { it.first == "climate" })
     }
 
     @Test

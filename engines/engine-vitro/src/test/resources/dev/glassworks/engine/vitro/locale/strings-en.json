@@ -277,6 +277,8 @@
  "ui.panel.lovelace.editor.action-editor.actions.toggle": "Toggle",
  "ui.panel.lovelace.editor.action-editor.actions.url": "URL",
  "ui.panel.lovelace.editor.section.default_section_title": "New section",
+ "ui.panel.lovelace.strategy.climate.devices": "Devices",
+ "ui.panel.lovelace.strategy.climate.other_devices": "Other devices",
  "ui.panel.lovelace.strategy.common_controls.no_data": "This place will soon fill up with the entities you use most often, based on your activity.",
  "ui.panel.lovelace.strategy.common_controls.not_loaded": "Usage Prediction integration is not loaded.",
  "ui.panel.lovelace.strategy.home.areas": "Areas",

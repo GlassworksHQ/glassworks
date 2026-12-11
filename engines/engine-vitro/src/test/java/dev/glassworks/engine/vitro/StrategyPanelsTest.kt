@@ -1,0 +1,55 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import dev.glassworks.engine.vitro.model.StrategyPanels
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The Lights and Climate panels' shell ([StrategyPanels]): `ha-panel-light` and `ha-panel-climate`. */
+class StrategyPanelsTest {
+    @Test fun onlyAPanelsOwnConfigAtItsPathIsThePanel() {
+        assertEquals("light", StrategyPanels.of(StrategyPanels.config("light"), "light"))
+        assertEquals("climate", StrategyPanels.of(StrategyPanels.config("climate"), "climate"))
+        // A dashboard of the user's own that happens to use a strategy isn't the panel, nor a panel's config elsewhere.
+        assertNull(StrategyPanels.of(StrategyPanels.config("light"), "lights"))
+        assertNull(StrategyPanels.of(StrategyPanels.config("light"), "climate"))
+        assertNull(StrategyPanels.of(StrategyPanels.config("climate"), "light"))
+        assertNull(StrategyPanels.of(StrategyPanels.config("light"), null))
+        assertNull(StrategyPanels.of(JSONObject().put("views", JSONArray()), "climate"))
+        assertNull(StrategyPanels.of(StrategyPanels.config("climate").also { it.getJSONArray("views").put(JSONObject()) }, "climate"))
+        // Not a summary's panel Vitro draws (yet): no panel.
+        assertNull(StrategyPanels.of(StrategyPanels.config("security"), "security"))
+    }
+
+    @Test fun withoutHistoryBackAPanelIsHAsToDraw() {
+        // HA's header holds the sidebar's menu button there, which Vitro doesn't draw.
+        for (p in listOf("light", "climate")) {
+            assertTrue(StrategyPanels.webOnly("http://192.0.2.10:8123/$p"))
+            assertTrue(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?historyBackish=1"))
+            assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?historyBack=1"))
+            assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?a=b&historyBack"))
+            // Other dashboards aren't the panel's.
+            assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/lovelace/$p"))
+            assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/${p}s"))
+        }
+        assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/security"))
+    }
+
+    @Test fun aPanelHaDoesntListIsHAsToAnswer() {
+        val listed = mapOf("light" to "light", "climate" to "climate")
+        assertFalse(StrategyPanels.unlisted("climate", listed))
+        assertTrue(StrategyPanels.unlisted("climate", mapOf("light" to "light")))
+        // Listed at its path, but as another component: not the panel.
+        assertTrue(StrategyPanels.unlisted("climate", mapOf("climate" to "lovelace")))
+        assertTrue(StrategyPanels.unlisted("light", null))
+        assertFalse(StrategyPanels.unlisted("lovelace", null))
+    }
+}
