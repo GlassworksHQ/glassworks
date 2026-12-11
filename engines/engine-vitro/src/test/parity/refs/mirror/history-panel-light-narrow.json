@@ -1,8 +1,8 @@
 {
- "case": "history-panel",
+ "case": "history-panel-light-narrow",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "10e9130834f3e9c4a3127ee3ddf327aa284c629783c07fa4961de2d885915618",
+ "pngSha256": "994497e169dc285e260a2896c9a59b6afc5af8d95ec62ef24ecf4814b161e5a8",
  "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -42,7 +42,7 @@
    "h": 24,
    "size": 20,
    "weight": 400,
-   "color": "rgb(225, 225, 225)",
+   "color": "rgb(20, 20, 20)",
    "transform": "none"
   },
   {
@@ -55,7 +55,7 @@
    "h": 14,
    "size": 12.25,
    "weight": 400,
-   "color": "rgb(225, 225, 225)",
+   "color": "rgb(20, 20, 20)",
    "transform": "none"
   },
   {
@@ -68,7 +68,7 @@
    "h": 14,
    "size": 12.25,
    "weight": 400,
-   "color": "rgb(225, 225, 225)",
+   "color": "rgb(20, 20, 20)",
    "transform": "none"
   },
   {
@@ -81,7 +81,7 @@
    "h": 14,
    "size": 12,
    "weight": 400,
-   "color": "rgb(225, 225, 225)",
+   "color": "rgb(20, 20, 20)",
    "transform": "none"
   },
   {
@@ -94,7 +94,7 @@
    "h": 14,
    "size": 12,
    "weight": 400,
-   "color": "rgb(155, 155, 155)",
+   "color": "rgb(94, 94, 94)",
    "transform": "none"
   },
   {
@@ -107,7 +107,7 @@
    "h": 14,
    "size": 12,
    "weight": 400,
-   "color": "rgb(225, 225, 225)",
+   "color": "rgb(20, 20, 20)",
    "transform": "none"
   },
   {
@@ -120,7 +120,7 @@
    "h": 14,
    "size": 12,
    "weight": 400,
-   "color": "rgb(155, 155, 155)",
+   "color": "rgb(94, 94, 94)",
    "transform": "none"
   },
   {
@@ -133,7 +133,7 @@
    "h": 14,
    "size": 12,
    "weight": 400,
-   "color": "rgb(225, 225, 225)",
+   "color": "rgb(20, 20, 20)",
    "transform": "none"
   },
   {
@@ -146,7 +146,7 @@
    "h": 14,
    "size": 12,
    "weight": 400,
-   "color": "rgb(155, 155, 155)",
+   "color": "rgb(94, 94, 94)",
    "transform": "none"
   }
  ],

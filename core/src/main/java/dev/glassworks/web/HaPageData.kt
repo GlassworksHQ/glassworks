@@ -17,11 +17,16 @@ import java.io.File
  * - the fonts the dashboard's stylesheets declared, fetched from that Home Assistant ([FONTS_CACHE], in the cache folder);
  * - the sizes its custom cards gave in islands, by a digest of each card's config ([CARD_SIZES_CACHE], in the cache folder);
  * - its warm start: per Home Assistant and sign-in, the themes, the user's theme choice, the Lovelace resources and the
- *   configs of the last few dashboards, never entity states or tokens ([WARM_CACHE], in the cache folder).
+ *   configs of the last few dashboards, never entity states or tokens ([WARM_CACHE], in the cache folder);
+ * - the History targets HA's frontend showed, per Home Assistant ([PANEL_PREFS]), which decide where HA's stored
+ *   History filters may apply.
  */
 object HaPageData {
     /** Vitro's island server keeps its port here (VitroEngine). */
     const val ISLAND_PREFS = "vitro_island"
+
+    /** Vitro's record of the History targets HA's frontend showed (FrontendHistoryTargets). */
+    const val PANEL_PREFS = "vitro_native_panels"
 
     /** Vitro's cache of HA's frontend strings, under the app's cache folder (VitroEngine, HaFrontend). */
     const val FRONTEND_CACHE = "vitro-frontend"
@@ -71,9 +76,10 @@ object HaPageData {
         val app = context.applicationContext
         val storage = HaPageStorage.of(app).clear()
         val island = app.getSharedPreferences(ISLAND_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+        val panels = app.getSharedPreferences(PANEL_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         val cache = listOf(FRONTEND_CACHE, FONTS_CACHE, CARD_SIZES_CACHE).map { File(app.cacheDir, it) }
             .map { !it.exists() || it.deleteRecursively() }.all { it }
         val warm = forgetWarmStart(app.cacheDir)
-        return storage && island && cache && warm
+        return storage && island && panels && cache && warm
     }
 }

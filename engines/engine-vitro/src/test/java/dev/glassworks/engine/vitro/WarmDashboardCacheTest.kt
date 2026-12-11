@@ -124,7 +124,13 @@ class WarmDashboardCacheTest {
         c.putThemes(key, themes)
         c.putDashboard(key, "wall-test", FakeHaServer.DASHBOARD_JSON)
         assertTrue(files().isNotEmpty())
+        // The History targets HA's frontend showed (#1736) go with it.
+        dev.glassworks.engine.vitro.panels.FrontendHistoryTargets.of(app).saw("http://192.0.2.10:8123/history?entity_id=sensor.a")
+        val panels = dev.glassworks.engine.vitro.panels.FrontendHistoryTargets.of(app)
+        val q = dev.glassworks.engine.vitro.panels.HistoryQuery.of("/history?entity_id=sensor.a", 0L)
+        assertTrue(panels.shown("http://192.0.2.10:8123/history?entity_id=sensor.a", q))
         assertTrue(HaPageData.forget(app))
+        assertFalse("the factory reset forgets the History record", panels.shown("http://192.0.2.10:8123/history?entity_id=sensor.a", q))
         assertFalse("the factory reset and sign-out remove the folder", dir.exists())
         // A cache that held them in memory reads nothing back either: the files were the truth.
         assertNull(load(cache()).config)

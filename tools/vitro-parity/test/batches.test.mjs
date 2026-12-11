@@ -412,16 +412,18 @@ test("no corpus case keeps the running clock (one that does needs a reason in it
 // device run is the gate itself.
 function checkOffDeviceCases(cases) {
   for (const c of cases.filter((x) => x.device === false)) {
-    assert.ok(c.view_config, `${c.id}: only a view case may be judged on the host alone`);
+    // A view, or a page (a panel case, #1736): the device canvas draws cards at its widths, not whole pages.
+    assert.ok(c.view_config || c.panel, `${c.id}: only a view or a panel case may be judged on the host alone`);
     assert.match(c.device_reason || '', /#\d+/, `${c.id}: its device_reason names the issue that brings it back`);
   }
 }
 
-test('a case off the device is a view with a reason naming its issue', () => {
+test('a case off the device is a view or a panel with a reason naming its issue', () => {
   const corpus = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
   checkOffDeviceCases(loadCases(decodeURIComponent(corpus.pathname).replace(/^\/([A-Za-z]:)/, '$1')));
   // A future view case skipped with a reason naming its issue is allowed; cards or unlinked reasons are rejected.
   checkOffDeviceCases([{ id: 'view-ok', device: false, view_config: { cards: [] }, device_reason: 'tracked in #9999' }]);
+  checkOffDeviceCases([{ id: 'panel-ok', device: false, panel: '/history', device_reason: 'a page (#1736)' }]);
   assert.throws(() => checkOffDeviceCases([{ id: 'card-bad', device: false, card: { type: 'tile' }, device_reason: '#9999' }]));
   assert.throws(() => checkOffDeviceCases([{ id: 'view-no-issue', device: false, view_config: { cards: [] }, device_reason: 'flaky' }]));
 });

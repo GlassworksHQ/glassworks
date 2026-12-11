@@ -1,5 +1,9 @@
 {
  "title": "HA's History panel (ha-panel-history) for a day that ended before now: a door's timeline with its name under the bar, a temperature, and a humidity and a battery split into two % charts, with hourly statistics merged (#1736)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
  "route": "frontend",
  "panel": "/history?entity_id=binary_sensor.front_door%2Csensor.office_temperature%2Csensor.office_humidity%2Csensor.phone_battery&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z",
  "fixture": {

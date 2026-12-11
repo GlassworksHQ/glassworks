@@ -395,9 +395,16 @@ class ParityHarnessSelfTest {
         assertEquals("/history?entity_id=sensor.a", ok.panel)
         assertEquals(ParityRoute.FRONTEND, ParityRoute.of(ok, root)?.first)
         assertTrue(ParityRoute.of(ok, root)?.second.orEmpty().contains("history panel"))
+        // Native where Vitro draws it: HA's narrow layout (the Mirror, 720 px), entity targets.
+        val mirror = ParityFrame.load().first { it.id == "mirror" }
+        val s1 = ParityFrame.load().first { it.id == "s1" }
+        assertEquals(ParityRoute.NATIVE, ParityRoute.of(ok, root, mirror)?.first)
+        assertEquals(ParityRoute.FRONTEND, ParityRoute.of(ok, root, s1)?.first)
+        val narrowOnly = ParityCase.parse("n", JSONObject().put("panel", "/history?entity_id=sensor.a").put("route", "native").put("frames", org.json.JSONArray().put("mirror")))
+        assertEquals("by its narrowest frame", ParityRoute.NATIVE, ParityRoute.of(narrowOnly, root)?.first)
         fun refused(o: JSONObject) = runCatching { ParityCase.parse("p", o) }.isFailure
         assertTrue("a path on HA", refused(JSONObject().put("panel", "history").put("route", "frontend")))
-        assertTrue("not native yet", refused(JSONObject().put("panel", "/history")))
+        assertTrue("native or HA's frontend, never an island", refused(JSONObject().put("panel", "/history").put("route", "island")))
         assertTrue("a page of its own", refused(JSONObject().put("panel", "/history").put("route", "frontend").put("card", JSONObject().put("type", "tile"))))
         assertTrue("compared as HA draws it", refused(JSONObject().put("panel", "/history").put("route", "frontend").put("compare", "route")))
         assertTrue("no dashboard to build", runCatching { ok.dashboardJson(root) }.isFailure)

@@ -111,6 +111,39 @@ class ScreenPolicyTest {
         return woke
     }
 
+    /** #1922: someone arrives at one presence source while another already reads near (a phone's stuck proximity sensor). */
+    private fun arrivalAtAScreenThatIsOff(settings: Settings): Boolean {
+        ShadowLog.clear()
+        val presence = FakeSource()
+        val screen = policy(presence = presence, settings = settings)
+        screen.start(context)
+        presence.presence!!(true, 0f) // the proximity sensor reads near
+        screen.sleep("home assistant")
+        shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(false)
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        advance(10)
+        assertFalse(screen.screenOn)
+        ShadowLog.clear()
+
+        screen.arrived()
+
+        val woke = ShadowLog.getLogsForTag("Test.Screen").any { it.msg == "wake (approach)" }
+        screen.stop()
+        return woke
+    }
+
+    @Test fun anArrivalWhilePresenceIsAlreadyNearWakesLikeAnApproach() {
+        assertTrue(arrivalAtAScreenThatIsOff(Settings(screenMode = "presence")))
+        assertFalse("not in always (#601)", arrivalAtAScreenThatIsOff(Settings(screenMode = "always")))
+        assertFalse(arrivalAtAScreenThatIsOff(Settings(screenMode = "presence", wakeOnApproach = false)))
+    }
+
+    @Test fun anArrivalBeforeStartDoesNothing() {
+        ShadowLog.clear()
+        policy(presence = FakeSource(), settings = Settings(screenMode = "presence")).arrived()
+        assertTrue(ShadowLog.getLogsForTag("Test.Screen").none { it.msg == "wake (approach)" })
+    }
+
     /** #601: the Mirror's camera turned on a screen Home Assistant had turned off, in "always". */
     @Test fun alwaysDoesNotWakeOnApproachAndStillReportsPresence() {
         assertFalse(approachToAScreenThatIsOff(Settings(screenMode = "always")))

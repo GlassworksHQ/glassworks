@@ -17,6 +17,10 @@ line of each version is what Home Assistant shows on the update card. A change o
   moving the brightness slider and turned its Auto brightness off, a little after you'd turned it on (#1962). It now
   leaves those changes alone. With Android's Adaptive brightness off, moving the slider still hands the brightness back
   to it.
+- **On phones whose proximity sensor reads "near" while the screen is off, the Camera pane wakes the screen again.**
+  On some phones (a Galaxy A41 in #1922) the proximity sensor reports someone near for as long as the screen is off.
+  Glassworks only woke when nobody-near turned into someone-near, so the camera seeing you walk up changed nothing.
+  The camera seeing someone arrive now wakes the screen, whatever the proximity sensor reads.
 
 ## [1.1.3] - 2026-12-11
 
