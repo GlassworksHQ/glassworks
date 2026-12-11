@@ -1016,7 +1016,7 @@
   "report.trap": "Leave this empty",
   "report.preview": "Preview",
   "report.button": "Tell us how it goes",
-  "credit.built": "This {what} is built by {who} as part of {project}.",
+  "credit.built.image": "This image is built by {who} as part of {project}.",
   "credit.uses": "Uses {project} by {who}.",
   "credit.and": "and",
   "credit.item": "{project} by {who}",

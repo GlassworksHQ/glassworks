@@ -31,15 +31,15 @@ const Glyph = () => (
 
 /**
  * One credit, next to the step that uses it: "Uses Magisk by topjohnwu." With `built` (what the step
- * hands over, e.g. `image`): "This image is built by <its maker> as part of <the project>."
+ * hands over, only `image` so far, each with its own message): "This image is built by <its maker> as part of <the project>."
  */
-export function Credit({ c, built }: { c: FrameCredit; built?: string }) {
+export function Credit({ c, built }: { c: FrameCredit; built?: 'image' }) {
   const t = useKilnT();
   return (
     <p className={`small ${s.credit}`}>
       <Glyph />
       <span>{built
-        ? rich(t, 'credit.built', { who: <To l={c.who} />, project: <To l={c.project} /> }, { what: built })
+        ? rich(t, 'credit.built.image', { who: <To l={c.who} />, project: <To l={c.project} /> })
         : rich(t, 'credit.uses', { project: <To l={c.project} />, who: <To l={c.who} /> })}</span>
     </p>
   );
