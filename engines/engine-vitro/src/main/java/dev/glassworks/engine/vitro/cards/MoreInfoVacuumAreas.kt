@@ -355,7 +355,7 @@ internal class AreaGrid(private val ctx: VitroCardContext) : ViewGroup(ctx.conte
 }
 
 /**
- * `.area-card`: at least 80 px, 12 px inside a 1 px `--divider-color` border with the card's radius, on
+ * `.area-card`: at least 80 px of content, 12 px inside a 1 px `--divider-color` border with the card's radius, on
  * `--card-background-color`; the area's icon (28 px, `--secondary-text-color`, the primary color picked) over its name
  * (14 px, `line-height: 1.2`, centered, at least 32 px), 8 px apart, centered. Picked, `::before` lays
  * `--primary-color` at 20 % over the name (the icon and the badge, positioned, are over it), and a 20 px
@@ -397,8 +397,10 @@ internal class AreaPickCard(private val ctx: VitroCardContext, name: String, ico
             topMargin = ctx.px(6f)
             marginEnd = ctx.px(6f)
         })
-        setPadding(ctx.px(12f), ctx.px(12f), ctx.px(12f), ctx.px(12f))
-        minimumHeight = ctx.px(80f)
+        // `box-sizing: content-box`: 12 px of padding inside the 1 px border, and `min-height: 80px` is the content's,
+        // so the card is at least 80 + 24 + 2 = 106 px tall (the border drawn inside the view takes its room here).
+        setPadding(ctx.px(13f), ctx.px(13f), ctx.px(13f), ctx.px(13f))
+        minimumHeight = ctx.px(106f)
         clipToOutline = true
         isClickable = true
         isFocusable = true
