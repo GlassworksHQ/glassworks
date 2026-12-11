@@ -18,6 +18,9 @@ import { onDeviceDemo } from './demo';
 import {
   SETTINGS_LINKS, abiFor, buildFor, download, firstScreen, loadRelease, rail, type Abi, type Line, type Release, type TabletScreen,
 } from './model';
+import { useText } from '../../i18n/I18n';
+import { useKilnT } from '../../i18n/kiln';
+import { rich } from '../../i18n/rich';
 import '../usb.css';
 import './onDevice.css';
 
@@ -29,9 +32,10 @@ const WhereContext = createContext<Where | undefined>(undefined);
 const useWhere = (): Where => useContext(WhereContext)!;
 
 function Path({ path }: { path: string[] }) {
+  const t = useKilnT();
   return (
     <span className="path">
-      {path.map((p, i) => <Fragment key={i}>{i > 0 && <i aria-label="then">›</i>}<span>{p}</span></Fragment>)}
+      {path.map((p, i) => <Fragment key={i}>{i > 0 && <i aria-label={t('usb.path.then')}>›</i>}<span>{p}</span></Fragment>)}
     </span>
   );
 }
@@ -40,17 +44,20 @@ const SWITCH = 'USB debugging';
 const pageOf = (p: Place) => (p.path.at(-1) === SWITCH ? p.path.slice(0, -1) : p.path);
 
 /** What the page calls the device, and whether it is sure (a model read, not guessed from GPU and screen). */
-function nameOf(on: OnDevice): string {
+function nameOf(t: T, on: OnDevice): string {
   const { model, brand } = on.identified;
-  if (model) return `${on.modelCode ? 'This is' : 'This looks like'} a ${model.name}`;
-  if (brand) return `This is a ${brand.name} ${on.form}`;
-  return `This is an Android ${on.form}`;
+  if (model) return on.modelCode ? t('onDevice.name.model', { name: model.name }) : t('onDevice.name.looksLike', { name: model.name });
+  if (brand) return t('onDevice.name.brand', { brand: brand.name, form: on.form });
+  return t('onDevice.name.android', { form: on.form });
 }
 
-function versionText(on: OnDevice, needs: UsbOnDevice['needs']): string {
-  if (on.release) return `Android ${on.release}`;
-  return on.app === 'generic' ? needs.generic : 'Android version not shown';
+/** The release Android runs, without the word "Android" (the facts list's line), or what the page says instead. */
+function versionText(t: T, on: OnDevice, needs: UsbOnDevice['needs']): string {
+  if (on.release) return t('onDevice.android', { release: on.release });
+  return on.app === 'generic' ? needs.generic : t('onDevice.noVersion');
 }
+
+type T = ReturnType<typeof useKilnT>;
 
 interface P { on: OnDevice; go: (s: TabletScreen) => void }
 
@@ -65,71 +72,76 @@ export function lookOf(on: OnDevice, page: string, frames: readonly FrameDesign[
 }
 
 function Device({ on, go }: P) {
+  const t = useKilnT();
   const { dev, base } = useWhere();
   const f = on.identified.model?.frame ? FRAMES.find((x) => x.id === on.identified.model!.frame) : undefined;
   const look = lookOf(on, dev.id);
   const facts = f ? (
     <div className="fc tab-fc">
       <div className="spread"><b>{f.name}</b><span className="pill soon">{STAGE_TEXT[f.status]}</span></div>
-      <span className="kind">{KIND_TEXT[f.kind]} · {versionText(on, dev.onDevice.needs)}</span>
+      <span className="kind">{KIND_TEXT[f.kind]} · {versionText(t, on, dev.onDevice.needs)}</span>
     </div>
   ) : (
     <dl className="kv">
-      <dt>Android</dt><dd>{versionText(on, dev.onDevice.needs).replace(/^Android /, '')}</dd>
-      {on.modelCode && <><dt>Model</dt><dd>{on.identified.model ? `${on.identified.model.name} (${on.modelCode})` : on.modelCode}</dd></>}
-      <dt>Tested</dt><dd>Not yet. <ReportButton prefill={onDevicePrefill(on, 'device')} /></dd>
+      <dt>Android</dt><dd>{on.release ?? (on.app === 'generic' ? dev.onDevice.needs.generic.replace(/^Android /, '') : t('onDevice.facts.noVersion'))}</dd>
+      {on.modelCode && <><dt>{t('onDevice.facts.model')}</dt><dd>{on.identified.model ? `${on.identified.model.name} (${on.modelCode})` : on.modelCode}</dd></>}
+      <dt>{t('onDevice.facts.tested')}</dt><dd>{t('onDevice.facts.notYet')} <ReportButton prefill={onDevicePrefill(on, 'device')} /></dd>
     </dl>
   );
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{nameOf(on)}</h2>
-      <p className="lede">Install Glassworks right from this browser — no computer needed.</p>
+      <h2 id="h">{nameOf(t, on)}</h2>
+      <p className="lede">{t('onDevice.device.lede')}</p>
       {/* the model and what the page read of it side by side (stacked on a phone); without a model, the facts alone */}
       {look ? (
         <div className="tab-device">
           <div className="tab-model">
-            <DeviceModel id={`on-device-${look.id}`} model={look.model} label={f ? f.name : `An Android ${on.form}`} screen={RENDERS[look.id]} priority />
+            <DeviceModel id={`on-device-${look.id}`} model={look.model} label={f ? f.name : t('onDevice.model.label', { form: on.form })} screen={RENDERS[look.id]} priority />
           </div>
           {facts}
         </div>
       ) : facts}
       {on.app === 'either' && <p className="small">{dev.onDevice.needs.either}</p>}
       <div className="foot">
-        <span className="links"><Link className="link" href={base}>Installing from a computer?</Link></span>
-        <button type="button" className="btn ember" onClick={() => go('get')}>Continue</button>
+        <span className="links"><Link className="link" href={base}>{t('onDevice.device.computer')}</Link></span>
+        <button type="button" className="btn ember" onClick={() => go('get')}>{t('common.continue')}</button>
       </div>
     </section>
   );
 }
 
 function Elsewhere({ onTablet }: { onTablet: () => void }) {
+  const t = useKilnT();
   const { dev, base, here } = useWhere();
   const [shown, setShown] = useState('');
   useEffect(() => setShown(`${location.host}${here}`), [here]);
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{`Open this page on ${dev.the}`}</h2>
-      <p className="lede">{`This page installs Glassworks directly from the browser on your Android ${dev.short}.`}</p>
-      <div className="well"><span className="grow"><span className="small">{`On ${dev.the}, open`}</span><code className="addr">{shown}</code></span></div>
+      <h2 id="h">{t('onDevice.elsewhere.title', { the: dev.the })}</h2>
+      <p className="lede">{t('onDevice.elsewhere.lede', { short: dev.short })}</p>
+      <div className="well"><span className="grow"><span className="small">{t('onDevice.elsewhere.open', { the: dev.the })}</span><code className="addr">{shown}</code></span></div>
       <div className="foot">
-        <span className="links"><button type="button" className="link" onClick={onTablet}>{`I'm already on ${dev.the}`}</button></span>
-        <Link className="btn ghost" href={base}>Install from this computer</Link>
+        <span className="links"><button type="button" className="link" onClick={onTablet}>{t('onDevice.elsewhere.already', { the: dev.the })}</button></span>
+        <Link className="btn ghost" href={base}>{t('onDevice.elsewhere.computer')}</Link>
       </div>
     </section>
   );
 }
 
 function TooOld({ on }: { on: OnDevice }) {
+  const t = useKilnT();
   return (
     <section className="card err" aria-labelledby="h">
-      <h2 id="h">Glassworks needs Android 6 or newer</h2>
-      <p className="lede">This {on.form} runs Android {on.release}. Nothing was downloaded.</p>
-      <div className="foot"><span /><Link className="btn ghost" href="/">Pick another panel</Link></div>
+      <h2 id="h">{t('onDevice.tooOld.title')}</h2>
+      <p className="lede">{t('onDevice.tooOld.lede', { form: on.form, release: on.release ?? '' })}</p>
+      <div className="foot"><span /><Link className="btn ghost" href="/">{t('onDevice.tooOld.pick')}</Link></div>
     </section>
   );
 }
 
 function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Release>>; load: (l: Line) => void }) {
+  const t = useKilnT();
+  const tx = useText();
   const { dev } = useWhere();
   const [legacy, setLegacy] = useState(buildFor(on) === 'legacy');
   // Kiln picks the build from what the browser runs as (issue 700); the person never picks 32 or 64-bit
@@ -140,91 +152,93 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
   const other: Abi = guess.abi === 'arm64-v8a' ? 'armeabi-v7a' : 'arm64-v8a';
   // only where the browser said nothing: the other build, should Android refuse this one
   const retry = !guess.sure && download(r, other);
-  const buildSwitch = on.app === 'either' && <button key="build" type="button" className="link" onClick={() => setLegacy(!legacy)}>{legacy ? 'Android 8 or newer? Get Glassworks' : 'Android 6 or 7? Get the legacy build'}</button>;
+  const buildSwitch = on.app === 'either' && <button key="build" type="button" className="link" onClick={() => setLegacy(!legacy)}>{legacy ? t('onDevice.get.newer') : t('onDevice.get.older')}</button>;
   const links = (...b: ReactNode[]) => b.filter(Boolean).map((x, i) => <Fragment key={i}><span aria-hidden="true">·</span>{x}</Fragment>);
 
   if (r.state === 'none') {
     return (
       <section className="card" aria-labelledby="h">
-        <span className="row"><span className="pill soon">Not released yet</span></span>
-        <h2 id="h">{`${dev.app} isn't out yet`}</h2>
-        <p className="lede">Once a release is published, you&apos;ll be able to download it right here. Follow the project on GitHub to hear first.</p>
+        <span className="row"><span className="pill soon">{t('onDevice.none.pill')}</span></span>
+        <h2 id="h">{t('onDevice.none.title', { app: dev.app })}</h2>
+        <p className="lede">{t('onDevice.none.lede')}</p>
         <div className="foot">
-          <span className="links"><button type="button" className="link" onClick={() => go('device')}>Back</button>{links(buildSwitch)}</span>
-          <a className="btn ghost" href={dev.off.follow}>Follow it on GitHub</a>
+          <span className="links"><button type="button" className="link" onClick={() => go('device')}>{t('common.back')}</button>{links(buildSwitch)}</span>
+          <a className="btn ghost" href={dev.off.follow}>{t('usb.off.follow')}</a>
         </div>
       </section>
     );
   }
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">Get Glassworks</h2>
-      <p className="lede">Download the app below, then open the file to install it.</p>
-      {r.state === 'loading' && <p className="status work" role="status">Checking for the latest release…</p>}
+      <h2 id="h">{t('onDevice.get.title')}</h2>
+      <p className="lede">{t('onDevice.get.lede')}</p>
+      {r.state === 'loading' && <p className="status work" role="status">{t('onDevice.get.checking')}</p>}
       {r.state === 'error' && <>
-        <p className="status err" role="alert">Kiln couldn&apos;t load the releases ({r.why}). Try again in a moment.</p>
-        <span className="row"><button type="button" className="btn ghost" onClick={() => load(line)}>Try again</button></span>
+        <p className="status err" role="alert">{t('onDevice.get.error', { why: tx(r.why) })}</p>
+        <span className="row"><button type="button" className="btn ghost" onClick={() => load(line)}>{t('common.tryAgain')}</button></span>
       </>}
-      {r.state === 'out' && !dl && <p className="status err" role="alert">{`Glassworks ${r.version} has no build for this ${on.form} yet.`}</p>}
+      {r.state === 'out' && !dl && <p className="status err" role="alert">{t('onDevice.get.noBuild', { version: r.version, form: on.form })}</p>}
       {dl && (
         <div className="well">
           <span className="grow">
-            <b className="fg">Glassworks {dl.version}{legacy ? ', legacy build' : ''}</b>
-            <span className="small">{legacy ? 'For Android 6 and 7' : 'For Android 8 and newer'}</span>
+            <b className="fg">{legacy ? t('onDevice.get.legacyVersion', { version: dl.version }) : t('onDevice.get.version', { version: dl.version })}</b>
+            <span className="small">{legacy ? t('onDevice.get.for67') : t('onDevice.get.for8')}</span>
           </span>
-          <a className="btn ember" href={dl.href} download={dl.name}>Download</a>
+          <a className="btn ember" href={dl.href} download={dl.name}>{t('done.backup.download')}</a>
         </div>
       )}
       <ol className="num">
         {legacy && (
-          <li><b>First</b> <Path path={['Settings', 'Security', 'Unknown sources']} /> <a className="link" href={SETTINGS_LINKS.settings}>Open Settings</a>
-            <small>Turn on <b>Unknown sources</b>, so Android installs an app from outside its store.</small>
+          <li><b>{t('onDevice.get.first')}</b> <Path path={[t('onDevice.path.settings'), t('onDevice.path.security'), t('onDevice.path.unknown')]} /> <a className="link" href={SETTINGS_LINKS.settings}>{t('onDevice.get.openSettings')}</a>
+            <small>{rich(t, 'onDevice.get.unknown', { unknown: <b>{t('onDevice.path.unknown')}</b> })}</small>
           </li>
         )}
-        <li><b>Open</b> the downloaded file when it finishes.<small>Tap it in your notifications or in your browser&apos;s Downloads list.</small></li>
-        {!legacy && <li><b>Allow</b> this browser if Android asks.<small>Tap <b>Settings</b>, turn on <b>Allow from this source</b>, then go back.</small></li>}
-        <li><b>Install</b><small>If Android says “App not installed”, {retry
-          ? <a className="link" href={retry.href} download={retry.name}>download the other build</a>
-          : <ReportButton prefill={onDevicePrefill(on, 'get', dl?.version)}>let us know</ReportButton>}.</small></li>
+        <li>{rich(t, 'onDevice.get.open', { open: <b>{t('onDevice.get.open.word')}</b> })}<small>{t('onDevice.get.open.where')}</small></li>
+        {!legacy && <li>{rich(t, 'onDevice.get.allow', { allow: <b>{t('onDevice.get.allow.word')}</b> })}<small>{rich(t, 'onDevice.get.allow.how', { settings: <b>{t('onDevice.path.settings')}</b>, source: <b>{t('onDevice.get.allow.source')}</b> })}</small></li>}
+        <li><b>{t('onDevice.get.install')}</b><small>{rich(t, 'onDevice.get.notInstalled', { action: retry
+          ? <a className="link" href={retry.href} download={retry.name}>{t('onDevice.get.otherBuild')}</a>
+          : <ReportButton prefill={onDevicePrefill(on, 'get', dl?.version)}>{t('onDevice.get.letUsKnow')}</ReportButton> })}</small></li>
       </ol>
       <div className="foot">
         <span className="links">
-          <button type="button" className="link" onClick={() => go('device')}>Back</button>
+          <button type="button" className="link" onClick={() => go('device')}>{t('common.back')}</button>
           {links(buildSwitch)}
         </span>
-        <button type="button" className="btn ghost" onClick={() => go('setup')}>I&apos;ve installed it</button>
+        <button type="button" className="btn ghost" onClick={() => go('setup')}>{t('onDevice.get.installed')}</button>
       </div>
     </section>
   );
 }
 
 function Setup({ go }: Pick<P, 'go'>) {
+  const t = useKilnT();
   const { dev } = useWhere();
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">Open Glassworks</h2>
-      <p className="lede">{`Setup walks you through the rest right on ${dev.the}.`}</p>
+      <h2 id="h">{t('onDevice.setup.title')}</h2>
+      <p className="lede">{t('onDevice.setup.lede', { the: dev.the })}</p>
       <ol className="num">
-        <li><b>Home Assistant</b><small>{`Sign in, then add ${dev.the} in Home Assistant.`}</small></li>
-        <li><b>Panes</b><small>Choose which features you want. Android asks for the microphone for Assist, and the camera for the camera pane.</small></li>
-        <li><b>This device</b><small>Make Glassworks the home screen, and let it turn the screen off when idle.</small></li>
-        <li><b>Silent updates</b><small>On Android 12 and newer, let Glassworks install its own updates automatically.</small></li>
+        <li><b>Home Assistant</b><small>{t('onDevice.setup.ha', { the: dev.the })}</small></li>
+        <li><b>{t('onDevice.setup.panesTitle')}</b><small>{t('onDevice.setup.panes')}</small></li>
+        <li><b>{t('onDevice.setup.device')}</b><small>{t('onDevice.setup.device.body')}</small></li>
+        <li><b>{t('onDevice.setup.updates')}</b><small>{t('onDevice.setup.updates.body')}</small></li>
       </ol>
       <div className="well">
         <span className="grow">
-          <span>One optional permission needs a computer</span>
-          <span className="small">Allowing the Bluetooth proxy to turn on Location automatically requires a quick one-time USB step. Glassworks works great without it.</span>
+          <span>{t('onDevice.setup.optional')}</span>
+          <span className="small">{t('onDevice.setup.optional.body')}</span>
         </span>
       </div>
       <div className="foot">
-        <span className="links"><button type="button" className="link" onClick={() => go('get')}>Back</button></span>
-        <button type="button" className="btn ghost" onClick={() => go('kiln')}>Finish with Kiln</button>
+        <span className="links"><button type="button" className="link" onClick={() => go('get')}>{t('common.back')}</button></span>
+        <button type="button" className="btn ghost" onClick={() => go('kiln')}>{t('onDevice.setup.kiln')}</button>
       </div>
     </section>
   );
 }
 
 function Kiln({ on, go }: P) {
+  const t = useKilnT();
   const { dev, base } = useWhere();
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Identified>();
@@ -235,35 +249,35 @@ function Kiln({ on, go }: P) {
   useEffect(() => setHere(`${location.host}${base}`), [base]);
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">Turn on USB debugging</h2>
-      <p className="lede">Then connect to Kiln on a computer to grant that extra permission over USB. Your Glassworks settings stay untouched.</p>
+      <h2 id="h">{t('usb.debug.title')}</h2>
+      <p className="lede">{t('onDevice.kiln.lede')}</p>
       <ol className="num">
-        <li><b>Open</b> <Path path={st.unlock.path} /> <a className="link" href={SETTINGS_LINKS.about}>Open it</a>
-          <small>Tap <b>{st.unlock.tap}</b> seven times, until it says you&apos;re a developer.{st.unlock.note && <> {st.unlock.note}</>}</small>
+        <li><b>{t('usb.debug.open')}</b> <Path path={st.unlock.path} /> <a className="link" href={SETTINGS_LINKS.about}>{t('onDevice.kiln.openIt')}</a>
+          <small>{rich(t, 'usb.debug.tap', { tap: <b>{st.unlock.tap}</b> })}{st.unlock.note && <> {st.unlock.note}</>}</small>
         </li>
-        <li><b>Then</b> {one && <Path path={pageOf(st.debugging[0]!)} />}
+        <li><b>{t('usb.debug.then')}</b> {one && <Path path={pageOf(st.debugging[0]!)} />}
           {!one && (
             <ul className="when">
               {st.debugging.map((p) => <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={pageOf(p)} /></li>)}
             </ul>
           )}
-          <small>Turn on <b>{SWITCH}</b>. Android doesn&apos;t open Developer options from a link.{st.debugging.map((p) => p.note).filter(Boolean).map((n) => ` ${n}`).join('')}</small>
+          <small>{rich(t, 'onDevice.kiln.turnOn', { switch: <b>{SWITCH}</b> })}{st.debugging.map((p) => p.note).filter(Boolean).map((n) => ` ${n}`).join('')}</small>
         </li>
-        <li><b>On a computer</b>, open <code>{here}</code> in Chrome or Edge, and plug the {on.form} in.</li>
+        <li>{rich(t, 'onDevice.kiln.computer', { onComputer: <b>{t('onDevice.kiln.onComputer')}</b>, here: <code>{here}</code> }, { form: on.form })}</li>
       </ol>
       {picking && (
-        <RadioGroup.Root className="brands" value={id.brand?.id ?? (picked ? 'other' : '')} aria-label="Your brand"
+        <RadioGroup.Root className="brands" value={id.brand?.id ?? (picked ? 'other' : '')} aria-label={t('onDevice.kiln.brand')}
           onValueChange={(v) => setPicked(dev.identifyPicked(v === 'other' ? undefined : v))}>
           {dev.brands.map((b) => <RadioGroup.Item key={b.id} value={b.id} className="brand-pick">{b.name}</RadioGroup.Item>)}
-          <RadioGroup.Item value="other" className="brand-pick">Other<small>Android&apos;s general steps</small></RadioGroup.Item>
+          <RadioGroup.Item value="other" className="brand-pick">{t('usb.brand.other')}<small>{t('usb.brand.otherSteps')}</small></RadioGroup.Item>
         </RadioGroup.Root>
       )}
       <div className="foot">
         <span className="small">
-          Steps from {st.sources.map((src, i) => <span key={src.href}>{i > 0 && ' and '}<a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a></span>)}
-          {' · '}{!picking && <button type="button" className="link" onClick={() => setPicking(true)}>{id.pick ? 'Pick your brand' : 'Different on yours?'}</button>}
+          {rich(t, 'usb.debug.sources', { sources: st.sources.map((src, i) => <span key={src.href}>{i > 0 && ` ${t('usb.debug.and')} `}<a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a></span>) })}
+          {' · '}{!picking && <button type="button" className="link" onClick={() => setPicking(true)}>{id.pick ? t('onDevice.kiln.pickBrand') : t('usb.debug.different')}</button>}
         </span>
-        <button type="button" className="btn ghost" onClick={() => go('setup')}>Back</button>
+        <button type="button" className="btn ghost" onClick={() => go('setup')}>{t('common.back')}</button>
       </div>
     </section>
   );
@@ -283,7 +297,8 @@ export function TabletScreens({ on: read, start, load }: { on: OnDevice; start?:
     const lines: Line[] = on.app === 'either' ? [dev.onDevice.lines.generic, dev.onDevice.lines.legacy] : [dev.onDevice.lines[buildFor(on)]];
     for (const l of lines) if (!releases[l]) fetchLine(l);
   }, [screen, on]);
-  useEffect(() => { document.title = `Android ${dev.short} · Kiln`; }, [dev]);
+  const t = useKilnT();
+  useEffect(() => { document.title = t('onDevice.title', { short: dev.short }); }, [dev, t]);
   useEffect(() => { window.scrollTo?.(0, 0); }, [screen]);
   const steps = rail(screen);
   const level = { device: 0, elsewhere: 0, 'too-old': 0, get: 1, setup: 2, kiln: 2 }[screen];
@@ -310,6 +325,7 @@ export function OnDeviceFrame({ frame: dev, base, children }: { frame: UsbFrame 
  * the frame's sim (?demo=…, development only).
  */
 export function OnDevicePage({ frame: dev, sim, base }: { frame: UsbFrame & { onDevice: UsbOnDevice }; sim?: UsbSim; base: string }) {
+  const t = useKilnT();
   const [start, setStart] = useState<{ on: OnDevice; screen?: TabletScreen; load: (line: Line) => Promise<Release> }>();
   useEffect(() => {
     const demo = DEMO_ON ? new URLSearchParams(location.search).get('demo') : null;
@@ -321,7 +337,7 @@ export function OnDevicePage({ frame: dev, sim, base }: { frame: UsbFrame & { on
     <OnDeviceFrame frame={dev} base={base}>
       {start ? <TabletScreens on={start.on} start={start.screen} load={start.load} /> : (
         <Shell steps={rail('device')} level={0}>
-          <section className="card"><p className="status work" role="status">Checking your device…</p></section>
+          <section className="card"><p className="status work" role="status">{t('onDevice.checking')}</p></section>
         </Shell>
       )}
     </OnDeviceFrame>
