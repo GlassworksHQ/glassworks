@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import android.animation.ObjectAnimator
 import android.app.Activity
 import android.app.Application
 import android.view.View
@@ -12,6 +13,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.HaControlButton
 import dev.glassworks.engine.vitro.cards.HaControlSwitchView
+import dev.glassworks.engine.vitro.cards.MoreInfoLockView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.TextControlButton
 import dev.glassworks.engine.vitro.data.EntityState
@@ -194,24 +196,32 @@ class MoreInfoLockTest {
     @Test
     fun movingAndJammedLocksPulseUntilTheStateSettles() {
         val sheet = open("locking")
-        fun tick() = ShadowLooper.idleMainLooper(300, java.util.concurrent.TimeUnit.MILLISECONDS)
+        // Robolectric caps infinite repeats and can finish the animation while the sheet opens.
+        // Seek the real animator to HA's halfway keyframe before checking which view faded.
+        fun halfway() {
+            val view = all(sheet).filterIsInstance<MoreInfoLockView>().single()
+            val pulse = MoreInfoLockView::class.java.getDeclaredField("pulse").apply { isAccessible = true }.get(view) as? ObjectAnimator
+            checkNotNull(pulse) { "no status pulse" }
+            assertEquals(1_000L, pulse.duration)
+            if (!pulse.isStarted) pulse.start()
+            pulse.currentPlayTime = 500L
+        }
         fun change(state: String) {
             store.putLocal(EntityState(LOCK, state, mapOf("friendly_name" to "Front door")))
             idle()
         }
         for (state in listOf("locking", "unlocking")) {
             change(state)
-            tick()
+            halfway()
             val icon = all(sheet.switch()).filterIsInstance<MdiIconView>().single()
-            assertTrue("$state pulses", icon.alpha < 1f)
+            assertEquals("$state pulses", 0f, icon.alpha, 0.01f)
             change("locked")
-            tick()
             assertEquals(1f, icon.alpha, 0f)
         }
         change("jammed")
-        tick()
+        halfway()
         val status = all(sheet).filterIsInstance<MdiIconView>().single { it.isShown && it.width > sheet.resources.displayMetrics.density * 70 }
-        assertTrue("the whole jammed circle pulses", (status.parent as View).alpha < 1f)
+        assertEquals("the whole jammed circle pulses", 0f, (status.parent as View).alpha, 0.01f)
         change("locked")
         assertEquals(1f, (status.parent as View).alpha, 0f)
     }
