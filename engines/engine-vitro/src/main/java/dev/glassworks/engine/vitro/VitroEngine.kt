@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -361,7 +360,7 @@ class VitroEngine(
             override fun onPageStop(success: Boolean) { if (fallbackInFront()) host.onPageStop(success) }
             override fun onFirstPaint() {
                 fallbackPainted = true
-                handoffPicture = null
+                handoff.drop()
                 if (fallbackInFront()) host.onFirstPaint()
             }
             override fun onLocationChange(url: String?) {
@@ -480,14 +479,8 @@ class VitroEngine(
          */
         private var fallbackPainted = false
 
-        /**
-         * The native dashboard as it was when [openInFallback] put the fallback in front of it: what [capture] answers
-         * until the fallback paints (#1905). The core asks for a picture as a page change starts and holds it on screen,
-         * with its loading bar, until the new page is ready; with none it covers the panel with its full "Connecting to
-         * Home Assistant" screen for as long as HA's frontend takes to load in the fallback's fresh session. Handed over
-         * once ([capture]), and dropped when the fallback paints or the native view comes back.
-         */
-        private var handoffPicture: Bitmap? = null
+        /** The dashboard as it was when HA's frontend took the page: [capture]'s answer until the fallback paints (#1905). */
+        private val handoff = HandoffPicture(container, vitroView) { Log.i(logTag, it) }
 
         private fun fallbackInFront(): Boolean = fallbackPage?.view?.visibility == View.VISIBLE
 
@@ -1302,16 +1295,11 @@ class VitroEngine(
         override fun capture(done: (Bitmap?) -> Unit) {
             val activeFallback = fallbackPage
             if (activeFallback != null && activeFallback.view.visibility == View.VISIBLE) {
-                if (fallbackPainted) activeFallback.capture(done)
-                else {
-                    // Not painted yet: the dashboard it was opened over, which is what the panel last showed.
-                    val held = handoffPicture
-                    handoffPicture = null
-                    main.post { done(held) }
-                }
+                // Not painted yet: the dashboard it was opened over, what the panel last showed ([HandoffPicture]).
+                if (fallbackPainted) activeFallback.capture(done) else handoff.handOver().let { held -> main.post { done(held) } }
                 return
             }
-            main.post { done(nativePicture()) }
+            main.post { done(handoff.draw()) }
         }
 
         private fun handleFromHost(m: JSONObject) {
@@ -1401,21 +1389,8 @@ class VitroEngine(
             if (displayedDashboard == (currentOrigin to urlPath)) displayedDashboard = null
         }
 
-        /** A picture of the native dashboard as it is drawn now, or null with no size yet (or no memory for one). Main thread. */
-        private fun nativePicture(): Bitmap? {
-            val w = container.width
-            val h = container.height
-            if (w <= 0 || h <= 0) return null
-            return runCatching {
-                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
-                    // With the screen off the cards wait: they're brought up to date for this picture alone.
-                    vitroView.drawCurrent { container.draw(Canvas(b)) }
-                }
-            }.onFailure { Log.w(logTag, "No picture of the native dashboard: $it") }.getOrNull()
-        }
-
         private fun showVitroLayer() {
-            handoffPicture = null
+            handoff.drop()
             val left = fallbackInFront()
             if (frontendDrawn != null) {
                 frontendDrawn = null
@@ -1465,10 +1440,7 @@ class VitroEngine(
          */
         private fun openInFallback(url: String, why: ViewDrawing, viewIndex: Int = -1) {
             Log.i(logTag, "Routing non-dashboard URL to fallback engine: ${forLog(url)}")
-            // The native dashboard on screen, taken before the fallback covers it (a new fallback page's view is shown
-            // as it's made): the core holds it while HA's page loads ([handoffPicture]). None while the fallback already
-            // shows a page (the native view is gone then): that isn't the dashboard.
-            handoffPicture = if (vitroView.visibility == View.VISIBLE) nativePicture() else null
+            handoff.take() // before a new fallback page, whose view starts shown, covers the dashboard
             fallbackLocation = url
             frontendDrawn = why
             frontendIndex = viewIndex
