@@ -5,6 +5,7 @@
 package dev.glassworks.manage
 
 import dev.glassworks.dock.DockRow
+import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.VitroDrawingRows
 import dev.glassworks.pane.BLUEPRINTS
 import dev.glassworks.pane.BlueprintAction
@@ -256,7 +257,11 @@ ${foot(viewer)}"""
                 ?: item.cards?.let { lines -> cards(v, section, key, item, lines) } ?: edit(item.title, safe { SettingsChange.shown(item) })
             is SettingsItem.SignIn -> edit(item.title, safe { item.shown(item.isSet()) })
             // As the panel: a line that says what's missing and can be set is amber (fixable).
-            is SettingsItem.Info -> row(safe { item.title() }, safe { item.detail() }, fix = runCatching { item.fixable() }.getOrDefault(false))
+            // About's star line: the panel shows GitHub's address; here the row links to it, in a new tab.
+            is SettingsItem.Info -> if (safe { item.title() } == CoreSettings.STAR_TITLE) {
+                """<a class="row" href="https://${CoreSettings.STAR_ADDRESS}" target="_blank" rel="noopener noreferrer"><div><b>${esc(CoreSettings.STAR_TITLE)}</b>""" +
+                    """<span>${esc(safe { item.detail() })}</span></div><i class="chev" aria-hidden="true">↗</i></a>"""
+            } else row(safe { item.title() }, safe { item.detail() }, fix = runCatching { item.fixable() }.getOrDefault(false))
             is SettingsItem.Note -> """<div class="row static note"><span>${esc(safe { item.text() })}</span></div>"""
             // Another section's page opens here as on the panel; what the link opens, its twin under its title (#518).
             // Only another app (Android's settings, the licences) is on the panel alone: say so, rather than drop the row.

@@ -10,6 +10,7 @@ import { ClarityPanel, VitroChip } from "@/components/clarity/Clarity";
 import { ClarityChipLink } from "@/components/clarity/ClarityChipLink";
 import { CompletenessPanel } from "@/components/completeness/Completeness";
 import { RecipeList } from "@/components/Recipes";
+import { StarOnGitHub } from "@/components/StarOnGitHub";
 import { CLARITY, clarityFor, vitroFor } from "@/lib/clarity";
 import { downloadLink, frameById, frames, installLink } from "@/lib/frames";
 import { obtainiumLink } from "@/lib/obtainium";
@@ -166,6 +167,7 @@ async function Device({ params }: { params: Params }) {
               </>
             )}
           </p>
+          <StarOnGitHub />
         </div>
         <HeroModel f={d} />
       </header>

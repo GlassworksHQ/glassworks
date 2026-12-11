@@ -35,6 +35,7 @@ import { keptUsb } from './usbActivity';
 import { USB_DEMOS, usbDemo, type UsbDemo } from './usbDemo';
 import { ScreenLockBlock } from './ScreenLockBlock';
 import { ReportButton } from '../report/ReportDialog';
+import { StarOnGitHub } from '../components/StarOnGitHub';
 import { usbPrefill } from '../report/prefill';
 import { OnDevicePage } from './onDevice/OnDevicePage';
 import { UsbSession, usbMode, usbOpen, type Device, type UsbState } from './usbSession';
@@ -478,6 +479,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
       </> : (
         <p className="small">{installed.handoff.why}{` Finish setting up on ${dev.the}: Glassworks shows its setup screen.`}</p>
       )}
+      <StarOnGitHub />
       <Foot back={null}>
         <button type="button" className="btn ghost" onClick={() => void session.undoFromDone()}>Undo</button>
         <span />

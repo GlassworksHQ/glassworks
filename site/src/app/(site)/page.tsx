@@ -4,6 +4,7 @@ import { ListCard, Tile, Tiles, manage as m } from "@/components/Manage";
 import { FrameGrid } from "@/components/FrameGrid";
 import { PaneRows } from "@/components/PaneRows";
 import { KilnGlyph } from "@/components/Glyphs";
+import { StarOnGitHub } from "@/components/StarOnGitHub";
 import { CLARITY, clarityFor, rubric, vitroFor } from "@/lib/clarity";
 import { ClarityChart } from "@/components/clarity/ClarityChart";
 import { blueprints } from "@/lib/blueprints";
@@ -137,6 +138,7 @@ export default async function Home() {
                 How Kiln works →
               </Link>
             </div>
+            <StarOnGitHub />
           </div>
 
           <ol className={`glass ${s.pipeline}`} aria-label="Kiln four-step safety process">
