@@ -162,6 +162,9 @@ class VitroIslandServer(
     val port: Int get() = server?.localPort ?: -1
     val origin: String? get() = port.takeIf { it > 0 }?.let { "http://127.0.0.1:$it" }
 
+    /** Where HA's ingress is served, apart from this origin: nowhere yet. */
+    internal val ingressOrigin: String? get() = null
+
     /**
      * Starts the server once and gives its origin. With a [portMemory], on the port it had last time; when another app
      * holds that one, on a new one (the islands' storage starts over there), which is remembered from then on.

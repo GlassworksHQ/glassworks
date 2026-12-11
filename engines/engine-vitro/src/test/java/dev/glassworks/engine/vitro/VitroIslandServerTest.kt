@@ -118,6 +118,11 @@ class VitroIslandServerTest {
                 if (req.headers["authorization"] == "Bearer renewed-token") HttpResponse(200, mapOf("Content-Type" to "application/json"), "{\"ok\":true}".toByteArray())
                 else HttpResponse.text(401, "401: Unauthorized")
             // An add-on's page through HA's ingress (Scrypted's, for scrypted-camera-card): HA lets it by the session cookie.
+            req.path == "/api/hassio_ingress/fake-ingress-token/hop" ->
+                HttpResponse(302, mapOf("Location" to "/api/hassio_ingress/fake-ingress-token/x"), ByteArray(0))
+            req.path == "/api/hassio_ingress/fake-ingress-token/away" -> HttpResponse(302, mapOf("Location" to "/api/private"), ByteArray(0))
+            req.path == "/api/hassio_ingress/fake-ingress-token/app.js" ->
+                HttpResponse(200, mapOf("Content-Type" to "text/javascript"), "export {};".toByteArray())
             req.path.startsWith("/api/hassio_ingress/fake-ingress-token/") ->
                 HttpResponse(200, mapOf("Content-Type" to "application/json"), "{\"addon\":true}".toByteArray())
             req.path == "/api/camera_proxy/cam" ->
@@ -138,6 +143,8 @@ class VitroIslandServerTest {
         val location: String? = null,
         val cacheControl: String? = null,
         val referrerPolicy: String? = null,
+        /** Every header of the answer, by lowercase name. */
+        val all: Map<String, String> = emptyMap(),
     ) {
         val text get() = String(body, Charsets.UTF_8)
     }
@@ -179,6 +186,7 @@ class VitroIslandServerTest {
                 code, conn.contentType, stream?.use { it.readBytes() } ?: ByteArray(0),
                 conn.getHeaderField("Set-Cookie"), conn.getHeaderField("Location"), conn.getHeaderField("Cache-Control"),
                 conn.getHeaderField("Referrer-Policy"),
+                conn.headerFields.filterKeys { it != null }.map { (k, v) -> k.lowercase() to v.joinToString(", ") }.toMap(),
             )
         } finally {
             conn.disconnect()
@@ -1021,23 +1029,66 @@ class VitroIslandServerTest {
         assertFalse(get("$again/__vitro/island/$id").code == 200)
     }
 
+    /** An address on the island server's ingress origin ([VitroIslandServer.ingressOrigin]), started by a redirect there. */
+    private fun ingressOrigin(): String {
+        island.ensureStarted()
+        island.ingressOrigin?.let { return it }
+        val moved = get(island.ensureStarted() + "/api/hassio_ingress/fake-ingress-token/", capability = false)
+        assertEquals(307, moved.code)
+        return island.ingressOrigin!!
+    }
+
     /**
-     * scrypted-camera-card's route to Scrypted (#1923): HA's ingress, which lets a request in by the `ingress_session`
-     * cookie the card sets for `/api/hassio_ingress/` on the page's own origin. That path is asked as it is (a redirect
-     * into the capability would leave the cookie's path), and HA hears that cookie alone: none of the page's others,
-     * and never the panel's token, which an add-on has no business reading.
+     * scrypted-camera-card's route to Scrypted (#1923): HA's ingress, an add-on's pages. Never served from the island
+     * origin, which holds the capability and whose proxy adds the panel's token: any path HA would route to ingress
+     * (however it is written) goes to an origin of its own, by a redirect that names no capability. HA hears nothing
+     * from the island origin for it.
      */
     @Test
-    fun ingressCarriesItsSessionCookieAloneAndNoToken() {
-        val (_, url) = island.registerSlot(RecordingSlot())
+    fun ingressOnTheIslandOriginMovesToItsOwn() {
         val base = island.ensureStarted()
-        val cookies = mapOf("Referer" to url, "Cookie" to "other=1; ingress_session=0123abcdef; x=2")
+        val target = "/api/hassio_ingress/fake-ingress-token/endpoint/@scrypted/core/public/?q=1"
+        val moved = get(base + target, capability = false)
+        assertEquals(307, moved.code)
+        val ingress = island.ingressOrigin!!
+        assertTrue(ingress, Regex("http://127\\.0\\.0\\.1:\\d+").matches(ingress))
+        assertFalse("its own origin", ingress == base)
+        assertEquals(ingress + target, moved.location)
+        assertEquals("same-origin", moved.referrerPolicy)
+        assertEquals("no-store", moved.cacheControl)
+
+        // From an island page (the capability), with any method: the same, and the address names no capability.
+        assertEquals(ingress + target, get(base + target).location)
+        val post = get(base + target, "POST", "{}")
+        assertEquals(307, post.code)
+        assertEquals(ingress + target, post.location)
+
+        // Written another way that HA routes to ingress all the same: never proxied here with the token.
+        for (path in listOf(
+            "/api/%68assio_ingress/fake-ingress-token/x",
+            "/api//hassio_ingress/fake-ingress-token/x",
+            "/api/hassio_ingress%2Ffake-ingress-token/x",
+            "/api/hassio_ingress/..%2F..%2Fapi/private",
+        )) {
+            val reply = get(base + path)
+            assertEquals(path, 307, reply.code)
+            assertFalse(path, reply.location!!.contains(island.capPath))
+        }
+        assertTrue("Home Assistant heard nothing from the island origin", haSeen.isEmpty())
+    }
+
+    /** On its own origin, ingress goes to HA with the page's `ingress_session` cookie alone, and never a token. */
+    @Test
+    fun theIngressOriginCarriesTheSessionCookieAloneAndNoToken() {
+        val ingress = ingressOrigin()
+        val cookies = mapOf("Cookie" to "other=1; ingress_session=0123abcdef; x=2")
         val path = "/api/hassio_ingress/fake-ingress-token/endpoint/@scrypted/core/public/?q=1"
 
-        val reply = get(base + path, headers = cookies, capability = false)
+        val reply = get(ingress + path, headers = cookies, capability = false)
         assertEquals(200, reply.code)
         assertEquals("{\"addon\":true}", reply.text)
         assertEquals("no-store", reply.cacheControl)
+        assertEquals("nosniff", reply.all["x-content-type-options"])
         assertNull("no cookie comes back from HA", reply.setCookie)
         val seen = haSeen.single()
         assertEquals(path, seen.target)
@@ -1046,20 +1097,149 @@ class VitroIslandServerTest {
         haSeen.clear()
 
         // engine.io's polling POSTs too, with their bodies.
-        val post = get(base + path, "POST", "{\"a\":1}", headers = cookies, capability = false)
+        val post = get(ingress + path, "POST", "{\"a\":1}", headers = cookies, capability = false)
         assertEquals(200, post.code)
         assertEquals("ingress_session=0123abcdef", haSeen.single().cookie)
         assertEquals("{\"a\":1}", haSeen.single().body)
         assertNull(haSeen.single().authorization)
-        haSeen.clear()
+    }
 
-        // Under the capability, the same: the cookie alone, no token.
-        assertEquals(200, get(base + path, headers = mapOf("Cookie" to "ingress_session=0123abcdef; y=3")).code)
+    /** An add-on's page loaded there (an iframe) loads its own files from there, with the cookie. */
+    @Test
+    fun aPageOnTheIngressOriginLoadsItsOwnFiles() {
+        val ingress = ingressOrigin()
+        val reply = get(
+            "$ingress/api/hassio_ingress/fake-ingress-token/app.js",
+            headers = mapOf("Cookie" to "ingress_session=0123abcdef", "Referer" to "$ingress/api/hassio_ingress/fake-ingress-token/"),
+            capability = false,
+        )
+        assertEquals(200, reply.code)
+        assertEquals("export {};", reply.text)
         assertEquals("ingress_session=0123abcdef", haSeen.single().cookie)
         assertNull(haSeen.single().authorization)
     }
 
-    /** Every other path HA hears without a cookie, whatever the page sent, ingress_session included. */
+    /**
+     * What a page on the ingress origin can't do: reach anything there but ingress (HA's API, the island's pages, the
+     * capability), however the path is written, or the island origin's proxy with its address as the Referer. HA
+     * hears nothing of it, and never a token.
+     */
+    @Test
+    fun aPageOnTheIngressOriginReachesNothingElse() {
+        val ingress = ingressOrigin()
+        val (_, url) = island.registerSlot(RecordingSlot())
+        val base = island.ensureStarted()
+        val page = mapOf("Cookie" to "ingress_session=0123abcdef", "Referer" to "$ingress/api/hassio_ingress/fake-ingress-token/")
+        for (path in listOf(
+            "/api/private",
+            "/api/camera_proxy/cam",
+            "/local/custom-card.js",
+            "${island.capPath}/api/private",
+            url.removePrefix(base),
+            "/__vitro/icon/mdi:home",
+            "/api/hassio_ingress/..%2F..%2Fapi/private",
+            "/api/hassio_ingress/%2e%2e/%2e%2e/api/private",
+            "/api/hassio_ingress/fake-ingress-token/../../private",
+            "/api/%68assio_ingress/fake-ingress-token/x",
+            "/api//hassio_ingress/fake-ingress-token/x",
+            "/api/hassio_ingress/fake-ingress-token%2F..%2F..%2Fprivate",
+            "/api/hassio_ingress/fake-ingress-token\\..\\..\\private",
+        )) {
+            for (method in listOf("GET", "POST")) {
+                val reply = get(ingress + path, method, if (method == "POST") "{}" else null, headers = page, capability = false)
+                assertTrue("$method $path: ${reply.code}", reply.code in 400..499)
+                assertFalse("$method $path", reply.text.contains(island.capPath))
+            }
+        }
+        // The island origin's proxy, asked from there: refused.
+        assertEquals(403, get("$base/api/private", headers = page, capability = false).code)
+        assertEquals(403, get("$base/api/services/light/turn_on", "POST", "{}", headers = page, capability = false).code)
+        assertTrue("Home Assistant heard nothing", haSeen.isEmpty())
+    }
+
+    /** HA's redirects are followed within ingress only, with the cookie; one out of it is refused, never with a token. */
+    @Test
+    fun theIngressOriginFollowsRedirectsWithinIngressOnly() {
+        val ingress = ingressOrigin()
+        val cookies = mapOf("Cookie" to "ingress_session=0123abcdef")
+        assertEquals(200, get("$ingress/api/hassio_ingress/fake-ingress-token/hop", headers = cookies, capability = false).code)
+        assertEquals(listOf("/api/hassio_ingress/fake-ingress-token/hop", "/api/hassio_ingress/fake-ingress-token/x"), haSeen.map { it.target })
+        assertEquals(listOf<String?>("ingress_session=0123abcdef", "ingress_session=0123abcdef"), haSeen.map { it.cookie })
+        assertEquals(listOf<String?>(null, null), haSeen.map { it.authorization })
+        haSeen.clear()
+
+        assertEquals(502, get("$ingress/api/hassio_ingress/fake-ingress-token/away", headers = cookies, capability = false).code)
+        assertEquals(listOf("/api/hassio_ingress/fake-ingress-token/away"), haSeen.map { it.target })
+    }
+
+    /**
+     * A request as a browser writes it, on a socket: `Origin` and the preflight's headers are ones HttpURLConnection
+     * won't send. Gives the status code and the answer's headers by lowercase name.
+     */
+    private fun raw(origin: String, method: String, path: String, headers: Map<String, String>): Pair<Int, Map<String, String>> {
+        val port = origin.substringAfterLast(':').toInt()
+        java.net.Socket(loopback, port).use { s ->
+            s.soTimeout = 5_000
+            val req = StringBuilder("$method $path HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n")
+            headers.forEach { (k, v) -> req.append(k).append(": ").append(v).append("\r\n") }
+            s.getOutputStream().write(req.append("\r\n").toString().toByteArray())
+            val lines = s.getInputStream().bufferedReader().lineSequence().takeWhile { it.isNotEmpty() }.toList()
+            val code = lines.first().split(' ')[1].toInt()
+            return code to lines.drop(1).associate { it.substringBefore(':').trim().lowercase() to it.substringAfter(':').trim() }
+        }
+    }
+
+    /** The island origin, and it alone, reads the ingress origin's answers: the card's own requests, with credentials. */
+    @Test
+    fun onlyTheIslandOriginReadsIngressAnswers() {
+        val ingress = ingressOrigin()
+        val base = island.ensureStarted()
+        val path = "/api/hassio_ingress/fake-ingress-token/x"
+        val (code, mine) = raw(ingress, "GET", path, mapOf("Origin" to base, "Cookie" to "ingress_session=0123abcdef"))
+        assertEquals(200, code)
+        assertEquals(base, mine["access-control-allow-origin"])
+        assertEquals("true", mine["access-control-allow-credentials"])
+        assertEquals("ingress_session=0123abcdef", haSeen.single().cookie)
+
+        val (pre, preflight) = raw(
+            ingress, "OPTIONS", path,
+            mapOf("Origin" to base, "Access-Control-Request-Method" to "POST", "Access-Control-Request-Headers" to "content-type, x-requested-with"),
+        )
+        assertEquals(204, pre)
+        assertEquals(base, preflight["access-control-allow-origin"])
+        assertEquals("content-type, x-requested-with", preflight["access-control-allow-headers"])
+        assertTrue(preflight["access-control-allow-methods"].orEmpty().contains("POST"))
+        assertEquals("a preflight asks HA nothing", 1, haSeen.size)
+
+        for (other in listOf("http://evil.example", "http://127.0.0.1:1", "null", ingress)) {
+            assertNull(other, raw(ingress, "GET", path, mapOf("Origin" to other)).second["access-control-allow-origin"])
+            assertEquals(other, 403, raw(ingress, "OPTIONS", path, mapOf("Origin" to other, "Access-Control-Request-Method" to "POST")).first)
+        }
+    }
+
+    /** An ingress_session that isn't a plain token (another cookie smuggled in its value) isn't sent. */
+    @Test
+    fun aMalformedIngressSessionIsDropped() {
+        val path = "${ingressOrigin()}/api/hassio_ingress/fake-ingress-token/x"
+        for (cookie in listOf(
+            "ingress_session=a,b=c",
+            "ingress_session=\"abc\"",
+            "ingress_session=",
+            "ingress_session=${"a".repeat(1025)}",
+            "Ingress_Session=abc",
+            "other=1",
+        )) {
+            assertEquals(cookie, 200, get(path, headers = mapOf("Cookie" to cookie), capability = false).code)
+            assertNull(cookie, haSeen.single().cookie)
+            assertNull(cookie, haSeen.single().authorization)
+            haSeen.clear()
+        }
+        // Two of them: the first is what a browser sends for the most specific path; only it goes.
+        get(path, headers = mapOf("Cookie" to "ingress_session=abc1; ingress_session=abc2"), capability = false)
+        assertEquals("ingress_session=abc1", haSeen.single().cookie)
+    }
+
+    /** Every other path of the island origin still hears no cookie, ingress_session included, and keeps its token. */
     @Test
     fun noOtherPathCarriesACookie() {
         val (_, url) = island.registerSlot(RecordingSlot())
@@ -1072,42 +1252,16 @@ class VitroIslandServerTest {
         assertEquals(listOf<String?>("Bearer fake-token-0001", "Bearer fake-token-0001", "Bearer fake-token-0001"), haSeen.map { it.authorization })
     }
 
-    /** An ingress_session that isn't a plain token (another cookie smuggled in its value, a header break) isn't sent. */
+    /** The ingress origin answers only its own name, as the island origin does (DNS rebinding). */
     @Test
-    fun aMalformedIngressSessionIsDropped() {
-        val (_, url) = island.registerSlot(RecordingSlot())
-        val base = island.ensureStarted()
-        val path = "$base/api/hassio_ingress/fake-ingress-token/x"
-        for (cookie in listOf(
-            "ingress_session=a,b=c",
-            "ingress_session=\"abc\"",
-            "ingress_session=",
-            "ingress_session=${"a".repeat(1025)}",
-            "Ingress_Session=abc",
-            "other=1",
-        )) {
-            assertEquals(cookie, 200, get(path, headers = mapOf("Referer" to url, "Cookie" to cookie), capability = false).code)
-            assertNull(cookie, haSeen.single().cookie)
-            assertNull(cookie, haSeen.single().authorization)
-            haSeen.clear()
+    fun theIngressOriginAnswersOnlyItsOwnHost() {
+        val port = ingressOrigin().substringAfterLast(':').toInt()
+        java.net.Socket(loopback, port).use { s ->
+            s.soTimeout = 5_000
+            s.getOutputStream().write("GET /api/hassio_ingress/fake-ingress-token/x HTTP/1.1\r\nHost: rebound.example:$port\r\n\r\n".toByteArray())
+            val status = s.getInputStream().bufferedReader().readLine()
+            assertTrue(status, status.startsWith("HTTP/1.1 421"))
         }
-        // Two of them: the first is what a browser sends for the most specific path; only it goes.
-        get(path, headers = mapOf("Referer" to url, "Cookie" to "ingress_session=abc1; ingress_session=abc2"), capability = false)
-        assertEquals("ingress_session=abc1", haSeen.single().cookie)
-    }
-
-    /** Ingress without the capability or a Referer from an island page: refused, as every other path is. */
-    @Test
-    fun ingressWithoutTheCapabilityIsRefused() {
-        val base = island.ensureStarted()
-        val path = "$base/api/hassio_ingress/fake-ingress-token/x"
-        for (headers in listOf(
-            mapOf("Cookie" to "ingress_session=0123abcdef"),
-            mapOf("Cookie" to "ingress_session=0123abcdef", "Referer" to "$base/__vitro/island/s1"),
-        )) {
-            assertEquals(403, get(path, headers = headers, capability = false).code)
-            assertEquals(403, get(path, "POST", "{}", headers = headers, capability = false).code)
-        }
-        assertTrue("Home Assistant heard nothing", haSeen.isEmpty())
+        assertTrue(haSeen.isEmpty())
     }
 }
