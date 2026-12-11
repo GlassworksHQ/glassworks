@@ -1,0 +1,164 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.FanSpeedSelect
+import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
+import dev.glassworks.engine.vitro.cards.HaControlSwitchView
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.VerticalSliderPillView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+/**
+ * The sheet's fan dialog as HA's `more-info-fan` draws it (#1908, frontend 20261125.5): the speed in the header,
+ * `ha-state-control-fan-speed` (the speeds as buttons for up to 6, else a slider in `percentage_step` steps), the power
+ * button under a slider, the toggle for a fan without speeds, and the preset, direction and oscillation menus.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class MoreInfoFanTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val services = ArrayList<String>()
+
+    @After fun tearDown() = HaDisplay.reset()
+
+    private fun ctx() = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+        resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+        callService = { domain, service, data, _ -> services += "$domain.$service ${data?.toString()}" }, navigate = {},
+        openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
+    private fun shown(v: View, cls: Class<*>) = all(v).filter { cls.isInstance(it) && it.isShown }
+
+    private fun open(state: String = "on", vararg attrs: Pair<String, Any?>): MoreInfoSheet {
+        store.putLocal(EntityState(ID, state, mapOf("friendly_name" to "Ceiling") + attrs))
+        val sheet = MoreInfoSheet(ctx()) {}
+        activity.setContentView(sheet)
+        sheet.show(ID)
+        ShadowLooper.idleMainLooper()
+        return sheet
+    }
+
+    @Test
+    fun aFanWithFourSpeedsGetsHasNamedSpeedButtonsFastestFirst() {
+        // percentage_step 33.33: off, low, medium, high (`computeFanSpeeds`), as buttons (up to 6, `computeDefaultFanSpeedStyle`).
+        val sheet = open("on", "supported_features" to 1, "percentage_step" to 100.0 / 3, "percentage" to 67)
+        assertTrue(texts(sheet).toString(), "67%" in texts(sheet) || "67 %" in texts(sheet))
+        val select = shown(sheet, FanSpeedSelect::class.java).single() as FanSpeedSelect
+        assertTrue(shown(sheet, VerticalSliderPillView::class.java).isEmpty())
+        assertEquals(listOf("high", "medium", "low", "off"), select.options.keys.toList())
+        assertEquals(listOf("High", "Medium", "Low", "Off"), select.options.values.map { texts(it).single() })
+        // `fanPercentageToSpeed(67)`: medium is the current speed; a tap on it sends nothing.
+        select.options.getValue("medium").performClick()
+        assertEquals(emptyList<String>(), services)
+        // `fanSpeedToPercentage`: `Math.floor(3 * 33.33)`.
+        select.options.getValue("high").performClick()
+        assertEquals(listOf("""fan.set_percentage {"entity_id":"$ID","percentage":99}"""), services)
+        // No power button with speed buttons.
+        assertTrue(shown(sheet, View::class.java).none { it.contentDescription == "Turn off" })
+    }
+
+    @Test
+    fun aFanWithFiveSpeedsNumbersThem() {
+        // percentage_step 20: off and 1–5, each button its number; off keeps its icon and name.
+        val sheet = open("off", "supported_features" to 1, "percentage_step" to 20, "percentage" to 0)
+        val select = shown(sheet, FanSpeedSelect::class.java).single() as FanSpeedSelect
+        assertEquals(listOf("5", "4", "3", "2", "1", "off"), select.options.keys.toList())
+        assertEquals(listOf("5", "4", "3", "2", "1", "Off"), select.options.values.map { texts(it).single() })
+        select.options.getValue("2").performClick()
+        assertEquals(listOf("""fan.set_percentage {"entity_id":"$ID","percentage":40}"""), services)
+    }
+
+    @Test
+    fun aFanWithManySpeedsGetsHasSliderInItsStepsAndThePowerButton() {
+        // percentage_step 10: 11 speeds, more than 6, so the slider; TURN_ON | TURN_OFF adds the power button.
+        val sheet = open("on", "supported_features" to (1 or 16 or 32), "percentage_step" to 10, "percentage" to 50)
+        val slider = shown(sheet, VerticalSliderPillView::class.java).single() as VerticalSliderPillView
+        assertTrue(shown(sheet, FanSpeedSelect::class.java).isEmpty())
+        slider.onRelease!!.invoke(47)
+        assertEquals("""fan.set_percentage {"entity_id":"$ID","percentage":50}""", services.last())
+        slider.onRelease!!.invoke(44)
+        assertEquals("""fan.set_percentage {"entity_id":"$ID","percentage":40}""", services.last())
+        val power = all(sheet).single { it.isShown && it.contentDescription == "Turn off" }
+        power.performClick()
+        assertEquals("""fan.turn_off {"entity_id":"$ID"}""", services.last())
+        // Without TURN_ON or TURN_OFF: no power button.
+        val plain = open("on", "supported_features" to 1, "percentage" to 50)
+        assertTrue(all(plain).none { it.isShown && it.contentDescription == "Turn off" })
+        assertEquals(1, shown(plain, VerticalSliderPillView::class.java).size)
+    }
+
+    @Test
+    fun aFanWithoutSpeedGetsHasSwitchWithTheFanIcons() {
+        val sheet = open("on", "supported_features" to 0)
+        val switch = shown(sheet, HaControlSwitchView::class.java).single()
+        assertTrue(shown(sheet, VerticalSliderPillView::class.java).isEmpty())
+        assertTrue(shown(sheet, FanSpeedSelect::class.java).isEmpty())
+        switch.performClick()
+        assertTrue(services.toString(), services.single().startsWith("fan.turn_off"))
+    }
+
+    @Test
+    fun thePresetDirectionAndOscillationMenusSendWhatHaSends() {
+        val sheet = open("on", "supported_features" to (2 or 4 or 8), "preset_modes" to listOf("auto", "sleep"),
+            "preset_mode" to "auto", "direction" to "forward", "oscillating" to false)
+        val menus = shown(sheet, HaControlSelectMenu::class.java).map { it as HaControlSelectMenu }
+        assertEquals(3, menus.size)
+        val (preset, direction, oscillating) = menus
+        preset.onPick!!.invoke("auto")
+        direction.onPick!!.invoke("forward")
+        oscillating.onPick!!.invoke("false")
+        assertEquals("the values the fan has send nothing", emptyList<String>(), services)
+        preset.onPick!!.invoke("sleep")
+        direction.onPick!!.invoke("reverse")
+        oscillating.onPick!!.invoke("true")
+        assertEquals(listOf(
+            """fan.set_preset_mode {"entity_id":"$ID","preset_mode":"sleep"}""",
+            """fan.set_direction {"entity_id":"$ID","direction":"reverse"}""",
+            """fan.oscillate {"entity_id":"$ID","oscillating":true}""",
+        ), services)
+        // PRESET_MODE without `preset_modes`, and no DIRECTION or OSCILLATE: no menus.
+        val none = open("on", "supported_features" to 8)
+        assertTrue(shown(none, HaControlSelectMenu::class.java).isEmpty())
+    }
+
+    @Test
+    fun anUnavailableFansSpeedsAndMenusTakeNoPick() {
+        val sheet = open("unavailable", "supported_features" to (1 or 2), "percentage_step" to 25)
+        val select = shown(sheet, FanSpeedSelect::class.java).single() as FanSpeedSelect
+        select.options.getValue("4").performClick()
+        val menu = shown(sheet, HaControlSelectMenu::class.java).single()
+        assertFalse(menu.isEnabled)
+        assertEquals(emptyList<String>(), services)
+    }
+
+    private companion object {
+        const val ID = "fan.ceiling"
+    }
+}
