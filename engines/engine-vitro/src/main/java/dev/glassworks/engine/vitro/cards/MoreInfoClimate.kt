@@ -68,7 +68,8 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
     private val fan = HaControlSelectMenu(ctx, "mdi:fan", "")
     private val swing = HaControlSelectMenu(ctx, "mdi:arrow-oscillating", "")
     private val swingHorizontal = HaControlSelectMenu(ctx, "mdi:arrow-oscillating", "")
-    private val selects = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }
+    private val selects = SelectFlow(ctx)
+    private val defaultIcons = mapOf(preset to "mdi:tune-variant", fan to "mdi:fan", swing to "mdi:arrow-oscillating", swingHorizontal to "mdi:arrow-oscillating")
     private var control = Control.TEMPERATURE
 
     init {
@@ -93,7 +94,7 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         MoreInfoFlex.addGap(this)
         // `.controls:not(:last-child)`: 24 px over the menus.
         addView(View(ctx.context), LayoutParams(MATCH_PARENT, ctx.px(24f)))
-        for (menu in listOf(mode, preset, fan, swing, swingHorizontal)) selects.addView(menu, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+        for (menu in listOf(mode, preset, fan, swing, swingHorizontal)) selects.addView(menu, android.view.ViewGroup.LayoutParams(WRAP_CONTENT, ctx.px(48f)))
         addView(selectContainer(ctx, selects))
         wire()
     }
@@ -288,6 +289,10 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
             menu.visibility = if (show) VISIBLE else GONE
             if (!show) return
             menu.setLabel(HaDisplay.attributeName(s, attribute))
+            // `renderIcon`: the current value's attribute icon (`ha-attribute-icon`), none for a value without one;
+            // the slot's icon only while there's no value.
+            val value = s.attributes[attribute]?.toString()
+            menu.setIcon(if (value == null) defaultIcons.getValue(menu) else HaDisplay.attributeIcon(s, attribute, value))
             val options = MoreInfoSheetLists.list(s, list).map { it to HaStateDisplay.attributeValue(s, attribute, it, ctx.haConfig()) }
             menu.bind(options, s.attributes[attribute]?.toString(), !unavailable)
         }

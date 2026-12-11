@@ -250,8 +250,14 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         setOnGuardedClick { open() }
     }
 
-    /** The `icon` slot's icon (a climate's mode menu shows the current mode's). */
-    fun setIcon(icon: String) = iconView.setIcon(icon, iconView.tintColor)
+    /**
+     * The icon over the fill: the current option's (`iconPath`, or `renderIcon`'s attribute icon), else the `icon`
+     * slot's. Null: `renderIcon` drew nothing for the value (an attribute value without an icon), and the box stays.
+     */
+    fun setIcon(icon: String?) {
+        iconView.visibility = if (icon == null) INVISIBLE else VISIBLE
+        if (icon != null) iconView.setIcon(icon, iconView.tintColor)
+    }
 
     /** HA's `label`: what the menu sets (the attribute's name). */
     fun setLabel(label: String) {
@@ -259,10 +265,15 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         contentDescription = label
     }
 
-    /** `ha-more-info-control-select-container ::slotted(*)`: 120 to 160 px wide, its content's width between. */
+    /**
+     * `ha-more-info-control-select-container ::slotted(*)`: 120 to 160 px wide, its content's width between; the
+     * container's own width for it where it sets one ([SelectFlow]: 140 px, or at most 140).
+     */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        super.onMeasure(MeasureSpec.makeMeasureSpec(ctx.px(160f), MeasureSpec.AT_MOST), heightMeasureSpec)
-        val w = measuredWidth.coerceIn(ctx.px(120f), ctx.px(160f))
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val cap = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) minOf(ctx.px(160f), MeasureSpec.getSize(widthMeasureSpec)) else ctx.px(160f)
+        super.onMeasure(MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST), heightMeasureSpec)
+        val w = measuredWidth.coerceIn(minOf(ctx.px(120f), cap), cap)
         super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), heightMeasureSpec)
     }
 
