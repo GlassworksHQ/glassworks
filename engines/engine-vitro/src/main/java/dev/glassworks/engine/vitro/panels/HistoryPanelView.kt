@@ -520,12 +520,14 @@ internal class HistoryPanelView(
             gravity = Gravity.CENTER
         }
         lineBox(ctx, heading, 20f, 1.2f)
+        heading.maxWidth = ctx.px(EMPTY_TEXT_MAX)
         col.addView(heading, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
         val description = cssText(ctx, 14f, theme.secondaryTextColor).apply {
             text = HaText.ui(if (hasTargets) "ui.panel.history.no_results" else "ui.panel.history.start_search")
             gravity = Gravity.CENTER
         }
         lineBox(ctx, description, 14f, 1.5f)
+        description.maxWidth = ctx.px(EMPTY_TEXT_MAX)
         col.addView(description, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
         val change = cssText(ctx, 14f, theme.primaryColor, Inter.MEDIUM).apply {
             text = HaText.ui("ui.panel.history.change_sources")
@@ -555,6 +557,9 @@ internal class HistoryPanelView(
 
         /** A call that failed with HA's connection, not by HA's answer ([HaDashboardClient]'s own codes). */
         private val CONNECTION_ERRORS = setOf(HaDashboardClient.DISCONNECTED, HaDashboardClient.SEND_FAILED)
+
+        /** `ha-empty-state`'s `.content`: 500 px at most, less its 16 px sides, for its text. */
+        const val EMPTY_TEXT_MAX = 468f
 
         /** Until laid out: the Mirror's width less the results' sides. */
         const val FALLBACK_WIDTH = 704.0

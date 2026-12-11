@@ -197,7 +197,9 @@ internal class SourcesPaneView(
             if (notFound) setBackgroundColor(color("ha-color-fill-warning-quiet-resting", if (theme.dark) 0xFF2A0800.toInt() else 0xFFFFF0E5.toInt()))
         }
         val iconColor = color("ha-color-on-neutral-normal", theme.secondaryTextColor)
-        row.addView(MdiIconView(ctx.context).apply { setIcon(MdiIcons.resolveIconName(null, s), iconColor) },
+        // `ha-state-icon` of `{ entity_id, attributes: {} }` for an entity with no state: its domain's icon.
+        val iconState = s ?: dev.glassworks.engine.vitro.data.EntityState(id, "", emptyMap())
+        row.addView(MdiIconView(ctx.context).apply { setIcon(MdiIcons.resolveIconName(null, iconState), iconColor) },
             LayoutParams(ctx.px(24f), ctx.px(24f)))
         val (primary, context) = pickerDisplay(id)
         val secondary = if (notFound) HaText.ui("ui.components.target-picker.entity_not_found") else context
