@@ -2716,6 +2716,35 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun haLightsPanelsAnswerArrivingAsItsGenerationFindsThemPendingStillRunsIt() {
+        // CodeRabbit on #1900: the panels' answer arriving between the generation's finding them unanswered and its
+        // waiting for them. Their answer ([GeneratedDashboards.configChanged]) then saw no wait, and nothing ran it.
+        server.otherPanels = mapOf("light" to "light")
+        server.entityRegistryDisplay = JSONObject("""{"entities": [{"ei": "light.lounge_lamp", "ai": "lounge"}], "entity_categories": {}}""")
+        val c = connected()
+        c.fetchDashboard("light")
+        fun headings() = listener.configs.last { it.first == "light" }.second.views.single().sections.flatMap { it.cards }
+            .filter { it.type == "heading" }.map { it.raw.optString("heading") }
+        awaitCondition("the Lights panel") { listener.configs.any { it.first == "light" } }
+        server.holdPanels = true
+        val asked = server.commands("get_panels").size
+        server.pushEvent(server.eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
+        awaitCondition("the panels asked again") { server.commands("get_panels").size > asked }
+        // The answer is handled on another thread right as the generation finds the panels unanswered: the panels known
+        // (as `get_panels`' answer sets them), then its [GeneratedDashboards.configChanged].
+        val gen = generatedOf(c)
+        val metadata = HaDashboardClient::class.java.getDeclaredField("metadata").apply { isAccessible = true }.get(c)
+        gen.betweenPanelsCheck = {
+            gen.betweenPanelsCheck = null
+            metadata.javaClass.getDeclaredField("panelsAnswered").apply { isAccessible = true }.setBoolean(metadata, true)
+            Thread { gen.configChanged() }.apply { start() }.join(300)
+        }
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Living room"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitCondition("the new name: the panels' answer ran the generation that waited for them") { "Living room" in headings() }
+    }
+
+    @Test
     fun haLightsPanelHaStopsListingWhileItsReadsArePendingIsHaFrontendsToAnswer() {
         // CodeRabbit on #1900: the panels are checked again as the reads end, not only as they start.
         server.otherPanels = mapOf("light" to "light")

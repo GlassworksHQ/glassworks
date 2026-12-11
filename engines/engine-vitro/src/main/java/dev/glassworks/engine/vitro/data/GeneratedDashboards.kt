@@ -117,6 +117,9 @@ internal class GeneratedDashboards(
     /** The area registry's list as Home Assistant last gave it: a read that fails keeps it ([readHome]). */
     @Volatile private var lastAreas: JSONArray? = null
 
+    /** Tests: runs between [lightListed]'s finding the panels unanswered and its waiting for them. */
+    @Volatile internal var betweenPanelsCheck: (() -> Unit)? = null
+
     /** Tests: runs as [start] begins, before it decides whether its fetch still owns the generation. */
     @Volatile internal var beforeStart: (() -> Unit)? = null
 
@@ -510,8 +513,12 @@ internal class GeneratedDashboards(
      * this connection decide nothing: nothing now, and their answer runs generation [mine] again ([configChanged]).
      */
     private fun lightListed(mine: Int, panelsNow: Map<String, String>?, done: (JSONObject?, String?) -> Unit): Boolean {
-        if (!panelsKnown()) {
-            lock.locked { if (epoch == mine) awaitingPanels = true }
+        // The check and the wait are one step under [lock], which [configChanged] decides under too: the panels' answer,
+        // set before its [configChanged], either is seen here or sees the wait there, never between.
+        val known = lock.locked {
+            panelsKnown().also { known -> if (!known) { betweenPanelsCheck?.invoke(); if (epoch == mine) awaitingPanels = true } }
+        }
+        if (!known) {
             done(null, null)
             return false
         }
