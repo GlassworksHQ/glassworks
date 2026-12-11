@@ -1286,8 +1286,12 @@ class VitroEngine(
             load(url)
         }
 
-        /** Ends the client and what it held of its sign-in (images, service names, registries); [load] starts another. */
+        /**
+         * Ends the client and what it held of its sign-in (images, service names, registries, and the native History
+         * panel, which read that sign-in's recorder); [load] starts another.
+         */
         private fun dropClient(base: String) {
+            NativePanels.close(vitroView)
             VitroCardContext.clearImageCache()
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(base)
             retireClient(); registryFeed.detach()
@@ -1306,12 +1310,17 @@ class VitroEngine(
             webDashboards.clear(); webDashboardReasons.clear(); failedDashboards.clear(); overviewHome = null
         }
 
-        /** The panel signed in again ([VitroSignIn.Watch]): the old user's states and views go, then it reconnects. */
+        /**
+         * The panel signed in again ([VitroSignIn.Watch]): the old user's states and views go, then it reconnects. The
+         * History panel on screen goes with the old client, and its URL loads again: HA's frontend shows it, with the
+         * new sign-in (the native panel opens only on a connected client).
+         */
         private fun signInChanged() {
             Log.i(logTag, "The panel signed in again; connecting to Home Assistant with the new sign-in")
+            val history = NativePanels.isOpen(vitroView)
             dropClient(currentOrigin ?: return)
             forgetServer()
-            if (nativeActive) currentUrl?.let(::load)
+            if (nativeActive || history) currentUrl?.let(::load)
         }
 
         /** A card's service call; with no client, refused at once ([done] false, an optimistic write rolls back) with HA's toast. */
