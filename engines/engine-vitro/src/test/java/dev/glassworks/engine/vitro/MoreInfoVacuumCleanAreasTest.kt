@@ -44,6 +44,7 @@ import org.robolectric.annotation.Config
 class MoreInfoVacuumCleanAreasTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val calls = ArrayList<Pair<String, JSONObject?>>()
+    /** Each hand-off to HA's dialog: the view it opens on. */
     private val handedOff = ArrayList<String>()
     private val store = EntityStore()
 
@@ -78,7 +79,7 @@ class MoreInfoVacuumCleanAreasTest {
             haUser = { JSONObject().put("id", "u1").put("is_admin", admin) },
         )
         return MoreInfoSheet(ctx) {}.also {
-            it.inFrontend = { _, _, reason -> handedOff += reason }
+            it.inFrontend = { _, view, _ -> handedOff += view }
             it.show(ID)
             idle()
         }
@@ -197,7 +198,8 @@ class MoreInfoVacuumCleanAreasTest {
         val s = sheet().openAreas()
         assertTrue("Map your vacuum's segments to areas in your home to start cleaning by area." in s.texts())
         all(s).last { shown(it) && it.isClickable && all(it).any { t -> t is TextView && t.text == "Configure" } }.performClick()
-        assertEquals("mapping segments to areas is HA's", 1, handedOff.size)
+        // HA's settings view, whose "Segment mapping" row opens the mapping (an admin's, as this is).
+        assertEquals("mapping segments to areas is HA's", listOf("settings"), handedOff)
     }
 
     @Test
@@ -206,7 +208,23 @@ class MoreInfoVacuumCleanAreasTest {
         admin = true
         val s = sheet().openAreas()
         s.named("Configure area mapping").performClick()
-        assertEquals(1, handedOff.size)
+        assertEquals(listOf("settings"), handedOff)
+    }
+
+    @Test
+    fun registriesThatComeAfterTheEntryAreShownWhenTheCardsRedraw() {
+        val s = sheet()
+        // The area registry read again, empty (a reconnect), as the view opens: nothing mapped it knows of.
+        HaDisplay.applyAreas(JSONArray())
+        s.openAreas()
+        assertTrue("No areas mapped" in s.texts())
+        // Then it comes in, and the cards redraw (the store's renotify, as display data arriving does).
+        HaDisplay.applyAreas(JSONArray("""[{"area_id": "kitchen", "name": "Kitchen", "floor_id": "ground"}, {"area_id": "hall", "name": "Hall", "floor_id": "ground"}]"""))
+        store.renotifyAll()
+        idle()
+        val texts = s.texts()
+        assertTrue(texts.containsAll(listOf("Kitchen", "Hall", "Start cleaning")))
+        assertFalse("No areas mapped" in texts)
     }
 
     @Test

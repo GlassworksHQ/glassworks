@@ -840,9 +840,11 @@ export function moreInfoDialog(opts) {
     }
     return null;
   };
+  // The vacuum's clean-areas view (#1907), a child view of the dialog: its content then isn't `ha-more-info-info`.
+  const areasView = (mi) => find(mi.shadowRoot, 'ha-more-info-view-vacuum-clean-areas');
   const surface = () => {
     const mi = find(document, 'ha-more-info-dialog');
-    if (!mi || !mi.shadowRoot || !find(mi.shadowRoot, 'ha-more-info-info')) return null;
+    if (!mi || !mi.shadowRoot || !(find(mi.shadowRoot, 'ha-more-info-info') || areasView(mi))) return null;
     for (const host of ['wa-dialog', 'wa-drawer']) {
       const w = find(mi.shadowRoot, host);
       const d = w && w.shadowRoot && w.shadowRoot.querySelector('dialog');
@@ -853,6 +855,34 @@ export function moreInfoDialog(opts) {
     return null;
   };
   const open = surface();
+  const picks = opts && Array.isArray(opts.moreInfoCleanAreas) ? opts.moreInfoCleanAreas : null;
+  if (open && picks) {
+    // `more_info_clean_areas`: "Cleaning · By area", once (again after 5 s if it didn't open), then, once its areas are
+    // in (no spinner), each picked in order, once. Not the dialog's surface until then.
+    const mi = find(document, 'ha-more-info-dialog');
+    const view = areasView(mi);
+    if (!view) {
+      const asked = window.__gwCleanAreas;
+      if (!asked || Date.now() - asked > 5000) {
+        const vacuum = find(mi.shadowRoot, 'more-info-vacuum');
+        const button = vacuum && vacuum.shadowRoot && vacuum.shadowRoot.querySelector('.clean-areas-button');
+        if (button) { button.click(); window.__gwCleanAreas = Date.now(); }
+      }
+      return null;
+    }
+    const sr = view.shadowRoot;
+    if (!sr || sr.querySelector('ha-spinner') || !sr.querySelector('.area-card, .empty, ha-alert')) return null;
+    const key = JSON.stringify(picks);
+    if (window.__gwCleanAreasPicked !== key) {
+      for (const id of picks) {
+        const card = sr.querySelector('.area-card[data-area-id="' + CSS.escape(id) + '"]');
+        if (card) card.click();
+      }
+      window.__gwCleanAreasPicked = key;
+      return null;
+    }
+    return open;
+  }
   if (open || !opts || !opts.moreInfo) return open;
   const asked = window.__gwMoreInfo;
   if (!asked || asked.id !== opts.moreInfo || Date.now() - asked.at > 5000) {

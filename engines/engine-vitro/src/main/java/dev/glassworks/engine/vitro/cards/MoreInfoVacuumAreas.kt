@@ -100,7 +100,8 @@ internal class VacuumCleanAreasButton(private val ctx: VitroCardContext) : HaSel
 internal object VacuumCleanAreas {
     fun open(host: MoreInfoHost, entityId: String) {
         val ctx = host.ctx
-        val configure = { host.inFrontend(entityId, "info", "More Info: mapping a vacuum's segments to areas") }
+        // HA's More Info settings (an admin's, as both ways here are), whose "Segment mapping" row opens the mapping.
+        val configure = { host.inFrontend(entityId, "settings", "More Info: mapping a vacuum's segments to areas") }
         val view = VacuumCleanAreasView(ctx, entityId, configure) { ids ->
             ctx.callService("vacuum", "clean_area", JSONObject().put("entity_id", entityId).put("cleaning_area_id", JSONArray(ids)), null)
             host.closeChild()
@@ -110,6 +111,7 @@ internal object VacuumCleanAreas {
             content = view,
             footer = view.footer,
             headerAction = view.headerAction,
+            bind = { view.refresh() },
             release = view::release,
         ))
     }
@@ -175,6 +177,23 @@ internal class VacuumCleanAreasView(
         released = true
     }
 
+    /** What the view shows ([render]): the sections and the admin's mapping button, null before the entry answered. */
+    private var shown: Pair<List<VacuumAreas.Section>, Boolean>? = null
+
+    /**
+     * The registries may come after the entry (the area or floor registry read late, a rename): the cards redraw then
+     * ([MoreInfoChild.bind]), and so does the view, if what it shows changed. The picks still shown stay picked.
+     */
+    fun refresh() {
+        if (released || !entryAnswered || entry == null) return
+        if (shown != sectionsNow()) render()
+    }
+
+    private fun sectionsNow(): Pair<List<VacuumAreas.Section>, Boolean> {
+        val mapped = VacuumAreas.mappedAreaIds(entry)
+        return VacuumAreas.sections(mapped, HaDisplay.areas, VacuumAreas.floors()) to (admin && mapped.any { it in HaDisplay.areas })
+    }
+
     private fun showLoading() {
         removeAllViews()
         // `.center`: the spinner 32 px in.
@@ -193,14 +212,13 @@ internal class VacuumCleanAreasView(
     /** The registry entry in: the view as HA renders it. */
     private fun render() {
         if (!entryAnswered) return
-        // `hass.floors`, as the panel follows them once an area is on a floor.
-        val floors = VacuumAreas.floors()
         removeAllViews()
         cards.clear()
-        val mapped = VacuumAreas.mappedAreaIds(entry)
-        val sections = VacuumAreas.sections(mapped, HaDisplay.areas, floors)
+        val now = sectionsNow()
+        shown = now
+        val sections = now.first
         // The header action: an admin's, when the mapping names an area the registry has.
-        headerAction.visibility = if (admin && mapped.any { it in HaDisplay.areas }) VISIBLE else GONE
+        headerAction.visibility = if (now.second) VISIBLE else GONE
         if (sections.isEmpty()) return showEmpty()
         val content = LinearLayout(ctx.context).apply {
             orientation = VERTICAL

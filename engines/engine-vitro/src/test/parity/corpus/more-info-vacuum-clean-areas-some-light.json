@@ -15,8 +15,6 @@
   "office",
   "kitchen"
  ],
- "device": false,
- "device_reason": "the device run doesn't open a More Info child view yet (#1907)",
  "expect": {
   "vacuum.robot": "docked",
   "sensor.robot_battery": "87"
