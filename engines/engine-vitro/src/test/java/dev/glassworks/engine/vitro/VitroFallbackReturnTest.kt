@@ -344,6 +344,29 @@ class VitroFallbackReturnTest {
         assertEquals(history, host.locations.last())
         assertEquals(listOf("sensor.living_room_temperature"), panel!!.shown.entityIds)
 
+        // Previous: the range moves back by its length here, the page's location replaced with the panel's new URL.
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        all(panel).single { it.contentDescription == "Previous" }.performClick()
+        idle()
+        val moved = "$base/history?entity_id=sensor.living_room_temperature&start_date=2026-11-10T16%3A00%3A00.000Z&end_date=2026-11-11T16%3A00%3A00.000Z"
+        assertEquals(moved, host.locations.last())
+        assertNotNull("still native", vv.nativePanel)
+
+        // The Sources chip: HA's sources sheet, in HA's frontend at the panel's URL.
+        val chip = all(panel).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "Sources: 1" }.parent as View
+        chip.performClick()
+        idle()
+        assertEquals(listOf("$base/history?entity_id=sensor.living_room_temperature&start_date=2026-11-10T16%3A00%3A00.000Z&end_date=2026-11-11T16%3A00%3A00.000Z"),
+            fb.fallbackPage().loads.toList())
+        settleHandoff()
+        assertNull("HA's page took it", vv.nativePanel?.takeIf { vv.visibility == View.VISIBLE })
+
+        page.goBack()
+        idle()
+        page.load(history)
+        idle()
+        assertNotNull(vv.nativePanel)
+
         page.goBack()
         idle()
         assertNull("Back closes it", vv.nativePanel)

@@ -4,6 +4,8 @@
   "mirror"
  ],
  "route": "native",
+ "device": false,
+ "device_reason": "a whole page (HA's History panel): the device run draws cards at its four widths, not pages, so the host judges it until the device run draws panels (#1736)",
  "panel": "/history?entity_id=sensor.missing_meter&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z",
  "fixture": {
   "states": {}
