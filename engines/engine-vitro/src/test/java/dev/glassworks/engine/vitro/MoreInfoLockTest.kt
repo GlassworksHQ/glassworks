@@ -8,15 +8,24 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaCodeDialog
+import dev.glassworks.engine.vitro.cards.HaControlButton
+import dev.glassworks.engine.vitro.cards.HaControlSwitchView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
-import dev.glassworks.engine.vitro.cards.VerticalTogglePillView
+import dev.glassworks.engine.vitro.cards.TextControlButton
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -24,79 +33,175 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
-/** More Info's lock control: one write at a time, settled by HA's answer or a deadline, and never by a stale one. */
+/**
+ * The sheet's lock dialog as HA's `more-info-lock` draws it (#1908, frontend 20261125.5): `ha-state-control-lock-toggle`
+ * (its switch moves at once, the service follows), `callProtectedLockService` (a `code_format` asks for the code unless
+ * the registry has a default one), the Open button's confirm and done states, and the jammed and unknown states.
+ * Codes here are made up.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class MoreInfoLockTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
 
-    /** The lock writes the sheet sent, with the callback that answers each. */
-    private val writes = ArrayList<Pair<JSONObject, (Boolean, Any?, JSONObject?) -> Unit>>()
+    /** The services the sheet called, each with the callback that answers it. */
+    private val calls = ArrayList<Pair<String, (Boolean) -> Unit>>()
+    private var entry: JSONObject? = JSONObject().put("entity_id", LOCK).put("options", JSONObject())
 
-    private val store = EntityStore().apply { putLocal(EntityState(LOCK, "locked", emptyMap())) }
-
-    private fun sheet(): MoreInfoSheet {
-        val ctx = VitroCardContext(
-            context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            callWs = { msg, done -> writes += msg to done },
-        )
-        return MoreInfoSheet(ctx) {}.also { it.show(LOCK) }
+    @After fun tearDown() {
+        HaDisplay.reset()
+        HaCodeDialog.lastView = null
+        HaCodeDialog.lastShown = null
     }
 
-    private fun View.pill(): VerticalTogglePillView {
-        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
-        return all(this).filterIsInstance<VerticalTogglePillView>().single()
-    }
+    private fun ctx() = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+        resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+        callServiceThen = { domain, service, data, _, done -> calls += "$domain.$service ${data?.toString()}" to done },
+        callWs = { msg, done -> if (msg.optString("type") == "config/entity_registry/get") done(entry != null, entry, null) },
+        navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
 
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
     private fun idle() = ShadowLooper.idleMainLooper()
+    private fun sent() = calls.map { it.first }
+
+    private fun open(state: String, vararg attrs: Pair<String, Any?>): MoreInfoSheet {
+        store.putLocal(EntityState(LOCK, state, mapOf("friendly_name" to "Front door") + attrs))
+        val sheet = MoreInfoSheet(ctx()) {}
+        activity.setContentView(sheet)
+        sheet.show(LOCK)
+        idle()
+        return sheet
+    }
+
+    private fun MoreInfoSheet.switch() = all(this).filterIsInstance<HaControlSwitchView>().single { it.isShown }
+    private fun HaControlSwitchView.onTop() = getChildAt(0).top == paddingTop
 
     @Test
-    fun aLostConnectionKeepsTheFlipAndARefusalRollsItBack() {
-        val pill = sheet().pill()
-        pill.performClick()
-        assertEquals("unlock", writes.last().first.getString("service"))
-        assertEquals("unlocked", store[LOCK]!!.state)
-        // The connection went: HA may have unlocked it. The flip stays (the reconnect's snapshot corrects it).
-        writes.last().second(false, null, JSONObject().put("code", "disconnected"))
+    fun theSwitchMovesAtOnceAndTheServiceFollows() {
+        val sheet = open("locked")
+        val switch = sheet.switch()
+        assertEquals("Unlock", switch.contentDescription)
+        assertTrue("locked: the button on top", switch.onTop())
+        switch.performClick()
         idle()
-        assertEquals("unlocked", store[LOCK]!!.state)
-
-        // The guard is released: the next write goes out, and HA refuses it.
-        pill.performClick()
-        assertEquals(2, writes.size)
+        assertEquals(listOf("""lock.unlock {"entity_id":"$LOCK"}"""), sent())
+        // `_isOn` moved; the lock's state is HA's to change.
+        assertFalse(switch.onTop())
+        assertEquals("Lock", switch.contentDescription)
         assertEquals("locked", store[LOCK]!!.state)
-        writes.last().second(false, null, JSONObject().put("code", "unauthorized"))
+        // The call failed: the switch goes back (the try/catch `_turnOff` means to have).
+        calls.last().second(false)
         idle()
-        assertEquals("unlocked", store[LOCK]!!.state)
+        assertTrue(switch.onTop())
+        // A new state from HA decides it again.
+        store.putLocal(EntityState(LOCK, "unlocked", mapOf("friendly_name" to "Front door")))
+        idle()
+        assertFalse(sheet.switch().onTop())
     }
 
     @Test
-    fun anUnansweredWriteIsReleasedAndALateAnswerSettlesOnlyItself() {
-        val pill = sheet().pill()
-        pill.performClick()
-        val first = writes.single()
-        // A second tap while it's out sends nothing.
-        pill.performClick()
-        assertEquals(1, writes.size)
-        // No answer at all: after the deadline the guard goes and the flip is given up.
-        ShadowLooper.idleMainLooper(31, java.util.concurrent.TimeUnit.SECONDS)
-        assertEquals("locked", store[LOCK]!!.state)
+    fun aLockWithACodeFormatAsksForItsCodeUnlessItHasADefaultOne() {
+        val sheet = open("locked", "code_format" to "^\\d{4}$")
+        sheet.switch().performClick()
+        idle()
+        // HA's text code dialog, titled and confirmed with the service's name.
+        val dialog = HaCodeDialog.lastView!!
+        assertFalse(dialog.numeric)
+        assertEquals("Unlock", dialog.submitButton!!.contentDescription)
+        assertTrue("nothing sent before the code", calls.isEmpty())
+        dialog.codeInput.setText("1234")
+        dialog.submitButton!!.performClick()
+        idle()
+        assertEquals(listOf("""lock.unlock {"entity_id":"$LOCK","code":"1234"}"""), sent())
+        // Cancelled: nothing is sent, and the switch goes back.
+        calls.clear()
+        store.putLocal(EntityState(LOCK, "locked", mapOf("friendly_name" to "Front door", "code_format" to "^\\d{4}$")))
+        idle()
+        val switch = sheet.switch()
+        switch.performClick()
+        idle()
+        HaCodeDialog.lastShown!!.cancel()
+        idle()
+        assertTrue(calls.isEmpty())
+        assertTrue(switch.onTop())
+        // A default code in the registry entry: no dialog, and no code sent (the integration uses its own).
+        entry = JSONObject("""{"entity_id": "$LOCK", "options": {"lock": {"default_code": "4321"}}}""")
+        HaCodeDialog.lastView = null
+        switch.performClick()
+        idle()
+        assertNull(HaCodeDialog.lastView)
+        assertEquals(listOf("""lock.unlock {"entity_id":"$LOCK"}"""), sent())
+    }
 
-        pill.performClick()
-        assertEquals(2, writes.size)
-        assertEquals("unlocked", store[LOCK]!!.state)
-        // The first write's late refusal touches nothing of the second's.
-        first.second(false, null, JSONObject().put("code", "unauthorized"))
+    @Test
+    fun theOpenButtonAsksOnceThenSaysDone() {
+        val sheet = open("locked", "supported_features" to 1)
+        val button = all(sheet).filterIsInstance<TextControlButton>().single { it.isShown }
+        assertEquals("Open door", button.contentDescription)
+        button.performClick()
         idle()
-        assertEquals("unlocked", store[LOCK]!!.state)
-        pill.performClick()
-        assertEquals("the second write still holds the guard", 2, writes.size)
-        // Settled, so the shared guard is free for the next test.
-        writes.last().second(true, null, null)
+        assertEquals("Really open?", button.contentDescription)
+        assertTrue("the first tap only arms it", calls.isEmpty())
+        // Unconfirmed for 5 s: back to normal.
+        ShadowLooper.idleMainLooper(5_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("Open door", button.contentDescription)
+        button.performClick()
+        button.performClick()
         idle()
+        assertEquals(listOf("""lock.open {"entity_id":"$LOCK"}"""), sent())
+        assertTrue("Done" in texts(sheet))
+        assertFalse(button.isShown)
+        ShadowLooper.idleMainLooper(2_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(button.isShown)
+        assertEquals("Open door", button.contentDescription)
+        // `canOpen`: not while open or opening, unlocking or locking (unless the state is assumed).
+        store.putLocal(EntityState(LOCK, "unlocking", mapOf("friendly_name" to "Front door", "supported_features" to 1)))
+        idle()
+        assertFalse(all(sheet).filterIsInstance<TextControlButton>().single { it.isShown }.isEnabled)
+        store.putLocal(EntityState(LOCK, "unlocking", mapOf("friendly_name" to "Front door", "supported_features" to 1, "assumed_state" to true)))
+        idle()
+        assertTrue(all(sheet).filterIsInstance<TextControlButton>().single { it.isShown }.isEnabled)
+        // Without OPEN: no button.
+        val plain = open("locked")
+        assertTrue(all(plain).filterIsInstance<TextControlButton>().none { it.isShown })
+    }
+
+    @Test
+    fun aJammedLockShowsItsStateAndOffersUnlockAndLock() {
+        val sheet = open("jammed")
+        assertTrue("no switch", all(sheet).filterIsInstance<HaControlSwitchView>().none { it.isShown })
+        val buttons = all(sheet).filterIsInstance<TextControlButton>().filter { it.isShown }
+        assertEquals(listOf("Unlock", "Lock"), buttons.map { it.contentDescription })
+        buttons[0].performClick()
+        buttons[1].performClick()
+        idle()
+        assertEquals(listOf("""lock.unlock {"entity_id":"$LOCK"}""", """lock.lock {"entity_id":"$LOCK"}"""), sent())
+    }
+
+    @Test
+    fun anUnknownLockGetsLockAndUnlockButtons() {
+        val sheet = open("unknown")
+        assertTrue(all(sheet).filterIsInstance<HaControlSwitchView>().none { it.isShown })
+        val buttons = all(sheet).filterIsInstance<HaControlButton>().filter { it.isShown }
+        assertEquals(listOf("Lock", "Unlock"), buttons.map { it.contentDescription })
+        buttons[1].performClick()
+        idle()
+        assertEquals(listOf("""lock.unlock {"entity_id":"$LOCK"}"""), sent())
+    }
+
+    @Test
+    fun anUnavailableLocksSwitchTakesNoTap() {
+        val sheet = open("unavailable", "supported_features" to 1)
+        val switch = sheet.switch()
+        assertFalse(switch.isEnabled)
+        switch.performClick()
+        all(sheet).filterIsInstance<TextControlButton>().single { it.isShown }.performClick()
+        idle()
+        assertTrue(calls.isEmpty())
     }
 
     @Test
@@ -107,11 +212,10 @@ class MoreInfoLockTest {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            accessToken = { FakeHaServer.TOKEN }, haConfig = { org.json.JSONObject().put("version", "2026.11.3") }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            accessToken = { FakeHaServer.TOKEN }, haConfig = { JSONObject().put("version", "2026.11.3") }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
         val sheet = MoreInfoSheet(ctx) {}.also { it.show("cover.garage") }
-        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         val described = all(sheet).mapNotNull { it.contentDescription?.toString() }
         assertEquals(true, "Open" in described && "Close" in described)
         assertEquals(false, "Stop" in described)

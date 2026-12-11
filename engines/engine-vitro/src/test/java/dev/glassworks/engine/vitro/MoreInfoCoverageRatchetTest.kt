@@ -100,7 +100,7 @@ class MoreInfoCoverageRatchetTest {
          * with its cases, #1908's order. Climate left it with its port (#1917).
          */
         val UNCOVERED = setOf(
-            "camera", "fan", "input_boolean", "lock", "media_player", "script", "siren", "switch",
+            "camera", "fan", "input_boolean", "media_player", "script", "siren", "switch",
         )
     }
 }
