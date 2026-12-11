@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import android.app.Application
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.vitro.data.HaLocale
 import org.json.JSONObject
@@ -13,6 +14,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.Locale
 
 /**
@@ -20,6 +22,7 @@ import java.util.Locale
  * per engine: a second call (an activity made again) replaces the first, and closing it lets go.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class VitroWatchLanguageTest {
     private val savedDevice = HaLocale.deviceLocale
     private val engine = VitroEngine(
