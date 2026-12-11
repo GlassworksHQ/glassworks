@@ -247,6 +247,10 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
 
     var active = false
         set(v) { if (field != v) { field = v; invalidate() } }
+
+    /** `ha-control-slider`'s `min` (a light's brightness: 1); its `max` is 100. */
+    var min = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
     var dragging = false
         private set
 
@@ -351,14 +355,24 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         canvas.clipPath(clip)
         trackPaint.color = if (active || dragging) CardSurface.withAlpha(activeColor, 0.20f) else CardSurface.withAlpha(NEUTRAL, 0.10f)
         canvas.drawRect(rect, trackPaint)
-        if (pct > 0f) {
-            val top = h - h * pct / 100f
+        // ha-control-slider (vertical): the track bar, as tall as the slider, moved down by (1 − value) of
+        // `--slider-size`, which leaves room for the handle while it shows (`show-handle`: the size less two
+        // `--handle-margin`s, thickness / 8, and the 4 px handle); its corners `--ha-border-radius-md`.
+        val v = ((pct - min) / (100f - min)).coerceIn(0f, 1f)
+        val showHandle = active || dragging
+        val margin = w / 8f
+        val handle = 4f * dp
+        val size = if (showHandle) h - 2f * margin - handle else h
+        val top = (1f - v) * size
+        if (pct > 0f && top < h) {
             fillPaint.color = activeColor
-            canvas.drawRect(0f, top, w, h, fillPaint)
-            val y = (top + 16f * dp).coerceAtMost(h - 10f * dp)
-            val hw = 22f * dp
-            handleRect.set(w / 2f - hw, y - 2f * dp, w / 2f + hw, y + 2f * dp)
-            canvas.drawRoundRect(handleRect, 2f * dp, 2f * dp, handlePaint)
+            handleRect.set(0f, top, w, top + h)
+            canvas.drawRoundRect(handleRect, 8f * dp, 8f * dp, fillPaint)
+            if (showHandle) {
+                // `::after`: half the width, centred, 4 px tall, `--handle-margin` under the bar's top.
+                handleRect.set(w / 4f, top + margin, w * 3f / 4f, top + margin + handle)
+                canvas.drawRoundRect(handleRect, handle, handle, handlePaint)
+            }
         }
         canvas.restore()
     }
@@ -399,7 +413,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         val h = height.toFloat().coerceAtLeast(1f)
         pctAnimator?.cancel()
         pctAnimator = null
-        pct = ((1f - y / h) * 100f).coerceIn(0f, 100f)
+        pct = (min + (1f - y / h) * (100f - min)).coerceIn(min, 100f)
         targetPct = pct
         invalidate()
         onChange?.invoke(pct.roundToInt())

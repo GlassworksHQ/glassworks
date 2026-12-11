@@ -60,6 +60,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     private val main = FrameLayout(ctx.context)
     private val slider = VerticalSliderPillView(ctx.context, ctx.theme.activeColor("light")).apply {
         contentDescription = HaText.ui("ui.card.light.brightness")
+        min = 1f
         // `ha-control-slider` min 1: the slider never turns the light off; `brightness_pct` as HA sends it.
         onRelease = { pct ->
             val p = pct.coerceIn(1, 100)
