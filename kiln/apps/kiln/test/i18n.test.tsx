@@ -57,7 +57,9 @@ describe('catalogs', () => {
       for (const lang of AVAILABLE.filter((l) => l !== 'en')) {
         for (const [key, m] of Object.entries(read(ns, lang))) {
           expect(en, `${ns}/${lang}: ${key}`).toHaveProperty([key]);
-          expect([...argumentsOf(m)].sort(), `${ns}/${lang}: ${key}`).toEqual([...argumentsOf(en[key]!)].sort());
+          // a form of an argument (`{the.dat}`, docs/i18n.md) is that argument
+          const base = (m: string) => [...new Set([...argumentsOf(m)].map((x) => x.split('.')[0]))].sort();
+          expect(base(m), `${ns}/${lang}: ${key}`).toEqual(base(en[key]!));
         }
       }
     }
@@ -206,10 +208,12 @@ describe('text made outside React', () => {
   });
 
   it("names the device by its Noun: English's text in the state, the language's own on screen (#1948)", () => {
-    const sending = setupText('wifi.lan.sending', { the: { text: 'das Panel', forms: { dat: 'dem Panel' }, en: 'the panel' } });
-    expect(sending).toBe('Sending to the panel…');
-    render(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s={sending} /></I18nProvider>);
-    expect(screen.getByTestId('shown').textContent).toBe(format(read('setup', 'de')['wifi.lan.sending']!, { the: 'das Panel' }));
+    const panel = { text: 'das Panel', forms: { acc: 'das Panel', dat: 'dem Panel' }, en: 'the panel' };
+    const skip = setupText('wifi.skip', { the: panel });
+    expect(skip).toBe('Skip, do it on the panel');
+    render(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s={skip} /></I18nProvider>);
+    // the German asks for the dative (`auf {the.dat}`), and the Noun has it
+    expect(screen.getByTestId('shown').textContent).toBe('Überspringen, auf dem Panel erledigen');
   });
 
   it('carries a radio plan whole into another language', () => {
