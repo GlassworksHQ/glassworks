@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.island
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
+import dev.glassworks.web.WebSocketStreams
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -37,6 +38,9 @@ internal class IslandIngressServer(
 ) {
     private var server: HttpServer? = null
 
+    /** An add-on's WebSockets through ingress (Scrypted's engine.io). */
+    private val sockets = IngressSockets(log)
+
     val port: Int get() = server?.localPort ?: -1
     val origin: String? get() = port.takeIf { it > 0 }?.let { "http://127.0.0.1:$it" }
 
@@ -51,6 +55,8 @@ internal class IslandIngressServer(
             maxBody = 256 * 1024,
             workers = 8,
             queued = 64,
+            // Sockets on threads of their own, so they never hold the workers the requests need.
+            upgradeThreads = IngressSockets.MAX_SOCKETS,
         )
         s.start()
         server = s
@@ -59,6 +65,7 @@ internal class IslandIngressServer(
 
     @Synchronized
     fun stop() {
+        sockets.closeAll()
         server?.stop()
         server = null
     }
@@ -76,6 +83,7 @@ internal class IslandIngressServer(
             log("ingress: refused a path that isn't ingress (${req.method})")
             return HttpResponse.text(404, "Not found")
         }
+        WebSocketStreams.key(req)?.let { key -> return socket(req, key) }
         val cors = cors(req)
         if (req.method == "OPTIONS") {
             if ("Access-Control-Allow-Origin" !in cors) return HttpResponse.text(403, "Not allowed")
@@ -89,6 +97,23 @@ internal class IslandIngressServer(
         }
         if (req.method !in METHODS) return HttpResponse.text(405, "Method not allowed")
         return proxy(req).with(cors)
+    }
+
+    /**
+     * An ingress WebSocket: from a page of the island origin (the card's) or of this one (an add-on's page here) alone,
+     * as the browser writes its Origin, so a page of another site can't ride the cookie; with the session cookie, which
+     * is all HA hears, and no token. A socket has no CORS: the Origin is the check.
+     */
+    private fun socket(req: HttpRequest, key: String): HttpResponse {
+        val from = req.headers["origin"]?.trim()
+        if (from == null || (from != islandOrigin() && from != origin)) {
+            log("ingress: refused a socket from another origin")
+            return HttpResponse.text(403, "Not allowed")
+        }
+        val cookie = ingressCookie(req.headers["cookie"]) ?: return HttpResponse.text(403, "Not allowed")
+        val home = haOrigin()?.trimEnd('/')?.let { runCatching { URL(it) }.getOrNull() }
+            ?: return HttpResponse.text(503, "Home Assistant not configured")
+        return sockets.open(req, key, home, req.target, cookie)
     }
 
     /** CORS for the island origin, the one other origin allowed to read an answer; nothing for any other. */
