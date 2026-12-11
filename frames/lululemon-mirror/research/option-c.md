@@ -240,12 +240,14 @@ Everything here already exists for option A except the pull and the base image
    Kiln checks the fingerprint, the board (`msm8916`) and the space it has in the browser (OPFS).
    It also records the running kernel (`/proc/version`). Mirrors don't all run the same kernel:
    four builds are known so far ([community-1-21-0-wifi-module.md](community-1-21-0-wifi-module.md)).
+   And it checks that Wi-Fi is up (`wlan0` exists and has an address). If it isn't, Kiln stops here
+   and writes nothing.
 3. **Pull.** Kiln reads each slot over adb's sync protocol and hashes it as it streams.
    `@yume-chan/adb`, which Kiln uses, has the sync `read`; Kiln's `Panel` only wraps `push` today,
    so this adds a `pull`. A file whose hash isn't in the list stops the install, and nothing is
    written. The 13 daemons come from the person's `system.img`, through `readSparse` and
    `Ext4.readFile`, the same way. So does `pronto_wlan.ko`: Kiln carries over the module the Mirror
-   loads today instead of one we build. Wi-Fi works on option A, so that module is proven on this
+   loads today instead of one we build. Step 2 saw Wi-Fi working, so that module is proven on this
    kernel, and we never ship a `Dual BSD/GPL` module. Kiln checks its size and SHA-256 again after
    it's written into the image: a module one byte short fails to load without a line in `dmesg`.
 4. **Keep a copy.** The pulled files stay in OPFS, and Kiln offers to save them as one file on the
