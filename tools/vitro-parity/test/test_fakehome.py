@@ -389,6 +389,13 @@ class Home(unittest.TestCase):
         self.assertEqual([u["name"] for u in H.users()], ["Parity", "Alex"])
         self.assertTrue(H.user()["is_admin"])
 
+    def test_labels_are_the_fixtures(self):
+        # The History panel's add-target picker lists them (#1736); none without the fixture's.
+        self.case({})
+        self.assertEqual(H.labels(), [])
+        self.case({"labels": [{"label_id": "night", "name": "Night", "description": "Lights at night"}]})
+        self.assertEqual([(lb["label_id"], lb["name"], lb["icon"], lb["color"]) for lb in H.labels()], [("night", "Night", None, None)])
+
     def test_an_entrys_options_are_the_full_entrys_alone(self):
         # A cover's favorite positions live in its entry's options: `config/entity_registry/get` has them,
         # `list_for_display` never lists options, and an entry without `op` has none.

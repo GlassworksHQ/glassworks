@@ -239,6 +239,12 @@ data class ParityCase(
      * `native` where Vitro draws the panel at the frame's width, else `frontend` ([ParityRoute.of]).
      */
     val panel: String? = null,
+    /**
+     * `panel_action` (#1736): a step after the panel's page settles, as a user takes it. `add_target`: the History
+     * panel's sources pane opens its add-target picker. [panelSearch] (`panel_search`) is then typed into its search.
+     */
+    val panelAction: String? = null,
+    val panelSearch: String? = null,
 ) {
     fun runsOn(frame: ParityFrame) = frames == null || frame.id in frames
 
@@ -311,6 +317,13 @@ data class ParityCase(
                     require(o.optString("route") in setOf(ParityRoute.FRONTEND, ParityRoute.NATIVE)) { "$id: a `panel` case is `route: native` where Vitro draws it, else `frontend`" }
                     require(o.optString("compare", "render") == "render") { "$id: a `panel` case is compared as HA draws it: no `compare: route`" }
                 },
+                panelAction = o.optString("panel_action").ifBlank { null }?.also { a ->
+                    require(o.has("panel")) { "$id: `panel_action` is a step on a panel's page: the case needs `panel`" }
+                    require(a == "add_target") { "$id: `panel_action` is `add_target`, not $a" }
+                },
+                panelSearch = o.optString("panel_search").ifBlank { null }?.also {
+                    require(o.optString("panel_action") == "add_target") { "$id: `panel_search` is typed into the add-target picker: the case needs `panel_action: add_target`" }
+                },
                 buttonCardTemplates = o.optJSONObject("button_card_templates")?.also {
                     require(o.optString("dashboard").isBlank()) { "$id: `button_card_templates` is for a card or a view_config; a dashboard has its own" }
                 },
@@ -355,6 +368,8 @@ object ParityRoute {
         // A page of HA's frontend that isn't a dashboard (#1736): native where Vitro draws it at the frame's width
         // (NativePanels), else HA's frontend's.
         case.panel?.let { url ->
+            // A step Vitro leaves to HA's frontend: the add-target picker opens HA's page at the panel's URL.
+            if (case.panelAction != null) return FRONTEND to "HA's history panel: its add-target picker (`panel_action`) is HA's frontend's"
             // Without a frame (the route dump), the case's narrowest: a case of narrow frames only is native there. A
             // fresh app's: HA's frontend has shown no History targets, so none of HA's stored sources apply.
             val width = frame?.width ?: case.frames?.let { ids -> ParityFrame.load().filter { it.id in ids }.minOfOrNull { it.width } }

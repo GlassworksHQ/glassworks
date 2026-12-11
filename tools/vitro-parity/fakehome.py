@@ -372,6 +372,14 @@ def areas():
     return [dict(_AREA, **a) for a in fixture().get("areas") or []]
 
 
+_LABEL = {"color": None, "created_at": 0, "description": None, "icon": None, "modified_at": 0}
+
+
+def labels():
+    """config/label_registry/list: the fixture's labels (`label_id`, `name`, and any of the entry's other fields)."""
+    return [dict(_LABEL, **lb) for lb in fixture().get("labels") or []]
+
+
 def users():
     """config/auth/list: the home's user and the fixture's (a logbook entry's `context_user_id` names one)."""
     me = user()
@@ -1078,7 +1086,7 @@ HANDLERS = {
     "config/device_registry/list": _const(devices),
     "config/area_registry/list": _const(areas),
     "config/floor_registry/list": _const(lambda: fixture().get("floors") or []),
-    "config/label_registry/list": _const(lambda: []),
+    "config/label_registry/list": _const(labels),
     "person/list": _const(lambda: {"storage": fixture().get("persons") or [], "config": []}),
     # HA's admin tiles (the Home dashboard's repairs and discovered-devices cards): the fixture's open repairs issues,
     # and its config flows in progress, sent as HA's first, whole-list event (`type: null`). None in a made-up home.
