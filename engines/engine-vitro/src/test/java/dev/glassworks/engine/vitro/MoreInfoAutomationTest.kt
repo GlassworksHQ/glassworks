@@ -137,11 +137,11 @@ class MoreInfoAutomationTest {
         assertEquals(emptyList<String>(), frontend)
         arrive(ID, "on", "custom_ui_more_info" to "my-more-info")
         assertEquals(listOf("$ID info More Info: a custom more-info element (custom_ui_more_info)"), frontend)
-        // Every presenter's domain: a light group's members are HA's.
+        // Every presenter's domain: a light group's members are the sheet's own (#1894), so it stays.
         frontend.clear()
         sheetWithoutState("light.downstairs")
         arrive("light.downstairs", "on", "entity_id" to listOf("light.a", "light.b"))
-        assertEquals(listOf("light.downstairs info More Info: a group's member list in light's dialog"), frontend)
+        assertEquals(emptyList<String>(), frontend)
     }
 
     @Test
