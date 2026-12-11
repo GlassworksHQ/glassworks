@@ -32,6 +32,10 @@
     { "message": "{n, plural, lots {x} other {y}}", "error": true },
     { "message": "{open", "error": true },
     { "message": "'{unclosed", "error": true },
-    { "message": "{n, plural, one {a} one {b} other {c}}", "error": true }
+    { "message": "{n, plural, one {a} one {b} other {c}}", "error": true },
+    { "message": "{n, plural, =01 {exact} other {other}}", "args": { "n": 1 }, "out": "exact" },
+    { "message": "{n, plural, =1 {a} =01 {b} other {c}}", "error": true },
+    { "message": "Hello {toString}", "args": {}, "out": "Hello {toString}" },
+    { "message": "{constructor, select, other {fallback}}", "args": {}, "out": "fallback" }
   ]
 }

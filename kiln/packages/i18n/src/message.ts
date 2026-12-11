@@ -111,8 +111,11 @@ class Parser {
       this.ws();
       if (this.src[this.i] === '}') { this.i++; break; }
       if (this.i >= this.src.length) this.fail('unclosed {');
-      const key = this.word();
-      if (type === 'plural' && !PLURAL_KEYS.has(key) && !/^=\d+$/.test(key)) this.fail(`not a plural form: ${key}`);
+      const word = this.word();
+      const exact = type === 'plural' && /^=\d+$/.test(word);
+      if (type === 'plural' && !exact && !PLURAL_KEYS.has(word)) this.fail(`not a plural form: ${word}`);
+      // `=01` is `=1`: the value it's compared with is a number
+      const key = exact ? `=${Number(word.slice(1))}` : word;
       if (options.has(key)) this.fail(`${key} twice`);
       this.ws();
       if (this.src[this.i] !== '{') this.fail('expected {');
@@ -141,18 +144,21 @@ const numberFormats = new Map<string, Intl.NumberFormat>();
 const rulesFor = (lang: string) => pluralRules.get(lang) ?? pluralRules.set(lang, new Intl.PluralRules(lang)).get(lang)!;
 const numbersFor = (lang: string) => numberFormats.get(lang) ?? numberFormats.set(lang, new Intl.NumberFormat(lang)).get(lang)!;
 
+/** The argument [name] the caller gave, never one an object inherits (`{toString}` stays as written). */
+const arg = (args: Args, name: string) => (Object.hasOwn(args, name) ? args[name] : undefined);
+
 function render(nodes: readonly Node[], args: Args, lang: string, n: number | undefined): string {
   let out = '';
   for (const node of nodes) {
     if (typeof node === 'string') { out += node; continue; }
     switch (node.kind) {
       case 'arg': {
-        const v = args[node.name];
+        const v = arg(args, node.name);
         out += v === undefined ? `{${node.name}}` : String(v);
         break;
       }
       case 'number': {
-        const v = args[node.name];
+        const v = arg(args, node.name);
         out += v === undefined ? `{${node.name}}` : numbersFor(lang).format(Number(v));
         break;
       }
@@ -160,7 +166,7 @@ function render(nodes: readonly Node[], args: Args, lang: string, n: number | un
         out += n === undefined ? '#' : numbersFor(lang).format(n);
         break;
       case 'plural': {
-        const raw = args[node.name];
+        const raw = arg(args, node.name);
         if (raw === undefined) { out += `{${node.name}}`; break; }
         const v = Number(raw);
         const pick = node.options.get(`=${v}`) ?? node.options.get(rulesFor(lang).select(v)) ?? node.options.get('other')!;
@@ -168,7 +174,7 @@ function render(nodes: readonly Node[], args: Args, lang: string, n: number | un
         break;
       }
       case 'select': {
-        const v = args[node.name];
+        const v = arg(args, node.name);
         const pick = (v === undefined ? undefined : node.options.get(String(v))) ?? node.options.get('other')!;
         out += render(pick, args, lang, n);
         break;

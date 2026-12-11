@@ -6,8 +6,9 @@
 // can show, and `kiln`, the rest. Each namespace has its own hook (setup.ts, kiln.ts), so /setup never bundles Kiln's
 // text. English is always there, imported; another language loads when it's needed.
 import { pickLanguage, translator, type Args, type Catalog } from '@glassworks/i18n';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AVAILABLE, LANG_KEY, PENDING_ATTR } from './available';
+import { PENDING_MS } from './early';
 
 export type Namespace = 'setup' | 'kiln';
 export type Loader = (lang: string) => Promise<Catalog>;
@@ -15,11 +16,13 @@ type Catalogs = Partial<Record<Namespace, Catalog>>;
 
 interface Value {
   lang: string;
+  /** The language last asked for, shown in the picker at once, while its text may still be loading. */
+  picked: string;
   catalogs: Catalogs;
   choose?: (lang: string) => void;
 }
 
-const I18nContext = createContext<Value>({ lang: 'en', catalogs: {} });
+const I18nContext = createContext<Value>({ lang: 'en', picked: 'en', catalogs: {} });
 
 /** The language this browser gets: the one picked here before, else the browser's, among those Kiln has. Browser only. */
 export function browserLanguage(): string {
@@ -33,11 +36,15 @@ export function browserLanguage(): string {
   return pickLanguage(wanted, AVAILABLE);
 }
 
-/** Every namespace's catalog for [lang]; one that fails to load is left out, and its text stays English. */
-export async function loadCatalogs(lang: string, loaders: Partial<Record<Namespace, Loader>>): Promise<Catalogs> {
+/**
+ * Every namespace's catalog for [lang]. One that fails, or takes longer than [timeoutMs] (as long as the page may stay
+ * hidden), is left out and its text stays English; the others still apply.
+ */
+export async function loadCatalogs(lang: string, loaders: Partial<Record<Namespace, Loader>>, timeoutMs = PENDING_MS): Promise<Catalogs> {
   if (lang === 'en') return {};
+  const late = () => new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), timeoutMs));
   const entries = await Promise.all(
-    Object.entries(loaders).map(async ([ns, load]) => [ns, await load!(lang).catch(() => undefined)] as const),
+    Object.entries(loaders).map(async ([ns, load]) => [ns, await Promise.race([load!(lang).catch(() => undefined), late()])] as const),
   );
   return Object.fromEntries(entries.filter(([, c]) => c !== undefined));
 }
@@ -53,17 +60,25 @@ function settle(lang: string) {
  * Without it, the first render is English, matching the server's HTML, and the browser's language follows at once; the
  * page stays hidden meanwhile (early.ts), so nobody sees English flash first.
  */
-export function I18nProvider({ loaders, initial, children }: {
+export function I18nProvider({ loaders, initial, timeoutMs, children }: {
   loaders: Partial<Record<Namespace, Loader>>;
   initial?: { lang: string; catalogs: Catalogs };
+  /** How long a namespace may take to load before its text stays English (tests shorten it). */
+  timeoutMs?: number;
   children: ReactNode;
 }) {
   const [state, setState] = useState<{ lang: string; catalogs: Catalogs }>(initial ?? { lang: 'en', catalogs: {} });
+  const [picked, setPicked] = useState(state.lang);
+  // the newest request wins: a slow language that finishes after a newer pick doesn't replace it
+  const latest = useRef(0);
   const load = useCallback(async (lang: string) => {
-    const catalogs = await loadCatalogs(lang, loaders);
+    const n = ++latest.current;
+    setPicked(lang);
+    const catalogs = await loadCatalogs(lang, loaders, timeoutMs);
+    if (n !== latest.current) return;
     setState({ lang, catalogs });
     settle(lang);
-  }, [loaders]);
+  }, [loaders, timeoutMs]);
   useEffect(() => {
     if (initial) { settle(initial.lang); return; }
     void load(browserLanguage());
@@ -78,7 +93,7 @@ export function I18nProvider({ loaders, initial, children }: {
     }
     void load(lang);
   }, [load]);
-  const value = useMemo<Value>(() => ({ ...state, choose }), [state, choose]);
+  const value = useMemo<Value>(() => ({ ...state, picked, choose }), [state, picked, choose]);
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
@@ -91,8 +106,8 @@ export function hookFor(ns: Namespace, english: Catalog): () => (key: string, ar
   };
 }
 
-/** The language shown, and how to pick another (absent outside a provider). */
-export function useLanguage(): { lang: string; choose?: (lang: string) => void } {
-  const { lang, choose } = useContext(I18nContext);
-  return { lang, choose };
+/** The language shown, the one last picked (the same once it has loaded), and how to pick another (absent outside a provider). */
+export function useLanguage(): { lang: string; picked: string; choose?: (lang: string) => void } {
+  const { lang, picked, choose } = useContext(I18nContext);
+  return { lang, picked, choose };
 }

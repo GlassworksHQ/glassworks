@@ -128,4 +128,41 @@ describe('screens', () => {
     expect(screen.getByRole('heading', { name: 'Neu beginnen?' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Keep going' })).toBeTruthy();
   });
+
+  it("keep a namespace that never loads in English, and still apply the others and show the page", async () => {
+    document.documentElement.setAttribute(PENDING_ATTR, '');
+    render(
+      <I18nProvider loaders={{ setup: () => new Promise(() => {}), kiln: loadKiln }} initial={undefined} timeoutMs={20}>
+        <Shell steps={steps} level={1}>
+          <StartOverDialog open onOpenChange={() => {}} onConfirm={() => {}} resets={[]} keeps={[]} the="the panel" />
+        </Shell>
+      </I18nProvider>,
+    );
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de']);
+    fireEvent.change(screen.getByRole('combobox', { hidden: true }), { target: { value: 'de' } });
+    await act(() => new Promise((r) => setTimeout(r, 60)));
+    expect(screen.getByText('Schritt 2 von 3')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Start over?' })).toBeTruthy();
+    expect(document.documentElement.hasAttribute(PENDING_ATTR)).toBe(false);
+  });
+
+  it('show a pick at once, and let a newer pick win over a slower one', async () => {
+    let finishGerman: (c: Record<string, string>) => void = () => {};
+    const kiln = (lang: string) => (lang === 'de' ? new Promise<Record<string, string>>((r) => { finishGerman = r; }) : loadKiln(lang));
+    render(
+      <I18nProvider loaders={{ kiln }}>
+        <Shell steps={steps} level={1}><p>body</p></Shell>
+      </I18nProvider>,
+    );
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    const pick = () => screen.getByRole('combobox') as HTMLSelectElement;
+    fireEvent.change(pick(), { target: { value: 'de' } });
+    expect(pick().value).toBe('de');
+    expect(screen.getByText('Step 2 of 3')).toBeTruthy();
+    fireEvent.change(pick(), { target: { value: 'en' } });
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    await act(async () => { finishGerman(read('kiln', 'de')); await new Promise((r) => setTimeout(r, 0)); });
+    expect(pick().value).toBe('en');
+    expect(screen.getByText('Step 2 of 3')).toBeTruthy();
+  });
 });

@@ -1,6 +1,6 @@
 // Runs in <head> before the first paint: when the browser's language (or the one picked here) isn't English, it hides
 // the page until that language has loaded (I18n.tsx shows it again), at most PENDING_MS. The same choice as
-// browserLanguage() and pickLanguage(), written out because it runs before any bundle; test/i18n-early.test.ts keeps
+// browserLanguage() and pickLanguage(), written out because it runs before any bundle; test/i18n.test.tsx keeps
 // them agreeing.
 import { AVAILABLE, LANG_KEY, PENDING_ATTR } from './available';
 

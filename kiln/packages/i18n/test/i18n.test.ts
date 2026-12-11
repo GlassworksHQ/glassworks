@@ -45,4 +45,12 @@ describe('translator', () => {
     expect(translator('en', en, en, (k) => missing.push(k)).t('a.nope')).toBe('a.nope');
     expect(missing).toEqual(['a.nope']);
   });
+
+  it("never reads a key a catalog only inherits", () => {
+    const missing: string[] = [];
+    const t = translator('de', {}, {}, (k) => missing.push(k));
+    expect(t.t('toString')).toBe('toString');
+    expect(t.t('constructor')).toBe('constructor');
+    expect(missing).toEqual(['toString', 'constructor']);
+  });
 });

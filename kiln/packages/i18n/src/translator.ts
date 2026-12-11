@@ -20,7 +20,7 @@ export function translator(lang: string, catalog: Catalog | undefined, english: 
   return {
     lang,
     t(key, args) {
-      const own = catalog === english ? undefined : catalog?.[key];
+      const own = catalog === english || !catalog || !Object.hasOwn(catalog, key) ? undefined : catalog[key];
       if (own !== undefined) {
         try {
           return format(own, args, lang);
@@ -28,7 +28,7 @@ export function translator(lang: string, catalog: Catalog | undefined, english: 
           if (!(e instanceof MessageError)) throw e;
         }
       }
-      const en = english[key];
+      const en = Object.hasOwn(english, key) ? english[key] : undefined;
       if (en === undefined) {
         onMissing(key);
         return key;

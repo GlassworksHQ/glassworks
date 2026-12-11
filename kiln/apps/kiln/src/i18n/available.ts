@@ -1,4 +1,4 @@
-// Which languages Kiln has catalogs for (test/i18n-catalogs.test.ts checks this against catalogs/), English first.
+// Which languages Kiln has catalogs for (test/i18n.test.tsx checks this against catalogs/), English first.
 export const AVAILABLE: readonly string[] = ['en', 'de'];
 
 /** Where a picked language is remembered on this browser. */
