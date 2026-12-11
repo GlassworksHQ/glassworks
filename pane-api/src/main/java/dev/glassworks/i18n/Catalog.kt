@@ -102,13 +102,15 @@ class Catalog(val module: String) {
                 }
                 out
             } catch (e: Exception) {
-                warn("$path isn't JSON (${e.message}); left out")
+                // Any failure, on purpose: a bad catalog file must never crash a panel. Its texts fall back to
+                // English (or the key), and the log names the module and language (the path) and the exception.
+                warn("$path isn't a catalog; left out, so its texts fall back to English", e)
                 NONE
             }
         }
 
-        private fun warn(msg: String) {
-            runCatching { android.util.Log.w("Glassworks.i18n", msg) }.onFailure { System.err.println(msg) }
+        private fun warn(msg: String, e: Throwable? = null) {
+            runCatching { android.util.Log.w("Glassworks.i18n", msg, e) }.onFailure { System.err.println(if (e == null) msg else "$msg: $e") }
         }
 
         /** Forgets every loaded file: tests that change what is on the class path. */
