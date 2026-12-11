@@ -382,5 +382,426 @@
   "li ro",
   "zigbee",
   "phone bat"
- ]
+ ],
+ "fuse": "7.5.0",
+ "frontend": "20261125.1",
+ "keys": {
+  "entity": [
+   {
+    "name": "search_labels.entityName",
+    "weight": 10
+   },
+   {
+    "name": "search_labels.friendlyName",
+    "weight": 8
+   },
+   {
+    "name": "search_labels.deviceName",
+    "weight": 7
+   },
+   {
+    "name": "search_labels.parentDeviceName",
+    "weight": 6
+   },
+   {
+    "name": "search_labels.areaName",
+    "weight": 6
+   },
+   {
+    "name": "search_labels.domainName",
+    "weight": 6
+   },
+   {
+    "name": "search_labels.entityId",
+    "weight": 3
+   }
+  ],
+  "device": [
+   {
+    "name": "search_labels.deviceName",
+    "weight": 10
+   },
+   {
+    "name": "search_labels.areaName",
+    "weight": 8
+   },
+   {
+    "name": "search_labels.domainName",
+    "weight": 4
+   },
+   {
+    "name": "search_labels.domain",
+    "weight": 4
+   },
+   {
+    "name": "search_labels.viaDeviceName",
+    "weight": 3
+   },
+   {
+    "name": "search_labels.viaDeviceArea",
+    "weight": 3
+   },
+   {
+    "name": "search_labels.parentDeviceName",
+    "weight": 3
+   },
+   {
+    "name": "search_labels.childDeviceNames",
+    "weight": 3
+   }
+  ],
+  "area": [
+   {
+    "name": "search_labels.name",
+    "weight": 10
+   },
+   {
+    "name": "search_labels.aliases",
+    "weight": 8
+   },
+   {
+    "name": "search_labels.floorName",
+    "weight": 6
+   },
+   {
+    "name": "search_labels.relatedAreas",
+    "weight": 4
+   },
+   {
+    "name": "search_labels.id",
+    "weight": 3
+   }
+  ],
+  "label": [
+   {
+    "name": "search_labels.name",
+    "weight": 10
+   },
+   {
+    "name": "search_labels.description",
+    "weight": 5
+   },
+   {
+    "name": "search_labels.id",
+    "weight": 4
+   }
+  ]
+ },
+ "expected": {
+  "entity": {
+   "12": [],
+   "1234": [],
+   "k": [
+    "light.kitchen_ceiling",
+    "light.kitchen_island",
+    "switch.cafe_machine"
+   ],
+   "ki": [
+    "light.kitchen_ceiling",
+    "light.kitchen_island",
+    "switch.cafe_machine"
+   ],
+   "kit": [
+    "light.kitchen_ceiling",
+    "light.kitchen_island",
+    "switch.cafe_machine"
+   ],
+   "kitchen": [
+    "light.kitchen_ceiling",
+    "light.kitchen_island",
+    "switch.cafe_machine"
+   ],
+   "kitchen light": [
+    "light.kitchen_ceiling",
+    "light.kitchen_island"
+   ],
+   "light kitchen": [
+    "light.kitchen_ceiling",
+    "light.kitchen_island"
+   ],
+   "lgiht": [],
+   "temp": [
+    "sensor.living_room_temperature",
+    "sensor.office_temperature",
+    "sensor.straße_temp"
+   ],
+   "temperature office": [
+    "sensor.office_temperature"
+   ],
+   "office temp": [
+    "sensor.office_temperature"
+   ],
+   "living": [
+    "light.living_room",
+    "sensor.living_room_temperature",
+    "media_player.tv"
+   ],
+   "living room tv": [
+    "media_player.tv"
+   ],
+   "cafe": [
+    "switch.cafe_machine"
+   ],
+   "café": [
+    "switch.cafe_machine"
+   ],
+   "strasse": [
+    "sensor.straße_temp"
+   ],
+   "straße": [
+    "sensor.straße_temp"
+   ],
+   "kuche": [],
+   "küche": [],
+   "hub": [
+    "sensor.living_room_temperature"
+   ],
+   "door": [
+    "binary_sensor.front_door"
+   ],
+   "front door": [
+    "binary_sensor.front_door"
+   ],
+   "sensor.": [
+    "sensor.living_room_temperature",
+    "binary_sensor.front_door",
+    "sensor.office_temperature",
+    "sensor.office_humidity",
+    "sensor.straße_temp",
+    "sensor.phone_battery"
+   ],
+   "binary": [
+    "binary_sensor.front_door"
+   ],
+   "energy power": [],
+   "xyz": [],
+   "a very long entity name that goes on and on beyond": [
+    "light.a_very_long_entity_name_that_goes_on_and_on_beyond_thirty_two"
+   ],
+   "ground": [],
+   "lounge": [],
+   "sec": [],
+   "night lights": [
+    "light.kitchen_ceiling",
+    "light.kitchen_island",
+    "light.living_room",
+    "light.a_very_long_entity_name_that_goes_on_and_on_beyond_thirty_two"
+   ],
+   "the": [
+    "climate.thermostat"
+   ],
+   "  kitchen  ": [
+    "light.kitchen_ceiling",
+    "light.kitchen_island",
+    "switch.cafe_machine"
+   ],
+   "li ro": [
+    "light.living_room",
+    "sensor.living_room_temperature",
+    "media_player.tv"
+   ],
+   "zigbee": [],
+   "phone bat": [
+    "sensor.phone_battery"
+   ]
+  },
+  "device": {
+   "12": [],
+   "1234": [],
+   "k": [
+    "d1",
+    "d3"
+   ],
+   "ki": [
+    "d1",
+    "d3"
+   ],
+   "kit": [
+    "d1",
+    "d3"
+   ],
+   "kitchen": [
+    "d1",
+    "d3"
+   ],
+   "kitchen light": [
+    "d1"
+   ],
+   "light kitchen": [
+    "d1"
+   ],
+   "lgiht": [],
+   "temp": [],
+   "temperature office": [],
+   "office temp": [],
+   "living": [
+    "d2",
+    "1234"
+   ],
+   "living room tv": [
+    "1234"
+   ],
+   "cafe": [],
+   "café": [],
+   "strasse": [],
+   "straße": [],
+   "kuche": [],
+   "küche": [],
+   "hub": [
+    "d2"
+   ],
+   "door": [],
+   "front door": [],
+   "sensor.": [
+    "d2"
+   ],
+   "binary": [],
+   "energy power": [],
+   "xyz": [],
+   "a very long entity name that goes on and on beyond": [],
+   "ground": [],
+   "lounge": [],
+   "sec": [],
+   "night lights": [
+    "d1"
+   ],
+   "the": [],
+   "  kitchen  ": [
+    "d1",
+    "d3"
+   ],
+   "li ro": [
+    "d2",
+    "1234"
+   ],
+   "zigbee": [
+    "d2"
+   ],
+   "phone bat": []
+  },
+  "area": {
+   "12": [],
+   "1234": [],
+   "k": [
+    "kitchen",
+    "floor_ground"
+   ],
+   "ki": [
+    "kitchen",
+    "floor_ground"
+   ],
+   "kit": [
+    "kitchen",
+    "floor_ground"
+   ],
+   "kitchen": [
+    "kitchen",
+    "floor_ground"
+   ],
+   "kitchen light": [],
+   "light kitchen": [],
+   "lgiht": [],
+   "temp": [],
+   "temperature office": [],
+   "office temp": [],
+   "living": [
+    "living_room",
+    "floor_ground"
+   ],
+   "living room tv": [],
+   "cafe": [],
+   "café": [],
+   "strasse": [],
+   "straße": [],
+   "kuche": [
+    "kitchen"
+   ],
+   "küche": [
+    "kitchen"
+   ],
+   "hub": [],
+   "door": [
+    "kitchen",
+    "living_room",
+    "office",
+    "floor_ground"
+   ],
+   "front door": [],
+   "sensor.": [],
+   "binary": [],
+   "energy power": [],
+   "xyz": [],
+   "a very long entity name that goes on and on beyond": [],
+   "ground": [
+    "kitchen",
+    "living_room",
+    "floor_ground"
+   ],
+   "lounge": [
+    "living_room"
+   ],
+   "sec": [],
+   "night lights": [],
+   "the": [],
+   "  kitchen  ": [
+    "kitchen",
+    "floor_ground"
+   ],
+   "li ro": [
+    "living_room",
+    "floor_ground"
+   ],
+   "zigbee": [],
+   "phone bat": []
+  },
+  "label": {
+   "12": [
+    "12"
+   ],
+   "1234": [],
+   "k": [],
+   "ki": [],
+   "kit": [],
+   "kitchen": [],
+   "kitchen light": [],
+   "light kitchen": [],
+   "lgiht": [],
+   "temp": [],
+   "temperature office": [],
+   "office temp": [],
+   "living": [],
+   "living room tv": [],
+   "cafe": [],
+   "café": [],
+   "strasse": [],
+   "straße": [],
+   "kuche": [],
+   "küche": [],
+   "hub": [],
+   "door": [
+    "security"
+   ],
+   "front door": [],
+   "sensor.": [],
+   "binary": [],
+   "energy power": [
+    "12"
+   ],
+   "xyz": [],
+   "a very long entity name that goes on and on beyond": [],
+   "ground": [],
+   "lounge": [],
+   "sec": [
+    "security"
+   ],
+   "night lights": [
+    "night"
+   ],
+   "the": [],
+   "  kitchen  ": [],
+   "li ro": [],
+   "zigbee": [],
+   "phone bat": []
+  }
+ }
 }
