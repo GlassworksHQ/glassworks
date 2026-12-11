@@ -1109,7 +1109,7 @@ class VitroFallbackReturnTest {
         summaryTile(page, "maintenance").performClick()
         awaitMain("native Maintenance panel") { host.messages("ready").size > before }
         assertTrue(fb.opens.isEmpty())
-        assertEquals("$base/maintenance?historyBack=1&backPath=/home", host.locations.last())
+        assertEquals("$base/maintenance?historyBack=1", host.locations.last())
         val back = host.messages("ready").size
         all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
             .single { it.isShown && it.contentDescription?.toString() == "Back" }.performClick()
