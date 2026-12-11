@@ -713,7 +713,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         headerActions.removeAllViews()
         c.headerAction?.let { headerActions.addView(it, FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f))) }
         historyButton.visibility = GONE
-        closeIcon.setIcon("mdi:arrow-left", theme.primaryTextColor)
+        // `ha-icon-button-prev`: a chevron pointing back (right in a right-to-left layout).
+        closeIcon.setIcon(if (layoutDirection == LAYOUT_DIRECTION_RTL) "mdi:chevron-right" else "mdi:chevron-left", theme.primaryTextColor)
         closeButton?.contentDescription = HaText.ui("ui.dialogs.more_info_control.back_to_info")
         updater = { st -> setTitle(id, st) }
         setTitle(id, ctx.store[id])

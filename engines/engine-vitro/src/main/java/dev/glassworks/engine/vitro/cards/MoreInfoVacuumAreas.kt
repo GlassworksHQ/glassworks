@@ -393,9 +393,10 @@ internal class AreaPickCard(private val ctx: VitroCardContext, name: String, ico
         nameView.minHeight = ctx.px(32f)
         lineBox(ctx, nameView, 14f, 1.2f, cumulative = true)
         addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
+        // Absolutely placed: 6 px inside the border (7 px from the view's edge), not inside the 13 px of padding.
         addView(badge, LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.TOP or Gravity.END).apply {
-            topMargin = ctx.px(6f)
-            marginEnd = ctx.px(6f)
+            topMargin = -ctx.px(6f)
+            marginEnd = -ctx.px(6f)
         })
         // `box-sizing: content-box`: 12 px of padding inside the 1 px border, and `min-height: 80px` is the content's,
         // so the card is at least 80 + 24 + 2 = 106 px tall (the border drawn inside the view takes its room here).
