@@ -74,12 +74,18 @@ class MoreInfoFanTest {
         assertTrue(shown(sheet, VerticalSliderPillView::class.java).isEmpty())
         assertEquals(listOf("high", "medium", "low", "off"), select.options.keys.toList())
         assertEquals(listOf("High", "Medium", "Low", "Off"), select.options.values.map { texts(it).single() })
-        // `fanPercentageToSpeed(67)`: medium is the current speed; a tap on it sends nothing.
+        // `fanPercentageToSpeed(67)`: medium is the current speed. `_handleOptionClick` fires for it too, so a tap on it
+        // sends its percentage again (`Math.floor(2 * 33.33…)`): a speed that didn't take can be tried again.
         select.options.getValue("medium").performClick()
-        assertEquals(emptyList<String>(), services)
+        assertEquals(listOf("""fan.set_percentage {"entity_id":"$ID","percentage":66}"""), services)
+        services.clear()
         // `fanSpeedToPercentage`: `Math.floor(3 * 33.333333333333336)`, 100 in JavaScript's doubles as here.
         select.options.getValue("high").performClick()
         assertEquals(listOf("""fan.set_percentage {"entity_id":"$ID","percentage":100}"""), services)
+        // Picked again, as after a call that failed: sent again.
+        select.options.getValue("high").performClick()
+        assertEquals(2, services.size)
+        services.clear()
         // `speedValue`: the pick shows at once.
         assertEquals(android.graphics.drawable.GradientDrawable::class.java, select.options.getValue("high").background?.javaClass)
         assertEquals(null, select.options.getValue("medium").background)
@@ -157,9 +163,21 @@ class MoreInfoFanTest {
     fun anUnavailableFansSpeedsAndMenusTakeNoPick() {
         val sheet = open("unavailable", "supported_features" to (1 or 2), "percentage_step" to 25)
         val select = shown(sheet, FanSpeedSelect::class.java).single() as FanSpeedSelect
+        // `.container[disabled]`: every option disabled, for TalkBack too.
+        assertTrue(select.options.values.none { it.isEnabled })
         select.options.getValue("4").performClick()
         val menu = shown(sheet, HaControlSelectMenu::class.java).single()
         assertFalse(menu.isEnabled)
+        assertEquals(emptyList<String>(), services)
+        // Back with other speeds (the options built again): enabled; unavailable again, disabled again.
+        store.putLocal(EntityState(ID, "on", mapOf("friendly_name" to "Ceiling", "supported_features" to (1 or 2), "percentage_step" to 100, "percentage" to 100)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("on", "off"), select.options.keys.toList())
+        assertTrue(select.options.values.all { it.isEnabled })
+        store.putLocal(EntityState(ID, "unavailable", mapOf("friendly_name" to "Ceiling", "supported_features" to (1 or 2), "percentage_step" to 100)))
+        ShadowLooper.idleMainLooper()
+        assertTrue(select.options.values.none { it.isEnabled })
+        select.options.getValue("on").performClick()
         assertEquals(emptyList<String>(), services)
     }
 
