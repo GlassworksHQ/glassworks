@@ -338,6 +338,16 @@ test('the to-do, logbook and forecast subscriptions are recorded and waited for,
   assert.deepEqual(scrubbed[1].events[0].events[0], { entity_id: 'light.x', when: 1, context_domain: 'script', context_event_type: 'call_service' });
 });
 
+test('scrubGraphCalls keeps of a recorded device registry only what the picker reads (#1736)', async () => {
+  const { scrubGraphCalls } = await import('../lib/scrub.mjs');
+  const device = { id: 'dev-1', name: 'Lamp', area_id: 'kitchen', config_entries: ['e1'], serial_number: 'SN-0000', connections: [['mac', '00:00:5e:00:53:01']], identifiers: [['hue', 'x']] };
+  const [c] = scrubGraphCalls([{ request: { type: 'config/device_registry/list' }, result: [device], events: [] }]);
+  assert.deepEqual(c.result, [{ id: 'dev-1', name: 'Lamp', area_id: 'kitchen', config_entries: ['e1'] }]);
+  // The fake HA's calls aren't scrubbed, but its devices are cut the same.
+  const { pickerDeviceKeys } = await import('../lib/scrub.mjs');
+  assert.deepEqual(pickerDeviceKeys([{ request: { type: 'config/device_registry/list' }, result: [device] }])[0].result, c.result);
+});
+
 test('findPrivate flags a MAC fragment but not a colour or a model id', async () => {
   const { findPrivate } = await import('../lib/scrub.mjs');
   assert.deepEqual(findPrivate('AirDot 4c83f8', null), ['a MAC fragment']);

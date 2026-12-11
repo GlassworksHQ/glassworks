@@ -41,7 +41,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
-import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
+import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, pickerDeviceKeys, scrubGraphCalls } from './lib/scrub.mjs';
 import { buildCaseRef, buildSharedRef, captureEnvNote, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { buttonCardTemplates } from './lib/batches.mjs';
@@ -1461,7 +1461,7 @@ async function capture() {
               ...(failedDrawn.length ? { imagesHaMissing: failedDrawn } : {}),
               // The history and statistics calls the card's graphs made and what came back, for Vitro's same calls.
               // Only written when there are some.
-              ...(drawnGraphs.length ? { ws: fakeMode ? drawnGraphs : scrubGraphCalls(drawnGraphs) } : {}),
+              ...(drawnGraphs.length ? { ws: fakeMode ? pickerDeviceKeys(drawnGraphs) : scrubGraphCalls(drawnGraphs) } : {}),
             },
           });
           if (!committed) {

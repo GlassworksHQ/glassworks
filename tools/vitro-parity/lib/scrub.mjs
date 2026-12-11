@@ -145,6 +145,21 @@ export function findPrivate(text, creds) {
 }
 
 /**
+ * What the add-target picker reads of a device (TargetPickerItems, HA's getDevices): a recorded device registry keeps
+ * only these, never a device's serial number, connections or identifiers.
+ */
+export const PICKER_DEVICE_KEYS = ['id', 'name', 'name_by_user', 'area_id', 'entry_type', 'parent_device_id', 'via_device_id',
+  'primary_config_entry', 'config_entries', 'disabled_by', 'labels', 'next_name_part'];
+
+/** [calls] with each recorded device registry cut to [PICKER_DEVICE_KEYS]: the fake HA's too, as its fixtures have the fields. */
+export function pickerDeviceKeys(calls) {
+  return calls.map((c) => (c.request?.type === 'config/device_registry/list' && Array.isArray(c.result)
+    ? { ...c, result: c.result.map((d) => (d && typeof d === 'object'
+      ? Object.fromEntries(PICKER_DEVICE_KEYS.filter((k) => k in d).map((k) => [k, d[k]])) : d)) }
+    : c));
+}
+
+/**
  * Recorded graph calls (wsdata.mjs) without private attributes: every state's `a` object in a history answer
  * (`history/stream` events and `history/history_during_period` results) loses the keys scrubStates drops. Requests,
  * statistics and metadata carry no attributes and stay as they are.
@@ -177,6 +192,7 @@ export function scrubGraphCalls(calls) {
   return calls.map((c) => {
     if (c.request?.type === 'logbook/event_stream') return { ...c, events: c.events.map(scrubLogbook) };
     if (c.request?.type === 'todo/item/subscribe') return { ...c, events: c.events.map(scrubTodo()) };
+    if (c.request?.type === 'config/device_registry/list') return pickerDeviceKeys([c])[0];
     if (!String(c.request?.type).startsWith('history/')) return c;
     return {
       ...c,
