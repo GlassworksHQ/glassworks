@@ -749,6 +749,11 @@ class RecordingEngine(
     override val lockedDown: Boolean = false,
     /** Each page's view holds a [android.view.SurfaceView], as a GeckoView does. */
     private val surfaces: Boolean = false,
+    /**
+     * Each page paints its first screen as soon as a load starts, as a quick page does (posted to the main looper):
+     * false for a page that hasn't painted until the test says so (its host's onFirstPaint).
+     */
+    private val paints: Boolean = true,
 ) : Engine {
     class Opened(val activity: Activity, val host: PageHost, val background: Int)
 
@@ -759,7 +764,7 @@ class RecordingEngine(
     override fun open(activity: Activity, host: PageHost, background: Int): Page {
         started = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false)
         opens += Opened(activity, host, background)
-        return RecordingPage(activity).also { page ->
+        return RecordingPage(activity, host.takeIf { paints }).also { page ->
             if (surfaces) (page.view as FrameLayout).addView(android.view.SurfaceView(activity))
             pages += page
         }
@@ -768,7 +773,16 @@ class RecordingEngine(
     override fun isContentProcess(processName: String): Boolean = processName.endsWith(":tab")
 }
 
-class RecordingPage(activity: Activity) : Page {
+/**
+ * Runs the main looper on past the hand-off's fade (#1892): coming back from HA's frontend, the native view fades in over
+ * HA's page, which goes once it's in ([HandoffCurtain.FADE_MS]).
+ */
+fun settleHandoff() {
+    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        .idleFor(java.time.Duration.ofMillis(HandoffCurtain.FADE_MS + 2 * HandoffCurtain.FRAME_MS))
+}
+
+class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null) : Page {
     override val view: View = FrameLayout(activity)
     val loads = CopyOnWriteArrayList<String>()
     val posted = CopyOnWriteArrayList<JSONObject>()
@@ -788,7 +802,10 @@ class RecordingPage(activity: Activity) : Page {
 
     override fun setActive(active: Boolean) { if (!closed) actives += active }
     override fun close() { closed = true }
-    override fun load(url: String) { loads += url }
+    override fun load(url: String) {
+        loads += url
+        paintsTo?.let { h -> android.os.Handler(android.os.Looper.getMainLooper()).post { if (!closed) h.onFirstPaint() } }
+    }
     override fun reload() { reloads++ }
     override fun goBack() { backs++ }
     override fun restart() { restarts++ }

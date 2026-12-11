@@ -381,6 +381,7 @@ class WebFallbackTest {
         val fetches = server.commands("lovelace/config").size
         host.ports.single().post(JSONObject().put("type", "navigate").put("url", "$base/wall-test/living"))
         idle()
+        settleHandoff()
         assertEquals(View.VISIBLE, vitroView(p).visibility)
         assertEquals(View.GONE, pageFallback()!!.view.visibility)
         assertEquals("no refetch for the dashboard it already has", fetches, server.commands("lovelace/config").size)
@@ -985,6 +986,7 @@ class WebFallbackTest {
         // Back: HA's page has no history of its own, so it returns to the native view the tab tap left.
         p.goBack()
         idle()
+        settleHandoff()
         assertEquals(View.VISIBLE, vv.visibility)
         assertEquals(View.GONE, fp.view.visibility)
         assertEquals(0, vv.currentViewIndex)
