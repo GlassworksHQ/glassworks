@@ -202,6 +202,27 @@ class Catalogs(unittest.TestCase):
             self.assertTrue(any(want in p for p in problems), (want, problems))
         self.assertEqual(9, len(problems), problems)
 
+    def test_a_frames_words_leave_its_data_alone(self):
+        r = Repo({'demo.title': 'Timers'})
+        self.addCleanup(r.close)
+        write(r.root, 'frames/demo/design/installer.json', {'device': {
+            'short': 'tablet', 'the': 'the tablet', 'board': 'msm8916', 'apk': {'line': 'generic-android', 'abi': 'arm64-v8a'},
+            'drivers': {'guide': 'https://example.com/x#y', 'win': 'Use Zadig once'},
+            'storage': {'flag': 'kiln.mirror.flashed'}, 'silent': {'on': {'word': 'On', 'tone': 'y'}},
+            'odd': {'name': 'glassworks-in-place', 'path': 'tools/x.sh'}}})
+        write(r.root, 'frames/demo/design/words/de.json', {'device': {
+            'short': 'Tablet', 'the': 'das Tablet', 'drivers': {'win': 'Nimm einmal Zadig'}, 'silent': {'on': {'word': 'An'}}}})
+        self.assertEqual((0, []), r.problems())
+        write(r.root, 'frames/demo/design/words/de.json', {'device': {
+            'board': 'x', 'apk': {'line': 'x', 'abi': 'x'}, 'drivers': {'guide': 'x'}, 'storage': {'flag': 'x'},
+            'silent': {'on': {'tone': 'w'}}, 'odd': {'name': 'x', 'path': 'x'}}})
+        code, problems = r.problems()
+        self.assertEqual(1, code)
+        for want in ('device.board', 'device.apk.line', 'device.apk.abi', 'device.drivers.guide', 'device.storage',
+                     'device.silent.on.tone', 'device.odd.name', 'device.odd.path'):
+            self.assertTrue(any(f'{want}: not text a person reads' in p for p in problems), (want, problems))
+        self.assertEqual(8, len(problems), problems)
+
     def test_the_repo_passes(self):
         import io
         from contextlib import redirect_stdout

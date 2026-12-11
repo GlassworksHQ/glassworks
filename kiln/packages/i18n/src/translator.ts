@@ -40,20 +40,20 @@ const namesIn = (message: string): readonly string[] => {
  */
 function resolve(message: string, args: TArgs | undefined, english: boolean): Args {
   if (!args) return {};
+  const own = (name: string) => (Object.hasOwn(args, name) ? args[name] : undefined);
   const out: Record<string, string | number> = {};
   for (const name of namesIn(message)) {
-    if (Object.hasOwn(args, name)) {
-      const v = args[name]!;
+    const v = own(name);
+    if (v !== undefined) {
       out[name] = isNoun(v) ? (english ? v.en : v.text) : v;
       continue;
     }
     const dot = name.indexOf('.');
-    if (dot < 0) continue;
-    const base = name.slice(0, dot);
-    if (!Object.hasOwn(args, base)) continue;
-    const v = args[base]!;
+    const base = dot < 0 ? undefined : own(name.slice(0, dot));
+    if (base === undefined) continue;
     const form = name.slice(dot + 1);
-    out[name] = !isNoun(v) ? v : english ? v.en : v.forms && Object.hasOwn(v.forms, form) ? v.forms[form]! : v.text;
+    const inflected = isNoun(base) && base.forms && Object.hasOwn(base.forms, form) ? base.forms[form] : undefined;
+    out[name] = !isNoun(base) ? base : english ? base.en : inflected ?? base.text;
   }
   return out;
 }
