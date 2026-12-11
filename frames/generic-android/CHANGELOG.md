@@ -11,6 +11,12 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Fixed
+- **On phones whose proximity sensor reads "near" while the screen is off, the Camera pane wakes the screen again.**
+  On some phones (a Galaxy A41 in #1922) the proximity sensor reports someone near for as long as the screen is off.
+  Glassworks only woke when nobody-near turned into someone-near, so the camera seeing you walk up changed nothing.
+  Someone arriving at either the camera or the proximity sensor now wakes the screen.
+
 ## [1.1.3] - 2026-12-11
 
 **Setup no longer closes the app, and Samsung screens wake by themselves again; Vitro draws climate and light More Info natively.**

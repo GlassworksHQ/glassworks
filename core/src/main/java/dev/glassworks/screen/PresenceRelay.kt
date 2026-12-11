@@ -11,11 +11,21 @@ import android.content.Context
  * device whose sensor can't see a person coming (the camera pane, #117, #1922). Someone is near when
  * either says so: a phone's proximity sensor reads far all the time someone stands across the room, and
  * mustn't clear the camera's near. With no offers it is the frame's source unchanged. Main thread.
+ *
+ * Someone arriving at either source is an arrival ([onArrival]), also while the other already reads near and the
+ * combined reading doesn't change: some phones' proximity sensors read near for as long as the screen is off (a
+ * Galaxy A41, #1922), and the camera seeing someone walk up must still wake it.
  */
 class PresenceRelay(private val own: PresenceSource?) : PresenceSource {
     private var listener: ((Boolean, Float) -> Unit)? = null
     private var ownNear = false
     private var offeredNear = false
+
+    /**
+     * Called when one source goes from far to near while the other already reads near, so the combined reading stays
+     * near and its listener sees no change ([ScreenPolicy.arrived]). Main thread, only while started.
+     */
+    var onArrival: (() -> Unit)? = null
 
     /** Whether the frame's own sensor is on this device. */
     fun ownSensor(context: Context): Boolean = own?.available(context) == true
@@ -27,20 +37,24 @@ class PresenceRelay(private val own: PresenceSource?) : PresenceSource {
     fun roomSensor(context: Context): Boolean = own?.seesRoom == true && ownSensor(context)
 
     /** A reading from a pane, for a device without a room sensor. Dropped while the policy isn't started. */
-    fun offer(near: Boolean, raw: Float) {
+    fun offer(near: Boolean, raw: Float) = reading(ownNear, near, raw)
+
+    /** Both sources' readings as they are now; [raw] is the one that just came. */
+    private fun reading(own: Boolean, offered: Boolean, raw: Float) {
         val l = listener ?: return
-        offeredNear = near
+        val wasNear = ownNear || offeredNear
+        val arrived = (own && !ownNear) || (offered && !offeredNear)
+        ownNear = own
+        offeredNear = offered
         l(ownNear || offeredNear, raw)
+        if (arrived && wasNear) onArrival?.invoke()
     }
 
     override fun start(context: Context, onReading: (near: Boolean, raw: Float) -> Unit) {
         listener = onReading
         ownNear = false
         offeredNear = false
-        own?.start(context) { near, raw ->
-            ownNear = near
-            onReading(ownNear || offeredNear, raw)
-        }
+        own?.start(context) { near, raw -> reading(near, offeredNear, raw) }
     }
 
     override fun stop(context: Context) {
