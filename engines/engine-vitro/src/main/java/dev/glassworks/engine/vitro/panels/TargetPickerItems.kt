@@ -50,7 +50,7 @@ object TargetPickerItems {
         ) : Row()
     }
 
-    /** HA's `*ComboBoxKeys` (`src/data/*_picker.ts`): what each group's search reads, and how much each counts. */
+    /** HA's `*ComboBoxKeys` (`src/data/` picker modules): what each group's search reads, and how much each counts. */
     val ENTITY_KEYS = listOf(FuseKey("search_labels.entityName", 10.0), FuseKey("search_labels.friendlyName", 8.0),
         FuseKey("search_labels.deviceName", 7.0), FuseKey("search_labels.parentDeviceName", 6.0),
         FuseKey("search_labels.areaName", 6.0), FuseKey("search_labels.domainName", 6.0), FuseKey("search_labels.entityId", 3.0))
