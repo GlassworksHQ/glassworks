@@ -322,7 +322,7 @@ internal class LogbookListPrimary(context: Context, private val subject: android
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         val hasValue = value.text.isNotEmpty()
         val valueW = if (hasValue) {
-            value.measure(MeasureSpec.makeMeasureSpec((w * 0.6f).toInt(), MeasureSpec.AT_MOST), unspecified)
+            value.measure(MeasureSpec.makeMeasureSpec((w * 0.6f).roundToInt(), MeasureSpec.AT_MOST), unspecified)
             value.measuredWidth
         } else 0
         val subjectW = (w - valueW - if (hasValue) gap else 0).coerceAtLeast(0)
