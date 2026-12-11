@@ -1,0 +1,744 @@
+{
+ "case": "climate-panel-areas",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "85fc25f947fd94b3dda83286c4e4433b7f427b1616af7db531952673a2983c51",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 960,
+  "height": 480
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 32,
+   "y": 24,
+   "w": 896,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 32,
+   "y": 57.59,
+   "w": 896,
+   "h": 24,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 32,
+   "y": 89.59,
+   "w": 218,
+   "h": 120,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 258,
+   "y": 89.59,
+   "w": 218,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 484,
+   "y": 89.59,
+   "w": 218,
+   "h": 120,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 32,
+   "y": 233.59,
+   "w": 896,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 32,
+   "y": 267.19,
+   "w": 218,
+   "h": 120,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Areas",
+   "x": 4,
+   "y": 3,
+   "w": 40.5,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Office",
+   "x": 4,
+   "y": 6.59,
+   "w": 39.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Temperature",
+   "x": 56,
+   "y": 17.61,
+   "w": 84.11,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "22.6 °C",
+   "x": 56,
+   "y": 37,
+   "w": 41.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Office Humidifier",
+   "x": 56,
+   "y": 12.61,
+   "w": 111.7,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "On",
+   "x": 56,
+   "y": 32,
+   "w": 15.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "·",
+   "x": 75.2,
+   "y": 32,
+   "w": 3.42,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "41%",
+   "x": 82.02,
+   "y": 32,
+   "w": 24.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "Office Shutter",
+   "x": 56,
+   "y": 17.61,
+   "w": 90.41,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "Closed",
+   "x": 56,
+   "y": 37,
+   "w": 39.41,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Other devices",
+   "x": 4,
+   "y": 3,
+   "w": 96.31,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "Attic Fan",
+   "x": 56,
+   "y": 17.61,
+   "w": 57.91,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "Off",
+   "x": 56,
+   "y": 37,
+   "w": 17.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "1",
+   "x": 66.19,
+   "y": 78.59,
+   "w": 8,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "2",
+   "x": 104.98,
+   "y": 78.59,
+   "w": 8,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "3",
+   "x": 143.78,
+   "y": 78.59,
+   "w": 8,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "4",
+   "x": 182.58,
+   "y": 78.59,
+   "w": 8,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "cover.office_shutter": {
+   "s": "closed",
+   "a": {
+    "current_position": 0,
+    "device_class": "shutter",
+    "supported_features": 15,
+    "friendly_name": "Office Shutter"
+   },
+   "lc": 1794485280,
+   "lu": 1794485280
+  },
+  "fan.attic": {
+   "s": "off",
+   "a": {
+    "percentage": 0,
+    "percentage_step": 25,
+    "supported_features": 49,
+    "friendly_name": "Attic Fan"
+   },
+   "lc": 1794478080,
+   "lu": 1794478080
+  },
+  "humidifier.office": {
+   "s": "on",
+   "a": {
+    "min_humidity": 30,
+    "max_humidity": 80,
+    "available_modes": [
+     "normal",
+     "eco"
+    ],
+    "current_humidity": 41,
+    "humidity": 45,
+    "mode": "normal",
+    "action": "humidifying",
+    "device_class": "humidifier",
+    "friendly_name": "Office Humidifier",
+    "supported_features": 1
+   },
+   "lc": 1794496980,
+   "lu": 1794496980
+  },
+  "sensor.office_temperature": {
+   "s": "22.6",
+   "a": {
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "state_class": "measurement",
+    "friendly_name": "Office Temperature"
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "cover.office_shutter",
+    "ai": "office"
+   },
+   {
+    "ei": "fan.attic"
+   },
+   {
+    "ei": "humidifier.office",
+    "ai": "office"
+   },
+   {
+    "ei": "sensor.office_temperature",
+    "ai": "office"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "office",
+    "name": "Office",
+    "temperature_entity_id": "sensor.office_temperature"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "cover",
+    "fan",
+    "humidifier",
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "cover": {
+     "_": {
+      "default": "mdi:dock-top",
+      "state": {
+       "closed": "mdi:card",
+       "closing": "mdi:arrow-down-box",
+       "opening": "mdi:arrow-up-box"
+      }
+     },
+     "shutter": {
+      "default": "mdi:window-shutter-open",
+      "state": {
+       "closed": "mdi:window-shutter",
+       "closing": "mdi:arrow-down-box",
+       "opening": "mdi:arrow-up-box"
+      }
+     }
+    },
+    "fan": {
+     "_": {
+      "default": "mdi:fan",
+      "state": {
+       "off": "mdi:fan-off"
+      },
+      "state_attributes": {
+       "direction": {
+        "default": "mdi:rotate-right",
+        "state": {
+         "reverse": "mdi:rotate-left"
+        }
+       },
+       "preset_mode": {
+        "default": "mdi:circle-medium",
+        "state": {}
+       }
+      }
+     }
+    },
+    "humidifier": {
+     "_": {
+      "default": "mdi:air-humidifier",
+      "state": {
+       "off": "mdi:air-humidifier-off"
+      },
+      "state_attributes": {
+       "action": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "drying": "mdi:arrow-down-bold",
+         "humidifying": "mdi:arrow-up-bold",
+         "idle": "mdi:clock-outline",
+         "off": "mdi:power"
+        }
+       },
+       "mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "auto": "mdi:refresh-auto",
+         "away": "mdi:account-arrow-right",
+         "baby": "mdi:baby-carriage",
+         "boost": "mdi:rocket-launch",
+         "comfort": "mdi:sofa",
+         "eco": "mdi:leaf",
+         "home": "mdi:home",
+         "normal": "mdi:water-percent",
+         "sleep": "mdi:power-sleep"
+        }
+       }
+      }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.cover.entity_component._.state.closed": "Closed",
+    "component.cover.entity_component._.state.closing": "Closing",
+    "component.cover.entity_component._.state.open": "Open",
+    "component.cover.entity_component._.state.opening": "Opening",
+    "component.cover.entity_component._.state.stopped": "Stopped",
+    "component.cover.entity_component._.state_attributes.current_position.name": "Position",
+    "component.cover.entity_component._.state_attributes.current_tilt_position.name": "Tilt position",
+    "component.cover.entity_component._.state_attributes.speed.name": "Speed",
+    "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
+    "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.shutter.name": "Shutter",
+    "component.fan.entity_component._.state.off": "Off",
+    "component.fan.entity_component._.state.on": "On",
+    "component.fan.entity_component._.state_attributes.direction.name": "Direction",
+    "component.fan.entity_component._.state_attributes.direction.state.forward": "Forward",
+    "component.fan.entity_component._.state_attributes.direction.state.reverse": "Reverse",
+    "component.fan.entity_component._.state_attributes.oscillating.name": "Oscillating",
+    "component.fan.entity_component._.state_attributes.oscillating.state.false": "No",
+    "component.fan.entity_component._.state_attributes.oscillating.state.true": "Yes",
+    "component.fan.entity_component._.state_attributes.percentage.name": "Speed",
+    "component.fan.entity_component._.state_attributes.percentage_step.name": "Speed step",
+    "component.fan.entity_component._.state_attributes.preset_mode.name": "Preset mode",
+    "component.fan.entity_component._.state_attributes.preset_modes.name": "Available preset modes",
+    "component.humidifier.entity_component._.state.off": "Off",
+    "component.humidifier.entity_component._.state.on": "On",
+    "component.humidifier.entity_component._.state_attributes.action.name": "Action",
+    "component.humidifier.entity_component._.state_attributes.action.state.drying": "Drying",
+    "component.humidifier.entity_component._.state_attributes.action.state.humidifying": "Humidifying",
+    "component.humidifier.entity_component._.state_attributes.action.state.idle": "Idle",
+    "component.humidifier.entity_component._.state_attributes.action.state.off": "Off",
+    "component.humidifier.entity_component._.state_attributes.available_modes.name": "Available modes",
+    "component.humidifier.entity_component._.state_attributes.current_humidity.name": "Current humidity",
+    "component.humidifier.entity_component._.state_attributes.humidity.name": "Target humidity",
+    "component.humidifier.entity_component._.state_attributes.max_humidity.name": "Max target humidity",
+    "component.humidifier.entity_component._.state_attributes.min_humidity.name": "Min target humidity",
+    "component.humidifier.entity_component._.state_attributes.mode.name": "Mode",
+    "component.humidifier.entity_component._.state_attributes.mode.state.auto": "Auto",
+    "component.humidifier.entity_component._.state_attributes.mode.state.away": "Away",
+    "component.humidifier.entity_component._.state_attributes.mode.state.baby": "Baby",
+    "component.humidifier.entity_component._.state_attributes.mode.state.boost": "Boost",
+    "component.humidifier.entity_component._.state_attributes.mode.state.comfort": "Comfort",
+    "component.humidifier.entity_component._.state_attributes.mode.state.eco": "Eco",
+    "component.humidifier.entity_component._.state_attributes.mode.state.home": "Home",
+    "component.humidifier.entity_component._.state_attributes.mode.state.normal": "Normal",
+    "component.humidifier.entity_component._.state_attributes.mode.state.sleep": "Sleep",
+    "component.humidifier.entity_component.humidifier.name": "Humidifier",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "sensor.office_temperature"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "minimal_response": true,
+    "significant_changes_only": true,
+    "no_attributes": true
+   },
+   "events": [
+    {
+     "states": {
+      "sensor.office_temperature": [
+       {
+        "s": "22.6",
+        "lu": 1794413280
+       },
+       {
+        "s": "22.7",
+        "lu": 1794414480
+       },
+       {
+        "s": "22.8",
+        "lu": 1794415680
+       },
+       {
+        "s": "22.9",
+        "lu": 1794418080
+       },
+       {
+        "s": "23.0",
+        "lu": 1794421680
+       },
+       {
+        "s": "22.9",
+        "lu": 1794430080
+       },
+       {
+        "s": "22.8",
+        "lu": 1794433680
+       },
+       {
+        "s": "22.7",
+        "lu": 1794436080
+       },
+       {
+        "s": "22.6",
+        "lu": 1794437280
+       },
+       {
+        "s": "22.5",
+        "lu": 1794439680
+       },
+       {
+        "s": "22.4",
+        "lu": 1794440880
+       },
+       {
+        "s": "22.3",
+        "lu": 1794442080
+       },
+       {
+        "s": "22.2",
+        "lu": 1794444480
+       },
+       {
+        "s": "22.1",
+        "lu": 1794445680
+       },
+       {
+        "s": "22.0",
+        "lu": 1794446880
+       },
+       {
+        "s": "21.9",
+        "lu": 1794448080
+       },
+       {
+        "s": "21.8",
+        "lu": 1794449280
+       },
+       {
+        "s": "21.7",
+        "lu": 1794450480
+       },
+       {
+        "s": "21.6",
+        "lu": 1794452880
+       },
+       {
+        "s": "21.5",
+        "lu": 1794454080
+       },
+       {
+        "s": "21.4",
+        "lu": 1794455280
+       },
+       {
+        "s": "21.3",
+        "lu": 1794457680
+       },
+       {
+        "s": "21.2",
+        "lu": 1794458880
+       },
+       {
+        "s": "21.1",
+        "lu": 1794461280
+       },
+       {
+        "s": "21.0",
+        "lu": 1794464880
+       },
+       {
+        "s": "21.1",
+        "lu": 1794473280
+       },
+       {
+        "s": "21.2",
+        "lu": 1794476880
+       },
+       {
+        "s": "21.3",
+        "lu": 1794479280
+       },
+       {
+        "s": "21.4",
+        "lu": 1794480480
+       },
+       {
+        "s": "21.5",
+        "lu": 1794482880
+       },
+       {
+        "s": "21.6",
+        "lu": 1794484080
+       },
+       {
+        "s": "21.7",
+        "lu": 1794485280
+       },
+       {
+        "s": "21.8",
+        "lu": 1794487680
+       },
+       {
+        "s": "21.9",
+        "lu": 1794488880
+       },
+       {
+        "s": "22.0",
+        "lu": 1794490080
+       },
+       {
+        "s": "22.1",
+        "lu": 1794491280
+       },
+       {
+        "s": "22.2",
+        "lu": 1794492480
+       },
+       {
+        "s": "22.3",
+        "lu": 1794493680
+       },
+       {
+        "s": "22.4",
+        "lu": 1794496080
+       },
+       {
+        "s": "22.5",
+        "lu": 1794497280
+       },
+       {
+        "s": "22.6",
+        "lu": 1794498480
+       }
+      ]
+     },
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  }
+ ]
+}
