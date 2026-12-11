@@ -13,7 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The Lights and Climate panels' shell ([StrategyPanels]): `ha-panel-light` and `ha-panel-climate`. */
+/** The shared shell for Lights, Climate and Security ([StrategyPanels]). */
 class StrategyPanelsTest {
     @Test fun onlyAPanelsOwnConfigAtItsPathIsThePanel() {
         assertEquals("light", StrategyPanels.of(StrategyPanels.config("light"), "light"))

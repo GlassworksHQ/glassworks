@@ -1116,6 +1116,12 @@ class VitroFallbackReturnTest {
         assertTrue("no page of HA's opens", fb.opens.isEmpty())
         assertEquals("$base/security?historyBack=1", host.locations.last())
         assertTrue(vitroView(page).let { it.dashboard!!.views[it.currentViewIndex] }.subview)
+        val back = host.messages("ready").size
+        all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
+            .single { it.isShown && it.contentDescription?.toString() == "Back" }.performClick()
+        awaitMain("the previous dashboard") { host.messages("ready").size > back }
+        assertEquals(living, host.locations.last())
+        assertTrue(fb.opens.isEmpty())
     }
 
     /** Every summary that opens one of HA's panels Vitro doesn't draw yet hands it to HA's frontend, with its query. */

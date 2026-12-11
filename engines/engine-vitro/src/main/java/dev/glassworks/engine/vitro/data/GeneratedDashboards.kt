@@ -521,18 +521,19 @@ internal class GeneratedDashboards(
                         if (panel == SecurityPanel.PANEL && ok(all["security"]) && currentUser().optBoolean("is_admin", false)) {
                             return@settle done(null, SecurityPanel.ADMIN_EDITS)
                         }
-                        val made = try {
-                            when (panel) {
-                                ClimatePanel.PANEL -> ClimatePanel.dashboard(ids, { attributes[it] }, registries, localize, homePanel)
-                                SecurityPanel.PANEL -> SecurityPanel.dashboard(ids, { attributes[it] }, registries, localize, homePanel,
-                                    // A refused read leaves the panel without one (`this._config` undefined): no alerts, no favorites.
-                                    SecurityPanel.Config.of(all["security"]?.takeIf { ok(it) }?.optJSONObject("result")?.optJSONObject("value")),
-                                    haConfig().optJSONArray("components")?.let { c -> (0 until c.length()).any { c.optString(it) == "logbook" } } == true)
-                                else -> LightPanel.dashboard(ids, registries, localize, homePanel)
+                        val made = when (panel) {
+                            ClimatePanel.PANEL -> ClimatePanel.dashboard(ids, { attributes[it] }, registries, localize, homePanel)
+                            SecurityPanel.PANEL -> try {
+                                // A refused read leaves HA without a config, so there are no alerts or favorites.
+                                val data = all["security"]?.takeIf { ok(it) }?.optJSONObject("result")?.optJSONObject("value")
+                                val components = haConfig().optJSONArray("components")
+                                val logbook = components != null && (0 until components.length()).any { components.optString(it) == "logbook" }
+                                SecurityPanel.dashboard(ids, { attributes[it] }, registries, localize, homePanel, SecurityPanel.Config.of(data), logbook)
+                            } catch (_: IllegalArgumentException) {
+                                // HA's strategy shows its error card for malformed system data.
+                                return@settle done(null, "unknown_error")
                             }
-                        } catch (e: IllegalArgumentException) {
-                            // HA's strategy throws on such a config (its error card): HA's page answers the panel's URL.
-                            return@settle done(null, "unknown_error")
+                            else -> LightPanel.dashboard(ids, registries, localize, homePanel)
                         }
                         done(made, null)
                     }
