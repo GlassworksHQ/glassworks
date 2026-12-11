@@ -36,6 +36,13 @@ internal class LightModeButton(context: Context, private val kind: LightMode, pr
     var chosen = false
         set(v) { if (field != v) { field = v; invalidate() } }
 
+    /** HA's `/static/images/color_wheel.png` (`.wheel.color`), once loaded: the color toggle draws it, covered. */
+    var wheelImage: android.graphics.Bitmap? = null
+        set(v) { if (field !== v) { field = v; invalidate() } }
+    private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val imageClip = Path()
+    private val imageRect = android.graphics.RectF()
+
     /** HA's mode buttons stay pressed (`aria-pressed`) on the mode that shows. */
     override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
@@ -91,8 +98,20 @@ internal class LightModeButton(context: Context, private val kind: LightMode, pr
                     android.graphics.Shader.TileMode.CLAMP)
             }
         }
-        paint.color = Color.WHITE
-        canvas.drawCircle(cx, cy, inner, paint)
+        val image = wheelImage
+        if (kind == LightMode.COLOR && image != null) {
+            // `background-image: url(color_wheel.png); background-size: cover`, in the 28 px circle.
+            imageClip.reset()
+            imageClip.addCircle(cx, cy, inner, Path.Direction.CW)
+            canvas.save()
+            canvas.clipPath(imageClip)
+            imageRect.set(cx - inner, cy - inner, cx + inner, cy + inner)
+            canvas.drawBitmap(image, null, imageRect, imagePaint)
+            canvas.restore()
+        } else {
+            paint.color = Color.WHITE
+            canvas.drawCircle(cx, cy, inner, paint)
+        }
         if (chosen) {
             ring.color = theme.primaryTextColor
             canvas.drawCircle(cx, cy, r - ring.strokeWidth / 2f, ring)

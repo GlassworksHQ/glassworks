@@ -54,7 +54,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
     }
-    private val toggle = VerticalTogglePillView(ctx.context, ctx.theme.activeColor("light"), ctx.theme.dark).apply {
+    // `ha-state-control-toggle` with the bulb icons (a light without brightness).
+    private val toggle = HaControlSwitchView(ctx, "mdi:lightbulb-on", "mdi:lightbulb-off").apply {
         onToggle = { on -> host.optimisticToggle(entityId, "light", on) }
     }
     private val main = FrameLayout(ctx.context)
@@ -133,6 +134,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             ctx.callService("light", "turn_on", JSONObject().put("entity_id", entityId).put("effect", v), null)
         }
         askEntry()
+        // `.wheel.color`: HA's own color wheel picture, from its `/static`.
+        ctx.loadImage("/static/images/color_wheel.png", this, public = true) { bmp -> modeButtons.getValue(LightMode.COLOR).wheelImage = bmp }
     }
 
     /** HA's dialog reads the entity's registry entry (`config/entity_registry/get`): its favorite colors. */
@@ -227,7 +230,9 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         // `_stateOverride`: the brightness, as `formatEntityAttributeValue` writes it, while it has one.
         val brightness = s.attributes["brightness"]?.takeIf { it is Number && it.toDouble() != 0.0 }
         header.bind(s, MoreInfoStateHeader.stateOf(s, ctx.now(), brightness?.let { HaStateDisplay.attributeValue(s, "brightness", it, ctx.haConfig()) }))
-        toggle.setOn(s.state == "on")
+        // `stateColorCss(stateObj, "on" | "off")`.
+        toggle.bind(s.state == "on", HaStateColor.of(ctx, s, "on") ?: ctx.theme.activeColor("light"),
+            HaStateColor.of(ctx, s, "off") ?: disabledColor(ctx), !unavailable)
         // The main control: brightness unless the toggles picked another the light has.
         if (mode == LightMode.COLOR && !caps.color || mode == LightMode.TEMP && !caps.colorTemp) mode = LightMode.BRIGHTNESS
         slider.visibility = if (mode == LightMode.BRIGHTNESS && caps.brightness) VISIBLE else GONE
@@ -427,5 +432,59 @@ internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup
             }
             return 0.2126 * ch(Color.red(c)) + 0.7152 * ch(Color.green(c)) + 0.0722 * ch(Color.blue(c))
         }
+    }
+}
+
+/**
+ * `ha-state-control-toggle`'s `ha-control-switch`, vertical and reversed (`state-control-styles.ts`: 130 px thick,
+ * 45vh tall within 200–320 px, `--ha-border-radius-6xl` corners, 6 px padding, a 24 px icon): the background in the off
+ * color, or the on color once checked, at 20 %; the half-height button at the bottom in the off color with [iconOff],
+ * at the top in the on color with [iconOn] once checked, its icon white. A tap toggles ([onToggle]); disabled, it's at
+ * half opacity and takes none. The assumed-state pair of buttons isn't drawn (#1898).
+ */
+internal class HaControlSwitchView(
+    private val ctx: VitroCardContext,
+    private val iconOn: String,
+    private val iconOff: String,
+) : FrameLayout(ctx.context) {
+    var onToggle: ((Boolean) -> Unit)? = null
+    private var checked = false
+    private var onColor = ctx.theme.activeColor("light")
+    private var offColor = disabledColor(ctx)
+    private val background = GradientDrawable().apply { cornerRadius = 36f * ctx.dp }
+    private val buttonFill = GradientDrawable().apply { cornerRadius = 30f * ctx.dp }
+    private val button = FrameLayout(ctx.context).apply { background = buttonFill }
+    private val icon = MdiIconView(ctx.context)
+
+    init {
+        setBackground(background)
+        val pad = ctx.px(6f)
+        setPadding(pad, pad, pad, pad)
+        button.addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        addView(button)
+        isClickable = true
+        contentDescription = HaText.ui("ui.card.common.toggle")
+        setOnGuardedClick { if (isEnabled) onToggle?.invoke(!checked) }
+    }
+
+    fun bind(on: Boolean, onColor: Int, offColor: Int, enabled: Boolean) {
+        checked = on
+        this.onColor = onColor
+        this.offColor = offColor
+        isEnabled = enabled
+        alpha = if (enabled) 1f else 0.5f
+        background.setColor(CardSurface.withAlpha(if (on) onColor else offColor, 0.2f))
+        buttonFill.setColor(if (on) onColor else offColor)
+        icon.setIcon(if (on) iconOn else iconOff, Color.WHITE)
+        requestLayout()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val w = right - left - paddingLeft - paddingRight
+        val h = (bottom - top - paddingTop - paddingBottom) / 2
+        // `column-reverse`: off at the bottom; checked, `translateY(-100%)` to the top.
+        val y = if (checked) paddingTop else paddingTop + h
+        button.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        button.layout(paddingLeft, y, paddingLeft + w, y + h)
     }
 }
