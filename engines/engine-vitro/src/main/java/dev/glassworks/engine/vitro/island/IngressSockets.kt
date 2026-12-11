@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.island
 
+import android.os.Build
+import dev.glassworks.net.HappyEyeballs
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.WebSocketStreams
@@ -12,21 +14,35 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URL
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 
 /**
  * WebSockets through HA's ingress, for the ingress origin ([IslandIngressServer], #1923): an add-on's socket (Scrypted's
  * engine.io) opened to Home Assistant with the same handshake, then its frames passed both ways untouched. The caller
  * has checked who asks (the page's origin) and what (an ingress path, written plainly); this opens it at Home
- * Assistant's own scheme, host and port, with the page's `ingress_session` cookie and nothing else: no other cookie,
- * no token, no Origin.
+ * Assistant's own scheme, host and port ([home], the configured origin, checked by [IslandIngressServer.haHome]), with
+ * the page's `ingress_session` cookie and nothing else: no other cookie, no token, no Origin.
+ *
+ * Over TLS as the app's own WebSocket to Home Assistant goes (sendspin's WsClient, HaWsTransport): the connection from
+ * [HappyEyeballs], HttpsURLConnection's socket factory (the app's trust, [dev.glassworks.platform.HttpsTrust]'s roots
+ * with the system's and the user's CAs), the host name checked in the handshake where Android can (API 24) and by the
+ * default HostnameVerifier after it in any case. Plain `ws` only to a Home Assistant configured as plain `http`.
  */
-internal class IngressSockets(private val log: (String) -> Unit) {
+internal class IngressSockets(
+    private val log: (String) -> Unit,
+    private val idleMs: Long = IDLE_MS,
+    private val connector: (host: String, port: Int, timeoutMs: Int) -> Socket = HappyEyeballs()::connect,
+    private val tlsFactory: () -> SSLSocketFactory = HttpsURLConnection::getDefaultSSLSocketFactory,
+    private val verifier: () -> HostnameVerifier = HttpsURLConnection::getDefaultHostnameVerifier,
+) {
     /** Home Assistant's ends of the open sockets, closed by [closeAll]. */
     private val open = CopyOnWriteArraySet<Socket>()
 
@@ -67,67 +83,96 @@ internal class IngressSockets(private val log: (String) -> Unit) {
                 up.close()
                 return HttpResponse.text(502, "Proxy error: not a WebSocket answer")
             }
-            up.soTimeout = 0 // the page's end has the idle deadline; HA's keeps its own
+            up.soTimeout = 0 // the idle deadline is the pump's, on traffic either way
             val answer = mutableMapOf("Upgrade" to "websocket", "Connection" to "Upgrade", "Sec-WebSocket-Accept" to WebSocketStreams.accept(key))
             chosen?.let { answer["Sec-WebSocket-Protocol"] = it }
-            return HttpResponse(101, answer, ByteArray(0), HttpResponse.Upgrade(IDLE_MS) { i, o -> pump(up, upIn, upOut, i, o) })
+            // No read deadline on the page's end (0): a camera's stream only comes down. A socket the server doesn't
+            // hand over after all (no thread free, the 101 not written) closes HA's end at once.
+            val upgrade = HttpResponse.Upgrade(0, abandoned = { runCatching { up.close() } }) { i, o -> pump(up, upIn, upOut, i, o) }
+            return HttpResponse(101, answer, ByteArray(0), upgrade)
         } catch (e: IOException) {
             up.close()
             return HttpResponse.text(502, "Proxy error: ${e.message}")
         }
     }
 
-    /** Frames both ways until either end closes; then both close. */
+    /**
+     * Frames both ways until either end closes, or nothing has passed either way for [idleMs]; then both close. A
+     * stream that only comes down (a camera's) stays open while it flows.
+     */
     private fun pump(up: Socket, upIn: InputStream, upOut: OutputStream, pageIn: InputStream, pageOut: OutputStream) {
         open += up
+        val last = AtomicLong(System.nanoTime())
+        val over = AtomicBoolean(false)
+        fun end() {
+            over.set(true)
+            runCatching { up.close() }
+            runCatching { pageOut.close() }
+            runCatching { pageIn.close() }
+        }
         val down = Thread({
-            try { copy(upIn, pageOut) } catch (_: IOException) {
-            } finally {
-                runCatching { up.close() }
-                runCatching { pageOut.close() }
-            }
+            try { copy(upIn, pageOut, last) } catch (_: IOException) {
+            } finally { end() }
         }, "vitro-ingress-socket").apply { isDaemon = true; start() }
+        val watch = Thread({
+            try {
+                while (!over.get()) {
+                    Thread.sleep((idleMs / 4).coerceAtLeast(10))
+                    if (System.nanoTime() - last.get() > idleMs * 1_000_000) {
+                        log("ingress: a socket idle both ways closed")
+                        end()
+                    }
+                }
+            } catch (_: InterruptedException) {
+            }
+        }, "vitro-ingress-idle").apply { isDaemon = true; start() }
         try {
-            copy(pageIn, upOut)
+            copy(pageIn, upOut, last)
         } catch (_: IOException) {
         } finally {
-            runCatching { up.close() }
+            end()
             open -= up
+            watch.interrupt()
             down.join(1_000)
         }
     }
 
-    private fun copy(from: InputStream, to: OutputStream) {
+    private fun copy(from: InputStream, to: OutputStream, last: AtomicLong) {
         val buf = ByteArray(16 * 1024)
         while (true) {
             val n = from.read(buf)
             if (n < 0) return
+            last.set(System.nanoTime())
             to.write(buf, 0, n)
             to.flush()
         }
     }
 
-    /** A socket to Home Assistant, its TLS checked as HttpsURLConnection checks it (the app's trust, the host name). */
+    /**
+     * A socket to Home Assistant: [home]'s own host and port, TLS when it is `https` (the only other scheme
+     * [IslandIngressServer.haHome] lets through is `http`), its certificate checked for that host before anything is
+     * sent.
+     */
     private fun connect(home: URL): Socket {
-        val https = home.protocol.equals("https", ignoreCase = true)
+        val https = home.protocol == "https"
         val host = home.host.removePrefix("[").removeSuffix("]")
         val port = if (home.port > 0) home.port else if (https) 443 else 80
-        val raw = Socket().apply {
-            soTimeout = HANDSHAKE_TIMEOUT_MS
-            connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
-        }
+        val raw = connector(host, port, CONNECT_TIMEOUT_MS).apply { soTimeout = HANDSHAKE_TIMEOUT_MS }
         if (!https) return raw
-        val tls = try {
-            (HttpsURLConnection.getDefaultSSLSocketFactory().createSocket(raw, host, port, true) as SSLSocket).apply { startHandshake() }
+        try {
+            val tls = tlsFactory().createSocket(raw, host, port, true) as SSLSocket
+            if (Build.VERSION.SDK_INT >= 24) tls.sslParameters = tls.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+            tls.soTimeout = HANDSHAKE_TIMEOUT_MS
+            tls.startHandshake()
+            if (!verifier().verify(host, tls.session)) {
+                tls.close()
+                throw IOException("Home Assistant's certificate isn't for its address")
+            }
+            return tls
         } catch (e: IOException) {
             raw.close()
             throw e
         }
-        if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, tls.session)) {
-            tls.close()
-            throw IOException("Home Assistant's certificate isn't for its address")
-        }
-        return tls
     }
 
     private fun hostHeader(home: URL): String = if (home.port > 0) "${home.host}:${home.port}" else home.host
@@ -155,8 +200,8 @@ internal class IngressSockets(private val log: (String) -> Unit) {
         private const val MAX_HEAD = 16 * 1024
         private const val END_OF_HEAD = 0x0d0a0d0a
 
-        /** A socket whose page sends nothing (not even a pong) for this long ends: engine.io pongs every 25 s. */
-        internal const val IDLE_MS = 300_000
+        /** A socket that carries nothing either way for this long ends: engine.io pings every 25 s. */
+        internal const val IDLE_MS = 300_000L
 
         /** At most this many at once, on threads of their own: past it a socket is refused (503) and engine.io polls. */
         internal const val MAX_SOCKETS = 16

@@ -1470,4 +1470,32 @@ class VitroIslandServerTest {
         }
         assertTrue("Home Assistant heard nothing", haSeen.isEmpty())
     }
+
+    /**
+     * The ingress origin asks only the configured Home Assistant, parsed once: `http` or `https`, a host and a port.
+     * An address that is anything else (another scheme, a user, a path, a query) gets nothing asked of it, by a
+     * request or a socket; plain `http` is plain only to the address configured as such.
+     */
+    @Test
+    fun theIngressOriginAsksNothingOfAnAddressThatIsntHomeAssistants() {
+        val ingress = ingressOrigin()
+        val base = island.ensureStarted()
+        val port = ha.localPort
+        for (bad in listOf(
+            "ftp://127.0.0.1:$port", "file:///etc", "jar:http://127.0.0.1:$port/x!/", "http://user@127.0.0.1:$port",
+            "http://127.0.0.1:$port/some/path", "http://127.0.0.1:$port?x=1", "http://127.0.0.1:$port#f", "http://:$port", "not a url",
+        )) {
+            haBase = bad
+            val reply = get("$ingress/api/hassio_ingress/fake-ingress-token/x", headers = mapOf("Cookie" to "ingress_session=0123abcdef"), capability = false)
+            assertEquals(bad, 503, reply.code)
+            val ws = WsClient(ingress, "/api/hassio_ingress/fake-ingress-token/ws", mapOf("Origin" to base, "Cookie" to "ingress_session=0123abcdef"))
+            ws.close()
+            assertTrue("$bad: ${ws.status}", ws.status.startsWith("HTTP/1.1 503"))
+        }
+        assertTrue("Home Assistant heard nothing", haSeen.isEmpty())
+        // As configured, http or https, with or without its trailing slash.
+        for (good in listOf("http://127.0.0.1:$port", "http://127.0.0.1:$port/", "https://homeassistant.local:8123", "http://homeassistant.local")) {
+            assertEquals(good, good.trimEnd('/'), dev.glassworks.engine.vitro.island.IslandIngressServer.haHome(good).toString())
+        }
+    }
 }

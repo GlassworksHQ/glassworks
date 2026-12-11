@@ -111,8 +111,7 @@ internal class IslandIngressServer(
             return HttpResponse.text(403, "Not allowed")
         }
         val cookie = ingressCookie(req.headers["cookie"]) ?: return HttpResponse.text(403, "Not allowed")
-        val home = haOrigin()?.trimEnd('/')?.let { runCatching { URL(it) }.getOrNull() }
-            ?: return HttpResponse.text(503, "Home Assistant not configured")
+        val home = haHome(haOrigin()) ?: return HttpResponse.text(503, "Home Assistant not configured")
         return sockets.open(req, key, home, req.target, cookie)
     }
 
@@ -124,13 +123,11 @@ internal class IslandIngressServer(
     }
 
     private fun proxy(req: HttpRequest): HttpResponse {
-        val base = haOrigin()?.trimEnd('/') ?: return HttpResponse.text(503, "Home Assistant not configured")
+        val home = haHome(haOrigin()) ?: return HttpResponse.text(503, "Home Assistant not configured")
+        val base = "${home.protocol}://${home.authority}"
         val cookie = ingressCookie(req.headers["cookie"])
         // Only the path and query come from the request, checked as ingress ([servable]): the scheme, host and port are
         // Home Assistant's own, on every hop.
-        val home = try { URL(base) } catch (e: java.net.MalformedURLException) {
-            return HttpResponse.text(503, "Home Assistant's address isn't one")
-        }
         var file = req.target
         var hops = 0
         return try {
@@ -233,6 +230,19 @@ internal class IslandIngressServer(
                 ?.firstOrNull { it.startsWith("$INGRESS_COOKIE=") }?.removePrefix("$INGRESS_COOKIE=")
                 ?: return null
             return value.takeIf { INGRESS_SESSION.matches(it) }
+        }
+
+        /**
+         * The configured Home Assistant [origin], parsed once for a request: `http` or `https`, a host and maybe a
+         * port, nothing else (no user, path, query or fragment). Null for anything else: nothing is asked of it. The
+         * request never names the host; plain `http` (HA on the LAN, as the user configured it) is plain only to it.
+         */
+        internal fun haHome(origin: String?): URL? {
+            val u = runCatching { URL(origin?.trimEnd('/') ?: return null) }.getOrNull() ?: return null
+            if (u.protocol != "http" && u.protocol != "https") return null
+            if (u.host.isNullOrEmpty() || u.userInfo != null || u.path.isNotEmpty() || u.query != null || u.ref != null) return null
+            if (u.port != -1 && u.port !in 1..65535) return null
+            return u
         }
 
         /** [path] with its `%XX` escapes decoded as UTF-8 (a malformed one is kept as it is). */
