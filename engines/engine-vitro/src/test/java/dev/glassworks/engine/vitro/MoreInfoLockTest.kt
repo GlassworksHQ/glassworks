@@ -170,6 +170,19 @@ class MoreInfoLockTest {
     }
 
     @Test
+    fun anUnchangedReconnectSnapshotStillResetsTheLocalSwitch() {
+        val sheet = open("locked")
+        sheet.switch().performClick()
+        idle()
+        assertEquals("Lock", sheet.switch().contentDescription)
+        val snapshot = JSONObject("""{"a":{"$LOCK":{"s":"locked","a":{"friendly_name":"Front door"}}}}""")
+        assertTrue(store.applyCompressedEvent(snapshot, snapshotScope = setOf(LOCK)).isEmpty())
+        assertTrue(store.markSnapshot(setOf(LOCK)))
+        idle()
+        assertEquals("Unlock", sheet.switch().contentDescription)
+    }
+
+    @Test
     fun aLateFailureDoesNotUndoANewerStateFromHomeAssistant() {
         val sheet = open("locked")
         sheet.switch().performClick()

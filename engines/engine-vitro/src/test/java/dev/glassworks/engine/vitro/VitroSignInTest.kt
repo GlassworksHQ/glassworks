@@ -12,7 +12,6 @@ import android.view.ViewGroup
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.cards.HaControlSwitchView
-import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
@@ -274,14 +273,13 @@ class VitroSignInTest {
     }
 
     @Test fun onlyAnExplicitLockRefusalRestoresTheSwitchBeforeAnotherSnapshot() {
+        val lock = "lock.front_door"
+        server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replace("light.lounge_lamp", lock))
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put(lock, JSONObject("""{"s":"locked","a":{"friendly_name":"Front door"}}"""))
         val view = vitroView(readyPage())
         val store = view.session!!.store
-        val lock = "lock.front_door"
-        fun snapshot() {
-            store.putLocal(EntityState(lock, "locked", mapOf("friendly_name" to "Front door")))
-            idle()
-        }
-        snapshot()
+        awaitMain("lock snapshot") { store[lock]?.state == "locked" }
         view.openMoreInfo(lock)
         idle()
         fun findSwitch(group: ViewGroup): HaControlSwitchView? {
@@ -292,16 +290,18 @@ class VitroSignInTest {
             }
             return null
         }
-        val toggle = checkNotNull(findSwitch(view.openSheet!!))
+        fun toggle() = checkNotNull(findSwitch(view.openSheet!!))
         server.callServiceError = JSONObject().put("code", "disconnected")
-        toggle.performClick()
+        toggle().performClick()
         awaitMain("lost reply reported") { view.toastMessages.any { it.contains("lock/unlock") } }
-        assertEquals("Lock", toggle.contentDescription)
-        snapshot()
-        assertEquals("Unlock", toggle.contentDescription)
+        assertEquals("Lock", toggle().contentDescription)
+        store.applyCompressedEvent(JSONObject().put("a", server.initialEntities), snapshotScope = setOf(lock))
+        store.markSnapshot(setOf(lock))
+        idle()
+        assertEquals("Unlock", toggle().contentDescription)
         server.callServiceError = JSONObject().put("code", "home_assistant_error")
-        toggle.performClick()
-        awaitMain("explicit refusal rolls back") { toggle.contentDescription == "Unlock" }
+        toggle().performClick()
+        awaitMain("explicit refusal rolls back") { toggle().contentDescription == "Unlock" }
     }
 
     // ---- The core's answer ----
