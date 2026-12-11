@@ -83,12 +83,8 @@ if (CHECK || STRINGS_ONLY) {
   // No browser: the test strings, and the frontend the tables say they came from, against the pinned one.
   const { keys, files, missing, stale } = strings();
   const problems = [];
-  if (missing.length) problems.push(`keys Vitro uses that HA's frontend ${FRONTEND_VERSION} doesn't have:
-  ${missing.join('
-  ')}`);
-  if (stale.length) problems.push(`built keys whose source no longer builds them (BUILT_KEYS in tools/vitro-parity/lib/localekeys.mjs):
-  ${stale.join('
-  ')}`);
+  if (missing.length) problems.push(`keys Vitro uses that HA's frontend ${FRONTEND_VERSION} doesn't have:\n  ${missing.join('\n  ')}`);
+  if (stale.length) problems.push(`built keys whose source no longer builds them (BUILT_KEYS in tools/vitro-parity/lib/localekeys.mjs):\n  ${stale.join('\n  ')}`);
   if (STRINGS_ONLY) {
     for (const [name, text] of Object.entries(files)) writeFileSync(join(TEST_OUT, name), text);
     console.log(`${keys.length} strings, from frontend ${FRONTEND_VERSION}: ${TEST_OUT}`);
@@ -103,9 +99,7 @@ if (CHECK || STRINGS_ONLY) {
       for (const k of Object.keys(now)) if (!(k in was)) lines.push(`+ ${k}`); else if (was[k] !== now[k]) lines.push(`~ ${k}`);
       for (const k of Object.keys(was)) if (!(k in now)) lines.push(`- ${k}`);
       if (!lines.length) lines.push('(the same keys and words, written differently)');
-      problems.push(`${name} isn't what the generator makes (+ it adds, - it drops, ~ it changes):
-  ${lines.join('
-  ')}`);
+      problems.push(`${name} isn't what the generator makes (+ it adds, - it drops, ~ it changes):\n  ${lines.join('\n  ')}`);
     }
     const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
     if (recorded.frontend !== FRONTEND_VERSION) problems.push(`languages.json is frontend ${recorded.frontend}'s, the pin is ${FRONTEND_VERSION}: run locale-data.mjs in full`);
@@ -113,9 +107,7 @@ if (CHECK || STRINGS_ONLY) {
     if (JSON.stringify(recorded.languages) !== JSON.stringify(shipped)) problems.push(`languages.json's languages aren't the frontend's: run locale-data.mjs in full`);
   }
   if (problems.length) {
-    console.error(problems.join('
-') + (CHECK ? '
-Run node tools/vitro-parity/locale-data.mjs --strings (a frontend key the code builds: BUILT_KEYS), never edit the string files by hand.' : ''));
+    console.error(problems.join('\n') + (CHECK ? '\nRun node tools/vitro-parity/locale-data.mjs --strings (a frontend key the code builds: BUILT_KEYS), never edit the string files by hand.' : ''));
     process.exit(1);
   }
   if (CHECK) console.log(`locale strings: ${Object.keys(files).join(', ')} are what the generator makes (${keys.length} keys, frontend ${FRONTEND_VERSION})`);
@@ -431,9 +423,7 @@ const missing = new Set(missingKeys);
 mkdirSync(TEST_OUT, { recursive: true });
 for (const [name, text] of Object.entries(stringFiles)) writeFileSync(join(TEST_OUT, name), text);
 if (stale.length) {
-  console.error(`built keys whose source no longer builds them (BUILT_KEYS in tools/vitro-parity/lib/localekeys.mjs):
-  ${stale.join('
-  ')}`);
+  console.error(`built keys whose source no longer builds them (BUILT_KEYS in tools/vitro-parity/lib/localekeys.mjs):\n  ${stale.join('\n  ')}`);
   process.exitCode = 1;
 }
 for (const tag of Object.keys(tables)) writeFileSync(join(OUT, `${tag}.json`), JSON.stringify(tables[tag]) + '\n');
