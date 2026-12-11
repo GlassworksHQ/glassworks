@@ -23,6 +23,43 @@ class IslandCompositeTest {
     private fun shot(w: Int, h: Int, blackFrom: Int, fill: Int = card) =
         IntArray(w * h) { i -> if (i / w >= blackFrom) IslandComposite.BLACK else fill }
 
+    /**
+     * #1945: an island whose page's view reaches past it (its overflow, `reach`: Vitro island 71 px, its page's view 73)
+     * drew its card, and its view's last columns were still pure black, a surface not composited there yet: CI captured
+     * a black line beside the card (w150/x-grid-island-cardmod-light, run 48808851125). A screenshot 40 x 30 px, an
+     * island at x 0..19 whose page's view is 22 px wide; HA's light page around it.
+     */
+    private val light = 0xFFFAFAFA.toInt()
+
+    private fun reachShot(black: (x: Int, y: Int) -> Boolean) = IntArray(40 * 30) { i -> if (black(i % 40, i / 40)) IslandComposite.BLACK else light }
+
+    private fun seam(px: IntArray, island: IntArray = intArrayOf(0, 0, 20, 30), pageW: Int = 22, inset: Int = 4) =
+        IslandComposite.reachSeam(40, 30, island, pageW, inset) { x, y, w, h -> IntArray(w * h) { i -> px[(y + i / w) * 40 + x + i % w] } }
+
+    @Test
+    fun aBlackColumnWhereTheIslandsPageReachesPastItIsASurfaceNotComposited() {
+        assertTrue("in the reach", seam(reachShot { x, _ -> x == 21 }))
+        assertTrue("the island's own last column", seam(reachShot { x, _ -> x == 19 }))
+    }
+
+    @Test
+    fun aDrawnReachOrAShortBlackMarkIsNot() {
+        assertFalse("drawn", seam(reachShot { _, _ -> false }))
+        // Black only part of the way down (a card's own dark mark), inside the inset rows: drawn.
+        assertFalse("part of the height", seam(reachShot { x, y -> x == 21 && y in 4..12 }))
+        // Black beyond the page's view (the next card's own edge): not this island's.
+        assertFalse("past the page's view", seam(reachShot { x, _ -> x == 25 }))
+        // A near-black column, as a dark theme draws: only opaque #000000 counts.
+        val px = IntArray(40 * 30) { i -> if (i % 40 == 21) 0xFF010101.toInt() else light }
+        assertFalse("near black", seam(px))
+    }
+
+    @Test
+    fun anIslandWhosePageDoesNotReachPastItHasNoSeam() {
+        assertFalse(seam(reachShot { x, _ -> x == 21 }, pageW = 20))
+        assertFalse("wholly off the screen", seam(reachShot { x, _ -> x == 21 }, island = intArrayOf(60, 0, 20, 30)))
+    }
+
     @Test
     fun anIslandBlackFromALineToItsBottomIsOnlyPartlyComposited() {
         val px = shot(120, 200, blackFrom = 60)

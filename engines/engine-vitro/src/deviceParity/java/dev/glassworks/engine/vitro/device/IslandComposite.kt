@@ -65,6 +65,12 @@ internal object IslandComposite {
         pixels: (x: Int, y: Int, w: Int, h: Int) -> IntArray,
     ): Boolean = (listOf(slot) + islands).any { r -> rectPartlyComposited(screenW, screenH, r, inset, pixels) }
 
+    /** Stand-in: see the next commit. */
+    fun reachSeam(
+        screenW: Int, screenH: Int, island: IntArray, pageW: Int, inset: Int,
+        pixels: (x: Int, y: Int, w: Int, h: Int) -> IntArray,
+    ): Boolean = false
+
     private fun rectPartlyComposited(
         screenW: Int, screenH: Int, r: IntArray, inset: Int, pixels: (x: Int, y: Int, w: Int, h: Int) -> IntArray,
     ): Boolean {
