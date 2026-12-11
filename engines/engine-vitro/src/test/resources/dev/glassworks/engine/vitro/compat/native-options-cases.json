@@ -757,7 +757,15 @@
     { "what": "a heading badge shown by a time condition, which a badge doesn't follow yet", "route": "frontend",
       "card": { "type": "heading", "heading": "Kitchen", "badges": [{ "type": "button", "icon": "mdi:power", "text": "Off", "visibility": [{ "condition": "time", "after": "08:00:00" }] }] } },
     { "what": "a heading badge shown by a user condition, which a badge doesn't follow yet", "route": "frontend",
-      "card": { "type": "heading", "heading": "Kitchen", "badges": [{ "type": "entity", "entity": "light.kitchen", "visibility": [{ "condition": "user", "users": ["0123456789abcdef"] }] }] } }
+      "card": { "type": "heading", "heading": "Kitchen", "badges": [{ "type": "entity", "entity": "light.kitchen", "visibility": [{ "condition": "user", "users": ["0123456789abcdef"] }] }] } },
+    { "what": "a tile's trend graph on a temperature sensor (HA's Climate panel's area sensors)", "route": "native",
+      "card": { "type": "tile", "entity": "sensor.lounge_temperature", "features": [{ "type": "trend-graph" }] } },
+    { "what": "a tile's trend graph of 6 hours at low detail", "route": "native",
+      "card": { "type": "tile", "entity": "sensor.lounge_temperature", "features": [{ "type": "trend-graph", "hours_to_show": 6, "detail": false }] } },
+    { "what": "a tile's trend graph of 0 hours: HA's window collapses", "route": "frontend",
+      "card": { "type": "tile", "entity": "sensor.lounge_temperature", "features": [{ "type": "trend-graph", "hours_to_show": 0 }] } },
+    { "what": "a tile's trend graph whose detail isn't a boolean", "route": "frontend",
+      "card": { "type": "tile", "entity": "sensor.lounge_temperature", "features": [{ "type": "trend-graph", "detail": "no" }] } }
   ],
   "views": [
     { "what": "a sections view with only badges: HA draws its badges in the header and never its `cards` (an unused custom card there doesn't count)", "route": "native",

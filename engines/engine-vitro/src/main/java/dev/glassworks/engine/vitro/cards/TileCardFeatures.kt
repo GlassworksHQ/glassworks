@@ -177,8 +177,9 @@ internal fun TileCardView.buildFeatures(
 internal fun TileCardView.bindFeatures(features: TileFeatureViews, s: EntityState?) {
     featureBinders.forEach { it(s) }
     for (p in features.inlinePairs) {
-        val leftVis = p.left.visibility == VISIBLE
-        val rightVis = p.right.visibility == VISIBLE
+        // A slot that keeps its room while it draws nothing (an unsupported trend graph, INVISIBLE) holds its place.
+        val leftVis = p.left.visibility != GONE
+        val rightVis = p.right.visibility != GONE
         val bothVis = leftVis && rightVis
         p.line.visibility = if (leftVis || rightVis) VISIBLE else GONE
         p.gutter.visibility = if (bothVis) VISIBLE else GONE
@@ -188,7 +189,8 @@ internal fun TileCardView.bindFeatures(features: TileFeatureViews, s: EntityStat
     // A feature the entity doesn't support draws nothing; with none shown, HA's features box stays, empty,
     // with its 12 px bottom padding, and the info centres above it.
     if (inlineFeatures == null && features.rootCol.childCount > 1) {
-        val anyShown = (1 until features.rootCol.childCount).any { features.rootCol.getChildAt(it).visibility == VISIBLE }
+        // A feature that keeps its room while it draws nothing ([View.INVISIBLE], an unsupported trend graph) counts.
+        val anyShown = (1 until features.rootCol.childCount).any { features.rootCol.getChildAt(it).visibility != GONE }
         // The top inset is the template card's (`feature-only`, [buildMushroomTemplate]): kept as it is.
         features.rootCol.setPadding(0, features.rootCol.paddingTop, 0, if (anyShown) 0 else ctx.px(12f))
     }
@@ -211,6 +213,17 @@ private fun TileCardView.buildFeatureView(
         "target-temperature" -> buildTargetTemperatureFeature(cfg, entityId)
         "numeric-input" -> buildNumericInputFeature(cfg, entityId)
         "fan-speed" -> buildFanSpeedFeature(cfg, entityId)
+        "trend-graph" -> TrendGraphFeatureView(ctx, cfg, entityId).also { v ->
+            featurePausers += { paused -> v.setPaused(paused) }
+            // hui-tile-card renders its features anew once a missing entity is back: a fresh graph, no refusal kept.
+            featureResets += { v.reset() }
+            v.setPaused(paused)
+            featureBinders += { s ->
+                v.bind(s)
+                // `--accent-color: var(--feature-color)`: the tile's color.
+                v.color = if (tintsFeatures) featureColor(s) else ctx.theme.accentColor
+            }
+        }
         "light-brightness" -> {
             // HA's brightness feature is a 1..100 slider of brightness_pct.
             val sb = HaHorizontalSliderView(

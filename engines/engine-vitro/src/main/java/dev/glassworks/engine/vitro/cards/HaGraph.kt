@@ -282,9 +282,21 @@ object HaGraph {
 
     // --- coordinates.ts / get-path.ts ------------------------------------------------------------------------------
 
+    /** Graph coordinates and the y the fill closes on (`hui-graph-base`'s `yAxisOrigin`: the bottom, or zero). */
+    class Coords(val points: List<DoubleArray>, val yAxisOrigin: Double)
+
     /** `calcPoints`: [history] (x ms, y) scaled into [width] x [height], y down, plus the last value held to the right edge. */
-    fun calcPoints(history: List<DoubleArray>, width: Double, height: Double, minXLimit: Double?, maxXLimit: Double?, minYLimit: Double?, maxYLimit: Double?): List<DoubleArray> {
-        if (history.isEmpty()) return emptyList()
+    fun calcPoints(history: List<DoubleArray>, width: Double, height: Double, minXLimit: Double?, maxXLimit: Double?, minYLimit: Double?, maxYLimit: Double?): List<DoubleArray> =
+        calcCoords(history, width, height, minXLimit, maxXLimit, minYLimit, maxYLimit).points
+
+    /**
+     * `calcPoints` with its `yAxisOrigin`: the bottom while every value is positive, the top while all are negative,
+     * zero's height between them. The footer draws its fill to the bottom (it doesn't pass the origin on); the tile's
+     * trend graph closes it on the origin.
+     */
+    fun calcCoords(history: List<DoubleArray>, width: Double, height: Double, minXLimit: Double?, maxXLimit: Double?, minYLimit: Double?, maxYLimit: Double?): Coords {
+        if (history.isEmpty()) return Coords(emptyList(), height)
+        var yAxisOrigin = height
         var minY = minYLimit ?: history[0][1]
         var maxY = maxYLimit ?: history[0][1]
         val minX = minXLimit ?: history[0][0]
@@ -297,8 +309,9 @@ object HaGraph {
         minY -= rangeY * 0.1
         if (maxY < 0) {
             maxY = minOf(0.0, maxY)
+            yAxisOrigin = 0.0
         } else if (minY < 0) {
-            // some values are negative: only the fill's origin moves (the footer doesn't pass it on)
+            yAxisOrigin = maxY / ((maxY - minY).takeIf { it != 0.0 && !it.isNaN() } ?: 1.0) * height
         } else {
             minY = maxOf(0.0, minY)
         }
@@ -307,7 +320,7 @@ object HaGraph {
         val points = ArrayList<DoubleArray>(history.size + 1)
         for (p in history) points += doubleArrayOf((p[0] - minX) / xDenom * width, height - (p[1] - minY) / yDenom * height)
         points += doubleArrayOf(width, points.last()[1])
-        return points
+        return Coords(points, yAxisOrigin)
     }
 
     /**
@@ -326,8 +339,22 @@ object HaGraph {
         maxY: Double?,
         useMean: Boolean,
         since202612: Boolean = true,
-    ): List<DoubleArray> {
-        if (states.isEmpty()) return emptyList()
+    ): List<DoubleArray> = graphCoords(states, width, height, maxDetails, minX, maxX, minY, maxY, useMean, since202612).points
+
+    /** `coordinatesMinimalResponseCompressedState` with its `yAxisOrigin` (no states: none, at 0, as HA's). */
+    fun graphCoords(
+        states: List<HistoryState>,
+        width: Double,
+        height: Double,
+        maxDetails: Double,
+        minX: Double?,
+        maxX: Double?,
+        minY: Double?,
+        maxY: Double?,
+        useMean: Boolean,
+        since202612: Boolean = true,
+    ): Coords {
+        if (states.isEmpty()) return Coords(emptyList(), 0.0)
         val mapped = ArrayList<DoubleArray>(states.size)
         // Whether a state that isn't a number (unavailable) follows each reading: the value is unknown from there.
         val unknownAfter = ArrayList<Boolean>(states.size)
@@ -342,7 +369,7 @@ object HaGraph {
         }
         val sampled = downSample(mapped, maxDetails, minX, maxX, useMean, since202612)
         val points = if (since202612) holdQuiet(mapped, unknownAfter, sampled, maxDetails, useMean, minX, maxX) else sampled
-        return calcPoints(points, width, height, minX, maxX, minY, maxY)
+        return calcCoords(points, width, height, minX, maxX, minY, maxY)
     }
 
     // A stretch without readings is quiet when it is this many times the average distance between the other readings

@@ -271,9 +271,12 @@ class VitroEngine(
                 }
                 return false
             }
-            // The activity's host decides, as for every page (#847). An island's own page is on loopback, not Home
-            // Assistant, so its card gets no microphone or camera without a prompt.
-            override fun trusts(url: String): Boolean = host.trusts(url)
+            // The activity's host decides, as for every page (#847). An island document of this app's own island server
+            // (its capability path, never another of its paths, port or host) stands in for the Home Assistant page its
+            // card would be on: trusted when that Home Assistant's origin is (#1923, a camera card's talk button). A
+            // frame of another site inside the island asks for itself, as on HA's page.
+            override fun trusts(url: String): Boolean =
+                host.trusts(url) || (islandServer.isIslandPage(url) && currentOrigin?.let(host::trusts) == true)
             // The island's page draws nothing again: it never goes to another build of its card, and its card gets a
             // new one. Islands whose content lives on keep theirs.
             override fun onContentGone(killed: Boolean) {
