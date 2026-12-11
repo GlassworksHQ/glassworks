@@ -2815,6 +2815,39 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun haClimatePanelIsGeneratedFromItsStrategyNeverAskedOfLovelace() {
+        // `/climate`: HA's Climate panel, drawn natively (#1893), as the Lights panel is: its one view comes from HA's
+        // `climate` strategy over the states (their attributes pick each tile's feature) and registries.
+        server.otherPanels = mapOf("climate" to "climate")
+        server.initialEntities = JSONObject(
+            """{"climate.lounge": {"s": "heat", "a": {"supported_features": 1}}, "sensor.lounge_t": {"s": "21", "a": {"device_class": "temperature"}}}""",
+        )
+        server.entityRegistryDisplay = JSONObject("""{"entities": [{"ei": "climate.lounge", "ai": "lounge"}, {"ei": "sensor.lounge_t", "ai": "lounge"}], "entity_categories": {}}""")
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge", "temperature_entity_id": "sensor.lounge_t"}]""")
+        val c = connected()
+        c.fetchDashboard("climate")
+        awaitCondition("the Climate panel") { listener.configs.any { it.first == "climate" } }
+        val view = listener.configs.last { it.first == "climate" }.second.views.single()
+        assertTrue(view.subview)
+        val tiles = view.sections.flatMap { it.cards }.filter { it.type == "tile" }
+            .map { it.raw.optString("entity") to it.raw.optJSONArray("features")?.optJSONObject(0)?.optString("type") }
+        assertEquals(listOf("sensor.lounge_t" to "trend-graph", "climate.lounge" to "target-temperature"), tiles)
+        assertTrue("never asked of Lovelace", server.commands("lovelace/config").none { it.optString("url_path") == "climate" })
+        assertTrue(listener.failedConfigs.none { it.first == "climate" })
+    }
+
+    @Test
+    fun haClimatePanelNotListedForTheUserIsHaFrontendsToAnswer() {
+        // HA lists the Lights panel here, not the Climate one: HA's frontend answers `/climate`.
+        server.otherPanels = mapOf("light" to "light")
+        val c = connected()
+        c.fetchDashboard("climate")
+        awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "climate" } }
+        assertEquals(listOf("climate" to HaDashboardClient.CONFIG_NOT_FOUND), listener.failedConfigs.toList())
+        assertTrue(listener.configs.none { it.first == "climate" })
+    }
+
+    @Test
     fun theDefaultDashboardWithNoConfigGoesToHaHomePanelWhenHaHasNoLovelaceDashboard() {
         // `ha-panel-lovelace.ts`: no config and no dashboard called `lovelace` redirects to /home, HA's own panel.
         server.missingDashboards = setOf("lovelace")

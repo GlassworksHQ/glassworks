@@ -7,8 +7,8 @@ package dev.glassworks.engine.vitro
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
-import dev.glassworks.engine.vitro.model.LightPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.StrategyPanels
 
 // VitroEngine's URL helpers, out of VitroEngine.kt (its file ratchet, VitroGodFileRatchetTest): what a URL may say in
 // logcat ([forLog]), whether two URLs are one page ([samePage], [landsOn]), a view's URL ([buildViewUrl]), and where
@@ -66,11 +66,12 @@ internal fun homeInstead(url: String, overviewHome: String?): String =
 
 /**
  * The address of the view at [viewPath] (its `path`, else its index) of the dashboard at [dashPath] on [origin]. The
- * Lights panel ([LightPanel]) has one view and no path for it: its address is the panel's, opened with its back arrow.
+ * Lights and Climate panels ([StrategyPanels]) have one view and no path for it: its address is the panel's, opened
+ * with its back arrow.
  */
 internal fun buildViewUrl(origin: String?, dashPath: String?, viewPath: String): String? {
     if (origin.isNullOrBlank()) return null
-    if (dashPath == LightPanel.PANEL) return "${origin.trimEnd('/')}/${LightPanel.PANEL}?historyBack=1"
+    if (dashPath in StrategyPanels.ALL) return "${origin.trimEnd('/')}/$dashPath?historyBack=1"
     val dash = dashPath?.takeIf { it.isNotBlank() } ?: "lovelace"
     return "${origin.trimEnd('/')}/$dash/$viewPath"
 }
