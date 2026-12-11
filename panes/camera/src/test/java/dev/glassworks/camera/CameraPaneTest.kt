@@ -68,6 +68,7 @@ class CameraPaneTest {
         val stream = Stream()
         val screen = mutableListOf<Pair<Boolean, Float>>()
         var allowed = permitted
+        var room = roomSensor
         var publishes = 0
         var releases = 0
         var now = 0L
@@ -80,7 +81,7 @@ class CameraPaneTest {
             ),
             prefs, camera, { byteArrayOf(1) }, stream,
             FrameEgress({ now }, { _, _ -> }) {},
-            permitted = { allowed }, roomSensor = { roomSensor }, toScreen = { n, r -> screen += n to r }, exec = exec,
+            permitted = { allowed }, roomSensor = { room }, toScreen = { n, r -> screen += n to r }, exec = exec,
             release = { releases++ },
             facts = facts,
             presenceFactory = { source, onMotion, onProblem ->
@@ -130,6 +131,20 @@ class CameraPaneTest {
         r.pane.start()
         assertEquals(0, r.camera.opens)
         assertEquals(CameraPlan.NOTHING, r.pane.plan)
+    }
+
+    @Test fun aRoomSensorThatShowsUpTakesBackTheScreensNearWhileTheStreamKeepsWatching() {
+        // #1922: the relay ORs the pane's reading with the sensor's, so a near left behind would keep the screen on.
+        val r = Rig()
+        r.prefs.use = CameraUse.PRESENCE_AND_SNAPSHOTS; r.prefs.onvif = true; r.prefs.signIn = "viewer" to "s3cret"
+        r.pane.start()
+        r.someoneWalksIn()
+        assertEquals(true, r.screen.last().first)
+        r.room = true
+        r.pane.reconcile() // the periodic check: the sensor HAL listed it late
+        assertEquals(CameraPlan(detect = true, feedScreen = false, stream = true), r.pane.plan)
+        assertEquals(false to -1f, r.screen.last())
+        assertEquals("the camera stays open for the stream", 1, r.camera.opens)
     }
 
     @Test fun withoutAndroidsPermissionNothingOpensAndThePaneSaysWhy() {

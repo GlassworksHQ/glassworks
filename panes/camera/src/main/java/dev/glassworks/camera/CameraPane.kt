@@ -158,6 +158,10 @@ class CameraPane(
             near = null
             nearSince = null
             if (plan.feedScreen) toScreen(false, -1f)
+        } else if (plan.feedScreen && !next.feedScreen) {
+            // Still watching (for the stream's events), but no longer for the screen: a room sensor showed up. Take
+            // back the last near, or the screen keeps it (#1922: the relay ORs the pane's reading with the sensor's).
+            toScreen(false, -1f)
         }
         if (next.stream && signIn != null) {
             streaming = stream.start(signIn)
