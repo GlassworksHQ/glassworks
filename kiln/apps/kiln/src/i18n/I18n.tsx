@@ -5,7 +5,7 @@
 // Text lives in catalogs by namespace (catalogs/<namespace>/<lang>.json): `setup`, everything the panel's /setup page
 // can show, and `kiln`, the rest. Each namespace has its own hook (setup.ts, kiln.ts), so /setup never bundles Kiln's
 // text. English is always there, imported; another language loads when it's needed.
-import { pickLanguage, translator, type Args, type Catalog } from '@glassworks/i18n';
+import { pickLanguage, translator, type Catalog, type TArgs } from '@glassworks/i18n';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AVAILABLE, LANG_KEY, PENDING_ATTR } from './available';
 import { PENDING_MS } from './early';
@@ -98,7 +98,7 @@ export function I18nProvider({ loaders, initial, timeoutMs, children }: {
 }
 
 /** A namespace's `t`, in the current language, falling back to [english] key by key. */
-export function hookFor(ns: Namespace, english: Catalog): () => (key: string, args?: Args) => string {
+export function hookFor(ns: Namespace, english: Catalog): () => (key: string, args?: TArgs) => string {
   return function useT() {
     const { lang, catalogs } = useContext(I18nContext);
     const own = catalogs[ns];

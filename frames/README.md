@@ -12,6 +12,7 @@ and glassworks.dev read them from here.
 | `<id>/research/` | Its research notes (the index of every note: [docs/research](../docs/research/README.md)) |
 | `<id>/design/installer.json` | Its install in Kiln, as data: route, touch, each flow's steps and transports, downloads, taps, way back (format: [frames as data](../docs/design/kiln/frames-as-data.md)). Every frame with a Kiln page has one |
 | `<id>/design/recovery.json` | The steps into recovery mode, as drawing data (format: [docs/design/kiln](../docs/design/kiln/README.md#the-recovery-section)) |
+| `<id>/design/words/<lang>.json` | Its installer.json text in another language, any part of it, in the same shape; what isn't there stays English (format: [docs/i18n.md](../docs/i18n.md#a-frames-words)). Optional |
 
 Every frame in this folder, and its status, as [glassworks.dev/frames](https://www.glassworks.dev/frames) shows them. The card is drawn from each `design/frame.json` at every deploy, so no list here needs updating when a frame is added or changes stage:
 
