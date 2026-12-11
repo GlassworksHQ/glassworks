@@ -28,8 +28,9 @@ internal class FrontendHistoryTargets(private val memory: Memory) {
 
     private val lock = Any()
 
-    /** HA's frontend showed the History panel at [url]: its targets, if any, are recorded (the newest last). */
+    /** HA's frontend is at [url]: the History panel's targets, if any, are recorded (the newest last). */
     fun saw(url: String) {
+        if (!HistoryQuery.isHistory(url)) return
         val key = key(HistoryQuery.of(url, 0L)) ?: return
         synchronized(lock) {
             val keys = memory.load().filter { it != key } + key

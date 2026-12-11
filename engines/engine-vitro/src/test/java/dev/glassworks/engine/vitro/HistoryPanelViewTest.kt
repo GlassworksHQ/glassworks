@@ -115,12 +115,14 @@ class HistoryPanelViewTest {
     }
 
     @Test
-    fun anEmptyAnswerShowsNothingFound() {
-        putDoor()
+    fun anEmptyAnswerShowsNothingFoundUntilTheTargetsStateFillsIt() {
         val view = panel()
         subs[0].onEvent(JSONObject().put("states", JSONObject()), true)
         answerStats()
         assertTrue(HaText.ui("ui.panel.history.no_results_title") in texts(view))
+        // `computeHistory` draws an entity HA answered nothing for from its current state, once there is one.
+        putDoor()
+        assertEquals(1, charts(view).size)
     }
 
     @Test
