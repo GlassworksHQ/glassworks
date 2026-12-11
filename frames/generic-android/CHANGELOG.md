@@ -12,9 +12,18 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Fixed
+- **Setting Home Assistant's address during setup no longer closes the app.** Before Glassworks was your Home app, the
+  app closed when it restarted to load your Home Assistant, and you had to open it again. Android blocked the restart's
+  reopening, because the app wasn't on screen by then. It now reopens itself while it's still on screen, so setup goes
+  on by itself. The menu's Restart app and switching engines had the same problem and are fixed too (#1926).
 - **On a phone, the Camera pane wakes the screen when someone walks up.** A phone's proximity sensor only sees a hand
   a few centimetres away, but the Camera pane treated it as the panel's own presence sensor and kept the camera closed
   (#1922). The camera now watches for people alongside it, and a hand over the proximity sensor still wakes the screen.
+- **On Samsung phones and tablets with Android 13 or newer, the screen wakes by itself again.** The app never asked for
+  permission to show notifications, so Android kept them off, and Samsung's One UI won't let an app whose notifications
+  are off turn the screen on: not when someone came near, nor for Home Assistant, voice, or notifications (#1930). The
+  app now asks during setup on Android 13 and newer, and Kiln allows them when it installs the app. If they stay off on
+  a Samsung, Screen settings and the Manage page say the screen can't wake itself and how to allow them.
 
 ## [1.1.2] - 2026-12-10
 

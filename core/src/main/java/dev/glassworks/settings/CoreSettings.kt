@@ -45,6 +45,11 @@ class CoreSettings(
     private val now: () -> Long = System::currentTimeMillis,
     /** The device has a PIN, pattern or password ([dev.glassworks.platform.ScreenLock]): the Screen page says what that means. */
     private val screenLock: () -> Boolean = { false },
+    /**
+     * The device won't let the app turn the screen on (#1930): its notifications are off on a device that needs them for
+     * that ([dev.glassworks.frame.Frame.wakeNeedsNotifications]). The Screen page says so, and how to allow them.
+     */
+    private val wakeBlocked: () -> Boolean = { false },
     /** The master volume, for the Sound page; null leaves the page out. */
     private val volume: MasterVolume? = null,
     /** The Lovelace dashboards known for the panel's Home Assistant, for the Dashboard picker. */
@@ -119,7 +124,7 @@ class CoreSettings(
                 value = { prefs.extraSecureHosts }, restartsApp = true,
             ) { prefs.extraSecureHosts = it },
         )),
-        SettingsPlace.SCREEN to SettingsSection(SCREEN, "Screen", presence() + listOfNotNull(
+        SettingsPlace.SCREEN to SettingsSection(SCREEN, "Screen", listOfNotNull(wakeBlockedNote()) + presence() + listOfNotNull(
             idle(),
             lock(),
         ) + brightness() + listOfNotNull(
@@ -285,6 +290,16 @@ class CoreSettings(
     private fun lock(): SettingsItem.Info? = if (!screenLock()) null else SettingsItem.Info(
         title = { LOCK_TITLE },
         detail = { if (prefs.screenMode == "always" || prefs.idleOffSec <= 0) LOCK_ALWAYS_ON else LOCK_TURNS_OFF },
+        fixable = { true },
+    )
+
+    /**
+     * Notifications off on a device that won't let an app without them turn the screen on (#1930): amber, first on the
+     * Screen page, since nothing below can wake it until they're allowed. None while they're on.
+     */
+    private fun wakeBlockedNote(): SettingsItem.Info? = if (!wakeBlocked()) null else SettingsItem.Info(
+        title = { WAKE_BLOCKED_TITLE },
+        detail = { wakeBlockedDetail(product) },
         fixable = { true },
     )
 
@@ -512,6 +527,13 @@ class CoreSettings(
             "Remove the lock in Android's settings, or keep the screen always on."
         const val LOCK_ALWAYS_ON = "This panel has a screen lock. If Home Assistant turns the screen off, someone will " +
             "need to unlock it. Remove the lock in Android's settings."
+
+        const val WAKE_BLOCKED_TITLE = "Screen can't wake itself"
+
+        /** Why the screen stays dark and how to fix it, with the app's name as Android's settings list it. */
+        fun wakeBlockedDetail(product: String): String = "This device won't let $product turn the screen on while its " +
+            "notifications are off, so the screen won't wake when someone's near, or for Home Assistant, voice, or " +
+            "notifications. To fix it, allow notifications in Android's settings: Apps → $product → Notifications."
         /** The Labs page's id: a System page on both surfaces, before About. */
         const val LABS = "labs"
         const val LABS_TITLE = "Labs"

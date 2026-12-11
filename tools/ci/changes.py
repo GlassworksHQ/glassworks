@@ -192,7 +192,7 @@ RULES = {
         '!**/*.md', '!**/src/test/**', '!**/src/androidTest/**',
     ) + APK_INPUTS + (
         'frames/generic-android/budgets.json', 'tools/size', 'tools/legacy/apk-icons.py',
-        'tools/release/check-update-compat.sh')),
+        'tools/release/check-update-compat.sh', 'tools/release/check-play-bundle.sh')),
     'branding': Rule('branding', when=(
         'branding/boot', 'branding/glass-tile', 'branding/lululemon-mirror', 'branding/bootlogos.json',
         'frames/aqara-s1-plus/design/frame.json', 'frames/lululemon-mirror/design/frame.json')),

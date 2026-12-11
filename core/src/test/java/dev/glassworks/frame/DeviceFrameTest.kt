@@ -55,6 +55,14 @@ class DeviceFrameTest {
         assertEquals("its display comes back from Android's display off with lines across it", SleepMode.BACKLIGHT_OFF, frame.sleepMode)
     }
 
+    /** #1930: One UI cancels a screen wake from an app whose notifications are off, on Samsung's devices only. */
+    @Test fun onlyASamsungsWakesNeedNotifications() {
+        assertEquals(true, device("samsung", "SM-G998N").wakeNeedsNotifications)
+        assertEquals("however Android spells it", true, device("Samsung", "SM-T580").wakeNeedsNotifications)
+        assertEquals(false, device("Google", "Pixel Tablet").wakeNeedsNotifications)
+        assertEquals("the Mirror goes by its frame", false, device("Android", "MSM8916 for arm64", mirror).wakeNeedsNotifications)
+    }
+
     @Test fun anotherMsm8916DeviceWithTheSameSystemImageIsNotAMirror() {
         val frame = device("Android", "MSM8916 for arm64", glassPanesSystem + ("ro.bootimage.build.fingerprint" to "qcom/msm8916_64/msm8916_64:6.0.1/MMB29M/1:user/release-keys"))
         assertEquals("msm8916-for-arm64-a1b2c3", frame.nodeName(mac))

@@ -64,7 +64,7 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | vitro-parity: GeckoView and Vitro on an emulator | `engines`, `core/src/main`, `core/build.gradle.kts`, `build-logic`, `tools/vitro-parity`, `tools/perf/fakeha.py`, `tools/perf/hafrontend.py`, `tools/perf/dashboards.py`, `!**/*.md`, `!engines/*/src/test/{java,kotlin}/**`, `!engines/conformance`, `!tools/vitro-parity/test`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff,IslandFrames}.kt` |
 | root | `frame-agent`, `frames/aqara-s1-plus/tools/root`, `frames/aqara-s1-plus/tools/radio`, `frames/shelly-wall-display-xl/tools/root` |
 | size | `libs`, `core`, `pane-api`, `engines`, `panes`, `build-logic`, `frames/*/android`, `frames/*/panes`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `frame-agent`, `frames/*/budgets.json`, `tools/size`, `tools/release/frame-abis.sh`, `frames/aqara-s1-plus/tools/radio`, `kiln/assets.lock.json` |
-| size-generic | `frames/generic-android/android`, `core`, `pane-api`, `panes`, `libs`, `engines`, `build-logic`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `frames/generic-android/budgets.json`, `tools/size`, `tools/legacy/apk-icons.py`, `tools/release/check-update-compat.sh` |
+| size-generic | `frames/generic-android/android`, `core`, `pane-api`, `panes`, `libs`, `engines`, `build-logic`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `frames/generic-android/budgets.json`, `tools/size`, `tools/legacy/apk-icons.py`, `tools/release/check-update-compat.sh`, `tools/release/check-play-bundle.sh` |
 | branding | `branding/boot`, `branding/glass-tile`, `branding/lululemon-mirror`, `branding/bootlogos.json`, `frames/aqara-s1-plus/design/frame.json`, `frames/lululemon-mirror/design/frame.json` |
 | site | `site`, `packages`, `frames`, `docs`, `tools/perf/grade.ts`, `tools/perf/page/rubric.json`, `**/*.md`, `libs/*/build.gradle.kts`, `libs/*/gradle.properties`, `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/model/LovelaceModel.kt`, `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/VitroSupport.kt`, `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/AutoEntitiesCard.kt`, `engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json`, `engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json`; or deletes or renames any file |
 
@@ -154,7 +154,7 @@ The nightly run and a manual run each get a group of their own (`github.run_id`)
 them. So does a rerun (attempt 2 on, by hand or by [Reruns](#reruns)): rerunning an older commit's jobs must not
 cancel the newer commit's run. A new push doesn't cancel a rerun either. A cancelled push run reports nothing
 (no emulator issue, no parity issues); the newer run, or the nightly, does. The test builds (`test-build.yml`,
-`generic-test-build.yml`) cancel per branch. Releases, the libraries' release and the site deploy never cancel.
+`generic-test-build.yml`) and the Google Play bundle (`play-bundle.yml`) cancel per branch. Releases, the libraries' release and the site deploy never cancel.
 
 ## Caches
 
