@@ -919,17 +919,33 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
          * ([drewLikeHa], from the two captures [web] and [vitro]).
          */
         internal fun islandOutcome(vit: JSONObject, wIdx: List<Int>, vIdx: List<Int>, web: Capture, vitro: Capture): IslandMiss.Outcome =
-            islandOutcome(vit, wIdx, vIdx) { wi, vi, inset -> drewLikeHa(web, web.rect(wi), vitro, vitro.rect(vi), inset) }
+            islandOutcome(vit, wIdx, vIdx) { wi, vi, inset -> drewLikeHa(web, web.rect(wi), vitro, vitro.rect(vi), inset, islandRects(vit, vi)) }
+
+        /** Slot [k]'s island rects in Vitro's result [vit] (DeviceParityRun's dump, `islandRects`, screen px); none in an older result. */
+        private fun islandRects(vit: JSONObject, k: Int): List<IntArray> =
+            vit.optJSONObject("dump")?.optJSONArray("slots")?.optJSONObject(k)?.optJSONArray("islandRects")?.let { a ->
+                (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { q -> IntArray(4) { q.optInt(it) } } }
+            }.orEmpty()
 
         /**
          * Whether an undrawn island at [vr] in [vitro] shows what HA's card at [wr] in [web] does, inside the [inset]. One
          * flat fill where HA's card shows the same one (a Bubble Card with nothing in it but its empty pill): the island
          * drew what HA draws, so its capture is the card's look. Or black to its bottom on both sides (#1442's test,
          * IslandComposite): HA's card is that black too, so the island drew it, and its capture is judged.
+         *
+         * For a card holding several islands ([islands], their rects in [vitro]), the run looks at each island too
+         * (#1599: a stack of two, the gap between them lit). Each one black to its bottom is matched with the same place
+         * in HA's card, at its offset in the slot: black there too for every one of them, and the islands drew what HA
+         * draws.
          */
-        internal fun drewLikeHa(web: Capture, wr: IntArray, vitro: Capture, vr: IntArray, inset: Int): Boolean =
+        internal fun drewLikeHa(web: Capture, wr: IntArray, vitro: Capture, vr: IntArray, inset: Int, islands: List<IntArray> = emptyList()): Boolean =
             sameFlatFill(flatFill(web.px, web.w, web.h, wr, inset), flatFill(vitro.px, vitro.w, vitro.h, vr, inset)) ||
-                blackBottom(web.px, web.w, web.h, wr, inset) && blackBottom(vitro.px, vitro.w, vitro.h, vr, inset)
+                blackBottom(web.px, web.w, web.h, wr, inset) && blackBottom(vitro.px, vitro.w, vitro.h, vr, inset) ||
+                islands.filter { blackBottom(vitro.px, vitro.w, vitro.h, it, inset) }.let { black ->
+                    black.isNotEmpty() && black.all { ir ->
+                        blackBottom(web.px, web.w, web.h, intArrayOf(wr[0] + ir[0] - vr[0], wr[1] + ir[1] - vr[1], ir[2], ir[3]), inset)
+                    }
+                }
 
         private fun islandOutcome(vit: JSONObject, wIdx: List<Int>, vIdx: List<Int>, drewLikeHa: (wi: Int, vi: Int, inset: Int) -> Boolean): IslandMiss.Outcome {
             fun ints(key: String) = vit.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() }.orEmpty()

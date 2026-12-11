@@ -609,7 +609,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             MoreInfoBinding(buildSensor(id, stateRow = false))
         } else {
             controlShape = MoreInfoControlShape.of(id.substringBefore('.'), s)
-            presenter.mount(host, id, s)
+            withMembersSection(ctx, body, id, presenter.mount(host, id, s), { r -> inFrontend?.invoke(id, "info", "More Info: $r") }) { members = it }
         }
         binding = bound
         releasers += {
@@ -627,6 +627,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** The dialog showing ([buildBody]), for [reconnected]. */
     private var binding: MoreInfoBinding? = null
+
+    /** The members section under the dialog's control ([withMembersSection]), while the info view shows. */
+    private var members: MoreInfoMembersView? = null
 
     /** What the sheet gives a [MoreInfoPresenter]. */
     private inner class SheetHost : MoreInfoHost {
@@ -706,7 +709,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         /** more-info-siren: the toggle; the tones, volume and duration open a view of their own ("More controls"). */
         val SIREN: MoreInfoPresenter = object : Adapter(setOf("siren"), build = { id, domain, _ -> buildToggle(id, domain) }) {
             override fun handOff(entityId: String, state: EntityState?): String? =
-                MoreInfoRoute.entityGap("siren", state)
+                MoreInfoRoute.entityGap(state)
                     ?: if (state.supports(SIREN_TONES or SIREN_VOLUME or SIREN_DURATION)) "siren's advanced controls" else null
         }
 
@@ -723,7 +726,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** more-info-fan's speed; its preset menu, direction and oscillation are HA's ([MoreInfoGaps.fan]). */
         val FAN: MoreInfoPresenter = object : Adapter(setOf("fan"), build = { id, _, s -> buildFan(id, s) }) {
-            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap("fan", state) ?: MoreInfoGaps.fan(state)
+            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap(state) ?: MoreInfoGaps.fan(state)
         }
 
         /** A camera's dialog has no history (HA's `_shouldShowHistory`). */
@@ -739,7 +742,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** more-info-lock's lock and unlock; a lock that opens has HA's Open button ([MoreInfoGaps.lock]). */
         val LOCK: MoreInfoPresenter = object : Adapter(setOf("lock"), build = { id, _, _ -> buildLock(id) }) {
-            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap("lock", state) ?: MoreInfoGaps.lock(state)
+            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap(state) ?: MoreInfoGaps.lock(state)
         }
 
         val MEDIA_PLAYER: MoreInfoPresenter = Adapter(setOf("media_player")) { id, _, _ -> buildMedia(id) }
@@ -747,11 +750,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         /** Drawn from HA's own parts (the state header, the modes select) inside its 24 px `.content`. */
         val ALARM: MoreInfoPresenter = Adapter(setOf("alarm_control_panel"), MoreInfoPadding.CONTENT) { id, _, s -> buildAlarm(id, s) }
 
-        val ACTION: MoreInfoPresenter = Adapter(setOf("script", "scene")) { id, domain, _ -> buildAction(id, domain) }
+        val ACTION: MoreInfoPresenter = Adapter(setOf("script")) { id, _, _ -> buildScript(id) }
 
         /**
          * HA's default dialog with the domain's state row: a select's menu, a button's Press ([MoreInfoStateCard]). Its
-         * own presenter, as these are dialogs the sheet draws (a group's member list goes to HA's).
+         * own presenter, as these are dialogs the sheet draws.
          */
         val STATE_ROW: MoreInfoPresenter = Adapter(setOf("select", "input_select", "button", "input_button"),
             MoreInfoPadding.SENSOR, hasHistoryTab = false) { id, _, _ -> buildSensor(id, stateRow = true) }
@@ -927,6 +930,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             wheel?.visibility = if (m == LightMode.COLOR) VISIBLE else GONE
             temp?.visibility = if (m == LightMode.TEMP) VISIBLE else GONE
             modeButtons.forEach { (k, b) -> b.chosen = k == m }
+            members?.mainControl = MoreInfoMembers.controlOf(m)
             if (changed) {
                 when (m) {
                     LightMode.BRIGHTNESS -> slider
@@ -1713,12 +1717,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
     }
 
-    private fun buildAction(id: String, domain: String): (EntityState?) -> Unit {
+    private fun buildScript(id: String): (EntityState?) -> Unit {
         val timeLabel = timeLabel()
-        val (caption, service) = if (domain == "script") HaText.ui("ui.card.script.run") to "turn_on"
-        else HaText.ui("ui.card.scene.activate") to "turn_on"
         val button = text(16f, Color.WHITE, Inter.MEDIUM).apply {
-            this.text = caption
+            this.text = HaText.ui("ui.card.script.run")
             gravity = Gravity.CENTER
             setPadding(ctx.px(36f), 0, ctx.px(36f), 0)
             background = GradientDrawable().apply {
@@ -1729,10 +1731,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             ripple(this)
             // A script with fields never runs from here without them: HA's own dialog, with their form, takes More
             // Info for such a script (VitroView.openMoreInfo), and this sheet doesn't start it.
-            setOnGuardedClick {
-                if (domain == "script") EntityRowControls.runScript(ctx, id, onFields = {})
-                else ctx.callService(domain, service, JSONObject().put("entity_id", id), null)
-            }
+            setOnGuardedClick { EntityRowControls.runScript(ctx, id, onFields = {}) }
         }
         addCentered(button, topDp = 24f, heightDp = 52f)
         addCentered(timeLabel, topDp = 12f)

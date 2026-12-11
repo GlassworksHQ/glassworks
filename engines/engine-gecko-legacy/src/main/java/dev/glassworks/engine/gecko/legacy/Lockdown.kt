@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import dev.glassworks.engine.gecko.PageGuard
+import dev.glassworks.engine.gecko.ensureRunning
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.WebExtension
@@ -65,8 +66,9 @@ internal class Lockdown(
     )
 
     override fun attach(runtime: GeckoRuntime) {
-        runtime.webExtensionController.ensureBuiltIn(LOCATION, ID).accept({ ext ->
-            ext?.setMessageDelegate(object : WebExtension.MessageDelegate {
+        // Started again if Gecko had it installed but stopped (#1890): its background script then connects as usual.
+        ensureRunning(runtime.webExtensionController, LOCATION, ID, logTag).accept({ started ->
+            started?.extension?.setMessageDelegate(object : WebExtension.MessageDelegate {
                 override fun onConnect(p: WebExtension.Port) {
                     port = p
                     p.setDelegate(object : WebExtension.PortDelegate {
