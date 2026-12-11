@@ -224,7 +224,7 @@ function fixtureDir(dir) {
 function fixtureFiles(dir) {
   const folder = fixtureDir(dir);
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- an allowlisted folder, checked to stay under the test resources (fixtureDir)
-  return fs.readdirSync(folder).filter((f) => f.endsWith(".json")).sort(); // nosemgrep: javascript.pathtraversal.rule-non-literal-fs-filename
+  return fs.readdirSync(folder).filter((f) => f.endsWith(".json")).sort(); // nosemgrep -- the folder fixtureDir allowed and checked
 }
 
 for (const { dir, generate } of GENERATORS) for (const fileName of fixtureFiles(dir)) {
