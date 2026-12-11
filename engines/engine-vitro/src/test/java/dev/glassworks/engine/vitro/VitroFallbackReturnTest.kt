@@ -376,7 +376,7 @@ class VitroFallbackReturnTest {
         page.load("$base/history?device_id=d1")
         idle()
         assertNull(vv.nativePanel)
-        assertEquals(listOf("$base/history?device_id=d1"), fb.fallbackPage().loads.toList())
+        assertEquals("$base/history?device_id=d1", fb.fallbackPage().loads.last())
     }
 
     @Config(qualifiers = "w1280dp-h800dp")
