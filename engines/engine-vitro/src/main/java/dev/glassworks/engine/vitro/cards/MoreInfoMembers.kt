@@ -74,7 +74,10 @@ internal object MoreInfoMembers {
         }
     }
 
-    /** The feature HA gives a member's tile: a cover's position, else the light's control for [mainControl]. */
+    /**
+     * The feature HA gives a member's tile: a cover's position, else the light's control for [mainControl]. The tile
+     * doesn't draw `light-color` yet (#1899): until it does, those members show no control in color mode.
+     */
     fun feature(s: EntityState?, mainControl: String): String? {
         s ?: return null
         val modes = colorModes(s)

@@ -1,0 +1,510 @@
+{
+ "case": "more-info-scene-members-light",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "f2cadc410f67b53042cb7466c669b3a44ba995b8875c3f487c313d9c6a753cd1",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 0,
+  "y": 40,
+  "width": 720,
+  "height": 1240
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 48,
+   "w": 720,
+   "h": 1232,
+   "type": "ha-more-info-dialog",
+   "mode": "bottom-sheet"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Lights on",
+   "x": 60,
+   "y": 22,
+   "w": 82,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Lights on",
+   "x": 72,
+   "y": 92.41,
+   "w": 58,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1 hour ago",
+   "x": 72,
+   "y": 112.2,
+   "w": 67,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Activate",
+   "x": 630,
+   "y": 100,
+   "w": 53,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(0, 154, 199)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Sofa Lamp",
+   "x": 80,
+   "y": 176.61,
+   "w": 68.91,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 80,
+   "y": 196,
+   "w": 15.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "·",
+   "x": 99.2,
+   "y": 196,
+   "w": 3.42,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Living Room",
+   "x": 106.02,
+   "y": 196,
+   "w": 71.41,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Kitchen counter Strip",
+   "x": 80,
+   "y": 240.61,
+   "w": 136.11,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 80,
+   "y": 260,
+   "w": 15.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "·",
+   "x": 99.2,
+   "y": 260,
+   "w": 3.42,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Kitchen",
+   "x": 106.02,
+   "y": 260,
+   "w": 43.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Coffee Maker",
+   "x": 80,
+   "y": 304.61,
+   "w": 87.2,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Off",
+   "x": 80,
+   "y": 324,
+   "w": 17.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "·",
+   "x": 100.59,
+   "y": 324,
+   "w": 3.42,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Kitchen",
+   "x": 107.41,
+   "y": 324,
+   "w": 43.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "light.hall_spot": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Hall Spot",
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": "brightness",
+    "brightness": 80,
+    "supported_features": 0
+   },
+   "lc": 1794497880,
+   "lu": 1794497880
+  },
+  "light.kitchen_strip": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Kitchen Strip",
+    "supported_color_modes": [
+     "color_temp",
+     "hs"
+    ],
+    "supported_features": 0,
+    "color_mode": "color_temp",
+    "brightness": 255,
+    "color_temp_kelvin": 3000,
+    "min_color_temp_kelvin": 2000,
+    "max_color_temp_kelvin": 6535
+   },
+   "lc": 1794497880,
+   "lu": 1794497880
+  },
+  "light.sofa_lamp": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Sofa Lamp",
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "supported_features": 0,
+    "color_mode": "brightness",
+    "brightness": 153
+   },
+   "lc": 1794497880,
+   "lu": 1794497880
+  },
+  "scene.lights_on": {
+   "s": "2026-11-12T15:30:00+00:00",
+   "a": {
+    "entity_id": [
+     "light.sofa_lamp",
+     "light.kitchen_strip",
+     "switch.coffee_maker",
+     "light.hall_spot",
+     "light.porch"
+    ],
+    "id": "1700000000101",
+    "friendly_name": "Lights on"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "switch.coffee_maker": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Coffee Maker"
+   },
+   "lc": 1794494280,
+   "lu": 1794494280
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "light.hall_spot",
+    "pl": "hue",
+    "di": "device-1",
+    "en": "Spot",
+    "hb": true
+   },
+   {
+    "ei": "light.kitchen_strip",
+    "pl": "hue",
+    "di": "device-2",
+    "en": "Strip"
+   },
+   {
+    "ei": "light.sofa_lamp",
+    "pl": "hue",
+    "di": "device-1",
+    "en": "Lamp"
+   },
+   {
+    "ei": "scene.lights_on",
+    "pl": "homeassistant",
+    "en": "Lights on"
+   },
+   {
+    "ei": "switch.coffee_maker",
+    "pl": "tplink",
+    "di": "device-3"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Sofa",
+    "area_id": "living_room"
+   },
+   {
+    "id": "device-2",
+    "name": "Kitchen counter",
+    "area_id": "kitchen"
+   },
+   {
+    "id": "device-3",
+    "name": "Coffee Maker",
+    "area_id": "kitchen"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen"
+   },
+   {
+    "area_id": "living_room",
+    "name": "Living Room"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "light",
+    "scene",
+    "switch"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "light": {
+     "_": {
+      "default": "mdi:lightbulb",
+      "state": {
+       "off": "mdi:lightbulb-off"
+      },
+      "state_attributes": {
+       "effect": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:star-off"
+        }
+       }
+      }
+     }
+    },
+    "switch": {
+     "_": {
+      "default": "mdi:toggle-switch-variant",
+      "state": {
+       "off": "mdi:toggle-switch-variant-off"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.light.entity_component._.state.off": "Off",
+    "component.light.entity_component._.state.on": "On",
+    "component.light.entity_component._.state_attributes.brightness.name": "Brightness",
+    "component.light.entity_component._.state_attributes.color_mode.name": "Color mode",
+    "component.light.entity_component._.state_attributes.color_mode.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.color_mode.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.color_mode.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.color_mode.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.color_mode.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.color_mode.state.white": "White",
+    "component.light.entity_component._.state_attributes.color_mode.state.xy": "XY",
+    "component.light.entity_component._.state_attributes.color_temp_kelvin.name": "Color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.effect.name": "Effect",
+    "component.light.entity_component._.state_attributes.effect.state.off": "Off",
+    "component.light.entity_component._.state_attributes.effect_list.name": "Available effects",
+    "component.light.entity_component._.state_attributes.max_color_temp_kelvin.name": "Maximum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.min_color_temp_kelvin.name": "Minimum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.supported_color_modes.name": "Available color modes",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.switch.entity_component._.state.off": "Off",
+    "component.switch.entity_component._.state.on": "On"
+   },
+   "entity": {}
+  }
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "scene.lights_on"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "scene.lights_on",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-scene-lights_on",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Lights on",
+    "platform": "homeassistant",
+    "translation_key": null,
+    "unique_id": "scene.lights_on",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
+}
