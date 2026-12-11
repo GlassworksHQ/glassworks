@@ -11,6 +11,12 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Fixed
+- **Setting Home Assistant's address during setup no longer closes the app.** Before Glassworks was your Home app, the
+  app closed when it restarted to load your Home Assistant, and you had to open it again. Android blocked the restart's
+  reopening, because the app wasn't on screen by then. It now reopens itself while it's still on screen, so setup goes
+  on by itself. The menu's Restart app and switching engines had the same problem and are fixed too (#1926).
+
 ## [1.1.2] - 2026-12-10
 
 **Fixes the dashboard stuck on "Unable to connect to Home Assistant", and Vitro's Home summaries open again.**
