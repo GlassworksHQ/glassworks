@@ -28,6 +28,8 @@
  "ui.card.climate.mode": "Mode",
  "ui.card.common.entity_not_found": "Entity not found",
  "ui.card.common.toggle": "Toggle",
+ "ui.card.common.turn_off": "Turn off",
+ "ui.card.common.turn_on": "Turn on",
  "ui.card.common.value": "Value",
  "ui.card.cover.close_cover": "Close cover",
  "ui.card.cover.close_tilt_cover": "Close cover tilt",

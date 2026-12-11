@@ -254,20 +254,20 @@ internal class FanSpeedSelect(private val ctx: VitroCardContext, private val onP
         setPadding(pad, pad, pad, pad)
     }
 
-    private var color = 0
+    private var stateColor = 0
 
     fun bind(s: EntityState, list: List<String>, value: String, color: Int, unavailable: Boolean) {
         if (list != speeds) build(s, list)
         selected = value
         disabled = unavailable
-        this.color = color
+        stateColor = color
         paint()
     }
 
     private fun paint() {
         val unavailable = disabled
         val off = disabledColor(ctx)
-        fill.setColor(CardSurface.withAlpha(if (unavailable) off else color, 0.2f))
+        fill.setColor(CardSurface.withAlpha(if (unavailable) off else stateColor, 0.2f))
         val text = if (unavailable) off else ctx.theme.primaryTextColor
         for ((speed, option) in options) {
             @Suppress("UNCHECKED_CAST")
@@ -275,7 +275,7 @@ internal class FanSpeedSelect(private val ctx: VitroCardContext, private val onP
             val on = speed == selected
             option.background = if (on) GradientDrawable().apply {
                 cornerRadius = 32f * ctx.dp
-                setColor(if (unavailable) off else color)
+                setColor(if (unavailable) off else stateColor)
             } else null
             val fg = if (on) Color.WHITE else text
             FanSpeeds.icon(speed, speeds)?.let { icon?.setIcon(it, fg) }
