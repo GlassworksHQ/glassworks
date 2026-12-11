@@ -44,7 +44,9 @@ const require = createRequire(import.meta.url);
 let fuseDir = path.dirname(require.resolve("fuse.js"));
 while (!fs.existsSync(path.join(fuseDir, "package.json"))) fuseDir = path.dirname(fuseDir);
 const fusePkg = JSON.parse(fs.readFileSync(path.join(fuseDir, "package.json"), "utf8"));
-const haPin = JSON.parse(fs.readFileSync(path.join(SRC, "package.json"), "utf8")).dependencies["fuse.js"];
+/** A file of the pinned build, read from its git checkout (the sparse checkout needn't hold it). */
+const haFile = (file) => execFileSync("git", ["-C", SRC, "show", `HEAD:${file}`], { encoding: "utf8" });
+const haPin = JSON.parse(haFile("package.json")).dependencies["fuse.js"];
 if (fusePkg.version !== haPin) {
   console.error(`fuse.js ${fusePkg.version} is installed, HA's frontend ${PIN} pins ${haPin}: npm ci (or update package.json)`);
   process.exit(2);
@@ -72,7 +74,7 @@ const Fuse = (await import(fuseUrl)).default;
 
 /** A `FuseWeightedKey[]` constant of HA's source ([file], [name]): its array literal, evaluated. */
 function haKeys(file, name) {
-  const text = fs.readFileSync(path.join(SRC, file), "utf8");
+  const text = haFile(file);
   const m = text.match(new RegExp(`export const ${name}: FuseWeightedKey\\[\\] = (\\[[\\s\\S]*?\\]);`));
   if (!m) throw new Error(`${name} not found in ${file}`);
   return Function(`"use strict"; return ${m[1]};`)();
@@ -84,9 +86,6 @@ const KEYS = {
   area: haKeys("src/data/area_floor_picker.ts", "areaFloorComboBoxKeys"),
   label: haKeys("src/data/label/label_picker.ts", "labelComboBoxKeys"),
 };
-for (const f of ["src/data/entity/entity_picker.ts", "src/data/device/device_picker.ts", "src/data/area_floor_picker.ts", "src/data/label/label_picker.ts"]) {
-  if (!fs.existsSync(path.join(SRC, f))) throw new Error(`${f} missing from the sparse checkout`);
-}
 
 const fx = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
 const out = { ...fx, fuse: fusePkg.version, frontend: PIN, keys: {}, expected: {} };
