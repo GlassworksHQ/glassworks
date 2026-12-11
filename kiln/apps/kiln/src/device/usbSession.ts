@@ -179,7 +179,7 @@ export class UsbSession {
       this.listed = this.apk ? release : undefined;
       // an APK the checks refuse is an error of the release, so Try again can fetch a fixed one
       const refused = this.state.apk?.error;
-      this.set({ release: refused ? { state: 'error', why: t('app.release.refused', { reason: refused }) } : ready });
+      this.set({ release: refused ? { state: 'error', why: t('app.release.refused', { reason: refused }, ['reason']) } : ready });
     } catch (e) {
       const why = (e as Error).message;
       if (!(e instanceof NoRelease)) this.log(`The release's APK: ${why}`);
@@ -323,7 +323,7 @@ export class UsbSession {
     this.log(`${ready.name} from ${ready.tag}: SHA-256 ${ready.sha256}, as the release publishes it`);
     await this.pickApk(ready.name, bytes);
     const refused = this.state.apk?.error;
-    this.set({ release: refused ? { state: 'error', why: t('app.release.refused', { reason: refused }) } : ready });
+    this.set({ release: refused ? { state: 'error', why: t('app.release.refused', { reason: refused }, ['reason']) } : ready });
     if (refused || !this.apk) throw new Refused(`The release's ${abi} build can't go on ${this.d.frame.the}: ${refused ?? 'it couldn\'t be read'}.`);
     this.releaseAbi = abi;
   }

@@ -278,6 +278,7 @@ function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
   const dev = useDevice();
   const st = s.identified!.steps;
   const one = st.debugging.length === 1;
+  const first = st.debugging[0];
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('usb.debug.title')}</h2>
@@ -286,7 +287,7 @@ function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
         <li><b>{t('usb.debug.open')}</b> <Path path={st.unlock.path} />
           <small>{rich(t, 'usb.debug.tap', { tap: <b>{st.unlock.tap}</b> })}{st.unlock.note && <> {st.unlock.note}</>}</small>
         </li>
-        <li><b>{t('usb.debug.then')}</b> {one && <Path path={pageOf(st.debugging[0]!)} />}
+        <li><b>{t('usb.debug.then')}</b> {one && first && <Path path={pageOf(first)} />}
           {!one && (
             <ul className="when">
               {st.debugging.map((p) => <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={pageOf(p)} /></li>)}

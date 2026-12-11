@@ -245,6 +245,7 @@ function Kiln({ on, go }: P) {
   const id = picked ?? on.identified;
   const st = id.steps;
   const one = st.debugging.length === 1;
+  const first = st.debugging[0];
   const [here, setHere] = useState('');
   useEffect(() => setHere(`${location.host}${base}`), [base]);
   return (
@@ -255,7 +256,7 @@ function Kiln({ on, go }: P) {
         <li><b>{t('usb.debug.open')}</b> <Path path={st.unlock.path} /> <a className="link" href={SETTINGS_LINKS.about}>{t('onDevice.kiln.openIt')}</a>
           <small>{rich(t, 'usb.debug.tap', { tap: <b>{st.unlock.tap}</b> })}{st.unlock.note && <> {st.unlock.note}</>}</small>
         </li>
-        <li><b>{t('usb.debug.then')}</b> {one && <Path path={pageOf(st.debugging[0]!)} />}
+        <li><b>{t('usb.debug.then')}</b> {one && first && <Path path={pageOf(first)} />}
           {!one && (
             <ul className="when">
               {st.debugging.map((p) => <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={pageOf(p)} /></li>)}
