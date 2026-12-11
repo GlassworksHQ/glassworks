@@ -82,14 +82,17 @@ class MoreInfoVacuumCleanAreasTest {
         }
     }
 
-    private fun answer(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) = when (msg.optString("type")) {
-        "config/entity_registry/get" -> done(true, JSONObject().put("entity_id", ID).put("options", JSONObject().put("vacuum",
-            JSONObject().put("area_mapping", JSONObject().also { m -> mapping.forEach { m.put(it, JSONArray().put("seg-$it")) } })))), null)
-        "config/floor_registry/list" -> done(true, JSONArray(
-            """[{"floor_id": "ground", "name": "Ground floor", "level": 0, "icon": null},
-               {"floor_id": "first", "name": "First floor", "level": 1, "icon": null}]""",
-        ), null)
-        else -> done(false, null, null)
+    private fun answer(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) {
+        when (msg.optString("type")) {
+            "config/entity_registry/get" -> {
+                val areaMapping = JSONObject()
+                mapping.forEach { areaMapping.put(it, JSONArray().put("seg-$it")) }
+                val options = JSONObject().put("vacuum", JSONObject().put("area_mapping", areaMapping))
+                done(true, JSONObject().put("entity_id", ID).put("options", options), null)
+            }
+            "config/floor_registry/list" -> done(true, JSONArray(FLOORS), null)
+            else -> done(false, null, null)
+        }
     }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -221,5 +224,7 @@ class MoreInfoVacuumCleanAreasTest {
         const val STATE = 4096
         const val START = 8192
         const val CLEAN_AREA = 16384
+        const val FLOORS = """[{"floor_id": "ground", "name": "Ground floor", "level": 0, "icon": null},
+            {"floor_id": "first", "name": "First floor", "level": 1, "icon": null}]"""
     }
 }
