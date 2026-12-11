@@ -22,12 +22,12 @@ describe("Star on GitHub", () => {
   it("says Kiln's words, with Star it on GitHub linking to the repository", () => {
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
-    act(() => root.render(<StarOnGitHub />));
+    act(() => { root.render(<StarOnGitHub />); });
     expect(host.textContent).toBe(WORDS);
-    const a = host.querySelector("a")!;
-    expect(a.textContent).toBe("Star it on GitHub");
-    expect(a.getAttribute("href")).toBe(REPO);
-    act(() => root.unmount());
+    const a = host.querySelector("a");
+    expect(a?.textContent).toBe("Star it on GitHub");
+    expect(a?.getAttribute("href")).toBe(REPO);
+    act(() => { root.unmount(); });
     host.remove();
     // Kiln's Done line has the same words around its link
     expect(KILN).toContain("Enjoying Glassworks? ");
