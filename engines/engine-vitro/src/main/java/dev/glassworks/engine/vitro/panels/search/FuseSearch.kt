@@ -5,8 +5,8 @@
 /*
  * Ported from Fuse.js v7.5.0 (http://fusejs.io), Copyright (c) 2026 Kiro Risk (http://kiro.me), under the Apache
  * License 2.0 (LICENSES/Apache-2.0.txt): `src/tools/FuseIndex.ts`, `src/tools/fieldNorm.ts`, `src/helpers/get.ts`,
- * `src/helpers/diacritics.ts`, `src/search/bitap/*`, `src/core/queryParser.ts`, `src/core/computeScore.ts` and the
- * object-list and logical paths of `src/core/index.ts`. Only what Home Assistant's frontend uses (its
+ * `src/helpers/diacritics.ts`, the bitap search (`src/search/bitap/`), `src/core/queryParser.ts`,
+ * `src/core/computeScore.ts` and the object-list and logical paths of `src/core/index.ts`. Only what Home Assistant's frontend uses (its
  * `src/resources/fuseMultiTerm.ts`, 20261125.1, Apache License 2.0) is ported: an index of weighted keys over objects,
  * a fuzzy (bitap) pattern, `$and`/`$or` of `$path`/`$val` leaves, and the options HA sets (below). Extended search,
  * token search, string lists, `includeMatches` and the heap are left out.
