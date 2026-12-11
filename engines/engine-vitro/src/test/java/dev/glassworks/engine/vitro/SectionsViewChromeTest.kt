@@ -344,6 +344,19 @@ class SectionsViewChromeTest {
     }
 
     @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun onlyTheShownTabsSectionsAreInTheDocument() {
+        // The other tab is `display: none`: its cards have no slot on the page.
+        val vv = render(labelled(), w = 400, h = 800)
+        val frame = vv.find<SectionsViewLayout>()
+        val side = vv.find<SidebarColumn>().let { c -> (0 until c.childCount).map(c::getChildAt) }
+        val own = frame.sectionsInDocumentOrder()
+        assertTrue("the content's sections", own.isNotEmpty() && own.none { it in side })
+        vv.tabs()!!.option("Activity").performClick()
+        draw(vv, 400, 800)
+        assertEquals("the sidebar's alone", side, frame.sectionsInDocumentOrder())
+    }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
     @Test fun theTabChosenStaysWhenTheViewIsBuiltAgain() {
         // HA keeps the tab in the page's history state: the view drawn again (a theme, a config) shows the same tab.
         val vv = render(labelled(), w = 400, h = 800)
