@@ -1411,7 +1411,7 @@ class VitroEngine(
                     // With the screen off the cards wait: they're brought up to date for this picture alone.
                     vitroView.drawCurrent { container.draw(Canvas(b)) }
                 }
-            }.getOrNull()
+            }.onFailure { Log.w(logTag, "No picture of the native dashboard: $it") }.getOrNull()
         }
 
         private fun showVitroLayer() {
@@ -1465,6 +1465,10 @@ class VitroEngine(
          */
         private fun openInFallback(url: String, why: ViewDrawing, viewIndex: Int = -1) {
             Log.i(logTag, "Routing non-dashboard URL to fallback engine: ${forLog(url)}")
+            // The native dashboard on screen, taken before the fallback covers it (a new fallback page's view is shown
+            // as it's made): the core holds it while HA's page loads ([handoffPicture]). None from a page the fallback
+            // already shows: that isn't the dashboard.
+            handoffPicture = if (vitroView.visibility == View.VISIBLE && !fallbackInFront()) nativePicture() else null
             fallbackLocation = url
             frontendDrawn = why
             frontendIndex = viewIndex
@@ -1473,9 +1477,6 @@ class VitroEngine(
                 fallbackPage = created
                 container.addView(created.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }
-            // The native dashboard on screen, taken before the fallback covers it: the core holds it while HA's page
-            // loads ([handoffPicture]). None from a page the fallback already shows: that isn't the dashboard.
-            handoffPicture = if (vitroView.visibility == View.VISIBLE && !fallbackInFront()) nativePicture() else null
             // A More-Info sheet doesn't wait behind Home Assistant's page to show again over the dashboard.
             vitroView.closeMoreInfo()
             vitroView.visibility = View.GONE
