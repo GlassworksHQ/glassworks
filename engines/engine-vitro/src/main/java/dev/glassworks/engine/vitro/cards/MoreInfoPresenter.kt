@@ -148,6 +148,12 @@ internal interface MoreInfoHost {
      * presenter that mounts one of two dialogs (a cover's, by release) pads the one it mounts.
      */
     fun pad(padding: MoreInfoPadding)
+
+    /** HA's `show-child-view`: [child] in the dialog's place until it closes ([closeChild], Back, the header's arrow). */
+    fun showChild(child: MoreInfoChild) {}
+
+    /** HA's `close-child-view`: back to the dialog from the child view showing, if any. */
+    fun closeChild() {}
 }
 
 /**

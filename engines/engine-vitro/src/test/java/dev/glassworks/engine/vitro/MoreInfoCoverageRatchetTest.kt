@@ -97,10 +97,10 @@ class MoreInfoCoverageRatchetTest {
         /**
          * The dialogs the sheet draws with no parity case on 2026-12-11 (main at 96b726a78): all hand-built before the
          * "port from HA's source, test from HA's branches" rule, each to be ported (or handed off feature by feature)
-         * with its cases, #1908's order. Climate's cases come with its port (#1917).
+         * with its cases, #1908's order. Climate left it with its port (#1917).
          */
         val UNCOVERED = setOf(
-            "camera", "climate", "fan", "input_boolean", "lock", "media_player", "script", "siren", "switch",
+            "camera", "fan", "input_boolean", "lock", "media_player", "script", "siren", "switch",
         )
     }
 }

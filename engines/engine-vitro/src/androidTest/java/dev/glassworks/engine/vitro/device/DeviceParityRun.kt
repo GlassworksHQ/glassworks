@@ -333,8 +333,14 @@ class DeviceParityRun {
                     val vv = VitroDump.vitroView(page.view)
                     if (vv == null) Log.w(TAG, "$id: no Vitro view to open $moreInfo's More Info on") else vv.openMoreInfo(moreInfo)
                 }
+                // A vacuum's clean-areas view (#1907): opened in Vitro's sheet and its areas picked, as the web probe does
+                // in HA's dialog.
+                val cleanAreas = batch.optJSONArray("moreInfoCleanAreas")?.let { a -> (0 until a.length()).map { a.getString(it) } }
+                val cleanAreasFailed = if (engine == "vitro" && cleanAreas != null) {
+                    CleanAreasStep.run(page, id, cleanAreas, onMain = { block -> onMain(block) }, main = { block -> onMain(block) })
+                } else null
                 since = SystemClock.elapsedRealtime()
-                ready = awaitReady(1, otherSlots = null)
+                ready = awaitReady(1, otherSlots = null) && cleanAreasFailed == null
                 // A dialog that never opened leaves the screen with no slot: the report then says which side shows none.
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: $moreInfo's More Info didn't open")
             }

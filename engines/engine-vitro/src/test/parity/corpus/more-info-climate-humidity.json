@@ -1,0 +1,69 @@
+{
+ "title": "HA 2026.12: More Info of a thermostat in heat/cool that also sets a target humidity (#1906): the current temperature and humidity, the range dial, the temperature/humidity toggle, and the Mode and Preset menus",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "climate.living_room"
+ },
+ "more_info": "climate.living_room",
+ "expect": {
+  "climate.living_room": "heat_cool"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "climate.living_room": {
+    "state": "heat_cool",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Living Room",
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "current_temperature": 21.5,
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool",
+      "heat_cool"
+     ],
+     "temperature": null,
+     "target_temp_low": 19,
+     "target_temp_high": 25,
+     "hvac_action": "cooling",
+     "current_humidity": 54,
+     "humidity": 45,
+     "min_humidity": 30,
+     "max_humidity": 70,
+     "preset_modes": [
+      "none",
+      "eco",
+      "comfort",
+      "away"
+     ],
+     "preset_mode": "comfort",
+     "supported_features": 406
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.living_room",
+    "pl": "demo",
+    "di": "dev-living-room-thermostat",
+    "en": "Thermostat",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-thermostat",
+    "name": "Living Room"
+   }
+  ]
+ }
+}
