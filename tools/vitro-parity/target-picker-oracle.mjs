@@ -9,7 +9,8 @@
 //
 // Stood in for, because their modules pull in the frontend's UI: `domainToName` (src/data/integration.ts, copied),
 // `computeRTL` (src/common/util/compute_rtl.ts: the fixture's language is left to right), `memoize-one` (npm, a plain
-// call), `@mdi/js` (the one icon path getLabels names) and `getDeviceEntityDisplayLookup`
+// call), `@mdi/js` (the one icon path getLabels names), `home-assistant-js-websocket` (types only) and
+// `getDeviceEntityDisplayLookup`
 // (src/data/device/device_registry.ts, copied; only filters call it).
 //
 // What it touches: reads HA's source from ~/.cache/glassworks-perf/src (branches.mjs fetch; this adds the folders the
@@ -56,10 +57,12 @@ const STUBS = {
   "util/compute_rtl": `export const computeRTL = () => false; export const computeDirectionStyles = () => "";`,
   // memoize-one: a plain call.
   "memoize-one": `export default function memoizeOne(fn) { return fn; }`,
+  // home-assistant-js-websocket: imported for its types only, by modules the lists import.
+  "home-assistant-js-websocket": `export {};`,
   // @mdi/js: the label picker's one icon.
   "@mdi/js": `export const mdiLabel = "mdiLabel";`,
   // src/data/device/device_registry.ts's getDeviceEntityDisplayLookup (only filters call it).
-  "device/device_registry": `export const getDeviceEntityDisplayLookup = (entities) => {
+  "device_registry": `export const getDeviceEntityDisplayLookup = (entities) => {
     const out = {};
     for (const e of entities) { if (!e.device_id) continue; (out[e.device_id] ??= []).push(e); }
     return out;
