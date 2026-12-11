@@ -5,7 +5,10 @@
 // images one quiet click away, who makes a community image on every one of its screens, and a failed
 // download shown as Kiln's bug with Try again and Report this, never as a file to fetch by hand.
 import type { ImageRecipe } from '@glassworks/kiln-core';
-import { cap, fmtSize } from '@glassworks/kiln-core';
+import { fmtSize } from '@glassworks/kiln-core';
+import { cap, useText } from '../../i18n/I18n';
+import { useKilnT } from '../../i18n/kiln';
+import { rich } from '../../i18n/rich';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import type { FileCheck, ImageSession, ImageState } from '../imageSession';
 import { TestOnly } from '../ReleaseApk';
@@ -26,10 +29,11 @@ const Out = ({ l }: { l: { name: string; href: string } }) => <a className="link
  * the heading. It is the image's credit too (frame.json `credits`), so the screens carry no second one.
  */
 export function Whose({ r }: { r: ImageRecipe }) {
+  const t = useKilnT();
   return (
     <div className={c.whose}>
-      <span className="pill soon">Community image</span>
-      <span className="small"><b className={c.fg}>{r.name}</b> is made by <Out l={r.by} />. Questions about it go to <Out l={{ name: 'its project', href: r.project.href }} />.</span>
+      <span className="pill soon">{t('choice.community')}</span>
+      <span className="small">{rich(t, 'choice.whose', { name: <b className={c.fg}>{r.name}</b>, by: <Out l={r.by} />, project: <Out l={{ name: t('choice.whose.project'), href: r.project.href }} /> })}</span>
     </div>
   );
 }
@@ -40,9 +44,10 @@ export function Whose({ r }: { r: ImageRecipe }) {
  * link the same address twice.
  */
 export function ImageRelease({ r, link = false }: { r: ImageRecipe; link?: boolean }) {
+  const t = useKilnT();
   if (!r.release) return null;
   const name = <code>{r.release.name}</code>;
-  return <span className={c.release}>Image release {link ? <a className="link" href={r.release.href} target="_blank" rel="noopener">{name}</a> : name}</span>;
+  return <span className={c.release}>{rich(t, 'choice.release', { release: link ? <a className="link" href={r.release.href} target="_blank" rel="noopener">{name}</a> : name })}</span>;
 }
 
 /**
@@ -50,6 +55,7 @@ export function ImageRelease({ r, link = false }: { r: ImageRecipe; link?: boole
  * radio rather than inside it: a link inside a button is neither a valid control nor one a screen reader can reach.
  */
 function Card({ r, picked, time }: { r: ImageRecipe; picked: boolean; time?: string }) {
+  const t = useKilnT();
   const id = `image-${r.id}`;
   return (
     <div className={c.card} data-state={picked ? 'checked' : 'unchecked'}>
@@ -57,9 +63,9 @@ function Card({ r, picked, time }: { r: ImageRecipe; picked: boolean; time?: str
       <span className={c.head}>
         <span className="rd" aria-hidden="true" />
         <b className={c.name} id={`${id}-name`}>{r.name}</b>
-        {r.community && <span className="pill soon">Community image</span>}
+        {r.community && <span className="pill soon">{t('choice.community')}</span>}
         {/* the frame's advice (recipe `advice`): which way it recommends, and the other one */}
-        {!r.community && r.advice && <span className={`pill ${r.advice.tag === 'recommended' ? c.rec : 'soon'}`}>{r.advice.tag === 'recommended' ? 'Recommended' : 'Alternative'}</span>}
+        {!r.community && r.advice && <span className={`pill ${r.advice.tag === 'recommended' ? c.rec : 'soon'}`}>{r.advice.tag === 'recommended' ? t('choice.recommended') : t('choice.alternative')}</span>}
       </span>
       <span className={c.summary} id={`${id}-sum`}>{r.summary}</span>
       {r.advice && <span className={c.trade} id={`${id}-trade`}>{r.advice.trade}</span>}
@@ -68,9 +74,9 @@ function Card({ r, picked, time }: { r: ImageRecipe; picked: boolean; time?: str
       <ImageRelease r={r} />
       {/* who makes it, its licence, where questions go, its project: one quiet line (community-images.md keeps all four) */}
       <p className={c.facts}>
-        <span>{`By ${r.by.name}`}</span>
+        <span>{t('choice.by', { name: r.by.name })}</span>
         <span>{r.licence}</span>
-        <span>{`Support: ${r.community ? 'Its project, on GitHub' : r.support.name}`}</span>
+        <span>{r.community ? t('choice.support.community') : t('choice.support', { name: r.support.name })}</span>
         <span><a className={`link ${c.above}`} href={r.project.href} target="_blank" rel="noopener">{r.project.name}</a></span>
       </p>
     </div>
@@ -79,6 +85,7 @@ function Card({ r, picked, time }: { r: ImageRecipe; picked: boolean; time?: str
 
 /** The page's first screen. Community images stay hidden until asked for; hiding them again goes back to Glassworks. */
 export function Choose({ f, s }: P) {
+  const t = useKilnT();
   const r = f.recipe;
   const from = s.from ? f.recipeOf(s.from) : undefined;
   // the recommended way first, then the alternative, then the rest in the frame's order
@@ -88,11 +95,11 @@ export function Choose({ f, s }: P) {
   return (
     <section className="card" aria-labelledby="h">
       <TestOnly f={f.frame} />
-      <h2 id="h">{`Choose what to install on ${f.frame.the}`}</h2>
-      {s.open && <p className="lede">Install Glassworks, or choose a community image published by its own project.</p>}
+      <h2 id="h">{t('choice.title', { the: f.frame.the })}</h2>
+      {s.open && <p className="lede">{t('choice.lede')}</p>}
       {from && (
         <p className={`small ${c.from}`} role="status">
-          {r.name}{` replaces ${from.name} and everything on ${f.frame.the}.`}
+          {t('choice.replaces', { name: r.name, from: from.name, the: f.frame.the })}
         </p>
       )}
       <RadioGroup.Root id="images" className={`${c.cards}${s.open ? '' : ` ${c.one}`}`} value={r.id} onValueChange={(v) => f.pick(v)} aria-labelledby="h">
@@ -100,12 +107,12 @@ export function Choose({ f, s }: P) {
       </RadioGroup.Root>
       {others > 0 && (
         <p className={`small ${c.more}`}>
-          <button type="button" className="link" aria-expanded={s.open} aria-controls="images" onClick={() => f.showCommunity(!s.open)}>{s.open ? 'Hide community images' : `Show community images (${others})`}</button>
-          {!s.open && <span>Maintained by other community projects.</span>}
+          <button type="button" className="link" aria-expanded={s.open} aria-controls="images" onClick={() => f.showCommunity(!s.open)}>{s.open ? t('choice.hide') : t('choice.show', { count: others })}</button>
+          {!s.open && <span>{t('choice.maintained')}</span>}
         </p>
       )}
       <Foot>
-        <button type="button" className="btn ember" onClick={() => f.choose()}>Continue with {r.name}</button>
+        <button type="button" className="btn ember" onClick={() => f.choose()}>{t('choice.continue', { name: r.name })}</button>
       </Foot>
     </section>
   );
@@ -113,6 +120,7 @@ export function Choose({ f, s }: P) {
 
 /** One file's progress, its check, or what went wrong, with the report a failure needs. */
 export function FileRow({ f, file }: { f: ImageSession; file: FileCheck }) {
+  const t = useKilnT();
   const pct = Math.floor(file.progress * 100);
   const failed = file.state === 'bad' || file.state === 'error';
   const before = f.state.files[f.state.files.indexOf(file) - 1];
@@ -123,22 +131,20 @@ export function FileRow({ f, file }: { f: ImageSession; file: FileCheck }) {
         <span className={c.fileHead}><code>{file.name}</code><span className="small">{fmtSize(file.size)}</span></span>
         {file.state === 'downloading' && (
           <div className={c.progress} role="status">
-            <span className="small">Downloading and checking · {pct}%</span>
-            <div className="bar" role="progressbar" aria-label={`Downloading ${file.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: `${Math.max(2, pct)}%` }} /></div>
+            <span className="small">{t('file.downloading', { pct })}</span>
+            <div className="bar" role="progressbar" aria-label={t('file.downloadingName', { name: file.name })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: `${Math.max(2, pct)}%` }} /></div>
           </div>
         )}
-        {file.state === 'waiting' && <span className="small">{started && before && before.state !== 'ok' ? `Waiting for ${before.name} to finish.` : 'Ready to download.'}</span>}
-        {file.state === 'ok' && <span className="status ok">✓ Download verified</span>}
+        {file.state === 'waiting' && <span className="small">{started && before && before.state !== 'ok' ? t('file.waiting', { name: before.name }) : t('file.ready')}</span>}
+        {file.state === 'ok' && <span className="status ok">{t('file.verified')}</span>}
         {failed && (
           <span className="status err" role="alert">
             {/* the error itself goes to the technical log and the report, not on the screen (issue 672) */}
-            {file.state === 'bad' ? 'This download doesn’t match the published release, so Kiln discarded it.' : 'Kiln couldn’t download this file.'}
-            {f.state.changed
-              ? ` This download didn't write anything, though an earlier attempt may have changed ${f.frame.the}. This is a problem on Kiln's side.`
-              : ` Nothing was written to ${f.frame.the} — this is a problem on Kiln's side.`}
+            {file.state === 'bad' ? t('file.bad') : t('file.failed')}
+            {' '}{f.state.changed ? t('file.failed.earlier', { the: f.frame.the }) : t('file.failed.nothing', { the: f.frame.the })}
           </span>
         )}
-        {failed && <span className="small"><a className="link" href={f.reportUrl(file)} target="_blank" rel="noopener">Report this</a> on GitHub.</span>}
+        {failed && <span className="small">{rich(t, 'file.report', { report: <a className="link" href={f.reportUrl(file)} target="_blank" rel="noopener">{t('file.report.link')}</a> })}</span>}
       </div>
     </div>
   );
@@ -146,12 +152,13 @@ export function FileRow({ f, file }: { f: ImageSession; file: FileCheck }) {
 
 /** The ember button of a download screen: download, Try again after a failure, Continue once every file checks out. */
 export function DownloadButton({ f, s, label }: P & { label: string }) {
+  const t = useKilnT();
   const idle = s.files.every((x) => x.state === 'waiting');
   const failed = s.files.some((x) => x.state === 'bad' || x.state === 'error');
   const busy = s.files.some((x) => x.state === 'downloading') || (!idle && !failed && s.files.some((x) => x.state === 'waiting'));
   if (idle) return <button type="button" className="btn ember" onClick={() => void f.download()}>{label}</button>;
-  if (failed) return <button type="button" className="btn ember" onClick={() => void f.download()}>Try again</button>;
-  return <button type="button" className="btn ember" disabled={busy || !!f.blocked()} onClick={() => f.toFastboot()}>{busy ? 'Downloading…' : 'Continue'}</button>;
+  if (failed) return <button type="button" className="btn ember" onClick={() => void f.download()}>{t('common.tryAgain')}</button>;
+  return <button type="button" className="btn ember" disabled={busy || !!f.blocked()} onClick={() => f.toFastboot()}>{busy ? t('file.downloadingButton') : t('common.continue')}</button>;
 }
 
 /**
@@ -159,20 +166,21 @@ export function DownloadButton({ f, s, label }: P & { label: string }) {
  * screen: nothing starts until the click, and the switch to Glassworks sits in the foot.
  */
 export function Download({ f, s }: P) {
+  const t = useKilnT();
   const r = f.recipe;
   const idle = s.files.every((x) => x.state === 'waiting');
   return (
     <section className="card" aria-labelledby="h">
       <Whose r={r} />
-      <h2 id="h">{idle ? `Install ${r.name} on ${f.frame.the}` : `Downloading ${r.name}`}</h2>
-      <p className="lede">Downloaded from its official GitHub release and verified before writing.</p>
+      <h2 id="h">{idle ? t('download.title', { name: r.name, the: f.frame.the }) : t('download.downloading', { name: r.name })}</h2>
+      <p className="lede">{t('download.lede')}</p>
       {s.files.map((x) => <FileRow key={x.name} f={f} file={x} />)}
       {r.steps.some((x) => x.do === 'wifi') && <WifiFields f={f} s={s} r={r} />}
       {r.release && <p className="small"><ImageRelease r={r} link /></p>}
       {r.vendor && <p className="small">{r.vendor}</p>}
       <Foot>
-        <button type="button" className="btn ghost" onClick={() => f.toGlassworks()}>Install Glassworks instead</button>
-        <DownloadButton f={f} s={s} label={`Download ${r.name}`} />
+        <button type="button" className="btn ghost" onClick={() => f.toGlassworks()}>{t('choice.glassworksInstead')}</button>
+        <DownloadButton f={f} s={s} label={t('download.button', { name: r.name })} />
       </Foot>
     </section>
   );
@@ -183,21 +191,24 @@ export function Download({ f, s }: P) {
  * first start with nothing opened in its Settings. Empty: it goes on as published.
  */
 function WifiFields({ f, s, r }: P & { r: ImageRecipe }) {
+  const t = useKilnT();
+  const tx = useText();
   const blocked = s.wifi.ssid || s.wifi.password ? f.blocked() : undefined;
   return (
     <div className="well">
       <div className="grow">
-        <span className="small">Wi-Fi (optional)</span>
-        <span className="small">{`${cap(f.frame.the)} joins it by itself after its first start. Leave it empty to set up Wi-Fi in `}{r.name} instead.</span>
+        <span className="small">{t('download.wifi.title')}</span>
+        <span className="small">{cap(t('download.wifi.body', { the: f.frame.the, name: r.name }))}</span>
         <div className="fields">
-          <label className="field"><span>Wi-Fi network</span>
+          <label className="field"><span>{t('download.wifi.network')}</span>
             <input className="input" autoComplete="off" value={s.wifi.ssid} onChange={(e) => f.setWifi({ ssid: e.target.value })} />
           </label>
-          <label className="field"><span>Wi-Fi password</span>
+          <label className="field"><span>{t('download.wifi.password')}</span>
             <input className="input" type="password" autoComplete="off" value={s.wifi.password} onChange={(e) => f.setWifi({ password: e.target.value })} />
           </label>
         </div>
-        {blocked && !blocked.startsWith('Download') && <span className="status err" role="alert">{blocked}</span>}
+        {/* blocked is made in English (i18n/made.ts): a file still to download isn't this form's to say */}
+        {blocked && !blocked.startsWith('Download') && <span className="status err" role="alert">{tx(blocked)}</span>}
       </div>
     </div>
   );
@@ -205,20 +216,22 @@ function WifiFields({ f, s, r }: P & { r: ImageRecipe }) {
 
 /** Kiln's checks and the wipe warning before a community image is written: its safety steps, as for Glassworks. */
 export function ConfirmCommunity({ f, s, reversible }: P & { reversible?: string }) {
+  const t = useKilnT();
+  const tx = useText();
   const r = f.recipe;
   return (
     <section className="card" aria-labelledby="h">
       <Whose r={r} />
-      <h2 id="h">{`This replaces everything on ${f.frame.the}`}</h2>
-      <ol className="join">{s.fastboot!.checks.map((x) => <li key={x.what} className="done">{x.what}: {x.found}</li>)}</ol>
+      <h2 id="h">{t('confirm.community.title', { the: f.frame.the })}</h2>
+      <ol className="join">{s.fastboot!.checks.map((x) => <li key={x.what} className="done">{t('image.check', { what: tx(x.what), found: tx(x.found) })}</li>)}</ol>
       <p className="lede">
-        {`What ${f.frame.the} runs now and its data are replaced, Glassworks included. ${f.frame.words['community.ifVendor']}`}
+        {`${t('confirm.community.lede', { the: f.frame.the })} ${f.frame.words['community.ifVendor']}`}
       </p>
       {reversible && <p className="small">{reversible}.</p>}
-      <label className="check"><input type="checkbox" checked={s.understood} onChange={(e) => f.understand(e.target.checked)} />{` I understand everything on ${f.frame.the} is replaced.`}</label>
+      <label className="check"><input type="checkbox" checked={s.understood} onChange={(e) => f.understand(e.target.checked)} />{' '}{t('confirm.community.understand', { the: f.frame.the })}</label>
       <Foot>
-        <button type="button" className="btn ghost" onClick={() => f.toGlassworks()}>Install Glassworks instead</button>
-        <button type="button" className="btn ember" disabled={!s.understood} onClick={() => void f.flash()}>Install {r.name}</button>
+        <button type="button" className="btn ghost" onClick={() => f.toGlassworks()}>{t('choice.glassworksInstead')}</button>
+        <button type="button" className="btn ember" disabled={!s.understood} onClick={() => void f.flash()}>{t('confirm.community.install', { name: r.name })}</button>
       </Foot>
     </section>
   );
@@ -227,34 +240,34 @@ export function ConfirmCommunity({ f, s, reversible }: P & { reversible?: string
 /** The way back, on both Done screens: the other image is one install away, on this same page. */
 /** `then`: after the way back is taken (the standard flow's Done leaves for the install's first screen). */
 export function WayBack({ f, other, then }: { f: ImageSession; other: ImageRecipe; then?: () => void }) {
+  const t = useKilnT();
   const now = f.recipe;
   return (
     <div className="well">
       <div className="grow">
-        <span className="small">The way back</span>
-        <span>{`Install ${other.name} from here. It replaces ${now.community ? `${now.name} and its data` : 'Glassworks and its settings'}.`}</span>
+        <span className="small">{t('image.wayBack')}</span>
+        <span>{now.community ? t('wayBack.replacesCommunity', { other: other.name, name: now.name }) : t('wayBack.replacesGlassworks', { other: other.name })}</span>
       </div>
-      <button type="button" className="btn ghost" onClick={() => { f.wayBack(other.id); then?.(); }}>{other.community ? `Install ${other.name} instead` : `Install ${other.name}`}</button>
+      <button type="button" className="btn ghost" onClick={() => { f.wayBack(other.id); then?.(); }}>{other.community ? t('wayBack.installInstead', { name: other.name }) : t('wayBack.install', { name: other.name })}</button>
     </div>
   );
 }
 
 /** A community image's Done: Kiln's part is over; what's next is in its own project. */
 export function DoneCommunity({ f, log }: { f: ImageSession; log: React.ReactNode }) {
+  const t = useKilnT();
   const r = f.recipe;
   return (
     <section className="card" aria-labelledby="h">
       <Whose r={r} />
       <span className="okmark" aria-hidden="true">✓</span>
-      <h2 id="h">{r.name}{` is on ${f.frame.the}`}</h2>
-      <p className="lede">{f.state.communityWifi === 'on'
-        ? `${cap(f.frame.the)} joins your Wi-Fi a few minutes after it starts.`
-        : 'Its first start takes a few minutes.'}</p>
-      {f.state.communityWifi === 'unconfirmed' && <p className="small" role="status">Android didn&apos;t confirm Wi-Fi is on — switch it on once in Settings inside {r.name}.</p>}
+      <h2 id="h">{t('done.community.title', { name: r.name, the: f.frame.the })}</h2>
+      <p className="lede">{f.state.communityWifi === 'on' ? cap(t('done.community.wifi', { the: f.frame.the })) : t('done.community.firstStart')}</p>
+      {f.state.communityWifi === 'unconfirmed' && <p className="small" role="status">{t('done.community.unconfirmed', { name: r.name })}</p>}
       <div className="well">
         <div className="grow">
-          <span className="small">Next, in {r.name}</span>
-          <span>Follow the setup instructions in {r.next ? r.next.name : 'its project page'}.</span>
+          <span className="small">{t('done.community.next', { name: r.name })}</span>
+          <span>{r.next ? t('done.community.follow', { name: r.next.name }) : t('done.community.followProject')}</span>
         </div>
       </div>
       <WayBack f={f} other={f.recipes[0]!} />

@@ -7,6 +7,7 @@
 // Nothing here names a frame: the words come in from the frame's data.
 import * as Collapsible from '@radix-ui/react-collapsible';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useText } from '../i18n/I18n';
 import { rich } from '../i18n/rich';
 import { useSetupT } from '../i18n/setup';
 
@@ -101,7 +102,7 @@ export function useForward(at: number): number {
  * The one way Kiln shows work: "Step 2 of 5", a bar, then every step with its mark and its word (Done, Now, Your turn,
  * or how long it takes). The running step carries its note. A screen reader hears the running step when it changes.
  */
-export function Progress({ rows, label, aside, live = true }: {
+export function Progress({ rows: given, label: givenLabel, aside: givenAside, live = true }: {
   rows: readonly ProgressRow[];
   label: string;
   /** Said at the right of "Step n of m": the whole's estimate ("68% · under a minute"). */
@@ -110,6 +111,11 @@ export function Progress({ rows, label, aside, live = true }: {
   live?: boolean;
 }) {
   const t = useSetupT();
+  // a row a session made (i18n/made.ts) is shown in the person's language
+  const tx = useText();
+  const rows = given.map((r) => ({ ...r, label: tx(r.label), ...(typeof r.note === 'string' ? { note: tx(r.note) } : {}) }));
+  const label = tx(givenLabel);
+  const aside = tx(givenAside);
   const meta = (s: RowState) => (s === 'next' ? '' : t(`kit.progress.state.${s}`));
   const at = rows.findIndex((r) => r.state !== 'done');
   const cur = at >= 0 ? rows[at] : undefined;

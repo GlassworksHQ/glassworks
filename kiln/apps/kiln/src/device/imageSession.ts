@@ -10,9 +10,12 @@
 import { AdbAuthTimeout, AdbBusy, pemToPkcs8, type PanelShell } from '@glassworks/adb';
 import { apiKeyFingerprint, apiKeySocketUp, kioskVersion, q, readApiKey } from '@glassworks/app-adb';
 import { askAdb, nothingPicked } from './adbAsk';
+import { kilnText as t } from '../i18n/kiln';
+import { cap as capText } from '../i18n/made';
+import { pickedNothing } from './say';
 import { hostOs, usbRefusal, usbRefusalText } from '../wizard/explain';
 import {
-  ProxyError, RestoreRefused, WrongImage, adbKeyStep, cap, checkInPlace, checkRestorePoint, defaultImage, deviceFileState, imageFromLink, parseSparseWrites, pickInList, plan, readNamedBackupZip, recordRestoreFiles, sha256Hex, sourceFile, systemKeyStep, wifiStep,
+  ProxyError, RestoreRefused, WrongImage, adbKeyStep, cap, checkInPlace, checkRestorePoint, defaultImage, deviceFileState, imageFromLink, parseSparseWrites, plan, readNamedBackupZip, recordRestoreFiles, sha256Hex, sourceFile, systemKeyStep, wifiStep,
   type DeviceFrame, type FastbootLike, type FastbootReport, type FirstStart, type ImageFile, type ImageMaker, type ImageRecipe, type InPlaceCode, type NamedPart, type ReadBackFile,
   type PlannedStep, type PrepareStep, type RestoredFile,
 } from '@glassworks/kiln-core';
@@ -311,11 +314,11 @@ const READ_BACK_MS = 60_000;
 async function pullWithin(p: PanelShell, path: string, size: number | undefined, ms: number): Promise<Uint8Array> {
   const c = new AbortController();
   const stalled = new Promise<never>((_, reject) => c.signal.addEventListener('abort', () => reject(c.signal.reason), { once: true }));
-  const t = setTimeout(() => c.abort(new Error(`no answer in ${Math.round(ms / 1000)} s`)), ms);
+  const timer = setTimeout(() => c.abort(new Error(`no answer in ${Math.round(ms / 1000)} s`)), ms);
   try {
     return await Promise.race([p.pull!(path, { signal: c.signal, ...(size !== undefined ? { maxBytes: size } : {}) }), stalled]);
   } finally {
-    clearTimeout(t);
+    clearTimeout(timer);
   }
 }
 /** An in-place install's bundle that this browser no longer has (or no longer the same one): it can't be built from again. */
@@ -328,11 +331,11 @@ class BundleLost extends Error {}
 export async function within(p: PanelShell, cmd: string, ms: number, the: string): Promise<{ out: string; code: number }> {
   const c = new AbortController();
   const stalled = new Promise<never>((_, reject) => c.signal.addEventListener('abort', () => reject(c.signal.reason), { once: true }));
-  const t = setTimeout(() => c.abort(new Error(`${the} didn't answer \`${cmd}\` in ${Math.round(ms / 1000)} s`)), ms);
+  const timer = setTimeout(() => c.abort(new Error(`${the} didn't answer \`${cmd}\` in ${Math.round(ms / 1000)} s`)), ms);
   try {
     return await Promise.race([p.run(cmd, c.signal), stalled]);
   } finally {
-    clearTimeout(t);
+    clearTimeout(timer);
   }
 }
 
@@ -348,7 +351,7 @@ function bounded(p: PanelShell, f: DeviceFrame): PanelShell {
 /** The device's board, read over adb before Kiln reads from it or restarts it: anything else isn't this frame. */
 async function checkBoard(p: PanelShell, f: DeviceFrame): Promise<void> {
   const board = (await bounded(p, f).run('getprop ro.board.platform')).out.trim();
-  if (board !== f.board) throw new Error(`This isn't ${f.the} (board ${board || 'unknown'}, needs ${f.board}). Nothing was changed.`);
+  if (board !== f.board) throw new Error(board ? t('image.error.board', { the: f.the, board, need: f.board }) : t('image.error.boardUnknown', { the: f.the, need: f.board }));
 }
 
 const waiting = (r: ImageRecipe): FileCheck[] => r.files.map((f) => ({ name: f.name, size: f.size, state: 'waiting', progress: 0 }));
@@ -612,7 +615,7 @@ export class ImageSession {
       if (this.state.files[i]?.state === 'ok') continue;
       at(i, { state: 'downloading', progress: 0, error: undefined });
       try {
-        if (!this.d.refract) throw new ProxyError('Kiln has no download route on this page');
+        if (!this.d.refract) throw new ProxyError(t('image.error.noRoute'));
         const url = `${this.d.refract}/${want.refract}`;
         const progress = (x: number) => at(i, { state: 'downloading', progress: x });
         if (patched.has(want.name)) await this.d.images.fetch(url, progress);
@@ -643,21 +646,21 @@ export class ImageSession {
   blocked(): string | undefined {
     const s = this.state;
     const left = s.files.find((f) => f.state !== 'ok');
-    if (left) return `Download ${left.name} first.`;
+    if (left) return t('image.blocked.download', { name: left.name });
     if (this.recipe.community) return this.recipe.steps.some((x) => x.do === 'wifi') ? this.wifiBlocked() : undefined;
     if (this.inPlace) { const w = this.wifiBlocked(); if (w) return w; }
-    if (!this.d.apk()) return this.d.apkBlocked?.() ?? 'Pick the Glassworks APK file first.';
+    if (!this.d.apk()) return this.d.apkBlocked?.() ?? t('image.blocked.apk');
     return undefined;
   }
 
   /** The network as wpa_supplicant can save it, or why not: refused here, before anything is built (wpaSupplicantConf). */
   private wifiBlocked(): string | undefined {
     const { ssid, password } = this.state.wifi;
-    if (!ssid !== !password && !ssid) return 'Give the Wi-Fi network\'s name too.';
+    if (!ssid !== !password && !ssid) return t('image.blocked.ssid');
     // the password is saved as WPA's PSK in userdata
-    if (ssid && new TextEncoder().encode(ssid).length > 32) return 'A Wi-Fi network\'s name is at most 32 bytes.';
+    if (ssid && new TextEncoder().encode(ssid).length > 32) return t('image.blocked.ssidLong');
     if (ssid && password && !/^[\x20-\x7e]{8,63}$/.test(password) && !/^[0-9a-fA-F]{64}$/.test(password)) {
-      return 'The Wi-Fi password must be 8 to 63 characters (letters, digits, symbols), or empty for an open network.';
+      return t('image.blocked.password');
     }
     return undefined;
   }
@@ -776,7 +779,7 @@ export class ImageSession {
       this.log('Stopped', (e as Error).message);
       // let go of the connection, so Try again starts a clean one on the same device
       await p.close?.().catch(() => {});
-      this.set({ key: undefined, connectError: `Kiln couldn't read the key: ${(e as Error).message}. Nothing was written to ${this.d.frame.the}. Try again.` });
+      this.set({ key: undefined, connectError: t('image.keep.readFailed', { reason: (e as Error).message, the: this.d.frame.the }) });
     }
   }
 
@@ -1174,7 +1177,7 @@ export class ImageSession {
   async receive(): Promise<void> {
     if (this.state.screen !== 'receive' || this.state.receive?.stage === 'connecting' || this.state.receive?.stage === 'transferring') return;
     const secret = this.stageSecret(), serial = this.serial;
-    if (!serial) { this.set({ receive: this.receiveView('error', { error: 'This tab no longer knows which device it is installing on. Start the install again from its first screen.' }) }); return; }
+    if (!serial) { this.set({ receive: this.receiveView('error', { error: t('image.receive.forgot') }) }); return; }
     const step = this.receiveStep();
     const rec = this.receiverOf(step.channels);
     const { signal } = this.newReceive();
@@ -1209,7 +1212,7 @@ export class ImageSession {
   async receiveWifi(): Promise<void> {
     if (this.state.screen !== 'receive' || this.state.receive?.stage === 'connecting' || this.state.receive?.stage === 'transferring') return;
     const secret = this.stageSecret(), serial = this.serial;
-    if (!serial || !this.hotspot()) { this.set({ receive: this.receiveView('error', { error: 'This tab no longer knows which device it is installing on. Start the install again from its first screen.' }) }); return; }
+    if (!serial || !this.hotspot()) { this.set({ receive: this.receiveView('error', { error: t('image.receive.forgot') }) }); return; }
     const rec = this.receiverOf(this.receiveStep().channels);
     const { signal } = this.newReceive();
     const live = () => !signal.aborted;
@@ -1256,7 +1259,7 @@ export class ImageSession {
   async receiveFile(file: Blob): Promise<void> {
     if (this.state.screen !== 'receive') return;
     const secret = this.stageSecret(), serial = this.serial;
-    if (!serial) { this.set({ receive: this.receiveView('error', { error: 'This tab no longer knows which device it is installing on. Start the install again from its first screen.' }) }); return; }
+    if (!serial) { this.set({ receive: this.receiveView('error', { error: t('image.receive.forgot') }) }); return; }
     const rec = this.receiverOf(this.receiveStep().channels);
     // a transfer still running over the network or Bluetooth stops: the file takes its place
     const { signal } = this.newReceive();
@@ -1346,7 +1349,7 @@ export class ImageSession {
     const stale = () => run !== this.run;
     this.savedFor = undefined;
     const fail = (why: string) => { if (!stale()) this.set({ restorePoint: { ...this.state.restorePoint!, status: 'error', error: why } }); };
-    if (!rp || !serial || !digest) { fail('Kiln has nothing to keep yet. Connect fastboot again.'); return; }
+    if (!rp || !serial || !digest) { fail(t('image.restorePoint.nothing')); return; }
     try {
       const persisted = await this.store().persist();
       if (stale()) return;
@@ -1386,7 +1389,7 @@ export class ImageSession {
   async restoreZip(): Promise<{ blob: Blob; name: string }> {
     const run = this.run;
     const files = this.restore?.files ?? (this.serial && this.bundle ? await this.store().getRestore(this.serial, this.bundle.digest) : undefined);
-    if (!files) throw new Error('Kiln has no restore point to download yet.');
+    if (!files) throw new Error(t('image.restorePoint.noDownload'));
     const zip = await restorePointZip(this.recipe.id, files);
     const rp = this.state.restorePoint;
     if (rp && run === this.run) {
@@ -1428,10 +1431,10 @@ export class ImageSession {
   /** `key`: where this browser keeps it (none for a zip the person picked, until the way back saves it). */
   private takeRestore(files: NamedPart[], key?: { serial: string; digest: string }): UndoView['source'] {
     const sparse = files.find((f) => f.filename.endsWith('.sparse'));
-    if (!sparse) throw new Error('This restore point has no restore image (.sparse).');
+    if (!sparse) throw new Error(t('image.restorePoint.noSparse'));
     const m = files.find((f) => f.filename === 'manifest.json');
     let manifest: Record<string, unknown> | undefined;
-    if (m) { try { manifest = JSON.parse(new TextDecoder().decode(m.data)) as Record<string, unknown>; } catch { throw new Error('The restore point\'s manifest.json isn\'t JSON.'); } }
+    if (m) { try { manifest = JSON.parse(new TextDecoder().decode(m.data)) as Record<string, unknown>; } catch { throw new Error(t('image.restorePoint.badManifest')); } }
     parseSparseWrites(sparse.data); // a whole sparse image, before anything else
     this.undoFiles = { files, sparse, ...(manifest ? { manifest } : {}) };
     this.undoKey = key;
@@ -1538,7 +1541,7 @@ export class ImageSession {
       const want = this.undoFiles?.manifest?.deviceIdHash;
       const serial = (await bounded(p, this.d.frame).run('getprop ro.serialno').catch(() => ({ out: '' }))).out.trim();
       const same = typeof want === 'string' && !!serial && await sha256Hex(new TextEncoder().encode(serial)) === want.toLowerCase();
-      if (typeof want === 'string' && serial && !same) throw new Error('This restore point was made on another device. Connect that one. Nothing was changed.');
+      if (typeof want === 'string' && serial && !same) throw new Error(t('image.restorePoint.otherDevice'));
       await this.checkUndoDevice(p);
       const before = this.d.frame.imageFlow.inPlace?.beforeRestore;
       if (before && same) await before(bounded(p, this.d.frame), { onStep: this.log }).catch((e: Error) => this.log('', `undoing the app's changes: ${e.message}`));
@@ -1650,8 +1653,8 @@ export class ImageSession {
   private restoredFiles(manifest: Record<string, unknown> | undefined): readonly RestoredFile[] | undefined {
     const read = this.d.frame.imageFlow.inPlace?.restored;
     if (!read) return undefined;
-    if (!manifest) throw new RestoreRefused('This restore point has no manifest.json, so Kiln can\'t check it. Nothing was written.');
-    try { return read(manifest); } catch (e) { throw new RestoreRefused(`${(e as Error).message} Nothing was written.`); }
+    if (!manifest) throw new RestoreRefused(t('image.restorePoint.noManifest'));
+    try { return read(manifest); } catch (e) { throw new RestoreRefused(t('image.restorePoint.refused', { reason: (e as Error).message })); }
   }
 
   /**
@@ -1677,13 +1680,13 @@ export class ImageSession {
       } catch (e) {
         // the path comes from the restore point's manifest: one quoted argument, never shell syntax
         const gone = await bounded(p, this.d.frame).run(`ls ${q(f.path)}`).then((r) => /no such file/i.test(r.out)).catch(() => false);
-        if (gone) throw new RestoreRefused(`${name} is no longer on ${the}, so this restore point doesn't fit its system anymore. Nothing was changed.`);
+        if (gone) throw new RestoreRefused(t('image.restorePoint.gone', { name, the }));
         this.log('', `not checked: ${name} (Kiln couldn't read it: ${(e as Error).message})`);
         all = false;
         continue;
       }
       const state = await deviceFileState(f, got);
-      if (state === 'other') throw new RestoreRefused(`${name} on ${the} has changed since this restore point was made, so the restore may no longer fit it. Nothing was changed.`);
+      if (state === 'other') throw new RestoreRefused(t('image.restorePoint.changed', { name, the }));
       this.log('', state === 'written' ? `${name} on ${the} is what the install wrote: the restore point fits` : `${name} on ${the} is still the original: the restore writes the same bytes back`);
     }
     this.undoDeviceChecked = all;
@@ -1717,7 +1720,7 @@ export class ImageSession {
       const floor = this.d.frame.imageFlow.communityUserdata;
       const publishedUserdata = !!floor && r.steps.some((x) => x.do === 'flash' && x.partition === 'userdata' && sourceFile(r, x.file)?.name === floor.file);
       if (floor && r.community && publishedUserdata && fastboot.userdataBytes < floor.bytes) {
-        fastboot.checks.push({ what: `Userdata partition for ${r.name}`, found: `${fastboot.userdataBytes} bytes`, ok: false, need: `at least ${floor.bytes} bytes, the size its userdata image expands to` });
+        fastboot.checks.push({ what: t('image.check.userdata', { name: r.name }), found: t('image.check.bytes', { n: String(fastboot.userdataBytes) }), ok: false, need: t('image.check.userdataNeed', { n: String(floor.bytes) }) });
         fastboot.ok = false;
       }
       for (const c of fastboot.checks) this.log('', `${c.ok ? 'ok ' : 'NO '} ${c.what}: ${c.found}`);
@@ -1726,13 +1729,13 @@ export class ImageSession {
         // the bundle and both sessions must be one device's: its serial, from its fastboot (kept in this tab, never logged)
         const serial = (await fb.getvar('serialno').catch(() => '')).trim();
         if (sel !== this.selected) return;
-        if (!serial) { this.set({ connecting: false, connectError: `Kiln couldn't read ${this.d.frame.the}'s serial number over fastboot, so it can't tell its bundle from another device's. Nothing was written.` }); return; }
+        if (!serial) { this.set({ connecting: false, connectError: t('image.connect.noSerialFastboot', { the: this.d.frame.the }) }); return; }
         // the second session goes on from its fastboot pause; a step that stopped with an error (in either session) runs
         // again itself, on the same device: a write that failed partway is written again, not skipped
         const stopped = this.stoppedAt;
         if (this.state.round === 2 || stopped !== undefined) {
           if (this.serial && serial !== this.serial) {
-            this.set({ connecting: false, connectError: `This is another device than the one Kiln started the install on. Connect that one. Nothing was written.` });
+            this.set({ connecting: false, connectError: t('image.connect.otherDevice') });
             return;
           }
           this.serial = serial;
@@ -1950,8 +1953,8 @@ export class ImageSession {
     if (!asked.panel) {
       const { last, picked, retried } = asked;
       const why = (last as Error).message;
-      this.set({ connecting: false, adbWaiting: false, connectError: !picked && nothingPicked(last) ? `Nothing was picked. Click Connect and ${pickInList(this.d.frame)}.`
-        : retried && !(last instanceof AdbBusy) ? `${cap(this.d.frame.the)} didn't let this browser in through its first start (${why}). It knows only the key of the browser that installed it: use that browser, then Connect again.` : why });
+      this.set({ connecting: false, adbWaiting: false, connectError: !picked && nothingPicked(last) ? pickedNothing(this.d.frame)
+        : retried && !(last instanceof AdbBusy) ? capText(t('image.connect.refusedFirstStart', { the: this.d.frame.the, why })) : why });
       return;
     }
     let p = asked.panel;
@@ -1962,8 +1965,8 @@ export class ImageSession {
       if (serial !== this.serial) {
         void p.close?.().catch(() => {});
         this.set({ connecting: false, adbWaiting: false, connectError: serial
-          ? `This is another device than the one Kiln wrote. Connect that one. Nothing was installed.`
-          : `Kiln couldn't read ${this.d.frame.the}'s serial number over adb, so it can't tell it's the one it wrote. Nothing was installed. Connect again.` });
+          ? t('image.connect.otherDeviceWrote')
+          : t('image.connect.noSerialAdb', { the: this.d.frame.the }) });
         return;
       }
     }
@@ -2112,7 +2115,7 @@ export class ImageSession {
     const run = ++this.connects;
     let p: PanelShell;
     if (published) {
-      const req = this.imageConnect ? this.imageConnect() : Promise.reject(new Error(`Kiln has no key for this image here. Turn Wi-Fi on in ${this.d.frame.the}'s Settings once instead.`));
+      const req = this.imageConnect ? this.imageConnect() : Promise.reject(new Error(t('image.connect.noImageKey', { the: this.d.frame.the })));
       this.set({ connecting: true, connectError: undefined });
       try { p = await req; } catch (e) { this.set({ connecting: false, connectError: this.connectWords(e) }); return; }
     } else {
@@ -2132,8 +2135,8 @@ export class ImageSession {
       if (!asked.panel) {
         const { last, picked, retried } = asked;
         const why = (last as Error).message;
-        this.set({ connecting: false, adbWaiting: false, connectError: !picked && nothingPicked(last) ? `Nothing was picked. Click Connect and ${pickInList(this.d.frame)}.`
-          : retried && !(last instanceof AdbBusy) ? `${cap(this.d.frame.the)} didn't let this browser in (${why}). It knows only the key of the browser that installed it: use that browser, then Connect again.` : why });
+        this.set({ connecting: false, adbWaiting: false, connectError: !picked && nothingPicked(last) ? pickedNothing(this.d.frame)
+          : retried && !(last instanceof AdbBusy) ? capText(t('image.connect.refused', { the: this.d.frame.the, why })) : why });
         return;
       }
       p = asked.panel;

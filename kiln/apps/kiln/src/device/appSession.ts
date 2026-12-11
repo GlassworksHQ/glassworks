@@ -7,6 +7,8 @@ import type { PanelShell } from '@glassworks/adb';
 import { apkPackage } from '@glassworks/app-adb';
 import { cap, type DeviceFrame, type DevicePhase, type DeviceReport, type Installed, type Removed } from '@glassworks/kiln-core';
 import { FRAMES } from '../frames/catalog';
+import { kilnText as t } from '../i18n/kiln';
+import { cap as capText } from '../i18n/made';
 import { askAdb } from './adbAsk';
 import type { DeviceProgress } from './imageSession';
 import { NoRelease, apkMode, installable, releaseApk, type ApkFrom, type ReleaseApk, type ReleaseFetch, type ReleaseLine } from '../release/apk';
@@ -138,7 +140,7 @@ export class AppSession {
     this.set({ apk: undefined });
     let bytes: Uint8Array;
     try { bytes = await data; } catch (e) {
-      if (pick === this.picks) this.set({ apk: { name, size: 0, sha256: '', error: `the file couldn't be read (${(e as Error).message})` } });
+      if (pick === this.picks) this.set({ apk: { name, size: 0, sha256: '', error: t('app.apk.unreadable', { reason: (e as Error).message }) } });
       return;
     }
     const sha256 = hex(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>));
@@ -170,7 +172,7 @@ export class AppSession {
       await this.pickApk(ready.name, bytes);
       // an APK the checks refuse is an error of the release, so Try again can fetch a fixed one
       const refused = this.state.apk?.error;
-      if (current()) this.set({ release: refused ? { state: 'error', why: `Kiln can't install it: ${refused}` } : ready });
+      if (current()) this.set({ release: refused ? { state: 'error', why: t('app.release.refused', { reason: refused }) } : ready });
     } catch (e) {
       if (!current()) return;
       const why = (e as Error).message;
@@ -183,11 +185,11 @@ export class AppSession {
   releaseBlocked(): string | undefined {
     const r = this.state.release;
     if (!r) return undefined;
-    if (this.state.apk?.error) return `The release's APK can't go on ${this.d.frame.the}: ${this.state.apk.error}.`;
+    if (this.state.apk?.error) return t('app.release.apkRefused', { the: this.d.frame.the, reason: this.state.apk.error }, ['reason']);
     if (r.state === 'ready') return undefined;
-    if (r.state === 'none') return `There is no release of Glassworks for ${this.d.frame.the} yet.`;
-    if (r.state === 'error') return 'Kiln couldn\'t get Glassworks from its release. Try again.';
-    return 'Kiln is still downloading Glassworks.';
+    if (r.state === 'none') return t('app.release.none', { the: this.d.frame.the });
+    if (r.state === 'error') return t('app.release.error');
+    return t('app.release.downloading');
   }
 
   /** The picked APK's bytes when it is the frame's build (the image flow builds it into the image). */
@@ -251,9 +253,9 @@ export class AppSession {
   /** Why Install can't start, or undefined when it can. */
   installBlocked(): string | undefined {
     const s = this.state;
-    if (!s.report?.ok) return 'This device doesn\'t pass the checks.';
-    if (s.apk?.error && !this.release) return `Pick another file: ${s.apk.error}.`;
-    if (!this.apk) return this.releaseBlocked() ?? 'Pick the APK file first.';
+    if (!s.report?.ok) return t('app.blocked.checks');
+    if (s.apk?.error && !this.release) return t('app.blocked.otherFile', { reason: s.apk.error }, ['reason']);
+    if (!this.apk) return this.releaseBlocked() ?? t('app.blocked.apk');
     return undefined;
   }
 
@@ -303,7 +305,7 @@ export class AppSession {
       if (op !== this.ops) return; // an install or undo started meanwhile: it owns the screen now
       this.drop();
       this.set({ screen: 'pick', report: undefined, flow: undefined, result: undefined, error: undefined, phases: [],
-        connectError: `${cap(this.d.frame.the)} went away: ${(e as Error).message}. Connect again.` });
+        connectError: capText(t('app.wentAway', { the: this.d.frame.the, reason: (e as Error).message })) });
     }
   }
 }
