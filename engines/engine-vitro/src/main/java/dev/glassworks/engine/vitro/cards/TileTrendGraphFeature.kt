@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -131,7 +132,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     private fun subscribe() {
         if (unsubscribe != null || error != null) return
         val components = ctx.haConfig().optJSONArray("components")
-        if (components != null && (0 until components.length()).none { components.optString(it) == "history" }) return
+        if (components != null && (0 until components.length()).none { components.opt(it) == "history" }) return
         val s = HaGraph.Stream(hoursToShow)
         stream = s
         unsubscribe = ctx.subscribeWsFresh({
@@ -156,7 +157,8 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
                 if (stream !== s) return@post
                 stream = null
                 unsubscribe = null
-                error = err?.optString("message")?.takeIf { it.isNotEmpty() } ?: err?.optString("code").orEmpty()
+                // `this._error.message || this._error.code`.
+                error = err?.text("message") ?: err?.text("code").orEmpty()
                 buildToken++
                 invalidate()
             }
