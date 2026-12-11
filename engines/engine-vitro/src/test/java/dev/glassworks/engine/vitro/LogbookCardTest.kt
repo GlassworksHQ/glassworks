@@ -520,6 +520,8 @@ class LogbookCardTest {
         // At w150, 73 device pixels remain for the line. The wrapped value gets 60% (43.8 px),
         // leaving 17.2 px after the 12 px gap. At 18 px the next letter of "Lock" shows through.
         assertEquals(17, subject.width)
+        val edge = (subject as? dev.glassworks.engine.vitro.ui.ExactTextClip)?.clipRightPx
+        assertEquals("keep the fractional edge for a clipped glyph", 17.2f, edge ?: subject.width.toFloat(), 0.01f)
     }
 
     @Test @Config(qualifiers = "hdpi")
