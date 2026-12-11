@@ -308,8 +308,9 @@ class SectionsViewChromeTest {
     @Test fun withASingleColumnALabelledSidebarIsATabOfItsOwn() {
         // `useSidebarTabs`: a single column, a sidebar shown, both tabs labelled. The pill floats 12 px over the
         // bottom (`position: fixed`), centered, 56 px tall and at least 280 px wide, and the content shows alone.
-        // Twenty tiles: taller than the screen, so the page's height is its content's (a short one fills the screen).
-        val vv = render(labelled(tiles = 20), w = 400, h = 800)
+        // Forty tiles, two to a row: taller than the screen, so the page's height is its content's (a short page fills
+        // the screen).
+        val vv = render(labelled(tiles = 40), w = 400, h = 800)
         val tabs = vv.tabs()
         assertTrue("the tab switcher", tabs != null && tabs.isShown)
         tabs!!
