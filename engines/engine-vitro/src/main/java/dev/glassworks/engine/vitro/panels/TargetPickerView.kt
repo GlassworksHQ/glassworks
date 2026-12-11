@@ -1,0 +1,309 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.panels
+
+import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.inputmethod.EditorInfo
+import android.widget.BaseAdapter
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.cssText
+import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.ui.Inter
+
+/**
+ * HA's add-target picker (`ha-target-picker`'s `ha-generic-picker` → `ha-picker-combo-box`, frontend 20261125.1), over
+ * the History panel (#1736). As `ha-generic-picker` opens it: a bottom sheet ([sheet]: `(max-width: 870px)` or
+ * `(max-height: 500px)`, at most 600 px wide, `100dvh - 48px` tall, its 24 px corners and handle), else a popover
+ * anchored under Add target ([anchor]: `min(400px, 100vw - 32px)` wide, at most `min(70vh, 400px)` tall, 12 px corners).
+ *
+ * Inside, `ha-picker-combo-box`: the search field ([TargetPickerItems] searches as HA does), the section chips
+ * (Entities, Devices, Areas | Labels: one at a time narrows the list to its section), and the rows, each section's under
+ * its title (`ha-section-title`), each row an `ha-combo-box-item` as `_renderRow` draws it. Picking a row hands its
+ * target to [onPick]; a tap outside, or Back, closes it ([onClose]).
+ *
+ * Not drawn: a device's brand image (`brandsUrl`; Vitro has no loader for HA's brand images yet, so the row has no
+ * image, as when HA's own fails to load).
+ */
+internal class TargetPickerView(
+    private val ctx: VitroCardContext,
+    private val sheet: Boolean,
+    /** Add target's bounds in this view's parent, for the popover: its left edge, and the bottom the popover hangs from. */
+    private val anchor: android.graphics.Rect?,
+    private val inputs: () -> TargetPickerItems.Inputs,
+    private val onPick: (TargetPickerItems.Type, String) -> Unit,
+    private val onClose: () -> Unit,
+) : FrameLayout(ctx.context) {
+    private val theme = ctx.theme
+    private val surface = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val search: EditText
+    private val chips = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private val list = ListView(ctx.context)
+    private var section: TargetPickerItems.Type? = null
+    private var rows: List<TargetPickerItems.Row> = emptyList()
+
+    init {
+        // A tap outside closes the picker (the popover's light dismiss, the sheet's backdrop).
+        isClickable = true
+        setOnClickListener { onClose() }
+        surface.isClickable = true
+        surface.background = GradientDrawable().apply {
+            setColor(color("card-background-color", theme.cardBackgroundColor))
+            if (sheet) cornerRadii = floatArrayOf(24f, 24f, 24f, 24f, 0f, 0f, 0f, 0f).map { it * ctx.dp }.toFloatArray()
+            else {
+                cornerRadius = 12f * ctx.dp
+                setStroke(ctx.px(1f).coerceAtLeast(1), theme.dividerColor)
+            }
+        }
+        surface.clipToOutline = true
+        if (!sheet) surface.elevation = 8f * ctx.dp
+        val pad = ctx.px(if (sheet) 16f else 12f)
+        if (sheet) {
+            // The sheet's handle, centered at its top.
+            surface.addView(View(ctx.context).apply {
+                background = GradientDrawable().apply { cornerRadius = 2f * ctx.dp; setColor(theme.secondaryTextColor) }
+                alpha = 0.6f
+            }, LinearLayout.LayoutParams(ctx.px(32f), ctx.px(4f)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = ctx.px(8f) })
+        }
+        // `:host { padding-top: 16px }`, then `ha-input-search` (outlined) with its 12 or 16 px sides and 12 px under.
+        val field = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = 10f * ctx.dp
+                setStroke(ctx.px(1f).coerceAtLeast(1), theme.primaryColor)
+            }
+            setPadding(ctx.px(12f), 0, ctx.px(12f), 0)
+        }
+        field.addView(MdiIconView(ctx.context).apply { setIcon("mdi:magnify", theme.primaryTextColor) }, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
+        search = EditText(ctx.context).apply {
+            background = null
+            setPadding(ctx.px(8f), 0, 0, 0)
+            hint = HaText.ui("ui.common.search").ifEmpty { "Search" }
+            setHintTextColor(theme.secondaryTextColor)
+            setTextColor(theme.primaryTextColor)
+            textSize = 16f
+            isSingleLine = true
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            typeface = Inter.typeface(ctx.context, Inter.REGULAR, 16f)
+        }
+        field.addView(search, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        surface.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(40f)).apply {
+            setMargins(pad, ctx.px(if (sheet) 8f else 16f), pad, ctx.px(12f))
+        })
+        // `.sections`: the chips, 8 px apart, a separator before Labels.
+        surface.addView(HorizontalScrollView(ctx.context).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chips.apply { setPadding(pad, 0, pad, 0) })
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(12f) })
+        buildChips()
+        list.divider = null
+        list.dividerHeight = 0
+        list.selector = android.graphics.drawable.ColorDrawable(0)
+        list.adapter = adapter
+        list.setOnItemClickListener { _, _, position, _ ->
+            (rows.getOrNull(position) as? TargetPickerItems.Row.Item)?.let { onPick(it.type, it.target) }
+        }
+        surface.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        addView(surface)
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = refresh()
+        })
+        refresh()
+    }
+
+    /** The search typed so far (tests). */
+    internal fun type(text: String) = search.setText(text)
+
+    /** The rows shown now (tests). */
+    internal val shownRows: List<TargetPickerItems.Row> get() = rows
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        val lp = surface.layoutParams as LayoutParams
+        if (sheet) {
+            lp.width = minOf(w, ctx.px(600f))
+            lp.height = h - ctx.px(48f)
+            lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            lp.leftMargin = 0
+            lp.topMargin = 0
+        } else {
+            val a = anchor ?: android.graphics.Rect(ctx.px(16f), 0, ctx.px(416f), 0)
+            lp.width = minOf(ctx.px(400f), w - ctx.px(32f))
+            lp.gravity = Gravity.TOP or Gravity.START
+            lp.leftMargin = a.left
+            lp.topMargin = a.bottom
+            // `max-height: min(70vh, 500px)`, `min(70vh, 400px)` up to 1000 px tall; `auto-size-padding` 16 px.
+            val cap = minOf((h * 0.7f).toInt(), ctx.px(if (h / ctx.dp <= 1000f) 400f else 500f))
+            lp.height = minOf(cap, h - a.bottom - ctx.px(16f))
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun color(name: String, fallback: Int): Int =
+        theme.vars[name]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: fallback
+
+    /** `_renderSectionButtons`: a filter chip per section, the one on filled, a separator before Labels. */
+    private fun buildChips() {
+        chips.removeAllViews()
+        val sections = listOf(
+            TargetPickerItems.Type.ENTITY to "ui.components.target-picker.type.entities",
+            TargetPickerItems.Type.DEVICE to "ui.components.target-picker.type.devices",
+            TargetPickerItems.Type.AREA to "ui.components.target-picker.type.areas",
+            null to "",
+            TargetPickerItems.Type.LABEL to "ui.components.target-picker.type.labels",
+        )
+        for ((type, key) in sections) {
+            if (type == null) {
+                chips.addView(View(ctx.context).apply { setBackgroundColor(color("ha-color-border-neutral-quiet", theme.dividerColor)) },
+                    LinearLayout.LayoutParams(ctx.px(2f), ctx.px(32f)).apply { marginStart = ctx.px(8f) })
+                continue
+            }
+            val on = section == type
+            val chip = TextView(ctx.context).apply {
+                text = HaText.ui(key)
+                textSize = 12.25f
+                typeface = Inter.typeface(ctx.context, Inter.MEDIUM, 12.25f)
+                setTextColor(theme.primaryTextColor)
+                gravity = Gravity.CENTER
+                setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+                background = GradientDrawable().apply {
+                    cornerRadius = 8f * ctx.dp
+                    if (on) setColor(color("ha-color-fill-primary-normal-hover", theme.primaryColor and 0x33FFFFFF))
+                    setStroke(ctx.px(1f).coerceAtLeast(1), color("outline-color", theme.dividerColor))
+                }
+                contentDescription = HaText.ui(key)
+                isClickable = true
+                setOnClickListener {
+                    section = if (section == type) null else type
+                    buildChips()
+                    refresh()
+                }
+            }
+            chips.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { if (chips.childCount > 0) marginStart = ctx.px(8f) })
+        }
+    }
+
+    private fun refresh() {
+        rows = TargetPickerItems.rows(inputs(), search.text?.toString().orEmpty(), section)
+        adapter.notifyDataSetChanged()
+        list.setSelection(0)
+    }
+
+    private val adapter = object : BaseAdapter() {
+        override fun getCount() = rows.size
+        override fun getItem(position: Int) = rows[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getViewTypeCount() = 2
+        override fun getItemViewType(position: Int) = if (rows[position] is TargetPickerItems.Row.Title) 0 else 1
+        override fun isEnabled(position: Int) = rows[position] is TargetPickerItems.Row.Item
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View = when (val r = rows[position]) {
+            is TargetPickerItems.Row.Title -> titleView(r.text)
+            is TargetPickerItems.Row.Item -> itemView(r, highlighted = position == firstItem())
+        }
+    }
+
+    /** The row Enter would pick: the first while a search is typed (`_resetSelectedItem` then highlights it). */
+    private fun firstItem(): Int = if (search.text.isNullOrBlank()) -1 else rows.indexOfFirst { it is TargetPickerItems.Row.Item }
+
+    /** `ha-section-title`: 4 px 16 px inside, bold, secondary, on the neutral quiet fill. */
+    private fun titleView(text: String): View = cssText(ctx, 14f, theme.secondaryTextColor, 700).apply {
+        this.text = text
+        lineBox(ctx, this, 14f, 1.5f)
+        setPadding(ctx.px(16f), ctx.px(4f), ctx.px(16f), ctx.px(4f))
+        setBackgroundColor(color("ha-color-fill-neutral-quiet-resting", if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt()))
+        layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+    }
+
+    /**
+     * `ha-combo-box-item` as `_renderRow` draws a target: 12 px over and under, 16 px sides, 16 px between its icon
+     * (an entity's state icon, colored by state; an area's or floor's; a label's), its name over its context, and its
+     * integration at the end. A child device's row, and an area's under its floor, are indented 48 px.
+     */
+    private fun itemView(r: TargetPickerItems.Row.Item, highlighted: Boolean): View {
+        val row = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val indent = r.isChild || (r.type == TargetPickerItems.Type.AREA && inputs().areas.optJSONObject(r.target)?.optString("floor_id").orEmpty().isNotEmpty())
+            setPadding(ctx.px(if (indent) 48f else 16f), ctx.px(12f), ctx.px(16f), ctx.px(12f))
+            minimumHeight = ctx.px(if (r.secondary.isNullOrEmpty()) 48f else 64f)
+            if (highlighted) setBackgroundColor(color("ha-color-fill-neutral-normal-hover", 0x1FFFFFFF))
+            contentDescription = r.primary
+            layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        }
+        iconFor(r)?.let { (icon, tint) ->
+            row.addView(FrameLayout(ctx.context).apply {
+                addView(MdiIconView(ctx.context).apply { setIcon(icon, tint) }, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+            }, LinearLayout.LayoutParams(ctx.px(32f), ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
+        }
+        val texts = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(cssText(ctx, 14f, theme.primaryTextColor).apply {
+            text = r.primary
+            maxLines = 1
+            lineBox(ctx, this, 14f, 1.5f)
+        })
+        r.secondary?.takeIf { it.isNotEmpty() }?.let { s ->
+            texts.addView(cssText(ctx, 12f, theme.secondaryTextColor).apply {
+                text = s
+                maxLines = 1
+                lineBox(ctx, this, 12f, SourcesPaneView.SUPPORTING_LINE / 12f)
+            })
+        }
+        row.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        r.domainName?.takeIf { it.isNotEmpty() }?.let { d ->
+            row.addView(cssText(ctx, 12f, theme.secondaryTextColor).apply {
+                text = d
+                maxLines = 1
+                lineBox(ctx, this, 12f, SourcesPaneView.SUPPORTING_LINE / 12f)
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.BOTTOM; marginStart = ctx.px(16f) })
+        }
+        return row
+    }
+
+    /** The row's icon and its color: what `_renderRow` puts in its start slot, or null for none (a device's brand). */
+    private fun iconFor(r: TargetPickerItems.Row.Item): Pair<String, Int>? = when (r.type) {
+        TargetPickerItems.Type.ENTITY -> {
+            val s: EntityState? = ctx.store[r.target]
+            // `state-badge`: the domain's active color when on; else `.start`'s `--state-icon-color`, the secondary text's.
+            MdiIcons.resolveIconName(null, s ?: EntityState(r.target, "", emptyMap())) to
+                (if (s?.isActive == true) theme.activeColor(s.domain) else theme.secondaryTextColor)
+        }
+        TargetPickerItems.Type.DEVICE -> null
+        TargetPickerItems.Type.AREA -> (r.icon ?: "mdi:texture-box") to theme.secondaryTextColor
+        TargetPickerItems.Type.FLOOR -> (r.icon ?: floorDefaultIcon(r.target)) to theme.secondaryTextColor
+        TargetPickerItems.Type.LABEL -> (r.icon ?: "mdi:label") to theme.secondaryTextColor
+    }
+
+    /** `floorDefaultIcon` (`ha-floor-icon.ts`): levels 0 to 3 and -1 their floor icons, any other the house. */
+    private fun floorDefaultIcon(floorId: String): String {
+        val floor = inputs().floors.optJSONObject(floorId)
+        val level = if (floor == null || floor.isNull("level") || !floor.has("level")) null else floor.optInt("level")
+        return when (level) {
+            0, 1, 2, 3 -> "mdi:home-floor-$level"
+            -1 -> "mdi:home-floor-negative-1"
+            else -> "mdi:home"
+        }
+    }
+}

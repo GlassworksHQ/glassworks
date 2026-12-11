@@ -368,8 +368,6 @@ object ParityRoute {
         // A page of HA's frontend that isn't a dashboard (#1736): native where Vitro draws it at the frame's width
         // (NativePanels), else HA's frontend's.
         case.panel?.let { url ->
-            // A step Vitro leaves to HA's frontend: the add-target picker opens HA's page at the panel's URL.
-            if (case.panelAction != null) return FRONTEND to "HA's history panel: its add-target picker (`panel_action`) is HA's frontend's"
             // Without a frame (the route dump), the case's narrowest: a case of narrow frames only is native there. A
             // fresh app's: HA's frontend has shown no History targets, so none of HA's stored sources apply.
             val width = frame?.width ?: case.frames?.let { ids -> ParityFrame.load().filter { it.id in ids }.minOfOrNull { it.width } }

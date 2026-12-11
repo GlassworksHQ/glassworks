@@ -4,7 +4,7 @@
   "s1",
   "tablet"
  ],
- "route": "frontend",
+ "route": "native",
  "device": false,
  "device_reason": "a whole page (HA's History panel): the device run draws cards at its four widths, not pages, so the host judges it until the device run draws panels (#1736)",
  "panel": "/history",
