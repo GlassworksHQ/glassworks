@@ -1264,4 +1264,27 @@ class VitroIslandServerTest {
         }
         assertTrue(haSeen.isEmpty())
     }
+
+    /**
+     * A request that names another host (an absolute target, a `//host` one) is refused on the ingress origin, and one
+     * whose path holds an `@` goes to Home Assistant, at that path: the scheme, host and port are always HA's.
+     */
+    @Test
+    fun theIngressOriginOnlyEverAsksHomeAssistant() {
+        val ingress = ingressOrigin()
+        for (target in listOf(
+            "http://evil.example/api/hassio_ingress/fake-ingress-token/x",
+            "http://127.0.0.1:1/api/hassio_ingress/fake-ingress-token/x",
+            "//evil.example/api/hassio_ingress/fake-ingress-token/x",
+            "/api/hassio_ingress@evil.example/x",
+        )) {
+            val (code, _) = raw(ingress, "GET", target, mapOf("Cookie" to "ingress_session=0123abcdef"))
+            assertTrue("$target: $code", code in 400..499)
+        }
+        assertTrue("Home Assistant heard nothing", haSeen.isEmpty())
+
+        val (code, _) = raw(ingress, "GET", "/api/hassio_ingress/fake-ingress-token/x@evil.example/y", mapOf("Cookie" to "ingress_session=0123abcdef"))
+        assertEquals(200, code)
+        assertEquals("/api/hassio_ingress/fake-ingress-token/x@evil.example/y", haSeen.single().target)
+    }
 }
