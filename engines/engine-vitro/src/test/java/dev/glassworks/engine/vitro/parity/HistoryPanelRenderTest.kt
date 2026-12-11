@@ -33,9 +33,13 @@ class HistoryPanelRenderTest {
         RuntimeEnvironment.setQualifiers(frame.qualifiers)
         val case = ParityCase.loadAll(root).first { it.id == "history-panel-narrow" }
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val render = ParityRenderer(activity, frame, root, ParityShared.load(root)).render(case, ParityReference.find(root, frame, case), drawBitmap = false)
+        val render = ParityRenderer(activity, frame, root, ParityShared.load(root)).render(case, ParityReference.find(root, frame, case))
         val charts = ParityViews.all(render.root).filterIsInstance<ChartView>().toList()
         assertEquals("a timeline and three line charts", 4, charts.size)
-        assertEquals("one row with its name under the bar", HaTimelineChart.height(1, insideLabels = true), charts.first().heightCss, 0.01f)
+        val timeline = charts.first()
+        assertEquals("one row with its name under the bar", HaTimelineChart.height(1, insideLabels = true), timeline.heightCss, 0.01f)
+        // The door's name in the plot, left-aligned under its bar: not right-aligned in a column before the axis.
+        val name = timeline.builtScene?.texts?.single { it.text == "Front Door" } ?: throw AssertionError("the timeline drew no scene")
+        assertEquals(android.graphics.Paint.Align.LEFT, name.align)
     }
 }
