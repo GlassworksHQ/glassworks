@@ -123,11 +123,15 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     /** The tile waits (culled, hidden, the screen off): so does the minute's redraw. */
     fun setPaused(paused: Boolean) = redraw.setPaused(paused)
 
-    /** `_subscribeHistory`: only with HA's `history` integration loaded, and not again after HA refused it. */
+    /**
+     * `_subscribeHistory`: not with HA's `history` integration known not to be loaded (`get_config`'s `components`
+     * without it), and not again after HA refused it. A config without the list (none read yet) doesn't stop it, as the
+     * footer's graph never asks.
+     */
     private fun subscribe() {
         if (unsubscribe != null || error != null) return
         val components = ctx.haConfig().optJSONArray("components")
-        if (components == null || (0 until components.length()).none { components.optString(it) == "history" }) return
+        if (components != null && (0 until components.length()).none { components.optString(it) == "history" }) return
         val s = HaGraph.Stream(hoursToShow)
         stream = s
         unsubscribe = ctx.subscribeWsFresh({
@@ -209,6 +213,12 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
         f.close()
         return Built(width, p, f, empty = false)
     }
+
+    /** Tests: the line's bounds as built (null: none), in device px. */
+    internal fun lineBoundsForTests(): RectF? = line?.let { RectF().also { r -> it.computeBounds(r, true) } }
+
+    /** Tests: whether the history has arrived (else the loading line, from the state). */
+    internal val hasHistoryForTests: Boolean get() = history != null
 
     private val clip = Path()
     private val clipRect = RectF()
