@@ -185,7 +185,7 @@ export class AppSession {
   releaseBlocked(): string | undefined {
     const r = this.state.release;
     if (!r) return undefined;
-    if (this.state.apk?.error) return t('app.release.apkRefused', { the: this.d.frame.the, reason: this.state.apk.error });
+    if (this.state.apk?.error) return t('app.release.apkRefused', { the: this.d.frame.the, reason: this.state.apk.error }, ['reason']);
     if (r.state === 'ready') return undefined;
     if (r.state === 'none') return t('app.release.none', { the: this.d.frame.the });
     if (r.state === 'error') return t('app.release.error');
@@ -254,7 +254,7 @@ export class AppSession {
   installBlocked(): string | undefined {
     const s = this.state;
     if (!s.report?.ok) return t('app.blocked.checks');
-    if (s.apk?.error && !this.release) return t('app.blocked.otherFile', { reason: s.apk.error });
+    if (s.apk?.error && !this.release) return t('app.blocked.otherFile', { reason: s.apk.error }, ['reason']);
     if (!this.apk) return this.releaseBlocked() ?? t('app.blocked.apk');
     return undefined;
   }
