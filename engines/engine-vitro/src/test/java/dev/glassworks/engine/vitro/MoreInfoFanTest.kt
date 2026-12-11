@@ -104,6 +104,8 @@ class MoreInfoFanTest {
         val sheet = open("on", "supported_features" to (1 or 16 or 32), "percentage_step" to 10, "percentage" to 50)
         val slider = shown(sheet, VerticalSliderPillView::class.java).single() as VerticalSliderPillView
         assertTrue(shown(sheet, FanSpeedSelect::class.java).isEmpty())
+        // ha-state-control-fan-speed sets no `show-handle`: 50 % sits halfway down the whole height, though it's on.
+        assertEquals(slider.height / 2f, slider.barTop(), 0.5f)
         slider.onRelease!!.invoke(47)
         assertEquals("""fan.set_percentage {"entity_id":"$ID","percentage":50}""", services.last())
         slider.onRelease!!.invoke(44)

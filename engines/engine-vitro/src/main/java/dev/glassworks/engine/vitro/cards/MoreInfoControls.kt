@@ -350,13 +350,21 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
     }
 
     /**
+     * `ha-control-slider`'s `showHandle` (a light's while it's on; a fan's never): its bar travels less, leaving room
+     * for the handle.
+     */
+    var showHandle = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /**
      * ha-control-slider (vertical): the track bar, as tall as the slider, moved down by (1 − value) of
-     * `--slider-size`, the whole height: the light's and the fan's sliders don't set `show-handle` (only a valve's
-     * does, which leaves room for the handle); its corners `--ha-border-radius-md`.
+     * `--slider-size`: the whole height, or with [showHandle] the height less two `--handle-margin`s (thickness / 8)
+     * and the 4 px handle; its corners `--ha-border-radius-md`.
      */
     internal fun barTop(): Float {
         val v = ((pct - min) / (100f - min)).coerceIn(0f, 1f)
-        return (1f - v) * height
+        val size = if (showHandle) height - 2f * (width / 8f) - 4f * dp else height.toFloat()
+        return (1f - v) * size
     }
 
     override fun onDraw(canvas: Canvas) {
