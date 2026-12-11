@@ -145,7 +145,31 @@ class MoreInfoLightTest {
         val sheet = open("on", "supported_color_modes" to listOf("onoff"), "color_mode" to "onoff")
         val switch = all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.HaControlSwitchView>().single { it.isShown }
         assertTrue(all(sheet).filterIsInstance<VerticalSliderPillView>().none { it.isShown })
+        // `column-reverse`, checked `translateY(-100%)`: an on light's button is the top half.
+        assertTrue(switch.height > 0)
+        assertEquals(switch.paddingTop, switch.getChildAt(0).top)
         switch.performClick()
         assertTrue(services.toString(), services.single().startsWith("light.turn_off"))
+        // Off, it's the bottom half.
+        store.putLocal(EntityState(ID, "off", mapOf("friendly_name" to "Ceiling", "supported_color_modes" to listOf("onoff"), "color_mode" to "onoff")))
+        ShadowLooper.idleMainLooper()
+        assertTrue(switch.getChildAt(0).top >= (switch.height - switch.paddingBottom) / 2)
+    }
+
+    @Test
+    fun theSlidersBarLeavesRoomForTheHandleAsHasDoes() {
+        // ha-control-slider: with the handle shown, `--slider-size` is the height less two `--handle-margin`s
+        // (thickness / 8) and the 4 px handle, so 50 % (of 1–100) sits (1 − 49/99) of that size from the top.
+        val sheet = open("on", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 128)
+        val slider = all(sheet).filterIsInstance<VerticalSliderPillView>().single { it.isShown }
+        slider.setPercent(50)
+        val dp = slider.resources.displayMetrics.density
+        val w = slider.width.toFloat()
+        val h = slider.height.toFloat()
+        assertTrue(w > 0f && h > 0f)
+        assertEquals((1f - 49f / 99f) * (h - 2f * w / 8f - 4f * dp), slider.barTop(), 0.5f)
+        // Off, no handle: the whole height.
+        slider.active = false
+        assertEquals((1f - 49f / 99f) * h, slider.barTop(), 0.5f)
     }
 }

@@ -100,6 +100,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     private var hasEntry = false
     private var savedFavorites: JSONArray? = null
     private var released = false
+    private var wheelRequested = false
 
     init {
         orientation = VERTICAL
@@ -134,8 +135,6 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             ctx.callService("light", "turn_on", JSONObject().put("entity_id", entityId).put("effect", v), null)
         }
         askEntry()
-        // `.wheel.color`: HA's own color wheel picture, from its `/static`.
-        ctx.loadImage("/static/images/color_wheel.png", this, public = true) { bmp -> modeButtons.getValue(LightMode.COLOR).wheelImage = bmp }
     }
 
     /** HA's dialog reads the entity's registry entry (`config/entity_registry/get`): its favorite colors. */
@@ -226,6 +225,13 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         s ?: return
         val caps = Caps.of(s)
         build(caps, s)
+        // `.wheel.color`: HA's own color wheel picture, from its `/static`, the button's CSS background, so only a
+        // light with the color button loads it.
+        if (caps.color && !wheelRequested) {
+            wheelRequested = true
+            val button = modeButtons.getValue(LightMode.COLOR)
+            ctx.loadImage("/static/images/color_wheel.png", button, public = true) { bmp -> button.wheelImage = bmp }
+        }
         val unavailable = s.state == "unavailable"
         // `_stateOverride`: the brightness, as `formatEntityAttributeValue` writes it, while it has one.
         val brightness = s.attributes["brightness"]?.takeIf { it is Number && it.toDouble() != 0.0 }

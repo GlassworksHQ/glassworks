@@ -348,6 +348,17 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         clip.addRoundRect(rect, radius, radius, Path.Direction.CW)
     }
 
+    /**
+     * ha-control-slider (vertical): the track bar, as tall as the slider, moved down by (1 − value) of
+     * `--slider-size`, which leaves room for the handle while it shows (`show-handle`: the size less two
+     * `--handle-margin`s, thickness / 8, and the 4 px handle); its corners `--ha-border-radius-md`.
+     */
+    internal fun barTop(): Float {
+        val v = ((pct - min) / (100f - min)).coerceIn(0f, 1f)
+        val size = if (active || dragging) height - 2f * (width / 8f) - 4f * dp else height.toFloat()
+        return (1f - v) * size
+    }
+
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
@@ -355,15 +366,10 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         canvas.clipPath(clip)
         trackPaint.color = if (active || dragging) CardSurface.withAlpha(activeColor, 0.20f) else CardSurface.withAlpha(NEUTRAL, 0.10f)
         canvas.drawRect(rect, trackPaint)
-        // ha-control-slider (vertical): the track bar, as tall as the slider, moved down by (1 − value) of
-        // `--slider-size`, which leaves room for the handle while it shows (`show-handle`: the size less two
-        // `--handle-margin`s, thickness / 8, and the 4 px handle); its corners `--ha-border-radius-md`.
-        val v = ((pct - min) / (100f - min)).coerceIn(0f, 1f)
         val showHandle = active || dragging
         val margin = w / 8f
         val handle = 4f * dp
-        val size = if (showHandle) h - 2f * margin - handle else h
-        val top = (1f - v) * size
+        val top = barTop()
         if (pct > 0f && top < h) {
             fillPaint.color = activeColor
             handleRect.set(0f, top, w, top + h)
