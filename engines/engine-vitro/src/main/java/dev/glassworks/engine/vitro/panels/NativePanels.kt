@@ -39,7 +39,7 @@ internal object NativePanels {
         if (!HistoryQuery.isHistory(url)) return "not a panel Vitro draws"
         val q = HistoryQuery.of(url, 0L)
         if (q.targets.keys.any { it != "entity_id" }) return "the History panel's device, area, floor or label targets"
-        if (widthCss > NARROW_MAX_CSS && words(HaFrontend.CONFIG_KEYS.first()).isEmpty()) return "the sources pane's words (HA's config fragment) not loaded yet"
+        if (widthCss > NARROW_MAX_CSS && HaFrontend.CONFIG_KEYS.any { words(it).isEmpty() }) return "the sources pane's words (HA's config fragment) not loaded yet"
         if (q.foreignDate) return "a History date outside the ECMAScript format, which the browser reads its own way"
         if (frontendTargets?.shown(url, q) != false) return "targets HA's frontend showed, which its stored sources may narrow or fill in"
         return null

@@ -85,6 +85,20 @@ internal class HistoryPanelView(
     private val pill: View by lazy { rangePill() }
     private val main = LinearLayout(ctx.context)
 
+    private var toolbarChip: View? = null
+
+    /**
+     * Whether the history is loading (`_isLoading`): HA disables the pane, its chip and clear, the targets' remove and
+     * Add target, and the toolbar's chip meanwhile.
+     */
+    private var loading = false
+        set(value) {
+            if (field == value) return
+            field = value
+            applyLoading()
+        }
+
+
     /** `_sourcesShown()`: `_showSources ?? !narrow`, the pane open on a wide screen until closed. */
     private var sourcesShown = wide
     private var unsubscribe: (() -> Unit)? = null
@@ -151,15 +165,20 @@ internal class HistoryPanelView(
      * toolbar's chip, which `ha-panel-history` leaves out while the pane shows on a wide screen.
      */
     private fun sources() {
+        // What the pane drawn again keeps of the last one: its group open or not, its scroll.
+        val kept = (main.getChildAt(0) as? SourcesPaneView)?.state ?: SourcesPaneView.State()
         while (main.childCount > 1) main.removeViewAt(0)
         if (wide && sourcesShown) {
             val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { setTargets(emptyMap()) },
-                onRemove = { id -> setTargets(removed(id)) }, onFrontend = { toFrontend() })
+                onRemove = { id -> setTargets(removed(id)) }, onFrontend = { toFrontend() }, restored = kept, disabled = loading)
             main.addView(pane, 0, LayoutParams(ctx.px(SourcesPaneView.WIDTH) - ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
             main.addView(divider(), 1, LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
         }
         toolbar.removeAllViews()
-        if (!(wide && sourcesShown)) toolbar.addView(sourcesChip(), LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
+        toolbarChip = if (wide && sourcesShown) null else sourcesChip().also {
+            toolbar.addView(it, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
+        }
+        applyLoading()
         toolbar.addView(pill, LayoutParams(WRAP_CONTENT, ctx.px(34f)))
     }
 
@@ -189,6 +208,9 @@ internal class HistoryPanelView(
             return
         }
         query = next
+        // A target no longer picked isn't followed any more (HA's own watch of it stays the engine's: bounded, cleared
+        // with the dashboard).
+        for (id in awaited.keys - query.entityIds.toSet()) awaited.remove(id)?.invoke()
         onNavigate(query.path())
         sources()
         load()
@@ -251,10 +273,10 @@ internal class HistoryPanelView(
             awaited[id] = ctx.store.subscribe(id) { st ->
                 ctx.main.post {
                     if (id !in awaited) return@post
-                    // HA answered without it: the pane's row reads "Entity not found" (it stays followed).
-                    if (st == null) { if (ctx.store.isMissing(id)) sources(); return@post }
+                    // The pane's rows follow their entities themselves ("Entity not found" included): here, the charts,
+                    // once its state lands.
+                    if (st == null) return@post
                     awaited.remove(id)?.invoke()
-                    sources()
                     recompute()
                 }
             }
@@ -327,7 +349,16 @@ internal class HistoryPanelView(
      * sources sheet (HA's frontend).
      */
     private fun sourcesChip(): View = sourcesChip(ctx, sourcesLabel(), query.targetCount > 0) {
+        if (loading) return@sourcesChip
         if (wide) showSources(true) else toFrontend()
+    }
+
+    private fun applyLoading() {
+        (main.getChildAt(0) as? SourcesPaneView)?.setDisabled(loading)
+        toolbarChip?.let {
+            it.isEnabled = !loading
+            it.alpha = if (loading) SourcesPaneView.DISABLED_ALPHA else 1f
+        }
     }
 
     /** `ha-date-range-nav`: one pill of previous, the range (its calendar icon) and next, the range's borders between. */
@@ -464,6 +495,7 @@ internal class HistoryPanelView(
     private fun temperatureUnit(): String? = ctx.haConfig().optJSONObject("unit_system")?.optString("temperature")?.takeIf { it.isNotEmpty() }
 
     private fun showSpinner() {
+        loading = true
         results.removeAllViews()
         // `.progress-wrapper`: 16 px padding, the spinner centered at the top.
         results.addView(FrameLayout(ctx.context).apply {
@@ -480,6 +512,7 @@ internal class HistoryPanelView(
         val states = stateHistory ?: return
         if (!statsDone) return
         val history = HaHistory.merge(states, statistics)
+        loading = false
         if (history.line.isEmpty() && history.timeline.isEmpty()) return showEmpty(hasTargets = true)
         results.removeAllViews()
         val start = query.startMs
@@ -526,6 +559,7 @@ internal class HistoryPanelView(
      * centered in what the results leave.
      */
     private fun showEmpty(hasTargets: Boolean) {
+        loading = false
         results.removeAllViews()
         val col = LinearLayout(ctx.context).apply {
             orientation = VERTICAL

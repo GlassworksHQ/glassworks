@@ -450,6 +450,24 @@ class VitroFallbackReturnTest {
         assertTrue("no fallback page for it", fb.opens.none { it.background == Color.BLACK })
     }
 
+    @Config(qualifiers = "w870dp-h800dp")
+    @Test fun atHasBreakpointThePanelIsNarrow() {
+        val page = readyPage(RecordingEngine())
+        page.load("$base/history?entity_id=sensor.living_room_temperature")
+        idle()
+        val panel = vitroView(page).nativePanel ?: throw AssertionError("drawn natively")
+        assertFalse("870 px is HA's narrow layout: no pane", panel.paneShown)
+    }
+
+    @Config(qualifiers = "w871dp-h800dp")
+    @Test fun aPixelPastHasBreakpointThePanelIsWide() {
+        val page = readyPage(RecordingEngine())
+        page.load("$base/history?entity_id=sensor.living_room_temperature")
+        idle()
+        val panel = vitroView(page).nativePanel ?: throw AssertionError("drawn natively")
+        assertTrue("871 px: the pane beside the results", panel.paneShown)
+    }
+
     @Config(qualifiers = "w1280dp-h800dp")
     @Test fun aTargetRemovedInThePaneIsRoutedAsANavigationIs() {
         val fb = RecordingEngine()
@@ -468,7 +486,10 @@ class VitroFallbackReturnTest {
         // The second's remove button leaves the living room alone: HA's frontend at that URL.
         fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         val remove = dev.glassworks.engine.vitro.data.HaText.ui("ui.common.remove")
-        all(panel).filter { it.contentDescription?.toString()?.startsWith(remove) == true }[1].performClick()
+        fun removes() = all(panel).filter { it.contentDescription?.toString() == remove }
+        // HA disables the pane while the history loads: once it has.
+        awaitMain("loaded") { removes().size == 2 && removes()[1].isEnabled }
+        removes()[1].performClick()
         idle()
         val last = fb.fallbackPage().loads.last()
         assertTrue(last, last.startsWith("$base/history?entity_id=sensor.living_room_temperature&start_date="))

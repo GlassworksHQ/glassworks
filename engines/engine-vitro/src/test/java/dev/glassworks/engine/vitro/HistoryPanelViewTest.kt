@@ -188,6 +188,22 @@ class HistoryPanelViewTest {
         idle()
     }
 
+    /** The remove button (HA's `ui.common.remove`) of the pane's row named [name]. */
+    private fun removeRow(view: View, name: String) {
+        val row = all(view).filterIsInstance<TextView>().first { it.text.toString() == name }.parent.parent as ViewGroup
+        all(row).first { it.contentDescription?.toString() == HaText.ui("ui.common.remove") }.performClick()
+        idle()
+    }
+
+    /** HA's answers for the range on screen (its history and statistics): the sources are enabled again. */
+    private fun settle() {
+        subs.lastOrNull()?.onEvent(JSONObject().put("states", JSONObject()), true)
+        while (statsCalls.isNotEmpty()) statsCalls.removeAt(0)(true, JSONObject(), null)
+        idle()
+    }
+
+    private fun pane(view: View) = all(view).filterIsInstance<dev.glassworks.engine.vitro.panels.SourcesPaneView>().single()
+
     private fun tap(view: View, description: String) {
         all(view).first { it.contentDescription?.toString() == description }.performClick()
         idle()
@@ -198,6 +214,7 @@ class HistoryPanelViewTest {
         putDoor()
         putTemp()
         val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true)
+        settle()
         assertTrue(view.paneShown)
         val sources = HaText.ui("ui.panel.history.sources_count", "count" to 2)
         // The pane's header chip; the toolbar's is left out while the pane shows (`_sourcesShown() && !narrow`).
@@ -206,12 +223,13 @@ class HistoryPanelViewTest {
             HaText.ui("ui.components.target-picker.add_target"), HaText.ui("ui.components.filter-entity-types.caption"),
             HaText.ui("ui.panel.config.integrations.caption"))))
         // The door's remove button: the URL replaced without it, the history asked for the temperature alone.
-        tap(view, HaText.ui("ui.common.remove") + " Front Door")
+        removeRow(view, "Front Door")
         assertEquals("/history?entity_id=$temp&$range", navigated.last())
         assertEquals(listOf(temp), (0 until subs.last().msg.getJSONArray("entity_ids").length()).map { subs.last().msg.getJSONArray("entity_ids").getString(it) })
         assertTrue("Front Door" !in texts(view))
         assertTrue(HaText.ui("ui.panel.history.sources_count", "count" to 1) in texts(view))
         // Clear: no targets, HA's start states in the pane and the results.
+        settle()
         tap(view, HaText.ui("ui.components.subpage-data-table.clear_filter"))
         assertEquals("/history?$range", navigated.last())
         assertTrue(texts(view).containsAll(listOf(HaText.ui("ui.panel.history.no_targets"), HaText.ui("ui.panel.history.start_search_title"))))
@@ -223,6 +241,7 @@ class HistoryPanelViewTest {
     fun wideThePaneClosesFromItsChipAndTheToolbarsReopensIt() {
         putDoor()
         val view = panel(wide = true)
+        settle()
         val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
         fun chips() = all(view).filterIsInstance<TextView>().filter { it.text.toString() == label }.toList()
         chips().single().let { (it.parent as View).performClick() }
@@ -240,6 +259,7 @@ class HistoryPanelViewTest {
     fun wideAddTargetAndTheFiltersOpenHasPicker() {
         putDoor()
         val view = panel(wide = true)
+        settle()
         tap(view, HaText.ui("ui.components.target-picker.add_target"))
         tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
         tap(view, HaText.ui("ui.panel.config.integrations.caption"))
@@ -262,6 +282,7 @@ class HistoryPanelViewTest {
     fun narrowTheChipIsHasSheet() {
         putDoor()
         val view = panel()
+        settle()
         assertTrue(!view.paneShown)
         val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
         (all(view).filterIsInstance<TextView>().single { it.text.toString() == label }.parent as View).performClick()
@@ -329,8 +350,9 @@ class HistoryPanelViewTest {
         record.saw("http://192.0.2.10:8123/history?entity_id=$temp")
         val routes = { path: String -> dev.glassworks.engine.vitro.panels.NativePanels.frontendReason("http://192.0.2.10:8123$path", 1280f, record) }
         val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true, reroute = routes)
+        settle()
         // Removing the door leaves HA's set: HA's frontend at the new URL, nothing moved here.
-        tap(view, HaText.ui("ui.common.remove") + " Front Door")
+        removeRow(view, "Front Door")
         assertEquals(listOf("/history?entity_id=$temp&$range"), frontend)
         assertTrue(navigated.isEmpty())
         assertTrue("the panel as it was", "Front Door" in texts(view))
@@ -363,6 +385,7 @@ class HistoryPanelViewTest {
         putDoor()
         val before = store.listenerCount(door)
         val view = panel(wide = true)
+        settle()
         assertTrue("Front Door" in texts(view))
         // HA renames the door: its row reads the new name.
         store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(door, JSONObject()
@@ -376,5 +399,85 @@ class HistoryPanelViewTest {
         (all(view).filterIsInstance<TextView>().first { it.text.toString() == label }.parent as View).performClick()
         idle()
         assertTrue("$following > ${store.listenerCount(door)} >= $before", store.listenerCount(door) < following)
+    }
+
+    @Test
+    fun wideTheEntitiesGroupCollapsesExpandsAndStaysAsItWasWhenARowGoes() {
+        putDoor()
+        putTemp()
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true)
+        settle()
+        val entities = HaText.ui("ui.components.target-picker.type.entities")
+        tap(view, entities)
+        assertTrue("collapsed: its count, no rows", "$entities (2)" in texts(view) && "Front Door" !in texts(view))
+        tap(view, "$entities (2)")
+        assertTrue("expanded again", "Front Door" in texts(view))
+        // Collapsed, then a target goes (the pane is drawn again): still collapsed.
+        tap(view, entities)
+        removeRow(view, "Office Temperature")
+        assertTrue(texts(view).toString(), "$entities (1)" in texts(view))
+    }
+
+    @Test
+    fun wideRemovingTheLastEntityLeavesTheStartStates() {
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        removeRow(view, "Front Door")
+        assertEquals("/history?$range", navigated.last())
+        assertTrue(texts(view).containsAll(listOf(HaText.ui("ui.panel.history.no_targets"), HaText.ui("ui.panel.history.start_search_title"))))
+        assertEquals(HaText.ui("ui.panel.history.sources"), texts(view).first { it.startsWith(HaText.ui("ui.panel.history.sources")) })
+    }
+
+    @Test
+    fun aTargetNotFoundDrawsThePaneOnceNotOnEverySnapshot() {
+        val missing = "sensor.missing_meter"
+        val view = panel("/history?entity_id=$missing&$range", wide = true)
+        val first = pane(view)
+        store.markSnapshot(emptySet())
+        idle()
+        assertTrue(HaText.ui("ui.components.target-picker.entity_not_found") in texts(view))
+        val builds = first.builds
+        // Later snapshots that change nothing for it: the same pane, its rows not drawn again.
+        store.resetSnapshot()
+        store.markSnapshot(emptySet())
+        idle()
+        assertTrue("the same pane", pane(view) === first)
+        assertEquals(builds, first.builds)
+    }
+
+    @Test
+    fun aRemovedTargetIsNoLongerFollowed() {
+        putDoor()
+        val missing = "sensor.missing_meter"
+        val view = panel("/history?entity_id=$door%2C$missing&$range", wide = true)
+        settle()
+        assertTrue(store.listenerCount(missing) > 0)
+        removeRow(view, missing)
+        assertEquals("neither the panel nor its pane follows it", 0, store.listenerCount(missing))
+    }
+
+    @Test
+    fun whileTheHistoryLoadsTheSourcesAreDisabledAsHas() {
+        putDoor()
+        val view = panel(wide = true)
+        fun enabled(description: String) = all(view).first { it.contentDescription?.toString() == description }.isEnabled
+        val clear = HaText.ui("ui.components.subpage-data-table.clear_filter")
+        val remove = HaText.ui("ui.common.remove")
+        assertTrue("loading", !enabled(clear) && !enabled(remove))
+        // A tap meanwhile does nothing.
+        removeRow(view, "Front Door")
+        assertTrue(navigated.isEmpty())
+        subs[0].onEvent(doorStream("off" to nowMs), true)
+        answerStats()
+        assertTrue("loaded", enabled(clear) && enabled(remove))
+        // Narrow: the toolbar's chip, the same.
+        val narrow = panel()
+        val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
+        val chip = all(narrow).filterIsInstance<TextView>().first { it.text.toString() == label }.parent as View
+        assertTrue(!chip.isEnabled)
+        chip.performClick()
+        idle()
+        assertTrue("no sheet while loading", frontend.isEmpty())
     }
 }

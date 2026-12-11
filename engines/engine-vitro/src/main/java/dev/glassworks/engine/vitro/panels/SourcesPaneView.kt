@@ -47,10 +47,44 @@ internal class SourcesPaneView(
     private val onClear: () -> Unit,
     private val onRemove: (entityId: String) -> Unit,
     private val onFrontend: () -> Unit,
+    /** The pane's state from the one this replaces ([state]): the Entities group open or not, and the scroll. */
+    restored: State = State(),
+    /** HA's `.disabled=${_isLoading}` while the history loads ([setDisabled]). */
+    disabled: Boolean = false,
 ) : LinearLayout(ctx.context) {
     private val theme = ctx.theme
     private val content = LinearLayout(ctx.context).apply { orientation = VERTICAL }
-    private var entitiesOpen = true
+    private var entitiesOpen = restored.entitiesOpen
+    private val scroll = ScrollView(ctx.context)
+
+    /** What a pane drawn again keeps of this one: the Entities group open or not, and how far it's scrolled. */
+    data class State(val entitiesOpen: Boolean = true, val scrollY: Int = 0)
+
+    val state: State get() = State(entitiesOpen, scroll.scrollY)
+
+    /**
+     * The controls HA disables while the history loads: the header's chip and clear ([headerControls], built once), and
+     * the targets' remove buttons and Add target ([rowControls], built again with the rows).
+     */
+    private val headerControls = ArrayList<View>()
+    private val rowControls = ArrayList<View>()
+    private var disabled = disabled
+
+    /** While the history loads, as HA's pane and picker (`.disabled=${this._isLoading}`). */
+    fun setDisabled(value: Boolean) {
+        if (disabled == value) return
+        disabled = value
+        (headerControls + rowControls).forEach(::applyDisabled)
+    }
+
+    private fun applyDisabled(v: View) {
+        if (v is HaButton) v.setState(enabled = !disabled, loading = false) else {
+            v.isEnabled = !disabled
+            v.alpha = if (disabled) DISABLED_ALPHA else 1f
+        }
+    }
+
+    private fun <T : View> control(v: T, header: Boolean = false): T = v.also { (if (header) headerControls else rowControls) += it; applyDisabled(it) }
 
     /**
      * The targets' store subscriptions while the pane is attached: a row shows its entity as it is now (HA's
@@ -59,6 +93,10 @@ internal class SourcesPaneView(
      */
     private val follows = HashMap<String, () -> Unit>()
     private var shown: Map<String, List<Any?>> = emptyMap()
+
+    /** How many times the rows were drawn (tests). */
+    internal var builds = 0
+        private set
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -86,11 +124,12 @@ internal class SourcesPaneView(
         orientation = VERTICAL
         addView(header(label), LayoutParams(MATCH_PARENT, ctx.px(HistoryPanelView.HEADER) - hairline()))
         addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
-        addView(ScrollView(ctx.context).apply {
+        addView(scroll.apply {
             isFillViewport = true
             addView(content, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }, LayoutParams(MATCH_PARENT, 0, 1f))
         build()
+        if (restored.scrollY > 0) scroll.post { scroll.scrollTo(0, restored.scrollY) }
     }
 
     private fun hairline() = ctx.px(1f).coerceAtLeast(1)
@@ -107,10 +146,10 @@ internal class SourcesPaneView(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
         }
-        row.addView(sourcesChip(ctx, label, active = true, onClose), LayoutParams(WRAP_CONTENT, ctx.px(32f)))
+        row.addView(control(sourcesChip(ctx, label, active = true) { if (!disabled) onClose() }, header = true), LayoutParams(WRAP_CONTENT, ctx.px(32f)))
         row.addView(View(ctx.context), LayoutParams(0, 1, 1f))
         if (query.targetCount > 0) {
-            row.addView(iconButton("mdi:filter-variant-remove", theme.primaryTextColor, HaText.ui("ui.components.subpage-data-table.clear_filter"), 48f) { onClear() },
+            row.addView(control(iconButton("mdi:filter-variant-remove", theme.primaryTextColor, HaText.ui("ui.components.subpage-data-table.clear_filter"), 48f) { onClear() }, header = true),
                 LayoutParams(ctx.px(48f), ctx.px(48f)))
         }
         return row
@@ -121,12 +160,14 @@ internal class SourcesPaneView(
         contentDescription = name
         isClickable = true
         isFocusable = true
-        setOnClickListener { onClick() }
+        setOnClickListener { if (isEnabled) onClick() }
         minimumWidth = ctx.px(size)
     }
 
     private fun build() {
         content.removeAllViews()
+        builds++
+        rowControls.clear()
         shown = query.entityIds.associateWith(::rowKey)
         val ids = query.entityIds
         if (ids.isEmpty()) {
@@ -161,8 +202,9 @@ internal class SourcesPaneView(
             setLabel(HaText.ui("ui.components.target-picker.add_target"))
             setStartIcon("mdi:playlist-plus")
             setState(enabled = true, loading = false)
-            setOnClickListener { onFrontend() }
+            setOnClickListener { if (!disabled) onFrontend() }
         }
+        control(add)
         picker.addView(add, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { topMargin = ctx.px(12f) })
         content.addView(picker, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.filters`: a divider over the filters, each closed.
@@ -251,7 +293,8 @@ internal class SourcesPaneView(
             row.setPadding(row.paddingLeft, ctx.px(12f), row.paddingRight, ctx.px(12f))
         }
         row.addView(texts, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(16f) })
-        row.addView(iconButton("mdi:close", theme.primaryTextColor, HaText.ui("ui.common.remove") + " " + primary, 32f) { onRemove(id) },
+        // HA's label: `ui.common.remove` alone.
+        row.addView(control(iconButton("mdi:close", theme.primaryTextColor, HaText.ui("ui.common.remove"), 32f) { onRemove(id) }),
             LayoutParams(ctx.px(32f), ctx.px(32f)))
         return row
     }
@@ -290,6 +333,9 @@ internal class SourcesPaneView(
     companion object {
         /** `--ha-filter-pane-width` as the History panel sets it, CSS px. */
         const val WIDTH = 340f
+
+        /** A disabled control's opacity (`--ha-button-disabled-opacity`, webawesome's disabled). */
+        const val DISABLED_ALPHA = 0.5f
 
         /** A target row: `ha-list-item-base`'s 56 px at least. */
         const val ROW = 56f
