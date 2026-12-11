@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.model.HomeEntityFilters
 import dev.glassworks.engine.vitro.model.HomeOverviewStrategy
 import dev.glassworks.engine.vitro.model.LightPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.MaintenancePanel
 import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.theme.HaRootVars
@@ -514,8 +515,11 @@ internal class GeneratedDashboards(
                         val homePanel = panelsNow?.containsKey(HomeDashboardStrategy.PANEL) == true
                         val localize = { key: String, args: Map<String, String> -> panelText(key, args) }
                         done(
-                            if (panel == ClimatePanel.PANEL) ClimatePanel.dashboard(ids, { attributes[it] }, registries, localize, homePanel)
-                            else LightPanel.dashboard(ids, registries, localize, homePanel),
+                            when (panel) {
+                                ClimatePanel.PANEL -> ClimatePanel.dashboard(ids, { attributes[it] }, registries, localize, homePanel)
+                                MaintenancePanel.PANEL -> MaintenancePanel.dashboard(attributes, registries, localize, homePanel)
+                                else -> LightPanel.dashboard(ids, registries, localize, homePanel)
+                            },
                             null,
                         )
                     }

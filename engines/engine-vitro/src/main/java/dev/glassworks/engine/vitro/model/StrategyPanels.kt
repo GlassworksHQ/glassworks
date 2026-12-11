@@ -21,7 +21,7 @@ import org.json.JSONObject
  */
 object StrategyPanels {
     /** The panels' url paths, each its `get_panels` `component_name` and its view strategy's type too. */
-    val ALL: Set<String> = setOf(LightPanel.PANEL, ClimatePanel.PANEL)
+    val ALL: Set<String> = setOf(LightPanel.PANEL, ClimatePanel.PANEL, MaintenancePanel.PANEL)
 
     /**
      * [panel]'s config as Vitro reads it: `{views: [{strategy: {type: panel}}]}` (`LIGHT_LOVELACE_VIEW_CONFIG`,
