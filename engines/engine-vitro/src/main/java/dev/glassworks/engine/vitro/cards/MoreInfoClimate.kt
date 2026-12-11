@@ -123,9 +123,20 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
             root.visibility = if (v == null) GONE else VISIBLE
             if (v == null) return false
             label.text = HaDisplay.attributeName(s, attribute)
-            value.text = HaStateDisplay.attributeValue(s, attribute, v, ctx.haConfig())
+            value.text = HaStateDisplay.attributeValue(s, attribute, v, config())
             return true
         }
+    }
+
+    /**
+     * HA's config for `formatEntityAttributeValue`, with the temperature unit the dial uses ([ThermostatCardView.temperatureUnit],
+     * °C) while HA's unit system hasn't arrived: the current temperature never shows without its unit.
+     */
+    private fun config(): JSONObject {
+        val config = ctx.haConfig()
+        if (config.optJSONObject("unit_system")?.has("temperature") == true) return config
+        return JSONObject(config.toString()).put("unit_system", (config.optJSONObject("unit_system")?.let { JSONObject(it.toString()) } ?: JSONObject())
+            .put("temperature", unit))
     }
 
     /** `ha-outlined-icon-button`s: 48 px, a 1 px outline and a 24 px icon in the secondary text color, 24 px apart. */
