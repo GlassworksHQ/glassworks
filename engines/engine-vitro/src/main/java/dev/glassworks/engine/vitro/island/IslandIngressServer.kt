@@ -71,7 +71,8 @@ internal class IslandIngressServer(
 
     private fun handle(req: HttpRequest): HttpResponse {
         if (req.headers["host"]?.trim()?.lowercase() != "127.0.0.1:$port") return HttpResponse.text(421, "Misdirected request")
-        if (!servable(req.path)) {
+        // The target as the client wrote it, too: an absolute `http://host/…` or `//host/…` one names another host.
+        if (!servable(req.path) || req.rawTarget?.startsWith(PREFIX) != true) {
             log("ingress: refused a path that isn't ingress (${req.method})")
             return HttpResponse.text(404, "Not found")
         }
@@ -110,6 +111,10 @@ internal class IslandIngressServer(
         return try {
             while (true) {
                 val url = URL(home.protocol, home.host, home.port, file)
+                // Home Assistant's own origin on every hop, whatever the path holds (an `@`, say).
+                if (url.protocol != home.protocol || url.host != home.host || url.port != home.port) {
+                    return HttpResponse.text(502, "Proxy error: not Home Assistant")
+                }
                 val conn = url.openConnection() as HttpURLConnection
                 try {
                     conn.requestMethod = req.method

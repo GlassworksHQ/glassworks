@@ -33,6 +33,11 @@ class HttpRequest(
     val body: ByteArray = ByteArray(0),
     /** The client's IP address, for the log. Null in tests that build requests by hand. */
     val remote: String? = null,
+    /**
+     * The request line's target as the client wrote it (an absolute `http://host/…` or `//host/…` one included), for a
+     * handler that must refuse what isn't a plain path. Null in tests that build requests by hand.
+     */
+    val rawTarget: String? = null,
 ) {
     /** The `Cookie` header's pairs. */
     val cookies: Map<String, String> by lazy { HttpServer.parseCookies(headers["cookie"]) }
@@ -389,8 +394,8 @@ class HttpServer(
                 if (n < 0) return null
                 got += n
             }
-            val target = try { URI(parts[1]) } catch (_: Exception) { return HttpRequest(parts[0], "?", emptyMap(), headers, body, remote) }
-            return HttpRequest(parts[0], target.rawPath ?: "/", parseQuery(target.rawQuery), headers, body, remote)
+            val target = try { URI(parts[1]) } catch (_: Exception) { return HttpRequest(parts[0], "?", emptyMap(), headers, body, remote, parts[1]) }
+            return HttpRequest(parts[0], target.rawPath ?: "/", parseQuery(target.rawQuery), headers, body, remote, parts[1])
         }
 
         /**
