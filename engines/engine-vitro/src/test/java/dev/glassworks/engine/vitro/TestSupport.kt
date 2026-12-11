@@ -383,6 +383,9 @@ class FakeHaServer {
     /** `config/floor_registry/list`'s answer; null refuses it, as a Home Assistant without floors does. */
     @Volatile var floorRegistry: org.json.JSONArray? = null
 
+    /** The code `config/floor_registry/list` fails with while [floorRegistry] is null (an older HA: `unknown_command`). */
+    @Volatile var floorRegistryError: String = "unknown_command"
+
     /**
      * Commands of these types aren't answered until [release]: they're recorded as they come, and answered in order
      * then, on the connection that sent them, as a Home Assistant slow to work them out would.
@@ -660,7 +663,7 @@ class FakeHaServer {
             "config/entity_registry/list_for_display" ->
                 entityRegistryDisplay?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/device_registry/list" -> deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
-            "config/floor_registry/list" -> floorRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "config/floor_registry/list" -> floorRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, floorRegistryError)
             else -> fail(sock, id, "unknown_command")
         }
     }

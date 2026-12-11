@@ -2651,6 +2651,38 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun haLightsPanelIsGeneratedAgainWhenARegistryOrHaPanelsChange() {
+        // `ha-panel-light` generates its view again when the registries or `hass.panels` change (#1893).
+        server.otherPanels = mapOf("light" to "light")
+        server.entityRegistryDisplay = JSONObject("""{"entities": [{"ei": "light.lounge_lamp", "ai": "lounge"}], "entity_categories": {}}""")
+        val c = connected()
+        c.fetchDashboard("light")
+        fun headings() = listener.configs.last { it.first == "light" }.second.views.single().sections.flatMap { it.cards }
+            .filter { it.type == "heading" }.map { it.raw.optString("heading") to it.raw.optJSONObject("tap_action")?.optString("navigation_path") }
+        awaitCondition("the Lights panel") { listener.configs.any { it.first == "light" } }
+        assertTrue(headings().toString(), "Lounge" to null in headings())
+        // The area renamed: generated again, with its new name.
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Living room"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitCondition("the new name") { "Living room" to null in headings() }
+        // HA's Home panel listed for the user now: the area's heading opens its view there.
+        server.otherPanels = mapOf("light" to "light", "home" to "home")
+        server.pushEvent(server.eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
+        awaitCondition("the heading's tap") { "Living room" to "/home/areas-lounge" in headings() }
+    }
+
+    @Test
+    fun haLightsPanelWhoseFloorsHaRefusesIsHaFrontendsToAnswer() {
+        // Only a Home Assistant without floors (`unknown_command`) has none: any other refusal would drop their lights.
+        server.otherPanels = mapOf("light" to "light")
+        server.floorRegistryError = "unknown_error"
+        val c = connected()
+        c.fetchDashboard("light")
+        awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "light" } }
+        assertEquals(listOf("light" to "unknown_error"), listener.failedConfigs.toList())
+    }
+
+    @Test
     fun haLightsPanelNotListedForTheUserIsHaFrontendsToAnswer() {
         // HA lists no `light` panel of component `light` here:
         // HA's frontend answers the URL, as before Vitro drew the panel.

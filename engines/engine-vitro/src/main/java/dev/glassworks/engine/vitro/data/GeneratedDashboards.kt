@@ -457,12 +457,15 @@ internal class GeneratedDashboards(
                 val panelsNow = panels()
                 lock.locked { if (epoch == mine) homeRead = listOf(canonical(haConfig()), panelsNow) }
                 fun ok(r: JSONObject?) = r?.optBoolean("success", false) == true
+                fun noFloors(r: JSONObject?) = r === all["floors"] && r?.optJSONObject("error")?.optString("code") == "unknown_command"
                 fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }
                 when {
                     all.values.any { it == null || HaDashboardClient.isTransportError(it) } -> done(null, null)
-                    // An older Home Assistant without floors answers an error: no floors, as `hass.floors` is then.
-                    !ok(all["states"]) || !ok(all["areas"]) -> done(null, listOf(all["states"], all["areas"]).first { !ok(it) }
-                        ?.optJSONObject("error")?.optString("code", "").orEmpty().ifEmpty { "unknown_error" })
+                    // An older Home Assistant without floors answers `unknown_command`: no floors, as `hass.floors` is then.
+                    // Any other refusal is HA's to answer: a view without the floors would drop their lights.
+                    listOf(all["states"], all["areas"], all["floors"]).any { !ok(it) && !noFloors(it) } ->
+                        done(null, listOf(all["states"], all["areas"], all["floors"]).first { !ok(it) && !noFloors(it) }
+                            ?.optJSONObject("error")?.optString("code", "").orEmpty().ifEmpty { "unknown_error" })
                     else -> {
                         val states = all.getValue("states")!!.optJSONArray("result")
                         val ids = (0 until (states?.length() ?: 0)).mapNotNull { states!!.optJSONObject(it)?.optString("entity_id")?.ifEmpty { null } }
