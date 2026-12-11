@@ -290,8 +290,8 @@ internal class SelectFlow(private val ctx: VitroCardContext) : ViewGroup(ctx.con
             else -> MeasureSpec.makeMeasureSpec(ctx.px(160f), MeasureSpec.AT_MOST)
         }
         val childH = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        // The container's width for each menu, whatever its own layout params say (`::slotted(*)`).
-        kids.forEach { it.measure(childSpec, childH) }
+        // The container's width for each menu, whatever its own layout params say (`::slotted(*)`); its own height.
+        kids.forEach { it.measure(childSpec, getChildMeasureSpec(childH, 0, it.layoutParams.height)) }
         rows.clear()
         if (!wraps) {
             rows += kids
