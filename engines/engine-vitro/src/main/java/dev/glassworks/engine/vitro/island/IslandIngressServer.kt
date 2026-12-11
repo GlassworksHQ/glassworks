@@ -100,11 +100,17 @@ internal class IslandIngressServer(
     private fun proxy(req: HttpRequest): HttpResponse {
         val base = haOrigin()?.trimEnd('/') ?: return HttpResponse.text(503, "Home Assistant not configured")
         val cookie = ingressCookie(req.headers["cookie"])
-        var url = base + req.target
+        // Only the path and query come from the request, checked as ingress ([servable]): the scheme, host and port are
+        // Home Assistant's own, on every hop.
+        val home = try { URL(base) } catch (e: java.net.MalformedURLException) {
+            return HttpResponse.text(503, "Home Assistant's address isn't one")
+        }
+        var file = req.target
         var hops = 0
         return try {
             while (true) {
-                val conn = URL(url).openConnection() as HttpURLConnection
+                val url = URL(home.protocol, home.host, home.port, file)
+                val conn = url.openConnection() as HttpURLConnection
                 try {
                     conn.requestMethod = req.method
                     conn.connectTimeout = 8_000
@@ -123,12 +129,12 @@ internal class IslandIngressServer(
                     val location = conn.getHeaderField("Location")
                     if (code in REDIRECTS && location != null && (req.method == "GET" || req.method == "HEAD")) {
                         // Followed only within HA's ingress: an add-on can't send its cookie anywhere else.
-                        val next = VitroIslandServer.sameOriginRedirect(base, url, location)
-                        if (next == null || !servable(URL(next).path.ifEmpty { "/" }) || ++hops > MAX_REDIRECTS) {
+                        val next = VitroIslandServer.sameOriginRedirect(base, url.toString(), location)?.let(::URL)
+                        if (next == null || !servable(next.path.ifEmpty { "/" }) || ++hops > MAX_REDIRECTS) {
                             log("ingress: refused a redirect out of ingress")
                             return HttpResponse.text(502, "Proxy error: redirect out of ingress")
                         }
-                        url = next
+                        file = next.file
                         continue
                     }
                     val headers = mapOf(
