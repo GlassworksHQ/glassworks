@@ -294,9 +294,11 @@ class SectionsViewChromeTest {
 
     // ---- The sidebar's tabs (HA's single-column tab switcher) ----
 
-    private fun labelled(visibility: JSONArray? = null, tiles: Int = 1) = JSONObject()
-        .put("sections", JSONArray().put(JSONObject().put("type", "grid").put("cards", JSONArray().apply { repeat(tiles) { put(tile("light.a")) } })))
-        .put("sidebar", JSONObject().put("sections", JSONArray().put(section(tile("light.b"))))
+    private fun tiles(n: Int, entity: String) = JSONObject().put("type", "grid").put("cards", JSONArray().apply { repeat(n) { put(tile(entity)) } })
+
+    private fun labelled(visibility: JSONArray? = null, tiles: Int = 1, sideTiles: Int = 1) = JSONObject()
+        .put("sections", JSONArray().put(tiles(tiles, "light.a")))
+        .put("sidebar", JSONObject().put("sections", JSONArray().put(tiles(sideTiles, "light.b")))
             .put("content_label", "Devices").put("sidebar_label", "Activity").apply { visibility?.let { put("visibility", it) } })
 
     private fun VitroView.tabs(): SidebarTabsView? = all(this).filterIsInstance<SidebarTabsView>().firstOrNull()
@@ -330,13 +332,15 @@ class SectionsViewChromeTest {
     @Config(qualifiers = "w400dp-h800dp-port-mdpi")
     @Test fun theSidebarTabShowsTheSidebarWhereTheContentWas() {
         val vv = render(labelled(), w = 400, h = 800)
-        val contentTop = vv.grid().top
+        fun top(v: View) = IntArray(2).also(v::getLocationInWindow)[1]
+        val contentTop = top(vv.grid())
         vv.tabs()!!.option("Activity").performClick()
         draw(vv, 400, 800)
         val sidebar = vv.find<SidebarColumn>()
         assertFalse("the content waits for its tab", vv.grid().isShown)
         assertTrue(sidebar.isShown)
-        assertEquals("in the content's place", contentTop, sidebar.top)
+        assertTrue("the content was under the row gap: $contentTop", contentTop > 0)
+        assertEquals("in the content's place", contentTop, top(sidebar))
         // Back to the content.
         vv.tabs()!!.option("Devices").performClick()
         draw(vv, 400, 800)
@@ -384,6 +388,70 @@ class SectionsViewChromeTest {
         draw(vv, 400, 800)
         assertTrue("the sidebar's tab still", vv.find<SidebarColumn>().isShown)
         assertFalse(vv.grid().isShown)
+    }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun eachTabKeepsItsScroll() {
+        // HA's `_toggleView` keeps each tab's `scrollY` and goes back to it once the tab is drawn: a long tab left
+        // scrolled is where it was when it comes back, not at its top (the other tab's height clamps a scroll made
+        // before the layout), and the view built again keeps both.
+        val vv = render(labelled(tiles = 40, sideTiles = 40), w = 400, h = 800)
+        val scroll = vv.currentScroll()!!
+        scroll.scrollTo(0, 500)
+        vv.tabs()!!.option("Activity").performClick()
+        draw(vv, 400, 800)
+        assertEquals("the sidebar's tab starts at its top", 0, vv.currentScroll()!!.scrollY)
+        vv.currentScroll()!!.scrollTo(0, 300)
+        vv.tabs()!!.option("Devices").performClick()
+        draw(vv, 400, 800)
+        assertEquals("the content where it was left", 500, vv.currentScroll()!!.scrollY)
+        vv.setUserTheme(null, true)
+        draw(vv, 400, 800)
+        vv.tabs()!!.option("Activity").performClick()
+        draw(vv, 400, 800)
+        assertEquals("the sidebar's, kept through the view built again", 300, vv.currentScroll()!!.scrollY)
+    }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun aSidebarHiddenAfterTheBuildTakesItsTabWithIt() {
+        // `_handleSidebarVisibilityChanged`: the sidebar hidden resets the tab to the content's, so it shows again on
+        // the content's tab.
+        store.putLocal(EntityState("input_boolean.gate", "on", emptyMap()))
+        val gate = JSONArray().put(JSONObject().put("condition", "state").put("entity", "input_boolean.gate").put("state", "on"))
+        val vv = render(labelled(gate), w = 400, h = 800)
+        vv.tabs()!!.option("Activity").performClick()
+        draw(vv, 400, 800)
+        store.putLocal(EntityState("input_boolean.gate", "off", emptyMap()))
+        draw(vv, 400, 800)
+        assertFalse("no tabs while the sidebar is hidden", vv.tabs()!!.isShown)
+        assertTrue(vv.grid().isShown)
+        store.putLocal(EntityState("input_boolean.gate", "on", emptyMap()))
+        draw(vv, 400, 800)
+        assertTrue(vv.tabs()!!.isShown)
+        assertTrue("back on the content's tab", vv.grid().isShown)
+        assertFalse(vv.find<SidebarColumn>().isShown)
+    }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun theTabStaysThroughAnotherViewAndBackButNotAnotherDashboard() {
+        val vv = render(labelled().put("path", "home"), w = 400, h = 800)
+        val other = JSONObject().put("path", "other").put("type", "sections").put("sections", JSONArray().put(section(tile("light.c"))))
+        val two = LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(labelled().put("path", "home").put("type", "sections")).put(other)))
+        vv.setDashboard(two, "home")
+        draw(vv, 400, 800)
+        vv.tabs()!!.option("Activity").performClick()
+        draw(vv, 400, 800)
+        vv.navigateToView("other")
+        draw(vv, 400, 800)
+        vv.navigateToView("home")
+        draw(vv, 400, 800)
+        assertTrue("the sidebar's tab, as it was left", vv.find<SidebarColumn>().isShown)
+        // Another server (or dashboard): its views start on the content's tab, whatever this one's were.
+        vv.resetForServer()
+        vv.setDashboard(two, "home")
+        draw(vv, 400, 800)
+        assertTrue(vv.grid().isShown)
+        assertFalse(vv.find<SidebarColumn>().isShown)
     }
 
     @Config(qualifiers = "w400dp-h800dp-port-mdpi")
