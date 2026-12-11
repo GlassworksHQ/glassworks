@@ -1,0 +1,187 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Handler
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.HandoffCurtain.Step
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/**
+ * The hand-off between the native view and HA's frontend (#1892): the native view stays over HA's page until it paints,
+ * a veil says why after 150 ms, a quick page cuts straight in, and the way back fades the native view in over the page.
+ * Under reduced motion nothing animates, and nothing ever leaves a blank frame.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class HandoffCurtainTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val container by lazy { FrameLayout(activity).also { activity.setContentView(it) } }
+    private val native by lazy { View(activity).also { container.addView(it) } }
+    private var animations = true
+    private val settled = ArrayList<String>()
+
+    private fun curtain() = HandoffCurtain(container, native, Handler(Looper.getMainLooper()), dark = { true }, animating = { animations })
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun wait(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    @Test
+    fun theNativeViewIsRaisedOverThePageWithoutAShadow() {
+        curtain()
+        assertEquals(HandoffCurtain.NATIVE_Z, native.translationZ)
+        assertNull(native.outlineProvider)
+    }
+
+    @Test
+    fun aSlowPageGetsTheVeilThenFadesInFromUnderTheNativeView() {
+        val c = curtain()
+        c.forward(nativeShown = true) { settled += "gone" }
+        assertEquals(Step.OPENING, c.step)
+        assertTrue(c.covering)
+        wait(HandoffCurtain.VEIL_DELAY_MS - 10)
+        assertNull("no veil within the first 150 ms", c.veil)
+        wait(20)
+        val veil = c.veil ?: throw AssertionError("a veil after 150 ms")
+        assertEquals(HandoffCurtain.LABEL, veil.label.text.toString())
+        assertTrue("over everything", veil.translationZ > native.translationZ)
+        assertTrue("it takes the touches meant for the native view", veil.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 1f, 1f, 0)))
+        wait(1_000)
+        assertEquals("still loading: the native view stays", emptyList<String>(), settled)
+        assertEquals(1f, native.alpha)
+
+        c.painted()
+        assertEquals(Step.REVEALING, c.step)
+        wait(HandoffCurtain.FADE_MS / 2)
+        assertTrue("half way out", native.alpha in 0.05f..0.95f)
+        assertEquals(emptyList<String>(), settled)
+        wait(HandoffCurtain.FADE_MS)
+        assertEquals(Step.IDLE, c.step)
+        assertEquals(listOf("gone"), settled)
+        assertNull(c.veil)
+        assertEquals("the engine hides it; its alpha is back for next time", 1f, native.alpha)
+        assertEquals(1, container.childCount)
+    }
+
+    @Test
+    fun aQuickPageCutsStraightIn() {
+        val c = curtain()
+        c.forward(nativeShown = true) { settled += "gone" }
+        wait(HandoffCurtain.VEIL_DELAY_MS - 50)
+        c.painted()
+        assertEquals(listOf("gone"), settled)
+        assertEquals(Step.IDLE, c.step)
+        wait(1_000)
+        assertNull("no veil after either", c.veil)
+    }
+
+    @Test
+    fun reducedMotionShowsTheVeilStillAndCuts() {
+        animations = false
+        val c = curtain()
+        c.forward(nativeShown = true) { settled += "gone" }
+        wait(HandoffCurtain.VEIL_DELAY_MS + 10)
+        assertEquals("no fade in", 1f, c.veil!!.alpha)
+        c.painted()
+        assertEquals(listOf("gone"), settled)
+        assertEquals(Step.IDLE, c.step)
+
+        native.alpha = 1f
+        c.back(fallbackShown = true) { settled += "page gone" }
+        assertEquals(listOf("gone", "page gone"), settled)
+        assertEquals(1f, native.alpha)
+    }
+
+    @Test
+    fun aPageThatNeverPaintsIsUncoveredAfterTheCap() {
+        val c = curtain()
+        c.forward(nativeShown = true) { settled += "gone" }
+        wait(HandoffCurtain.CAP_MS - 100)
+        assertEquals(emptyList<String>(), settled)
+        wait(100 + HandoffCurtain.FADE_MS + 50)
+        assertEquals(listOf("gone"), settled)
+    }
+
+    @Test
+    fun withTheNativeViewNotOnScreenTheHandOffIsImmediate() {
+        val c = curtain()
+        c.forward(nativeShown = false) { settled += "gone" }
+        assertEquals(listOf("gone"), settled)
+        assertFalse(c.covering)
+    }
+
+    @Test
+    fun theWayBackFadesTheNativeViewInOverThePage() {
+        val c = curtain()
+        c.back(fallbackShown = true) { settled += "page gone" }
+        assertEquals(Step.RETURNING, c.step)
+        assertEquals(0f, native.alpha)
+        assertFalse("the page stays until the native view is in", c.covering)
+        wait(HandoffCurtain.FADE_MS / 2)
+        assertTrue(native.alpha in 0.05f..0.95f)
+        assertEquals(emptyList<String>(), settled)
+        wait(HandoffCurtain.FADE_MS)
+        assertEquals(listOf("page gone"), settled)
+        assertEquals(1f, native.alpha)
+        assertEquals(Step.IDLE, c.step)
+    }
+
+    @Test
+    fun backBeforeThePagePaintedNeedsNoFade() {
+        val c = curtain()
+        c.forward(nativeShown = true) { settled += "gone" }
+        wait(HandoffCurtain.VEIL_DELAY_MS + 10)
+        c.back(fallbackShown = true) { settled += "page gone" }
+        assertEquals("the native view never left: it isn't hidden", listOf("page gone"), settled)
+        assertEquals(1f, native.alpha)
+        assertNull(c.veil)
+        assertEquals(Step.IDLE, c.step)
+        wait(HandoffCurtain.CAP_MS)
+        assertEquals("nothing left to fire", listOf("page gone"), settled)
+    }
+
+    @Test
+    fun aNewHandOffSettlesTheOneUnderWay() {
+        val c = curtain()
+        c.back(fallbackShown = true) { settled += "page gone" }
+        wait(HandoffCurtain.FADE_MS / 3)
+        c.forward(nativeShown = true) { settled += "gone" }
+        assertEquals("the return completes first", listOf("page gone"), settled)
+        assertEquals(1f, native.alpha)
+        assertEquals(Step.OPENING, c.step)
+    }
+
+    @Test
+    fun theMarksLightClimbsTheStackAndRestsOnTop() {
+        assertEquals(1f, GlassMarkView.glow(0f, 0), 0.001f)
+        assertEquals(1f, GlassMarkView.glow(0.375f, 1), 0.001f)
+        assertEquals(1f, GlassMarkView.glow(0.75f, 2), 0.001f)
+        assertEquals(1f, GlassMarkView.glow(0.9f, 2), 0.001f)
+        assertEquals(0f, GlassMarkView.glow(0.9f, 0), 0.001f)
+        assertEquals("the top pane keeps some light", 0.35f, GlassMarkView.glow(0f, 2), 0.001f)
+    }
+
+    @Test
+    fun theMarksPanesAreTheSuppliedPaths() {
+        val b = android.graphics.RectF()
+        GlassMarkView.parse("M10 20L30 20L30 40Z").computeBounds(b, true)
+        assertEquals(android.graphics.RectF(10f, 20f, 30f, 40f), b)
+    }
+
+}

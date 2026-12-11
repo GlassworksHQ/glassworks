@@ -21,6 +21,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
@@ -183,11 +184,12 @@ class VitroFallbackReturnTest {
     }
 
     /**
-     * The native dashboard stays drawn through a page change, so the core holds no picture of it. The web fallback is a
-     * browser: the core holds one, but only of a page it has painted, never of the empty session it was just given.
+     * The native dashboard stays drawn through a page change, so the core holds no picture of it. Handing a page to HA's
+     * frontend, it stays on screen over the fallback until that page paints (#1892), so the core holds none then either
+     * and never shows its connecting screen. Then the fallback is a browser: the core holds a picture of its pages.
      */
     @Test fun theNativeViewKeepsThePageThroughALoadAndTheFallbackOnlyOnceItHasPainted() {
-        val fb = RecordingEngine()
+        val fb = RecordingEngine(paints = false)
         val page = readyPage(fb)
         assertTrue("native: the page stays by itself", page.keepsPageThroughLoad)
         page.load(wall)
@@ -197,17 +199,58 @@ class VitroFallbackReturnTest {
         page.load("$base/energy")
         idle()
         val fp = fb.fallbackPage()
+        assertEquals("the native view covers the page while it loads", View.VISIBLE, vitroView(page).visibility)
+        assertEquals(View.VISIBLE, fp.view.visibility)
+        assertTrue("so the page stays through the load", page.keepsPageThroughLoad)
+        fp.picture = android.graphics.Bitmap.createBitmap(4, 2, android.graphics.Bitmap.Config.ARGB_8888)
+        assertTrue("its picture is the native view's, on screen", capture(page).let { it != null && it !== fp.picture })
+        fb.fallbackOpen().host.onFirstPaint()
+        idle()
         assertFallback(page, fp)
         assertFalse("the fallback is a browser", page.keepsPageThroughLoad)
-        fp.picture = android.graphics.Bitmap.createBitmap(4, 2, android.graphics.Bitmap.Config.ARGB_8888)
-        assertEquals("nothing painted in its new session yet: no picture", null, capture(page))
-        fb.fallbackOpen().host.onFirstPaint()
         assertEquals("painted: its picture", fp.picture, capture(page))
 
         // Back on the native view, it keeps the page itself again.
         page.load(living)
         awaitMain("native again") { vitroView(page).visibility == View.VISIBLE }
         assertTrue(page.keepsPageThroughLoad)
+    }
+
+    /**
+     * The hand-off reads as a step, not a restart (#1892): the native view stays over HA's page while it loads, with the
+     * veil after 150 ms, and fades out once the page paints. The way back fades the native view in over HA's page, which
+     * goes only once it's in. Never a blank frame either way.
+     */
+    @Test fun aSlowHandOffKeepsTheNativeViewUnderTheVeilAndTheWayBackFadesItIn() {
+        val fb = RecordingEngine(paints = false)
+        val page = readyPage(fb)
+        page.load("$base/energy")
+        idle()
+        val fp = fb.fallbackPage()
+        val vv = vitroView(page)
+        val container = page.view as ViewGroup
+        fun veil() = (0 until container.childCount).map { container.getChildAt(it) }.filterIsInstance<HandoffVeil>().singleOrNull()
+        assertEquals("the native view stays over the loading page", View.VISIBLE, vv.visibility)
+        assertTrue("drawn over it", vv.translationZ > fp.view.translationZ)
+        assertNull("no veil yet", veil())
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(HandoffCurtain.VEIL_DELAY_MS + 50))
+        assertEquals(HandoffCurtain.LABEL, veil()?.label?.text?.toString())
+        assertTrue(page.keepsPageThroughLoad)
+
+        fb.fallbackOpen().host.onFirstPaint()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(HandoffCurtain.FADE_MS + 50))
+        assertFallback(page, fp)
+        assertNull("the veil went with it", veil())
+
+        page.goBack()
+        idle()
+        assertEquals("the native view is back, fading in", View.VISIBLE, vv.visibility)
+        assertEquals("over HA's page, still there", View.VISIBLE, fp.view.visibility)
+        val restarts = fp.restarts
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(HandoffCurtain.FADE_MS + 50))
+        assertNative(page, fp)
+        assertEquals(1f, vv.alpha)
+        assertEquals("HA's page starts over once it's covered", restarts + 1, fp.restarts)
     }
 
     // ---- Paths the app is asked to open ----

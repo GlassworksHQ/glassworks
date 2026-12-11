@@ -11,9 +11,7 @@ import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import android.view.SurfaceView
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import dev.glassworks.GlassworksApp
@@ -358,9 +356,10 @@ class VitroEngine(
          */
         private val fallbackHost = object : PageHost {
             override fun onPageStart(url: String) { if (fallbackInFront()) host.onPageStart(url) }
-            override fun onPageStop(success: Boolean) { if (fallbackInFront()) host.onPageStop(success) }
+            override fun onPageStop(success: Boolean) { curtain.painted(); if (fallbackInFront()) host.onPageStop(success) }
             override fun onFirstPaint() {
                 fallbackPainted = true
+                curtain.painted()
                 if (fallbackInFront()) host.onFirstPaint()
             }
             override fun onLocationChange(url: String?) {
@@ -407,6 +406,7 @@ class VitroEngine(
             override fun onContentGone(killed: Boolean) {
                 // In front, it's the page the user sees: the activity starts it over, as for any engine's page.
                 if (fallbackInFront()) {
+                    curtain.finish()
                     host.onContentGone(killed)
                     return
                 }
@@ -479,7 +479,12 @@ class VitroEngine(
          */
         private var fallbackPainted = false
 
-        private fun fallbackInFront(): Boolean = fallbackPage?.view?.visibility == View.VISIBLE
+        /** HA's frontend has the page ([openInFallback]) until the native view takes it back ([showVitroLayer]), whatever the [curtain] shows. */
+        private var fallbackFront = false
+        private fun fallbackInFront(): Boolean = fallbackFront && fallbackPage != null
+
+        /** The hand-off between the native view and HA's frontend, so it never looks like the app starting over (#1892). */
+        private val curtain = HandoffCurtain(container, vitroView, main, dark = { vitroView.darkMode })
 
         /** True when [url] is a dashboard HA had no config for, or a Home panel view Vitro doesn't draw: no way back to Vitro. */
         private fun isWebDashboard(url: String): Boolean =
@@ -715,6 +720,7 @@ class VitroEngine(
             // lookup still out answer into nothing, so a disposed page opens no sheet.
             vitroView.closeMoreInfo()
             vitroView.closeIslands()
+            curtain.finish(runSettle = false)
             fallbackPage?.close()
             fallbackPage = null
             stopPageCallbacks?.invoke()
@@ -724,7 +730,7 @@ class VitroEngine(
             // run against a page that's gone, and its window would leak.
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity)
             dev.glassworks.engine.vitro.cards.HaCodeDialog.closeFor(activity) // and a code dialog, forgetting what was typed
-            hiddenSurfaces.clear()
+            islandSurfaces.forget()
             signIn.cancel()
             retireClient()
             detachRegistries()
@@ -828,7 +834,7 @@ class VitroEngine(
                 runCatching { fallback.open(activity, islandHost, android.graphics.Color.TRANSPARENT) }.getOrNull()
                     ?.also { islandHost.page = it }
                     // A view rebuilt behind the fallback (a theme change): its islands stay hidden until it shows.
-                    ?.also { if (fallbackInFront()) hideIslandSurfaces(it.view) }
+                    ?.also { if (fallbackInFront()) islandSurfaces.hide(it.view) }
             },
             touch = touchScreen,
             // The resources the card's view was built with: a report that lands after the dashboard changed is about those.
@@ -1287,11 +1293,11 @@ class VitroEngine(
 
         // The native dashboard stays drawn through a page change (a view switch, another dashboard loading): only the
         // web fallback, a browser, paints a new document's first screen before it's ready.
-        override val keepsPageThroughLoad: Boolean get() = !fallbackInFront()
+        override val keepsPageThroughLoad: Boolean get() = !fallbackInFront() || curtain.covering
 
         override fun capture(done: (Bitmap?) -> Unit) {
             val activeFallback = fallbackPage
-            if (activeFallback != null && activeFallback.view.visibility == View.VISIBLE) {
+            if (activeFallback != null && activeFallback.view.visibility == View.VISIBLE && !curtain.covering) {
                 if (fallbackPainted) activeFallback.capture(done) else main.post { done(null) }
                 return
             }
@@ -1358,7 +1364,7 @@ class VitroEngine(
             currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(it) }
             client?.close()
             cachedToken = null; cachedSession = null
-            hiddenSurfaces.clear() // the last server's islands' surfaces: theirs, not to be kept or shown again
+            islandSurfaces.forget() // the last server's islands' surfaces: theirs, not to be kept or shown again
             store.clear()
             VitroCardContext.clearImageCache()
             webDashboards.clear(); webDashboardReasons.clear(); failedDashboards.clear(); overviewHome = null
@@ -1405,10 +1411,13 @@ class VitroEngine(
                 frontendDrawn = null
                 publishDrawing()
             }
+            fallbackFront = false
             vitroView.visibility = View.VISIBLE
-            showIslandSurfaces()
+            islandSurfaces.show()
             vitroView.dashboardShown = true
-            fallbackPage?.let { fp ->
+            // The native view fades in over HA's page, which goes once it's in.
+            val fp = fallbackPage ?: return curtain.finish()
+            curtain.back(left && fp.view.visibility == View.VISIBLE) {
                 fp.view.visibility = View.GONE
                 // Home Assistant's frontend doesn't keep running behind the native view: the page starts over, empty.
                 if (left) {
@@ -1418,29 +1427,8 @@ class VitroEngine(
             }
         }
 
-        /** The islands' surfaces [hideIslandSurfaces] hid, to show again with the dashboard. */
-        private val hiddenSurfaces = ArrayList<SurfaceView>()
-
-        /**
-         * Hides the surfaces under [vitroView] (the islands' GeckoViews) while the fallback shows a page. Android 6 hides
-         * a SurfaceView only when it, or its window, goes invisible, not an ancestor (API 24's onVisibilityAggregated
-         * does): on the legacy engine an island's card stayed drawn over Home Assistant's pages.
-         */
-        private fun hideIslandSurfaces(root: View = vitroView) {
-            fun walk(v: View) {
-                if (v is SurfaceView) {
-                    if (v.visibility == View.VISIBLE) { v.visibility = View.INVISIBLE; hiddenSurfaces += v }
-                } else if (v is ViewGroup) {
-                    for (i in 0 until v.childCount) walk(v.getChildAt(i))
-                }
-            }
-            walk(root)
-        }
-
-        private fun showIslandSurfaces() {
-            for (v in hiddenSurfaces) if (v.visibility == View.INVISIBLE) v.visibility = View.VISIBLE
-            hiddenSurfaces.clear()
-        }
+        /** The islands' surfaces, hidden while HA's frontend shows a page ([IslandSurfaces]). */
+        private val islandSurfaces = IslandSurfaces()
 
         /**
          * Shows [url] in the fallback engine, as it is: a Home Assistant page loads from Home Assistant, the legacy
@@ -1455,14 +1443,19 @@ class VitroEngine(
             publishDrawing()
             val fp = fallbackPage ?: fallback.open(activity, fallbackHost, backgroundColor).also { created ->
                 fallbackPage = created
+                // Under the native view, which covers it while it loads ([HandoffCurtain] raises it).
                 container.addView(created.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }
             // A More-Info sheet doesn't wait behind Home Assistant's page to show again over the dashboard.
             vitroView.closeMoreInfo()
-            vitroView.visibility = View.GONE
-            // The islands stop painting under the fallback's page, and Android 6 stops showing their surfaces.
-            vitroView.dashboardShown = false
-            hideIslandSurfaces()
+            fallbackFront = true
+            // The native view stays over the page until it paints; then it goes, its islands stop painting under the
+            // fallback's page, and Android 6 stops showing their surfaces.
+            curtain.forward(vitroView.visibility == View.VISIBLE && vitroView.dashboardShown) {
+                vitroView.visibility = View.GONE
+                vitroView.dashboardShown = false
+                islandSurfaces.hide(vitroView)
+            }
             fp.view.visibility = View.VISIBLE
             // Each page Vitro sends the fallback starts with no history: Back goes through this page's own, then Vitro's.
             if (!fallbackFresh) fp.restart()
