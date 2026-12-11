@@ -1711,6 +1711,7 @@ class VitroEngine(
                 if (anotherDashboard) {
                     nativeDrawn = null
                     nativeIndex = -1
+                    vitroView.viewCache.forgetViewState()
                 }
                 vitroView.setDashboard(config, pendingViewPath)
                 publishDrawing()

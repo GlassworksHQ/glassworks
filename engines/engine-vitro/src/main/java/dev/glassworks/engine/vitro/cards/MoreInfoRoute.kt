@@ -67,15 +67,10 @@ internal fun EntityState?.supports(bit: Int): Boolean =
     ((this?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0) and bit != 0
 
 /**
- * What HA's fan dialog draws that the sheet's doesn't, by HA's `FanEntityFeature` bits (`src/data/fan.ts`): it sends
- * the dialog to HA's frontend, with its reason. (The climate's menu bits are here too, for [MoreInfoClimateView].)
+ * HA's feature bits the ported dialogs read: the climate's menus ([MoreInfoClimateView]) and the light's effect menu
+ * ([MoreInfoLightView]). (No dialog sends a feature of its own to HA's frontend any more.)
  */
 internal object MoreInfoGaps {
-    const val FAN_OSCILLATE = 2
-    const val FAN_DIRECTION = 4
-    const val FAN_PRESET_MODE = 8
-
-
     /** HA's `ClimateEntityFeature` bits behind more-info-climate's menus ([MoreInfoClimateView]). */
     const val CLIMATE_FAN_MODE = 8
     const val CLIMATE_SWING_MODE = 32
@@ -83,12 +78,6 @@ internal object MoreInfoGaps {
 
     /** HA's `LightEntityFeature.EFFECT` (`data/light.ts`): more-info-light's effect menu ([MoreInfoLightView]). */
     const val LIGHT_EFFECT = 4
-
-    /** more-info-fan's preset mode menu (with its `preset_modes`), its direction and its oscillation switch. */
-    fun fan(s: EntityState?): String? {
-        val preset = s.supports(FAN_PRESET_MODE) && s?.attributes?.get("preset_modes") != null
-        return if (preset || s.supports(FAN_OSCILLATE or FAN_DIRECTION)) "fan's preset mode, direction and oscillation controls" else null
-    }
 }
 
 /** HA's `VacuumEntityFeature` (`src/data/vacuum.ts`). */

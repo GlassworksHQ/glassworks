@@ -83,6 +83,32 @@ class PresenceRelayTest {
         assertEquals("a new start forgets the old readings", false, got.last())
     }
 
+    @Test fun theCameraArrivingWhileTheProximitySensorIsStuckOnNearIsAnArrival() {
+        // #1922: a Galaxy A41's proximity sensor reads near for as long as the screen is off.
+        val s = Sensor(present = true, seesRoom = false)
+        val r = PresenceRelay(s)
+        var arrivals = 0
+        r.onArrival = { arrivals++ }
+        val got = mutableListOf<Boolean>()
+        r.start(ctx) { near, _ -> got += near }
+        s.listener!!(true, 0f) // the screen went off: the sensor reads near
+        assertEquals("a change of the combined reading is the policy's own edge", 0, arrivals)
+        r.offer(true, 0.2f) // the camera sees someone walk up: still near, but an arrival
+        assertEquals(1, arrivals)
+        r.offer(true, 0.3f) // still there: no second arrival
+        assertEquals(1, arrivals)
+        r.offer(false, 0f)
+        r.offer(true, 0.2f) // they come back while the sensor still reads near
+        assertEquals(2, arrivals)
+        s.listener!!(false, 5f)
+        s.listener!!(true, 0f) // the sensor goes near again (the screen turning off) while the camera sees someone
+        assertEquals("the frame's sensor going near is no arrival: it would wake the screen it just turned off", 2, arrivals)
+        assertEquals(listOf(true, true, true, true, true, true, true), got)
+        r.stop(ctx)
+        r.offer(true, 0.2f)
+        assertEquals("nothing while stopped", 2, arrivals)
+    }
+
     @Test fun aFrameWithNoSensorHasNoneOfItsOwn() {
         val r = PresenceRelay(null)
         assertFalse(r.ownSensor(ctx))

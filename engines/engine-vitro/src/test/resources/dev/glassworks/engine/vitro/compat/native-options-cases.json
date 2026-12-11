@@ -788,7 +788,7 @@
       "view": { "type": "sections", "footer": { "card": { "type": "markdown", "content": "x" } }, "sections": [] } },
     { "what": "I11: a sections view sidebar", "route": "native",
       "view": { "type": "sections", "sidebar": { "sections": [] }, "sections": [] } },
-    { "what": "a sidebar that labels both tabs (HA's single-column tab switcher)", "route": "frontend",
+    { "what": "a sidebar that labels both tabs (HA's single-column tab switcher, drawn natively)", "route": "native",
       "view": { "type": "sections", "sidebar": { "sections": [], "content_label": "Rooms", "sidebar_label": "Summary" }, "sections": [] } },
     { "what": "a sidebar card Vitro doesn't draw", "route": "frontend",
       "view": { "type": "sections", "sidebar": { "sections": [{ "type": "grid", "cards": [{ "type": "map", "entities": ["zone.home"] }] }] }, "sections": [] } },

@@ -2811,8 +2811,9 @@
           "sections": {"list": "@section"},
           "visibility": "@visibility",
           "content_label": "text",
-          "sidebar_label": {"gap": "the single-column tab switcher between the sections and the sidebar isn't drawn"}
-        }
+          "sidebar_label": "text"
+        },
+        "note": "hui-sections-view (frontend 20261125.1): on a single column, a sidebar labelling both tabs shows the sections and the sidebar one at a time, by the tab switcher floating over the bottom (SidebarTabsView)"
       }
     }
   }

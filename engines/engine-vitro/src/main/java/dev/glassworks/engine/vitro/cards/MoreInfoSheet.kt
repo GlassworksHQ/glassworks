@@ -787,8 +787,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 MoreInfoRoute.haDialog(entityId.substringBefore('.'), state)
         }
 
-        /** more-info-fan's speed; its preset menu, direction and oscillation are HA's ([MoreInfoGaps.fan]). */
-        val FAN: MoreInfoPresenter = Adapter(setOf("fan"), gap = MoreInfoGaps::fan) { id, _, s -> buildFan(id, s) }
 
         /**
          * The cover dialog before HA 2026.12 (2026.12's is [MoreInfoCoverView]): not registered, [MoreInfoCoverPresenter]
@@ -885,52 +883,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 else -> s.plainState()
             }
             pill.setOn(on)
-            timeLabel.text = relativeTime(s)
-        }
-    }
-
-    private fun buildFan(id: String, initial: EntityState?): (EntityState?) -> Unit {
-        if (!MoreInfoControlShape.fanSupportsSpeed(initial)) return buildToggle(id, "fan")
-        val stateLabel = bigState()
-        val timeLabel = timeLabel()
-        addCentered(stateLabel)
-        addCentered(timeLabel, topDp = 4f)
-        controlsGap()
-        val slider = VerticalSliderPillView(ctx.context, theme.activeColor("fan")).apply {
-            // Named for TalkBack, as HA names the slider (the attribute it sets).
-            contentDescription = "Speed"
-            onChange = { pct -> stateLabel.text = if (pct <= 0) "Off" else "$pct%" }
-            onRelease = { pct ->
-                ctx.callService("fan", "set_percentage", JSONObject().put("entity_id", id).put("percentage", pct), null)
-            }
-        }
-        addPill(slider)
-        val power = circleButton("mdi:power", HaText.ui("ui.card.common.toggle"), 52f, 24f) { optimisticToggle(id, "fan", ctx.store[id]?.state != "on") }
-        addCentered(power, topDp = dockGap, widthDp = 52f, heightDp = 52f)
-        controlsGap()
-        var lastPct: Int? = initial?.takeIf { it.state == "on" }?.let { (it.attributes["percentage"] as? Number)?.toInt() }?.takeIf { it > 0 }
-        return { s ->
-            val on = s?.state == "on"
-            val pct = (s?.attributes?.get("percentage") as? Number)?.toInt()?.takeIf { it > 0 }
-            if (!slider.adjusting) {
-                stateLabel.text = when {
-                    s == null -> HaText.ui("state.default.unknown")
-                    s.isUnavailable -> s.formattedState()
-                    on && pct != null -> "$pct%"
-                    on -> "On"
-                    else -> "Off"
-                }
-            }
-            slider.active = on
-            when {
-                !on -> slider.setPercent(0)
-                pct != null -> {
-                    lastPct = pct
-                    slider.setPercent(pct)
-                }
-                // Optimistic `on` before HA reports `percentage`: no flash to 100%.
-                else -> lastPct?.let { slider.setPercent(it) }
-            }
             timeLabel.text = relativeTime(s)
         }
     }
