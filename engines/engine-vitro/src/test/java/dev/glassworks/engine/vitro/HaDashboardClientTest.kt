@@ -2841,6 +2841,25 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun haClimatePanelIsGeneratedAgainWhenTheSensorWordsArriveAfterIt() {
+        // CodeRabbit on #1940: HA's panel generates again when `hass.localize` changes, so an area's sensor named before
+        // the integrations' words arrive takes their name once they do, not HA's English fallback for good.
+        server.otherPanels = mapOf("climate" to "climate")
+        server.initialEntities = JSONObject("""{"sensor.lounge_t": {"s": "21", "a": {"device_class": "temperature"}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities": [{"ei": "sensor.lounge_t", "ai": "lounge"}], "entity_categories": {}}""")
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge", "temperature_entity_id": "sensor.lounge_t"}]""")
+        server.componentTranslations = JSONObject().put("component.sensor.entity_component.temperature.name", "Température")
+        server.holdComponentTranslations = true
+        val c = connected()
+        c.fetchDashboard("climate")
+        fun name() = listener.configs.lastOrNull { it.first == "climate" }?.second?.views?.single()?.sections
+            ?.flatMap { it.cards }?.firstOrNull { it.raw.optString("entity") == "sensor.lounge_t" }?.raw?.optString("name")
+        awaitCondition("the Climate panel, its sensor named before the words") { name() == "Temperature" }
+        server.releaseComponentTranslations()
+        awaitCondition("the sensor's name in the words") { name() == "Température" }
+    }
+
+    @Test
     fun haClimatePanelNotListedForTheUserIsHaFrontendsToAnswer() {
         // HA lists the Lights panel here, not the Climate one: HA's frontend answers `/climate`.
         server.otherPanels = mapOf("light" to "light")
