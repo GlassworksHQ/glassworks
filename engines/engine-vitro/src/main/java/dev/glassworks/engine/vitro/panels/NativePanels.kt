@@ -1,0 +1,62 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.panels
+
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+
+/**
+ * The pages of HA's frontend that Vitro draws itself, other than dashboards (#1736): HA's History panel, in its narrow
+ * layout. A page shows over the native view, as More Info's sheet does, on the page's session; any other page, and a
+ * layout it doesn't draw yet, stays HA's frontend's.
+ */
+internal object NativePanels {
+    /** HA's breakpoint for its narrow layout (`home-assistant-main`: `(max-width: 870px)`), CSS px. */
+    const val NARROW_MAX_CSS = 870f
+
+    /**
+     * Why HA's frontend shows [url] rather than a native panel, or null when Vitro draws it. Only HA's History panel,
+     * only as HA draws it at [widthCss] or less ([NARROW_MAX_CSS]: the sources pane closed), and only for entity
+     * targets: a device, area, floor or label resolves through registries the native panel doesn't read yet.
+     */
+    fun frontendReason(url: String, widthCss: Float): String? {
+        if (!HistoryQuery.isHistory(url)) return "not a panel Vitro draws"
+        if (widthCss > NARROW_MAX_CSS) return "the History panel's sources pane (wider than ${NARROW_MAX_CSS.toInt()} px)"
+        val q = HistoryQuery.of(url, 0L)
+        if (q.targets.keys.any { it != "entity_id" }) return "the History panel's device, area, floor or label targets"
+        return null
+    }
+}
+
+/** The native panel on screen over this view, or null. */
+internal val VitroView.nativePanel: HistoryPanelView?
+    get() = (0 until childCount).map { getChildAt(it) }.filterIsInstance<HistoryPanelView>().lastOrNull()
+
+/**
+ * Shows HA's History panel for [url] over this view (#1736), in its theme, on its session. False without a session
+ * (nothing to read the history with): the caller hands the page to HA's frontend then.
+ */
+internal fun VitroView.showHistoryPanel(
+    url: String, nowMs: Long, onFrontend: (String) -> Unit, onNavigate: (String) -> Unit, onBack: () -> Unit,
+): Boolean {
+    val ctx: VitroCardContext = cardContext(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName), viewIndex = -1) ?: return false
+    closeNativePanel()
+    closeMoreInfo()
+    val panel = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs), onFrontend, onNavigate, onBack)
+    addView(panel, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    return true
+}
+
+/** Closes the native panel, if one shows: the view under it is on screen again. True when one did. */
+internal fun VitroView.closeNativePanel(): Boolean {
+    val panel = nativePanel ?: return false
+    panel.stop()
+    removeView(panel as View)
+    return true
+}
