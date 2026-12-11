@@ -41,7 +41,7 @@ object LightPanel {
     fun uses(dashboard: JSONObject?, urlPath: String?): Boolean {
         if (urlPath != PANEL) return false
         val views = dashboard?.optJSONArray("views") ?: return false
-        return views.length() == 1 && views.optJSONObject(0)?.optJSONObject("strategy")?.optString("type") == TYPE
+        return views.length() == 1 && views.optJSONObject(0)?.optJSONObject("strategy")?.opt("type") == TYPE
     }
 
     /**

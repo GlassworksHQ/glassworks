@@ -974,7 +974,7 @@ class VitroEngine(
                 if (!disposed && nativeActive && displayedDashboard != null && displayedDashboard == (currentOrigin to currentDashboardPath)) {
                     val url = buildViewUrl(currentOrigin, currentDashboardPath, v.path ?: v.index.toString())
                     if (url != null) {
-                        val withDialog = "$url?more-info-entity-id=${java.net.URLEncoder.encode(entityId, "UTF-8")}" +
+                        val withDialog = "$url${if ('?' in url) '&' else '?'}more-info-entity-id=${java.net.URLEncoder.encode(entityId, "UTF-8")}" +
                             (moreInfoView?.let { "&more-info-view=${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: "")
                         Log.i(logTag, "Vitro doesn't draw $reason; Home Assistant's frontend shows ${forLog(url)} with its dialog")
                         leaveNativeDashboard()

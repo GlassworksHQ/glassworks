@@ -250,6 +250,30 @@ class PlainConfigParityTest {
         assertTrue(texts(c).toString(), "—" in texts(c))
     }
 
+    @Test fun aHeadingBadgeShowsOnlyWhileItsVisibilityHolds() {
+        // HA's hui-heading-badge (ConditionalListenerMixin): a badge whose `visibility` fails is `display: none`, out of
+        // the row, gap and height. The Lights panel's area headings (light-view-strategy.ts) show a small screen's Off
+        // button while no light is on and its On button while one is, and neither on a screen of two columns.
+        put("light.a", "off")
+        val json = """{"type": "heading", "heading": "Kitchen", "heading_style": "subtitle", "badges": [
+            {"type": "button", "icon": "mdi:power", "text": "Off", "visibility": [{"condition": "view_columns", "max": 1},
+              {"condition": "not", "conditions": [{"condition": "or", "conditions": [{"condition": "state", "entity": "light.a", "state": "on"}]}]}]},
+            {"type": "button", "icon": "mdi:power", "color": "orange", "text": "On", "visibility": [{"condition": "view_columns", "max": 1},
+              {"condition": "or", "conditions": [{"condition": "state", "entity": "light.a", "state": "on"}]}]}]}"""
+        val narrow = dev.glassworks.engine.vitro.cards.HeadingCardView(ctx().apply { scope.viewColumns = 1 }, card(json))
+        idle()
+        assertTrue(texts(narrow).toString(), "Off" in texts(narrow) && "On" !in texts(narrow))
+        put("light.a", "on")
+        idle()
+        assertTrue(texts(narrow).toString(), "On" in texts(narrow) && "Off" !in texts(narrow))
+        val wide = dev.glassworks.engine.vitro.cards.HeadingCardView(ctx().apply { scope.viewColumns = 2 }, card(json))
+        idle()
+        assertTrue(texts(wide).toString(), "On" !in texts(wide) && "Off" !in texts(wide))
+        // No badge shows: the row is the subtitle's 16.8 px line, not the 26 px button's, at the bottom of the card's 24 px.
+        assertEquals(((24f - 16.8f) * activity.resources.displayMetrics.density).roundToInt(), wide.paddingTop)
+        assertEquals(0, narrow.paddingTop)
+    }
+
     @Test fun mushroomCardsOnTheTilePathTakeMushroomsIconColors() {
         // Mushroom 5.3.0's renderIcon (HA's references: mushroom-cover-closing, mushroom-entity-timestamp).
         val theme = ThemeResolver.resolve(ThemeCatalog(), true)

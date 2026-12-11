@@ -1303,6 +1303,8 @@ class VitroEngineTest {
         assertEquals("$base/wall-test/living", buildViewUrl("$base/", "wall-test", "living"))
         assertEquals("$base/lovelace/0", buildViewUrl(base, null, "0"))
         assertEquals("$base/lovelace/0", buildViewUrl(base, "  ", "0"))
+        // The Lights panel's one view has no path: its address is the panel's, with its back arrow.
+        assertEquals("$base/light?historyBack=1", buildViewUrl("$base/", "light", "0"))
         assertNull(buildViewUrl(null, "wall-test", "living"))
         assertNull(buildViewUrl("", "wall-test", "living"))
         // And the parser reads it back.
