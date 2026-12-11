@@ -25,6 +25,7 @@ import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.showRelativeOr
@@ -150,6 +151,23 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         badgesRow.addView(v, lp)
     }
 
+    /**
+     * The badges' gaps again after one was hidden or shown ([View.GONE]: HA's `display: none` takes it out of the flex
+     * row, gap and all): [gap] before each shown badge but the first shown.
+     */
+    fun restackBadges() {
+        var first = true
+        for (i in 0 until badgesRow.childCount) {
+            val v = badgesRow.getChildAt(i)
+            if (v.visibility == GONE) continue
+            val lp = v.layoutParams as LinearLayout.LayoutParams
+            val margin = if (first) 0 else gap
+            if (lp.marginStart != margin) { lp.marginStart = margin; v.layoutParams = lp }
+            first = false
+        }
+        requestLayout()
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         val bounded = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED
@@ -225,21 +243,37 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // 25.6 px line, the subtitle 14 px / 500 on a 16.8 px one, 20 px badges beside them. The card is at least 24 px
         // tall with the row at its bottom (`min-height: 24px; justify-content: flex-end`), so a short row sits lower.
         val badgeConfigs = headingBadges(config.raw)
-        // A badge is 20 px tall, a button badge `--ha-heading-badge-size` (26 px, hui-button-heading-badge).
-        val badgeHeight = when {
-            badgeConfigs.length() == 0 -> 0f
-            (0 until badgeConfigs.length()).any { badgeConfigs.optJSONObject(it)?.optString("type") == "button" } -> 26f
-            else -> 20f
+        // Each badge's `visibility` (HA's hui-heading-badge hides one whose conditions fail, `display: none`), and
+        // whether it's a button badge: what the row's height reads, from the badges that show.
+        val badgeConditions = (0 until badgeConfigs.length()).map { VisibilityCondition.parseList(badgeConfigs.optJSONObject(it)?.optJSONArray("visibility")) }
+        val badgeIsButton = (0 until badgeConfigs.length()).map { badgeConfigs.optJSONObject(it)?.optString("type") == "button" }
+        fun badgeShown(i: Int) = badgeConditions[i].all { c ->
+            VisibilityCondition.evaluateAt(c, ctx.now(), { id -> ctx.store[id] }, ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024,
+                ctx.haUser().optString("id", "").ifEmpty { null }, ctx.scope.viewColumns)
         }
-        val rowHeight = maxOf(if (isSubtitle) 16.8f else 25.6f, if (config.icon.isNullOrBlank()) 0f else 18f, badgeHeight)
-        setPadding(ctx.px(4f), ((cardMinHeight - rowHeight).coerceAtLeast(0f) * ctx.dp).roundToInt(), ctx.px(4f), 0)
         val textColor = if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
 
         // HA's `hui-heading-card`: [icon] heading ........ [entity badges]
-        val row = HeadingRow(ctx).apply {
-            minimumHeight = (rowHeight * ctx.dp).roundToInt()
-            lineBox = rowHeight * ctx.dp
+        val row = HeadingRow(ctx)
+        // A badge is 20 px tall, a button badge `--ha-heading-badge-size` (26 px, hui-button-heading-badge); a hidden one none.
+        fun rowHeightFor(shown: List<Int>): Float {
+            val badgeHeight = when {
+                shown.isEmpty() -> 0f
+                shown.any { badgeIsButton[it] } -> 26f
+                else -> 20f
+            }
+            // The heading's icon and a tap_action's chevron (`ha-icon-next`) are 18 px flex items of the row (`--mdc-icon-size`).
+            val icons = !config.icon.isNullOrBlank() || ActionConfig.parse(config.raw.optJSONObject("tap_action"), "none").action != "none"
+            return maxOf(if (isSubtitle) 16.8f else 25.6f, if (icons) 18f else 0f, badgeHeight)
         }
+        var rowHeight = 0f
+        fun applyRowHeight(height: Float) {
+            rowHeight = height
+            row.minimumHeight = (height * ctx.dp).roundToInt()
+            row.lineBox = height * ctx.dp
+            setPadding(ctx.px(4f), ((cardMinHeight - height).coerceAtLeast(0f) * ctx.dp).roundToInt(), ctx.px(4f), 0)
+        }
+        applyRowHeight(rowHeightFor(badgeConfigs.indices().filter { badgeShown(it) }))
         val content = row.content
         config.icon?.takeIf { it.isNotBlank() }?.let { iconName ->
             content.addView(MdiIconView(ctx.context).apply { setIcon(iconName, textColor) },
@@ -256,8 +290,10 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // in a 20 px row of badges), so the title's box is the row's, and only the baseline is rounded, once: 2.4 + 19.6
         // px is 22, where rounding each would give 23.
         val titleLine = hView.textSize * (if (isSubtitle) 1.2f else 1.6f)
-        val titleBox = maxOf(rowHeight * ctx.dp, titleLine)
+        var title = ""
         fun setTitle(t: String) {
+            title = t
+            val titleBox = maxOf(rowHeight * ctx.dp, titleLine)
             val fm = hView.paint.fontMetrics
             val above = (titleBox - titleLine) / 2f + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, hView.textSize, titleLine)
             val sb = android.text.SpannableStringBuilder(t)
@@ -283,14 +319,31 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             VitroAccess.role(content, A11yRole.BUTTON)
             content.setGuardedClickListener { ctx.performAction(headingAction, null) }
         }
+        val conditional = ArrayList<Pair<Int, View>>()
         for (i in 0 until badgeConfigs.length()) {
             // A bare entity id is an entity badge of that entity, with the defaults.
             val badge = badgeConfigs.optJSONObject(i)
                 ?: badgeConfigs.opt(i)?.let { it as? String }?.let { JSONObject().put("type", "entity").put("entity", it) }
-            when {
-                badge?.optString("type") == "button" -> row.addBadge(buildButtonBadge(badge))
-                else -> badge?.takeIf { it.optString("entity", "").contains('.') }?.let { row.addBadge(buildBadge(it)) }
+            val view = when {
+                badge?.optString("type") == "button" -> buildButtonBadge(badge)
+                else -> badge?.takeIf { it.optString("entity", "").contains('.') }?.let { buildBadge(it) }
+            } ?: continue
+            row.addBadge(view)
+            if (badgeConditions[i].isNotEmpty()) conditional += i to view
+        }
+        if (conditional.isNotEmpty()) {
+            // Checked again on every change of an entity the conditions read, and as the card is shown again.
+            val checkBadges = {
+                conditional.forEach { (i, v) -> v.visibility = if (badgeShown(i)) VISIBLE else GONE }
+                row.restackBadges()
+                val height = rowHeightFor(badgeConfigs.indices().filter { badgeShown(it) })
+                if (height != rowHeight) { applyRowHeight(height); setTitle(title) }
             }
+            checkBadges()
+            refreshers += checkBadges
+            val ids = LinkedHashSet<String>()
+            conditional.forEach { (i, _) -> badgeConditions[i].forEach { it.referencedEntities(ids) } }
+            ids.forEach { id -> bind { ctx.store.subscribe(id) { ctx.main.post { checkBadges() } } } }
         }
         if (heading.isNotEmpty() || content.childCount > 1 || row.hasBadges) addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
@@ -453,7 +506,15 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         unsubs.clear()
     }
 
+    /** A resize the activity isn't recreated for (a split screen): a badge's `screen` condition reads the new width. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        refreshers.forEach { it() }
+    }
+
     companion object {
+        private fun JSONArray.indices(): List<Int> = (0 until length()).toList()
+
         /**
          * A heading's badges: `badges`, then the deprecated `entities` HA's `migrateHeadingCardConfig` appends to them
          * (hui-heading-card.ts, 2026.12).

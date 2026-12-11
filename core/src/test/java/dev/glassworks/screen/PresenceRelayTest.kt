@@ -21,7 +21,7 @@ import org.robolectric.annotation.Config
 class PresenceRelayTest {
     private val ctx: Context get() = RuntimeEnvironment.getApplication()
 
-    private class Sensor(val present: Boolean) : PresenceSource {
+    private class Sensor(val present: Boolean, override val seesRoom: Boolean = true) : PresenceSource {
         var listener: ((Boolean, Float) -> Unit)? = null
         var range: Float? = null
         override fun start(context: Context, onReading: (Boolean, Float) -> Unit) { listener = onReading }
@@ -54,6 +54,33 @@ class PresenceRelayTest {
         r.offer(false, 0f)
         assertEquals(listOf(true to 0.2f), got)
         assertFalse(r.ownSensor(ctx))
+    }
+
+    @Test fun aSensorThatSeesOnlyAHandIsNoRoomSensor() {
+        // #1922: a phone's proximity sensor is the frame's own, but the camera pane still watches beside it.
+        val hand = PresenceRelay(Sensor(present = true, seesRoom = false))
+        assertTrue(hand.ownSensor(ctx))
+        assertFalse(hand.roomSensor(ctx))
+        assertTrue(PresenceRelay(Sensor(present = true)).roomSensor(ctx))
+        assertFalse("not on this device", PresenceRelay(Sensor(present = false)).roomSensor(ctx))
+        assertFalse(PresenceRelay(null).roomSensor(ctx))
+    }
+
+    @Test fun someoneIsNearWhileEitherTheSensorOrThePaneSaysSo() {
+        val s = Sensor(present = true, seesRoom = false)
+        val r = PresenceRelay(s)
+        val got = mutableListOf<Boolean>()
+        r.start(ctx) { near, _ -> got += near }
+        r.offer(true, 0.4f) // the camera sees someone across the room
+        s.listener!!(false, 5f) // the proximity sensor sees no hand: still near
+        s.listener!!(true, 0f) // a hand over the sensor
+        r.offer(false, 0f) // the camera sees nobody, the hand is still there
+        s.listener!!(false, 5f) // the hand goes
+        assertEquals(listOf(true, true, true, true, false), got)
+        r.stop(ctx)
+        r.start(ctx) { near, _ -> got += near }
+        s.listener!!(false, 5f)
+        assertEquals("a new start forgets the old readings", false, got.last())
     }
 
     @Test fun aFrameWithNoSensorHasNoneOfItsOwn() {

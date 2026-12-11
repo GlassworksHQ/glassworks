@@ -179,7 +179,13 @@ class CoreSettings(
      */
     private fun presence(): List<SettingsItem> = when (val p = hardware.presence) {
         is ScreenHardware.Presence.Sensor -> listOfNotNull(
-            wake(if (p.ranged) "Uses the presence sensor${range()}" else "Uses the proximity sensor"),
+            wake(
+                when {
+                    p.ranged -> "Uses the presence sensor${range()}"
+                    p.pane?.on == true -> "Uses the ${p.pane.title} pane and the proximity sensor"
+                    else -> "Uses the proximity sensor"
+                },
+            ),
             if (p.ranged) rangeSlider() else null,
         )
         is ScreenHardware.Presence.Pane ->

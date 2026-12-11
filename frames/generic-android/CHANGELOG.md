@@ -16,6 +16,9 @@ line of each version is what Home Assistant shows on the update card. A change o
   app closed when it restarted to load your Home Assistant, and you had to open it again. Android blocked the restart's
   reopening, because the app wasn't on screen by then. It now reopens itself while it's still on screen, so setup goes
   on by itself. The menu's Restart app and switching engines had the same problem and are fixed too (#1926).
+- **On a phone, the Camera pane wakes the screen when someone walks up.** A phone's proximity sensor only sees a hand
+  a few centimetres away, but the Camera pane treated it as the panel's own presence sensor and kept the camera closed
+  (#1922). The camera now watches for people alongside it, and a hand over the proximity sensor still wakes the screen.
 
 ## [1.1.2] - 2026-12-10
 

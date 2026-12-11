@@ -36,8 +36,17 @@ object HomeEntityFilters {
     /** One `hass.devices` entry. */
     class Device(val id: String, val areaId: String? = null, val parentDeviceId: String? = null)
 
-    /** One `hass.areas` entry: its floor, and the sensor it shows its temperature from (the overview's area card reads it). */
-    class Area(val id: String, val floorId: String? = null, val temperatureEntityId: String? = null, val humidityEntityId: String? = null)
+    /**
+     * One `hass.areas` entry: its floor, the sensors it shows its temperature and humidity from (the overview's area card
+     * reads them), and its name (the Lights panel's headings read it).
+     */
+    class Area(
+        val id: String,
+        val floorId: String? = null,
+        val temperatureEntityId: String? = null,
+        val humidityEntityId: String? = null,
+        val name: String = "",
+    )
 
     /** One `hass.floors` entry: its name, icon and level (the overview's floor heading reads them). */
     class Floor(val id: String, val name: String = "", val icon: String? = null, val level: Int? = null)
@@ -95,7 +104,11 @@ object HomeEntityFilters {
                         )
                     },
                     devices = devices?.each().orEmpty().associate { (id, d) -> id to Device(id, d.text("area_id"), d.text("parent_device_id")) },
-                    areas = areas.mapNotNull { a -> a.text("area_id")?.let { Area(it, a.text("floor_id"), a.text("temperature_entity_id"), a.text("humidity_entity_id")) } },
+                    areas = areas.mapNotNull { a ->
+                        a.text("area_id")?.let {
+                            Area(it, a.text("floor_id"), a.text("temperature_entity_id"), a.text("humidity_entity_id"), if (a.isNull("name")) "" else a.optString("name", ""))
+                        }
+                    },
                     floors = floors.mapNotNull { f ->
                         f.text("floor_id")?.let {
                             // A level is a whole number HA's `switch` can match; any other (none, a fraction, one past

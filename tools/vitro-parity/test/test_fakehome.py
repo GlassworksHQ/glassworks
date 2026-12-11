@@ -816,6 +816,29 @@ class Cameras(unittest.TestCase):
         self.assertEqual(diffs, [])
 
 
+SERVICE_NAME = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+
+
+def without_action_names(v):
+    """[v] without its actions' literal service names (`perform_action: light.turn_on`): a service is no entity. A
+    template there (button-card's `[[[ … ]]]`) stays, with the entities it reads."""
+    if isinstance(v, dict):
+        return {k: without_action_names(x) for k, x in v.items()
+                if not (k in ("perform_action", "service") and isinstance(x, str) and SERVICE_NAME.match(x))}
+    if isinstance(v, list):
+        return [without_action_names(x) for x in v]
+    return v
+
+
+class ActionNamesTest(unittest.TestCase):
+    def test_a_literal_service_is_no_entity_and_a_templates_entities_stay(self):
+        card = {"tap_action": {"perform_action": "light.turn_on", "service": "light.toggle"},
+                "hold_action": {"service": "[[[ return states['light.kitchen'].state === 'on' ? 'light.turn_off' : 'light.turn_on'; ]]]"}}
+        named = set(ID.findall(json.dumps(without_action_names(card))))
+        self.assertEqual(without_action_names(card)["tap_action"], {})
+        self.assertIn("light.kitchen", named)
+
+
 class Corpus(unittest.TestCase):
     """The committed corpus: each case's fixture serves what its card shows, and is made up."""
 
@@ -834,7 +857,8 @@ class Corpus(unittest.TestCase):
             if not isinstance(fx, dict):
                 missing.append(f"{cid}: no fixture")
                 continue
-            named = {m for m in ID.findall(json.dumps(doc.get("card") or doc.get("view_config"))) if m.split(".")[0] in DOMAINS and not m.startswith("sun.") and not m.split(".", 1)[1].startswith("missing")}
+            # An action's name (`perform_action: light.turn_on`, the Lights panel's heading badges) is a service, no entity.
+            named = {m for m in ID.findall(json.dumps(without_action_names(doc.get("card") or doc.get("view_config")))) if m.split(".")[0] in DOMAINS and not m.startswith("sun.") and not m.split(".", 1)[1].startswith("missing")}
             named = {m for m in named if not re.match(r"^(todo|calendar|person)\.(item|event)", m)}
             # A transition case (transitions.py): its states before, then its change; what it expects is the state after.
             change = (doc.get("transition") or {}).get("states") or {}

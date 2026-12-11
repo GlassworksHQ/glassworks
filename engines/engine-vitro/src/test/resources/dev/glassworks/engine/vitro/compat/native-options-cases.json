@@ -751,7 +751,13 @@
     { "what": "weather-forecast: forecast_slots 0 falls back to HA's frontend", "route": "frontend",
       "card": { "type": "weather-forecast", "entity": "weather.home", "forecast_type": "daily", "forecast_slots": 0 } },
     { "what": "weather-forecast: unknown forecast_type falls back to HA's frontend", "route": "frontend",
-      "card": { "type": "weather-forecast", "entity": "weather.home", "forecast_type": "weekly" } }
+      "card": { "type": "weather-forecast", "entity": "weather.home", "forecast_type": "weekly" } },
+    { "what": "the Lights panel's area heading: badges shown by their visibility (light-view-strategy.ts)", "route": "native",
+      "card": { "heading_style": "subtitle", "type": "heading", "heading": "Kitchen", "tap_action": { "action": "navigate", "navigation_path": "/home/areas-kitchen" }, "badges": [{ "type": "button", "icon": "mdi:power", "text": "Off", "label": "Off, turn on all lights in Kitchen", "tap_action": { "action": "perform-action", "perform_action": "light.turn_on", "target": { "area_id": "kitchen" } }, "visibility": [{ "condition": "view_columns", "max": 1 }, { "condition": "not", "conditions": [{ "condition": "or", "conditions": [{ "condition": "state", "entity": "light.kitchen", "state": "on" }] }] }] }, { "type": "entity", "entity": "light.kitchen", "visibility": [{ "condition": "screen", "media_query": "(min-width: 600px)" }, { "condition": "numeric_state", "entity": "light.kitchen", "attribute": "brightness", "above": 10 }] }] } },
+    { "what": "a heading badge shown by a time condition, which a badge doesn't follow yet", "route": "frontend",
+      "card": { "type": "heading", "heading": "Kitchen", "badges": [{ "type": "button", "icon": "mdi:power", "text": "Off", "visibility": [{ "condition": "time", "after": "08:00:00" }] }] } },
+    { "what": "a heading badge shown by a user condition, which a badge doesn't follow yet", "route": "frontend",
+      "card": { "type": "heading", "heading": "Kitchen", "badges": [{ "type": "entity", "entity": "light.kitchen", "visibility": [{ "condition": "user", "users": ["0123456789abcdef"] }] }] } }
   ],
   "views": [
     { "what": "a sections view with only badges: HA draws its badges in the header and never its `cards` (an unused custom card there doesn't count)", "route": "native",
