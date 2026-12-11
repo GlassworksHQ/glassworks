@@ -81,7 +81,7 @@ describe('the early script', () => {
 const steps = [
   { name: 'Connect', mark: 'done' as const },
   { name: 'Install', mark: 'now' as const },
-  { name: 'Set up', mark: 'next' as const },
+  { name: 'Set up', mark: 'todo' as const },
 ];
 
 describe('screens', () => {

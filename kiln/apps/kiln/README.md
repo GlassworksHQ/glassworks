@@ -232,7 +232,7 @@ one on the app, update `REPORT_APP_PRIVATE_KEY`, redeploy, then delete the old k
 ## Languages
 
 Kiln speaks the browser's language, or the one picked in the header, which this browser remembers (`kiln.lang`). The
-panel's `/setup` page speaks the phone's or computer's language. The plan is in [docs/i18n.md](../../../docs/i18n.md),
+panel's `/setup` page speaks the phone's or computer's language. The plan is `docs/i18n.md` (#1918),
 and the formatter both share is [`@glassworks/i18n`](../../packages/i18n) (the same ICU subset as the panel apps, held
 to `tools/i18n/message-vectors.json`).
 
