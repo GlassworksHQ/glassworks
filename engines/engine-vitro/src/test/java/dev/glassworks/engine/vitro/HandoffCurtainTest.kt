@@ -40,7 +40,7 @@ class HandoffCurtainTest {
 
     private fun curtain() = HandoffCurtain(container, native, Handler(Looper.getMainLooper()), dark = { true }, animating = { animations })
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
-    private fun wait(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     @Test
     fun theNativeViewIsRaisedOverThePageWithoutAShadow() {
@@ -55,23 +55,23 @@ class HandoffCurtainTest {
         c.forward(nativeShown = true) { settled += "gone" }
         assertEquals(Step.OPENING, c.step)
         assertTrue(c.covering)
-        wait(HandoffCurtain.VEIL_DELAY_MS - 10)
+        after(HandoffCurtain.VEIL_DELAY_MS - 10)
         assertNull("no veil within the first 150 ms", c.veil)
-        wait(20)
+        after(20)
         val veil = c.veil ?: throw AssertionError("a veil after 150 ms")
         assertEquals(HandoffCurtain.LABEL, veil.label.text.toString())
         assertTrue("over everything", veil.translationZ > native.translationZ)
         assertTrue("it takes the touches meant for the native view", veil.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 1f, 1f, 0)))
-        wait(1_000)
+        after(1_000)
         assertEquals("still loading: the native view stays", emptyList<String>(), settled)
         assertEquals(1f, native.alpha)
 
         c.painted()
         assertEquals(Step.REVEALING, c.step)
-        wait(HandoffCurtain.FADE_MS / 2)
+        after(HandoffCurtain.FADE_MS / 2)
         assertTrue("half way out", native.alpha in 0.05f..0.95f)
         assertEquals(emptyList<String>(), settled)
-        wait(HandoffCurtain.FADE_MS)
+        after(HandoffCurtain.FADE_MS)
         assertEquals(Step.IDLE, c.step)
         assertEquals(listOf("gone"), settled)
         assertNull(c.veil)
@@ -83,11 +83,11 @@ class HandoffCurtainTest {
     fun aQuickPageCutsStraightIn() {
         val c = curtain()
         c.forward(nativeShown = true) { settled += "gone" }
-        wait(HandoffCurtain.VEIL_DELAY_MS - 50)
+        after(HandoffCurtain.VEIL_DELAY_MS - 50)
         c.painted()
         assertEquals(listOf("gone"), settled)
         assertEquals(Step.IDLE, c.step)
-        wait(1_000)
+        after(1_000)
         assertNull("no veil after either", c.veil)
     }
 
@@ -96,7 +96,7 @@ class HandoffCurtainTest {
         animations = false
         val c = curtain()
         c.forward(nativeShown = true) { settled += "gone" }
-        wait(HandoffCurtain.VEIL_DELAY_MS + 10)
+        after(HandoffCurtain.VEIL_DELAY_MS + 10)
         assertEquals("no fade in", 1f, c.veil!!.alpha)
         c.painted()
         assertEquals(listOf("gone"), settled)
@@ -112,9 +112,9 @@ class HandoffCurtainTest {
     fun aPageThatNeverPaintsIsUncoveredAfterTheCap() {
         val c = curtain()
         c.forward(nativeShown = true) { settled += "gone" }
-        wait(HandoffCurtain.CAP_MS - 100)
+        after(HandoffCurtain.CAP_MS - 100)
         assertEquals(emptyList<String>(), settled)
-        wait(100 + HandoffCurtain.FADE_MS + 50)
+        after(100 + HandoffCurtain.FADE_MS + 50)
         assertEquals(listOf("gone"), settled)
     }
 
@@ -133,10 +133,10 @@ class HandoffCurtainTest {
         assertEquals(Step.RETURNING, c.step)
         assertEquals(0f, native.alpha)
         assertFalse("the page stays until the native view is in", c.covering)
-        wait(HandoffCurtain.FADE_MS / 2)
+        after(HandoffCurtain.FADE_MS / 2)
         assertTrue(native.alpha in 0.05f..0.95f)
         assertEquals(emptyList<String>(), settled)
-        wait(HandoffCurtain.FADE_MS)
+        after(HandoffCurtain.FADE_MS)
         assertEquals(listOf("page gone"), settled)
         assertEquals(1f, native.alpha)
         assertEquals(Step.IDLE, c.step)
@@ -146,13 +146,13 @@ class HandoffCurtainTest {
     fun backBeforeThePagePaintedNeedsNoFade() {
         val c = curtain()
         c.forward(nativeShown = true) { settled += "gone" }
-        wait(HandoffCurtain.VEIL_DELAY_MS + 10)
+        after(HandoffCurtain.VEIL_DELAY_MS + 10)
         c.back(fallbackShown = true) { settled += "page gone" }
         assertEquals("the native view never left: it isn't hidden", listOf("page gone"), settled)
         assertEquals(1f, native.alpha)
         assertNull(c.veil)
         assertEquals(Step.IDLE, c.step)
-        wait(HandoffCurtain.CAP_MS)
+        after(HandoffCurtain.CAP_MS)
         assertEquals("nothing left to fire", listOf("page gone"), settled)
     }
 
@@ -160,7 +160,7 @@ class HandoffCurtainTest {
     fun aNewHandOffSettlesTheOneUnderWay() {
         val c = curtain()
         c.back(fallbackShown = true) { settled += "page gone" }
-        wait(HandoffCurtain.FADE_MS / 3)
+        after(HandoffCurtain.FADE_MS / 3)
         c.forward(nativeShown = true) { settled += "gone" }
         assertEquals("the return completes first", listOf("page gone"), settled)
         assertEquals(1f, native.alpha)
