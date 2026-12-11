@@ -391,20 +391,28 @@ class SectionsViewChromeTest {
     }
 
     @Config(qualifiers = "w400dp-h800dp-port-mdpi")
-    @Test fun eachTabKeepsItsScroll() {
-        // HA's `_toggleView` keeps each tab's `scrollY` and goes back to it once the tab is drawn: a long tab left
-        // scrolled is where it was when it comes back, not at its top (the other tab's height clamps a scroll made
-        // before the layout), and the view built again keeps both.
-        val vv = render(labelled(tiles = 40, sideTiles = 40), w = 400, h = 800)
-        val scroll = vv.currentScroll()!!
-        scroll.scrollTo(0, 500)
+    @Test fun aLongTabComesBackWhereItWasLeft() {
+        // HA's `_toggleView` keeps each tab's `scrollY` and goes back to it once the tab is drawn. A short sidebar's
+        // tab is laid out last: a scroll made before the content is laid out again would be clamped to the sidebar's
+        // height, and the content would come back at its top.
+        val vv = render(labelled(tiles = 40, sideTiles = 1), w = 400, h = 800)
+        vv.currentScroll()!!.scrollTo(0, 500)
         vv.tabs()!!.option("Activity").performClick()
         draw(vv, 400, 800)
-        assertEquals("the sidebar's tab starts at its top", 0, vv.currentScroll()!!.scrollY)
-        vv.currentScroll()!!.scrollTo(0, 300)
+        assertEquals("the short sidebar at its top", 0, vv.currentScroll()!!.scrollY)
         vv.tabs()!!.option("Devices").performClick()
         draw(vv, 400, 800)
         assertEquals("the content where it was left", 500, vv.currentScroll()!!.scrollY)
+    }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun bothTabsScrollsStayWhenTheViewIsBuiltAgain() {
+        val vv = render(labelled(tiles = 40, sideTiles = 40), w = 400, h = 800)
+        vv.tabs()!!.option("Activity").performClick()
+        draw(vv, 400, 800)
+        vv.currentScroll()!!.scrollTo(0, 300)
+        vv.tabs()!!.option("Devices").performClick()
+        draw(vv, 400, 800)
         vv.setUserTheme(null, true)
         draw(vv, 400, 800)
         vv.tabs()!!.option("Activity").performClick()
