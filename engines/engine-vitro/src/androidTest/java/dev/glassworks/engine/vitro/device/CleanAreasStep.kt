@@ -15,30 +15,50 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 
 /**
  * A More Info screen's `moreInfoCleanAreas` (#1907, lib/batches.mjs): in Vitro's open sheet, the vacuum's "Cleaning ·
- * By area", then, once its areas are in (10 s at most), each area of [picks] (area ids) tapped in order, found by its
- * name in the area registry, as the web probe does in HA's dialog (lib/devicepage.mjs `moreInfoDialog`).
+ * By area" once it shows, then, once every requested area's card is in, each area of [picks] (area ids) tapped in
+ * order, found by its name in the area registry, as the web probe does in HA's dialog (lib/devicepage.mjs
+ * `moreInfoDialog`).
  */
 internal object CleanAreasStep {
     private const val TAG = "VitroDeviceParity"
 
-    fun run(page: Page, id: String, picks: List<String>, onMain: (() -> Unit) -> Unit, cards: () -> Int) {
-        onMain {
-            val button = sheetViews(page).filterIsInstance<VacuumCleanAreasButton>().firstOrNull { it.isShown }
-            if (button == null) Log.w(TAG, "$id: the vacuum's More Info has no clean-areas button") else button.performClick()
+    /**
+     * Opens the view and picks [picks]; null when it did, else why not, and the screen isn't judged: its dialog shows
+     * something other than the case. Each wait is [WAIT_MS] at most.
+     */
+    fun run(page: Page, id: String, picks: List<String>, onMain: (() -> Unit) -> Unit, main: (() -> Any?) -> Any?): String? {
+        // The button shows once the vacuum's state is in, which may come after the sheet opens.
+        var t0 = SystemClock.elapsedRealtime()
+        var button: VacuumCleanAreasButton? = null
+        while (button == null && SystemClock.elapsedRealtime() - t0 < WAIT_MS) {
+            button = main { sheetViews(page).filterIsInstance<VacuumCleanAreasButton>().firstOrNull { it.isShown && it.isEnabled } } as VacuumCleanAreasButton?
+            if (button == null) SystemClock.sleep(100)
         }
-        val t0 = SystemClock.elapsedRealtime()
-        while (cards() == 0 && SystemClock.elapsedRealtime() - t0 < 10_000) SystemClock.sleep(100)
-        onMain {
-            for (area in picks) {
-                val name = HaDisplay.areas[area]?.name
-                val card = sheetViews(page).filterIsInstance<AreaPickCard>().firstOrNull { it.isShown && it.contentDescription == name }
-                if (card == null) Log.w(TAG, "$id: the clean-areas view has no area $area") else card.performClick()
-            }
+        val tap = button ?: return fail(id, "the vacuum's More Info showed no clean-areas button within $WAIT_MS ms")
+        onMain { tap.performClick() }
+        // Then every requested area's card (the registry entry's answer), all of them before any is tapped.
+        t0 = SystemClock.elapsedRealtime()
+        var cards: List<AreaPickCard>? = null
+        while (cards == null && SystemClock.elapsedRealtime() - t0 < WAIT_MS) {
+            @Suppress("UNCHECKED_CAST")
+            cards = main {
+                val shown = sheetViews(page).filterIsInstance<AreaPickCard>().filter { it.isShown }
+                picks.map { area -> shown.firstOrNull { it.contentDescription == HaDisplay.areas[area]?.name } }
+                    .takeIf { found -> shown.isNotEmpty() && found.all { it != null } }
+            } as List<AreaPickCard>?
+            if (cards == null) SystemClock.sleep(100)
         }
+        val found = cards ?: return fail(id, "the clean-areas view showed no card for each of ${picks.joinToString()} within $WAIT_MS ms")
+        onMain { found.forEach { if (!it.isSelected) it.performClick() } }
+        return null
     }
 
-    /** The area cards the open sheet shows. Main thread. */
-    fun shownCards(page: Page): Int = sheetViews(page).count { it is AreaPickCard && it.isShown }
+    private fun fail(id: String, why: String): String {
+        Log.w(TAG, "$id: $why")
+        return why
+    }
+
+    private const val WAIT_MS = 10_000L
 
     private fun sheetViews(page: Page): List<View> {
         val sheet = VitroDump.vitroView(page.view)?.openSheet ?: return emptyList()

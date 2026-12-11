@@ -451,6 +451,15 @@ async function openVacuumCleanAreas(page, picks) {
     return find(document, what === 'dialog' ? 'more-info-vacuum' : 'ha-more-info-view-vacuum-clean-areas')?.shadowRoot || null;
   };
   const tap = (el) => `((el) => { if (!el) return 'none'; el.click(); return 'ok'; })(${el})`;
+  // A retry of the case (a state, image, graph or body that changed) finds the view still open from the attempt before:
+  // reused when its picks are the case's, in order (each picked card's badge), else the case fails saying so.
+  const pickedNow = `(() => { const sr = (${rootOf})('view'); if (!sr) return null; return [...sr.querySelectorAll('.area-card.selected')]
+    .map((c) => [Number(c.querySelector('.badge')?.textContent), c.dataset.areaId]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); })()`;
+  const already = await page.evaluate(pickedNow);
+  if (already) {
+    if (JSON.stringify(already) === JSON.stringify(picks)) return;
+    throw new Error(`HA's clean-areas view is open with ${already.join(', ') || 'none'} picked, not ${picks.join(', ') || 'none'}`);
+  }
   const opened = await page.evaluate(tap(`(${rootOf})('dialog')?.querySelector('.clean-areas-button')`));
   if (opened === 'none') throw new Error("HA's vacuum More Info has no clean-areas button");
   const loaded = `(() => { const sr = (${rootOf})('view'); return Boolean(sr && !sr.querySelector('ha-spinner') && sr.querySelector('.area-card, .empty, ha-alert')); })()`;
@@ -459,10 +468,10 @@ async function openVacuumCleanAreas(page, picks) {
     if (Date.now() - t0 > 10000) throw new Error("HA's clean-areas view didn't load");
     await page.waitForTimeout(100);
   }
-  for (const id of picks) {
-    const tapped = await page.evaluate(tap(`(${rootOf})('view')?.querySelector('.area-card[data-area-id=' + JSON.stringify(${JSON.stringify(id)}) + ']')`));
-    if (tapped === 'none') throw new Error(`HA's clean-areas view has no area ${id}`);
-  }
+  // Every requested area's card is there before any is tapped.
+  const card = (id) => `(${rootOf})('view')?.querySelector('.area-card[data-area-id=' + JSON.stringify(${JSON.stringify(id)}) + ']')`;
+  for (const id of picks) if (!(await page.evaluate(`Boolean(${card(id)})`))) throw new Error(`HA's clean-areas view has no area ${id}`);
+  for (const id of picks) await page.evaluate(tap(card(id)));
 }
 
 /** The areas a case's vacuum maps its segments to (its fixture entity's `op.vacuum.area_mapping`): its display lists them. */

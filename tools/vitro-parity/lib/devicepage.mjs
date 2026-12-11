@@ -874,10 +874,12 @@ export function moreInfoDialog(opts) {
     if (!sr || sr.querySelector('ha-spinner') || !sr.querySelector('.area-card, .empty, ha-alert')) return null;
     const key = JSON.stringify(picks);
     if (window.__gwCleanAreasPicked !== key) {
-      for (const id of picks) {
-        const card = sr.querySelector('.area-card[data-area-id="' + CSS.escape(id) + '"]');
-        if (card) card.click();
-      }
+      // Every requested area's card first: one missing (not drawn, not mapped, the empty state) keeps the dialog
+      // waiting, so the screen times out saying so, and nothing is marked picked. A card already picked (a probe that
+      // ran before) isn't tapped again: that would drop it.
+      const cards = picks.map((id) => sr.querySelector('.area-card[data-area-id="' + CSS.escape(id) + '"]'));
+      if (cards.some((card) => !card)) return null;
+      for (const card of cards) if (!card.classList.contains('selected')) card.click();
       window.__gwCleanAreasPicked = key;
       return null;
     }
