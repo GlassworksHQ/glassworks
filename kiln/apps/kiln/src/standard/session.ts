@@ -7,6 +7,8 @@ import type { AdbKey, PanelShell } from '@glassworks/adb';
 import { IMPROV_SOCKET, Steps, applySettings, kioskVersion } from '@glassworks/app-adb';
 import { fmtSize, type AppPhase, type AppResult, type AppSettings, type Devices } from '@glassworks/kiln-core';
 import { openSignInWindow } from '@glassworks/setup-channel';
+import { kilnText as t } from '../i18n/kiln';
+import { cap } from '../i18n/made';
 import { AdbSetUp } from '../setup/adbSetUp';
 import type { SetupSteps, WifiSteps } from '../setup/channelSetup';
 import { explain } from '../wizard/explain';
@@ -85,7 +87,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
       has: (step) => f.steps.includes(step),
       here: () => !this.closed && this.s.screen === 'setup',
       done: () => this.finish(),
-      unreachable: (e) => this.fail(3, e ?? new Error(`${f.app} isn't responding yet. Make sure it is installed and open on the panel, then try again.`), true),
+      unreachable: (e) => this.fail(3, e ?? new Error(t('standard.notResponding', { app: f.app })), true),
       // which Glassworks is on the device decides how a Thread router gets its network (read-only)
       app: async () => {
         const v = await kioskVersion(this.panel!, this.lid(), f.appId);
@@ -208,7 +210,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     if (this.panel) return true;
     this.began = true;
     this.dispatch({ type: 'go', screen: 'setup', flow: 'install' });
-    this.setupPhase({ phase: 'waiting', note: `Connecting to ${this.standard.the}. It should be running and plugged in.` });
+    this.setupPhase({ phase: 'waiting', note: t('standard.connecting', { the: this.standard.the }) });
     // the browser's list, cancelled when the session closes (the registry replaced it): nothing waits for a click then
     const asking = new AbortController();
     this.asking = asking;
@@ -251,7 +253,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     const at = this.stopped;
     this.stopped = undefined;
     // back on set-up's screen first: its channel steps show only there
-    if (at && at !== 'settings' && at !== 'waiting') this.setupPhase({ phase: 'waiting', note: `Connecting to ${this.standard.the}. It should be running and plugged in.` });
+    if (at && at !== 'settings' && at !== 'waiting') this.setupPhase({ phase: 'waiting', note: t('standard.connecting', { the: this.standard.the }) });
     if (at === 'wifi') return this.wifi();
     if (at === 'ha') return this.homeAssistant();
     if (at === 'panes') return this.panes();
@@ -307,13 +309,13 @@ export class StandardSession implements SetupSteps, WifiSteps {
       this.setUp.ip = res.ip;
       const sw = res.switched;
       this.setUp.wifiHint = sw?.wifi === 'lost'
-        ? `Switching versions made the panel forget ${sw.ssid ? `"${sw.ssid}"` : 'its Wi-Fi'}. Pick it again and type its password.`
+        ? (sw.ssid ? t('standard.wifiForgotten', { ssid: sw.ssid }) : t('standard.wifiForgottenIts'))
         : undefined;
       // the app's start: done when it listens again (the Wi-Fi step would wait for it too)
       if (seen.at(-1)?.step !== 'start') at({ step: 'start' });
       if (!this.standard.steps.includes('wifi')) { await this.afterApp(); return; }
       if (!(await this.setUp.waitForSocket(IMPROV_SOCKET))) {
-        this.setupPhase({ phase: 'wifi', networks: [], unreachable: true, status: `Couldn't reach ${this.standard.app} on the panel.` });
+        this.setupPhase({ phase: 'wifi', networks: [], unreachable: true, status: t('standard.unreachable', { app: this.standard.app }) });
         return;
       }
       await this.setUp.wifi();
@@ -373,22 +375,19 @@ export class StandardSession implements SetupSteps, WifiSteps {
     const b = this.s.backup;
     const wifi = this.setUp.wifiSsid;
     const the = this.standard.the;
-    const The = the.charAt(0).toUpperCase() + the.slice(1);
     const total = b ? b.files.reduce((n, f) => n + f.size, 0) : 0;
     this.dispatch({
       type: 'done', done: {
-        title: 'You\'re all set',
+        title: t('done.title'),
         body: wifi
-          ? `${The} is on ${wifi}. Home Assistant finds it by itself.`
+          ? cap(t('done.body.onWifi', { the, ssid: wifi }))
           // without touch nothing is done on the device itself: set-up's Wi-Fi step has no skip there
-          : !this.standard.touch && ip ? `${The} is on Wi-Fi at ${ip}. Home Assistant finds it by itself.`
-          : `On ${the}, join Wi-Fi and sign in to Home Assistant. Home Assistant then finds it${ip ? ` (${ip}, port 6053)` : ''}.`,
+          : !this.standard.touch && ip ? cap(t('done.body.onWifiAt', { the, ip }))
+          : ip ? t('done.body.onDeviceAt', { the, ip }) : t('done.body.onDevice', { the }),
         backup: b && {
           name: `${b.id}.zip`,
-          info: `${b.files.length} partitions · ${fmtSize(total)}`,
-          hint: b.bootWasPatched
-            ? 'This panel already had modified software, so this backup isn\'t the factory original. Keep the backup from your first install.'
-            : 'Your original software is backed up. Save a copy somewhere safe in case you ever want to restore it.',
+          info: t('done.backup.info', { count: b.files.length, size: fmtSize(total) }),
+          hint: b.bootWasPatched ? t('done.backup.modified') : t('done.backup.original'),
         },
       },
     });

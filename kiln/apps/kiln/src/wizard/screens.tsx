@@ -23,7 +23,10 @@ import { eta, firingSteps, undoDepth, undoDepths, undoGivenBack, type Setup, typ
 import x from './screens.module.css';
 import { Foot } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, type ProgressRow } from '../components/Kit';
-import { rich } from '../device/rich';
+import { rich as frameRich } from '../device/rich';
+import { useText } from '../i18n/I18n';
+import { useKilnT } from '../i18n/kiln';
+import { rich } from '../i18n/rich';
 
 type P = { s: WizardState; session: Session; frame: KilnFrame };
 /** The standard flow's screens (every frame's steps after its install): any frame's session, the frame as the flow reads it. */
@@ -35,6 +38,7 @@ type SP = { s: WizardState; session: StandardSession; frame: StandardFrame };
  * first screen. The picker opens inside the click.
  */
 export function Connect({ s, session, frame }: P) {
+  const t = useKilnT();
   const os = useMemo(() => hostOs(), []);
   const driver = os === 'other' ? undefined : frame.drivers[os];
   const steps = frame.recoverySteps;
@@ -43,16 +47,14 @@ export function Connect({ s, session, frame }: P) {
   const wipes = depth === 'factory' && !!frame.wayBack?.wipe;
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">Put the panel in recovery mode</h2>
+      <h2 id="h">{t('connect.title')}</h2>
       <p className="lede">{undo
-        ? (wipes
-          ? 'Once it connects, Kiln will restore your backup and erase the panel.'
-          : 'Once it connects, Kiln will restore your original software from your backup.')
-        : `Nothing changes on ${frame.the} yet. Kiln backs up your original software first, before writing anything.`}</p>
+        ? (wipes ? t('connect.undo.wipes') : t('connect.undo.keep'))
+        : t('connect.install', { the: frame.the ?? `the ${frame.short}` })}</p>
       {undo && s.undo.appsBack && <Note tone="ok" title={frame.undo.giveBack.back} />}
       {undo && !s.undo.appsBack && s.undo.tried && (
-        <Note tone="info" title={s.undo.skipped ? `Skipped removing ${frame.app}` : `Couldn’t remove ${frame.app} first`}>
-          {wipes ? `The factory reset will remove ${frame.app} after your backup is restored.` : 'Kiln will still restore the original software.'}
+        <Note tone="info" title={s.undo.skipped ? t('connect.undo.skipped', { app: frame.app }) : t('connect.undo.notRemoved', { app: frame.app })}>
+          {wipes ? t('connect.undo.resetRemoves', { app: frame.app }) : t('connect.undo.stillRestores')}
         </Note>
       )}
       {/* how long the whole install takes, from the frame's words, in the same line as a choice card's */}
@@ -62,33 +64,33 @@ export function Connect({ s, session, frame }: P) {
       {steps?.length
         ? <div className="howto">
             <div className="howto-art"><Recovery data={frame.recovery} /></div>
-            <Instructions steps={steps.map((x) => rich(x))} label="Recovery mode, by hand" />
+            <Instructions steps={steps.map((x) => frameRich(x))} label={t('connect.steps')} />
           </div>
         : <Recovery data={frame.recovery} />}
-      {!undo && s.changed && <Note tone="info">{s.changed === 'unknown' ? 'Kiln can’t tell whether an earlier attempt in this tab changed the panel.' : 'An earlier attempt already changed the panel.'}</Note>}
+      {!undo && s.changed && <Note tone="info">{s.changed === 'unknown' ? t('connect.changed.unknown') : t('connect.changed.earlier')}</Note>}
       <BrowserAsk listed={frame.felPick} short={frame.short} the={frame.the ?? `the ${frame.short}`}>
-        It shows a list of devices. Pick <code>{frame.felPick}</code>, which is your panel in recovery mode, then click Connect.
+        {rich(t, 'connect.ask', { pick: <code>{frame.felPick}</code> })}
       </BrowserAsk>
       <LastRun />
       <BuiltOn credits={stepCredits(frame.id, frame.credits, undo ? ['boot'] : undefined)} />
       <Foot back={undo && s.undo.appsBack ? { run: () => void session.click('undo', () => session.openUndo()) } : undefined} busy={!!s.busy}>
         <span className="links">
           <Dialog.Root>
-            <Dialog.Trigger className="btn ghost">Show me a photo</Dialog.Trigger>
+            <Dialog.Trigger className="btn ghost">{t('connect.photo')}</Dialog.Trigger>
             <Dialog.Portal>
               <Dialog.Overlay className="overlay" />
               <Dialog.Content className="sheet" style={{ width: 'min(640px, calc(100vw - 32px))' }}>
-                <Dialog.Title asChild><h3>The recovery button</h3></Dialog.Title>
+                <Dialog.Title asChild><h3>{t('connect.photo.title')}</h3></Dialog.Title>
                 <img className="photo" src={frame.photo.src} width={frame.photo.width} height={frame.photo.height} alt={frame.photoAlt} />
-                <Dialog.Description>Look for {frame.recovery.button?.what}{frame.recovery.cover ? ', rather than the reset button on the outside of the case' : ''}.</Dialog.Description>
-                <Dialog.Close className="btn ghost">Close</Dialog.Close>
+                <Dialog.Description>{frame.recovery.cover ? t('connect.photo.lookCover', { what: frame.recovery.button?.what ?? '' }) : t('connect.photo.look', { what: frame.recovery.button?.what ?? '' })}</Dialog.Description>
+                <Dialog.Close className="btn ghost">{t('common.close')}</Dialog.Close>
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
           {/* an earlier attempt changed the panel (a reload mid-write): going back is as near as installing again */}
-          {!undo && s.changed && s.changed !== 'unknown' && <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo', () => session.openUndo())}>Undo with your backup</button>}
+          {!undo && s.changed && s.changed !== 'unknown' && <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo', () => session.openUndo())}>{t('common.undoWithBackup')}</button>}
         </span>
-        <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('connect', () => session.connectFel())}>Connect</button>
+        <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('connect', () => session.connectFel())}>{t('common.connect')}</button>
       </Foot>
     </section>
   );
@@ -96,6 +98,8 @@ export function Connect({ s, session, frame }: P) {
 
 /** 3 · Your turn: a sheet over the step when the browser needs a click. */
 export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardState; session: StandardSession; asks: Partial<Record<AskKind, AskCopy>>; the?: string }) {
+  const t = useKilnT();
+  const tx = useText();
   const ask = s.ask;
   const copy = ask && asks[ask.kind];
   return (
@@ -104,14 +108,14 @@ export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardSta
         <Dialog.Overlay className="overlay" />
         <Dialog.Content className="sheet" onEscapeKeyDown={(e) => e.preventDefault()} onPointerDownOutside={(e) => e.preventDefault()}>
           {copy && <>
-            <span className="label"><span className="pulse" />Your turn</span>
+            <span className="label"><span className="pulse" />{t('wizard.yourTurn')}</span>
             <Dialog.Title asChild><h3>{copy.title}</h3></Dialog.Title>
-            <Dialog.Description>{copy.body} Your browser asks for a fresh confirmation whenever a USB device switches modes, so pick <code>{copy.pick}</code> in the list.</Dialog.Description>
-            <button type="button" className="btn ember pulsing" disabled={ask.busy} onClick={() => void session.asks.click()}>{`Choose ${the}`}</button>
-            {ask.busy && <p className="status work" role="status">{`Select ${the} in the browser list…`}</p>}
-            {ask.error && <p className="status err" role="alert">{ask.error}</p>}
+            <Dialog.Description>{copy.body} {rich(t, 'ask.fresh', { pick: <code>{copy.pick}</code> })}</Dialog.Description>
+            <button type="button" className="btn ember pulsing" disabled={ask.busy} onClick={() => void session.asks.click()}>{t('ask.choose', { the })}</button>
+            {ask.busy && <p className="status work" role="status">{t('ask.selecting', { the })}</p>}
+            {ask.error && <p className="status err" role="alert">{tx(ask.error)}</p>}
             {/* set-up's connect only: after a reload with the device off, the person isn't stuck in the sheet */}
-            {ask.kind === 'connect' && !ask.busy && session.asks.declinable() && <button type="button" className="link" onClick={() => session.asks.decline()}>Not now</button>}
+            {ask.kind === 'connect' && !ask.busy && session.asks.declinable() && <button type="button" className="link" onClick={() => session.asks.decline()}>{t('ask.notNow')}</button>}
           </>}
         </Dialog.Content>
       </Dialog.Portal>
@@ -120,10 +124,11 @@ export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardSta
 }
 
 function TechLog({ s }: { s: WizardState }) {
+  const t = useKilnT();
   const [open, setOpen] = useState(false);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
-      <Collapsible.Trigger className="link">{open ? 'Hide technical log' : 'Technical log'}</Collapsible.Trigger>
+      <Collapsible.Trigger className="link">{open ? t('log.hide') : t('log.show')}</Collapsible.Trigger>
       <Collapsible.Content className="tech">
         {s.parts.length > 0 && (
           <div className="parts">
@@ -136,7 +141,7 @@ function TechLog({ s }: { s: WizardState }) {
             ))}
           </div>
         )}
-        <pre className="rawlog">{[...s.log].reverse().join('\n') || 'Nothing yet.'}</pre>
+        <pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre>
       </Collapsible.Content>
     </Collapsible.Root>
   );
@@ -144,23 +149,25 @@ function TechLog({ s }: { s: WizardState }) {
 
 /** 4 · Install: the firing. Every step with its mark and its word, what the person does (nothing), the log on request. */
 export function Firing({ s, frame }: P) {
+  const t = useKilnT();
+  const tx = useText();
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => { const tick = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(tick); }, []);
   const steps = firingSteps(s, frame.short);
   const at = steps.findIndex((m) => !m.done);
   const undo = s.flow === 'undo';
   // how long a step usually takes, where the frame's words say: the restart is the install's first boot
   const time = (m: (typeof steps)[number]) => (!undo && m.step ? frame.time?.steps?.[m.step] : undefined);
-  const rows: ProgressRow[] = steps.map((m, i) => ({ id: m.text, label: m.text, state: m.done ? 'done' : i === at ? 'now' : 'next', ...(time(m) ? { time: time(m) } : {}) }));
+  const rows: ProgressRow[] = steps.map((m, i) => ({ id: m.text, label: tx(m.text), state: m.done ? 'done' : i === at ? 'now' : 'next', ...(time(m) ? { time: time(m) } : {}) }));
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{undo ? 'Restoring original software' : 'Installing Glassworks'}</h2>
+      <h2 id="h">{undo ? t('undo.restoring.title') : t('firing.title')}</h2>
       <Hands the={frame.the ?? `the ${frame.short}`} />
-      <Progress rows={rows} label={s.progress.title} aside={eta(s, now)} />
+      <Progress rows={rows} label={tx(s.progress.title)} aside={tx(eta(s, now))} />
       {/* what keeps the person safe while it writes (issue 672): the backup comes first, and every write is read back */}
-      <Note tone={!undo && (s.progress.phase === 'boot' || s.progress.phase === 'backup') ? 'info' : 'ok'}>{undo ? 'Kiln verifies every part after writing it.'
-        : s.progress.phase === 'boot' || s.progress.phase === 'backup' ? `Kiln backs up the ${frame.short} before it writes anything.`
-        : 'Your backup is saved in this browser. Kiln reads every write back to check it.'}</Note>
+      <Note tone={!undo && (s.progress.phase === 'boot' || s.progress.phase === 'backup') ? 'info' : 'ok'}>{undo ? t('firing.note.undo')
+        : s.progress.phase === 'boot' || s.progress.phase === 'backup' ? t('firing.note.backup', { short: frame.short })
+        : t('firing.note.saved')}</Note>
       <BuiltOn credits={stepCredits(frame.id, frame.credits, undo ? ['boot'] : undefined)} />
       <TechLog s={s} />
     </section>
@@ -178,13 +185,14 @@ const LOCALES = ['en-US', 'en-GB', 'en-AU', 'en-CA', 'de-DE', 'fr-FR', 'fr-CA', 
  * panel reads as progress.
  */
 type Row = 'kiosk' | 'home' | 'keyboard' | 'prefs' | 'start';
-const ROWS: { id: Row; text: (app: string) => string }[] = [
-  { id: 'kiosk', text: (app) => `Install ${app}` },
-  { id: 'home', text: () => 'Set it as the home screen' },
-  { id: 'keyboard', text: () => 'Install the on-screen keyboard' },
-  { id: 'prefs', text: () => 'Apply your language, time zone, and clock' },
-  { id: 'start', text: () => 'Start Glassworks' },
+const ROWS: { id: Row; text: (t: T, app: string) => string }[] = [
+  { id: 'kiosk', text: (t, app) => t('app.row.kiosk', { app }) },
+  { id: 'home', text: (t) => t('app.row.home') },
+  { id: 'keyboard', text: (t) => t('app.row.keyboard') },
+  { id: 'prefs', text: (t) => t('app.row.prefs') },
+  { id: 'start', text: (t) => t('app.row.start') },
 ];
+type T = ReturnType<typeof useKilnT>;
 const rowOf = (p: AppPhase): Row => (p.step === 'apk' ? (p.apk as Row) : p.step);
 
 /**
@@ -192,16 +200,17 @@ const rowOf = (p: AppPhase): Row => (p.step === 'apk' ? (p.apk as Row) : p.step)
  * back, and the end of dex2oat restarts it again (web-installer.md §7.1 in the frame's research). A first
  * install has no app running, so nothing there is said to restart.
  */
-function nowSays(p: AppPhase, update: boolean): { sub?: string; note?: string } {
-  if (p.step === 'apk' && p.stage === 'copy') return { sub: 'Copying the app to the panel' };
+function nowSays(t: T, p: AppPhase, update: boolean): { sub?: string; note?: string } {
+  if (p.step === 'apk' && p.stage === 'copy') return { sub: t('app.now.copying') };
   if (p.step === 'apk' && p.apk === 'kiosk') {
-    return { sub: 'Android is installing and optimizing it for this panel', note: update ? 'The app restarts briefly while it updates — that\'s normal.' : undefined };
+    return { sub: t('app.now.optimizing'), note: update ? t('app.now.restarts') : undefined };
   }
-  if (p.step === 'apk') return { sub: 'Android is installing it' };
+  if (p.step === 'apk') return { sub: t('app.now.installing') };
   return {};
 }
 
 function Installing({ frame, setup }: { frame: Pick<StandardFrame, 'app'>; setup: Extract<Setup, { phase: 'settings' }> }) {
+  const t = useKilnT();
   const seen = setup.installing ?? [];
   const now = seen.at(-1);
   const reached = new Set(seen.map(rowOf));
@@ -211,15 +220,15 @@ function Installing({ frame, setup }: { frame: Pick<StandardFrame, 'app'>; setup
   const rows = setup.apply ? ROWS.filter((r) => r.id === 'prefs')
     : ROWS.filter((r, i) => r.id !== 'keyboard' || reached.has('keyboard') || (setup.chosen?.keyboard !== false && i > cur));
   const at = rows.findIndex((r) => r.id === ROWS[cur]?.id);
-  const { sub, note } = now ? nowSays(now, setup.update) : {};
+  const { sub, note } = now ? nowSays(t, now, setup.update) : {};
   // the list changes only its marks, which a live region doesn't read: say the step in words
-  const says = [rows[at]?.text(frame.app), sub, note].filter(Boolean).join('. ').replace(/\.\./g, '.');
+  const says = [rows[at]?.text(t, frame.app), sub, note].filter(Boolean).join('. ').replace(/\.\./g, '.');
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{setup.apply ? 'Language and time' : setup.update ? `Updating ${frame.app}` : `Installing ${frame.app}`}</h2>
-      <Hands the="the panel">Keep the panel plugged in while this finishes. It usually takes about a minute.</Hands>
-      <Progress live={false} label={setup.apply ? 'Language and time' : `Installing ${frame.app}`}
-        rows={rows.map((r, i): ProgressRow => ({ id: r.id, label: r.text(frame.app), state: i < at ? 'done' : i === at ? 'now' : 'next', ...(i === at && sub ? { note: sub } : {}) }))} />
+      <h2 id="h">{setup.apply ? t('app.settings.title') : setup.update ? t('app.updating', { app: frame.app }) : t('app.installing', { app: frame.app })}</h2>
+      <Hands the="the panel">{t('app.hands')}</Hands>
+      <Progress live={false} label={setup.apply ? t('app.settings.title') : t('app.installing', { app: frame.app })}
+        rows={rows.map((r, i): ProgressRow => ({ id: r.id, label: r.text(t, frame.app), state: i < at ? 'done' : i === at ? 'now' : 'next', ...(i === at && sub ? { note: sub } : {}) }))} />
       {note && <p className="small" aria-hidden="true">{note}</p>}
       <p className="visually-hidden" role="status">{says}</p>
     </section>
@@ -231,17 +240,19 @@ function Installing({ frame, setup }: { frame: Pick<StandardFrame, 'app'>; setup
  * put on) they go to it. The on-screen keyboard only on a frame with touch, and only where the step installs.
  */
 function Settings({ s, session, frame, setup }: SP & { setup: Extract<Setup, { phase: 'settings' }> }) {
+  const t = useKilnT();
+  const tx = useText();
   const here = typeof navigator === 'undefined' ? 'en-US' : navigator.language || 'en-US';
   const locales = useMemo(() => {
     const tags = [...LOCALES];
     if (/^[a-z]{2,3}-[A-Z]{2}$/.test(here) && !tags.includes(here)) tags.push(here);
     const names = new Intl.DisplayNames([here], { type: 'language' });
-    return tags.map((t) => ({ t, n: names.of(t) ?? t })).sort((a, b) => a.n.localeCompare(b.n, here));
+    return tags.map((tag) => ({ tag, n: names.of(tag) ?? tag })).sort((a, b) => a.n.localeCompare(b.n, here));
   }, [here]);
   const tzHere = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const tzs = useMemo(zones, []);
   const was = setup.chosen;
-  const [locale, setLocale] = useState(() => was ? was.locale ?? '' : (LOCALES.includes(here) ? here : LOCALES.find((t) => t.split('-')[0] === here.split('-')[0]) ?? ''));
+  const [locale, setLocale] = useState(() => was ? was.locale ?? '' : (LOCALES.includes(here) ? here : LOCALES.find((tag) => tag.split('-')[0] === here.split('-')[0]) ?? ''));
   const [tz, setTz] = useState(was ? was.timezone ?? '' : tzs.includes(tzHere) ? tzHere : '');
   const [clock, setClock] = useState(was ? (was.clock24 ? '24' : '12') : new Intl.DateTimeFormat(here, { hour: 'numeric' }).resolvedOptions().hour12 ? '12' : '24');
   const [keyboard, setKeyboard] = useState(was?.keyboard ?? frame.touch);
@@ -253,37 +264,35 @@ function Settings({ s, session, frame, setup }: SP & { setup: Extract<Setup, { p
   if (setup.installing) return <Installing frame={frame} setup={setup} />;
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{setup.update && !setup.apply ? `Update ${frame.app}` : 'Language and time'}</h2>
-      <p className="lede">{setup.update && !setup.apply
-        ? 'Your panel\'s Wi-Fi and Home Assistant setup stay intact. Review language and time below (or choose “Leave as it is”), then install the update.'
-        : 'These start from your computer\'s settings, and you can change them anytime later.'}</p>
+      <h2 id="h">{setup.update && !setup.apply ? t('app.update.title', { app: frame.app }) : t('app.settings.title')}</h2>
+      <p className="lede">{setup.update && !setup.apply ? t('app.update.lede') : t('app.settings.lede')}</p>
       <div className="fields">
-        <label className="field"><span>Language</span>
+        <label className="field"><span>{t('app.settings.language')}</span>
           <select className="select" value={locale} onChange={(e) => setLocale(e.target.value)} disabled={busy}>
-            <option value="">Leave as it is</option>
-            {locales.map(({ t, n }) => <option key={t} value={t}>{n} ({t})</option>)}
+            <option value="">{t('app.settings.leave')}</option>
+            {locales.map(({ tag, n }) => <option key={tag} value={tag}>{n} ({tag})</option>)}
           </select>
         </label>
-        <label className="field"><span>Time zone</span>
+        <label className="field"><span>{t('app.settings.timeZone')}</span>
           <select className="select" value={tz} onChange={(e) => setTz(e.target.value)} disabled={busy}>
-            <option value="">Leave as it is</option>
+            <option value="">{t('app.settings.leave')}</option>
             {tzs.map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
           </select>
         </label>
       </div>
       <div className="spread">
-        <RadioGroup.Root className="seg" value={clock} onValueChange={setClock} aria-label="Clock" disabled={busy}>
-          <RadioGroup.Item value="12">12-hour</RadioGroup.Item>
-          <RadioGroup.Item value="24">24-hour</RadioGroup.Item>
+        <RadioGroup.Root className="seg" value={clock} onValueChange={setClock} aria-label={t('app.settings.clock')} disabled={busy}>
+          <RadioGroup.Item value="12">{t('app.settings.12h')}</RadioGroup.Item>
+          <RadioGroup.Item value="24">{t('app.settings.24h')}</RadioGroup.Item>
         </RadioGroup.Root>
-        {frame.touch && !setup.apply && <label className="check"><input type="checkbox" checked={keyboard} onChange={(e) => setKeyboard(e.target.checked)} disabled={busy} /> On-screen keyboard</label>}
+        {frame.touch && !setup.apply && <label className="check"><input type="checkbox" checked={keyboard} onChange={(e) => setKeyboard(e.target.checked)} disabled={busy} /> {t('app.settings.keyboard')}</label>}
       </div>
-      {setup.error && <p className="status err" role="alert">{setup.error}</p>}
+      {setup.error && <p className="status err" role="alert">{tx(setup.error)}</p>}
       <Foot>
-        {setup.apply ? <span /> : <span className="small">Takes about a minute.</span>}
+        {setup.apply ? <span /> : <span className="small">{t('app.settings.takes')}</span>}
         <button type="button" className="btn ember" disabled={busy || !!s.busy}
           onClick={() => void session.click('install-app', () => session.installApp({ locale: locale || undefined, timezone: tz || undefined, clock24: clock === '24', keyboard }))}>
-          {setup.apply ? 'Continue' : setup.update ? 'Update and continue' : `Install ${frame.app}`}
+          {setup.apply ? t('common.continue') : setup.update ? t('app.update.go') : t('app.install', { app: frame.app })}
         </button>
       </Foot>
     </section>
@@ -291,11 +300,14 @@ function Settings({ s, session, frame, setup }: SP & { setup: Extract<Setup, { p
 }
 
 export function Waiting({ setup }: { setup: Extract<Setup, { phase: 'waiting' }> }) {
+  const t = useKilnT();
+  const tx = useText();
+  // the note is made in English (made.ts), whatever the language shown
   const connecting = /^Connecting\b/.test(setup.note);
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{connecting ? 'Connecting to the panel' : 'Starting the panel'}</h2>
-      <Wait what={setup.note} typical={setup.typical} note="Nothing to do. Kiln goes on by itself when it’s ready." />
+      <h2 id="h">{connecting ? t('waiting.connecting') : t('waiting.starting')}</h2>
+      <Wait what={tx(setup.note)} typical={setup.typical} note={t('waiting.note')} />
     </section>
   );
 }
@@ -322,10 +334,11 @@ export function SetUp(p: SP) {
  * choices can change later. It asks for a code the device shows. `the`: how a sentence names the device (a DeviceFrame `the`).
  */
 export function ManagePageRow({ href, the }: { href: string; the: string }) {
+  const t = useKilnT();
   return (
     <div className="well">
-      <span className="grow"><span>{`You can change any of these later on the Manage page, using a 6-digit code shown on ${the}.`}</span><span className="small"><code>{href}</code></span></span>
-      <a className="btn ghost" href={href} target="_blank" rel="noopener">Open</a>
+      <span className="grow"><span>{t('done.manage', { the })}</span><span className="small"><code>{href}</code></span></span>
+      <a className="btn ghost" href={href} target="_blank" rel="noopener">{t('done.manage.open')}</a>
     </div>
   );
 }
@@ -335,34 +348,36 @@ export function ManagePageRow({ href, the }: { href: string; the: string }) {
  * frame's own install left to say (a device frame's page), under the standard flow's lines.
  */
 export function Done({ s, session, frame, children }: SP & { children?: ReactNode }) {
+  const t = useKilnT();
+  const tx = useText();
   const d = s.done!;
   return (
     <section className="card" aria-labelledby="h">
       <span className="okmark" aria-hidden="true">✓</span>
-      <h2 id="h">{d.title}</h2>
+      <h2 id="h">{tx(d.title)}</h2>
       {/* with a backup, two steps in order (issue 672): keep the backup first, then Home Assistant */}
       {d.backup ? <>
         <div className={x.step} role="group" aria-labelledby="backup-h">
-          <h3 id="backup-h">First, save your backup</h3>
+          <h3 id="backup-h">{t('done.backup.title')}</h3>
           <div className="well">
-            <span className="grow"><span>{d.backup.hint}</span><span className="small">{d.backup.name} · {d.backup.info}</span></span>
-            <button type="button" className="btn ember" onClick={() => void session.downloadBackup()}>Download</button>
+            <span className="grow"><span>{tx(d.backup.hint)}</span><span className="small">{d.backup.name} · {tx(d.backup.info)}</span></span>
+            <button type="button" className="btn ember" onClick={() => void session.downloadBackup()}>{t('done.backup.download')}</button>
           </div>
-          {d.backup.error && <p className="status err" role="alert">{d.backup.error}</p>}
+          {d.backup.error && <p className="status err" role="alert">{tx(d.backup.error)}</p>}
         </div>
         <div className={x.step} role="group" aria-labelledby="next-h">
-          <h3 id="next-h">Then, in Home Assistant</h3>
-          <p className="lede">{d.body}</p>
+          <h3 id="next-h">{t('done.next.title')}</h3>
+          <p className="lede">{tx(d.body)}</p>
         </div>
-      </> : <p className="lede">{d.body}</p>}
+      </> : <p className="lede">{tx(d.body)}</p>}
       {d.updates && <SilentUpdates words={d.updates} />}
       {children}
       {d.managePage && <ManagePageRow href={d.managePage} the={`the ${frame.short}`} />}
       {s.flow === 'install' && <BuiltOn credits={stepCredits(frame.id, frame.credits)} />}
       {s.flow === 'install' && <StarOnGitHub />}
       <Foot back={null}>
-        {s.flow === 'install' && session.canUndo ? <button type="button" className="btn ghost" onClick={() => void session.undo()}>Undo</button> : <span />}
-        <Link className={`btn ${d.backup ? 'ghost' : 'ember'}`} href="/">Back to Kiln</Link>
+        {s.flow === 'install' && session.canUndo ? <button type="button" className="btn ghost" onClick={() => void session.undo()}>{t('done.undo')}</button> : <span />}
+        <Link className={`btn ${d.backup ? 'ghost' : 'ember'}`} href="/">{t('done.backToKiln')}</Link>
       </Foot>
     </section>
   );
@@ -373,53 +388,55 @@ export function Done({ s, session, frame, children }: SP & { children?: ReactNod
  * Continue checks the backup and moves to Remove Glassworks (or straight to Recovery if that step is already done).
  */
 export function Undo({ s, session, frame }: P) {
+  const t = useKilnT();
+  const tx = useText();
   const u = s.undo;
   const file = useRef<HTMLInputElement>(null);
   const depth = undoDepth(u, frame);
   const refused = u.note?.kind === 'err' && !u.note.usable;
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">Restore original software</h2>
-      <p className="lede">Choose how to restore the panel and which backup to use. Nothing changes on the panel yet.</p>
-      <RadioGroup.Root className="list" value={depth} onValueChange={(v) => session.store.dispatch({ type: 'undo', patch: { depth: v as UndoDepth } })} aria-label="Restore option">
+      <h2 id="h">{t('undo.title')}</h2>
+      <p className="lede">{t('undo.lede')}</p>
+      <RadioGroup.Root className="list" value={depth} onValueChange={(v) => session.store.dispatch({ type: 'undo', patch: { depth: v as UndoDepth } })} aria-label={t('undo.option')}>
         {undoDepths(frame).map((d) => (
           <RadioGroup.Item key={d} value={d} className="opt"><span className="rd" /><span className="t"><span>{frame.undo[d].title}</span><small>{frame.undo[d].detail}</small></span></RadioGroup.Item>
         ))}
       </RadioGroup.Root>
       {u.source === 'browser' && u.inBrowser ? (
         <div className="well">
-          <span className="grow"><span>{u.locked ? 'Backup for this restore' : 'Backup saved in this browser'}</span><span className="small">{u.inBrowser}</span></span>
-          <button type="button" className="btn ghost" onClick={() => session.downloadUndoBackup()}>Download backup</button>
+          <span className="grow"><span>{u.locked ? t('undo.backup.locked') : t('undo.backup.browser')}</span><span className="small">{u.inBrowser}</span></span>
+          <button type="button" className="btn ghost" onClick={() => session.downloadUndoBackup()}>{t('undo.backup.download')}</button>
         </div>
       ) : u.source === 'file' && u.ready && u.file ? (
         <div className="well">
-          <span className="grow"><span>{u.locked ? 'Backup for this restore' : 'Backup file'}</span><span className="small">{u.file}</span></span>
+          <span className="grow"><span>{u.locked ? t('undo.backup.locked') : t('undo.backup.file')}</span><span className="small">{tx(u.file)}</span></span>
         </div>
       ) : u.checking ? (
-        <Note tone="info" title="Checking backup file">{u.file}</Note>
+        <Note tone="info" title={t('undo.backup.checking')}>{tx(u.file)}</Note>
       ) : u.source === 'file' && u.file ? (
-        <Note tone="bad" title="Couldn’t open that backup file">{u.file}</Note>
+        <Note tone="bad" title={t('undo.backup.badFile')}>{tx(u.file)}</Note>
       ) : !u.note ? (
-        <Note tone="info" title="No backup saved in this browser">Choose a backup .zip file from your computer to continue.</Note>
+        <Note tone="info" title={t('undo.backup.none.title')}>{t('undo.backup.none.body')}</Note>
       ) : null}
       {u.note && (
-        <Note tone={refused ? 'bad' : u.note.kind === 'ok' ? 'ok' : 'info'} title={u.note.title}>
-          {u.note.sub}
-          {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{u.note.link.text}</a></>}
+        <Note tone={refused ? 'bad' : u.note.kind === 'ok' ? 'ok' : 'info'} title={tx(u.note.title)}>
+          {tx(u.note.sub)}
+          {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{tx(u.note.link.text)}</a></>}
         </Note>
       )}
       <input ref={file} type="file" accept=".zip" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void session.undoFromFile(f); }} />
       <Foot back={{ href: '/' }} busy={!!s.busy}>
         {/* the panel was changed against this backup: no other may be picked now */}
         {u.locked ? <span /> : <span className="links">
-          {u.source === 'file' && u.inBrowser && <button type="button" className="btn ghost" disabled={u.checking || !!s.busy} onClick={() => void session.undoFromBrowser()}>Use browser backup</button>}
-          <button type="button" className="btn ghost" disabled={u.checking || !!s.busy} onClick={() => file.current?.click()}>{u.source === 'file' ? 'Choose another file' : 'Choose a backup file'}</button>
+          {u.source === 'file' && u.inBrowser && <button type="button" className="btn ghost" disabled={u.checking || !!s.busy} onClick={() => void session.undoFromBrowser()}>{t('undo.backup.useBrowser')}</button>}
+          <button type="button" className="btn ghost" disabled={u.checking || !!s.busy} onClick={() => file.current?.click()}>{u.source === 'file' ? t('undo.backup.another') : t('undo.backup.choose')}</button>
         </span>}
         <button type="button" className="btn ember" disabled={!u.ready || u.checking || !!s.busy || refused} onClick={() => void session.click('undo-continue', () => session.undoContinue())}>
-          Continue
+          {t('common.continue')}
         </button>
       </Foot>
-      <p className="small">Prefer the command line? <code>{frame.help.undoCli}</code></p>
+      <p className="small">{rich(t, 'undo.cli', { cli: <code>{frame.help.undoCli}</code> })}</p>
     </section>
   );
 }
@@ -429,6 +446,8 @@ export function Undo({ s, session, frame }: P) {
  * maker's apps back on, before recovery mode. The browser's adb picker opens synchronously inside the click handler.
  */
 export function UndoRemove({ s, session, frame }: P) {
+  const t = useKilnT();
+  const tx = useText();
   const u = s.undo;
   const depth = undoDepth(u, frame);
   const words = frame.undo.giveBack;
@@ -441,48 +460,46 @@ export function UndoRemove({ s, session, frame }: P) {
     return (
       <section className="card" aria-labelledby="h">
         <h2 id="h">{words.giving}</h2>
-        <Wait what={u.note?.sub || words.giving} note={`Keep ${the} plugged in and this tab open.`} />
+        <Wait what={tx(u.note?.sub || words.giving)} note={t('undo.remove.keep', { the })} />
       </section>
     );
   }
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{`Remove ${frame.app}`}</h2>
-      <p className="lede">{canGoOn
-        ? 'You can try again, or go on to recovery mode without this step.'
-        : words.lede}</p>
+      <h2 id="h">{t('undo.remove.title', { app: frame.app })}</h2>
+      <p className="lede">{canGoOn ? t('undo.remove.canGoOn') : words.lede}</p>
       {u.note && (
-        <Note tone={canGoOn ? 'turn' : u.note.kind === 'err' ? 'bad' : 'info'} title={u.note.title}>
-          {u.note.sub}
-          {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{u.note.link.text}</a></>}
+        <Note tone={canGoOn ? 'turn' : u.note.kind === 'err' ? 'bad' : 'info'} title={tx(u.note.title)}>
+          {tx(u.note.sub)}
+          {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{tx(u.note.link.text)}</a></>}
         </Note>
       )}
       {!canGoOn && !(stopped && u.tried) && (
         <BrowserAsk listed={frame.asks.connect.pick} short={frame.short} the={the}>
-          It shows a list of devices. Pick <code>{frame.asks.connect.pick}</code>, which is {the}, then click Connect.
+          {rich(t, 'undo.remove.ask', { pick: <code>{frame.asks.connect.pick}</code> }, { the })}
         </BrowserAsk>
       )}
       {!canGoOn && depth === 'factory' && (
-        <p className="small">{`If ${the} won’t start or isn’t listed, you can skip this step.${wipes ? ` The factory reset will remove ${frame.app} anyway.` : ''}`}</p>
+        <p className="small">{wipes ? t('undo.remove.skipWipes', { the, app: frame.app }) : t('undo.remove.skip', { the })}</p>
       )}
       <Foot busy={!!s.busy}>
         {canGoOn ? (
           <>
-            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>Try again</button>
-            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-continue', () => session.undoContinue())}>Continue to recovery mode</button>
+            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>{t('common.tryAgain')}</button>
+            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-continue', () => session.undoContinue())}>{t('undo.remove.toRecovery')}</button>
           </>
         ) : stopped && u.tried && undoDepths(frame).includes('factory') ? (
           <>
-            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-factory', () => session.undoSwitchToFactory())}>Switch to factory reset</button>
-            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>Try again</button>
+            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-factory', () => session.undoSwitchToFactory())}>{t('undo.remove.toFactory')}</button>
+            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>{t('common.tryAgain')}</button>
           </>
         ) : (
           <>
             {depth === 'factory'
-              ? <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-skip', () => session.undoSkipRemove())}>Panel won’t start? Skip</button>
+              ? <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-skip', () => session.undoSkipRemove())}>{t('undo.remove.skipButton')}</button>
               : <span />}
             <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>
-              {stopped ? 'Try again' : `Remove ${frame.app}`}
+              {stopped ? t('common.tryAgain') : t('undo.remove.title', { app: frame.app })}
             </button>
           </>
         )}
@@ -494,6 +511,8 @@ export function UndoRemove({ s, session, frame }: P) {
 /** 9 · When something fails: what happened, whether anything was written, the most likely fix. */
 /** `help`: the frame's help links (the wizard's install frames have them). */
 export function Failure({ s, session, help }: { s: WizardState; session: StandardSession; help?: KilnFrame['help'] }) {
+  const t = useKilnT();
+  const tx = useText();
   const f = s.failure!;
   const [open, setOpen] = useState(false);
   const retry = () => {
@@ -503,34 +522,34 @@ export function Failure({ s, session, help }: { s: WizardState; session: Standar
   return (
     <section className="card err" aria-labelledby="h" role="alert">
       <span className="err-mark" aria-hidden="true">!</span>
-      <h2 id="h">{f.title}</h2>
+      <h2 id="h">{tx(f.title)}</h2>
       {f.happened && f.fix ? <>
         {/* whether the device is safe, always first (docs/design/kiln/system.md, errors) */}
-        <Note tone={f.wrote ? 'info' : 'ok'} role="status">{f.happened}</Note>
+        <Note tone={f.wrote ? 'info' : 'ok'} role="status">{tx(f.happened)}</Note>
         <div className={x.fix} role="group" aria-labelledby="fix-h">
-          <b id="fix-h">How to fix it</b>
-          <span>{f.fix}</span>
+          <b id="fix-h">{t('failure.fix')}</b>
+          <span>{tx(f.fix)}</span>
         </div>
-      </> : <p className="lede">{f.body}</p>}
+      </> : <p className="lede">{tx(f.body)}</p>}
       <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
         <Foot back={null}>
           <span className="links">
-            <Collapsible.Trigger className="btn ghost">{open ? 'Hide help' : 'More help'}</Collapsible.Trigger>
-            {f.wrote && <button type="button" className="btn ghost" onClick={retry}>Try again</button>}
+            <Collapsible.Trigger className="btn ghost">{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
+            {f.wrote && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
           </span>
           {f.wrote
-            ? <button type="button" className="btn ember" onClick={() => void session.undo()}>Undo with your backup</button>
-            : <button type="button" className="btn ember" onClick={retry}>Try again</button>}
+            ? <button type="button" className="btn ember" onClick={() => void session.undo()}>{t('common.undoWithBackup')}</button>
+            : <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>}
         </Foot>
         <Collapsible.Content className="more">
-          <ol className="tips">{f.tips.map(([b, t]) => <li key={b}><b>{b}</b> {t}</li>)}</ol>
+          <ol className="tips">{f.tips.map(([b, tip]) => <li key={b}><b>{tx(b)}</b> {tx(tip)}</li>)}</ol>
           {f.raw && <pre className="raw">{f.raw}</pre>}
           {help && <p className="links">
-            <a className="link" href={help.recovery} target="_blank" rel="noopener">Recovery and troubleshooting</a>
+            <a className="link" href={help.recovery} target="_blank" rel="noopener">{t('failure.troubleshooting')}</a>
             <span aria-hidden="true">·</span>
-            <button type="button" className="link" onClick={() => void session.undo()}>Undo with your backup</button>
+            <button type="button" className="link" onClick={() => void session.undo()}>{t('common.undoWithBackup')}</button>
           </p>}
-          {help && <p className="small">Prefer the command line? <code>{help.undoCli}</code> (<a className="link" href={help.undo} target="_blank" rel="noopener">restore guide</a>)</p>}
+          {help && <p className="small">{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
           <TechLog s={s} />
         </Collapsible.Content>
       </Collapsible.Root>
@@ -541,13 +560,12 @@ export function Failure({ s, session, help }: { s: WizardState; session: Standar
 /** The browser check, as a screen only when it fails. */
 /** `children`: what else the frame offers without USB (a download from the device's own browser), as the card's foot. */
 export function Browser({ children }: { children?: ReactNode } = {}) {
+  const t = useKilnT();
   const secure = typeof window !== 'undefined' && isSecureContext;
   return (
     <section className="card err" aria-labelledby="h">
-      <h2 id="h">{secure ? 'Use Chrome or Edge' : 'Open this page over HTTPS'}</h2>
-      <p className="lede">{secure
-        ? 'This browser can’t talk to USB devices. Open Kiln in Chrome or Edge on a computer, or Chrome on Android.'
-        : 'Browsers only allow USB connections from a secure page (HTTPS or localhost).'}</p>
+      <h2 id="h">{secure ? t('browser.title') : t('browser.https.title')}</h2>
+      <p className="lede">{secure ? t('browser.body') : t('browser.https.body')}</p>
       {children && <div className="foot"><span /><div className="foot-main">{children}</div></div>}
     </section>
   );

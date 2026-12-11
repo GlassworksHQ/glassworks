@@ -11,6 +11,8 @@ import { Assets, BackupRefused, checkRestorable, fmtSize, type BackupFile, type 
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
+import { kilnText as t } from '../i18n/kiln';
+import { cap } from '../i18n/made';
 import { explain, type Written } from './explain';
 import { firstStart, undoDepth, type Changed } from './state';
 import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
@@ -97,7 +99,7 @@ function setupStream(net: Net, radio = true, panes?: DemoPanes, ha?: Partial<Set
 function improvStream(fail: boolean, net: Net): ByteStream {
   const reader = new PacketReader();
   let cb: (c: Uint8Array) => void = () => {};
-  const send = (t: number, d: Uint8Array, ms = 0) => setTimeout(() => cb(packet(t, d)), ms);
+  const send = (type: number, d: Uint8Array, ms = 0) => setTimeout(() => cb(packet(type, d)), ms);
   const result = (cmd: number, ss: string[], ms = 0) => {
     const b = strings(...ss);
     send(PacketType.RpcResult, Uint8Array.of(cmd, b.length, ...b), ms);
@@ -276,7 +278,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
   /** what the real check says of `files` against `p`, worded as the give-back shows it */
   const refused = async (p: typeof plan, files: Map<string, Uint8Array>) => {
     const why = await checkRestorable(p, files).then(() => '', (e: Error) => e.message);
-    dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: 'This backup can\'t undo the install', sub: `${why.charAt(0).toUpperCase()}${why.slice(1).replace(/\.$/, '')}. Your panel is safe and nothing was changed.`, link: { href: frame.help.undo, text: 'Manual restore guide' } } } });
+    dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: t('explain.backupRefused.title'), sub: t('undo.check.body', { reason: `${why.charAt(0).toUpperCase()}${why.slice(1).replace(/\.$/, '')}` }), link: { href: frame.help.undo, text: t('undo.check.guide') } } } });
   };
   const never = new AbortController().signal;
   const progress = (overall: number, phase: 'boot' | 'backup' | 'patch' | 'flash' | 'verify', title: string, sub: string) =>
@@ -356,7 +358,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'done':
     case 'done-old-boot': // set up on a panel whose boot image is from before the root update service
       dispatch({ type: 'done', done: {
-        title: 'You\'re all set', body: 'The panel is on Home Net. Home Assistant finds it by itself.',
+        title: t('done.title'), body: cap(t('done.body.onWifi', { the: 'the panel', ssid: 'Home Net' })),
         backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: 'Original software, backed up. Keep it.' },
         managePage: `http://${IP}:8099/`,
         updates: frame.silent[(await frame.updates(simulatedPanel(d, false, true, undefined, which === 'done'))).state],
@@ -396,7 +398,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       return;
     case 'undo-reset-no-usb': // step 2 in factory mode when no panel was picked: try again or continue to recovery mode
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, note: { kind: 'ok', title: 'Couldn\'t reach the panel over USB', sub: `No panel was selected. The factory reset will remove ${frame.app} instead.` } } });
+      dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, note: { kind: 'ok', title: t('undo.unreachable.title'), sub: t('undo.unreachable.wipes', { reason: t('undo.noPanelPicked'), app: frame.app }, ['reason']) } } });
       dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
       return;
     case 'undo-unreadable': // this browser has a backup, but IndexedDB fails to read it
@@ -420,7 +422,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       return;
     case 'undo-done':
       dispatch({ type: 'start', flow: 'undo', now: Date.now() });
-      dispatch({ type: 'done', done: { title: 'Original software restored', body: frame.undo[undoDepth(session.store.state.undo, frame)].restored } });
+      dispatch({ type: 'done', done: { title: t('undo.restored.title'), body: frame.undo[undoDepth(session.store.state.undo, frame)].restored } });
       return;
     case 'error':
       install();

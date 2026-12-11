@@ -8,6 +8,7 @@ import {
   type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
+import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { StandardSession } from '../standard/session';
 import { firstStart, initial, undoDepth, undoDepths, undoGivenBack, type Flow, type WizardState } from './state';
@@ -124,21 +125,21 @@ export class Session extends StandardSession {
     const parts = this.d.recipe.backup.restore.filter((p) => files.has(p));
     const total = parts.reduce((n, p) => n + files.get(p)!.length, 0);
     const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + files.get(p)!.length, 0);
-    await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => this.ui.note(l), (part, phase, done, t) => {
+    await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => this.ui.note(l), (part, phase, done, size) => {
       const at = before(part);
-      const write = (at + (phase === 'write' ? done : t)) / total;
+      const write = (at + (phase === 'write' ? done : size)) / total;
       const verify = (at + (phase === 'verify' ? done : 0)) / total;
       this.ui.progress({
         overall: 0.05 + 0.93 * (write + verify) / 2, phase: phase === 'write' ? 'flash' : 'verify',
-        phasePct: phase === 'write' ? write : verify, title: 'Restoring original software',
-        sub: phase === 'write' ? `Writing ${part}` : `Verifying ${part}`, bars: { flash: write, verify },
+        phasePct: phase === 'write' ? write : verify, title: t('undo.restoring.title'),
+        sub: phase === 'write' ? t('undo.restoring.writing', { part }) : t('undo.restoring.verifying', { part }), bars: { flash: write, verify },
       });
     }, this.d.recipe.restoreLoader, wipe);
-    this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: 'Restarting the panel', sub: '' });
+    this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
     this.result = undefined;
     this.dispatch({
       type: 'done', done: {
-        title: 'Original software restored',
+        title: t('undo.restored.title'),
         body: this.d.frame.undo[depth].restored,
       },
     });
@@ -180,7 +181,7 @@ export class Session extends StandardSession {
       // Done itself can be redrawn meanwhile (the hand-off adds the setup page's link), so the error goes into it as it is now.
       const cur = this.s.done;
       if (this.closed || this.s.screen !== 'done' || !cur?.backup || cur.backup.name !== shown?.backup?.name) return;
-      this.dispatch({ type: 'done', done: { ...cur, backup: { ...cur.backup, error: `Couldn't read the backup from this browser (${(e as Error).message}). Try again, or use a backup file on the Undo screen.` } } });
+      this.dispatch({ type: 'done', done: { ...cur, backup: { ...cur.backup, error: t('done.backup.readError', { reason: (e as Error).message }) } } });
     }
   }
 
@@ -212,14 +213,14 @@ export class Session extends StandardSession {
       files = await this.d.backups.files(meta);
     } catch (e) {
       if (mine !== this.choice) return;
-      const title = 'Couldn\'t open the browser backup';
-      const pick = { kind: 'err' as const, title, sub: 'Your browser couldn\'t read its saved copy. Choose a backup .zip file instead to continue.' };
+      const title = t('undo.browserBackup.title');
+      const pick = { kind: 'err' as const, title, sub: t('undo.browserBackup.chooseFile') };
       // a file loaded and ready stays usable; a file that failed keeps its own label; with none, the label must not
       // say this browser has no backup
       const u = this.s.undo;
       this.dispatch({ type: 'undo', patch: u.source && u.ready && this.undoFiles
-        ? { note: { kind: 'err', title, sub: 'Your browser couldn\'t read its saved copy. Kiln will keep using the backup you chose.', usable: true } }
-        : u.source ? { note: pick } : { note: pick, file: 'The backup saved in this browser couldn\'t be opened.' } });
+        ? { note: { kind: 'err', title, sub: t('undo.browserBackup.keepChosen'), usable: true } }
+        : u.source ? { note: pick } : { note: pick, file: t('undo.browserBackup.file') } });
       return;
     }
     if (mine !== this.choice) return;
@@ -245,13 +246,13 @@ export class Session extends StandardSession {
     if (this.s.undo.locked || this.givingBack) return;
     const mine = ++this.choice;
     this.undoFiles = undefined;
-    this.dispatch({ type: 'undo', patch: { source: 'file', ready: false, checking: true, appsBack: false, tried: false, skipped: false, note: undefined, file: `Checking ${f.name}…` } });
+    this.dispatch({ type: 'undo', patch: { source: 'file', ready: false, checking: true, appsBack: false, tried: false, skipped: false, note: undefined, file: t('undo.file.checking', { name: f.name }) } });
     try {
       const b = await readBackupZip(f);
       if (mine !== this.choice) return;
       this.undoBackup = undefined;
       this.undoFiles = b.files;
-      this.dispatch({ type: 'undo', patch: { ready: true, checking: false, file: `${b.id} · ${b.files.size === 1 ? '1 file' : `${b.files.size} files`} · verified` } });
+      this.dispatch({ type: 'undo', patch: { ready: true, checking: false, file: t('undo.file.verified', { id: b.id, count: b.files.size }) } });
     } catch (e) {
       if (mine !== this.choice) return;
       this.dispatch({ type: 'undo', patch: { ready: false, checking: false, file: (e as Error).message } });
@@ -277,9 +278,9 @@ export class Session extends StandardSession {
       const msg = String((e as Error)?.message ?? e);
       this.dispatch({ type: 'undo', patch: { note: {
         kind: 'err',
-        title: e instanceof BackupRefused ? 'This backup can\'t undo the install' : 'Couldn\'t verify this backup',
-        sub: `${msg.charAt(0).toUpperCase()}${msg.slice(1).replace(/\.$/, '')}. Your panel is safe and nothing was changed.`,
-        link: { href: this.d.frame.help.undo, text: 'Manual restore guide' },
+        title: e instanceof BackupRefused ? t('explain.backupRefused.title') : t('undo.check.title'),
+        sub: t('undo.check.body', { reason: `${msg.charAt(0).toUpperCase()}${msg.slice(1).replace(/\.$/, '')}` }),
+        link: { href: this.d.frame.help.undo, text: t('undo.check.guide') },
       } } });
       return false;
     }
@@ -318,7 +319,7 @@ export class Session extends StandardSession {
     if (!this.undoFiles) return Promise.resolve();
     const key = this.key;
     if (!key) {
-      this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: 'Almost ready', sub: 'Kiln is still getting ready. Please click again in a moment.' } } });
+      this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: t('undo.notReady.title'), sub: t('undo.notReady.body') } } });
       return Promise.resolve();
     }
     const picked = this.d.devices.requestAdb(key);
@@ -358,7 +359,7 @@ export class Session extends StandardSession {
     const { giveBack: words } = this.d.frame.undo;
     const wipes = depth === 'factory' && !!this.d.frame.wayBack?.wipe;
     const busy = (sub: string) => this.dispatch({ type: 'undo', patch: { note: { kind: 'busy', title: words.giving, sub } } });
-    busy(`Select ${this.d.frame.asks.connect.pick} in your browser's device list.`);
+    busy(t('undo.giveBack.select', { pick: this.d.frame.asks.connect.pick }));
     let panel: PanelShell | undefined;
     let started = false;
     try {
@@ -370,27 +371,28 @@ export class Session extends StandardSession {
       // Still on: the apps are back against this backup (locked), but the give-back isn't done. "factory" can go on.
       if (r.app === 'running') {
         if (depth === 'factory') {
-          const after = wipes ? ' The factory reset will remove it.' : '';
-          this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, locked: true, note: { kind: wipes ? 'ok' : 'err', title: words.stillOn, sub: `${r.note}${after}` } } });
+          const sub = wipes ? t('undo.stillOn.wipes', { note: r.note }) : r.note;
+          this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, locked: true, note: { kind: wipes ? 'ok' : 'err', title: words.stillOn, sub } } });
           return;
         }
-        const or = undoDepths(this.d.frame).includes('factory') ? ', or switch to a factory reset' : '';
-        this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, locked: true, note: { kind: 'err', title: words.stillOn, sub: `${r.note} Try again${or}.` } } });
+        const sub = undoDepths(this.d.frame).includes('factory') ? t('undo.stillOn.tryOrFactory', { note: r.note }) : t('undo.stillOn.tryAgain', { note: r.note });
+        this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, locked: true, note: { kind: 'err', title: words.stillOn, sub } } });
         return;
       }
       this.dispatch({ type: 'undo', patch: { appsBack: true, tried: true, skipped: false, locked: true, note: { kind: 'ok', title: words.back, sub: r.note } } });
       this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
     } catch (e) {
-      const msg = notPicked(e) ? 'No panel was selected.' : (e as Error).message;
+      const msg = notPicked(e) ? t('undo.noPanelPicked') : (e as Error).message;
       const sent = /[.!?]$/.test(msg.trim()) ? msg.trim() : `${msg.trim()}.`;
       if (depth === 'factory') {
         // the restore needs no Android: allow going on without the clean-up, for a backup it can restore
         if (!started && !(await this.checkUndoBackup(files))) return;
-        const without = wipes ? `The factory reset will remove ${this.d.frame.app} instead.` : 'Kiln can still restore the original software.';
-        this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, ...(started ? { locked: true } : {}), note: { kind: 'ok', title: 'Couldn\'t reach the panel over USB', sub: `${sent} ${without}` } } });
+        // the reason is ours when nothing was picked, else the engine's (which stays English)
+        const sub = wipes ? t('undo.unreachable.wipes', { reason: sent, app: this.d.frame.app }, ['reason']) : t('undo.unreachable.keep', { reason: sent }, ['reason']);
+        this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, ...(started ? { locked: true } : {}), note: { kind: 'ok', title: t('undo.unreachable.title'), sub } } });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: 'Couldn\'t connect to the panel', sub: `${sent} Make sure the panel is powered on and plugged into this computer, then try again.${started ? '' : ' Nothing was changed.'}` } } });
+      this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: t('undo.connectFailed.title'), sub: started ? t('undo.connectFailed.started', { reason: sent }, ['reason']) : t('undo.connectFailed.body', { reason: sent }, ['reason']) } } });
     } finally {
       // each give-back picks the panel again: let go of this one's USB first
       await (panel as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});

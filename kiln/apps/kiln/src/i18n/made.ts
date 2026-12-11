@@ -5,10 +5,10 @@ import { translator, type Catalog, type TArgs } from '@glassworks/i18n';
 import type { Namespace } from './I18n';
 
 /** `nested`: the arguments that are texts made here too, shown translated; every other argument is shown as it is. */
-interface Made { ns: Namespace; key: string; args?: TArgs; nested?: readonly string[] }
+interface Made { ns: Namespace; key: string; args?: TArgs; nested?: readonly string[]; cap?: boolean }
 
 /** How many texts are remembered: far more than any screen shows; the oldest goes first. */
-const MAX = 2000;
+const MAX = 5000;
 const made = new Map<string, Made>();
 
 /** English by namespace, for each namespace this bundle has (/setup has only `setup`). */
@@ -24,14 +24,29 @@ export const ENGLISH: Partial<Record<Namespace, Catalog>> = {};
 export function textFor(ns: Namespace, english: Catalog): (key: string, args?: TArgs, nested?: readonly string[]) => string {
   ENGLISH[ns] = english;
   const en = translator('en', english, english);
-  return (key, args, nested) => {
-    const s = en.t(key, args);
-    made.delete(s);
-    made.set(s, { ns, key, args, ...(nested?.length ? { nested } : {}) });
-    if (made.size > MAX) made.delete(made.keys().next().value!);
-    return s;
-  };
+  return (key, args, nested) => remember(en.t(key, args), { ns, key, args, ...(nested?.length ? { nested } : {}) });
 }
+
+function remember(s: string, m: Made): string {
+  made.delete(s);
+  made.set(s, m);
+  if (made.size > MAX) made.delete(made.keys().next().value!);
+  return s;
+}
+
+const upperFirst = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
+
+/**
+ * [s] with its first letter a capital: a sentence that starts with the device's name (`{the} joins the network`). A
+ * text `textFor` made stays translatable, a capital in every language.
+ */
+export function cap(s: string): string {
+  const c = upperFirst(s);
+  const m = made.get(s);
+  return m && c !== s ? remember(c, { ...m, cap: true }) : c;
+}
+
+export { upperFirst };
 
 /** Where [s] came from, if a `textFor` made it. */
 export function madeFrom(s: string): Made | undefined {

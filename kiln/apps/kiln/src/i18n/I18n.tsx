@@ -9,7 +9,7 @@ import { pickLanguage, translator, type Catalog, type TArgs } from '@glassworks/
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AVAILABLE, LANG_KEY, PENDING_ATTR } from './available';
 import { PENDING_MS } from './early';
-import { ENGLISH, madeFrom } from './made';
+import { ENGLISH, madeFrom, upperFirst } from './made';
 
 export type Namespace = 'setup' | 'kiln';
 export type Loader = (lang: string) => Promise<Catalog>;
@@ -122,7 +122,8 @@ export function useText(): <T extends string | undefined>(s: T) => T {
       const english = m && ENGLISH[m.ns];
       if (!m || !english) return s;
       const args = m.args && Object.fromEntries(Object.entries(m.args).map(([k, v]) => [k, typeof v === 'string' && m.nested?.includes(k) ? show(v) : v]));
-      return translator(lang, catalogs[m.ns] ?? english, english).t(m.key, args);
+      const out = translator(lang, catalogs[m.ns] ?? english, english).t(m.key, args);
+      return m.cap ? upperFirst(out) : out;
     };
     return <T extends string | undefined>(s: T) => (s === undefined ? s : show(s)) as T;
   }, [lang, catalogs]);
@@ -134,5 +135,4 @@ export function useLanguage(): { lang: string; picked: string; choose?: (lang: s
   return { lang, picked, choose };
 }
 
-/** [s] with its first letter a capital: a sentence that starts with the device's name (`{the} joins the network`). */
-export const cap = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
+export { cap } from './made';
