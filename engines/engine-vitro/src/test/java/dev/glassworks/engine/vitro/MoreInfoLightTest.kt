@@ -158,18 +158,15 @@ class MoreInfoLightTest {
     }
 
     @Test
-    fun theSlidersBarLeavesRoomForTheHandleAsHasDoes() {
-        // ha-control-slider: with the handle shown, `--slider-size` is the height less two `--handle-margin`s
-        // (thickness / 8) and the 4 px handle, so 50 % (of 1–100) sits (1 − 49/99) of that size from the top.
+    fun theSlidersBarTravelsTheWholeHeightAsHasDoes() {
+        // ha-control-slider without `show-handle` (only a valve's sets it): `--slider-size` is the whole height, so
+        // 50 % (of 1–100) sits (1 − 49/99) of it from the top, on or off. GeckoView draws it there (#1908 device parity).
         val sheet = open("on", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 128)
         val slider = all(sheet).filterIsInstance<VerticalSliderPillView>().single { it.isShown }
         slider.setPercent(50)
-        val dp = slider.resources.displayMetrics.density
-        val w = slider.width.toFloat()
         val h = slider.height.toFloat()
-        assertTrue(w > 0f && h > 0f)
-        assertEquals((1f - 49f / 99f) * (h - 2f * w / 8f - 4f * dp), slider.barTop(), 0.5f)
-        // Off, no handle: the whole height.
+        assertTrue(h > 0f)
+        assertEquals((1f - 49f / 99f) * h, slider.barTop(), 0.5f)
         slider.active = false
         assertEquals((1f - 49f / 99f) * h, slider.barTop(), 0.5f)
     }

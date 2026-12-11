@@ -351,13 +351,12 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
 
     /**
      * ha-control-slider (vertical): the track bar, as tall as the slider, moved down by (1 − value) of
-     * `--slider-size`, which leaves room for the handle while it shows (`show-handle`: the size less two
-     * `--handle-margin`s, thickness / 8, and the 4 px handle); its corners `--ha-border-radius-md`.
+     * `--slider-size`, the whole height: the light's and the fan's sliders don't set `show-handle` (only a valve's
+     * does, which leaves room for the handle); its corners `--ha-border-radius-md`.
      */
     internal fun barTop(): Float {
         val v = ((pct - min) / (100f - min)).coerceIn(0f, 1f)
-        val size = if (active || dragging) height - 2f * (width / 8f) - 4f * dp else height.toFloat()
-        return (1f - v) * size
+        return (1f - v) * height
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -367,7 +366,6 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         canvas.clipPath(clip)
         trackPaint.color = if (active || dragging) CardSurface.withAlpha(activeColor, 0.20f) else CardSurface.withAlpha(NEUTRAL, 0.10f)
         canvas.drawRect(rect, trackPaint)
-        val showHandle = active || dragging
         val margin = w / 8f
         val handle = 4f * dp
         val top = barTop()
@@ -375,11 +373,9 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
             fillPaint.color = activeColor
             handleRect.set(0f, top, w, top + h)
             canvas.drawRoundRect(handleRect, 8f * dp, 8f * dp, fillPaint)
-            if (showHandle) {
-                // `::after`: half the width, centred, 4 px tall, `--handle-margin` under the bar's top.
-                handleRect.set(w / 4f, top + margin, w * 3f / 4f, top + margin + handle)
-                canvas.drawRoundRect(handleRect, handle, handle, handlePaint)
-            }
+            // `::after`, always on the bar: half the width, centred, 4 px tall, `--handle-margin` under the bar's top.
+            handleRect.set(w / 4f, top + margin, w * 3f / 4f, top + margin + handle)
+            canvas.drawRoundRect(handleRect, handle, handle, handlePaint)
         }
         canvas.restore()
     }

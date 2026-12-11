@@ -309,8 +309,10 @@ internal class FanSpeedSelect(private val ctx: VitroCardContext, private val onP
                 setPadding(ctx.px(2f), ctx.px(2f), ctx.px(2f), ctx.px(2f))
                 // `.content > *:not(:last-child)`: 4 px under the icon.
                 icon?.let { addView(it, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { bottomMargin = ctx.px(4f) }) }
-                // The label's block line box: 14 px at `--ha-line-height-normal` (1.6).
-                addView(label, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.6f)))
+                // The label's block line box: `line-height: normal` (the dialog sets none), as GeckoView lays it out.
+                val fm = label.paint.fontMetrics
+                label.minHeight = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, label.textSize)[0].toInt()
+                addView(label, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
             val name = FanSpeeds.label(s, speed)
             val option = FrameLayout(ctx.context).apply {
