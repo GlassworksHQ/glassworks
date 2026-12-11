@@ -3,7 +3,7 @@
 // download, fastboot, the warning, building and flashing, the first start, and Done with the way back. Same design as
 // the rest of Kiln (docs/design/kiln): one idea per screen, one ember button, the log one click away. What the device
 // is called and what only it needs said come from the frame (DeviceFrame `the`, `short`, `words`).
-import { cap, fmtSize, pickInList, type DeviceFrame } from '@glassworks/kiln-core';
+import { fmtSize, type DeviceFrame } from '@glassworks/kiln-core';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { BuiltOn, Credit, stepCredits } from '../components/Credit';
@@ -15,7 +15,7 @@ import { ReleaseApk, TestOnly } from './ReleaseApk';
 import type { AppSession, AppState } from './appSession';
 import { SilentUpdates } from '../components/SilentUpdates';
 import { ImageKeep, KeyOutcome, keyHeld } from './KeepScreens';
-import { lines, rich } from './rich';
+import { lines, rich as frameRich } from './rich';
 import { totalTime, word } from './words';
 import { InPlaceNotice, ReceiveScreen, RestorePointScreen, type InPlaceWords } from './InPlaceScreens';
 import { Foot, StartOverDialog } from '../components/Nav';
@@ -23,6 +23,10 @@ import { BrowserAsk, ClockGlyph, Details, DriverNote, Hands, Instructions, Note,
 import type { FlowActionSpec } from '../components/Shell';
 import { ManagePageRow } from '../wizard/screens';
 import { hostOs } from '../wizard/explain';
+import { cap, useText } from '../i18n/I18n';
+import { kilnText as t, useKilnT } from '../i18n/kiln';
+import { rich } from '../i18n/rich';
+import { picking } from './say';
 
 type P = { f: ImageSession; s: ImageState; m: AppSession; ms: AppState };
 
@@ -32,7 +36,9 @@ type P = { f: ImageSession; s: ImageState; m: AppSession; ms: AppState };
  * it changes (the receive step), then installs.
  */
 export const imageSteps = (f: Pick<DeviceFrame, 'short'>, link: boolean, inPlace = false): string[] =>
-  (inPlace ? [f.short, 'Choose', 'Prepare', 'Fastboot', 'Copy', 'Install'] : [f.short, 'Choose', 'Download', 'Fastboot', 'Install']).filter((x) => !link || x !== 'Choose');
+  (inPlace
+    ? [f.short, t('image.rail.choose'), t('image.rail.prepare'), t('image.rail.fastboot'), t('image.rail.copy'), t('image.rail.install')]
+    : [f.short, t('image.rail.choose'), t('image.rail.download'), t('image.rail.fastboot'), t('image.rail.install')]).filter((x) => !link || x !== t('image.rail.choose'));
 
 /** Where an in-place install's screens sit on its rail: its first fastboot session, the receive, then its second. */
 function inPlaceAt(s: ImageState, done: number): number {
@@ -48,18 +54,18 @@ function inPlaceAt(s: ImageState, done: number): number {
 export function imageRail(s: ImageState, f: Pick<DeviceFrame, 'short' | 'id'>, community = false, inPlace = false): RailStep[] {
   // the way back has its own short rail: a restore isn't an install's step
   if (s.screen === 'undo') {
-    const undo = ['Restore point', 'Fastboot', 'Restore', 'Done'];
+    const undo = [t('image.rail.restorePoint'), t('image.rail.fastboot'), t('image.rail.restore'), t('wizard.rail.done')];
     const at = ({ start: 0, fastboot: 1, working: 2, error: 2, done: 3 } as const)[s.undo?.at ?? 'start'];
     return undo.map((name, i): RailStep => ({ name, mark: i < at || s.undo?.at === 'done' ? 'done' : i > at ? 'todo' : s.undo?.at === 'error' ? 'bad' : 'now' }));
   }
-  const names = [...imageSteps(f, false, inPlace), ...(community ? [] : ['Set up']), 'Done'];
+  const names = [...imageSteps(f, false, inPlace), ...(community ? [] : [t('wizard.rail.setUp')]), t('wizard.rail.done')];
   const at = inPlace ? inPlaceAt(s, names.length)
     : ({ choose: 1, image: 2, download: 2, keep: 3, fastboot: 3, confirm: 3, working: 4, adb: 4, error: 4, done: names.length, receive: 4, 'restore-point': 4, undo: 4 } as const)[s.screen];
   return names.map((name, i): RailStep => {
     // the first start's Connect is the person's turn; once picked, the wait for it isn't
     const mark: RailMark = i < at ? 'done' : i > at ? 'todo' : s.screen === 'error' ? 'bad' : s.screen === 'adb' && !s.connecting ? 'turn' : 'now';
     return { name, mark };
-  }).filter((x) => !s.link || x.name !== 'Choose');
+  }).filter((x) => !s.link || x.name !== t('image.rail.choose'));
 }
 
 /** The stack's layers are Glassworks' layers: it stays empty while a community image installs. */
@@ -89,10 +95,11 @@ function ImageCredit({ f }: { f: DeviceFrame }) {
 
 /** The technical log, closed until asked for. */
 function Log({ s }: { s: ImageState }) {
+  const t = useKilnT();
   return (
-    <Details label="Technical log">
-      {s.log.length > 0 && <span className="small">Newest lines first.</span>}
-      <pre className="rawlog">{[...s.log].reverse().join('\n') || 'Nothing yet.'}</pre>
+    <Details label={t('log.show')} hide={t('log.hide')}>
+      {s.log.length > 0 && <span className="small">{t('log.newestFirst')}</span>}
+      <pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre>
     </Details>
   );
 }
@@ -110,6 +117,7 @@ export function inPlaceWordsOf(d: DeviceFrame): InPlaceWords {
 
 /** The APK, from its release or a file: on the first screen, and on the app's install when it's missing. */
 function ApkInput({ d, m, ms }: { d: DeviceFrame; m: AppSession; ms: AppState }) {
+  const tx = useText();
   return (
     <>
       {ms.release && <ReleaseApk m={m} ms={ms} />}
@@ -121,13 +129,15 @@ function ApkInput({ d, m, ms }: { d: DeviceFrame; m: AppSession; ms: AppState })
           </label>
         </div>
       )}
-      {ms.apk && (!ms.release || ms.apk.error) && <p className={`small${ms.apk.error ? ' status err' : ''}`}>{ms.apk.name}: {ms.apk.error ?? `${ms.apk.package}, ${fmtSize(ms.apk.size)}`}</p>}
+      {ms.apk && (!ms.release || ms.apk.error) && <p className={`small${ms.apk.error ? ' status err' : ''}`}>{ms.apk.name}: {ms.apk.error ? tx(ms.apk.error) : `${ms.apk.package}, ${fmtSize(ms.apk.size)}`}</p>}
     </>
   );
 }
 
 /** The person's Wi-Fi, before fastboot: Glassworks joins it on its first start. Optional. */
 function YourWifi({ f, s }: Pick<P, 'f' | 's'>) {
+  const t = useKilnT();
+  const tx = useText();
   const d = f.frame;
   const [show, setShow] = useState(false);
   const hotspot = !!d.imageFlow.inPlace?.channels.lan?.hotspot;
@@ -139,26 +149,24 @@ function YourWifi({ f, s }: Pick<P, 'f' | 's'>) {
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M2 8.8a15 15 0 0 1 20 0" /><path d="M5 12.4a10 10 0 0 1 14 0" /><path d="M8.5 15.9a5 5 0 0 1 7 0" /><circle cx="12" cy="19.5" r="1" fill="currentColor" /></svg>
         </span>
         <span>
-          <span className="t">Your Wi-Fi <span className="opt-tag">Optional</span></span>
+          <span className="t">{t('image.wifi.title')} <span className="opt-tag">{t('image.wifi.optional')}</span></span>
           <span className="d" style={{ display: 'block' }}>
-            {hotspot
-              ? `Glassworks joins it on its first start, so ${d.the} comes up online and ready for Home Assistant. You can also add it on ${d.the} later.`
-              : `With it, the transfer takes seconds instead of minutes, and Glassworks starts up online. You can also add it on ${d.the} later.`}
+            {hotspot ? t('image.wifi.hotspot', { the: d.the }) : t('image.wifi.faster', { the: d.the })}
           </span>
         </span>
       </div>
       <div className="fields">
-        <label className="field"><span>Network</span>
+        <label className="field"><span>{t('image.wifi.network')}</span>
           <input className="input" autoComplete="off" value={ssid} onChange={(e) => f.setWifi({ ssid: e.target.value })} />
         </label>
-        <label className="field"><span>Password</span>
+        <label className="field"><span>{t('image.wifi.password')}</span>
           <span className="pw">
             <input className="input" type={show ? 'text' : 'password'} autoComplete="off" value={password} onChange={(e) => f.setWifi({ password: e.target.value })} />
-            <button type="button" className="link eye" onClick={() => setShow(!show)} aria-pressed={show}>{show ? 'Hide' : 'Show'}</button>
+            <button type="button" className="link eye" onClick={() => setShow(!show)} aria-pressed={show}>{show ? t('image.wifi.hide') : t('image.wifi.show')}</button>
           </span>
         </label>
       </div>
-      {ssid && !f.blocked() && <p className="live ok" role="status"><span className="tick" aria-hidden="true">✓</span>{`${cap(d.the)} will join ${ssid} on its first start`}</p>}
+      {ssid && !f.blocked() && <p className="live ok" role="status"><span className="tick" aria-hidden="true">✓</span>{cap(t('image.wifi.willJoin', { the: d.the, ssid }))}</p>}
     </div>
   );
 }
@@ -174,26 +182,28 @@ export function inPlaceRoad(f: ImageSession): { you: boolean; text: string; time
   let kept = false;
   let wrote = false;
   return f.writes().length ? [
-    { you: true, text: `Put ${d.the} in fastboot mode`, time: word(d, 'time.fastboot') },
+    { you: true, text: t('image.fastboot.title', { the: d.the }), time: word(d, 'time.fastboot') },
     ...f.writes().flatMap((x) => {
       switch (x.do) {
-        case 'stage': return [{ you: false, text: 'Kiln adds a small setup helper. The original system isn’t touched' }];
-        case 'receive': return [{ you: hotspot, text: hotspot ? `Join ${d.the}’s own Wi-Fi, so Kiln can copy the parts of its system it will change` : 'Kiln copies the parts of its system it will change', time: word(d, 'time.agent') }];
-        case 'fastboot': return fastboots++ ? [] : [{ you: true, text: 'Fastboot mode once more' }];
-        case 'in-place': return [{ you: false, text: 'Kiln prepares the changes and checks them' }];
-        case 'restore-point': kept = true; return [{ you: true, text: 'Kiln saves a restore point, and you download a copy' }];
+        case 'stage': return [{ you: false, text: t('image.road.stage') }];
+        case 'receive': return [{ you: hotspot, text: hotspot ? t('image.road.receiveHotspot', { the: d.the }) : t('image.road.receive'), time: word(d, 'time.agent') }];
+        case 'fastboot': return fastboots++ ? [] : [{ you: true, text: t('image.fastboot.again') }];
+        case 'in-place': return [{ you: false, text: t('image.road.inPlace') }];
+        case 'restore-point': kept = true; return [{ you: true, text: t('image.road.restorePoint') }];
         // the writes after the restore point, as one: the first session's write is the helper's, said above
-        case 'flash': return wrote || !kept ? [] : (wrote = true, [{ you: false, text: 'Kiln writes the changes' }]);
-        case 'app-install': return [{ you: false, text: 'It starts for the first time, and Kiln installs Glassworks', time: word(d, 'time.first-start') }];
+        case 'flash': return wrote || !kept ? [] : (wrote = true, [{ you: false, text: t('image.road.flash') }]);
+        case 'app-install': return [{ you: false, text: t('image.road.appInstall'), time: word(d, 'time.first-start') }];
         default: return [];
       }
     }),
-    { you: true, text: 'Set it up: Wi-Fi, Home Assistant and panes' },
+    { you: true, text: t('image.road.setUp') },
   ] : [];
 }
 
 /** Glassworks on the device's own software: what happens, the person's Wi-Fi for its first start, and the app. */
 export function InPlaceStart({ f, s, m, ms }: P) {
+  const t = useKilnT();
+  const tx = useText();
   const d = f.frame;
   const w = d.imageFlow.inPlace?.words;
   const blocked = f.blocked();
@@ -201,17 +211,17 @@ export function InPlaceStart({ f, s, m, ms }: P) {
   return (
     <section className="card" aria-labelledby="h">
       <TestOnly f={f.frame} />
-      <h2 id="h">{`Install Glassworks on ${d.the}, keeping its system`}</h2>
+      <h2 id="h">{t('image.inPlace.title', { the: d.the })}</h2>
       <p className="lede">{w?.['inPlace.stage.lede']}</p>
-      {s.changed && <Note tone="info">{`An earlier try already changed ${d.the}. Going on puts it right.`}</Note>}
+      {s.changed && <Note tone="info">{t('image.changed', { the: d.the })}</Note>}
       {road.length > 0 && (
         <div className="road">
-          <span className="road-h">{totalTime(d, f.recipe.id) ? `What happens · ${totalTime(d, f.recipe.id)}` : 'What happens'}</span>
+          <span className="road-h">{totalTime(d, f.recipe.id) ? t('image.road.titleTime', { time: totalTime(d, f.recipe.id)! }) : t('image.road.title')}</span>
           <ol className="road-list">
             {road.map((x) => (
               <li key={x.text} className={x.you ? 'you' : undefined}>
-                <span className="road-t">{x.text}</span>
-                <span className="road-m">{x.time && <span className="road-time">{x.time}</span>}{x.you && <span className="road-you">You</span>}</span>
+                <span className="road-t">{tx(x.text)}</span>
+                <span className="road-m">{x.time && <span className="road-time">{x.time}</span>}{x.you && <span className="road-you">{t('image.road.you')}</span>}</span>
               </li>
             ))}
           </ol>
@@ -220,9 +230,9 @@ export function InPlaceStart({ f, s, m, ms }: P) {
       <InPlaceNotice words={inPlaceWordsOf(d)} />
       <YourWifi f={f} s={s} />
       <ApkInput d={d} m={m} ms={ms} />
-      {blocked && <Note tone="bad">{blocked}</Note>}
+      {blocked && <Note tone="bad">{tx(blocked)}</Note>}
       <Foot>
-        <button type="button" className="btn ember" disabled={!!blocked} onClick={() => f.toFastboot()}>Continue</button>
+        <button type="button" className="btn ember" disabled={!!blocked} onClick={() => f.toFastboot()}>{t('common.continue')}</button>
       </Foot>
     </section>
   );
@@ -230,6 +240,8 @@ export function InPlaceStart({ f, s, m, ms }: P) {
 
 /** Glassworks: its image, downloaded and checked, and what Kiln builds into it. */
 export function ImageImage({ f, s, m, ms }: P) {
+  const t = useKilnT();
+  const tx = useText();
   const d = f.frame;
   if (f.inPlace) return <InPlaceStart f={f} s={s} m={m} ms={ms} />;
   const blocked = f.blocked();
@@ -237,9 +249,9 @@ export function ImageImage({ f, s, m, ms }: P) {
   return (
     <section className="card" aria-labelledby="h">
       <TestOnly f={f.frame} />
-      <h2 id="h">{`Install Glassworks on ${d.the}`}</h2>
+      <h2 id="h">{t('image.title', { the: d.the })}</h2>
       <p className="lede">{d.words['image.lede']}</p>
-      {s.changed && <Note tone="info">{`An earlier try already changed ${d.the}. Going on puts it right.`}</Note>}
+      {s.changed && <Note tone="info">{t('image.changed', { the: d.the })}</Note>}
       {s.files.map((x) => <FileRow key={x.name} f={f} file={x} />)}
       {f.recipe.release && <p className="small"><ImageRelease r={f.recipe} link /></p>}
       <ImageCredit f={d} />
@@ -253,12 +265,12 @@ export function ImageImage({ f, s, m, ms }: P) {
           </label>
         </div>
       )}
-      {ms.apk && (!ms.release || ms.apk.error) && <p className={`small${ms.apk.error ? ' status err' : ''}`}>{ms.apk.name}: {ms.apk.error ?? `${ms.apk.package}, ${fmtSize(ms.apk.size)}`}</p>}
-      {blocked && ready && <Note tone="bad">{blocked}</Note>}
+      {ms.apk && (!ms.release || ms.apk.error) && <p className={`small${ms.apk.error ? ' status err' : ''}`}>{ms.apk.name}: {ms.apk.error ? tx(ms.apk.error) : `${ms.apk.package}, ${fmtSize(ms.apk.size)}`}</p>}
+      {blocked && ready && <Note tone="bad">{tx(blocked)}</Note>}
       {/* the flashed device is fine and keeps this browser's key: only the first start over adb is left (a real run, 2026-11-19) */}
-      <p className="small">{`Already wrote the system image, but first-time setup didn't finish? `}<button type="button" className="link" onClick={() => f.finishFirstStart()}>Finish first-time setup</button></p>
+      <p className="small">{rich(t, 'image.finishFirstStart', { finish: <button type="button" className="link" onClick={() => f.finishFirstStart()}>{t('image.finishFirstStart.button')}</button> })}</p>
       <Foot>
-        <DownloadButton f={f} s={s} label="Download the system image" />
+        <DownloadButton f={f} s={s} label={t('image.download')} />
       </Foot>
     </section>
   );
@@ -266,21 +278,24 @@ export function ImageImage({ f, s, m, ms }: P) {
 
 /** Fastboot by hand: the drawing, the numbered steps to tick off, what to watch for, then the browser's list. */
 function ByHandFastboot({ d, cover }: { d: DeviceFrame; cover?: string }) {
+  const t = useKilnT();
   const note = word(d, 'fastboot.byHandNote');
   return (
     <>
       {/* the drawing beside the steps on a computer, so the steps stay in the first screen; above them on a phone */}
       <div className="howto">
         <div className="howto-art"><Recovery data={d.recovery} /></div>
-        <Instructions steps={lines(d.words['fastboot.byHandSteps']).map((x) => rich(x))} label="Fastboot mode, by hand" />
+        <Instructions steps={lines(d.words['fastboot.byHandSteps']).map((x) => frameRich(x))} label={t('image.fastboot.byHand')} />
       </div>
       {note && <Note tone="info">{note}</Note>}
-      {cover && <Note tone="turn" title="Keep the back cover off">{cover}</Note>}
+      {cover && <Note tone="turn" title={t('image.fastboot.coverOff')}>{cover}</Note>}
     </>
   );
 }
 
 export function ImageFastboot({ f, s }: P) {
+  const t = useKilnT();
+  const tx = useText();
   const d = f.frame;
   const r = s.fastboot;
   const again = f.inPlace && s.round === 2;
@@ -288,15 +303,15 @@ export function ImageFastboot({ f, s }: P) {
   return (
     <section className="card" aria-labelledby="h">
       {f.recipe.community && <Whose r={f.recipe} />}
-      <h2 id="h">{again ? `Fastboot mode once more` : `Put ${d.the} in fastboot mode`}</h2>
+      <h2 id="h">{again ? t('image.fastboot.again') : t('image.fastboot.title', { the: d.the })}</h2>
       {/* by hand first: most people install over the vendor's software, which Kiln can't reach over adb (the maintainer, 2026-11-19) */}
       {again ? <>
-        {s.leftHotspot && <Note tone="ok" title={`Kiln has what it needs from ${d.the}`}>You can switch this computer back to your usual Wi-Fi now.</Note>}
-        <p className="lede">{`The same button as before, one more time. Then Kiln saves a restore point before it changes anything.`}</p>
+        {s.leftHotspot && <Note tone="ok" title={t('image.received.title', { the: d.the })}>{t('image.fastboot.backToWifi')}</Note>}
+        <p className="lede">{t('image.fastboot.againLede')}</p>
         <UsbSetup d={d} />
-        <Instructions steps={lines(d.imageFlow.inPlace?.words['inPlace.fastboot.again'] ?? '').map((x) => rich(x))} label="Fastboot mode, once more" />
+        <Instructions steps={lines(d.imageFlow.inPlace?.words['inPlace.fastboot.again'] ?? '').map((x) => frameRich(x))} label={t('image.fastboot.againSteps')} />
       </> : s.restarted ? <>
-        <p className="lede">{rich(d.words['fastboot.restarted'])}</p>
+        <p className="lede">{frameRich(d.words['fastboot.restarted'])}</p>
         <UsbSetup d={d} />
       </> : <>
         {intro && <p className="lede">{intro}</p>}
@@ -304,18 +319,18 @@ export function ImageFastboot({ f, s }: P) {
         <ByHandFastboot d={d} cover={f.inPlace ? d.imageFlow.inPlace?.words['inPlace.coverNote'] : undefined} />
       </>}
       {r && !r.ok && (
-        <Note tone="bad" title="This isn’t the device Kiln expected. Nothing was written">
-          <ul className="checks">{r.checks.map((c) => <li key={c.what} className={c.ok ? 'ok' : 'fail'}>{`${c.what}: ${c.found}`}{!c.ok && ` (needs ${c.need})`}</li>)}</ul>
+        <Note tone="bad" title={t('image.fastboot.wrong')}>
+          <ul className="checks">{r.checks.map((c) => <li key={c.what} className={c.ok ? 'ok' : 'fail'}>{c.ok ? t('image.check', { what: c.what, found: c.found }) : t('image.check.needs', { what: c.what, found: c.found, need: c.need })}</li>)}</ul>
         </Note>
       )}
       {!s.connecting && <BrowserAsk listed={d.listed} short={d.short} the={d.the} />}
-      {s.connecting && <p className="status work" role="status">{`${cap(pickInList(d))}…`}</p>}
-      {s.connectError && <Note tone="bad">{s.connectError}</Note>}
+      {s.connecting && <p className="status work" role="status">{tx(picking(d))}</p>}
+      {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
       <Foot busy={s.connecting}>
         {/* Glassworks goes through the keep step, which reads Home Assistant's key and then restarts the device (PR 603); an
             in-place reinstall restarts straight away, after the frame's check of whether the device's own Wi-Fi is gone */}
         {!s.restarted && !again ? <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => (f.recipe.community || f.inPlace ? void f.restartToFastboot() : f.toKeep())}>{d.words['fastboot.overUsb']}</button> : <span />}
-        <button type="button" className="btn ember" disabled={s.connecting} onClick={() => void f.connectFastboot()}>Connect</button>
+        <button type="button" className="btn ember" disabled={s.connecting} onClick={() => void f.connectFastboot()}>{t('common.connect')}</button>
       </Foot>
     </section>
   );
@@ -332,15 +347,17 @@ function UsbSetup({ d }: { d: DeviceFrame }) {
 
 /** What Kiln's checks read in fastboot, all passed: one calm line, the details beside it. */
 function Checked({ d, checks }: { d: DeviceFrame; checks: readonly { what: string; found: string }[] }) {
+  const t = useKilnT();
   return (
-    <Note tone="ok" title={`Found ${d.the} in fastboot mode`}>
-      Kiln checked it, and it matches what the install expects. Nothing is written until you continue.
-      <Details label="What Kiln checked"><ul className="checks">{checks.map((c) => <li key={c.what}>{`${c.what}: ${c.found}`}</li>)}</ul></Details>
+    <Note tone="ok" title={cap(t('image.checked.title', { the: d.the }))}>
+      {t('image.checked.body')}
+      <Details label={t('image.checked.details')} hide={t('image.checked.hide')}><ul className="checks">{checks.map((c) => <li key={c.what}>{t('image.check', { what: c.what, found: c.found })}</li>)}</ul></Details>
     </Note>
   );
 }
 
 export function ImageConfirm(p: P) {
+  const t = useKilnT();
   const { f, s } = p;
   const d = f.frame;
   const rev = reversible(d);
@@ -349,13 +366,13 @@ export function ImageConfirm(p: P) {
   if (f.inPlace) {
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">Add the setup helper</h2>
+        <h2 id="h">{t('image.confirm.helper')}</h2>
         <Checked d={d} checks={r.checks} />
         <p className="lede">{d.imageFlow.inPlace?.words['inPlace.confirm.lede']}</p>
         <InPlaceNotice words={inPlaceWordsOf(d)} />
-        <label className="check"><input type="checkbox" checked={s.understood} onChange={(e) => f.understand(e.target.checked)} />{` I understand ${d.the}'s app data starts fresh.`}</label>
+        <label className="check"><input type="checkbox" checked={s.understood} onChange={(e) => f.understand(e.target.checked)} />{' '}{t('image.confirm.understand', { the: d.the })}</label>
         <Foot>
-          <button type="button" className="btn ember" disabled={!s.understood} onClick={() => void f.flash()}>Continue</button>
+          <button type="button" className="btn ember" disabled={!s.understood} onClick={() => void f.flash()}>{t('common.continue')}</button>
         </Foot>
       </section>
     );
@@ -364,10 +381,10 @@ export function ImageConfirm(p: P) {
     <section className="card" aria-labelledby="h">
       <h2 id="h">{d.words['confirm.title']}</h2>
       <Checked d={d} checks={r.checks} />
-      <Note tone="turn" title="Before you go on">{d.words['confirm.lede']}{rev ? ` ${rev}.` : ''}</Note>
+      <Note tone="turn" title={t('image.confirm.before')}>{d.words['confirm.lede']}{rev ? ` ${rev}.` : ''}</Note>
       <label className="check"><input type="checkbox" checked={s.understood} onChange={(e) => f.understand(e.target.checked)} />{` ${d.words['confirm.understand']}`}</label>
       <Foot>
-        <button type="button" className="btn ember" disabled={!s.understood} onClick={() => void f.flash()}>Install Glassworks</button>
+        <button type="button" className="btn ember" disabled={!s.understood} onClick={() => void f.flash()}>{t('image.confirm.install')}</button>
       </Foot>
     </section>
   );
@@ -381,33 +398,33 @@ type RowDef = { id: RowId; label: string; time?: string; note?: string };
  * happens to the device, never how. `stage`: the in-place install's first fastboot session, which writes the helper.
  */
 function rowsOf(d: DeviceFrame, stage: boolean): Record<string, RowDef[]> {
-  const t = (k: string) => word(d, `time.${k}`);
-  const firstStart = { id: 'first-boot' as const, label: 'Let it finish its first start', time: t('first-start'), note: word(d, 'firstStart.note') ?? 'Its screen may stay dark until it’s ready. That’s normal.' };
+  const time = (k: string) => word(d, `time.${k}`);
+  const firstStart = { id: 'first-boot' as const, label: t('image.row.firstStart'), time: time('first-start'), note: word(d, 'firstStart.note') ?? t('image.row.firstStart.note') };
   return {
     patch: [
-      { id: 'patch', label: 'Add Glassworks to the new system' },
-      { id: 'system', label: 'Get the new system ready' },
-      { id: 'userdata', label: 'Get clean app storage ready' },
+      { id: 'patch', label: t('image.row.patch') },
+      { id: 'system', label: t('image.row.system') },
+      { id: 'userdata', label: t('image.row.userdata') },
     ],
-    'flash-system': [{ id: 'flash-system', label: stage ? 'Write the new system' : 'Write the new system', time: t('flash-system') }],
+    'flash-system': [{ id: 'flash-system', label: t('image.row.flashSystem'), time: time('flash-system') }],
     'flash-userdata': [stage
-      ? { id: 'flash-userdata', label: 'Put the setup helper on it' }
-      : { id: 'flash-userdata', label: 'Start its app storage fresh', time: t('flash-userdata'), note: 'The bar may pause here for a minute or two. That’s normal.' }],
-    restart: [{ id: 'restart', label: stage ? `Restart ${d.the} into the setup helper` : `Restart ${d.the}` }],
+      ? { id: 'flash-userdata', label: t('image.row.flashHelper') }
+      : { id: 'flash-userdata', label: t('image.row.flashUserdata'), time: time('flash-userdata'), note: t('image.row.flashUserdata.note') }],
+    restart: [{ id: 'restart', label: stage ? t('image.row.restartHelper', { the: d.the }) : t('image.row.restart', { the: d.the }) }],
     'first-start': [firstStart],
-    'system-key': [{ id: 'system-key', label: 'Let only this browser connect to it' }],
-    'adb-key': [{ id: 'adb-key', label: 'Remove the shared key anyone could connect with' }],
-    wifi: [{ id: 'wifi', label: 'Save your Wi-Fi for its first start' }],
-    'wifi-on': [{ id: 'wifi-on', label: 'Turn on its Wi-Fi' }],
-    stage: [{ id: 'stage', label: 'Prepare the setup helper' }],
-    'in-place': [{ id: 'in-place', label: 'Prepare the changes and check them' }],
+    'system-key': [{ id: 'system-key', label: t('image.row.systemKey') }],
+    'adb-key': [{ id: 'adb-key', label: t('image.row.adbKey') }],
+    wifi: [{ id: 'wifi', label: t('image.row.wifi') }],
+    'wifi-on': [{ id: 'wifi-on', label: t('image.row.wifiOn') }],
+    stage: [{ id: 'stage', label: t('image.row.stage') }],
+    'in-place': [{ id: 'in-place', label: t('image.row.inPlace') }],
     // an in-place install has no first start of its own: its wait is here, before the app goes in
-    'app-install': [firstStart, { id: 'app-install', label: 'Install Glassworks and hide the original apps' }],
+    'app-install': [firstStart, { id: 'app-install', label: t('image.row.appInstall') }],
   };
 }
 
 /** Issue 580: the hand-back row joins Glassworks' first start, when the tab holds Home Assistant's key. */
-const HAND_BACK: RowDef = { id: 'hand-back', label: 'Keep your Home Assistant connection' };
+const handBack = (): RowDef => ({ id: 'hand-back', label: t('image.row.handBack') });
 
 /**
  * Every row of this part of the install, from the first write to the end, with the person's one click among them: the
@@ -421,10 +438,10 @@ export function installRows(f: ImageSession, s: ImageState): ProgressRow[] {
   const stage = f.inPlace && s.round !== 2;
   const steps = !f.inPlace ? all : stage ? all.slice(0, cut) : all.slice(cut + 1);
   const ROWS = rowsOf(d, stage);
-  const defs: RowDef[] = steps.flatMap((x) => [...(ROWS[x.do === 'flash' ? `flash-${x.partition}` : x.do] ?? []), ...(x.do === 'first-start' && keyHeld(s.key) ? [HAND_BACK] : [])]);
+  const defs: RowDef[] = steps.flatMap((x) => [...(ROWS[x.do === 'flash' ? `flash-${x.partition}` : x.do] ?? []), ...(x.do === 'first-start' && keyHeld(s.key) ? [handBack()] : [])]);
   // the person's click: before the first start (or a community image's Wi-Fi on)
   const click = defs.findIndex((r) => r.id === 'first-boot' || r.id === 'wifi-on');
-  if (click >= 0) defs.splice(click, 0, { id: 'connect', label: `Connect to ${d.the}`, note: 'Click Connect, then pick it in your browser’s list.' });
+  if (click >= 0) defs.splice(click, 0, { id: 'connect', label: t('image.row.connect', { the: d.the }), note: t('image.row.connect.note') });
   const idx = (id?: string) => defs.findIndex((r) => r.id === id);
   let at: number;
   let cur: 'now' | 'turn' | 'bad' = 'now';
@@ -442,21 +459,22 @@ export function installRows(f: ImageSession, s: ImageState): ProgressRow[] {
 }
 
 export function ImageWorking({ f, s }: P) {
+  const t = useKilnT();
   const d = f.frame;
   const rows = installRows(f, s);
   const at = useForward(rows.findIndex((r) => r.state !== 'done'));
   const shown = rows.map((r, i): ProgressRow => (i < at ? { ...r, state: 'done' } : i === at ? { ...r, state: r.state === 'next' ? 'now' : r.state } : { ...r, state: 'next' }));
   const starting = s.work?.step === 'first-boot';
   const stage = f.inPlace && s.round !== 2;
-  const title = starting ? `${cap(d.the)} is starting for the first time`
-    : stage ? 'Adding the setup helper'
-    : f.recipe.community ? `Installing ${f.recipe.name}` : 'Installing Glassworks';
+  const title = starting ? cap(t('image.firstStart.title', { the: d.the }))
+    : stage ? t('image.working.helper')
+    : f.recipe.community ? t('image.working.community', { name: f.recipe.name }) : t('firing.title');
   return (
     <section className="card" aria-labelledby="h">
       {f.recipe.community && <Whose r={f.recipe} />}
       <h2 id="h">{title}</h2>
       {starting
-        ? <Wait what="Waiting for its first start" typical={word(d, 'time.first-start')} note={`Nothing to do. Keep ${d.the} plugged in; Kiln goes on by itself.`} />
+        ? <Wait what={t('image.working.waitFirstStart')} typical={word(d, 'time.first-start')} note={t('image.working.waitNote', { the: d.the })} />
         : <Hands the={d.the} />}
       <Progress rows={shown} label={title} />
       <Log s={s} />
@@ -465,6 +483,8 @@ export function ImageWorking({ f, s }: P) {
 }
 
 export function ImageAdb({ f, s, m, ms }: P) {
+  const t = useKilnT();
+  const tx = useText();
   const d = f.frame;
   const r = f.recipe;
   const waiting = s.connecting && s.adbWaiting;
@@ -472,25 +492,25 @@ export function ImageAdb({ f, s, m, ms }: P) {
   return (
     <section className="card" aria-labelledby="h">
       {r.community && <Whose r={r} />}
-      {!s.connecting && <span className="turn-label"><span className="pulse" />Your turn</span>}
-      <h2 id="h">{waiting ? `${cap(d.the)} is starting for the first time` : `Connect to ${d.the}`}</h2>
+      {!s.connecting && <span className="turn-label"><span className="pulse" />{t('wizard.yourTurn')}</span>}
+      <h2 id="h">{waiting ? cap(t('image.firstStart.title', { the: d.the })) : t('image.row.connect', { the: d.the })}</h2>
       {!waiting && (r.community
-        ? <p className="lede">{`Its first start takes a few minutes. Click Connect, and Kiln waits for it, then switches its Wi-Fi on.`}</p>
-        : <p className="lede">{rich(d.words['adb.firstStart'])}</p>)}
+        ? <p className="lede">{t('image.adb.community')}</p>
+        : <p className="lede">{frameRich(d.words['adb.firstStart'])}</p>)}
       {f.inPlace && !waiting && <p className="small">{d.imageFlow.inPlace?.words['inPlace.appInstall.lede']}</p>}
       {/* until an APK passes its checks: one the checks refused (another app's, say) keeps the picker, with why */}
       {f.inPlace && !m.apkBytes() && <ApkInput d={d} m={m} ms={ms} />}
       {waiting
-        ? <Wait what="Waiting for it to finish starting" typical={word(d, 'time.first-start')} note={`Its screen may stay dark until it’s ready. That’s normal. Kiln goes on by itself.`} />
-        : s.connecting ? <p className="status work" role="status">{`${cap(pickInList(d))}…`}</p>
+        ? <Wait what={t('image.adb.waitStarting')} typical={word(d, 'time.first-start')} note={t('image.adb.waitNote')} />
+        : s.connecting ? <p className="status work" role="status">{tx(picking(d))}</p>
         : <BrowserAsk listed={d.listed} short={d.short} the={d.the} />}
-      {s.connectError && <Note tone="bad">{s.connectError}</Note>}
-      <Progress rows={rows} label="The install" />
+      {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
+      <Progress rows={rows} label={t('image.adb.progress')} />
       {/* the system is written: no Start over. The honest ways out are the restore point (the rail's), or writing the image again */}
       {!s.connecting && (
         <Foot>
-          {!r.community && !f.inPlace ? <button type="button" className="btn ghost" onClick={() => f.retry()}>Write the image again</button> : <span />}
-          <button type="button" className="btn ember pulsing" disabled={f.inPlace && !m.apkBytes()} onClick={() => void f.connectAdb()}>Connect</button>
+          {!r.community && !f.inPlace ? <button type="button" className="btn ghost" onClick={() => f.retry()}>{t('image.adb.writeAgain')}</button> : <span />}
+          <button type="button" className="btn ember pulsing" disabled={f.inPlace && !m.apkBytes()} onClick={() => void f.connectAdb()}>{t('common.connect')}</button>
         </Foot>
       )}
       <Log s={s} />
@@ -509,6 +529,7 @@ export function ImageDone({ f, s }: P) {
  * opens the install's first screen again.
  */
 export function ImageOutcome({ f, s, away }: { f: ImageSession; s: ImageState; away: () => void }) {
+  const t = useKilnT();
   const d = f.frame;
   const rev = reversible(d);
   const fb = s.firstBoot;
@@ -518,22 +539,26 @@ export function ImageOutcome({ f, s, away }: { f: ImageSession; s: ImageState; a
   return (
     <>
       {stranded && (
-        <Note tone="bad" title="Glassworks isn’t the only home screen yet"
-          action={<button type="button" className="btn ghost" disabled={s.fixing} onClick={() => void f.fixHome()}>{s.fixing ? 'Hiding it…' : 'Hide the other launcher again'}</button>}>
-          Android opened {fb.home.result === 'chooser' ? 'its list of home screens' : <code>{fb.home.focused ?? 'something else'}</code>}{fb.home.left.length ? <>: <code>{fb.home.left.join(', ')}</code> is still a home app</> : ''}.
+        <Note tone="bad" title={t('image.home.notOnly')}
+          action={<button type="button" className="btn ghost" disabled={s.fixing} onClick={() => void f.fixHome()}>{s.fixing ? t('image.home.hiding') : t('image.home.hideAgain')}</button>}>
+          {fb.home.result === 'chooser'
+            ? (fb.home.left.length ? rich(t, 'image.home.chooserLeft', { left: <code>{fb.home.left.join(', ')}</code> }) : t('image.home.chooser'))
+            : fb.home.focused
+              ? (fb.home.left.length ? rich(t, 'image.home.openedLeft', { app: <code>{fb.home.focused}</code>, left: <code>{fb.home.left.join(', ')}</code> }) : rich(t, 'image.home.opened', { app: <code>{fb.home.focused}</code> }))
+              : (fb.home.left.length ? rich(t, 'image.home.otherLeft', { other: <code>{t('image.home.other')}</code>, left: <code>{fb.home.left.join(', ')}</code> }) : rich(t, 'image.home.otherOpened', { other: <code>{t('image.home.other')}</code> }))}
           {` ${d.words['done.noTouch']}`}
         </Note>
       )}
       {noHome && (
-        <Note tone="bad" title="This Glassworks build has no home screen">
-          {fb.home.left.length ? <code>{fb.home.left.join(', ')}</code> : 'The image’s launcher'}{' stays its home screen.'}
+        <Note tone="bad" title={t('image.home.none')}>
+          {fb.home.left.length ? rich(t, 'image.home.staysApp', { app: <code>{fb.home.left.join(', ')}</code> }) : t('image.home.staysLauncher')}
           {` ${d.words['done.noHomeFix']}`}
         </Note>
       )}
       {fb && <KeyOutcome k={s.key} d={d} />}
       {f.inPlace && (
-        <Note tone="info" title="The way back" icon={<UndoGlyph />}
-          action={<button type="button" className="btn ghost" onClick={() => { away(); void f.startUndo(); }}>Restore the original system</button>}>
+        <Note tone="info" title={t('image.wayBack')} icon={<UndoGlyph />}
+          action={<button type="button" className="btn ghost" onClick={() => { away(); void f.startUndo(); }}>{t('image.restoreOriginal')}</button>}>
           {d.imageFlow.inPlace?.words['inPlace.wayBack']}
         </Note>
       )}
@@ -549,40 +574,42 @@ const UndoGlyph = () => (
 );
 
 export function ImageError({ f, s }: P) {
+  const t = useKilnT();
+  const tx = useText();
   const d = f.frame;
   const inFastboot = !!s.work && !s.bundleLost && !['first-boot', 'hand-back', 'restart', 'wifi-on', 'app-install'].includes(s.work.step);
   const kept = f.inPlace && s.restorePoint?.status === 'ready';
   // an in-place install that can't go on: its bundle is gone after a write, or the system didn't take the change. The
   // way back, on the restore point saved before the first write, is the one way on
   const restoreOnly = f.inPlace && (s.bundleLost === 'restore' || !!s.notTaken);
-  const safe = s.wifiOnFailed ? `${cap(d.the)} is installed. Only its Wi-Fi didn’t turn on yet.`
-    : f.inPlace && s.notTaken ? `${cap(d.the)} started, but its system didn’t take the change Kiln wrote, so Kiln stopped before installing anything.`
-    : f.inPlace && s.bundleLost === 'restore' ? 'Kiln can’t finish this install without what it copied from the device.'
-    : inFastboot ? `${cap(d.the)} is still in fastboot mode, so leave it plugged in.${kept ? ' Your restore point is saved in this browser.' : ''}`
-    : kept ? 'Your restore point is saved in this browser.' : undefined;
-  const fix = s.wifiOnFailed ? 'Click Connect again when you’re ready.'
-    : restoreOnly ? `Restore the original system with the restore point saved before the ${s.notTaken ? 'write' : 'first write'}.`
-    : inFastboot ? (s.files.every((x) => x.state === 'ok') ? 'Click Try again. Kiln reconnects and picks up from fastboot.' : 'Click Try again. Kiln downloads the files again and goes on.')
-    : 'Click Try again when you’re ready.';
+  const safe = s.wifiOnFailed ? cap(t('image.error.safe.wifiOn', { the: d.the }))
+    : f.inPlace && s.notTaken ? cap(t('image.error.safe.notTaken', { the: d.the }))
+    : f.inPlace && s.bundleLost === 'restore' ? t('image.error.safe.bundleLost')
+    : inFastboot ? cap(kept ? t('image.error.safe.fastbootKept', { the: d.the }) : t('image.error.safe.fastboot', { the: d.the }))
+    : kept ? t('image.error.safe.kept') : undefined;
+  const fix = s.wifiOnFailed ? t('image.error.fix.wifiOn')
+    : restoreOnly ? (s.notTaken ? t('image.error.fix.restoreWrite') : t('image.error.fix.restoreFirstWrite'))
+    : inFastboot ? (s.files.every((x) => x.state === 'ok') ? t('image.error.fix.reconnect') : t('image.error.fix.redownload'))
+    : t('image.error.fix.ready');
   return (
-    <Problem title={s.wifiOnFailed ? 'Wi-Fi didn’t turn on yet' : 'The install stopped'} safe={safe} safeTone={restoreOnly || inFastboot ? 'info' : 'ok'} fix={<>
+    <Problem title={s.wifiOnFailed ? t('image.error.wifiOn') : t('image.error.title')} safe={safe} safeTone={restoreOnly || inFastboot ? 'info' : 'ok'} fix={<>
       <p>{fix}</p>
       {s.flashFailed && !f.recipe.community && !f.inPlace && !s.noFill && <p className="small">{d.words['error.noFill']}</p>}
-    </>} details={<><pre className="raw">{s.error}</pre><pre className="rawlog">{[...s.log].reverse().join('\n') || 'Nothing yet.'}</pre></>}>
+    </>} details={<><pre className="raw">{s.error}</pre><pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre></>}>
       {f.recipe.community && <Whose r={f.recipe} />}
-      {s.wifiOnFailed && s.connecting && <p className="status work" role="status">{`${cap(pickInList(d))}…`}</p>}
-      {s.wifiOnFailed && s.connectError && <Note tone="bad">{s.connectError}</Note>}
+      {s.wifiOnFailed && s.connecting && <p className="status work" role="status">{tx(picking(d))}</p>}
+      {s.wifiOnFailed && s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
       {/* Back to the download, when the step that stopped can start over from it; Start over and the restore point are the rail's */}
-      <Foot back={!s.wifiOnFailed && !f.inPlace && f.tryAgainLands() !== 'image' ? { run: () => f.retry() } : undefined} backLabel="Back to download">
+      <Foot back={!s.wifiOnFailed && !f.inPlace && f.tryAgainLands() !== 'image' ? { run: () => f.retry() } : undefined} backLabel={t('image.error.backToDownload')}>
         <span className="links">
-          {s.flashFailed && !f.recipe.community && !f.inPlace && !s.noFill && <button type="button" className="btn ghost" onClick={() => f.retryWithoutFill()}>Try compatibility write mode</button>}
-          {s.wifiOnFailed && <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => void f.connectAdb()}>Connect again</button>}
+          {s.flashFailed && !f.recipe.community && !f.inPlace && !s.noFill && <button type="button" className="btn ghost" onClick={() => f.retryWithoutFill()}>{t('image.error.noFill')}</button>}
+          {s.wifiOnFailed && <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => void f.connectAdb()}>{t('image.error.connectAgain')}</button>}
         </span>
         {/* the step that stopped, on its own screen: the first start over adb, a write over fastboot, else the download. A
             bundle lost after a write can't be built from again, and a system that didn't take the change can't be
             installed on: the way back, on the restore point saved before it (the rail doesn't offer it twice) */}
-        {restoreOnly ? <button type="button" className="btn ember" onClick={() => void f.restoreAfterError()}>Restore the original system</button>
-          : !s.wifiOnFailed && <button type="button" className="btn ember" onClick={() => f.tryAgain()}>Try again</button>}
+        {restoreOnly ? <button type="button" className="btn ember" onClick={() => void f.restoreAfterError()}>{t('image.restoreOriginal')}</button>
+          : !s.wifiOnFailed && <button type="button" className="btn ember" onClick={() => f.tryAgain()}>{t('common.tryAgain')}</button>}
       </Foot>
     </Problem>
   );
@@ -633,6 +660,8 @@ export function InPlaceRestorePoint({ f, s }: P) {
 
 /** The way back from an in-place install: the restore point written over the blocks it changed. */
 export function InPlaceUndo({ f, s }: P) {
+  const t = useKilnT();
+  const tx = useText();
   const d = f.frame;
   const u = s.undo ?? { at: 'start' };
   const words = d.imageFlow.inPlace?.words;
@@ -640,13 +669,13 @@ export function InPlaceUndo({ f, s }: P) {
     return (
       <section className="card" aria-labelledby="h">
         <span className="okmark" aria-hidden="true">✓</span>
-        <h2 id="h">{`${cap(d.the)} is back on its original system`}</h2>
-        <p className="lede">{`Kiln wrote back every part it changed, and ${d.the} is restarting. Its first start takes a few minutes.`}</p>
+        <h2 id="h">{cap(t('image.undo.done.title', { the: d.the }))}</h2>
+        <p className="lede">{t('image.undo.done.lede', { the: d.the })}</p>
         {/* the restore's exception to read-back (AGENTS.md hard rule 1): checked before the write, not after it */}
-        <p className="small">{`Kiln checked the restore point before writing it. ${cap(d.the)} can’t be read after a restore, so its original start screen is the sign it worked.`}</p>
+        <p className="small">{t('image.undo.done.checked')} {cap(t('image.undo.done.unreadable', { the: d.the }))}</p>
         <Foot back={null}>
-          <button type="button" className="btn ghost" onClick={() => f.backToChoice()}>Install Glassworks again</button>
-          <Link className="btn ember" href="/">Back to Kiln</Link>
+          <button type="button" className="btn ghost" onClick={() => f.backToChoice()}>{t('image.undo.installAgain')}</button>
+          <Link className="btn ember" href="/">{t('done.backToKiln')}</Link>
         </Foot>
         <Log s={s} />
       </section>
@@ -656,34 +685,34 @@ export function InPlaceUndo({ f, s }: P) {
     // a check before the first write failed (restore.ts): nothing was written, and the way out is another restore point
     // or another install
     return (
-      <Problem title="Kiln won’t write this restore point" safeTone="info" safe={u.refused}
-        fix="Pick another restore point made on this device, or choose another install."
-        details={<pre className="rawlog">{[...s.log].reverse().join('\n') || 'Nothing yet.'}</pre>}>
+      <Problem title={t('image.undo.refused.title')} safeTone="info" safe={tx(u.refused)}
+        fix={t('image.undo.refused.fix')}
+        details={<pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre>}>
         <Foot back={null}>
-          <button type="button" className="btn ghost" onClick={() => void f.startUndo()}>Pick another restore point</button>
-          <button type="button" className="btn ember" onClick={() => f.backToChoice()}>Choose another install</button>
+          <button type="button" className="btn ghost" onClick={() => void f.startUndo()}>{t('image.undo.pickAnother')}</button>
+          <button type="button" className="btn ember" onClick={() => f.backToChoice()}>{t('image.undo.chooseInstall')}</button>
         </Foot>
       </Problem>
     );
   }
   if (u.at === 'error') {
     return (
-      <Problem title="The restore stopped" safeTone="info"
-        safe={`${cap(d.the)} stays in fastboot mode, so leave it plugged in. Your restore point is still safe, in this browser and in the copy you downloaded.`}
-        fix="Click Try again. You can also run the restore later, from this browser or from the .zip you downloaded."
-        details={<>{u.error && <pre className="raw">{u.error}</pre>}<pre className="rawlog">{[...s.log].reverse().join('\n') || 'Nothing yet.'}</pre></>}>
-        <Foot back={null}><button type="button" className="btn ember" onClick={() => void f.undoFlash()}>Try again</button></Foot>
+      <Problem title={t('image.undo.error.title')} safeTone="info"
+        safe={cap(t('image.undo.error.safe', { the: d.the }))}
+        fix={t('image.undo.error.fix')}
+        details={<>{u.error && <pre className="raw">{u.error}</pre>}<pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre></>}>
+        <Foot back={null}><button type="button" className="btn ember" onClick={() => void f.undoFlash()}>{t('common.tryAgain')}</button></Foot>
       </Problem>
     );
   }
   if (u.at === 'working') {
     // the checks ran before the first write; no read-back row after it: the restore can't be read back (the log says so)
-    const rows = rowsAt([{ id: 'check', label: 'Check the restore point' }, { id: 'write', label: 'Put the original parts back', x: u.x ?? 0 }, { id: 'restart', label: `Restart ${d.the}` }], 1);
+    const rows = rowsAt([{ id: 'check', label: t('image.undo.row.check') }, { id: 'write', label: t('image.undo.row.write'), x: u.x ?? 0 }, { id: 'restart', label: t('image.row.restart', { the: d.the }) }], 1);
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">Putting the original system back</h2>
+        <h2 id="h">{t('image.undo.working.title')}</h2>
         <Hands the={d.the} />
-        <Progress rows={rows} label="Writing the restore point" />
+        <Progress rows={rows} label={t('image.undo.working.progress')} />
         <Log s={s} />
       </section>
     );
@@ -691,42 +720,42 @@ export function InPlaceUndo({ f, s }: P) {
   if (u.at === 'fastboot') {
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{`Put ${d.the} in fastboot mode`}</h2>
+        <h2 id="h">{t('image.fastboot.title', { the: d.the })}</h2>
         {u.restarted ? <>
-          <p className="lede">{rich(d.words['fastboot.restarted'])}</p>
+          <p className="lede">{frameRich(d.words['fastboot.restarted'])}</p>
           <UsbSetup d={d} />
         </> : <>
           <UsbSetup d={d} />
           <ByHandFastboot d={d} />
         </>}
-        {u.error && <Note tone="bad">{u.error}</Note>}
+        {u.error && <Note tone="bad">{tx(u.error)}</Note>}
         {!s.connecting && <BrowserAsk listed={d.listed} short={d.short} the={d.the} />}
-        {s.connectError && <Note tone="bad">{s.connectError}</Note>}
+        {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
         <Foot busy={s.connecting}>
-          <button type="button" className="btn ember" disabled={s.connecting} onClick={() => void f.undoFlash()}>Connect and restore</button>
+          <button type="button" className="btn ember" disabled={s.connecting} onClick={() => void f.undoFlash()}>{t('image.undo.connectRestore')}</button>
         </Foot>
       </section>
     );
   }
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">Restore the original system</h2>
+      <h2 id="h">{t('image.restoreOriginal')}</h2>
       <p className="lede">{words?.['inPlace.wayBack']}</p>
-      {u.source === 'browser' && <Note tone="ok" title="Restore point found">This browser has the restore point it saved for this device.</Note>}
-      {u.source === 'file' && <Note tone="ok" title="Restore point checks out">{u.fileName ?? 'The restore point you picked'}</Note>}
-      {!u.source && <Note tone="turn" title="Pick your restore point">This browser has none saved. Pick the .zip you downloaded during the install.</Note>}
+      {u.source === 'browser' && <Note tone="ok" title={t('image.undo.found.title')}>{t('image.undo.found.body')}</Note>}
+      {u.source === 'file' && <Note tone="ok" title={t('image.undo.file.title')}>{u.fileName ?? t('image.undo.file.picked')}</Note>}
+      {!u.source && <Note tone="turn" title={t('image.undo.pick.title')}>{t('image.undo.pick.body')}</Note>}
       <div className="fields">
-        <label className="field"><span>{u.source ? 'Or use another restore point (.zip)' : 'Restore point (.zip)'}</span>
+        <label className="field"><span>{u.source ? t('image.undo.field.another') : t('image.undo.field')}</span>
           <input className="input" type="file" accept=".zip,application/zip" onChange={(e) => { const x = e.target.files?.[0]; if (x) void f.pickRestoreZip(x); }} />
         </label>
       </div>
-      {u.error && <Note tone="bad">{u.error}</Note>}
-      {s.connecting && <p className="status work" role="status">{`${cap(pickInList(d))}…`}</p>}
-      {s.connectError && <Note tone="bad">{s.connectError}</Note>}
-      <p className="small">{`Kiln restarts ${d.the} into fastboot mode over USB while Glassworks runs. If it doesn’t answer, use its buttons instead.`}</p>
+      {u.error && <Note tone="bad">{tx(u.error)}</Note>}
+      {s.connecting && <p className="status work" role="status">{tx(picking(d))}</p>}
+      {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
+      <p className="small">{t('image.undo.restartNote', { the: d.the })}</p>
       <Foot back={{ run: () => f.backToChoice() }} busy={s.connecting}>
-        <button type="button" className="btn ghost" disabled={!u.source || s.connecting} onClick={() => f.undoByHand()}>Use its buttons instead</button>
-        <button type="button" className="btn ember" disabled={!u.source || s.connecting} onClick={() => void f.undoRestart()}>Restart over USB</button>
+        <button type="button" className="btn ghost" disabled={!u.source || s.connecting} onClick={() => f.undoByHand()}>{t('image.undo.byHand')}</button>
+        <button type="button" className="btn ember" disabled={!u.source || s.connecting} onClick={() => void f.undoRestart()}>{t('image.undo.restartUsb')}</button>
       </Foot>
     </section>
   );
@@ -752,27 +781,28 @@ export function ImageScreens(p: P) {
 
 /** Start over's dialog, while the session asks it (`startingOver`): what starts again, what stays, then the confirm. */
 export function ImageStartOver({ f, s }: Pick<P, 'f' | 's'>) {
+  const t = useKilnT();
   const d = f.frame;
   const what = f.inPlace ? d.imageFlow.inPlace?.words['inPlace.startOver'] : undefined;
   if (!what) return null;
   return (
     <StartOverDialog open={!!s.startingOver} onOpenChange={(o) => f.askStartOver(o)} onConfirm={() => f.startOver()} the={d.the}
-      resets={[what, 'Where this install got to']}
-      keeps={['Your Wi-Fi and the app you picked', `What Kiln copied from ${d.the}, saved in this browser`]} />
+      resets={[what, t('image.startOver.where')]}
+      keeps={[t('image.startOver.wifiApp'), t('image.startOver.copied', { the: d.the })]} />
   );
 }
 
 /** The image flow's ways out, under the rail: Start over while it is honest, else the restore point once the system is changed. */
 export function imageActions({ f, s }: Pick<P, 'f' | 's'>): FlowActionSpec[] {
   if (s.screen === 'undo' || !f.idle()) return [];
-  if (f.canStartOver() && f.frame.imageFlow.inPlace?.words['inPlace.startOver']) return [{ label: 'Start over', run: () => f.askStartOver() }];
+  if (f.canStartOver() && f.frame.imageFlow.inPlace?.words['inPlace.startOver']) return [{ label: t('image.startOver'), run: () => f.askStartOver() }];
   if (f.inPlace && f.written() === 'system') {
     // the error's own foot offers it as its one action: a bundle lost after a write, a system that didn't take the change
     if (s.screen === 'error' && (s.bundleLost === 'restore' || s.notTaken)) return [];
     // a stop in the second fastboot session: the restore point from fastboot, where the device still is. A stop in the
     // app's install (after a reload too): this run's restore point, in this browser or in its zip
     const fromError = s.screen === 'error' && s.round === 2 && (s.restorePoint?.status === 'ready' || s.work?.step === 'app-install');
-    return [{ label: 'Restore the original system', icon: 'restore', run: () => (fromError ? f.restoreAfterError() : void f.startUndo()) }];
+    return [{ label: t('image.restoreOriginal'), icon: 'restore', run: () => (fromError ? f.restoreAfterError() : void f.startUndo()) }];
   }
   return [];
 }
@@ -782,8 +812,8 @@ export function imageLock(f: ImageSession): string | undefined {
   const d = f.frame;
   const w = f.written();
   if (w === 'none') return undefined;
-  if (f.inPlace) return w === 'stage' ? `The setup helper is on ${d.the}` : `${cap(d.the)}’s system is changed`;
-  return f.state.screen === 'error' ? `The write to ${d.the} didn’t finish` : `${f.recipe.name} is written to ${d.the}`;
+  if (f.inPlace) return w === 'stage' ? t('image.lock.helper', { the: d.the }) : cap(t('image.lock.changed', { the: d.the }));
+  return f.state.screen === 'error' ? t('image.lock.unfinished', { the: d.the }) : t('image.lock.written', { name: f.recipe.name, the: d.the });
 }
 
 /**
@@ -803,8 +833,8 @@ export function imageNav(f: ImageSession, s: ImageState): RailStep[] {
   const go = (name: string): RailStep['go'] => {
     if (!idle || written || !before) return undefined;
     if (name === d.short) return { href: '/' };
-    if (name === 'Choose' && !s.link && s.screen !== 'choose') return { run: () => f.backToChoice() };
-    if ((name === 'Download' || name === 'Prepare') && ['keep', 'fastboot', 'confirm'].includes(s.screen)) return { run: () => f.retry() };
+    if (name === t('image.rail.choose') && !s.link && s.screen !== 'choose') return { run: () => f.backToChoice() };
+    if ((name === t('image.rail.download') || name === t('image.rail.prepare')) && ['keep', 'fastboot', 'confirm'].includes(s.screen)) return { run: () => f.retry() };
     return undefined;
   };
   // a write that stopped, on a device still in fastboot: its download is one step back (the error's Back to download)
@@ -812,7 +842,7 @@ export function imageNav(f: ImageSession, s: ImageState): RailStep[] {
   return steps.map((x) => {
     if (x.mark !== 'done') return x;
     const to = s.screen === 'choose' && x.name === d.short && idle ? { href: '/' }
-      : redo && x.name === 'Download' ? { run: () => f.retry() }
+      : redo && x.name === t('image.rail.download') ? { run: () => f.retry() }
       : go(x.name);
     return to ? { ...x, go: to } : written ? { ...x, lock: true } : x;
   });
@@ -823,12 +853,12 @@ function resumeNow(f: ImageSession, s: ImageState): { t: string; d: string } {
   const d = f.frame;
   const the = d.the;
   switch (s.resumed) {
-    case 'staged': return { t: `The setup helper is on ${the}`, d: `${cap(the)}’s system hasn’t changed. Next, Kiln copies the parts of it that the install changes.` };
+    case 'staged': return { t: t('image.lock.helper', { the }), d: cap(t('image.resume.staged', { the })) };
     case 'received': return f.written() === 'system'
-      ? { t: 'The new system was partly written', d: 'Finish the install, or put the original system back from your restore point.' }
-      : { t: `Kiln has what it needs from ${the}`, d: `${cap(the)}’s system hasn’t changed yet. Next, fastboot mode once more for the install.` };
-    case 'flashed': return { t: `${f.recipe.name} is written to ${the}`, d: 'Only its first start is left.' };
-    default: return { t: `A write to ${the} didn’t finish`, d: `Install again to put ${the} right.` };
+      ? { t: t('image.resume.partly.title'), d: t('image.resume.partly.body') }
+      : { t: t('image.received.title', { the }), d: cap(t('image.resume.received', { the })) };
+    case 'flashed': return { t: t('image.lock.written', { name: f.recipe.name, the }), d: t('image.resume.flashed') };
+    default: return { t: t('image.resume.unfinished.title', { the }), d: t('image.resume.unfinished.body', { the }) };
   }
 }
 
@@ -837,6 +867,8 @@ function resumeNow(f: ImageSession, s: ImageState): { t: string; d: string } {
  * and Continue, with the ways out beside it. Continue lands on the same step the mark resumed on before.
  */
 export function ImageResume({ f, s }: P) {
+  const t = useKilnT();
+  const tx = useText();
   const d = f.frame;
   const rail = imageRail({ ...s, resumed: undefined }, d, f.recipe.community, f.inPlace);
   const done = rail.slice(1).filter((x) => x.mark === 'done').map((x) => x.name);
@@ -845,16 +877,16 @@ export function ImageResume({ f, s }: P) {
   const restore = f.inPlace && (s.resumed === 'flashed' || f.written() === 'system');
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">Pick up where you left off</h2>
-      <p className="lede">{`Your install of ${f.recipe.name} is partway done, and nothing is lost. Continue from the next step, or choose another way below.`}</p>
-      <Progress rows={rowsAt([...done, ...(next ? [next] : [])].map((x) => ({ id: x, label: x })), done.length, 'turn')} label="Your install so far" />
-      <Note tone={s.resumed === 'received' && f.written() === 'system' ? 'turn' : 'info'} title={now.t} icon={<ClockGlyph />}>{now.d}</Note>
+      <h2 id="h">{t('image.resume.title')}</h2>
+      <p className="lede">{t('image.resume.lede', { name: f.recipe.name })}</p>
+      <Progress rows={rowsAt([...done, ...(next ? [next] : [])].map((x) => ({ id: x, label: x })), done.length, 'turn')} label={t('image.resume.progress')} />
+      <Note tone={s.resumed === 'received' && f.written() === 'system' ? 'turn' : 'info'} title={tx(now.t)} icon={<ClockGlyph />}>{tx(now.d)}</Note>
       <Foot back={null}>
         <span className="links">
-          {f.canStartOver() && f.frame.imageFlow.inPlace?.words['inPlace.startOver'] && <button type="button" className="btn ghost" onClick={() => f.askStartOver()}>Start over</button>}
-          {restore && <button type="button" className="btn ghost" onClick={() => void f.startUndo()}>Restore the original system</button>}
+          {f.canStartOver() && f.frame.imageFlow.inPlace?.words['inPlace.startOver'] && <button type="button" className="btn ghost" onClick={() => f.askStartOver()}>{t('image.startOver')}</button>}
+          {restore && <button type="button" className="btn ghost" onClick={() => void f.startUndo()}>{t('image.restoreOriginal')}</button>}
         </span>
-        <button type="button" className="btn ember" onClick={() => f.continueResume()}>Continue</button>
+        <button type="button" className="btn ember" onClick={() => f.continueResume()}>{t('common.continue')}</button>
       </Foot>
     </section>
   );
