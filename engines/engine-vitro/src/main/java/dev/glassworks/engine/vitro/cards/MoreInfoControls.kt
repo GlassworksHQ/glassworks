@@ -259,6 +259,16 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
     var onChange: ((Int) -> Unit)? = null
     var onRelease: ((Int) -> Unit)? = null
 
+    /** The value at the last release, unrounded: `ha-control-slider`'s own (a fan sends it stepped, as it is). */
+    var releasedValue = 0f
+        private set
+
+    /** A release at [value]: [releasedValue], then [onRelease] with it rounded. */
+    internal fun release(value: Float) {
+        releasedValue = value
+        onRelease?.invoke(value.roundToInt())
+    }
+
     /** TalkBack and keys: a [min]–100 % slider, as HA's `ha-control-slider` is (a light's never reaches 0 %). */
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
         min = { Math.round(this@VerticalSliderPillView.min) }, max = { 100 }, step = { 1 },
@@ -271,7 +281,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
             onChange?.invoke(v)
             dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
         },
-        commit = { v -> onRelease?.invoke(v) },
+        commit = { v -> release(v.toFloat()) },
         // Back to HA's value, caption included (onChange), as a cancelled drag does: nothing is sent.
         restore = { bound?.let { targetPct = -1f; setPercent(it); onChange?.invoke(it) } },
     )
@@ -350,13 +360,20 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
     }
 
     /**
+     * `ha-control-slider`'s `showHandle` (a light's while it's on; a fan's never): its bar travels less, leaving room
+     * for the handle.
+     */
+    var showHandle = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /**
      * ha-control-slider (vertical): the track bar, as tall as the slider, moved down by (1 − value) of
-     * `--slider-size`, which leaves room for the handle while it shows (`show-handle`: the size less two
-     * `--handle-margin`s, thickness / 8, and the 4 px handle); its corners `--ha-border-radius-md`.
+     * `--slider-size`: the whole height, or with [showHandle] the height less two `--handle-margin`s (thickness / 8)
+     * and the 4 px handle; its corners `--ha-border-radius-md`.
      */
     internal fun barTop(): Float {
         val v = ((pct - min) / (100f - min)).coerceIn(0f, 1f)
-        val size = if (active || dragging) height - 2f * (width / 8f) - 4f * dp else height.toFloat()
+        val size = if (showHandle) height - 2f * (width / 8f) - 4f * dp else height.toFloat()
         return (1f - v) * size
     }
 
@@ -367,7 +384,6 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         canvas.clipPath(clip)
         trackPaint.color = if (active || dragging) CardSurface.withAlpha(activeColor, 0.20f) else CardSurface.withAlpha(NEUTRAL, 0.10f)
         canvas.drawRect(rect, trackPaint)
-        val showHandle = active || dragging
         val margin = w / 8f
         val handle = 4f * dp
         val top = barTop()
@@ -375,11 +391,9 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
             fillPaint.color = activeColor
             handleRect.set(0f, top, w, top + h)
             canvas.drawRoundRect(handleRect, 8f * dp, 8f * dp, fillPaint)
-            if (showHandle) {
-                // `::after`: half the width, centred, 4 px tall, `--handle-margin` under the bar's top.
-                handleRect.set(w / 4f, top + margin, w * 3f / 4f, top + margin + handle)
-                canvas.drawRoundRect(handleRect, handle, handle, handlePaint)
-            }
+            // `::after`, always on the bar: half the width, centred, 4 px tall, `--handle-margin` under the bar's top.
+            handleRect.set(w / 4f, top + margin, w * 3f / 4f, top + margin + handle)
+            canvas.drawRoundRect(handleRect, handle, handle, handlePaint)
         }
         canvas.restore()
     }
@@ -398,7 +412,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
                 track(event.y)
                 dragging = false
                 parent?.requestDisallowInterceptTouchEvent(false)
-                onRelease?.invoke(pct.roundToInt())
+                release(pct)
                 // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).
                 dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
                 performClick()
