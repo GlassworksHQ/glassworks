@@ -295,8 +295,9 @@ class VitroSignInTest {
         toggle().performClick()
         awaitMain("lost reply reported") { view.toastMessages.any { it.contains("lock/unlock") } }
         assertEquals("Lock", toggle().contentDescription)
-        store.applyCompressedEvent(JSONObject().put("a", server.initialEntities), snapshotScope = setOf(lock))
-        store.markSnapshot(setOf(lock))
+        store.resetSnapshot()
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(lock, server.initialEntities.get(lock))), snapshotScope = setOf(lock))
+        assertTrue(store.markSnapshot(setOf(lock)))
         idle()
         assertEquals("Unlock", toggle().contentDescription)
         server.callServiceError = JSONObject().put("code", "home_assistant_error")
