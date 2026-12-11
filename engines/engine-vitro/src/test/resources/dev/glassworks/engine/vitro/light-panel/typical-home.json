@@ -1,0 +1,848 @@
+{
+ "_comment": "Two floors, an area on none, five lights in one area, lights in no area (made up)",
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.light.lights": "Lights",
+  "ui.panel.lovelace.strategy.light.other_lights": "Other lights",
+  "ui.panel.lovelace.strategy.light.on": "On",
+  "ui.panel.lovelace.strategy.light.off": "Off",
+  "ui.panel.lovelace.strategy.light.turn_on_area": "Off, turn on all lights in {area}",
+  "ui.panel.lovelace.strategy.light.turn_off_area": "On, turn off all lights in {area}"
+ },
+ "panels": [
+  "home",
+  "light",
+  "climate",
+  "security"
+ ],
+ "states": [
+  {
+   "entity_id": "light.k1",
+   "state": "on",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.k2",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.k3",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.k4",
+   "state": "on",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.k5",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.lamp",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.child",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.hidden",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.config",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "switch.k",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.porch",
+   "state": "on",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.loose",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.attic",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.garage",
+   "state": "off",
+   "attributes": {}
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "light.k1",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "light.k2",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "light.k3",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "light.k4",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "light.k5",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "light.lamp",
+    "di": "lamp"
+   },
+   {
+    "ei": "light.child",
+    "di": "child"
+   },
+   {
+    "ei": "light.hidden",
+    "ai": "lounge",
+    "hb": true
+   },
+   {
+    "ei": "light.config",
+    "ai": "lounge",
+    "ec": 0
+   },
+   {
+    "ei": "switch.k",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "light.porch",
+    "ai": "porch"
+   },
+   {
+    "ei": "light.ghost",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "light.attic",
+    "ai": "attic"
+   },
+   {
+    "ei": "light.garage",
+    "ai": "garage"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "devices": [
+  {
+   "id": "lamp",
+   "area_id": "lounge"
+  },
+  {
+   "id": "hub",
+   "area_id": "bedroom"
+  },
+  {
+   "id": "child",
+   "area_id": null,
+   "parent_device_id": "hub"
+  }
+ ],
+ "areas": [
+  {
+   "area_id": "kitchen",
+   "name": "Kitchen",
+   "floor_id": "ground"
+  },
+  {
+   "area_id": "lounge",
+   "name": "Lounge",
+   "floor_id": "ground"
+  },
+  {
+   "area_id": "bedroom",
+   "name": "Bedroom",
+   "floor_id": "upstairs"
+  },
+  {
+   "area_id": "attic",
+   "name": "Attic",
+   "floor_id": "loft"
+  },
+  {
+   "area_id": "porch",
+   "name": "Porch",
+   "floor_id": null
+  },
+  {
+   "area_id": "garage",
+   "name": "Garage",
+   "floor_id": "nowhere"
+  }
+ ],
+ "floors": [
+  {
+   "floor_id": "ground",
+   "name": "Ground floor",
+   "level": 0,
+   "icon": null
+  },
+  {
+   "floor_id": "upstairs",
+   "name": "Upstairs",
+   "level": 1,
+   "icon": "mdi:stairs-up"
+  },
+  {
+   "floor_id": "loft",
+   "name": "Loft",
+   "level": 7,
+   "icon": ""
+  },
+  {
+   "floor_id": "empty",
+   "name": "Basement",
+   "level": -1,
+   "icon": null
+  }
+ ],
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Ground floor",
+      "icon": "mdi:home-floor-0"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Kitchen",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-kitchen"
+      },
+      "badges": [
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "text": "Off",
+        "label": "Off, turn on all lights in Kitchen",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_on",
+         "target": {
+          "area_id": "kitchen"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "not",
+          "conditions": [
+           {
+            "condition": "or",
+            "conditions": [
+             {
+              "condition": "state",
+              "entity": "light.k1",
+              "state": "on"
+             },
+             {
+              "condition": "state",
+              "entity": "light.k2",
+              "state": "on"
+             },
+             {
+              "condition": "state",
+              "entity": "light.k3",
+              "state": "on"
+             },
+             {
+              "condition": "state",
+              "entity": "light.k4",
+              "state": "on"
+             },
+             {
+              "condition": "state",
+              "entity": "light.k5",
+              "state": "on"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "color": "orange",
+        "text": "On",
+        "label": "On, turn off all lights in Kitchen",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_off",
+         "target": {
+          "area_id": "kitchen"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "or",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "light.k1",
+            "state": "on"
+           },
+           {
+            "condition": "state",
+            "entity": "light.k2",
+            "state": "on"
+           },
+           {
+            "condition": "state",
+            "entity": "light.k3",
+            "state": "on"
+           },
+           {
+            "condition": "state",
+            "entity": "light.k4",
+            "state": "on"
+           },
+           {
+            "condition": "state",
+            "entity": "light.k5",
+            "state": "on"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "toggle-group",
+      "color": "amber",
+      "entities": [
+       "light.k1",
+       "light.k2",
+       "light.k3",
+       "light.k4",
+       "light.k5"
+      ],
+      "visibility": [
+       {
+        "condition": "view_columns",
+        "min": 2
+       }
+      ],
+      "grid_options": {
+       "columns": 6,
+       "rows": 1
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.k1"
+     },
+     {
+      "type": "tile",
+      "entity": "light.k2"
+     },
+     {
+      "type": "tile",
+      "entity": "light.k3"
+     },
+     {
+      "type": "vertical-stack",
+      "cards": [],
+      "visibility": [
+       {
+        "condition": "view_columns",
+        "min": 2
+       }
+      ],
+      "grid_options": {
+       "columns": 6,
+       "rows": 1
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.k4"
+     },
+     {
+      "type": "tile",
+      "entity": "light.k5"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Lounge",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-lounge"
+      },
+      "badges": [
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "text": "Off",
+        "label": "Off, turn on all lights in Lounge",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_on",
+         "target": {
+          "area_id": "lounge"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "not",
+          "conditions": [
+           {
+            "condition": "or",
+            "conditions": [
+             {
+              "condition": "state",
+              "entity": "light.lamp",
+              "state": "on"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "color": "orange",
+        "text": "On",
+        "label": "On, turn off all lights in Lounge",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_off",
+         "target": {
+          "area_id": "lounge"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "or",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "light.lamp",
+            "state": "on"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "toggle-group",
+      "color": "amber",
+      "entities": [
+       "light.lamp"
+      ],
+      "visibility": [
+       {
+        "condition": "view_columns",
+        "min": 2
+       }
+      ],
+      "grid_options": {
+       "columns": 6,
+       "rows": 1
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.lamp"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Upstairs",
+      "icon": "mdi:stairs-up"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Bedroom",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-bedroom"
+      },
+      "badges": [
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "text": "Off",
+        "label": "Off, turn on all lights in Bedroom",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_on",
+         "target": {
+          "area_id": "bedroom"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "not",
+          "conditions": [
+           {
+            "condition": "or",
+            "conditions": [
+             {
+              "condition": "state",
+              "entity": "light.child",
+              "state": "on"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "color": "orange",
+        "text": "On",
+        "label": "On, turn off all lights in Bedroom",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_off",
+         "target": {
+          "area_id": "bedroom"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "or",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "light.child",
+            "state": "on"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "toggle-group",
+      "color": "amber",
+      "entities": [
+       "light.child"
+      ],
+      "visibility": [
+       {
+        "condition": "view_columns",
+        "min": 2
+       }
+      ],
+      "grid_options": {
+       "columns": 6,
+       "rows": 1
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.child"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Loft",
+      "icon": "mdi:home"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Attic",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-attic"
+      },
+      "badges": [
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "text": "Off",
+        "label": "Off, turn on all lights in Attic",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_on",
+         "target": {
+          "area_id": "attic"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "not",
+          "conditions": [
+           {
+            "condition": "or",
+            "conditions": [
+             {
+              "condition": "state",
+              "entity": "light.attic",
+              "state": "on"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "color": "orange",
+        "text": "On",
+        "label": "On, turn off all lights in Attic",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_off",
+         "target": {
+          "area_id": "attic"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "or",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "light.attic",
+            "state": "on"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "toggle-group",
+      "color": "amber",
+      "entities": [
+       "light.attic"
+      ],
+      "visibility": [
+       {
+        "condition": "view_columns",
+        "min": 2
+       }
+      ],
+      "grid_options": {
+       "columns": 6,
+       "rows": 1
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.attic"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other areas"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Porch",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-porch"
+      },
+      "badges": [
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "text": "Off",
+        "label": "Off, turn on all lights in Porch",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_on",
+         "target": {
+          "area_id": "porch"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "not",
+          "conditions": [
+           {
+            "condition": "or",
+            "conditions": [
+             {
+              "condition": "state",
+              "entity": "light.porch",
+              "state": "on"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "color": "orange",
+        "text": "On",
+        "label": "On, turn off all lights in Porch",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_off",
+         "target": {
+          "area_id": "porch"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "or",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "light.porch",
+            "state": "on"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "toggle-group",
+      "color": "amber",
+      "entities": [
+       "light.porch"
+      ],
+      "visibility": [
+       {
+        "condition": "view_columns",
+        "min": 2
+       }
+      ],
+      "grid_options": {
+       "columns": 6,
+       "rows": 1
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.porch"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other lights"
+     },
+     {
+      "type": "tile",
+      "entity": "light.loose"
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}

@@ -2615,10 +2615,10 @@ class HaDashboardClientTest {
 
     @Test
     fun anotherPanelOfHaIsNeverTheDefaultViewButHaFrontendsPage() {
-        // The Home panel's summaries go to HA's own strategy panels (`/light?historyBack=1`, …): they are among the
+        // The Home panel's summaries go to HA's own strategy panels (`/climate?historyBack=1`, …): they are among the
         // user's panels, but no Lovelace dashboard, so `lovelace/config` has no config for them. HA's frontend draws
-        // them; the "New section" view stranded the panel there.
-        val others = listOf("light", "climate", "security", "maintenance", "energy")
+        // them; the "New section" view stranded the panel there. (The Lights panel Vitro draws itself, below.)
+        val others = listOf("climate", "security", "maintenance", "energy")
         server.otherPanels = others.associateWith { it }
         val c = connected()
         for (path in others) {
@@ -2632,6 +2632,186 @@ class HaDashboardClientTest {
         awaitCondition("the default config") { listener.configs.any { it.first == "missing" } }
         assertEquals("sections", listener.configs.last().second.views.single().type)
         assertTrue("a kept config is only ever a dashboard's", c.isPanel("missing") && !c.isPanel("light") && c.isPanel(null))
+    }
+
+    @Test
+    fun haLightsPanelIsGeneratedFromItsStrategyNeverAskedOfLovelace() {
+        // `/light`: HA's Lights panel, drawn natively (#1893). It has no Lovelace config: its one view comes from HA's
+        // `light` strategy over the states and registries, titled as the panel's header.
+        server.otherPanels = mapOf("light" to "light", "home" to "home")
+        val c = connected()
+        c.fetchDashboard("light")
+        awaitCondition("the Lights panel") { listener.configs.any { it.first == "light" } }
+        val view = listener.configs.last { it.first == "light" }.second.views.single()
+        assertTrue(view.subview)
+        assertEquals("sections", view.type)
+        assertTrue(view.sections.flatMap { it.cards }.any { it.type == "tile" && it.raw.optString("entity") == "light.lounge_lamp" })
+        assertTrue("never asked of Lovelace", server.commands("lovelace/config").none { it.optString("url_path") == "light" })
+        assertTrue(listener.failedConfigs.none { it.first == "light" })
+    }
+
+    @Test
+    fun haLightsPanelIsGeneratedAgainWhenARegistryOrHaPanelsChange() {
+        // `ha-panel-light` generates its view again when the registries or `hass.panels` change (#1893).
+        server.otherPanels = mapOf("light" to "light")
+        server.entityRegistryDisplay = JSONObject("""{"entities": [{"ei": "light.lounge_lamp", "ai": "lounge"}], "entity_categories": {}}""")
+        val c = connected()
+        c.fetchDashboard("light")
+        fun headings() = listener.configs.last { it.first == "light" }.second.views.single().sections.flatMap { it.cards }
+            .filter { it.type == "heading" }.map { it.raw.optString("heading") to it.raw.optJSONObject("tap_action")?.optString("navigation_path") }
+        awaitCondition("the Lights panel") { listener.configs.any { it.first == "light" } }
+        assertTrue(headings().toString(), "Lounge" to null in headings())
+        // The area renamed: generated again, with its new name.
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Living room"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitCondition("the new name") { "Living room" to null in headings() }
+        // HA's Home panel listed for the user now: the area's heading opens its view there.
+        server.otherPanels = mapOf("light" to "light", "home" to "home")
+        server.pushEvent(server.eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
+        awaitCondition("the heading's tap") { "Living room" to "/home/areas-lounge" in headings() }
+    }
+
+    @Test
+    fun haLightsPanelWaitsForANewConnectionsPanelsBeforeDecidingItIsntListed() {
+        // A new connection knows no panels until `get_panels` answers: a registry read that comes first regenerates
+        // nothing, and the panel stays Vitro's instead of going to HA's frontend as one HA doesn't list.
+        server.otherPanels = mapOf("light" to "light")
+        val c = connected()
+        c.fetchDashboard("light")
+        awaitCondition("the Lights panel") { listener.configs.any { it.first == "light" } }
+        server.holdPanels = true
+        val registryReads = server.commands("config/area_registry/list").size
+        server.dropConnection()
+        awaitCondition("the registries read again on the new connection") { server.commands("config/area_registry/list").size > registryReads }
+        Thread.sleep(500)
+        assertTrue("never handed to HA's frontend: ${listener.failedConfigs}", listener.failedConfigs.none { it.first == "light" })
+        val delivered = listener.configs.count { it.first == "light" }
+        server.releasePanels()
+        awaitCondition("the Lights panel again") { listener.configs.count { it.first == "light" } > delivered }
+        assertTrue(listener.failedConfigs.none { it.first == "light" })
+    }
+
+    @Test
+    fun haLightsPanelChangedWhilePanelsWereLoadingIsGeneratedOnceTheyAnswer() {
+        // CodeRabbit on #1900: a registry change while `get_panels` was pending (`panels_updated`) generated nothing;
+        // the panels' answer, the same as before, then ran nothing either, and the change never showed.
+        server.otherPanels = mapOf("light" to "light")
+        server.entityRegistryDisplay = JSONObject("""{"entities": [{"ei": "light.lounge_lamp", "ai": "lounge"}], "entity_categories": {}}""")
+        val c = connected()
+        c.fetchDashboard("light")
+        fun headings() = listener.configs.last { it.first == "light" }.second.views.single().sections.flatMap { it.cards }
+            .filter { it.type == "heading" }.map { it.raw.optString("heading") }
+        awaitCondition("the Lights panel") { listener.configs.any { it.first == "light" } }
+        server.holdPanels = true
+        val asked = server.commands("get_panels").size
+        server.pushEvent(server.eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
+        awaitCondition("the panels asked again") { server.commands("get_panels").size > asked }
+        val areas = server.commands("config/area_registry/list").size
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Living room"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitCondition("the areas read again") { server.commands("config/area_registry/list").size > areas }
+        Thread.sleep(300)
+        server.releasePanels()
+        awaitCondition("the new name, once the panels answered") { "Living room" in headings() }
+    }
+
+    @Test
+    fun haLightsPanelsAnswerArrivingAsItsGenerationFindsThemPendingStillRunsIt() {
+        // CodeRabbit on #1900: the panels' answer arriving between the generation's finding them unanswered and its
+        // waiting for them. Their answer ([GeneratedDashboards.configChanged]) then saw no wait, and nothing ran it.
+        server.otherPanels = mapOf("light" to "light")
+        server.entityRegistryDisplay = JSONObject("""{"entities": [{"ei": "light.lounge_lamp", "ai": "lounge"}], "entity_categories": {}}""")
+        val c = connected()
+        c.fetchDashboard("light")
+        fun headings() = listener.configs.last { it.first == "light" }.second.views.single().sections.flatMap { it.cards }
+            .filter { it.type == "heading" }.map { it.raw.optString("heading") }
+        awaitCondition("the Lights panel") { listener.configs.any { it.first == "light" } }
+        server.holdPanels = true
+        val asked = server.commands("get_panels").size
+        server.pushEvent(server.eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
+        awaitCondition("the panels asked again") { server.commands("get_panels").size > asked }
+        // The answer is handled on another thread right as the generation finds the panels unanswered: the panels known
+        // (as `get_panels`' answer sets them), then its [GeneratedDashboards.configChanged].
+        val gen = generatedOf(c)
+        val metadata = HaDashboardClient::class.java.getDeclaredField("metadata").apply { isAccessible = true }.get(c)
+        gen.betweenPanelsCheck = {
+            gen.betweenPanelsCheck = null
+            metadata.javaClass.getDeclaredField("panelsAnswered").apply { isAccessible = true }.setBoolean(metadata, true)
+            Thread { gen.configChanged() }.apply { start() }.join(300)
+        }
+        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Living room"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitCondition("the new name: the panels' answer ran the generation that waited for them") { "Living room" in headings() }
+    }
+
+    @Test
+    fun haLightsPanelHaStopsListingWhileItsReadsArePendingIsHaFrontendsToAnswer() {
+        // CodeRabbit on #1900: the panels are checked again as the reads end, not only as they start.
+        server.otherPanels = mapOf("light" to "light")
+        server.holdStates = true
+        val c = connected()
+        c.fetchDashboard("light")
+        awaitCondition("the Lights panel's states asked for") { server.commands("get_states").isNotEmpty() }
+        server.otherPanels = emptyMap()
+        val asked = server.commands("get_panels").size
+        server.pushEvent(server.eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
+        awaitCondition("the panels answered") { server.commands("get_panels").size > asked }
+        Thread.sleep(300)
+        server.releaseStates()
+        awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "light" } }
+        assertEquals(listOf("light" to HaDashboardClient.CONFIG_NOT_FOUND), listener.failedConfigs.toList())
+        assertTrue("never drawn natively", listener.configs.none { it.first == "light" })
+    }
+
+    @Test
+    fun haLightsPanelIsGeneratedAgainWithHasNewStrings() {
+        // CodeRabbit on #1900: `ha-panel-light` generates again when `hass.localize` changes. Vitro's generated panel
+        // takes HA's strings as they are when it's made, so new ones (another language, or the first to arrive) make it again.
+        server.otherPanels = mapOf("light" to "light")
+        dev.glassworks.engine.vitro.data.HaText.reset() // no other test's strings: the panel's first are the classpath's
+        dev.glassworks.engine.vitro.data.HaLocale.reset() // nor its formats
+        try {
+            // A connection that answers the user's language subscription, so its events reach the client.
+            val c = connected(connect = userDataConnect(JSONObject().put("id", "u1").put("is_admin", true), null))
+            awaitCondition("language subscribed") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "language" } }
+            c.fetchDashboard("light")
+            fun titles() = listener.configs.filter { it.first == "light" }.map { it.second.views.single().title }
+            awaitCondition("the Lights panel") { titles().isNotEmpty() }
+            // New strings, then a locale change that fetches none (a number format, not a language): only the strings
+            // are new, and the panel is made again with them. A language would fetch its own strings, and their
+            // install would make the panel again over this one.
+            dev.glassworks.engine.vitro.data.HaText.install("en", mapOf("panel.light" to "Luces"))
+            val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
+            // A format other than the one in force, whatever an earlier test left: an event that changes nothing does nothing.
+            val format = if (dev.glassworks.engine.vitro.data.HaLocale.current.numberFormat == "decimal_comma") "comma_decimal" else "decimal_comma"
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("number_format", format)))
+            awaitCondition("generated again with HA's new strings: ${titles()}") { "Luces" in titles() }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaText.reset()
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
+        }
+    }
+
+    @Test
+    fun haLightsPanelWhoseFloorsHaRefusesIsHaFrontendsToAnswer() {
+        // Only a Home Assistant without floors (`unknown_command`) has none: any other refusal would drop their lights.
+        server.otherPanels = mapOf("light" to "light")
+        server.floorRegistryError = "unknown_error"
+        val c = connected()
+        c.fetchDashboard("light")
+        awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "light" } }
+        assertEquals(listOf("light" to "unknown_error"), listener.failedConfigs.toList())
+    }
+
+    @Test
+    fun haLightsPanelNotListedForTheUserIsHaFrontendsToAnswer() {
+        // HA lists no `light` panel of component `light` here:
+        // HA's frontend answers the URL, as before Vitro drew the panel.
+        val c = connected()
+        c.fetchDashboard("light")
+        awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "light" } }
+        assertEquals(listOf("light" to HaDashboardClient.CONFIG_NOT_FOUND), listener.failedConfigs.toList())
+        assertTrue(listener.configs.none { it.first == "light" })
     }
 
     @Test
