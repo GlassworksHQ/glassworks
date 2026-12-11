@@ -265,8 +265,7 @@ ${FRONTEND_WATCH_JS.replace(SCRIPT_END, "<\\\\/$1")}
 </script>
 <script>
 ${FORMAT_DURATION_JS.replace(SCRIPT_END, "<\\\\/$1")}
-</script>
-${ingressSocketsScript(ctx.islandServer, base)}
+</script>${ingressSocketsScript(ctx.islandServer, base)}
 $resourceScripts
 </head>
 <body>
@@ -545,12 +544,13 @@ ${bridgeJs}</script>
 
     /**
      * The page's ingress script, naming the ingress origin [server] serves on (started here, so the page can) and the
-     * capability [base]; nothing without a server. Before the card's scripts: they may keep the page's WebSocket.
+     * capability [base], on lines of its own; nothing without a server (the page as it was). Before the card's
+     * scripts: they may keep the page's WebSocket.
      */
     internal fun ingressSocketsScript(server: VitroIslandServer?, base: String): String {
         val ingress = server?.startIngress() ?: return ""
         fun js(s: String) = JSONObject.quote(s).replace("\\/", "/")
-        return "<script>$ISLAND_INGRESS_JS\nvitroIngressSockets(window, ${js(ingress)}, ${js(base)});\n</script>"
+        return "\n<script>$ISLAND_INGRESS_JS\nvitroIngressSockets(window, ${js(ingress)}, ${js(base)});\n</script>"
     }
 
     /**
