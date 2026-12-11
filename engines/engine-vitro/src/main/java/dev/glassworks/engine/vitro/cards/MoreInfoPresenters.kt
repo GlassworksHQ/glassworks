@@ -11,7 +11,7 @@ package dev.glassworks.engine.vitro.cards
  */
 internal object MoreInfoPresenters {
     private val ALL: List<MoreInfoPresenter> = listOf(
-        MoreInfoSheet.Presenters.LIGHT,
+        MoreInfoLightPresenter,
         MoreInfoSheet.Presenters.TOGGLE,
         MoreInfoSheet.Presenters.SIREN,
         MoreInfoSheet.Presenters.HA_DIALOG_TOGGLE,

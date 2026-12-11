@@ -1021,11 +1021,46 @@ class VitroFallbackReturnTest {
         assertEquals(listOf("$base/light?historyBack=1"), fb.fallbackPage().loads.toList())
     }
 
-    /** Every summary that opens one of HA's panels Vitro doesn't draw yet hands it to HA's frontend, with its query. */
-    @Test fun everySummaryPanelButLightsIsHomeAssistantsPage() {
+    /**
+     * HA's Climate panel (`/climate?historyBack=1`, the Home panel's Climate summary) is drawn natively too (#1893): its
+     * one view, from HA's `climate` strategy, under the panel's header. Back is the Home panel again.
+     */
+    @Test fun theClimatePanelIsDrawnNativelyAndBackReturnsToTheHomePanel() {
         val fb = RecordingEngine()
         val page = homePanel(fb)
-        val paths = listOf("/climate?historyBack=1", "/security?historyBack=1",
+        val readies = host.messages("ready").size
+        page.load("$base/climate?historyBack=1")
+        awaitMain("the Climate panel") { host.messages("ready").size > readies }
+        assertTrue("no page of HA's opens", fb.opens.isEmpty())
+        assertEquals("$base/climate?historyBack=1", host.locations.last())
+        val view = vitroView(page).let { it.dashboard!!.views[it.currentViewIndex] }
+        assertTrue("the panel's header is a subview's toolbar", view.subview)
+        assertEquals("sections", view.type)
+        val back = host.messages("ready").size
+        page.goBack()
+        awaitMain("the Home panel") { host.messages("ready").size > back }
+        assertEquals("$base/home/overview", host.locations.last())
+        assertTrue("still no page of HA's", fb.opens.isEmpty())
+    }
+
+    /** A Climate panel HA doesn't list for this user, or one opened without `historyBack`, is HA's page to answer. */
+    @Test fun aClimatePanelHomeAssistantDoesntListOrOpenedWithoutItsArrowIsHomeAssistantsPage() {
+        val fb = RecordingEngine()
+        val page = homePanel(fb, summaryPanels - "climate")
+        page.load("$base/climate?historyBack=1")
+        awaitMain("HA's page") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        assertFallback(page, fb.fallbackPage())
+        assertEquals(listOf("$base/climate?historyBack=1"), fb.fallbackPage().loads.toList())
+        page.load("$base/climate")
+        awaitMain("HA's page again") { fb.fallbackPage().loads.size > 1 }
+        assertEquals("$base/climate", fb.fallbackPage().loads.last())
+    }
+
+    /** Every summary that opens one of HA's panels Vitro doesn't draw yet hands it to HA's frontend, with its query. */
+    @Test fun everySummaryPanelButLightsAndClimateIsHomeAssistantsPage() {
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        val paths = listOf("/security?historyBack=1",
             "/maintenance?historyBack=1&backPath=/home", "/energy?historyBack=1&backPath=/home")
         for (path in paths) {
             val loads = fb.opens.size.let { if (it == 0) 0 else fb.fallbackPage().loads.size }

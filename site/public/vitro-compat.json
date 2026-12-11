@@ -1990,13 +1990,16 @@
               "type": "any",
               "hours_to_show": {
                 "range": [
-                  0.1,
+                  0,
                   null
+                ],
+                "exclusive": [
+                  "min"
                 ]
               },
               "detail": "@bool"
             },
-            "note": "hui-trend-graph-card-feature (frontend 20261125.1): a numeric sensor's history; HA's window collapses at hours_to_show 0, which Vitro leaves to HA"
+            "note": "hui-trend-graph-card-feature (frontend 20261125.1): a numeric sensor's history over any positive hours_to_show; HA's window collapses at 0, which Vitro leaves to HA"
           },
           "select-options": {
             "keys": {
@@ -4745,6 +4748,7 @@
               "cover",
               "fan",
               "group",
+              "humidifier",
               "input_boolean",
               "input_button",
               "input_number",
@@ -4776,7 +4780,7 @@
               "zone"
             ],
             "why": "HA's tile adds a badge, a countdown, a position or a date Vitro doesn't draw for this domain",
-            "note": "Compared with HA: climate (its action badge), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*. Still left out: device_tracker and humidifier (badges not compared yet), valve, and the other timestamp domains (event, image, ...)"
+            "note": "Compared with HA: climate and humidifier (their action badges), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-humidifier*, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*. Still left out: device_tracker (its badge not compared yet), valve, and the other timestamp domains (event, image, ...)"
           },
           "color": "@cssColor",
           "state_content": {

@@ -103,7 +103,10 @@ class Walk {
     } else if (has(spec, "range")) {
       const [min, max] = spec.range as (number | null)[];
       const n = typeof value === "number" ? value : typeof value === "string" && NUMBER.test(value) ? Number(value.trim()) : NaN;
-      const ok = Number.isFinite(n) && (min === null || n >= min) && (max === null || n <= max);
+      const ex = Array.isArray(spec.exclusive) ? (spec.exclusive as string[]) : [];
+      const ok = Number.isFinite(n) &&
+        (min === null || (ex.includes("min") ? n > min : n >= min)) &&
+        (max === null || (ex.includes("max") ? n < max : n <= max));
       // Never the value itself: a number that isn't one may be any text of the dashboard's.
       if (!ok) this.fail(path, "not a number in range", why);
     } else if (has(spec, "entity")) {

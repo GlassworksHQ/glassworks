@@ -1,3 +1,10 @@
+# Line endings: every text file is stored and checked out with LF, on every platform, so an editor or a tool on
+# Windows can't turn a file into CRLF (a whole-file diff that hides the real change; seen on #1937, 2026-12-11).
+# Git decides what's text (`auto`). Batch files are stored with CRLF and never converted (`-text`), so cmd.exe gets
+# CRLF from a checkout and from a source archive alike.
+* text=auto eol=lf
+*.bat -text
+
 # Files a tool writes, not a person. `linguist-generated` collapses them in GitHub's diffs, leaves them
 # out of the language stats, and the review bots that read it (HeyDeer, from the base branch) skip
 # them. Each is checked where it's made: its generator's own tests, or a CI step that rebuilds it and

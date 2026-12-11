@@ -10,58 +10,18 @@ import org.json.JSONObject
 /**
  * HA's Lights panel (`/light`, `src/panels/light/ha-panel-light.ts`) and its `light` view strategy
  * (`src/panels/light/strategies/light-view-strategy.ts`), ported from its frontend (Apache-2.0) at the build the parity
- * harness pins (20261125.1). The panel has no Lovelace config: it draws one view, generated from the `light` strategy,
- * under its own header (`ha-top-app-bar-fixed`): the title "Lights" and, opened with `?historyBack` (as the Home panel's
- * Lights summary opens it), a back arrow that goes Back (`goBack()`). Without `historyBack` the header holds the
- * sidebar's menu button, which Vitro doesn't draw: that page stays HA's ([webOnly]).
- *
- * Vitro draws the view as a subview, whose toolbar is the panel's header ([dev.glassworks.engine.vitro.ui.subviewBackRow]
- * draws it with the header's padding, by [dev.glassworks.engine.vitro.ui.VitroView.drawnDashboard]), and whose Back goes
- * the way `goBack()` does.
+ * harness pins (20261125.1). The panel's shell (its config, its header, where it's drawn) is the summaries' panels'
+ * ([StrategyPanels]); this is its view, titled "Lights".
  */
 object LightPanel {
     /** The panel's url path and its `get_panels` `component_name`. */
     const val PANEL = "light"
-
-    /** The view strategy the panel generates its one view from (`LIGHT_LOVELACE_VIEW_CONFIG`). */
-    const val TYPE = "light"
 
     /** `lightEntityFilters`: every light that isn't a config or diagnostic entity. */
     private val LIGHT_FILTER = HomeEntityFilters.EntityFilter(domains = setOf("light"), categories = setOf("none"))
 
     /** The sections view's columns (`max_columns`). */
     private const val MAX_COLUMNS = 2
-
-    /**
-     * The panel's config as Vitro reads it: `{views: [LIGHT_LOVELACE_VIEW_CONFIG]}`, the `rawConfig` HA's panel gives
-     * its `hui-view`. [generates] knows it; [expand] makes its view.
-     */
-    fun config(): JSONObject = JSONObject().put("views", JSONArray().put(JSONObject().put("strategy", JSONObject().put("type", TYPE))))
-
-    /** True when [dashboard], at [urlPath], is the panel's config ([config]). */
-    fun uses(dashboard: JSONObject?, urlPath: String?): Boolean {
-        if (urlPath != PANEL) return false
-        val views = dashboard?.optJSONArray("views") ?: return false
-        return views.length() == 1 && views.optJSONObject(0)?.optJSONObject("strategy")?.opt("type") == TYPE
-    }
-
-    /**
-     * True when [urlPath] is the panel's and HA doesn't list it for this user ([panels], `get_panels`' url paths to
-     * their `component_name`; null when HA refused them. A pending answer is the caller's to wait for): HA's page answers there, not Vitro.
-     */
-    fun unlisted(urlPath: String?, panels: Map<String, String>?): Boolean = urlPath == PANEL && panels?.get(PANEL) != PANEL
-
-    /**
-     * True when [url] opens the panel without `historyBack`: its header then holds the sidebar's menu button, not a back
-     * arrow, and the page is HA's to draw. With it, Vitro draws the panel.
-     */
-    fun webOnly(url: String): Boolean = LovelaceParser.parseRoute(url).first == PANEL && !historyBack(url)
-
-    /** [url]'s query names `historyBack` (`URLSearchParams.has`: with a value or without). */
-    fun historyBack(url: String): Boolean {
-        val query = runCatching { java.net.URI(url).rawQuery }.getOrNull() ?: return false
-        return query.split('&').any { it == "historyBack" || it.startsWith("historyBack=") }
-    }
 
     private val NO_CLASS: (String) -> Any? = { null }
 

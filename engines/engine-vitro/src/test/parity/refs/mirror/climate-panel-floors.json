@@ -1,0 +1,1589 @@
+{
+ "case": "climate-panel-floors",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "4c3ef3a96168301cbaa1d7c0f226701ce507f412229d1e41553aff1fe2cab362",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 720,
+  "height": 1280
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 57.59,
+   "w": 500,
+   "h": 24,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 89.59,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 364,
+   "y": 89.59,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 110,
+   "y": 217.59,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 364,
+   "y": 217.59,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 110,
+   "y": 345.59,
+   "w": 500,
+   "h": 24,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 377.59,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 364,
+   "y": 377.59,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 110,
+   "y": 521.59,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 555.19,
+   "w": 500,
+   "h": 24,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 587.19,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 364,
+   "y": 587.19,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 110,
+   "y": 731.19,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 764.78,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ground floor",
+   "x": 30,
+   "y": 3,
+   "w": 90.2,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Lounge",
+   "x": 4,
+   "y": 6.59,
+   "w": 48.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Temperature",
+   "x": 56,
+   "y": 17.61,
+   "w": 84.11,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "20.5 °C",
+   "x": 56,
+   "y": 37,
+   "w": 41.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Humidity",
+   "x": 56,
+   "y": 17.61,
+   "w": 58.81,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "53%",
+   "x": 56,
+   "y": 37,
+   "w": 24.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "Lounge Thermostat",
+   "x": 56,
+   "y": 17.61,
+   "w": 127.7,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "Heat",
+   "x": 56,
+   "y": 37,
+   "w": 27.61,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "·",
+   "x": 87,
+   "y": 37,
+   "w": 3.42,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "21.4 °C",
+   "x": 93.81,
+   "y": 37,
+   "w": 41.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "21.5",
+   "x": 100.5,
+   "y": 79,
+   "w": 28,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "°C",
+   "x": 131.5,
+   "y": 79,
+   "w": 14,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Lounge Blind",
+   "x": 56,
+   "y": 17.61,
+   "w": 85.2,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Open",
+   "x": 56,
+   "y": 37,
+   "w": 29.61,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "·",
+   "x": 89,
+   "y": 37,
+   "w": 3.42,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "40%",
+   "x": 95.81,
+   "y": 37,
+   "w": 24.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "Kitchen",
+   "x": 4,
+   "y": 6.59,
+   "w": 49.7,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 7,
+   "clipped": false,
+   "text": "Kitchen Fan",
+   "x": 56,
+   "y": 17.61,
+   "w": 77.11,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 7,
+   "clipped": false,
+   "text": "67%",
+   "x": 56,
+   "y": 37,
+   "w": 24.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 8,
+   "clipped": false,
+   "text": "Kitchen Window",
+   "x": 56,
+   "y": 12.61,
+   "w": 103.41,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 8,
+   "clipped": false,
+   "text": "Closed",
+   "x": 56,
+   "y": 32,
+   "w": 39.41,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 9,
+   "clipped": false,
+   "text": "Upstairs",
+   "x": 30,
+   "y": 3,
+   "w": 58.81,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 10,
+   "clipped": false,
+   "text": "Bedroom",
+   "x": 4,
+   "y": 6.59,
+   "w": 58.7,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 11,
+   "clipped": false,
+   "text": "Temperature",
+   "x": 56,
+   "y": 17.61,
+   "w": 84.11,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 11,
+   "clipped": false,
+   "text": "18.9 °C",
+   "x": 56,
+   "y": 37,
+   "w": 41.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 12,
+   "clipped": false,
+   "text": "Bedroom Thermostat",
+   "x": 56,
+   "y": 17.61,
+   "w": 137.81,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 12,
+   "clipped": false,
+   "text": "Off",
+   "x": 56,
+   "y": 37,
+   "w": 17.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 12,
+   "clipped": false,
+   "text": "·",
+   "x": 76.59,
+   "y": 37,
+   "w": 3.42,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 12,
+   "clipped": false,
+   "text": "18.6 °C",
+   "x": 83.41,
+   "y": 37,
+   "w": 41.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 12,
+   "clipped": false,
+   "text": "19.0",
+   "x": 100.5,
+   "y": 79,
+   "w": 28,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 12,
+   "clipped": false,
+   "text": "°C",
+   "x": 131.5,
+   "y": 79,
+   "w": 14,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 13,
+   "clipped": false,
+   "text": "Other devices",
+   "x": 4,
+   "y": 3,
+   "w": 96.31,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 14,
+   "clipped": false,
+   "text": "Boiler",
+   "x": 56,
+   "y": 17.61,
+   "w": 38.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 14,
+   "clipped": false,
+   "text": "Eco",
+   "x": 56,
+   "y": 37,
+   "w": 21.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 14,
+   "clipped": false,
+   "text": "50.0",
+   "x": 100.5,
+   "y": 79,
+   "w": 28,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 14,
+   "clipped": false,
+   "text": "°C",
+   "x": 131.5,
+   "y": 79,
+   "w": 14,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "binary_sensor.kitchen_window": {
+   "s": "off",
+   "a": {
+    "device_class": "window",
+    "friendly_name": "Kitchen Window"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "climate.bedroom": {
+   "s": "off",
+   "a": {
+    "hvac_modes": [
+     "off",
+     "heat"
+    ],
+    "min_temp": 7,
+    "max_temp": 30,
+    "target_temp_step": 0.5,
+    "current_temperature": 18.6,
+    "temperature": 19,
+    "hvac_action": "off",
+    "supported_features": 385,
+    "friendly_name": "Bedroom Thermostat"
+   },
+   "lc": 1794481680,
+   "lu": 1794481680
+  },
+  "climate.lounge": {
+   "s": "heat",
+   "a": {
+    "hvac_modes": [
+     "off",
+     "heat"
+    ],
+    "min_temp": 7,
+    "max_temp": 30,
+    "target_temp_step": 0.5,
+    "current_temperature": 21.4,
+    "temperature": 21.5,
+    "hvac_action": "heating",
+    "supported_features": 385,
+    "friendly_name": "Lounge Thermostat"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "cover.lounge_blind": {
+   "s": "open",
+   "a": {
+    "current_position": 40,
+    "device_class": "blind",
+    "supported_features": 15,
+    "friendly_name": "Lounge Blind"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "fan.kitchen": {
+   "s": "on",
+   "a": {
+    "percentage": 67,
+    "percentage_step": 33.333333333333336,
+    "supported_features": 49,
+    "friendly_name": "Kitchen Fan"
+   },
+   "lc": 1794498180,
+   "lu": 1794498180
+  },
+  "sensor.bedroom_temperature": {
+   "s": "18.9",
+   "a": {
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "state_class": "measurement",
+    "friendly_name": "Bedroom Temperature"
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  },
+  "sensor.lounge_humidity": {
+   "s": "53",
+   "a": {
+    "unit_of_measurement": "%",
+    "device_class": "humidity",
+    "state_class": "measurement",
+    "friendly_name": "Lounge Humidity"
+   },
+   "lc": 1794497280,
+   "lu": 1794498480
+  },
+  "sensor.lounge_temperature": {
+   "s": "20.5",
+   "a": {
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "state_class": "measurement",
+    "friendly_name": "Lounge Temperature"
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  },
+  "water_heater.boiler": {
+   "s": "eco",
+   "a": {
+    "min_temp": 43.3,
+    "max_temp": 60,
+    "operation_list": [
+     "eco",
+     "electric",
+     "performance",
+     "off"
+    ],
+    "current_temperature": 48,
+    "temperature": 50,
+    "operation_mode": "eco",
+    "friendly_name": "Boiler",
+    "supported_features": 1
+   },
+   "lc": 1794496980,
+   "lu": 1794496980
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "binary_sensor.kitchen_window",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "climate.bedroom",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "climate.lounge",
+    "ai": "lounge"
+   },
+   {
+    "ei": "cover.lounge_blind",
+    "ai": "lounge"
+   },
+   {
+    "ei": "fan.kitchen",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.bedroom_temperature",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "sensor.lounge_humidity",
+    "ai": "lounge"
+   },
+   {
+    "ei": "sensor.lounge_temperature",
+    "ai": "lounge"
+   },
+   {
+    "ei": "water_heater.boiler"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "lounge",
+    "name": "Lounge",
+    "temperature_entity_id": "sensor.lounge_temperature",
+    "humidity_entity_id": "sensor.lounge_humidity",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "temperature_entity_id": "sensor.bedroom_temperature",
+    "floor_id": "upstairs"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0
+   },
+   {
+    "floor_id": "upstairs",
+    "name": "Upstairs",
+    "level": 1
+   }
+  ],
+  "requested": {
+   "domains": [
+    "binary_sensor",
+    "climate",
+    "cover",
+    "fan",
+    "sensor",
+    "water_heater"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "binary_sensor": {
+     "_": {
+      "default": "mdi:radiobox-blank",
+      "state": {
+       "on": "mdi:checkbox-marked-circle"
+      }
+     },
+     "window": {
+      "default": "mdi:window-closed-variant",
+      "state": {
+       "on": "mdi:window-open-variant"
+      }
+     }
+    },
+    "climate": {
+     "_": {
+      "default": "mdi:thermostat",
+      "state_attributes": {
+       "fan_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "auto": "mdi:fan-auto",
+         "diffuse": "mdi:weather-windy",
+         "focus": "mdi:target",
+         "high": "mdi:speedometer",
+         "low": "mdi:speedometer-slow",
+         "medium": "mdi:speedometer-medium",
+         "middle": "mdi:speedometer-medium",
+         "off": "mdi:fan-off",
+         "on": "mdi:fan"
+        }
+       },
+       "hvac_action": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "cooling": "mdi:snowflake",
+         "defrosting": "mdi:snowflake-melt",
+         "drying": "mdi:water-percent",
+         "fan": "mdi:fan",
+         "heating": "mdi:fire",
+         "idle": "mdi:clock-outline",
+         "off": "mdi:power",
+         "preheating": "mdi:heat-wave"
+        }
+       },
+       "preset_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "activity": "mdi:motion-sensor",
+         "away": "mdi:account-arrow-right",
+         "boost": "mdi:rocket-launch",
+         "comfort": "mdi:sofa",
+         "eco": "mdi:leaf",
+         "home": "mdi:home",
+         "sleep": "mdi:bed"
+        }
+       },
+       "swing_horizontal_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:arrow-oscillating-off",
+         "on": "mdi:arrow-expand-horizontal"
+        }
+       },
+       "swing_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "both": "mdi:arrow-all",
+         "horizontal": "mdi:arrow-left-right",
+         "off": "mdi:arrow-oscillating-off",
+         "on": "mdi:arrow-oscillating",
+         "vertical": "mdi:arrow-up-down"
+        }
+       }
+      }
+     }
+    },
+    "cover": {
+     "_": {
+      "default": "mdi:dock-top",
+      "state": {
+       "closed": "mdi:card",
+       "closing": "mdi:arrow-down-box",
+       "opening": "mdi:arrow-up-box"
+      }
+     },
+     "blind": {
+      "default": "mdi:blinds-horizontal",
+      "state": {
+       "closed": "mdi:blinds-horizontal-closed",
+       "closing": "mdi:arrow-down-box",
+       "opening": "mdi:arrow-up-box"
+      }
+     }
+    },
+    "fan": {
+     "_": {
+      "default": "mdi:fan",
+      "state": {
+       "off": "mdi:fan-off"
+      },
+      "state_attributes": {
+       "direction": {
+        "default": "mdi:rotate-right",
+        "state": {
+         "reverse": "mdi:rotate-left"
+        }
+       },
+       "preset_mode": {
+        "default": "mdi:circle-medium",
+        "state": {}
+       }
+      }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "humidity": {
+      "default": "mdi:water-percent"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    },
+    "water_heater": {
+     "_": {
+      "default": "mdi:water-boiler",
+      "state": {
+       "off": "mdi:water-boiler-off"
+      },
+      "state_attributes": {
+       "operation_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "eco": "mdi:leaf",
+         "electric": "mdi:lightning-bolt",
+         "gas": "mdi:fire-circle",
+         "heat_pump": "mdi:heat-wave",
+         "high_demand": "mdi:finance",
+         "off": "mdi:power",
+         "performance": "mdi:rocket-launch"
+        }
+       }
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.binary_sensor.entity_component._.state.off": "Off",
+    "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.window.name": "Window",
+    "component.binary_sensor.entity_component.window.state.off": "Closed",
+    "component.binary_sensor.entity_component.window.state.on": "Open",
+    "component.climate.entity_component._.state.auto": "Auto",
+    "component.climate.entity_component._.state.cool": "Cool",
+    "component.climate.entity_component._.state.dry": "Dry",
+    "component.climate.entity_component._.state.fan_only": "Fan only",
+    "component.climate.entity_component._.state.heat": "Heat",
+    "component.climate.entity_component._.state.heat_cool": "Heat/Cool",
+    "component.climate.entity_component._.state.off": "Off",
+    "component.climate.entity_component._.state_attributes.current_humidity.name": "Current humidity",
+    "component.climate.entity_component._.state_attributes.current_temperature.name": "Current temperature",
+    "component.climate.entity_component._.state_attributes.fan_mode.name": "Fan mode",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.auto": "Auto",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.diffuse": "Diffuse",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.focus": "Focus",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.high": "High",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.low": "Low",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.medium": "Medium",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.middle": "Middle",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.off": "Off",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.on": "On",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.top": "Top",
+    "component.climate.entity_component._.state_attributes.fan_modes.name": "Fan modes",
+    "component.climate.entity_component._.state_attributes.humidity.name": "Target humidity",
+    "component.climate.entity_component._.state_attributes.hvac_action.name": "Current action",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.cooling": "Cooling",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.defrosting": "Defrosting",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.drying": "Drying",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.fan": "Fan",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.heating": "Heating",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.idle": "Idle",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.off": "Off",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.preheating": "Preheating",
+    "component.climate.entity_component._.state_attributes.hvac_modes.name": "HVAC modes",
+    "component.climate.entity_component._.state_attributes.max_humidity.name": "Max target humidity",
+    "component.climate.entity_component._.state_attributes.max_temp.name": "Max target temperature",
+    "component.climate.entity_component._.state_attributes.min_humidity.name": "Min target humidity",
+    "component.climate.entity_component._.state_attributes.min_temp.name": "Min target temperature",
+    "component.climate.entity_component._.state_attributes.preset_mode.name": "Preset",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.activity": "Activity",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.away": "Away",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.boost": "Boost",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.comfort": "Comfort",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.eco": "Eco",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.home": "Home",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.none": "None",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.sleep": "Sleep",
+    "component.climate.entity_component._.state_attributes.preset_modes.name": "Presets",
+    "component.climate.entity_component._.state_attributes.swing_horizontal_mode.name": "Horizontal swing mode",
+    "component.climate.entity_component._.state_attributes.swing_horizontal_mode.state.off": "Off",
+    "component.climate.entity_component._.state_attributes.swing_horizontal_mode.state.on": "On",
+    "component.climate.entity_component._.state_attributes.swing_horizontal_modes.name": "Horizontal swing modes",
+    "component.climate.entity_component._.state_attributes.swing_mode.name": "Swing mode",
+    "component.climate.entity_component._.state_attributes.swing_mode.state.both": "Both",
+    "component.climate.entity_component._.state_attributes.swing_mode.state.horizontal": "Horizontal",
+    "component.climate.entity_component._.state_attributes.swing_mode.state.off": "Off",
+    "component.climate.entity_component._.state_attributes.swing_mode.state.on": "On",
+    "component.climate.entity_component._.state_attributes.swing_mode.state.vertical": "Vertical",
+    "component.climate.entity_component._.state_attributes.swing_modes.name": "Swing modes",
+    "component.climate.entity_component._.state_attributes.target_temp_high.name": "Upper target temperature",
+    "component.climate.entity_component._.state_attributes.target_temp_low.name": "Lower target temperature",
+    "component.climate.entity_component._.state_attributes.target_temp_step.name": "Target temperature step",
+    "component.climate.entity_component._.state_attributes.temperature.name": "Target temperature",
+    "component.cover.entity_component._.state.closed": "Closed",
+    "component.cover.entity_component._.state.closing": "Closing",
+    "component.cover.entity_component._.state.open": "Open",
+    "component.cover.entity_component._.state.opening": "Opening",
+    "component.cover.entity_component._.state.stopped": "Stopped",
+    "component.cover.entity_component._.state_attributes.current_position.name": "Position",
+    "component.cover.entity_component._.state_attributes.current_tilt_position.name": "Tilt position",
+    "component.cover.entity_component._.state_attributes.speed.name": "Speed",
+    "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
+    "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.blind.name": "Blind",
+    "component.fan.entity_component._.state.off": "Off",
+    "component.fan.entity_component._.state.on": "On",
+    "component.fan.entity_component._.state_attributes.direction.name": "Direction",
+    "component.fan.entity_component._.state_attributes.direction.state.forward": "Forward",
+    "component.fan.entity_component._.state_attributes.direction.state.reverse": "Reverse",
+    "component.fan.entity_component._.state_attributes.oscillating.name": "Oscillating",
+    "component.fan.entity_component._.state_attributes.oscillating.state.false": "No",
+    "component.fan.entity_component._.state_attributes.oscillating.state.true": "Yes",
+    "component.fan.entity_component._.state_attributes.percentage.name": "Speed",
+    "component.fan.entity_component._.state_attributes.percentage_step.name": "Speed step",
+    "component.fan.entity_component._.state_attributes.preset_mode.name": "Preset mode",
+    "component.fan.entity_component._.state_attributes.preset_modes.name": "Available preset modes",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity",
+    "component.sensor.entity_component.temperature.name": "Temperature",
+    "component.water_heater.entity_component._.state.eco": "Eco",
+    "component.water_heater.entity_component._.state.electric": "Electric",
+    "component.water_heater.entity_component._.state.gas": "Gas",
+    "component.water_heater.entity_component._.state.heat_pump": "Heat pump",
+    "component.water_heater.entity_component._.state.high_demand": "High demand",
+    "component.water_heater.entity_component._.state.off": "Off",
+    "component.water_heater.entity_component._.state.performance": "Performance",
+    "component.water_heater.entity_component._.state_attributes.away_mode.name": "Away mode",
+    "component.water_heater.entity_component._.state_attributes.away_mode.state.off": "Off",
+    "component.water_heater.entity_component._.state_attributes.away_mode.state.on": "On",
+    "component.water_heater.entity_component._.state_attributes.current_operation.name": "Current operation",
+    "component.water_heater.entity_component._.state_attributes.current_temperature.name": "Current temperature",
+    "component.water_heater.entity_component._.state_attributes.max_temp.name": "Max target temperature",
+    "component.water_heater.entity_component._.state_attributes.min_temp.name": "Min target temperature",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.name": "Operation mode",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.eco": "Eco",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.electric": "Electric",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.gas": "Gas",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.heat_pump": "Heat pump",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.high_demand": "High demand",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.off": "Off",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.performance": "Performance",
+    "component.water_heater.entity_component._.state_attributes.target_temp_high.name": "Upper target temperature",
+    "component.water_heater.entity_component._.state_attributes.target_temp_low.name": "Lower target temperature"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "sensor.lounge_temperature"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "minimal_response": true,
+    "significant_changes_only": true,
+    "no_attributes": true
+   },
+   "events": [
+    {
+     "states": {
+      "sensor.lounge_temperature": [
+       {
+        "s": "20.6",
+        "lu": 1794413280
+       },
+       {
+        "s": "20.7",
+        "lu": 1794414480
+       },
+       {
+        "s": "20.8",
+        "lu": 1794415680
+       },
+       {
+        "s": "20.9",
+        "lu": 1794416880
+       },
+       {
+        "s": "21.0",
+        "lu": 1794418080
+       },
+       {
+        "s": "21.1",
+        "lu": 1794419280
+       },
+       {
+        "s": "21.2",
+        "lu": 1794420480
+       },
+       {
+        "s": "21.3",
+        "lu": 1794421680
+       },
+       {
+        "s": "21.4",
+        "lu": 1794422880
+       },
+       {
+        "s": "21.5",
+        "lu": 1794425280
+       },
+       {
+        "s": "21.6",
+        "lu": 1794426480
+       },
+       {
+        "s": "21.7",
+        "lu": 1794428880
+       },
+       {
+        "s": "21.8",
+        "lu": 1794431280
+       },
+       {
+        "s": "21.7",
+        "lu": 1794439680
+       },
+       {
+        "s": "21.6",
+        "lu": 1794442080
+       },
+       {
+        "s": "21.5",
+        "lu": 1794444480
+       },
+       {
+        "s": "21.4",
+        "lu": 1794445680
+       },
+       {
+        "s": "21.3",
+        "lu": 1794448080
+       },
+       {
+        "s": "21.2",
+        "lu": 1794449280
+       },
+       {
+        "s": "21.1",
+        "lu": 1794450480
+       },
+       {
+        "s": "21.0",
+        "lu": 1794451680
+       },
+       {
+        "s": "20.9",
+        "lu": 1794452880
+       },
+       {
+        "s": "20.8",
+        "lu": 1794454080
+       },
+       {
+        "s": "20.7",
+        "lu": 1794455280
+       },
+       {
+        "s": "20.6",
+        "lu": 1794456480
+       },
+       {
+        "s": "20.5",
+        "lu": 1794457680
+       },
+       {
+        "s": "20.4",
+        "lu": 1794458880
+       },
+       {
+        "s": "20.3",
+        "lu": 1794460080
+       },
+       {
+        "s": "20.2",
+        "lu": 1794461280
+       },
+       {
+        "s": "20.1",
+        "lu": 1794462480
+       },
+       {
+        "s": "20.0",
+        "lu": 1794463680
+       },
+       {
+        "s": "19.9",
+        "lu": 1794464880
+       },
+       {
+        "s": "19.8",
+        "lu": 1794466080
+       },
+       {
+        "s": "19.7",
+        "lu": 1794468480
+       },
+       {
+        "s": "19.6",
+        "lu": 1794469680
+       },
+       {
+        "s": "19.5",
+        "lu": 1794472080
+       },
+       {
+        "s": "19.4",
+        "lu": 1794474480
+       },
+       {
+        "s": "19.5",
+        "lu": 1794482880
+       },
+       {
+        "s": "19.6",
+        "lu": 1794485280
+       },
+       {
+        "s": "19.7",
+        "lu": 1794487680
+       },
+       {
+        "s": "19.8",
+        "lu": 1794488880
+       },
+       {
+        "s": "19.9",
+        "lu": 1794491280
+       },
+       {
+        "s": "20.0",
+        "lu": 1794492480
+       },
+       {
+        "s": "20.1",
+        "lu": 1794493680
+       },
+       {
+        "s": "20.2",
+        "lu": 1794494880
+       },
+       {
+        "s": "20.3",
+        "lu": 1794496080
+       },
+       {
+        "s": "20.4",
+        "lu": 1794497280
+       },
+       {
+        "s": "20.5",
+        "lu": 1794498480
+       }
+      ]
+     },
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "sensor.lounge_humidity"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "minimal_response": true,
+    "significant_changes_only": true,
+    "no_attributes": true
+   },
+   "events": [
+    {
+     "states": {
+      "sensor.lounge_humidity": [
+       {
+        "s": "53",
+        "lu": 1794413280
+       },
+       {
+        "s": "52",
+        "lu": 1794424080
+       },
+       {
+        "s": "51",
+        "lu": 1794428880
+       },
+       {
+        "s": "50",
+        "lu": 1794432480
+       },
+       {
+        "s": "49",
+        "lu": 1794434880
+       },
+       {
+        "s": "48",
+        "lu": 1794437280
+       },
+       {
+        "s": "47",
+        "lu": 1794440880
+       },
+       {
+        "s": "46",
+        "lu": 1794443280
+       },
+       {
+        "s": "45",
+        "lu": 1794446880
+       },
+       {
+        "s": "44",
+        "lu": 1794449280
+       },
+       {
+        "s": "43",
+        "lu": 1794454080
+       },
+       {
+        "s": "44",
+        "lu": 1794467280
+       },
+       {
+        "s": "45",
+        "lu": 1794472080
+       },
+       {
+        "s": "46",
+        "lu": 1794475680
+       },
+       {
+        "s": "47",
+        "lu": 1794478080
+       },
+       {
+        "s": "48",
+        "lu": 1794480480
+       },
+       {
+        "s": "49",
+        "lu": 1794484080
+       },
+       {
+        "s": "50",
+        "lu": 1794486480
+       },
+       {
+        "s": "51",
+        "lu": 1794490080
+       },
+       {
+        "s": "52",
+        "lu": 1794492480
+       },
+       {
+        "s": "53",
+        "lu": 1794497280
+       }
+      ]
+     },
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "sensor.bedroom_temperature"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "minimal_response": true,
+    "significant_changes_only": true,
+    "no_attributes": true
+   },
+   "events": [
+    {
+     "states": {
+      "sensor.bedroom_temperature": [
+       {
+        "s": "18.9",
+        "lu": 1794413280
+       },
+       {
+        "s": "18.8",
+        "lu": 1794415680
+       },
+       {
+        "s": "18.7",
+        "lu": 1794418080
+       },
+       {
+        "s": "18.6",
+        "lu": 1794420480
+       },
+       {
+        "s": "18.5",
+        "lu": 1794421680
+       },
+       {
+        "s": "18.4",
+        "lu": 1794424080
+       },
+       {
+        "s": "18.3",
+        "lu": 1794425280
+       },
+       {
+        "s": "18.2",
+        "lu": 1794427680
+       },
+       {
+        "s": "18.1",
+        "lu": 1794428880
+       },
+       {
+        "s": "18.0",
+        "lu": 1794431280
+       },
+       {
+        "s": "17.9",
+        "lu": 1794432480
+       },
+       {
+        "s": "17.8",
+        "lu": 1794434880
+       },
+       {
+        "s": "17.7",
+        "lu": 1794436080
+       },
+       {
+        "s": "17.6",
+        "lu": 1794438480
+       },
+       {
+        "s": "17.5",
+        "lu": 1794440880
+       },
+       {
+        "s": "17.4",
+        "lu": 1794444480
+       },
+       {
+        "s": "17.5",
+        "lu": 1794455280
+       },
+       {
+        "s": "17.6",
+        "lu": 1794458880
+       },
+       {
+        "s": "17.7",
+        "lu": 1794461280
+       },
+       {
+        "s": "17.8",
+        "lu": 1794463680
+       },
+       {
+        "s": "17.9",
+        "lu": 1794464880
+       },
+       {
+        "s": "18.0",
+        "lu": 1794467280
+       },
+       {
+        "s": "18.1",
+        "lu": 1794468480
+       },
+       {
+        "s": "18.2",
+        "lu": 1794470880
+       },
+       {
+        "s": "18.3",
+        "lu": 1794472080
+       },
+       {
+        "s": "18.4",
+        "lu": 1794474480
+       },
+       {
+        "s": "18.5",
+        "lu": 1794475680
+       },
+       {
+        "s": "18.6",
+        "lu": 1794478080
+       },
+       {
+        "s": "18.7",
+        "lu": 1794479280
+       },
+       {
+        "s": "18.8",
+        "lu": 1794481680
+       },
+       {
+        "s": "18.9",
+        "lu": 1794484080
+       },
+       {
+        "s": "19.0",
+        "lu": 1794487680
+       },
+       {
+        "s": "18.9",
+        "lu": 1794498480
+       }
+      ]
+     },
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  }
+ ]
+}

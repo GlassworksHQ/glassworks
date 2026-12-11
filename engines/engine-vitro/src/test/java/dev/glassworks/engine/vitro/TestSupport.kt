@@ -349,6 +349,28 @@ class FakeHaServer {
         held.forEach { (sock, id) -> ok(sock, id, statesList()) }
     }
 
+    /** `entity_component` translations go unanswered until [releaseComponentTranslations], as on a slow connection. */
+    @Volatile var holdComponentTranslations: Boolean = false
+    private val heldComponentTranslations = ArrayList<Triple<Socket, Int, JSONObject>>()
+
+    /** Answers the `entity_component` translations [holdComponentTranslations] held, and stops holding them. */
+    fun releaseComponentTranslations() {
+        val held = synchronized(heldComponentTranslations) {
+            holdComponentTranslations = false
+            heldComponentTranslations.toList().also { heldComponentTranslations.clear() }
+        }
+        held.forEach { (sock, id, m) -> answerComponentTranslations(sock, id, m) }
+    }
+
+    private fun answerComponentTranslations(sock: Socket, id: Int, m: JSONObject) {
+        componentTranslations?.let { all ->
+            val names = m.optJSONArray("integration")?.let { a -> (0 until a.length()).map { a.getString(it) } }
+            val res = JSONObject()
+            for (k in all.keys()) if (names == null || names.any { k.startsWith("component.$it.") }) res.put(k, all.get(k))
+            ok(sock, id, JSONObject().put("resources", res))
+        } ?: fail(sock, id, "unknown_command")
+    }
+
     /** `get_states`' answer: `hass.states` as a list, from the same states `subscribe_entities` answers with. */
     private fun statesList() = org.json.JSONArray().apply {
         for (k in initialEntities.keys()) {
@@ -643,12 +665,12 @@ class FakeHaServer {
             "frontend/get_translations" -> when (m.optString("category")) {
                 "exceptions" -> ok(sock, id, JSONObject().put("resources", exceptionTranslations))
                 "title" -> ok(sock, id, JSONObject().put("resources", titleTranslations))
-                "entity_component" -> componentTranslations?.let { all ->
-                    val names = m.optJSONArray("integration")?.let { a -> (0 until a.length()).map { a.getString(it) } }
-                    val res = JSONObject()
-                    for (k in all.keys()) if (names == null || names.any { k.startsWith("component.$it.") }) res.put(k, all.get(k))
-                    ok(sock, id, JSONObject().put("resources", res))
-                } ?: fail(sock, id, "unknown_command")
+                "entity_component" -> when {
+                    synchronized(heldComponentTranslations) {
+                        holdComponentTranslations.also { if (it) heldComponentTranslations += Triple(sock, id, m) }
+                    } -> Unit
+                    else -> answerComponentTranslations(sock, id, m)
+                }
                 "entity" -> entityTranslations?.let { all ->
                     val names = m.optJSONArray("integration")?.let { a -> (0 until a.length()).map { a.getString(it) } }
                     val res = JSONObject()
@@ -736,7 +758,13 @@ class RecordingHost : PageHost {
     /** Which pages may have the microphone and camera without a prompt (#847). None, unless a test says so. */
     @Volatile var trust: (String) -> Boolean = { false }
     override fun trusts(url: String): Boolean = trust(url)
-    override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) = answer(true)
+    /** Every Android permission request the host was asked (its prompt), and what it answers. */
+    val androidPermissions = CopyOnWriteArrayList<List<String>>()
+    @Volatile var androidAnswer: Boolean = true
+    override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) {
+        androidPermissions += permissions
+        answer(androidAnswer)
+    }
     override fun onConnect(port: PagePort) { ports += port }
     override fun onPortMessage(port: PagePort, message: JSONObject) { portMessages += message }
 

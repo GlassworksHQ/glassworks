@@ -244,7 +244,7 @@ class NativeOptionsTest {
                 is JSONObject -> {
                     val form = spec.keys().asSequence().filter { it in forms }.toList()
                     assertEquals("$at: one form per spec, not $form", 1, form.size)
-                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases")) && !(form.single() == "keys" && (it == "required" || it == "others" || it == "notNull")) && !(form.single() == "list" && it == "array") }.toList()
+                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases")) && !(form.single() == "keys" && (it == "required" || it == "others" || it == "notNull")) && !(form.single() == "list" && it == "array") && !(form.single() == "range" && it == "exclusive") }.toList()
                     assertTrue("$at: unknown fields $extra", extra.isEmpty())
                     when (form.single()) {
                         "keys" -> spec.getJSONObject("keys").let { k ->
@@ -256,7 +256,10 @@ class NativeOptionsTest {
                         "anyOf" -> spec.getJSONArray("anyOf").let { a -> (0 until a.length()).forEach { walk(a.get(it), "$at|$it") } }
                         "by" -> spec.getJSONObject("cases").let { c -> c.keys().forEach { walk(c.get(it), "$at<$it>") } }
                         "pattern" -> Regex(spec.getString("pattern"))
-                        "range" -> assertEquals("$at: [min, max]", 2, spec.getJSONArray("range").length())
+                        "range" -> {
+                            assertEquals("$at: [min, max]", 2, spec.getJSONArray("range").length())
+                            spec.optJSONArray("exclusive")?.let { e -> for (i in 0 until e.length()) assertTrue("$at: exclusive min or max", e.getString(i) in setOf("min", "max")) }
+                        }
                         "values", "entity" -> assertTrue("$at: a list", spec.get(form.single()) is JSONArray)
                         "gap" -> assertTrue("$at: why", spec.getString("gap").isNotBlank())
                         "dataImage" -> spec.getJSONObject("dataImage").let { d ->
