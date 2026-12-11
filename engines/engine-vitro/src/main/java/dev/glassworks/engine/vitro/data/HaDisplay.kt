@@ -60,6 +60,10 @@ object HaDisplay {
     @Volatile var deviceParents: Map<String, String> = emptyMap()
         private set
 
+    /** Devices whose name includes their parent (`next_name_part` is `parent_device`). */
+    @Volatile var devicesNamingParent: Set<String> = emptySet()
+        private set
+
     /** Area id to the area, from `config/area_registry/list`. */
     @Volatile var areas: Map<String, Area> = emptyMap()
         private set
@@ -117,6 +121,7 @@ object HaDisplay {
         devices = emptyMap()
         deviceAreas = emptyMap()
         deviceParents = emptyMap()
+        devicesNamingParent = emptySet()
         areas = emptyMap()
         floors = emptyMap()
         floorEntries = emptyMap()
@@ -175,9 +180,11 @@ object HaDisplay {
         val out = HashMap<String, String>(result.length() * 2)
         val inArea = HashMap<String, String>()
         val parents = HashMap<String, String>()
+        val namingParent = HashSet<String>()
         for (i in 0 until result.length()) {
             val d = result.optJSONObject(i) ?: continue
             if (!d.isNull("area_id")) d.optString("area_id").takeIf { it.isNotEmpty() }?.let { inArea[d.optString("id")] = it }
+            if (d.optString("next_name_part") == "parent_device") namingParent += d.optString("id")
             if (d.has("parent_device_id") && !d.isNull("parent_device_id")) {
                 d.optString("parent_device_id").takeIf { it.isNotEmpty() }?.let { parents[d.optString("id")] = it }
             }
@@ -188,6 +195,7 @@ object HaDisplay {
         devices = out
         deviceAreas = inArea
         deviceParents = parents
+        devicesNamingParent = namingParent
     }
 
     /** Reads `config/area_registry/list`'s result, in its order (`hass.areas`', which a vacuum's areas follow). */

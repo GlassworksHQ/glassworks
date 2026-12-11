@@ -288,6 +288,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         // One zone for the days, their words and their dates: the one HA's dates are written in.
         val tz = HaLocale.timeZone()
         val now = ctx.now()
+        val detail = HaLogbook.autoNameDetail(ids)
         entries.forEachIndexed { i, e ->
             val firstOfDay = i == 0 || !sameDay(e, entries[i - 1], tz)
             val lastOfDay = i == entries.size - 1 || !sameDay(e, entries[i + 1], tz)
@@ -303,9 +304,8 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                     setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), 0)
                 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
-            val v = row(e, firstOfDay, lastOfDay)
+            val v = row(e, firstOfDay, lastOfDay, detail)
             rowViews += v to e
-            // An inline row grows with its value's lines (`grid-auto-rows: minmax(40px, auto)`).
             // A row grows with its lines (an inline row's value, a list row's two).
             list.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
@@ -326,7 +326,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      * ends), 8 px, then the body: the value (and, listed, the entity's name), the cause's 20 px icon and the time
      * (12 px, at least 6em, right-aligned), and a 24 px chevron. Rows of a day are split by a 1 px line under the body.
      */
-    private fun row(e: LogbookEntry, firstOfDay: Boolean, lastOfDay: Boolean): View {
+    private fun row(e: LogbookEntry, firstOfDay: Boolean, lastOfDay: Boolean, detail: HaLogbook.NameDetail): View {
         val unavailable = e.state == "unavailable"
         // HA has no state object for the entity (`computeLogbookItem` reads `hass.states[entity_id]`).
         val missing = e.entityId != null && ctx.store[e.entityId] == null && ctx.store.isMissing(e.entityId)
@@ -370,7 +370,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             body.clipChildren = false
             list.clipChildren = false
         }
-        if (!inline) body.addView(listContent(e, value), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (!inline) body.addView(listContent(e, value, detail), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (!lastOfDay) {
             body.addView(View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) },
                 FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1), Gravity.BOTTOM))
@@ -386,13 +386,13 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      * secondary color, its context (`entityDisplay`'s secondary, cut short) and, at its end, the cause's 20 px badge and
      * the time chip. Then the 24 px chevron, 8 px on, in the middle.
      */
-    private fun listContent(e: LogbookEntry, value: String): View {
+    private fun listContent(e: LogbookEntry, value: String, detail: HaLogbook.NameDetail): View {
         val id = e.entityId
         val s = id?.let { ctx.store[it] }
         // `computeLogbookItem`: `entityDisplay` with the entity's state, else the row's own name; `_entityName` then
         // falls back to the entity's formatted name, else its id.
-        val display = if (id != null && s != null) HaLogbook.entityDisplay(id, s, HaLogbook.autoNameDetail(ids)) else null
-        val subject = display?.first ?: e.name ?: id?.let { ctx.store[it]?.displayName ?: it }.orEmpty()
+        val display = if (id != null && s != null) HaLogbook.entityDisplay(id, s, detail) else null
+        val subject = display?.first ?: entityName(e).orEmpty()
         fun label(size: Float, color: Int, weight: Int = Inter.REGULAR) = TextView(ctx.context).apply {
             textSize = size
             setTextColor(color)
@@ -501,35 +501,6 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         e.entityId != null && e.state != null -> "entity"
         e.domain in TRIGGER_DOMAINS -> "automation"
         else -> "integration"
-    }
-
-    /**
-     * The cause's icon, from HA's `computeContextCause` (a user's cause needs the user list Vitro doesn't read):
-     * a robot for an automation run, a script for a script, a state machine for a state change, a clock for a
-     * schedule, HA's logo for its start or stop, else the integration's own icon or a puzzle piece.
-     */
-    private fun cause(e: LogbookEntry): String? {
-        if (e.contextEventType == "automation_triggered" || e.contextEventType == "script_started") {
-            val name = e.contextEntityId?.let { ctx.store[it]?.displayName } ?: e.contextName
-            if (name != null) return if (e.contextEventType == "script_started") "mdi:script-text" else "mdi:robot"
-        }
-        if (e.contextEventType == "call_service" && e.contextDomain != null) return domainIcon(e.contextDomain)
-        if (e.contextState != null && e.contextEntityId != null) {
-            val name = ctx.store[e.contextEntityId]?.displayName ?: e.contextEntityIdName
-            if (name != null) return "mdi:state-machine"
-        }
-        val hasContext = e.contextEventType != null || e.contextState != null || e.contextMessage != null
-        if (e.domain in TRIGGER_DOMAINS && !hasContext && e.source != null) {
-            val src = e.source
-            return when {
-                src.startsWith("state of ") || src.startsWith("numeric state of ") -> "mdi:state-machine"
-                src.startsWith("time") -> "mdi:clock-outline"
-                src.startsWith("Home Assistant") -> "mdi:home-assistant"
-                else -> "mdi:puzzle"
-            }
-        }
-        if (e.contextName != null) return e.contextDomain?.let(::domainIcon) ?: "mdi:puzzle"
-        return null
     }
 
     /** `ha-domain-icon`: the domain's own icon. */
