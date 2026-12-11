@@ -26,11 +26,14 @@ export interface ReportTransport {
   send(fields: ReportFields | ProblemFields, token: string, honeypot: string, kind?: ReportKind): Promise<Sent>;
 }
 
+/** Why Send didn't work when GitHub turned the report down. */
+export const GITHUB_DOWN = 'GitHub couldn\'t accept the report just now.';
+
 export const WHY: Record<string, string> = {
   'rate-limited': 'Kiln has had a few reports from your network this hour. Try again later, or send it on GitHub.',
   'too-fast': 'That was quick. Wait a few seconds, then send it again.',
   expired: 'This form was open a long time. Send it again in a few seconds.',
-  github: 'GitHub couldn\'t accept the report just now.',
+  github: GITHUB_DOWN,
   'not-configured': 'Kiln can\'t send reports from here.',
 };
 
@@ -237,7 +240,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
  * The optional GitHub username, on both reports: so we can follow up under the issue. It shows on GitHub as typed, in a
  * code span (no @: GitHub doesn't notify anyone), and Kiln doesn't check it.
  */
-export function GithubField({ value, onChange, error }: { value: string; onChange(e: { target: { value: string } }): void; error?: string }) {
+export function GithubField({ value, onChange, error }: { value: string; onChange: (e: { target: { value: string } }) => void; error?: string }) {
   const id = useId();
   return (
     <div className="field">

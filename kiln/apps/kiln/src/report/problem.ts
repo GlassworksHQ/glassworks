@@ -124,7 +124,7 @@ export function problemGithubForm(raw: ProblemFields): { url: string; cut: boole
 }
 
 /** The problem's fields from what Kiln read, with the rest empty. */
-export const problemPrefilled = (p: ProblemPrefill): ProblemFields => ({ ...EMPTY_PROBLEM, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) });
+export const problemPrefilled = (p: ProblemPrefill): ProblemFields => ({ ...EMPTY_PROBLEM, where: p.where ?? '', browser: p.browser ?? '' });
 
 /** The browser and OS by name and major version, from the user agent ("Chrome 142 on macOS"); empty when unknown. */
 export function browserLine(ua = typeof navigator === 'undefined' ? '' : navigator.userAgent): string {

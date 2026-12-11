@@ -6,7 +6,7 @@
 // presses Send.
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useState } from 'react';
-import { Field, GithubField, routeTransport, SendError, WHY, type ReportTransport, type Sent } from './ReportDialog';
+import { Field, GITHUB_DOWN, GithubField, routeTransport, SendError, type ReportTransport, type Sent } from './ReportDialog';
 import { cleanProblem, problemGithubForm, problemIssueOf, problemPrefilled, problemProblems, type ProblemFields, type ProblemPrefill, type ProblemProblems } from './problem';
 import { problemDemo } from './demo';
 import './report.css';
@@ -26,7 +26,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
   const [why, setWhy] = useState('');
   useEffect(() => { let live = true; void transport.open().then((a) => { if (live) setAccess(a); }); return () => { live = false; }; }, [transport]);
   useEffect(() => { if (start === 'sent' || start === 'error') void go(start); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (k: keyof ProblemFields) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const set = (k: keyof ProblemFields) => (e: { target: { value: string } }) => { setF((x) => ({ ...x, [k]: e.target.value })); };
   const off = access === 'off';
   const form = problemGithubForm(f);
   const github = form.url;
@@ -43,7 +43,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
     if (a === 'off') { setAccess('off'); setStage('preview'); return; }
     setStage('sending');
     try {
-      const r = demo === 'error' ? Promise.reject(new SendError(WHY.github ?? 'GitHub couldn\'t accept the report just now.')) : transport.send(cleanProblem(f), a.token, honeypot, 'problem');
+      const r = demo === 'error' ? Promise.reject(new SendError(GITHUB_DOWN)) : transport.send(cleanProblem(f), a.token, honeypot, 'problem');
       setSent(await r);
       setStage('sent');
     } catch (e) {
@@ -75,7 +75,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
         {cut}
         <div className="report-foot">
           <a className="btn ember" href={github} target="_blank" rel="noreferrer">Open it on GitHub instead</a>
-          <button type="button" className="link" onClick={() => setStage('preview')}>Back</button>
+          <button type="button" className="link" onClick={() => { setStage('preview'); }}>Back</button>
         </div>
       </>
     );
@@ -96,7 +96,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
           {off
             ? <a className="btn ember" href={github} target="_blank" rel="noreferrer">Open it on GitHub</a>
             : <button type="button" className="btn ember" disabled={stage === 'sending' || !access} onClick={() => void go()}>{stage === 'sending' ? 'Sending…' : 'Send report'}</button>}
-          <button type="button" className="link" disabled={stage === 'sending'} onClick={() => setStage('form')}>Edit report</button>
+          <button type="button" className="link" disabled={stage === 'sending'} onClick={() => { setStage('form'); }}>Edit report</button>
           {!off && <a className="link" href={github} target="_blank" rel="noreferrer">Open it on GitHub instead</a>}
         </div>
       </>
@@ -119,7 +119,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
         <GithubField value={f.github} onChange={set('github')} error={shown.github} />
         {/* for bots only: hidden from people and screen readers, and never autofilled */}
         <div className="report-trap" aria-hidden="true">
-          <label>Leave this empty<input name="kiln_leave_empty" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} /></label>
+          <label>Leave this empty<input name="kiln_leave_empty" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => { setHoneypot(e.target.value); }} /></label>
         </div>
         {cut}
         <div className="report-foot">
