@@ -25,6 +25,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 
 /**
@@ -49,7 +50,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     private val charts = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val showNames = config.raw.optBoolean("show_names", true)
     /** `label_position: below`: the timeline's names under its bars (`inside-labels`), as the history panel draws them. */
-    private val insideLabels = config.raw.optString("label_position") == "below"
+    private val insideLabels = config.raw.text("label_position") == "below"
     /** `split_device_classes`: a line chart per unit and device class, not per unit. */
     private val splitDeviceClasses = config.raw.optBoolean("split_device_classes", false)
     private val info = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { gravity = Gravity.CENTER }
