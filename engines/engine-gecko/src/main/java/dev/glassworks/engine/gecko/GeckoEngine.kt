@@ -9,6 +9,7 @@ import android.content.Context
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -117,7 +118,41 @@ class GeckoEngine(
     private fun helper(context: Context): GeckoResult<BuiltIn> {
         helper?.let { return it }
         return ensureRunning(runtime(context).webExtensionController, extension.location, extension.id, logTag)
-            .also { helper = it }
+            .also { r ->
+                helper = r
+                r.accept({ helperSettledAt = SystemClock.elapsedRealtime() }, { helperSettledAt = SystemClock.elapsedRealtime() })
+            }
+    }
+
+    /** When [helper] answered (elapsedRealtime), or null while it hasn't. */
+    @Volatile private var helperSettledAt: Long? = null
+
+    /**
+     * Waits for Gecko to save the helper's install (#1890). Gecko writes the add-on database at once but the list of
+     * add-ons it starts at launch (`addonStartup.json.lz4`) about 1.5 s after an install. The app's restart kills the
+     * process without letting Gecko shut down, so a restart in between (setup's, when it finds Home Assistant on a
+     * new install) left a helper Gecko never starts again. So: done once the helper has answered and that save is due,
+     * at once when it was long ago, and never later than [RESTART_WAIT_MAX_MS] from now.
+     */
+    override fun beforeRestart(done: () -> Unit) {
+        val h = helper ?: return done() // no page opened in this process: Gecko has installed nothing
+        val main = Handler(Looper.getMainLooper())
+        var finished = false
+        val finish = Runnable { if (!finished) { finished = true; done() } }
+        main.postDelayed(finish, RESTART_WAIT_MAX_MS)
+        val afterSave = Runnable {
+            val wait = (helperSettledAt ?: SystemClock.elapsedRealtime()) + ADDON_SAVE_MS - SystemClock.elapsedRealtime()
+            if (wait <= 0) {
+                main.removeCallbacks(finish)
+                finish.run()
+            } else {
+                Log.i(logTag, "Restart waits $wait ms for Gecko to save its add-ons")
+                main.removeCallbacks(finish)
+                main.postDelayed(finish, minOf(wait, RESTART_WAIT_MAX_MS))
+            }
+        }
+        if (helperSettledAt != null) afterSave.run()
+        else h.accept({ main.post(afterSave) }, { main.post(afterSave) })
     }
 
     private fun writeConfig(context: Context, s: EngineSettings): File {
@@ -445,6 +480,12 @@ class GeckoEngine(
     }
 
     private companion object {
+        /** Gecko saves its add-on startup list 1.5 s after a change (JSONFile's delay), then writes it: with margin. */
+        const val ADDON_SAVE_MS = 2_500L
+
+        /** The longest a restart waits for Gecko, whatever it does (a helper that never answers). */
+        const val RESTART_WAIT_MAX_MS = 5_000L
+
         /**
          * Sets [saved] grants that [host] doesn't trust back to asking: the page's, or the frame's of another site a
          * storage-access grant names. Gecko answers such a grant itself, without asking the delegate. Holds nothing of

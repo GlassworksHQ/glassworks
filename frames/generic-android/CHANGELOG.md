@@ -24,7 +24,8 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **The dashboard no longer gets stuck on "Unable to connect to Home Assistant" after signing in.** On some tablets
   (a Galaxy Tab S6 in #1890), GeckoView kept the app's helper installed but never started it, so the dashboard never
   got the panel's sign-in. The app now notices, starts the helper again and reloads the page. The legacy build's
-  lockdown gets the same fix.
+  lockdown gets the same fix. The cause was the app restarting itself during setup, right after it installed the
+  helper, before GeckoView had saved it; the restart now waits a moment for that.
 
 ## [1.1.1] - 2026-12-10
 
