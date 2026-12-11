@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -361,6 +360,7 @@ class VitroEngine(
             override fun onPageStop(success: Boolean) { if (fallbackInFront()) host.onPageStop(success) }
             override fun onFirstPaint() {
                 fallbackPainted = true
+                handoff.drop()
                 if (fallbackInFront()) host.onFirstPaint()
             }
             override fun onLocationChange(url: String?) {
@@ -478,6 +478,9 @@ class VitroEngine(
          * would be an empty page, and [capture] answers null instead (the core then shows its connecting screen).
          */
         private var fallbackPainted = false
+
+        /** The dashboard as it was when HA's frontend took the page: [capture]'s answer until the fallback paints (#1905). */
+        private val handoff = HandoffPicture(container, vitroView) { Log.i(logTag, it) }
 
         private fun fallbackInFront(): Boolean = fallbackPage?.view?.visibility == View.VISIBLE
 
@@ -1292,24 +1295,11 @@ class VitroEngine(
         override fun capture(done: (Bitmap?) -> Unit) {
             val activeFallback = fallbackPage
             if (activeFallback != null && activeFallback.view.visibility == View.VISIBLE) {
-                if (fallbackPainted) activeFallback.capture(done) else main.post { done(null) }
+                // Not painted yet: the dashboard it was opened over, what the panel last showed ([HandoffPicture]).
+                if (fallbackPainted) activeFallback.capture(done) else handoff.handOver().let { held -> main.post { done(held) } }
                 return
             }
-            main.post {
-                val w = container.width
-                val h = container.height
-                if (w <= 0 || h <= 0) {
-                    done(null)
-                    return@post
-                }
-                val bmp = runCatching {
-                    Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
-                        // With the screen off the cards wait: they're brought up to date for this picture alone.
-                        vitroView.drawCurrent { container.draw(Canvas(b)) }
-                    }
-                }.getOrNull()
-                done(bmp)
-            }
+            main.post { done(handoff.draw()) }
         }
 
         private fun handleFromHost(m: JSONObject) {
@@ -1400,6 +1390,7 @@ class VitroEngine(
         }
 
         private fun showVitroLayer() {
+            handoff.drop()
             val left = fallbackInFront()
             if (frontendDrawn != null) {
                 frontendDrawn = null
@@ -1449,6 +1440,7 @@ class VitroEngine(
          */
         private fun openInFallback(url: String, why: ViewDrawing, viewIndex: Int = -1) {
             Log.i(logTag, "Routing non-dashboard URL to fallback engine: ${forLog(url)}")
+            handoff.take() // before a new fallback page, whose view starts shown, covers the dashboard
             fallbackLocation = url
             frontendDrawn = why
             frontendIndex = viewIndex

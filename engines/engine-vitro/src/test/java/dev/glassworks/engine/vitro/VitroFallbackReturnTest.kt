@@ -185,6 +185,8 @@ class VitroFallbackReturnTest {
     /**
      * The native dashboard stays drawn through a page change, so the core holds no picture of it. The web fallback is a
      * browser: the core holds one, but only of a page it has painted, never of the empty session it was just given.
+     * Until then it is the native dashboard the page left (#1905): with no picture at all, the core covered the panel
+     * with its "Connecting to Home Assistant" screen while HA's frontend loaded.
      */
     @Test fun theNativeViewKeepsThePageThroughALoadAndTheFallbackOnlyOnceItHasPainted() {
         val fb = RecordingEngine()
@@ -200,7 +202,12 @@ class VitroFallbackReturnTest {
         assertFallback(page, fp)
         assertFalse("the fallback is a browser", page.keepsPageThroughLoad)
         fp.picture = android.graphics.Bitmap.createBitmap(4, 2, android.graphics.Bitmap.Config.ARGB_8888)
-        assertEquals("nothing painted in its new session yet: no picture", null, capture(page))
+        val left = capture(page)
+        assertNotNull("nothing painted in its new session yet: the dashboard it left", left)
+        assertNotSame("never the fallback's empty session", fp.picture, left)
+        assertTrue("the page has a size here", page.view.width > 0)
+        assertEquals("the page's own size", page.view.width, left!!.width)
+        assertEquals(page.view.height, left.height)
         fb.fallbackOpen().host.onFirstPaint()
         assertEquals("painted: its picture", fp.picture, capture(page))
 
@@ -1455,6 +1462,26 @@ class VitroFallbackReturnTest {
         assertNative(page, fp)
         assertEquals("its surface shows with the dashboard", View.VISIBLE, surface.visibility)
         assertTrue(island.active)
+    }
+
+    /**
+     * #1913 review (Codacy): the dashboard's picture for a hand-off is drawn with `View.draw`, which leaves an island's
+     * GeckoView surface out. A dashboard showing an island would be held as a picture with blank holes where its
+     * islands are, so it isn't held at all: the core shows its connecting screen, as it did before #1905, rather than a
+     * dashboard with cards missing.
+     */
+    @Test fun aDashboardShowingAnIslandIsNotHeldAsAPictureWithHolesWhereItsIslandsAre() {
+        val fb = RecordingEngine(surfaces = true)
+        val page = readyPage(fb, wall)
+        awaitMain("an island") { fb.islandPages().isNotEmpty() }
+        val surface = (fb.islandPages().single().view as ViewGroup).getChildAt(0) as SurfaceView
+        assertTrue("its surface is on screen", surface.isShown)
+        assertTrue("the page has a size here", page.view.width > 0)
+
+        page.load("$base/energy")
+        idle()
+        assertFallback(page, fb.fallbackPage())
+        assertEquals("no picture with blank holes", null, capture(page))
     }
 
     @Test fun pageCanGoBackSaysWhetherBackHasSomewhereToGo() {
