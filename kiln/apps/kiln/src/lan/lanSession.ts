@@ -2,6 +2,7 @@
 // (src/setup) over the panel's /setup/channel WebSocket. The panel serves this page at /setup, so every
 // request goes to its own origin.
 import { NOT_PAIRED, SetupChannel, type SetupState } from '@glassworks/setup-channel';
+import { setupText as t } from '../i18n/setup';
 import { ChannelSetup, type SetupSteps, type WifiSteps } from '../setup/channelSetup';
 import { THREAD_FROM_HA } from '../setup/radioPlan';
 import type { Setup } from '../wizard/state';
@@ -70,7 +71,7 @@ export function cameBackFromSignIn(loc: Pick<Location, 'hash' | 'pathname' | 'se
 }
 
 /** The note when the panel ended the pairing under the page: it lasts 30 minutes without a change. */
-export const RAN_OUT = 'Your pairing session expired after 30 minutes of inactivity. Pair again to pick up where you left off.';
+export const RAN_OUT = t('lan.pair.ranOut');
 
 export class LanSession implements SetupSteps, WifiSteps {
   state: LanState = { view: { at: 'connecting' }, rail: FULL_RAIL };
@@ -99,13 +100,13 @@ export class LanSession implements SetupSteps, WifiSteps {
             await (d.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(1000);
           }
         }
-        throw new Error('Couldn\'t connect to the panel right now. Make sure it is powered on and on this network, then try again.');
+        throw new Error(t('lan.error.connect'));
       },
       phase: () => (this.state.view.at === 'setup' ? this.state.view.setup : { phase: 'waiting', note: '' }),
       show: (setup) => this.showStep(setup),
       here: () => this.state.view.at === 'setup',
       done: () => this.done(),
-      unreachable: (e) => this.set({ view: { at: 'lost', error: e instanceof Error ? e.message : 'Lost connection to the panel. Try again in a moment.' } }),
+      unreachable: (e) => this.set({ view: { at: 'lost', error: e instanceof Error ? e.message : t('lan.error.lost') } }),
       // this page comes from the app on the panel, which has everything the Thread step can ask for
       app: async () => ({ code: THREAD_FROM_HA }),
       openTab: d.openTab,
@@ -179,7 +180,7 @@ export class LanSession implements SetupSteps, WifiSteps {
     this.set({ view: { at: 'connecting' } });
     let r: Record<string, unknown>;
     try { r = await (await this.d.fetch(PAIR)).json(); } catch {
-      this.set({ view: { at: 'lost', error: 'The panel didn\'t answer. Is it on, and on this network?' } });
+      this.set({ view: { at: 'lost', error: t('lan.error.noAnswer') } });
       return;
     }
     if (r.paired === true) return this.begin().catch((e) => this.lose(e));
@@ -194,7 +195,7 @@ export class LanSession implements SetupSteps, WifiSteps {
     const res = await this.d.fetch(PAIR, { method: 'POST' });
     const r = await res.json();
     if (r.ok === true) this.set({ view: { ...v, shown: true, error: undefined } });
-    else this.set({ view: { ...v, open: res.status !== 403, error: String(r.error ?? 'The panel couldn\'t show a pairing code right now. Try again.') } });
+    else this.set({ view: { ...v, open: res.status !== 403, error: String(r.error ?? t('lan.error.noCode')) } });
   }
 
   /** Checks the code typed; the right one pairs this browser and setup goes on where it was. */
@@ -202,12 +203,12 @@ export class LanSession implements SetupSteps, WifiSteps {
     const v = this.state.view;
     if (v.at !== 'pair') return;
     const digits = code.replace(/\D/g, '');
-    if (digits.length !== 6) { this.set({ view: { ...v, error: 'Enter the 6-digit code shown on the panel.' } }); return; }
+    if (digits.length !== 6) { this.set({ view: { ...v, error: t('lan.error.codeLength') } }); return; }
     const res = await this.d.fetch(PAIR, { method: 'POST', body: `code=${digits}` });
     const r = await res.json();
     if (r.ok !== true) {
       // a dead code (used up, run out) needs a new one on the screen
-      this.set({ view: { ...v, shown: res.status === 401 && !/last try/.test(String(r.error)), error: String(r.error ?? 'That code wasn\'t accepted. Try again.') } });
+      this.set({ view: { ...v, shown: res.status === 401 && !/last try/.test(String(r.error)), error: String(r.error ?? t('lan.error.codeRefused')) } });
       return;
     }
     await this.begin().catch((e) => this.lose(e));
@@ -227,7 +228,7 @@ export class LanSession implements SetupSteps, WifiSteps {
   private async begin(): Promise<void> {
     this.steps.close(); // a channel opened before pairing doesn't carry the session
     const back = this.resume;
-    this.set({ view: { at: 'setup', setup: { phase: 'waiting', note: 'Connecting to the panel.' } } });
+    this.set({ view: { at: 'setup', setup: { phase: 'waiting', note: t('lan.connectingNote') } } });
     if (back === 'signed-in') await this.steps.afterSignIn();
     else if (back === 'panes') await this.steps.panes();
     else if (back === 'radio') await this.steps.radio();
@@ -258,7 +259,7 @@ export class LanSession implements SetupSteps, WifiSteps {
       const res = await this.d.fetch(DONE, { method: 'POST' });
       if (res.status !== 200 || (await res.json()).ok !== true) throw new Error('the panel didn\'t confirm');
     } catch {
-      this.lose(new Error('Setup is saved, but the panel didn\'t finish closing this browser\'s pairing session. Click Try again to close it cleanly.'), 'done');
+      this.lose(new Error(t('lan.error.notClosed')), 'done');
       return;
     }
     this.set({ view: { at: 'done' } });

@@ -8,15 +8,21 @@ import type { Network, RadioStep, Setup } from '../wizard/state';
 import type { SetupSteps, WifiSteps } from './channelSetup';
 import { Foot } from '../components/Nav';
 import { Note, Progress, rowsAt } from '../components/Kit';
+import { cap, useText } from '../i18n/I18n';
+import { useSetupT } from '../i18n/setup';
 
 /** A step's props: a button's work is running (`busy`), what runs it, and the step's state. */
 export type StepProps<K extends Setup['phase']> = { busy: boolean; steps: SetupSteps; setup: Extract<Setup, { phase: K }> };
 
 function Signal({ rssi }: { rssi: number }) {
+  const t = useSetupT();
   const level = rssi >= -55 ? 4 : rssi >= -67 ? 3 : rssi >= -78 ? 2 : 1;
-  return <span className="sig" aria-label={`signal ${level} of 4`}>{[1, 2, 3, 4].map((i) => <i key={i} style={{ height: i * 3 + 2, opacity: i <= level ? 1 : 0.25 }} />)}</span>;
+  return <span className="sig" aria-label={t('wifi.signal', { level })}>{[1, 2, 3, 4].map((i) => <i key={i} style={{ height: i * 3 + 2, opacity: i <= level ? 1 : 0.25 }} />)}</span>;
 }
-const Lock = () => <svg className="lock" viewBox="0 0 24 24" aria-label="needs a password"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
+function Lock() {
+  const t = useSetupT();
+  return <svg className="lock" viewBox="0 0 24 24" aria-label={t('wifi.secure')}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
+}
 
 /**
  * Wi-Fi: which network, the password, connect. The list is what the panel can see. Kiln's wizard sends it
@@ -24,8 +30,9 @@ const Lock = () => <svg className="lock" viewBox="0 0 24 24" aria-label="needs a
  * (issue 197), where the join ends this page's connection, so the panel's screen gives the outcome.
  */
 export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; setup: Extract<Setup, { phase: 'wifi' }> }) {
+  const t = useSetupT();
+  const tx = useText();
   const the = steps.the ?? 'the panel';
-  const capThe = the.charAt(0).toUpperCase() + the.slice(1);
   const nets: Network[] = setup.networks ?? [];
   const [pick, setPick] = useState('');
   const [other, setOther] = useState('');
@@ -52,8 +59,8 @@ export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; 
       <section className="card" aria-labelledby="h">
         {/* One polite region from "Sending…" on, so a screen reader hears the change to the last word (CodeRabbit on PR 470). */}
         <div role="status" aria-live="polite">
-          <h2 id="h">{j.step === 'sent' ? `Sending to ${the}…` : `Sent to ${the}`}</h2>
-          {setup.joinNote && <p className="lede">{setup.joinNote}</p>}
+          <h2 id="h">{j.step === 'sent' ? t('wifi.lan.sending', { the }) : t('wifi.lan.sent', { the })}</h2>
+          {setup.joinNote && <p className="lede">{tx(setup.joinNote)}</p>}
         </div>
       </section>
     );
@@ -63,19 +70,19 @@ export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; 
     const at = j.step === 'err' ? 1 : order.indexOf(j.step);
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{j.step === 'ok' ? `Connected to ${j.ssid}` : j.step === 'err' ? `Couldn't join ${j.ssid}` : `Joining ${j.ssid}…`}</h2>
-        <Progress label={`Joining ${j.ssid}`} rows={rowsAt([
-          { id: 'sent', label: setup.over === 'lan' ? `Send it to ${the}` : `Send it to ${the} over USB` },
-          { id: 'join', label: `${capThe} joins the network`, note: 'This can take up to a minute.' },
-          { id: 'ok', label: 'Check it’s connected' },
+        <h2 id="h">{j.step === 'ok' ? t('wifi.join.connected', { ssid: j.ssid }) : j.step === 'err' ? t('wifi.join.failed', { ssid: j.ssid }) : t('wifi.join.joining', { ssid: j.ssid })}</h2>
+        <Progress label={t('wifi.join.label', { ssid: j.ssid })} rows={rowsAt([
+          { id: 'sent', label: setup.over === 'lan' ? t('wifi.join.send', { the }) : t('wifi.join.sendUsb', { the }) },
+          { id: 'join', label: cap(t('wifi.join.joins', { the })), note: t('wifi.join.joinsNote') },
+          { id: 'ok', label: t('wifi.join.check') },
         ], j.step === 'ok' ? 3 : at, j.step === 'err' ? 'bad' : 'now')} />
-        {j.error && <Note tone="bad">{j.error}</Note>}
-        {setup.joinNote && <p className="lede">{setup.joinNote}</p>}
+        {j.error && <Note tone="bad">{tx(j.error)}</Note>}
+        {setup.joinNote && <p className="lede">{tx(setup.joinNote)}</p>}
         <Foot>
           {/* without touch the panel can't take Wi-Fi from its own screen: no skip to it */}
-          {j.step === 'err' && steps.touch !== false ? <button type="button" className="btn ghost" disabled={busy} onClick={() => void steps.click('ha', () => steps.homeAssistant())}>{`Skip, do it on ${the}`}</button> : <span />}
-          {j.step === 'ok' && <button type="button" className="btn ember" disabled={busy} onClick={() => void steps.click('ha', () => steps.homeAssistant())}>Continue</button>}
-          {j.step === 'err' && <button type="button" className="btn ember" disabled={busy} onClick={() => void steps.click('wifi', () => steps.wifi())}>Try again</button>}
+          {j.step === 'err' && steps.touch !== false ? <button type="button" className="btn ghost" disabled={busy} onClick={() => void steps.click('ha', () => steps.homeAssistant())}>{t('wifi.skip', { the })}</button> : <span />}
+          {j.step === 'ok' && <button type="button" className="btn ember" disabled={busy} onClick={() => void steps.click('ha', () => steps.homeAssistant())}>{t('common.continue')}</button>}
+          {j.step === 'err' && <button type="button" className="btn ember" disabled={busy} onClick={() => void steps.click('wifi', () => steps.wifi())}>{t('common.tryAgain')}</button>}
         </Foot>
       </section>
     );
@@ -84,47 +91,47 @@ export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; 
     const { ssid, ip } = setup.on;
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{ssid ? `Connected to ${ssid}` : 'Connected to Wi-Fi'}</h2>
-        <p className="lede">{capThe} is on this network already, at {ip}. Keep it, or use another network.</p>
+        <h2 id="h">{ssid ? t('wifi.join.connected', { ssid }) : t('wifi.on.title')}</h2>
+        <p className="lede">{cap(t('wifi.on.body', { the, ip }))}</p>
         <Foot>
-          <button type="button" className="btn ghost" disabled={busy} onClick={() => void steps.click('wifi-scan', () => steps.scanWifi())}>Use another network</button>
-          <button type="button" className="btn ember" disabled={busy} onClick={() => void steps.click('ha', () => steps.homeAssistant())}>Continue</button>
+          <button type="button" className="btn ghost" disabled={busy} onClick={() => void steps.click('wifi-scan', () => steps.scanWifi())}>{t('wifi.on.another')}</button>
+          <button type="button" className="btn ember" disabled={busy} onClick={() => void steps.click('ha', () => steps.homeAssistant())}>{t('common.continue')}</button>
         </Foot>
       </section>
     );
   }
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">Connect to Wi-Fi</h2>
-      {setup.hint && <p className="lede">{setup.hint}</p>}
+      <h2 id="h">{t('wifi.title')}</h2>
+      {setup.hint && <p className="lede">{tx(setup.hint)}</p>}
       {setup.networks === undefined && !setup.unreachable ? (
-        <><p className="status" role="status">{setup.status}</p><div className="bar wait"><i /></div></>
+        <><p className="status" role="status">{tx(setup.status)}</p><div className="bar wait"><i /></div></>
       ) : setup.unreachable ? (
-        <p className="status err" role="alert">{setup.status}{steps.touch !== false ? ` Try again, or set up Wi-Fi directly on ${the}.` : ' Try again.'}</p>
+        <p className="status err" role="alert">{tx(setup.status)} {steps.touch !== false ? t('wifi.unreachable.onPanel', { the }) : t('wifi.unreachable.tryAgain')}</p>
       ) : (
         <>
-          <RadioGroup.Root className="list" value={pick} onValueChange={setPick} aria-label="Networks">
+          <RadioGroup.Root className="list" value={pick} onValueChange={setPick} aria-label={t('wifi.networks')}>
             {nets.map((n) => (
               <RadioGroup.Item key={n.ssid} value={n.ssid} className="opt" title={`${n.rssi} dBm`}>
                 <span className="rd" /><span className="t">{n.ssid}</span>{n.secure && <Lock />}<Signal rssi={n.rssi} />
               </RadioGroup.Item>
             ))}
-            <RadioGroup.Item value={'\u0000other'} className="opt"><span className="rd" /><span className="t">Enter a network manually…</span></RadioGroup.Item>
+            <RadioGroup.Item value={'\u0000other'} className="opt"><span className="rd" /><span className="t">{t('wifi.other')}</span></RadioGroup.Item>
           </RadioGroup.Root>
-          <p className="small">{setup.status}</p>
-          {isOther && <label className="field"><span>Network name</span><input className="input" value={other} onChange={(e) => setOther(e.target.value)} autoComplete="off" /></label>}
-          {secure && <label className="field"><span>Password</span><input className="input" type="password" value={psk} onChange={(e) => setPsk(e.target.value)} autoComplete="off" /></label>}
+          <p className="small">{tx(setup.status)}</p>
+          {isOther && <label className="field"><span>{t('wifi.otherName')}</span><input className="input" value={other} onChange={(e) => setOther(e.target.value)} autoComplete="off" /></label>}
+          {secure && <label className="field"><span>{t('wifi.password')}</span><input className="input" type="password" value={psk} onChange={(e) => setPsk(e.target.value)} autoComplete="off" /></label>}
         </>
       )}
       <Foot>
         {setup.on || steps.touch !== false ? (
           <button type="button" className="btn ghost" disabled={busy} onClick={() => void steps.click('ha', () => steps.homeAssistant())}>
-            {setup.on ? `Keep ${setup.on.ssid ?? 'its Wi-Fi'}` : `Skip, do it on ${the}`}
+            {setup.on ? (setup.on.ssid ? t('wifi.keep', { ssid: setup.on.ssid }) : t('wifi.keepIts')) : t('wifi.skip', { the })}
           </button>
         ) : <span />}
         {setup.unreachable
-          ? <button type="button" className="btn ember" disabled={busy} onClick={() => void steps.click('wifi', () => steps.wifi())}>Try again</button>
-          : <button type="button" className="btn ember" disabled={!setup.networks || busy} onClick={() => void steps.click('join', () => steps.joinWifi(isOther ? other : pick, secure ? psk : ''))}>Connect</button>}
+          ? <button type="button" className="btn ember" disabled={busy} onClick={() => void steps.click('wifi', () => steps.wifi())}>{t('common.tryAgain')}</button>
+          : <button type="button" className="btn ember" disabled={!setup.networks || busy} onClick={() => void steps.click('join', () => steps.joinWifi(isOther ? other : pick, secure ? psk : ''))}>{t('wifi.connect')}</button>}
       </Foot>
     </section>
   );
@@ -132,8 +139,9 @@ export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; 
 
 /** 6 · Home Assistant: the address it found, and sign-in on the panel's own page (no token in this browser). */
 export function HomeAssistant({ busy, steps, setup }: StepProps<'ha'>) {
+  const t = useSetupT();
+  const tx = useText();
   const the = steps.the ?? 'the panel';
-  const capThe = the.charAt(0).toUpperCase() + the.slice(1);
   const suggested = setup.ha.url || setup.ha.discovered || 'http://homeassistant.local:8123';
   // kept in the session as it is typed, so another set-up step and back doesn't lose it
   const [typed, setTyped] = useState<string | undefined>(() => steps.haAddress);
@@ -145,31 +153,31 @@ export function HomeAssistant({ busy, steps, setup }: StepProps<'ha'>) {
   const dashboard = pickedDashboard && dashboards?.includes(pickedDashboard) ? pickedDashboard : currentDashboard;
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{setup.ha.signedIn ? 'Signed in to Home Assistant' : 'Sign in to Home Assistant'}</h2>
-      <p className="lede">{setup.ha.discovered ? `Found Home Assistant at ${new URL(setup.ha.discovered).host}.` : 'We couldn\'t find Home Assistant automatically. Enter its address below.'}</p>
-      <label className="field"><span>Address</span><input className="input" value={url} onChange={(e) => { setTyped(e.target.value); steps.haAddress = e.target.value; }} inputMode="url" autoComplete="off" /></label>
-      {setup.ha.signedIn && <p className="status ok">{`${capThe} is signed in.`}</p>}
+      <h2 id="h">{setup.ha.signedIn ? t('ha.signedIn.title') : t('ha.title')}</h2>
+      <p className="lede">{setup.ha.discovered ? t('ha.found', { host: new URL(setup.ha.discovered).host }) : t('ha.notFound')}</p>
+      <label className="field"><span>{t('ha.address')}</span><input className="input" value={url} onChange={(e) => { setTyped(e.target.value); steps.haAddress = e.target.value; }} inputMode="url" autoComplete="off" /></label>
+      {setup.ha.signedIn && <p className="status ok">{cap(t('ha.signedIn.body', { the }))}</p>}
       {showDashboard && (
         <label className="field">
-          <span>Dashboard</span>
+          <span>{t('ha.dashboard')}</span>
           <select className="select" value={dashboard} disabled={setup.busy || busy} onChange={(e) => setPickedDashboard(e.target.value)}>
             {dashboards.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
-          <span className="small">Leave on Default for your Home Assistant default dashboard.</span>
+          <span className="small">{t('ha.dashboard.hint')}</span>
         </label>
       )}
-      {setup.note && !setup.ha.signedIn && <p className="status" role="status">{setup.note}</p>}
-      {setup.error && <p className="status err" role="alert">{setup.error}</p>}
+      {setup.note && !setup.ha.signedIn && <p className="status" role="status">{tx(setup.note)}</p>}
+      {setup.error && <p className="status err" role="alert">{tx(setup.error)}</p>}
       {/* One way on: Sign in until the panel is signed in, Continue after. */}
       {setup.ha.signedIn ? (
         <Foot>
           <span />
-          <button type="button" className="btn ember" disabled={setup.busy || busy} onClick={() => void steps.click('save-ha', () => steps.saveHa(url.trim(), showDashboard ? dashboard : undefined))}>Continue</button>
+          <button type="button" className="btn ember" disabled={setup.busy || busy} onClick={() => void steps.click('save-ha', () => steps.saveHa(url.trim(), showDashboard ? dashboard : undefined))}>{t('common.continue')}</button>
         </Foot>
       ) : (
         <Foot>
-          <button type="button" className="btn ghost" disabled={setup.busy || busy} onClick={() => void steps.click('skip-ha', () => steps.skipHa(url.trim()))}>{steps.touch !== false ? `Skip, sign in on ${the}` : 'Skip, sign in later'}</button>
-          <button type="button" className="btn ember" disabled={setup.busy || setup.signingIn || busy} onClick={() => void steps.click('sign-in', () => steps.signIn(url.trim()))}>Sign in</button>
+          <button type="button" className="btn ghost" disabled={setup.busy || busy} onClick={() => void steps.click('skip-ha', () => steps.skipHa(url.trim()))}>{steps.touch !== false ? t('ha.skip', { the }) : t('ha.skipLater')}</button>
+          <button type="button" className="btn ember" disabled={setup.busy || setup.signingIn || busy} onClick={() => void steps.click('sign-in', () => steps.signIn(url.trim()))}>{t('ha.signIn')}</button>
         </Foot>
       )}
     </section>
@@ -195,11 +203,13 @@ export function Panes({ busy, steps, setup, icons }: StepProps<'panes'> & { icon
   // the app still offers; the others start as the app says
   const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(setup.panes.map((p) => [p.id, steps.panesDraft?.[p.id] ?? p.on])));
   const set = (next: Record<string, boolean>) => { setOn(next); steps.panesDraft = next; };
+  const t = useSetupT();
+  const tx = useText();
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">Choose what your panel does</h2>
-      <p className="lede">Turn on the features you want now. You can change any of these later in settings.</p>
-      <ul className="panes" aria-label="Panes">
+      <h2 id="h">{t('panes.title')}</h2>
+      <p className="lede">{t('panes.lede')}</p>
+      <ul className="panes" aria-label={t('panes.label')}>
         {setup.panes.map((p) => (
           <li key={p.id}>
             <label className={on[p.id] ? 'pn on' : 'pn'}>
@@ -211,12 +221,12 @@ export function Panes({ busy, steps, setup, icons }: StepProps<'panes'> & { icon
           </li>
         ))}
       </ul>
-      {setup.error && <p className="status err" role="alert">{setup.error}</p>}
-      {setup.busy && <p className="status work" role="status">Saving your choices…</p>}
+      {setup.error && <p className="status err" role="alert">{tx(setup.error)}</p>}
+      {setup.busy && <p className="status work" role="status">{t('panes.saving')}</p>}
       <Foot>
         <span />
         <button type="button" className="btn ember" disabled={setup.busy || busy}
-          onClick={() => void steps.click('panes', () => steps.applyPanes(setup.panes.filter((p) => on[p.id]).map((p) => p.id)))}>Continue</button>
+          onClick={() => void steps.click('panes', () => steps.applyPanes(setup.panes.filter((p) => on[p.id]).map((p) => p.id)))}>{t('common.continue')}</button>
       </Foot>
     </section>
   );
@@ -224,23 +234,25 @@ export function Panes({ busy, steps, setup, icons }: StepProps<'panes'> & { icon
 
 /** The radio pane's one choice: what the Zigbee/Thread radio does. */
 export function Radio({ busy, steps, setup }: StepProps<'radio'>) {
+  const t = useSetupT();
+  const tx = useText();
   const [mode, setMode] = useState(setup.radio.mode);
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">What should the radio do?</h2>
-      <p className="lede">The panel includes a built-in Zigbee and Thread radio. Leave it off if you don&apos;t need it yet — you can change this anytime later.</p>
-      <RadioGroup.Root className="list" value={mode} onValueChange={setMode} aria-label="Radio role" disabled={setup.busy}>
+      <h2 id="h">{t('radio.title')}</h2>
+      <p className="lede">{t('radio.lede')}</p>
+      <RadioGroup.Root className="list" value={mode} onValueChange={setMode} aria-label={t('radio.label')} disabled={setup.busy}>
         {setup.radio.options.map((o) => (
           <RadioGroup.Item key={o.id} value={o.id} className="opt" disabled={!setup.radio.helper && o.id !== 'off'}>
             <span className="rd" />
-            <span className="t"><span>{o.label}{o.experimental && <em className="tag">Experimental</em>}</span><small>{o.detail}</small></span>
+            <span className="t"><span>{o.label}{o.experimental && <em className="tag">{t('radio.experimental')}</em>}</span><small>{o.detail}</small></span>
           </RadioGroup.Item>
         ))}
       </RadioGroup.Root>
-      <p className={setup.error ? 'status err' : 'status'} role="status">{setup.error ?? setup.note}</p>
+      <p className={setup.error ? 'status err' : 'status'} role="status">{tx(setup.error ?? setup.note)}</p>
       <Foot>
-        <button type="button" className="btn ghost" disabled={setup.busy || busy} onClick={() => void steps.click('finish', () => steps.finish())}>Skip, leave it as it is</button>
-        <button type="button" className="btn ember" disabled={setup.busy || busy} onClick={() => void steps.click('radio', () => steps.applyRadio(mode))}>Finish</button>
+        <button type="button" className="btn ghost" disabled={setup.busy || busy} onClick={() => void steps.click('finish', () => steps.finish())}>{t('radio.skip')}</button>
+        <button type="button" className="btn ember" disabled={setup.busy || busy} onClick={() => void steps.click('radio', () => steps.applyRadio(mode))}>{t('common.finish')}</button>
       </Foot>
     </section>
   );
@@ -265,27 +277,30 @@ async function copy(value: string): Promise<boolean> {
 }
 
 function Copy({ value }: { value: string }) {
-  const [t, setT] = useState('Copy');
+  const t = useSetupT();
+  const [said, setSaid] = useState<'copy' | 'copied' | 'manually'>('copy');
   return <button type="button" className="link" onClick={async () => {
-    setT((await copy(value)) ? 'Copied' : 'Copy manually');
-    setTimeout(() => setT('Copy'), 1600);
-  }}>{t}</button>;
+    setSaid((await copy(value)) ? 'copied' : 'manually');
+    setTimeout(() => setSaid('copy'), 1600);
+  }}>{said === 'copied' ? t('radioPlan.copied') : said === 'manually' ? t('radioPlan.copyManually') : t('radioPlan.copy')}</button>;
 }
 
 function PlanStep({ st }: { st: RadioStep }) {
+  const t = useSetupT();
+  const tx = useText();
   return (
     <li style={{ display: 'grid', gap: 6, border: '1px solid var(--edge)', borderRadius: 14, padding: '12px 14px' }}>
-      <b style={{ fontWeight: 500 }}>{st.title}</b>
-      <span className="small" style={{ color: 'var(--muted)' }}>{st.body}</span>
-      {st.kv && <dl className="kv">{st.kv.map(([k, v, copy]) => <span key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd>{copy ? <><code>{v}</code><Copy value={v} /></> : v}</dd></span>)}</dl>}
+      <b style={{ fontWeight: 500 }}>{tx(st.title)}</b>
+      <span className="small" style={{ color: 'var(--muted)' }}>{tx(st.body)}</span>
+      {st.kv && <dl className="kv">{st.kv.map(([k, v, copy]) => <span key={k} style={{ display: 'contents' }}><dt>{tx(k)}</dt><dd>{copy ? <><code>{v}</code><Copy value={v} /></> : tx(v)}</dd></span>)}</dl>}
       {st.link && (st.primary
-        ? <a className="btn ember" style={{ justifySelf: 'start' }} href={st.link} target="_blank" rel="noopener">{st.primary}</a>
-        : <a className="link" href={st.link} target="_blank" rel="noopener">Open in Home Assistant</a>)}
+        ? <a className="btn ember" style={{ justifySelf: 'start' }} href={st.link} target="_blank" rel="noopener">{tx(st.primary)}</a>
+        : <a className="link" href={st.link} target="_blank" rel="noopener">{t('radioPlan.openInHa')}</a>)}
       {st.how && (
         <div className="how">
-          <b>{st.how.title}</b>
-          <span className="small">{st.how.body}</span>
-          <a className="link" href={st.how.link} target="_blank" rel="noopener">{st.how.linkText}</a>
+          <b>{tx(st.how.title)}</b>
+          <span className="small">{tx(st.how.body)}</span>
+          <a className="link" href={st.how.link} target="_blank" rel="noopener">{tx(st.how.linkText)}</a>
         </div>
       )}
     </li>
@@ -293,22 +308,24 @@ function PlanStep({ st }: { st: RadioStep }) {
 }
 
 export function RadioNext({ busy, steps, setup }: StepProps<'radio-next'>) {
+  const t = useSetupT();
+  const tx = useText();
   const { plan } = setup;
   const led = plan.steps.some((st) => st.primary);
   const [more, setMore] = useState(false);
   const list = { listStyle: 'none', margin: 0, padding: 0 } as const;
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{plan.title}</h2>
-      <p className="lede">{plan.lead}</p>
+      <h2 id="h">{tx(plan.title)}</h2>
+      <p className="lede">{tx(plan.lead)}</p>
       <ol className="next" style={list}>{plan.steps.map((st) => <PlanStep key={st.title} st={st} />)}</ol>
       {plan.more && (
         <Collapsible.Root open={more} onOpenChange={setMore} className="tech">
-          <Collapsible.Trigger className="link" style={{ justifySelf: 'start' }}>{more ? 'Hide help' : 'More help'}</Collapsible.Trigger>
+          <Collapsible.Trigger className="link" style={{ justifySelf: 'start' }}>{more ? t('radioPlan.lessHelp') : t('radioPlan.moreHelp')}</Collapsible.Trigger>
           <Collapsible.Content><ol className="next" style={list}>{plan.more.map((st) => <PlanStep key={st.title} st={st} />)}</ol></Collapsible.Content>
         </Collapsible.Root>
       )}
-      <Foot><span /><button type="button" className={`btn ${led ? 'ghost' : 'ember'}`} disabled={busy} onClick={() => steps.finish()}>Finish</button></Foot>
+      <Foot><span /><button type="button" className={`btn ${led ? 'ghost' : 'ember'}`} disabled={busy} onClick={() => steps.finish()}>{t('common.finish')}</button></Foot>
     </section>
   );
 }

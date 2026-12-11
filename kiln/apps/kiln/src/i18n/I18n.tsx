@@ -9,6 +9,7 @@ import { pickLanguage, translator, type Catalog, type TArgs } from '@glassworks/
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AVAILABLE, LANG_KEY, PENDING_ATTR } from './available';
 import { PENDING_MS } from './early';
+import { ENGLISH, madeFrom } from './made';
 
 export type Namespace = 'setup' | 'kiln';
 export type Loader = (lang: string) => Promise<Catalog>;
@@ -99,6 +100,7 @@ export function I18nProvider({ loaders, initial, timeoutMs, children }: {
 
 /** A namespace's `t`, in the current language, falling back to [english] key by key. */
 export function hookFor(ns: Namespace, english: Catalog): () => (key: string, args?: TArgs) => string {
+  ENGLISH[ns] = english;
   return function useT() {
     const { lang, catalogs } = useContext(I18nContext);
     const own = catalogs[ns];
@@ -106,8 +108,30 @@ export function hookFor(ns: Namespace, english: Catalog): () => (key: string, ar
   };
 }
 
+/**
+ * Shows a text a session made (made.ts) in the current language: one `textFor` made is translated, its arguments too
+ * when they were made that way; any other text (the panel's own words, a network's name) is shown as it is.
+ */
+export function useText(): <T extends string | undefined>(s: T) => T {
+  const { lang, catalogs } = useContext(I18nContext);
+  return useMemo(() => {
+    if (lang === 'en') return <T extends string | undefined>(s: T) => s;
+    const show = (s: string): string => {
+      const m = madeFrom(s);
+      const english = m && ENGLISH[m.ns];
+      if (!m || !english) return s;
+      const args = m.args && Object.fromEntries(Object.entries(m.args).map(([k, v]) => [k, typeof v === 'string' ? show(v) : v]));
+      return translator(lang, catalogs[m.ns] ?? english, english).t(m.key, args);
+    };
+    return <T extends string | undefined>(s: T) => (s === undefined ? s : show(s)) as T;
+  }, [lang, catalogs]);
+}
+
 /** The language shown, the one last picked (the same once it has loaded), and how to pick another (absent outside a provider). */
 export function useLanguage(): { lang: string; picked: string; choose?: (lang: string) => void } {
   const { lang, picked, choose } = useContext(I18nContext);
   return { lang, picked, choose };
 }
+
+/** [s] with its first letter a capital: a sentence that starts with the device's name (`{the} joins the network`). */
+export const cap = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
