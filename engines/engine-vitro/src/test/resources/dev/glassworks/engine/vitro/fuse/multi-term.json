@@ -1,0 +1,386 @@
+{
+ "_doc": "Inputs for HA's multi-term picker search (src/resources/fuseMultiTerm.ts, Fuse.js 7.5.0), and what it returns. `expected` is written by tools/vitro-parity/fuse-oracle.mjs; FuseSearchTest checks Vitro's port against it.",
+ "groups": {
+  "entity": {
+   "sorted": true,
+   "items": [
+    {
+     "id": "light.kitchen_ceiling",
+     "primary": "Ceiling",
+     "secondary": "Kitchen ▸ Kitchen Lights",
+     "search_labels": {
+      "entityName": "Ceiling",
+      "friendlyName": "Kitchen Ceiling",
+      "deviceName": "Kitchen Lights",
+      "parentDeviceName": null,
+      "areaName": "Kitchen",
+      "domainName": "Light",
+      "entityId": "light.kitchen_ceiling"
+     }
+    },
+    {
+     "id": "light.kitchen_island",
+     "primary": "Island",
+     "secondary": "Kitchen ▸ Kitchen Lights",
+     "search_labels": {
+      "entityName": "Island",
+      "friendlyName": "Kitchen Island",
+      "deviceName": "Kitchen Lights",
+      "parentDeviceName": null,
+      "areaName": "Kitchen",
+      "domainName": "Light",
+      "entityId": "light.kitchen_island"
+     }
+    },
+    {
+     "id": "light.living_room",
+     "primary": "Living Room Light",
+     "secondary": "Living Room",
+     "search_labels": {
+      "entityName": "Living Room Light",
+      "friendlyName": "Living Room Light",
+      "deviceName": null,
+      "parentDeviceName": null,
+      "areaName": "Living Room",
+      "domainName": "Light",
+      "entityId": "light.living_room"
+     }
+    },
+    {
+     "id": "sensor.living_room_temperature",
+     "primary": "Temperature",
+     "secondary": "Living Room ▸ Climate Sensor",
+     "search_labels": {
+      "entityName": "Temperature",
+      "friendlyName": "Living Room Temperature",
+      "deviceName": "Climate Sensor",
+      "parentDeviceName": "Hub",
+      "areaName": "Living Room",
+      "domainName": "Sensor",
+      "entityId": "sensor.living_room_temperature"
+     }
+    },
+    {
+     "id": "sensor.office_temperature",
+     "primary": "Office Temperature",
+     "secondary": "Office",
+     "search_labels": {
+      "entityName": "Office Temperature",
+      "friendlyName": "Office Temperature",
+      "deviceName": null,
+      "parentDeviceName": null,
+      "areaName": "Office",
+      "domainName": "Sensor",
+      "entityId": "sensor.office_temperature"
+     }
+    },
+    {
+     "id": "sensor.office_humidity",
+     "primary": "Office Humidity",
+     "secondary": "Office",
+     "search_labels": {
+      "entityName": "Office Humidity",
+      "friendlyName": "Office Humidity",
+      "deviceName": null,
+      "parentDeviceName": null,
+      "areaName": "Office",
+      "domainName": "Sensor",
+      "entityId": "sensor.office_humidity"
+     }
+    },
+    {
+     "id": "binary_sensor.front_door",
+     "primary": "Front Door",
+     "secondary": "Hallway ▸ Door Sensor",
+     "search_labels": {
+      "entityName": "Front Door",
+      "friendlyName": "Front Door",
+      "deviceName": "Door Sensor",
+      "parentDeviceName": null,
+      "areaName": "Hallway",
+      "domainName": "Binary sensor",
+      "entityId": "binary_sensor.front_door"
+     }
+    },
+    {
+     "id": "switch.cafe_machine",
+     "primary": "Café machine",
+     "secondary": "Kitchen ▸ Coffee Maker",
+     "search_labels": {
+      "entityName": "Café machine",
+      "friendlyName": "Café machine",
+      "deviceName": "Coffee Maker",
+      "parentDeviceName": null,
+      "areaName": "Kitchen",
+      "domainName": "Switch",
+      "entityId": "switch.cafe_machine"
+     }
+    },
+    {
+     "id": "sensor.straße_temp",
+     "primary": "Straße Temp",
+     "secondary": "Garden",
+     "search_labels": {
+      "entityName": "Straße Temp",
+      "friendlyName": "Straße Temp",
+      "deviceName": null,
+      "parentDeviceName": null,
+      "areaName": "Garden",
+      "domainName": "Sensor",
+      "entityId": "sensor.straße_temp"
+     }
+    },
+    {
+     "id": "media_player.tv",
+     "primary": "TV",
+     "secondary": "Living Room ▸ Smart TV",
+     "search_labels": {
+      "entityName": "TV",
+      "friendlyName": "Living Room TV",
+      "deviceName": "Smart TV",
+      "parentDeviceName": null,
+      "areaName": "Living Room",
+      "domainName": "Media player",
+      "entityId": "media_player.tv"
+     }
+    },
+    {
+     "id": "sensor.phone_battery",
+     "primary": "Phone Battery",
+     "secondary": "Pixel",
+     "search_labels": {
+      "entityName": "Phone Battery",
+      "friendlyName": "Phone Battery",
+      "deviceName": "Pixel",
+      "parentDeviceName": null,
+      "areaName": null,
+      "domainName": "Sensor",
+      "entityId": "sensor.phone_battery"
+     }
+    },
+    {
+     "id": "climate.thermostat",
+     "primary": "Thermostat",
+     "secondary": "Hallway ▸ Nest",
+     "search_labels": {
+      "entityName": "Thermostat",
+      "friendlyName": "Thermostat",
+      "deviceName": "Nest",
+      "parentDeviceName": null,
+      "areaName": "Hallway",
+      "domainName": "Climate",
+      "entityId": "climate.thermostat"
+     }
+    },
+    {
+     "id": "light.a_very_long_entity_name_that_goes_on_and_on_beyond_thirty_two",
+     "primary": "A very long entity name that goes on and on beyond thirty two characters",
+     "secondary": null,
+     "search_labels": {
+      "entityName": "A very long entity name that goes on and on beyond thirty two characters",
+      "friendlyName": "A very long entity name that goes on and on beyond thirty two characters",
+      "deviceName": null,
+      "parentDeviceName": null,
+      "areaName": null,
+      "domainName": "Light",
+      "entityId": "light.a_very_long_entity_name_that_goes_on_and_on_beyond_thirty_two"
+     }
+    }
+   ]
+  },
+  "device": {
+   "sorted": false,
+   "items": [
+    {
+     "id": "d1",
+     "primary": "Kitchen Lights",
+     "search_labels": {
+      "deviceName": "Kitchen Lights",
+      "areaName": "Kitchen",
+      "domainName": "Hue",
+      "domain": "hue",
+      "viaDeviceName": "Hue Bridge",
+      "viaDeviceArea": "Office",
+      "parentDeviceName": null,
+      "childDeviceNames": [
+       "Ceiling",
+       "Island"
+      ]
+     }
+    },
+    {
+     "id": "d2",
+     "primary": "Climate Sensor",
+     "search_labels": {
+      "deviceName": "Climate Sensor",
+      "areaName": "Living Room",
+      "domainName": "Zigbee Home Automation",
+      "domain": "zha",
+      "viaDeviceName": null,
+      "viaDeviceArea": null,
+      "parentDeviceName": "Hub",
+      "childDeviceNames": []
+     }
+    },
+    {
+     "id": "d3",
+     "primary": "Coffee Maker",
+     "search_labels": {
+      "deviceName": "Coffee Maker",
+      "areaName": "Kitchen",
+      "domainName": "Shelly",
+      "domain": "shelly",
+      "viaDeviceName": null,
+      "viaDeviceArea": null,
+      "parentDeviceName": null,
+      "childDeviceNames": null
+     }
+    },
+    {
+     "id": "1234",
+     "primary": "Smart TV",
+     "search_labels": {
+      "deviceName": "Smart TV",
+      "areaName": "Living Room",
+      "domainName": "Cast",
+      "domain": "cast"
+     }
+    }
+   ]
+  },
+  "area": {
+   "sorted": false,
+   "items": [
+    {
+     "id": "kitchen",
+     "primary": "Kitchen",
+     "search_labels": {
+      "name": "Kitchen",
+      "aliases": [
+       "Cooking",
+       "Küche"
+      ],
+      "floorName": "Ground floor",
+      "relatedAreas": null,
+      "id": "kitchen"
+     }
+    },
+    {
+     "id": "living_room",
+     "primary": "Living Room",
+     "search_labels": {
+      "name": "Living Room",
+      "aliases": [
+       "Lounge"
+      ],
+      "floorName": "Ground floor",
+      "id": "living_room"
+     }
+    },
+    {
+     "id": "office",
+     "primary": "Office",
+     "search_labels": {
+      "name": "Office",
+      "aliases": [],
+      "floorName": "First floor",
+      "id": "office"
+     }
+    },
+    {
+     "id": "floor_ground",
+     "primary": "Ground floor",
+     "search_labels": {
+      "name": "Ground floor",
+      "aliases": [],
+      "relatedAreas": [
+       "Kitchen",
+       "Living Room"
+      ],
+      "id": "ground"
+     }
+    }
+   ]
+  },
+  "label": {
+   "sorted": true,
+   "items": [
+    {
+     "id": "12",
+     "primary": "Energy",
+     "search_labels": {
+      "name": "Energy",
+      "description": "Things that use power",
+      "id": "12"
+     }
+    },
+    {
+     "id": "security",
+     "primary": "Security",
+     "search_labels": {
+      "name": "Security",
+      "description": "Doors and alarms",
+      "id": "security"
+     }
+    },
+    {
+     "id": "3",
+     "primary": "Christmas",
+     "search_labels": {
+      "name": "Christmas",
+      "description": null,
+      "id": "3"
+     }
+    },
+    {
+     "id": "night",
+     "primary": "Night",
+     "search_labels": {
+      "name": "Night",
+      "description": "Lights at night",
+      "id": "night"
+     }
+    }
+   ]
+  }
+ },
+ "queries": [
+  "k",
+  "ki",
+  "kit",
+  "kitchen",
+  "kitchen light",
+  "light kitchen",
+  "lgiht",
+  "temp",
+  "temperature office",
+  "office temp",
+  "living",
+  "living room tv",
+  "cafe",
+  "café",
+  "strasse",
+  "straße",
+  "kuche",
+  "küche",
+  "hub",
+  "door",
+  "front door",
+  "sensor.",
+  "binary",
+  "energy power",
+  "xyz",
+  "a very long entity name that goes on and on beyond",
+  "ground",
+  "lounge",
+  "sec",
+  "night lights",
+  "1234",
+  "12",
+  "the",
+  "  kitchen  ",
+  "li ro",
+  "zigbee",
+  "phone bat"
+ ]
+}
