@@ -11,6 +11,25 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-10
+
+**Fixes the dashboard stuck on "Unable to connect to Home Assistant", and Vitro's Home summaries open again.**
+
+### Fixed
+- **The dashboard no longer gets stuck on "Unable to connect to Home Assistant" after signing in.** On some tablets
+  (a Galaxy Tab S6 in #1890), GeckoView kept the app's helper installed but never started it, so the dashboard never
+  got the panel's sign-in. The app now notices, starts the helper again and reloads the page. The legacy build's
+  lockdown gets the same fix. The cause was the app restarting itself during setup, right after it installed the
+  helper, before GeckoView had saved it; the restart now waits a moment for that.
+- **Vitro: the Home panel's summaries no longer open an empty "New section" page.** In 1.1.1, tapping Lights, Climate,
+  Security or Maintenance on the Home panel Vitro draws opened an empty "New section" page with no way back. They now
+  open Home Assistant's own page, and Back or Home Assistant's back arrow returns to the Home panel.
+- **Vitro entities rows with an option left empty.** A button row with an empty `action_name` shows "Run" instead of
+  "null", and a weblink row with an empty `name` or `icon` shows no name or no icon, as Home Assistant does.
+- **Vitro: scenes and light, switch or cover groups open Vitro's own More Info.** Their members show as tiles under
+  the controls, as in Home Assistant's dialog, instead of the dialog opening in Home Assistant's page. A group with a
+  light in color mode still opens Home Assistant's dialog, until Vitro draws the color control.
+
 ### Added
 - **A Google Play build, ready for its first upload.** `dev.glassworks.play` is the Android 8+ app as Google Play
   installs and updates it: it never downloads an update itself. When Play serves a newer version, Home Assistant's
@@ -19,13 +38,8 @@ line of each version is what Home Assistant shows on the update card. A change o
   and Kiln's Android page links the same download when you have no cable or your browser can't use USB. It opens
   Kiln's download page on the tablet, which picks the build that fits: 64 or 32-bit, or the legacy build for
   Android 6 and 7.
-
-### Fixed
-- **The dashboard no longer gets stuck on "Unable to connect to Home Assistant" after signing in.** On some tablets
-  (a Galaxy Tab S6 in #1890), GeckoView kept the app's helper installed but never started it, so the dashboard never
-  got the panel's sign-in. The app now notices, starts the helper again and reloads the page. The legacy build's
-  lockdown gets the same fix. The cause was the app restarting itself during setup, right after it installed the
-  helper, before GeckoView had saved it; the restart now waits a moment for that.
+- **Vitro draws more history graphs natively.** A history graph with `label_position: below` or
+  `split_device_classes: true` is drawn natively now, the way Home Assistant's History panel draws its charts.
 
 ## [1.1.1] - 2026-12-10
 
