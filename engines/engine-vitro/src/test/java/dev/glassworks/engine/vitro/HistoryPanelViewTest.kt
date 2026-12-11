@@ -414,7 +414,7 @@ class HistoryPanelViewTest {
     @Test
     fun wideThePaneDrawnAgainKeepsItsScroll() {
         // Enough targets to scroll the pane.
-        val ids = (0 until 16).map { "sensor.s$it" }
+        val ids = (0 until 40).map { "sensor.s$it" }
         store.applyCompressedEvent(JSONObject().put("a", JSONObject().apply {
             for (id in ids) put(id, JSONObject().put("s", "1").put("a", JSONObject().put("friendly_name", id.removePrefix("sensor."))))
         }))
@@ -425,7 +425,7 @@ class HistoryPanelViewTest {
         scroller.scrollTo(0, 200)
         assertEquals(200, pane(view).state.scrollY)
         // A target goes: the pane is drawn again, as far down as it was.
-        removeRow(view, "s15")
+        removeRow(view, "s39")
         idle()
         assertEquals(200, all(pane(view)).filterIsInstance<android.widget.ScrollView>().single().scrollY)
     }
