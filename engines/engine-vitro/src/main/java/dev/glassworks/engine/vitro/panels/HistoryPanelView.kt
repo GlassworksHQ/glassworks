@@ -536,7 +536,9 @@ internal class HistoryPanelView(
             setOnClickListener { if (wide) showSources(true) else toFrontend() }
         }
         lineBox(ctx, change, 14f, 1.2f)
-        col.addView(change, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
+        // HA's `ha-button appearance="plain"`: its label centered in the button's 40 px.
+        change.gravity = Gravity.CENTER
+        col.addView(change, LayoutParams(WRAP_CONTENT, ctx.px(40f)).apply { topMargin = ctx.px(16f) })
         results.addView(FrameLayout(ctx.context).apply {
             addView(col, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
         }, LayoutParams(MATCH_PARENT, MATCH_PARENT))
