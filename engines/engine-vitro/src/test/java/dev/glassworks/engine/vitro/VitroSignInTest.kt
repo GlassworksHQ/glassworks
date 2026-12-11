@@ -211,6 +211,22 @@ class VitroSignInTest {
         assertTrue(server.connectUrls.size > connects)
     }
 
+    @Test fun aNewSignInWhileHistoryShowsDropsTheOldUsersHistory() {
+        val p = readyPage(keepAliveMs = 100)
+        val history = "$base/history?entity_id=light.lounge_lamp"
+        p.load(history)
+        idle()
+        assertTrue("the native History panel, on the old sign-in", dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vitroView(p)))
+        // Another user signs in: the next token check sees it.
+        server.acceptedTokens = setOf(FakeHaServer.TOKEN, "other-token")
+        cached = HaToken.Ok("other-token", signIn = 7)
+        awaitMain("the old user's panel goes") { !dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vitroView(p)) }
+        // Its page again, in HA's frontend with the new sign-in; nothing of the old client draws it.
+        awaitMain("HA's frontend has the History page") { fallback.pages.any { history in it.loads } }
+        runFor(300)
+        assertFalse("not reopened on a client of the old sign-in", dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vitroView(p)))
+    }
+
     @Test fun aRefreshedTokenOfTheSameSignInKeepsTheConnection() {
         val p = readyPage(keepAliveMs = 100)
         server.acceptedTokens = setOf(FakeHaServer.TOKEN, "refreshed-token")
