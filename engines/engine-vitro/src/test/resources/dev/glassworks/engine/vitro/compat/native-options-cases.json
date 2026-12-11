@@ -762,6 +762,8 @@
       "card": { "type": "tile", "entity": "sensor.lounge_temperature", "features": [{ "type": "trend-graph" }] } },
     { "what": "a tile's trend graph of 6 hours at low detail", "route": "native",
       "card": { "type": "tile", "entity": "sensor.lounge_temperature", "features": [{ "type": "trend-graph", "hours_to_show": 6, "detail": false }] } },
+    { "what": "a tile's trend graph of 3 minutes (any positive window draws, CodeRabbit on #1933)", "route": "native",
+      "card": { "type": "tile", "entity": "sensor.lounge_temperature", "features": [{ "type": "trend-graph", "hours_to_show": 0.05 }] } },
     { "what": "a tile's trend graph of 0 hours: HA's window collapses", "route": "frontend",
       "card": { "type": "tile", "entity": "sensor.lounge_temperature", "features": [{ "type": "trend-graph", "hours_to_show": 0 }] } },
     { "what": "a tile's trend graph whose detail isn't a boolean", "route": "frontend",

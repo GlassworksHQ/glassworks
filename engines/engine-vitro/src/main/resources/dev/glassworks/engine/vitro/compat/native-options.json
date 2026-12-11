@@ -428,8 +428,8 @@
         "cover-open-close": {"keys": {"type": "any"}},
         "fan-speed": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
         "trend-graph": {
-          "keys": {"type": "any", "hours_to_show": {"range": [0.1, null]}, "detail": "@bool"},
-          "note": "hui-trend-graph-card-feature (frontend 20261125.1): a numeric sensor's history; HA's window collapses at hours_to_show 0, which Vitro leaves to HA"
+          "keys": {"type": "any", "hours_to_show": {"range": [0, null], "exclusive": ["min"]}, "detail": "@bool"},
+          "note": "hui-trend-graph-card-feature (frontend 20261125.1): a numeric sensor's history over any positive hours_to_show; HA's window collapses at 0, which Vitro leaves to HA"
         },
         "select-options": {
           "keys": {

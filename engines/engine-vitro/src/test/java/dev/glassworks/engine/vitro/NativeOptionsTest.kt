@@ -256,7 +256,10 @@ class NativeOptionsTest {
                         "anyOf" -> spec.getJSONArray("anyOf").let { a -> (0 until a.length()).forEach { walk(a.get(it), "$at|$it") } }
                         "by" -> spec.getJSONObject("cases").let { c -> c.keys().forEach { walk(c.get(it), "$at<$it>") } }
                         "pattern" -> Regex(spec.getString("pattern"))
-                        "range" -> assertEquals("$at: [min, max]", 2, spec.getJSONArray("range").length())
+                        "range" -> {
+                            assertEquals("$at: [min, max]", 2, spec.getJSONArray("range").length())
+                            spec.optJSONArray("exclusive")?.let { e -> (0 until e.length()).forEach { assertTrue("$at: exclusive min or max", e.getString(it) in setOf("min", "max")) } }
+                        }
                         "values", "entity" -> assertTrue("$at: a list", spec.get(form.single()) is JSONArray)
                         "gap" -> assertTrue("$at: why", spec.getString("gap").isNotBlank())
                         "dataImage" -> spec.getJSONObject("dataImage").let { d ->

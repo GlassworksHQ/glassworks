@@ -24,7 +24,8 @@ import org.json.JSONObject
  * - `{"values": [...]}`: one of these JSON scalars.
  * - `{"pattern": "regex"}`: a string the expression finds a match in.
  * - `{"range": [min, max]}`: a finite number in the range (a null bound is open), or text that is one in plain decimal
- *   notation.
+ *   notation. `"exclusive": ["min"]` (or `"max"`) leaves that bound out: `{"range": [0, null], "exclusive": ["min"]}`
+ *   is any positive number.
  * - `{"entity": ["light", ...]}`: an entity id of one of these domains (`"*"`: any).
  * - `{"keys": {"key": spec}, "required": ["key"]}`: an object; a key the spec doesn't list isn't drawn, and neither is
  *   an object without a `required` key. A null value counts as absent, except for a key `"notNull": ["key"]` names:
@@ -160,7 +161,11 @@ object NativeOptions {
                 spec.has("range") -> {
                     val r = spec.getJSONArray("range")
                     val n = (value as? Number)?.toDouble() ?: (value as? String)?.takeIf { NUMBER.matches(it) }?.trim()?.toDoubleOrNull()
-                    val ok = n != null && n.isFinite() && (r.isNull(0) || n >= r.getDouble(0)) && (r.isNull(1) || n <= r.getDouble(1))
+                    val ex = spec.optJSONArray("exclusive")
+                    fun out(bound: String) = ex != null && (0 until ex.length()).any { ex.optString(it) == bound }
+                    val ok = n != null && n.isFinite() &&
+                        (r.isNull(0) || if (out("min")) n > r.getDouble(0) else n >= r.getDouble(0)) &&
+                        (r.isNull(1) || if (out("max")) n < r.getDouble(1) else n <= r.getDouble(1))
                     // Never the value itself: a number that isn't one may be any text of the dashboard's.
                     if (!ok) fail(path, "not a number in range", why)
                 }
