@@ -9,6 +9,29 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-11
+
+**Vitro draws climate and light More Info as Home Assistant's own dialogs, and opening a page in Home Assistant no longer looks like a restart.**
+
+### Fixed
+- **Opening a page in Home Assistant's frontend no longer looks like the app restarting.** With Vitro on, the dashboard
+  stays on screen and says "Opening in Home Assistant" until the page is ready, then fades into it, and back again.
+- **With Vitro on, a notification's view that Home Assistant's frontend draws keeps your dashboard on screen** while it
+  loads, instead of "Connecting to Home Assistant".
+- **A camera with two-way audio opens Home Assistant's own More Info dialog,** so its microphone button is there.
+
+### Added
+- **Vitro draws a climate's More Info as Home Assistant's own dialog:** the fan, swing and preset menus, target
+  humidity, and Home Assistant's sizes and words in your language.
+- **Vitro draws a light's More Info as Home Assistant's own dialog:** the brightness slider, color and color
+  temperature, favorite colors and the effect menu.
+- **With Vitro on, a robot vacuum that cleans by area opens Vitro's own More Info,** with Home Assistant's "Clean areas"
+  view to pick rooms and start cleaning them.
+- **Vitro draws Home Assistant's Lights page natively** when you open it from the Home panel's Lights summary.
+- **Vitro draws the tile card's trend graph feature natively.**
+- **With Vitro on, a custom camera card's talk button can use the panel's microphone,** as it can on Home Assistant's
+  own page.
+
 ## [1.1.2] - 2026-12-10
 
 **Fixes the dashboard stuck on "Unable to connect to Home Assistant", and Vitro's Home summaries open again.**

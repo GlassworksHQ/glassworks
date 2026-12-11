@@ -11,6 +11,10 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-11
+
+**Setup no longer closes the app, and Samsung screens wake by themselves again; Vitro draws climate and light More Info natively.**
+
 ### Fixed
 - **Setting Home Assistant's address during setup no longer closes the app.** Before Glassworks was your Home app, the
   app closed when it restarted to load your Home Assistant, and you had to open it again. Android blocked the restart's
@@ -24,6 +28,23 @@ line of each version is what Home Assistant shows on the update card. A change o
   are off turn the screen on: not when someone came near, nor for Home Assistant, voice, or notifications (#1930). The
   app now asks during setup on Android 13 and newer, and Kiln allows them when it installs the app. If they stay off on
   a Samsung, Screen settings and the Manage page say the screen can't wake itself and how to allow them.
+- **Opening a page in Home Assistant's frontend no longer looks like the app restarting.** With Vitro on, the dashboard
+  stays on screen and says "Opening in Home Assistant" until the page is ready, then fades into it, and back again.
+- **With Vitro on, a notification's view that Home Assistant's frontend draws keeps your dashboard on screen** while it
+  loads, instead of "Connecting to Home Assistant".
+- **A camera with two-way audio opens Home Assistant's own More Info dialog,** so its microphone button is there.
+
+### Added
+- **Vitro draws a climate's More Info as Home Assistant's own dialog:** the fan, swing and preset menus, target
+  humidity, and Home Assistant's sizes and words in your language.
+- **Vitro draws a light's More Info as Home Assistant's own dialog:** the brightness slider, color and color
+  temperature, favorite colors and the effect menu.
+- **With Vitro on, a robot vacuum that cleans by area opens Vitro's own More Info,** with Home Assistant's "Clean areas"
+  view to pick rooms and start cleaning them.
+- **Vitro draws Home Assistant's Lights page natively** when you open it from the Home panel's Lights summary.
+- **Vitro draws the tile card's trend graph feature natively.**
+- **With Vitro on, a custom camera card's talk button can use the panel's microphone,** as it can on Home Assistant's
+  own page.
 
 ## [1.1.2] - 2026-12-10
 
