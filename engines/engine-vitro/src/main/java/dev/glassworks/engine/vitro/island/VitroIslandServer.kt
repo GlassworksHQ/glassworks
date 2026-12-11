@@ -144,6 +144,12 @@ class VitroIslandServer(
      */
     private val proxyBudget = java.util.concurrent.Semaphore(PROXY_BUDGET_KIB, true)
 
+    /** HA's ingress, on its own origin (#1923). */
+    private val ingress = IslandIngressServer({ origin }, { runCatching { session().first }.getOrNull() }, log)
+
+    /** [IslandIngressServer]'s origin, once an ingress path started it. */
+    internal val ingressOrigin: String? get() = ingress.origin
+
     /** Guards a slot's removal against a socket of that slot registering at the same time. */
     private val slotLock = Any()
 
@@ -161,9 +167,6 @@ class VitroIslandServer(
 
     val port: Int get() = server?.localPort ?: -1
     val origin: String? get() = port.takeIf { it > 0 }?.let { "http://127.0.0.1:$it" }
-
-    /** Where HA's ingress is served, apart from this origin: nowhere yet. */
-    internal val ingressOrigin: String? get() = null
 
     /**
      * Starts the server once and gives its origin. With a [portMemory], on the port it had last time; when another app
@@ -222,6 +225,7 @@ class VitroIslandServer(
     fun stop() {
         for (set in activeSockets.values) set.forEach { runCatching { it.abort() } }
         activeSockets.clear()
+        ingress.stop()
         slots.clear()
         server?.stop()
         server = null
@@ -334,14 +338,15 @@ class VitroIslandServer(
                 runSlotSocket(id, slot, ws)
             }
         }
+        // An add-on's pages never load on this origin, with the capability and the token: on their own (decoded, as HA routes).
+        if (IslandIngressServer.ingressPath(path)) return ingress.redirect(if (inside) req.target.removePrefix(capPath) else req.target)
         if (!inside) {
             // Another app on the device must not borrow the panel's Home Assistant session.
             if (!referredFromInside(req)) return refused(req, path)
             // A card's own absolute path (`/api/…`, `/hacsfiles/…`) from an island page: a GET goes into the capability
             // first, so the browser holds what it loads (a module, a stylesheet) at an address with the capability,
-            // and what that loads in turn names it as its Referer. Other methods carry no such address. Not HA's ingress:
-            // its session cookie is the page's for `/api/hassio_ingress/` on this origin, not under the capability.
-            if ((req.method == "GET" || req.method == "HEAD") && forwards(path) && !ingress(path)) {
+            // and what that loads in turn names it as its Referer. Other methods carry no such address.
+            if ((req.method == "GET" || req.method == "HEAD") && forwards(path)) {
                 return HttpResponse(307, mapOf("Location" to capPath + req.target, "Cache-Control" to "no-store"), ByteArray(0))
             }
         }
@@ -438,10 +443,6 @@ class VitroIslandServer(
      * `GET`, `POST`, `PUT`, `PATCH` and `DELETE` (what `hass.callApi` / `hass.fetchWithAuth` send), with the
      * panel's Bearer token injected. A `204 No Content` comes back with an empty body. [path] and [target] (the path
      * with the query) are the request's without the capability; the caller has checked that it holds it.
-     *
-     * HA's ingress (an add-on's pages, `/api/hassio_ingress/…`) is the one exception: it goes without the token, which
-     * an add-on has no business reading, and with the page's `ingress_session` cookie alone ([ingressCookie]), which is
-     * what HA lets it in by. No other cookie is ever forwarded, and none comes back.
      */
     private fun proxyToHa(req: HttpRequest, path: String, target: String): HttpResponse {
         // Only what the islands load: anything else isn't forwarded with the panel's token.
@@ -470,13 +471,8 @@ class VitroIslandServer(
                         readTimeout = 15_000
                         // Redirects are followed below, and only within Home Assistant's own origin.
                         instanceFollowRedirects = false
-                        // The token read with [base], on every hop: never one read later for another origin. Ingress gets
-                        // the page's session cookie for it instead.
-                        if (ingress(URL(targetUrl).path)) {
-                            ingressCookie(req.headers["cookie"])?.let { setRequestProperty("Cookie", "$INGRESS_COOKIE=$it") }
-                        } else {
-                            token?.takeIf { it.isNotEmpty() }?.let { setRequestProperty("Authorization", "Bearer $it") }
-                        }
+                        // The token read with [base], on every hop: never one read later for another origin.
+                        token?.takeIf { it.isNotEmpty() }?.let { setRequestProperty("Authorization", "Bearer $it") }
                         req.headers["content-type"]?.let { setRequestProperty("Content-Type", it) }
                         req.headers["accept"]?.let { setRequestProperty("Accept", it) }
                         req.headers["x-requested-with"]?.let { setRequestProperty("X-Requested-With", it) }
@@ -488,7 +484,7 @@ class VitroIslandServer(
                     val code = conn.responseCode
                     // A token that expired under the island: the same request once more with a renewed one, if it is
                     // for the same Home Assistant. Its answer, whatever it is, goes to the page.
-                    if (code == 401 && !renewed && !token.isNullOrEmpty() && !ingress(URL(targetUrl).path)) {
+                    if (code == 401 && !renewed && !token.isNullOrEmpty()) {
                         renewed = true
                         val fresh = renewedSession(token)
                         if (fresh != null && sameBase(fresh.first, base) && !fresh.second.isNullOrEmpty() && fresh.second != token) {
@@ -679,26 +675,6 @@ class VitroIslandServer(
         private val PROXIED_PREFIXES = listOf(
             "/api/", "/local/", "/hacsfiles/", "/static/", "/frontend_latest/", "/frontend_es5/", "/media/",
         )
-
-        /** HA's ingress cookie: an add-on's pages let a request in by it (`hassio/ingress.py`). */
-        private const val INGRESS_COOKIE = "ingress_session"
-
-        /** What HA makes one of (hex), with room: anything else (a quote, a comma, another cookie) isn't one. */
-        private val INGRESS_SESSION = Regex("[A-Za-z0-9_-]{1,1024}")
-
-        /** True when [path] is HA's ingress, an add-on's pages: let in by the session cookie, never by the token. */
-        internal fun ingress(path: String): Boolean = safePath(path) && path.startsWith("/api/hassio_ingress/")
-
-        /**
-         * The `ingress_session` value in a request's [cookie] header: the first one, as a browser lists the most
-         * specific path first. Null when there's none, or it isn't a plain token. Every other cookie stays behind.
-         */
-        internal fun ingressCookie(cookie: String?): String? {
-            val value = cookie?.split(';')?.map { it.trim() }
-                ?.firstOrNull { it.startsWith("$INGRESS_COOKIE=") }?.removePrefix("$INGRESS_COOKIE=")
-                ?: return null
-            return value.takeIf { INGRESS_SESSION.matches(it) }
-        }
 
         /** True when the proxy forwards [path] whatever the dashboard's resources are. */
         internal fun proxied(path: String): Boolean = safePath(path) && PROXIED_PREFIXES.any { path.startsWith(it) }
