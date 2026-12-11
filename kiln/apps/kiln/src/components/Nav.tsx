@@ -5,6 +5,7 @@
 // dialog that says what starts again and what stays.
 import * as Dialog from '@radix-ui/react-dialog';
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
+import { useSetupT } from '../i18n/setup';
 
 /** Where a step or Back goes: a route (the picker, a set-up step) or something the session does. */
 export type Go = { href: string } | { run: () => void };
@@ -42,8 +43,9 @@ export function GoControl({ go, className, children, onDone, ...rest }: { go: Go
 }
 
 /** Back, as a button: always in the same place, the left of the foot. */
-export function BackButton({ go, label = 'Back', disabled }: { go: Go; label?: string; disabled?: boolean }) {
-  return <GoControl go={go} className="btn back" disabled={disabled}><Chevron />{label}</GoControl>;
+export function BackButton({ go, label, disabled }: { go: Go; label?: string; disabled?: boolean }) {
+  const t = useSetupT();
+  return <GoControl go={go} className="btn back" disabled={disabled}><Chevron />{label ?? t('nav.back')}</GoControl>;
 }
 
 /**
@@ -76,26 +78,27 @@ export function StartOverDialog({ open, onOpenChange, onConfirm, resets, keeps, 
   keeps: string[];
   the: string;
 }) {
+  const t = useSetupT();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         <Dialog.Content className="sheet dialog">
-          <Dialog.Title asChild><h3>Start over?</h3></Dialog.Title>
-          <Dialog.Description>{`The install begins again from its first screen. Nothing more is written to ${the} until you go on.`}</Dialog.Description>
+          <Dialog.Title asChild><h3>{t('nav.startOver.title')}</h3></Dialog.Title>
+          <Dialog.Description>{t('nav.startOver.body', { the })}</Dialog.Description>
           <div className="dlg-cols">
             <div>
-              <span className="dlg-h">Starts again</span>
+              <span className="dlg-h">{t('nav.startOver.resets')}</span>
               <ul className="dlg-list dlg-resets">{resets.map((x) => <li key={x}>{x}</li>)}</ul>
             </div>
             <div>
-              <span className="dlg-h">Stays</span>
+              <span className="dlg-h">{t('nav.startOver.stays')}</span>
               <ul className="dlg-list dlg-stays">{keeps.map((x) => <li key={x}>{x}</li>)}</ul>
             </div>
           </div>
           <div className="dlg-foot">
-            <Dialog.Close className="btn ghost">Keep going</Dialog.Close>
-            <button type="button" className="btn strong" onClick={onConfirm}>Start over</button>
+            <Dialog.Close className="btn ghost">{t('nav.startOver.keepGoing')}</Dialog.Close>
+            <button type="button" className="btn strong" onClick={onConfirm}>{t('nav.startOver.confirm')}</button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

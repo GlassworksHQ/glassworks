@@ -1,0 +1,9 @@
+{
+  "nav.back": "Zurück",
+  "nav.startOver.title": "Neu beginnen?",
+  "nav.startOver.body": "Die Installation beginnt wieder beim ersten Bildschirm. Bis du weitermachst, wird nichts mehr auf {the} geschrieben.",
+  "nav.startOver.resets": "Beginnt neu",
+  "nav.startOver.stays": "Bleibt",
+  "nav.startOver.keepGoing": "Weitermachen",
+  "nav.startOver.confirm": "Neu beginnen"
+}

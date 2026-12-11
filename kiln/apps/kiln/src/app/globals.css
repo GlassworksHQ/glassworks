@@ -65,6 +65,11 @@ code { font: 500 0.82em var(--f-mono); background: var(--well); padding: 2px 6px
 .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
 .chip.work .dot { background: var(--amber); }
 .chip.bad .dot { background: var(--rose); }
+.top-end { display: inline-flex; align-items: center; gap: 8px; }
+/* the language Kiln speaks (LanguagePicker), as quiet as the browser chip beside it */
+.lang-pick { font-size: 12.5px; color: var(--muted); border: 1px solid var(--edge); border-radius: 999px; padding: 4px 10px; background: var(--glass); cursor: pointer; }
+/* while a language other than English loads (i18n/early.ts): nothing shows in English first */
+html[data-i18n-pending] body { visibility: hidden; }
 .body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 22px; align-items: start; }
 .rail { display: grid; gap: 14px; position: sticky; top: 16px; }
 .stepbar { display: none; }

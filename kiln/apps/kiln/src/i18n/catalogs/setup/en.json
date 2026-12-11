@@ -1,0 +1,9 @@
+{
+  "nav.back": "Back",
+  "nav.startOver.title": "Start over?",
+  "nav.startOver.body": "The install begins again from its first screen. Nothing more is written to {the} until you go on.",
+  "nav.startOver.resets": "Starts again",
+  "nav.startOver.stays": "Stays",
+  "nav.startOver.keepGoing": "Keep going",
+  "nav.startOver.confirm": "Start over"
+}

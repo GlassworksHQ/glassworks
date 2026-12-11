@@ -26,6 +26,8 @@ import { LastRun } from './LastRun';
 import { Mark } from './Mark';
 import p from './Picker.module.css';
 import { useBrowserChip } from './Shell';
+import { LanguagePicker } from './LanguagePicker';
+import { useKilnT } from '../i18n/kiln';
 
 type Filter = 'all' | 'stock' | 'custom' | 'hardware';
 
@@ -299,6 +301,7 @@ function Inspector({
 
 export function Picker() {
   const chip = useBrowserChip();
+  const tk = useKilnT();
   const router = useRouter();
   const running = useRunning();
   const narrow = useNarrow(980);
@@ -373,12 +376,15 @@ export function Picker() {
   return (
     <div className={p.page}>
       <header className="top">
-        <Link className="brand" href="/" aria-label="Glassworks Kiln, pick another panel">
+        <Link className="brand" href="/" aria-label={tk('shell.home')}>
           <Mark />
           <span className="wide">Glassworks <b>Kiln</b></span>
           <span className="narrow">Kiln</span>
         </Link>
-        {chip && <span className={`chip ${chip.kind}`}><span className="dot" />{chip.text}</span>}
+        <span className="top-end">
+          <LanguagePicker />
+          {chip && <span className={`chip ${chip.kind}`}><span className="dot" />{chip.text}</span>}
+        </span>
       </header>
 
       <main>
