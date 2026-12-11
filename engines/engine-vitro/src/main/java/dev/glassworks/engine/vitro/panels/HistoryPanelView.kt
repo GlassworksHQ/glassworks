@@ -377,12 +377,12 @@ internal class HistoryPanelView(
         }
         lineBox(ctx, heading, 20f, 1.2f)
         col.addView(heading, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
-        val text = cssText(ctx, 14f, theme.secondaryTextColor).apply {
+        val description = cssText(ctx, 14f, theme.secondaryTextColor).apply {
             text = HaText.ui(if (hasTargets) "ui.panel.history.no_results" else "ui.panel.history.start_search")
             gravity = Gravity.CENTER
         }
-        lineBox(ctx, text, 14f, 1.5f)
-        col.addView(text, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
+        lineBox(ctx, description, 14f, 1.5f)
+        col.addView(description, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
         val change = cssText(ctx, 14f, theme.primaryColor, Inter.MEDIUM).apply {
             text = HaText.ui("ui.panel.history.change_sources")
             isClickable = true
