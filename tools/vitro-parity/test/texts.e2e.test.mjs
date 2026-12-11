@@ -45,7 +45,7 @@ test('texts: a name its tile cuts counts in its own slot only, though its range 
 test('texts: a popover in the top layer shows past the pane it sits in, whole (#1736)', { skip }, async () => {
   // HA's add-target picker: a popover opened from a narrow pane that hides its overflow, drawn wider than the pane.
   const html = `<div style="position:absolute;left:0;top:0;width:120px;height:200px;overflow:hidden">
-    <div id="pop" popover="manual" style="position:fixed;inset:auto;left:0;top:0;width:300px;margin:0;padding:0;border:0">
+    <div id="pop" popover="manual" style="position:fixed;inset:auto;left:0;top:0;width:300px;height:40px;margin:0;padding:0;border:0">
       <span style="position:absolute;left:250px;top:10px;font:12px sans-serif;white-space:nowrap">Light</span></div></div>
     <script>document.getElementById('pop').showPopover()</script>`;
   const [a] = await texts(html, [{ x: 0, y: 0, w: 500, h: 200 }]);
