@@ -569,15 +569,18 @@ Glassworks for generic Android is also built for Google Play (#1499): the `play`
 ./gradlew :generic-android:bundlePlay     # build/outputs/bundle/play/generic-android-play.aab
 ```
 
-**The bundle to upload.** The Google Play bundle workflow (`play-bundle.yml`) builds it signed, for a published
+**The bundle to upload.** The Google Play bundle workflow (`play-bundle.yml`) builds it signed from the tag of a published
 stable `generic-android-v<version>` release (the latest unless `version` says another), checks it with
 `tools/release/check-play-bundle.sh` and keeps it for 7 days. Until `release.yml` uploads through the Play Developer
 API, upload it by hand: Play Console → Test and release → a track → Create new release.
 
 ```sh
-gh workflow run play-bundle.yml --ref main                  # or: git push origin HEAD:test-build/play-<name>
-gh run download <run-id> -n glassworks-play-<version>-<sha>
+gh workflow run play-bundle.yml --ref main
+gh run download <run-id> -n glassworks-play-<version>
 ```
+
+A push to `test-build/play-<name>` builds that branch instead, as `glassworks-play-test-<sha>`: a test build, not one
+to upload.
 
 Play takes each versionCode once, across every track: the next upload is the next release's version.
 

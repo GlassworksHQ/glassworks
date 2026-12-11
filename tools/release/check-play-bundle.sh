@@ -59,6 +59,8 @@ if $signed; then
   # Not -strict: the release key's certificate is self-signed, as Android's are, which -strict counts as an error.
   verified="$(jarsigner -verify "$aab")" || fail "jarsigner couldn't read it"
   grep -qx 'jar verified.' <<< "$verified" || fail "isn't signed, or a file in it doesn't match its signature"
+  # jarsigner still says "jar verified." when files were added after signing; it warns of them on a line of its own.
+  if grep -qi 'unsigned entries' <<< "$verified"; then fail "holds files its signature doesn't cover"; fi
   want="$(tr -d '[:space:]' < "$here/generic-release-cert.sha256")"
   got="$(keytool -printcert -jarfile "$aab" | sed -n -E 's/^[[:space:]]*SHA256: ([0-9A-F:]{95})$/\1/p' | tr -d ':' | tr 'A-F' 'a-f' | sort -u | tr '\n' ' ' | sed 's/ $//')"
   [ "$got" = "$want" ] || fail "signed with certificate ${got:-<none>}, not the release key $want"
