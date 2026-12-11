@@ -33,7 +33,8 @@ import org.json.JSONObject
  * - **Nothing numeric to plot:** HA's "No state history found.", centred; a refused stream: its message.
  *
  * Recomputed every minute, so the window keeps moving. Only for a sensor with a unit or a state class
- * (`supportsTrendGraphCardFeature`): any other entity draws nothing (the view is [View.GONE]).
+ * (`supportsTrendGraphCardFeature`): any other entity draws nothing, but the feature keeps its 42 px (the view is
+ * [View.INVISIBLE]): its host is `height: var(--feature-height)` whatever it renders, so HA's tile keeps the room.
  */
 internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: JSONObject, private val entityId: String) : View(ctx.context) {
     /** `hours_to_show ?? 24`: only an absent or null value is the default. */
@@ -95,7 +96,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
 
     /** Whether the entity is a numeric sensor ([supports]): set by the tile on each state. */
     fun bind(s: EntityState?) {
-        visibility = if (s != null && supports(s)) VISIBLE else GONE
+        visibility = if (s != null && supports(s)) VISIBLE else INVISIBLE
         // Before the history: the current state's line follows the state.
         if (history == null) requestBuild()
     }

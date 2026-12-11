@@ -188,7 +188,8 @@ internal fun TileCardView.bindFeatures(features: TileFeatureViews, s: EntityStat
     // A feature the entity doesn't support draws nothing; with none shown, HA's features box stays, empty,
     // with its 12 px bottom padding, and the info centres above it.
     if (inlineFeatures == null && features.rootCol.childCount > 1) {
-        val anyShown = (1 until features.rootCol.childCount).any { features.rootCol.getChildAt(it).visibility == VISIBLE }
+        // A feature that keeps its room while it draws nothing ([View.INVISIBLE], an unsupported trend graph) counts.
+        val anyShown = (1 until features.rootCol.childCount).any { features.rootCol.getChildAt(it).visibility != GONE }
         // The top inset is the template card's (`feature-only`, [buildMushroomTemplate]): kept as it is.
         features.rootCol.setPadding(0, features.rootCol.paddingTop, 0, if (anyShown) 0 else ctx.px(12f))
     }

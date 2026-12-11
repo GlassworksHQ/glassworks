@@ -141,9 +141,11 @@ class TrendGraphFeatureTest {
         assertTrue("its history drawn: ${graph.lineBoundsForTests()}", graph.lineBoundsForTests()!!.height() > 10f)
     }
 
-    @Test fun anEntityItDoesntSupportDrawsNothing() {
-        // `supportsTrendGraphCardFeature`: a sensor with no unit or state class has no trend graph.
+    @Test fun anEntityItDoesntSupportDrawsNothingButKeepsItsRoom() {
+        // `supportsTrendGraphCardFeature`: a sensor with no unit or state class has no trend graph. HA's feature host is
+        // `height: var(--feature-height)` all the same, so the tile keeps its 42 px, blank (device parity, #1933).
         val graph = tile("sensor.mode", "eco", mapOf("friendly_name" to "Mode"))!!
-        assertEquals(View.GONE, graph.visibility)
+        assertEquals(View.INVISIBLE, graph.visibility)
+        assertEquals("its 42 px", (42 * activity.resources.displayMetrics.density).toInt(), graph.height)
     }
 }
