@@ -177,8 +177,12 @@ internal class VacuumCleanAreasView(
         released = true
     }
 
-    /** What the view shows ([render]): the sections and the admin's mapping button, null before the entry answered. */
-    private var shown: Pair<List<VacuumAreas.Section>, Boolean>? = null
+    /**
+     * What the view shows ([render]): the sections, each shown area as the registry has it (its name and icon, which its
+     * card draws), and whether the admin's mapping button shows. Null before the entry answered.
+     */
+    private data class Shown(val sections: List<VacuumAreas.Section>, val areas: List<HaDisplay.Area?>, val mappingButton: Boolean)
+    private var shown: Shown? = null
 
     /**
      * The registries may come after the entry (the area or floor registry read late, a rename): the cards redraw then
@@ -189,9 +193,12 @@ internal class VacuumCleanAreasView(
         if (shown != sectionsNow()) render()
     }
 
-    private fun sectionsNow(): Pair<List<VacuumAreas.Section>, Boolean> {
+    private fun sectionsNow(): Shown {
         val mapped = VacuumAreas.mappedAreaIds(entry)
-        return VacuumAreas.sections(mapped, HaDisplay.areas, VacuumAreas.floors()) to (admin && mapped.any { it in HaDisplay.areas })
+        val sections = VacuumAreas.sections(mapped, HaDisplay.areas, VacuumAreas.floors())
+        // An area renamed, or given another icon, while the view is open (#1927 review): its card is drawn again.
+        val areas = sections.flatMap { it.areaIds }.map { HaDisplay.areas[it] }
+        return Shown(sections, areas, admin && mapped.any { it in HaDisplay.areas })
     }
 
     private fun showLoading() {
@@ -216,9 +223,9 @@ internal class VacuumCleanAreasView(
         cards.clear()
         val now = sectionsNow()
         shown = now
-        val sections = now.first
+        val sections = now.sections
         // The header action: an admin's, when the mapping names an area the registry has.
-        headerAction.visibility = if (now.second) VISIBLE else GONE
+        headerAction.visibility = if (now.mappingButton) VISIBLE else GONE
         if (sections.isEmpty()) return showEmpty()
         val content = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
