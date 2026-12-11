@@ -113,7 +113,9 @@ class VitroFallbackReturnTest {
         assertEquals("the fallback page is gone", View.GONE, fp.view.visibility)
     }
 
+    /** HA's frontend has the page: once it paints (the fake's right away), the native view that covered it goes (#1892). */
     private fun assertFallback(page: Page, fp: RecordingPage) {
+        idle()
         assertEquals("the native view is gone", View.GONE, vitroView(page).visibility)
         assertEquals("the fallback page is in front", View.VISIBLE, fp.view.visibility)
     }
@@ -1456,6 +1458,7 @@ class VitroFallbackReturnTest {
         val first = surfaceOf(island)
 
         page.load("$base/energy")
+        idle()
         val fp = fb.fallbackPage()
         assertEquals(View.INVISIBLE, first.visibility)
 

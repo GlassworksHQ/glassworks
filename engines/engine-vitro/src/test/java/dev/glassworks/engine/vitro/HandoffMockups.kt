@@ -30,7 +30,7 @@ import java.io.File
 /**
  * The hand-off's frames for a PR's screenshots (#1892), at the S1's size over a native dashboard, dark and light: the
  * native view, the veil fading in at 150 ms, the veil with the mark's light at three points of its flow, and the native
- * view half faded over HA's page as it paints. Only with `-PvitroMockupDir=<dir>`
+ * view half faded over HA's page as it paints, and half faded back in over it on the way back. Only with `-PvitroMockupDir=<dir>`
  * (`./gradlew :engine-vitro:testDebugUnitTest --tests '*HandoffMockups*' -PvitroMockupDir=<dir>`).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -110,6 +110,8 @@ class HandoffMockups {
             save("handoff-$theme-3-veil-light-middle", veiled(native, dark, 1f, 0.375f))
             save("handoff-$theme-4-veil-light-top", veiled(native, dark, 1f, 0.9f))
             save("handoff-$theme-5-reveal-half", over(haPage(dark), veiled(native, dark, 1f, 0.9f), 0.5f))
+            // The way back: the native view half faded in over HA's page, which goes once it's in.
+            save("handoff-$theme-6-return-half", over(haPage(dark), native, 0.5f))
         }
     }
 }

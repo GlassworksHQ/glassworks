@@ -4,9 +4,6 @@
 
 package dev.glassworks.engine.vitro
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -72,7 +69,9 @@ internal class HandoffCurtain(
 
     private var settle: (() -> Unit)? = null
     private var startedAt = 0L
-    private var fade: ValueAnimator? = null
+
+    /** The fade under way, stepped on the curtain's own clock ([now]) a frame at a time; null when none. */
+    private var fade: Runnable? = null
 
     init {
         native.outlineProvider = null
@@ -107,6 +106,7 @@ internal class HandoffCurtain(
         main.removeCallbacks(cap)
         if (now() - startedAt < VEIL_DELAY_MS || !animating(container.context)) return finish()
         step = Step.REVEALING
+        veil?.animate()?.cancel()
         animate(from = 1f, to = 0f, FADE_MS) { a ->
             native.alpha = a
             veil?.alpha = minOf(veil?.alpha ?: 0f, a)
@@ -136,8 +136,8 @@ internal class HandoffCurtain(
     fun finish(runSettle: Boolean = true) {
         main.removeCallbacks(showVeil)
         main.removeCallbacks(cap)
-        fade?.let { f -> fade = null; f.removeAllListeners(); f.removeAllUpdateListeners(); f.cancel() }
-        veil?.let { container.removeView(it) }
+        fade?.let { f -> fade = null; main.removeCallbacks(f) }
+        veil?.let { it.animate().cancel(); container.removeView(it) }
         veil = null
         val s = settle
         settle = null
@@ -157,17 +157,27 @@ internal class HandoffCurtain(
         }
     }
 
+    /** Steps [each] from [from] to [to] over [ms], a frame at a time, then [finish]es the step. */
     private fun animate(from: Float, to: Float, ms: Long, each: (Float) -> Unit) {
-        fade = ValueAnimator.ofFloat(from, to).apply {
-            duration = ms
-            addUpdateListener { each(it.animatedValue as Float) }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    if (fade === animation) { fade = null; finish() }
+        val start = now()
+        val frame = object : Runnable {
+            override fun run() {
+                if (fade !== this) return
+                val t = ((now() - start).toFloat() / ms).coerceIn(0f, 1f)
+                // Decelerating, as Android's fades do.
+                val eased = 1f - (1f - t) * (1f - t)
+                each(from + (to - from) * eased)
+                if (t >= 1f) {
+                    fade = null
+                    finish()
+                } else {
+                    main.postDelayed(this, FRAME_MS)
                 }
-            })
-            start()
+            }
         }
+        fade = frame
+        each(from)
+        main.postDelayed(frame, FRAME_MS)
     }
 
     companion object {
@@ -178,6 +188,8 @@ internal class HandoffCurtain(
         const val FADE_MS = 250L
         /** The longest the native view covers a page that never paints (HA's page shows its own error then). */
         const val CAP_MS = 10_000L
+        /** A fade's step: one display frame. */
+        const val FRAME_MS = 16L
         const val LABEL = "Opening in Home Assistant"
         /** The native view's Z over the fallback page (px; no outline, so no shadow). */
         const val NATIVE_Z = 1f
@@ -333,4 +345,7 @@ internal class IslandSurfaces {
 
     /** Forgets them: another server's, or a page that's gone. */
     fun forget() = hidden.clear()
+
+    /** How many it hides now (tests). */
+    internal val count: Int get() = hidden.size
 }

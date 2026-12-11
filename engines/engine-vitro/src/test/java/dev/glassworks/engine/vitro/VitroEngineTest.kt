@@ -624,6 +624,8 @@ class VitroEngineTest {
 
         val signIn = "$base/auth/authorize?client_id=abc&redirect_uri=def"
         page.load(signIn)
+        // Its page paints (the fake's right away): the native view that covered it while it loaded goes (#1892).
+        idle()
         assertEquals(1, fallback.opens.size)
         assertSame(activity, fallback.opens[0].activity)
         val fp = fallback.pages.single()
@@ -716,9 +718,11 @@ class VitroEngineTest {
         vv.addView(island)
 
         page.load("$base/history")
+        idle()
         assertEquals(View.INVISIBLE, surface.visibility)
         assertEquals("one hidden by its own card stays as it was", View.GONE, alreadyGone.visibility)
         page.load("$base/logbook")
+        idle()
         assertEquals(View.INVISIBLE, surface.visibility)
 
         page.load("$base/wall-test/living")
@@ -743,6 +747,7 @@ class VitroEngineTest {
             "http://192.0.2.10:8124/wall-test/living",
         )) {
             page.load(u)
+            idle()
             assertEquals(u, shown().last())
             assertEquals("$u: the fallback is in front", View.GONE, vv.visibility)
         }
@@ -1010,9 +1015,9 @@ class VitroEngineTest {
     fun disposeForgetsHiddenSurfacesAndClosesACodeDialog() {
         val page = readyPage()
         val root = FrameLayout(activity).apply { addView(android.view.SurfaceView(activity)) }
-        page.javaClass.getDeclaredMethod("hideIslandSurfaces", View::class.java).apply { isAccessible = true }.invoke(page, root)
-        val hidden = page.javaClass.getDeclaredField("hiddenSurfaces").apply { isAccessible = true }.get(page) as List<*>
-        assertEquals(1, hidden.size)
+        val hidden = page.javaClass.getDeclaredField("islandSurfaces").apply { isAccessible = true }.get(page) as IslandSurfaces
+        hidden.hide(root)
+        assertEquals(1, hidden.count)
         dev.glassworks.engine.vitro.cards.HaCodeDialog.ask(vitroView(page).cardContext(testTheme(), viewIndex = 0)!!, "number", "Disarm") {}
         idle()
         val dialog = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown!!
@@ -1020,7 +1025,7 @@ class VitroEngineTest {
 
         page.javaClass.getDeclaredMethod("dispose").apply { isAccessible = true }.invoke(page)
         idle()
-        assertTrue("no surface kept: $hidden", hidden.isEmpty())
+        assertEquals("no surface kept", 0, hidden.count)
         assertFalse("the code dialog went with the page", dialog.isShowing)
     }
 
