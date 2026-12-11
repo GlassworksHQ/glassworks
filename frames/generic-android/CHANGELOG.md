@@ -12,6 +12,11 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Fixed
+- **Auto brightness stays on when you turn it on.** On a phone or tablet with Android's own Adaptive brightness on,
+  Android changes the system brightness by itself as the room's light changes. Glassworks took each change for you
+  moving the brightness slider and turned its Auto brightness off, a little after you'd turned it on (#1962). It now
+  leaves those changes alone. With Android's Adaptive brightness off, moving the slider still hands the brightness back
+  to it.
 - **On phones whose proximity sensor reads "near" while the screen is off, the Camera pane wakes the screen again.**
   On some phones (a Galaxy A41 in #1922) the proximity sensor reports someone near for as long as the screen is off.
   Glassworks only woke when nobody-near turned into someone-near, so the camera seeing you walk up changed nothing.

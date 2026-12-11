@@ -1067,6 +1067,48 @@ class ScreenPolicyTest {
         advance(10)
     }
 
+    /** Android's adaptive brightness on or off (`Settings.System.SCREEN_BRIGHTNESS_MODE`). */
+    private fun systemAdaptiveBrightness(on: Boolean) = AndroidSettings.System.putInt(
+        context.contentResolver, AndroidSettings.System.SCREEN_BRIGHTNESS_MODE,
+        if (on) AndroidSettings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC else AndroidSettings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
+    )
+
+    /** The S1's shade: with Android's adaptive brightness off, a change is the slider, and the screen follows it. */
+    @Test fun theSystemSliderTurnsAutoBrightnessOffAndIsFollowed() {
+        systemAdaptiveBrightness(false)
+        val settings = Settings(autoBrightness = true)
+        val screen = policy(light = FakeSource(), settings = settings)
+        screen.start(context)
+        advance(31_000)
+
+        systemBrightness(90)
+
+        assertFalse("auto brightness off", settings.autoBrightness)
+        assertEquals("no override: the system value", 0f, settings.manualBrightness, 0f)
+        assertEquals(-1f, screen.brightness, 0f)
+        screen.stop()
+    }
+
+    /** #1962: on a phone, Android's adaptive brightness writes the setting itself as the light changes. */
+    @Test fun androidsAdaptiveBrightnessWritesLeaveAutoBrightnessOn() {
+        systemAdaptiveBrightness(true)
+        val light = FakeSource()
+        val settings = Settings(autoBrightness = true)
+        val screen = policy(light = light, settings = settings)
+        screen.start(context)
+        light.lux!!(300f)
+        advance(31_000)
+        val before = screen.brightness
+
+        systemBrightness(90)
+        systemBrightness(140)
+
+        assertTrue("auto brightness stays on", settings.autoBrightness)
+        assertEquals("nothing saved", emptyList<String>(), settings.writes)
+        assertEquals("still following the room", before, screen.brightness, 0f)
+        screen.stop()
+    }
+
     @Test fun awakeBrightnessKeepsABacklightOffFrameVisible() {
         val floor = ScreenPolicy.VISIBLE_FLOOR
         assertEquals("a manual value below the floor", floor, ScreenPolicy.awakeBrightness(0.01f, null, floor), 0f)
