@@ -26,6 +26,9 @@ line of each version is what Home Assistant shows on the update card. A change o
   open Home Assistant's own page, and Back or Home Assistant's back arrow returns to the Home panel.
 - **Vitro entities rows with an option left empty.** A button row with an empty `action_name` shows "Run" instead of
   "null", and a weblink row with an empty `name` or `icon` shows no name or no icon, as Home Assistant does.
+- **Vitro: scenes and light, switch or cover groups open Vitro's own More Info.** Their members show as tiles under
+  the controls, as in Home Assistant's dialog, instead of the dialog opening in Home Assistant's page. A group with a
+  light in color mode still opens Home Assistant's dialog, until Vitro draws the color control.
 
 ### Added
 - **A Google Play build, ready for its first upload.** `dev.glassworks.play` is the Android 8+ app as Google Play

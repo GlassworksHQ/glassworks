@@ -23,6 +23,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   open Home Assistant's own page, and Back or Home Assistant's back arrow returns to the Home panel.
 - **Vitro entities rows with an option left empty.** A button row with an empty `action_name` shows "Run" instead of
   "null", and a weblink row with an empty `name` or `icon` shows no name or no icon, as Home Assistant does.
+- **Vitro: scenes and light, switch or cover groups open Vitro's own More Info.** Their members show as tiles under
+  the controls, as in Home Assistant's dialog, instead of the dialog opening in Home Assistant's page. A group with a
+  light in color mode still opens Home Assistant's dialog, until Vitro draws the color control.
 
 ### Added
 - **Vitro draws more history graphs natively.** A history graph with `label_position: below` or
