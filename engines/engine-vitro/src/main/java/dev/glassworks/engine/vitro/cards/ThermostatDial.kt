@@ -368,10 +368,24 @@ internal class ThermostatDialView(
     var dehumidifier = false
 
     /**
+     * The label over the target in HA's own words, when the caller has them (More Info's climate controls, #1906): it
+     * replaces the dial's own ([labelText]).
+     */
+    var label: String? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                // TalkBack reads the label as the ring draws it (HeyDeer on #1917).
+                describe()
+                invalidate()
+            }
+        }
+
+    /**
      * HA's label over the target: the HVAC action while it runs (anything but `off`), else the state as HA names it
      * ("Heat/Cool"), else the mode.
      */
-    private fun labelText() = labelMemo.of(action, mode) {
+    private fun labelText() = label ?: labelMemo.of(action, mode) {
         val a = action
         when {
             waterHeater -> if (target != null) HaText.ui("ui.card.water_heater.target") else stateLabel

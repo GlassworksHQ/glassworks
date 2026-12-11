@@ -1,0 +1,75 @@
+{
+ "title": "HA 2026.12, light theme: More Info of the AC with every menu, as more-info-climate-ac-modes, and a long preset name that the menu cuts (#1906)",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "dark": false,
+ "card": {
+  "type": "tile",
+  "entity": "climate.living_room"
+ },
+ "more_info": "climate.living_room",
+ "expect": {
+  "climate.living_room": "cool"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "climate.living_room": {
+    "state": "cool",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Living Room",
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "current_temperature": 26,
+     "hvac_modes": [
+      "off",
+      "cool",
+      "dry",
+      "fan_only",
+      "heat_cool"
+     ],
+     "temperature": 24,
+     "hvac_action": "cooling",
+     "fan_modes": [
+      "low",
+      "medium",
+      "high",
+      "auto"
+     ],
+     "fan_mode": "medium",
+     "swing_modes": [
+      "off",
+      "vertical"
+     ],
+     "swing_mode": "off",
+     "preset_modes": [
+      "none",
+      "Sleep with a gradual cool-down overnight"
+     ],
+     "preset_mode": "Sleep with a gradual cool-down overnight",
+     "supported_features": 441
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.living_room",
+    "pl": "demo",
+    "di": "dev-living-room-thermostat",
+    "en": "Thermostat",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-thermostat",
+    "name": "Living Room"
+   }
+  ]
+ }
+}
