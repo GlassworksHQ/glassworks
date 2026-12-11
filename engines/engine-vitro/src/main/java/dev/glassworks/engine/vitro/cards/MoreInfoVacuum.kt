@@ -307,7 +307,8 @@ internal class SelectFlow(private val ctx: VitroCardContext) : ViewGroup(ctx.con
         kids.forEach { it.measure(childSpec, getChildMeasureSpec(childH, 0, it.layoutParams.height)) }
         rows.clear()
         if (!wraps) {
-            rows += kids
+            // No menus shown: no row (an empty one has no height to lay out).
+            if (n > 0) rows += kids
             val w = kids.sumOf { it.measuredWidth } + gap * (n - 1).coerceAtLeast(0)
             setMeasuredDimension(w, kids.maxOfOrNull { it.measuredHeight } ?: 0)
             return

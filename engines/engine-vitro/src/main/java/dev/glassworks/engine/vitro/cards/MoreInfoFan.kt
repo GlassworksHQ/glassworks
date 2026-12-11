@@ -76,11 +76,12 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
             .put("percentage", FanSpeeds.toPercentage(speed, list, step)), null)
     }
     private val powerIcon = MdiIconView(ctx.context)
+    private val powerOutline = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(Color.TRANSPARENT)
+    }
     private val power = FrameLayout(ctx.context).apply {
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(Color.TRANSPARENT)
-        }
+        background = powerOutline
         addView(powerIcon, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
         isClickable = true
         applyHaRipple(this, 999f, ctx.theme.dark)
@@ -99,6 +100,7 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
     private val direction = HaControlSelectMenu(ctx, "mdi:rotate-right", "")
     private val oscillating = HaControlSelectMenu(ctx, "mdi:arrow-oscillating-off", "")
     private val selects = SelectFlow(ctx)
+    private val selectBox: View
     private var built: String? = null
 
     init {
@@ -113,7 +115,8 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
         // `.buttons > *`: 8 px around the power button.
         buttons.addView(power, LayoutParams(ctx.px(40f), ctx.px(40f)).apply { setMargins(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f)) })
         for (menu in listOf(preset, direction, oscillating)) selects.addView(menu, android.view.ViewGroup.LayoutParams(WRAP_CONTENT, ctx.px(48f)))
-        addView(selectContainer(ctx, selects))
+        selectBox = selectContainer(ctx, selects)
+        addView(selectBox)
         preset.onPick = { v -> pick("preset_mode", v, "set_preset_mode", "preset_mode", v) }
         direction.onPick = { v -> pick("direction", v, "set_direction", "direction", v) }
         oscillating.onPick = { v -> pick("oscillating", v, "oscillate", "oscillating", v == "true") }
@@ -180,7 +183,7 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
             speeds.bind(s, list, value, color, unavailable)
         }
         powerIcon.setIcon("mdi:power", if (unavailable) disabledColor(ctx) else ctx.theme.secondaryTextColor)
-        (power.background as GradientDrawable).setStroke(ctx.px(1f).coerceAtLeast(1),
+        powerOutline.setStroke(ctx.px(1f).coerceAtLeast(1),
             if (unavailable) disabledColor(ctx) else ctx.theme.secondaryTextColor)
         power.contentDescription = HaText.ui(if (on) "ui.card.common.turn_off" else "ui.card.common.turn_on")
         power.isEnabled = !unavailable
@@ -213,6 +216,7 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
             oscillating.setIcon(if (on) "mdi:arrow-oscillating" else "mdi:arrow-oscillating-off")
             oscillating.bind(listOf("true", "false").map { it to HaStateDisplay.attributeValue(s, "oscillating", it == "true", ctx.haConfig()) }, on.toString(), !unavailable)
         }
+        selectBox.visibility = if (listOf(preset, direction, oscillating).any { it.visibility == VISIBLE }) VISIBLE else GONE
     }
 
     private companion object {
