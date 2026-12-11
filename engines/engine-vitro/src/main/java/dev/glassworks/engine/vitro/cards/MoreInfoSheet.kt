@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -310,7 +311,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             routed = true
             val handOff = inFrontend
             if (trace == null && handOff != null) {
-                MoreInfoRoute.handOff(id, s)?.let { reason ->
+                MoreInfoRoute.handOff(id, s, ctx.store)?.let { reason ->
                     handOff(id, "info", "More Info: $reason")
                     return
                 }
@@ -726,8 +727,16 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap("fan", state) ?: MoreInfoGaps.fan(state)
         }
 
-        /** A camera's dialog has no history (HA's `_shouldShowHistory`). */
-        val CAMERA: MoreInfoPresenter = Adapter(setOf("camera"), hasHistoryTab = false) { id, _, _ -> buildCamera(id) }
+        /**
+         * A camera's dialog has no history (HA's `_shouldShowHistory`). HA 2026.12's dialog adds a microphone button
+         * for a camera whose capabilities say `two_way_audio` (`more-info-camera.ts`), which the sheet doesn't draw
+         * yet (#1895): known when More Info opens, the dialog is HA's from the start ([cameraGap]); learned while the
+         * sheet shows, it goes to HA's then ([buildCamera]), as HA's own dialog only shows the button once the answer is in.
+         */
+        val CAMERA: MoreInfoPresenter = object : Adapter(setOf("camera"), hasHistoryTab = false, build = { id, _, _ -> buildCamera(id) }) {
+            override fun handOff(entityId: String, state: EntityState?, store: EntityStore?): String? =
+                handOff(entityId, state) ?: cameraGap(entityId, state, store)
+        }
 
         val CLIMATE: MoreInfoPresenter = Adapter(setOf("climate")) { id, _, _ -> buildClimate(id) }
 
@@ -762,6 +771,16 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             override fun handOff(entityId: String, state: EntityState?): String? =
                 MoreInfoRoute.handOff(entityId, state)
         }
+
+        /** Why HA shows the camera's dialog: its microphone button, by what [store]'s connection knows of [entityId] now. */
+        internal fun cameraGap(entityId: String, state: EntityState?, store: EntityStore?): String? {
+            // HA's player asks only a camera with the STREAM feature; without it, `two_way_audio: false` (ha-camera-stream).
+            if (store == null || !state.supports(dev.glassworks.engine.vitro.camera.CameraStreamChoice.FEATURE_STREAM)) return null
+            return if (dev.glassworks.engine.vitro.camera.CameraKnowledge.of(store).twoWayAudio(entityId) == true) CAMERA_TWO_WAY else null
+        }
+
+        /** The hand-off's reason for a two-way camera. */
+        internal const val CAMERA_TWO_WAY = "camera's two-way audio"
 
         /** HA's `SirenEntityFeature` bits behind its advanced controls. */
         private const val SIREN_TONES = 4
@@ -1811,8 +1830,19 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             image.setImageBitmap(bmp)
         }
         feedRef = feed
+        // The capabilities the players ask for: a two-way camera's dialog is HA's once they say so ([Presenters.CAMERA]).
+        // Posted: an answer already in when the body builds hands off after the build, not inside it.
+        val stopListening = dev.glassworks.engine.vitro.camera.CameraKnowledge.of(ctx.store).whenAnswered(id) {
+            ctx.main.post {
+                val handOff = inFrontend
+                if (open && !dismissed && trace == null && handOff != null) {
+                    Presenters.cameraGap(id, ctx.store[id], ctx.store)?.let { reason -> handOff(id, "info", "More Info: $reason") }
+                }
+            }
+        }
         releasers += {
             open = false
+            stopListening()
             feed.stop()
         }
         ctx.main.post {
