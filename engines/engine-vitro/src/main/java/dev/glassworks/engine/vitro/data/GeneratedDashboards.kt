@@ -472,18 +472,14 @@ internal class GeneratedDashboards(
                     else -> {
                         val states = all.getValue("states")!!.optJSONArray("result")
                         val ids = (0 until (states?.length() ?: 0)).mapNotNull { states!!.optJSONObject(it)?.optString("entity_id")?.ifEmpty { null } }
-                        val inputs = LightPanel.Inputs(
-                            entityIds = ids,
-                            registries = HomeEntityFilters.Registries.of(
-                                reg.optJSONObject(HassRegistries.Kind.ENTITIES.key),
-                                reg.optJSONObject(HassRegistries.Kind.DEVICES.key),
-                                list(all.getValue("areas")!!.optJSONArray("result")),
-                                list(all["floors"]?.takeIf { ok(it) }?.optJSONArray("result")),
-                            ),
-                            localize = { key, args -> HaText.ui(key, args) },
-                            homePanel = panelsNow?.containsKey(HomeDashboardStrategy.PANEL) == true,
+                        val registries = HomeEntityFilters.Registries.of(
+                            reg.optJSONObject(HassRegistries.Kind.ENTITIES.key),
+                            reg.optJSONObject(HassRegistries.Kind.DEVICES.key),
+                            list(all.getValue("areas")!!.optJSONArray("result")),
+                            list(all["floors"]?.takeIf { ok(it) }?.optJSONArray("result")),
                         )
-                        done(LightPanel.dashboard(inputs), null)
+                        val homePanel = panelsNow?.containsKey(HomeDashboardStrategy.PANEL) == true
+                        done(LightPanel.dashboard(ids, registries, { key, args -> HaText.ui(key, args) }, homePanel), null)
                     }
                 }
             }

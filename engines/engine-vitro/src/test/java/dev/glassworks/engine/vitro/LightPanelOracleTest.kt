@@ -32,7 +32,15 @@ class LightPanelOracleTest {
 
     private fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it) }
 
-    private fun inputs(fx: JSONObject): LightPanel.Inputs {
+    /** What the strategy reads from `hass`, from a fixture. */
+    private class Inputs(
+        val entityIds: List<String>,
+        val registries: HomeEntityFilters.Registries,
+        val localize: (String, Map<String, String>) -> String,
+        val homePanel: Boolean,
+    )
+
+    private fun inputs(fx: JSONObject): Inputs {
         val ui = fx.getJSONObject("ui")
         val reg = HomeEntityFilters.Registries.of(
             HassRegistries.entities(fx.getJSONObject("entities")),
@@ -41,13 +49,15 @@ class LightPanelOracleTest {
             list(fx.optJSONArray("floors")),
         )
         val panels = fx.optJSONArray("panels")
-        return LightPanel.Inputs(
+        return Inputs(
             entityIds = list(fx.getJSONArray("states")).map { it.getString("entity_id") },
             registries = reg,
             localize = { key, args -> ui.optString(key, "").replace(Regex("""\{(\w+)\}""")) { m -> args[m.groupValues[1]] ?: "" } },
             homePanel = (0 until (panels?.length() ?: 0)).any { panels!!.optString(it) == "home" },
         )
     }
+
+    private fun generate(i: Inputs) = LightPanel.generate(i.entityIds, i.registries, i.localize, i.homePanel)
 
     @Test fun eachFixtureGeneratesWhatHAsFrontendDoes() {
         val files = dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().sortedBy { it.name }
@@ -57,13 +67,13 @@ class LightPanelOracleTest {
         for (f in files) {
             val fx = JSONObject(f.readText())
             assertEquals("${f.name}: HA's answer is the pinned frontend's (rerun home-overview-oracle.mjs)", pin, fx.optString("frontend"))
-            assertEquals(f.name, canon(fx.getJSONObject("expected")), canon(LightPanel.generate(inputs(fx))))
+            assertEquals(f.name, canon(fx.getJSONObject("expected")), canon(generate(inputs(fx))))
         }
     }
 
     @Test fun thePanelsDashboardIsItsViewUnderTheHeader() {
         val fx = JSONObject(File(dir, "single-floor.json").readText())
-        val dashboard = LightPanel.dashboard(inputs(fx).let { LightPanel.Inputs(it.entityIds, it.registries, { k, _ -> if (k == "panel.light") "Lights" else "" }, false) })
+        val dashboard = inputs(fx).let { LightPanel.dashboard(it.entityIds, it.registries, { k, _ -> if (k == "panel.light") "Lights" else "" }, false) }
         val views = dashboard.getJSONArray("views")
         assertEquals(1, views.length())
         // The panel's header is a subview's toolbar: titled `panel.light`, with a back arrow.
