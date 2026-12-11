@@ -49,7 +49,7 @@ internal class LightModeButton(context: Context, private val kind: LightMode, pr
         contentDescription = when (kind) {
             LightMode.BRIGHTNESS -> HaText.ui("ui.card.light.brightness")
             LightMode.COLOR -> HaText.ui("ui.dialogs.more_info_control.light.color")
-            LightMode.TEMP -> HaText.ui("ui.card.light.color_temperature")
+            LightMode.TEMP -> HaText.ui("ui.dialogs.more_info_control.light.color_temp")
         }
     }
 

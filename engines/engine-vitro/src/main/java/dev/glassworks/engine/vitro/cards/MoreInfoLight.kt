@@ -106,6 +106,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         MoreInfoFlex.addGap(this)
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         MoreInfoFlex.addGap(this)
+        // `.controls:not(:last-child)`: the select container's `<div>` always follows, so 24 px under the controls.
+        addView(View(ctx.context), LayoutParams(MATCH_PARENT, ctx.px(24f)))
         effectRow.addView(effect, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
         effectBox = selectContainer(ctx, effectRow)
         addView(effectBox)

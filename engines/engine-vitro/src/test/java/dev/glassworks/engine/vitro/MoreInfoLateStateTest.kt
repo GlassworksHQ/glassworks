@@ -77,7 +77,8 @@ class MoreInfoLateStateTest {
         val sheet = MoreInfoSheet(ctx()) {}
         sheet.show(LIGHT)
         idle()
-        assertTrue("no state yet: the plain toggle", all(sheet).any { it is VerticalTogglePillView })
+        // more-info-light renders nothing without a stateObj (#1908).
+        assertTrue("no state yet: no control", all(sheet).none { it is VerticalTogglePillView || it is VerticalSliderPillView })
         assertEquals("no History button without a state", View.GONE, sheet.history().visibility)
         store.putLocal(colourLight())
         idle()
