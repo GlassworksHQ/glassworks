@@ -1744,8 +1744,8 @@
         "max_y_axis": {"range": [null, null]},
         "fit_y_data": {"values": [true, false]},
         "logarithmic_scale": {"values": [false]},
-        "split_device_classes": {"values": [false]},
-        "label_position": {"values": ["side"]}
+        "split_device_classes": {"values": [false, true]},
+        "label_position": {"values": ["side", "below"]}
       }
     },
     "statistics-graph": {

@@ -10,7 +10,6 @@
    "arm": "below"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "history-graph",
   "entities": [

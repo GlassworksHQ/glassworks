@@ -1,0 +1,189 @@
+{
+ "title": "History graph: label_position below with show_names false: 30 px rows and no names (#1736)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "history-graph",
+  "entities": [
+   {
+    "entity": "binary_sensor.office_occupancy",
+    "name": "Occupancy"
+   },
+   {
+    "entity": "binary_sensor.front_door"
+   },
+   {
+    "entity": "sensor.office_temperature",
+    "name": "Temperature"
+   }
+  ],
+  "label_position": "below",
+  "show_names": false
+ },
+ "fixture": {
+  "states": {
+   "binary_sensor.office_occupancy": {
+    "state": "off",
+    "last_changed": -2400,
+    "attributes": {
+     "device_class": "occupancy",
+     "friendly_name": "Office Occupancy"
+    }
+   },
+   "binary_sensor.front_door": {
+    "state": "off",
+    "last_changed": -2700,
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Front Door"
+    }
+   },
+   "sensor.office_temperature": {
+    "state": "21.3",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Office Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.office_occupancy",
+    "pl": "group",
+    "en": "Office Occupancy"
+   },
+   {
+    "ei": "binary_sensor.front_door",
+    "pl": "group",
+    "en": "Front Door"
+   },
+   {
+    "ei": "sensor.office_temperature",
+    "pl": "group",
+    "en": "Office Temperature",
+    "dp": 1
+   }
+  ],
+  "history": {
+   "binary_sensor.office_occupancy": {
+    "steps": [
+     [
+      "-24h",
+      "off"
+     ],
+     [
+      "-23h10m",
+      "on"
+     ],
+     [
+      "-22h20m",
+      "off"
+     ],
+     [
+      "-20h5m",
+      "on"
+     ],
+     [
+      "-19h50m",
+      "off"
+     ],
+     [
+      "-16h",
+      "on"
+     ],
+     [
+      "-15h30m",
+      "off"
+     ],
+     [
+      "-9h40m",
+      "on"
+     ],
+     [
+      "-8h55m",
+      "off"
+     ],
+     [
+      "-7h",
+      "on"
+     ],
+     [
+      "-5h45m",
+      "off"
+     ],
+     [
+      "-3h20m",
+      "on"
+     ],
+     [
+      "-2h",
+      "off"
+     ],
+     [
+      "-1h15m",
+      "on"
+     ],
+     [
+      "-40m",
+      "off"
+     ]
+    ]
+   },
+   "binary_sensor.front_door": {
+    "steps": [
+     [
+      "-24h",
+      "off"
+     ],
+     [
+      "-21h",
+      "on"
+     ],
+     [
+      "-20h50m",
+      "off"
+     ],
+     [
+      "-12h",
+      "on"
+     ],
+     [
+      "-11h30m",
+      "off"
+     ],
+     [
+      "-6h10m",
+      "on"
+     ],
+     [
+      "-6h",
+      "off"
+     ],
+     [
+      "-50m",
+      "on"
+     ],
+     [
+      "-45m",
+      "off"
+     ]
+    ]
+   },
+   "sensor.office_temperature": {
+    "wave": {
+     "min": 19.5,
+     "max": 22.5,
+     "period": "20h",
+     "step": "10m",
+     "decimals": 1,
+     "quantum": 0.1,
+     "phase": 0.3
+    }
+   }
+  }
+ }
+}

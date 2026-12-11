@@ -493,7 +493,8 @@ class DeviceParityRun {
                 val r = slotRects[k]; val inset = (8 * density).toInt()
                 slot(k)?.let { it.optBoolean("island") && it.optInt("islandsShown", 1) > 0 } == true && run {
                     // Composited only down to a line, black below it (#1442): the report checks HA's card isn't the same.
-                    val p = partlyComposited(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset, inset)
+                    // The card's slot, or any of its islands on its own: two black islands with a lit gap between (#1599).
+                    val p = partlyComposited(cap, slot(k), inset)
                     if (p) partial += k
                     p || flat(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset)
                 }
@@ -653,8 +654,9 @@ class DeviceParityRun {
             (SystemClock.elapsedRealtime() - shotAt).let { shotMs += it; shotMaxMs = maxOf(shotMaxMs, it) }
             fun rect(s: JSONObject) = intArrayOf(s.getInt("x") + inset, s.getInt("y") + inset, s.getInt("w") - 2 * inset, s.getInt("h") - 2 * inset)
             // Only partly composited: drawn down to a line, pure black below it to the island's bottom
-            // ([IslandComposite], #1442). Not drawn yet, and never an island that draws nothing: waited for.
-            val partial = islands.map { s -> val r = rect(s); partlyComposited(shot, r[0], r[1], r[2], r[3], inset) }
+            // ([IslandComposite], #1442). Not drawn yet, and never an island that draws nothing: waited for. The slot, or
+            // any island of it on its own (#1599: a stack of two black islands, the gap between them lit).
+            val partial = islands.map { s -> partlyComposited(shot, s, inset) }
             val flats = islands.mapIndexed { k, s -> val r = rect(s); partial[k] || flat(shot, r[0], r[1], r[2], r[3]) }
             drawn = flats.count { !it }
             val crops = islands.map { s -> val r = rect(s); cropHash(shot, r[0], r[1], r[2], r[3]) }
@@ -781,17 +783,19 @@ class DeviceParityRun {
     }
 
     /**
-     * Whether a rect of [b] is only partly composited: its bottom [minRows] rows or more pure black all across
-     * ([IslandComposite]). [minRows] is the island inset, 8 dp.
+     * Whether [slot]'s card (a dump slot), or any of its islands (`islandRects`), is only partly composited in [b]
+     * ([IslandComposite.slotPartlyComposited]): its bottom [inset] rows or more pure black all across, each rect looked
+     * at [inset] inside its edges. [inset] is the island inset, 8 dp.
      */
-    private fun partlyComposited(b: Bitmap, x: Int, y: Int, w: Int, h: Int, minRows: Int): Boolean {
-        if (w <= 0 || h <= 0) return false
-        val x0 = x.coerceIn(0, b.width - 1); val y0 = y.coerceIn(0, b.height - 1)
-        val x1 = (x + w).coerceIn(x0 + 1, b.width); val y1 = (y + h).coerceIn(y0 + 1, b.height)
-        val rw = x1 - x0; val rh = y1 - y0
-        val px = IntArray(rw * rh)
-        b.getPixels(px, 0, rw, x0, y0, rw, rh)
-        return IslandComposite.partlyComposited(px, rw, rh, 0, 0, rw, rh, minRows)
+    private fun partlyComposited(b: Bitmap, slot: JSONObject?, inset: Int): Boolean {
+        if (slot == null) return false
+        val r = intArrayOf(slot.optInt("x"), slot.optInt("y"), slot.optInt("w"), slot.optInt("h"))
+        val islands = slot.optJSONArray("islandRects")?.let { a ->
+            (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { q -> IntArray(4) { q.optInt(it) } } }
+        }.orEmpty()
+        return IslandComposite.slotPartlyComposited(b.width, b.height, r, islands, inset) { x, y, w, h ->
+            IntArray(w * h).also { b.getPixels(it, 0, w, x, y, w, h) }
+        }
     }
 
     private fun screenshot(): Bitmap {

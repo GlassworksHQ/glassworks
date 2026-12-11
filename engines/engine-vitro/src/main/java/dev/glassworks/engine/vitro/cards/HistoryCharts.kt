@@ -388,24 +388,46 @@ object HaLineChart {
 /**
  * `state-history-chart-timeline`: one 20 px bar row per entity, 30 px apart, its name on the left, the states as
  * colored rectangles with their label when it fits, and the time axis below with ticks but no split lines.
+ *
+ * With `inside-labels` (the history panel, a history graph card's `label_position: below`) each row is 64 px and its
+ * name sits in the plot under its bar instead ([INSIDE_ROW_HEIGHT]): no name column, so the chart takes only the y-axis
+ * width the line charts share.
  */
 object HaTimelineChart {
     const val ROW_HEIGHT = 30f
+    /** `ROW_HEIGHT_INSIDE_LABELS`: a row whose name is drawn under its bar. */
+    const val INSIDE_ROW_HEIGHT = 64f
     const val GRID_BOTTOM = 30f
+    /**
+     * An inside name's `padding: [18, 0, 0, 2]` in its box, whose top left is the row's middle on the axis
+     * (`verticalAlign: top`, `align: left`, `margin: 0`): its text starts 2 px into the plot, 18 px under the middle.
+     */
+    private const val INSIDE_PAD_TOP = 18f
+    private const val INSIDE_PAD_LEFT = 2f
 
-    /** `labelWidth` of a narrow card: each name's width + 5, at most 105; none when names are hidden (`show_names`). */
-    fun labelWidth(rows: List<TimelineRow>, names: Map<String, String>, showNames: Boolean = true): Float =
-        if (!showNames) 0f else rows.maxOfOrNull { r -> min(ChartView.measure(names[r.entityId] ?: r.name) + 5f, 105f) } ?: 0f
+    /**
+     * `labelWidth` of a narrow card: each name's width + 5, at most 105; none when names are hidden (`show_names`) or
+     * drawn inside the plot, which reports no width to share.
+     */
+    fun labelWidth(rows: List<TimelineRow>, names: Map<String, String>, showNames: Boolean = true, insideLabels: Boolean = false): Float =
+        if (!showNames || insideLabels) 0f else rows.maxOfOrNull { r -> min(ChartView.measure(names[r.entityId] ?: r.name) + 5f, 105f) } ?: 0f
 
-    fun height(rows: Int) = rows * ROW_HEIGHT + GRID_BOTTOM
+    /** The chart's height: its rows (64 px each when their names show inside, else 30) and the time axis under them. */
+    fun height(rows: Int, insideLabels: Boolean = false, showNames: Boolean = true) =
+        rows * (if (insideLabels && showNames) INSIDE_ROW_HEIGHT else ROW_HEIGHT) + GRID_BOTTOM
 
-    fun scene(rows: List<TimelineRow>, names: Map<String, String>, start: Long, end: Long, paddingYAxis: Float, widthCss: Float, ctx: VitroCardContext, showNames: Boolean = true): ChartScene {
+    fun scene(
+        rows: List<TimelineRow>, names: Map<String, String>, start: Long, end: Long, paddingYAxis: Float, widthCss: Float, ctx: VitroCardContext,
+        showNames: Boolean = true, insideLabels: Boolean = false,
+    ): ChartScene {
         val t = theme(ctx)
         val s = ChartScene()
-        val labelW = if (showNames) max(paddingYAxis, labelWidth(rows, names)) else paddingYAxis
-        val h = height(rows.size)
+        // Names in the column on the left: the grid starts past the widest. Inside: at the shared y-axis width.
+        val sideNames = showNames && !insideLabels
+        val labelW = if (sideNames) max(paddingYAxis, labelWidth(rows, names)) else paddingYAxis
+        val h = height(rows.size, insideLabels, showNames)
         // ECharts' outer bounds: the widest name's box (5 px left of the grid, cut at labelW) stays inside the chart.
-        val widest = if (showNames) rows.maxOfOrNull { r -> min(ChartView.width(names[r.entityId] ?: r.name), labelW) } ?: 0f else 0f
+        val widest = if (sideNames) rows.maxOfOrNull { r -> min(ChartView.width(names[r.entityId] ?: r.name), labelW) } ?: 0f else 0f
         val span = (end - start).toDouble().coerceAtLeast(1.0)
         val ticks = ECharts.timeTicks(start, end)
         val minutes = floor(span / 60000.0)
@@ -425,7 +447,7 @@ object HaTimelineChart {
             marginLeft = max(marginLeft, over1)
             marginRight = max(marginRight, over2)
         }
-        val nameLeft = if (showNames) max(labelW, widest + ChartText.LABEL_PAD_X + 5f) else labelW
+        val nameLeft = if (sideNames) max(labelW, widest + ChartText.LABEL_PAD_X + 5f) else labelW
         val left = max(nameLeft, labelW + marginLeft.toFloat())
         val right = rawRight + marginRight.toFloat()
         val grid = RectF(left, 10f, widthCss - right, h - GRID_BOTTOM)
@@ -451,7 +473,12 @@ object HaTimelineChart {
                     s.text(ChartScene.Text(label, r.left + 4f, cy, Paint.Align.LEFT, fg, false))
                 }
             }
-            if (showNames) s.text(ChartScene.Text(names[row.entityId] ?: row.name, grid.left - 5f, cy, Paint.Align.RIGHT, t.primaryTextColor, false, maxWidth = labelW))
+            val name = names[row.entityId] ?: row.name
+            if (sideNames) {
+                s.text(ChartScene.Text(name, grid.left - 5f, cy, Paint.Align.RIGHT, t.primaryTextColor, false, maxWidth = labelW))
+            } else if (showNames) {
+                s.text(ChartScene.Text(name, grid.left + INSIDE_PAD_LEFT, cy + INSIDE_PAD_TOP + ChartText.LABEL_H / 2, Paint.Align.LEFT, t.primaryTextColor, false))
+            }
         }
         // The grid moves off its configured `labelWidth` and right edge when a name's or a label's box doesn't fit: two
         // label passes then.

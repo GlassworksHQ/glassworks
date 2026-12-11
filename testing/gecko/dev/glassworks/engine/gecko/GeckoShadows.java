@@ -45,6 +45,13 @@ public final class GeckoShadows {
     public static int captures;
     public static final List<android.graphics.Bitmap> captured = new ArrayList<>();
 
+    /**
+     * When true, {@code ensureBuiltIn} answers with an extension Gecko has installed but not started (an empty
+     * baseUrl, #1890), and {@code installBuiltIn} answers with {@link #install}, which the test completes.
+     */
+    public static boolean helperNotRunning;
+    public static GeckoResult<WebExtension> install;
+
     private static GeckoRuntime runtime;
 
     public static void reset() {
@@ -58,6 +65,8 @@ public final class GeckoShadows {
         capture = "picture";
         captures = 0;
         captured.clear();
+        helperNotRunning = false;
+        install = null;
         runtime = null;
         setStatic(GeckoRuntime.class, "sRuntime", null);
     }
@@ -138,7 +147,14 @@ public final class GeckoShadows {
         @Implementation
         protected GeckoResult<WebExtension> ensureBuiltIn(String uri, String id) {
             events.add("extension " + uri + " " + id);
-            return GeckoResult.fromValue(allocate(WebExtension.class));
+            return GeckoResult.fromValue(helperNotRunning ? extension("") : allocate(WebExtension.class));
+        }
+
+        @Implementation
+        protected GeckoResult<WebExtension> installBuiltIn(String uri) {
+            events.add("extension.install " + uri);
+            install = new GeckoResult<>();
+            return install;
         }
     }
 
@@ -223,6 +239,15 @@ public final class GeckoShadows {
         protected void coverUntilFirstPaint(int color) {
             events.add(String.format("view.cover #%08x", color));
         }
+    }
+
+    /** An extension whose metadata has [baseUrl]: empty when Gecko has no running policy for it. */
+    public static WebExtension extension(String baseUrl) {
+        WebExtension.MetaData meta = allocate(WebExtension.MetaData.class);
+        setField(meta, WebExtension.MetaData.class, "baseUrl", baseUrl);
+        WebExtension ext = allocate(WebExtension.class);
+        setField(ext, WebExtension.class, "metaData", meta);
+        return ext;
     }
 
     /** The sender of a port: a page URL, top level or a frame. */

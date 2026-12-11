@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
-import org.json.JSONArray
 
 /**
  * Which More Info dialogs Vitro's sheet ([MoreInfoSheet]) draws, and which go to Home Assistant's frontend instead.
@@ -36,11 +35,11 @@ internal object MoreInfoRoute {
         if (s?.attributes?.containsKey("custom_ui_more_info") == true) "a custom more-info element (custom_ui_more_info)" else null
 
     /**
-     * What every control view of the sheet's own leaves to HA's frontend: a custom more-info element ([customUi]), and
-     * a group entity's members, which more-info-content lists under its control (`attributes.entity_id`).
+     * What every control view of the sheet's own leaves to HA's frontend: a custom more-info element ([customUi]). A
+     * group's or a scene's members, which more-info-content lists under its control, the sheet draws itself
+     * ([MoreInfoMembers], #1894).
      */
-    fun entityGap(domain: String, s: EntityState?): String? =
-        customUi(s) ?: if (memberCount(s) > 0) "a group's member list in $domain's dialog" else null
+    fun entityGap(s: EntityState?): String? = customUi(s)
 
     /** A domain HA has a dialog of its own for, which the sheet doesn't draw: HA's frontend, after [customUi]. */
     fun haDialog(domain: String, s: EntityState?): String? = customUi(s) ?: "$domain's dialog"
@@ -59,12 +58,6 @@ internal object MoreInfoRoute {
 
     /** `DOMAINS_HIDE_DEFAULT_MORE_INFO` whose state row is a control the sheet doesn't draw. */
     internal val HA_ROW_CONTROLS = setOf("input_text", "text")
-
-    private fun memberCount(s: EntityState?): Int = when (val v = s?.attributes?.get("entity_id")) {
-        is List<*> -> v.size
-        is JSONArray -> v.length()
-        else -> 0
-    }
 }
 
 /** HA's `supportsFeature`: [bit] is set in the entity's `supported_features`. */
@@ -72,8 +65,9 @@ internal fun EntityState?.supports(bit: Int): Boolean =
     ((this?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0) and bit != 0
 
 /**
- * What HA's lock and fan dialogs draw that the sheet's don't, by HA's `LockEntityFeature` and `FanEntityFeature` bits
- * (`src/data/lock.ts`, `src/data/fan.ts`): each sends the dialog to HA's frontend, with its reason.
+ * What HA's lock, fan and climate dialogs draw that the sheet's don't, by HA's `LockEntityFeature`, `FanEntityFeature`
+ * and `ClimateEntityFeature` bits (`src/data/lock.ts`, `src/data/fan.ts`, `src/data/feature/climate_entity_feature.ts`):
+ * each sends the dialog to HA's frontend, with its reason.
  */
 internal object MoreInfoGaps {
     const val LOCK_OPEN = 1
@@ -83,6 +77,24 @@ internal object MoreInfoGaps {
 
     /** more-info-lock's Open button, for a lock that supports `OPEN`. */
     fun lock(s: EntityState?): String? = if (s.supports(LOCK_OPEN)) "lock's Open button" else null
+
+    /** HA's `ClimateEntityFeature` bits behind the controls the sheet's climate view doesn't draw (#1906). */
+    const val CLIMATE_TARGET_HUMIDITY = 4
+    const val CLIMATE_FAN_MODE = 8
+    const val CLIMATE_SWING_MODE = 32
+    const val CLIMATE_SWING_HORIZONTAL_MODE = 512
+
+    /**
+     * more-info-climate's controls the sheet doesn't draw yet (#1906): the temperature/humidity toggle (`TARGET_HUMIDITY`
+     * alone), and the fan, swing and horizontal swing menus, each with its list (`fan_modes`, `swing_modes`,
+     * `swing_horizontal_modes`), as `render()` checks them.
+     */
+    fun climate(s: EntityState?): String? {
+        fun menu(bit: Int, list: String) = s.supports(bit) && s?.attributes?.get(list) != null
+        val gap = s.supports(CLIMATE_TARGET_HUMIDITY) || menu(CLIMATE_FAN_MODE, "fan_modes") ||
+            menu(CLIMATE_SWING_MODE, "swing_modes") || menu(CLIMATE_SWING_HORIZONTAL_MODE, "swing_horizontal_modes")
+        return if (gap) "climate's fan, swing and target humidity controls" else null
+    }
 
     /** more-info-fan's preset mode menu (with its `preset_modes`), its direction and its oscillation switch. */
     fun fan(s: EntityState?): String? {

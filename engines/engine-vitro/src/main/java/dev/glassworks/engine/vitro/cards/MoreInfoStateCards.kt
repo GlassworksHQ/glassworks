@@ -43,6 +43,7 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
  * | `alert` | `state-card-alert` | `state-info`, then its toggle while active (on, or acknowledged), else its state |
  * | `toggle` | `state-card-toggle` (an automation's) | `state-info`, then `ha-entity-toggle` |
  * | `event` | `state-card-event` | `state-info`, then the last event's time over its type |
+ * | `scene` | `state-card-scene` | `state-info`, then Activate (`ha-button` plain, small) |
  */
 @SuppressLint("ViewConstructor")
 internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val entityId: String) : FrameLayout(ctx.context) {
@@ -70,6 +71,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         "alert" -> buildAlert()
         "toggle" -> buildAlert(always = true)
         "event" -> buildEvent()
+        "scene" -> buildScene()
         else -> buildDisplay()
     }
 
@@ -217,6 +219,19 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             // formatEntityAttributeValue(stateObj, "event_type"): its label, else the type as sent.
             type.text = s?.attributes?.get("event_type")?.let { HaStateDisplay.attributeValue(s, "event_type", it, ctx.haConfig()) }.orEmpty()
         }
+    }
+
+    // ---- state-card-scene: Activate, a plain small ha-button (#1894) ----
+
+    private fun buildScene(): (EntityState?) -> Unit {
+        val info = StateInfo()
+        val button = HaButton(ctx, accent = false, small = true).apply {
+            setLabel(HaText.ui("ui.card.scene.activate"))
+            // activateScene (data/scene.ts).
+            setOnGuardedClick { ctx.callService("scene", "turn_on", JSONObject().put("entity_id", entityId), null) }
+        }
+        infoRow(info, button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.px(32f)), 8f)
+        return { s -> info.bind(s) }
     }
 
     // ---- state-card-button: Press, an ha-control-button with ha-action-result ----
@@ -420,7 +435,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
 
         /**
          * HA's `stateCardType` for [entityId] in state [s], among the rows this view draws: an unavailable (or missing)
-         * entity's row is `display`; select, input_select, button, input_button, alert and event have their own, and an automation its toggle.
+         * entity's row is `display`; select, input_select, button, input_button, alert, event and scene have their own, and an automation its toggle.
          */
         fun typeOf(entityId: String, s: EntityState?): String {
             if (s == null || s.state == "unavailable") return "display"
@@ -430,6 +445,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
                 "alert" -> "alert"
                 "event" -> "event"
                 "automation" -> "toggle"
+                "scene" -> "scene"
                 else -> "display"
             }
         }

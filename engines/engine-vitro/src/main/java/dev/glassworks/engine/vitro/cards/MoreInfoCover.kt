@@ -45,14 +45,14 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
 /**
  * A cover's More Info: HA 2026.12's dialog ([MoreInfoCoverView]) on that release and later, in HA's `.content`, and
  * the older one before it, the sheet's own ([MoreInfoSheet.Presenters.COVER], in its control padding). Neither goes
- * to HA's frontend, but for what every dialog leaves there (a custom more-info element, a group's member list).
+ * to HA's frontend, but for what every dialog leaves there (a custom more-info element).
  */
 internal object MoreInfoCoverPresenter : MoreInfoPresenter {
     override val domains = setOf("cover")
     override val padding = MoreInfoPadding.CONTENT
 
     override fun handOff(entityId: String, state: EntityState?): String? =
-        MoreInfoRoute.entityGap("cover", state)
+        MoreInfoRoute.entityGap(state)
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val ctx = host.ctx

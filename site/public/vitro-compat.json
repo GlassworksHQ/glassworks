@@ -5079,12 +5079,14 @@
           },
           "split_device_classes": {
             "values": [
-              false
+              false,
+              true
             ]
           },
           "label_position": {
             "values": [
-              "side"
+              "side",
+              "below"
             ]
           }
         }
