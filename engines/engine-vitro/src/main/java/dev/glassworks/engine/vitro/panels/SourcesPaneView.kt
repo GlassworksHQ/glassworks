@@ -1,0 +1,353 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.panels
+
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.cssText
+import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.ui.Inter
+
+/**
+ * The History panel's sources pane in its wide layout (#1736): `ha-filter-pane` as a 340 px column
+ * (`--ha-filter-pane-width` on `ha-panel-history`) beside the results, holding `ha-sources-picker` and the filters.
+ *
+ * - The header, 56 px over a divider: the active Sources chip, which closes the pane ([onClose]), and the clear button
+ *   while anything is picked ([onClear]).
+ * - `ha-sources-picker`: "No targets selected" in its box while nothing is picked; else `ha-target-picker`'s groups in
+ *   their bordered box, here the Entities group (`ha-target-picker-item-group`, open, its chevron to collapse it) with
+ *   a row per entity (`ha-target-picker-item-row`: its icon, name and context, and the remove button, [onRemove]).
+ *   Then "Add target" (`ha-generic-picker`'s add button).
+ * - The filters (`ha-filter-entity-types`, `ha-filter-integrations`), closed, each a 48 px header over a divider.
+ *
+ * What the pane doesn't draw yet goes to HA's frontend ([onFrontend]): the add-target picker and the filters' lists.
+ */
+internal class SourcesPaneView(
+    private val ctx: VitroCardContext,
+    private val query: HistoryQuery,
+    /** "Sources: N" (or "Sources"), as the toolbar's chip reads. */
+    label: String,
+    private val onClose: () -> Unit,
+    private val onClear: () -> Unit,
+    private val onRemove: (entityId: String) -> Unit,
+    private val onFrontend: () -> Unit,
+    /** The pane's state from the one this replaces ([state]): the Entities group open or not, and the scroll. */
+    restored: State = State(),
+    /** HA's `.disabled=${_isLoading}` while the history loads ([setDisabled]). */
+    disabled: Boolean = false,
+) : LinearLayout(ctx.context) {
+    private val theme = ctx.theme
+    private val content = LinearLayout(ctx.context).apply { orientation = VERTICAL }
+    private var entitiesOpen = restored.entitiesOpen
+    private val scroll = ScrollView(ctx.context)
+
+    /** What a pane drawn again keeps of this one: the Entities group open or not, and how far it's scrolled. */
+    data class State(val entitiesOpen: Boolean = true, val scrollY: Int = 0)
+
+    val state: State get() = State(entitiesOpen, scroll.scrollY)
+
+    /**
+     * The controls HA disables while the history loads: the header's chip and clear ([headerControls], built once), and
+     * the targets' remove buttons and Add target ([rowControls], built again with the rows).
+     */
+    private val headerControls = ArrayList<View>()
+    private val rowControls = ArrayList<View>()
+    private var disabled = disabled
+
+    /** While the history loads, as HA's pane and picker (`.disabled=${this._isLoading}`). */
+    fun setDisabled(value: Boolean) {
+        if (disabled == value) return
+        disabled = value
+        (headerControls + rowControls).forEach(::applyDisabled)
+    }
+
+    private fun applyDisabled(v: View) {
+        if (v is HaButton) v.setState(enabled = !disabled, loading = false) else {
+            v.isEnabled = !disabled
+            v.alpha = if (disabled) DISABLED_ALPHA else 1f
+        }
+    }
+
+    private fun <T : View> control(v: T, header: Boolean = false): T = v.also { (if (header) headerControls else rowControls) += it; applyDisabled(it) }
+
+    /**
+     * The targets' store subscriptions while the pane is attached: a row shows its entity as it is now (HA's
+     * `ha-target-picker-item-row` reads `hass.states`), so a new name, context, icon or "not found" draws the rows
+     * again. [shown] is what each row drew, to tell those from a state change that leaves the row as it is.
+     */
+    private val follows = HashMap<String, () -> Unit>()
+    private var shown: Map<String, List<Any?>> = emptyMap()
+
+    /** How many times the rows were drawn (tests). */
+    internal var builds = 0
+        private set
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        for (id in query.entityIds) {
+            if (id in follows) continue
+            follows[id] = ctx.store.subscribe(id) { _ ->
+                ctx.main.post { if (id in follows && rowKey(id) != shown[id]) build() }
+            }
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        follows.values.forEach { it() }
+        follows.clear()
+        super.onDetachedFromWindow()
+    }
+
+    /** What a target's row draws: its name and context, its icon, and whether HA has none of it. */
+    private fun rowKey(id: String): List<Any?> = listOf(pickerDisplay(id), MdiIcons.resolveIconName(null, iconState(id)), ctx.store.isMissing(id))
+
+    /** `ha-state-icon`'s entity: its state, or `{ entity_id, attributes: {} }` for one with none (its domain's icon). */
+    private fun iconState(id: String) = ctx.store[id] ?: dev.glassworks.engine.vitro.data.EntityState(id, "", emptyMap())
+
+    init {
+        orientation = VERTICAL
+        addView(header(label), LayoutParams(MATCH_PARENT, ctx.px(HistoryPanelView.HEADER) - hairline()))
+        addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
+        addView(scroll.apply {
+            isFillViewport = true
+            addView(content, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }, LayoutParams(MATCH_PARENT, 0, 1f))
+        build()
+        // As far down as the pane it replaces, once its rows are laid out (a scroll before that has nowhere to go).
+        if (restored.scrollY > 0) content.addOnLayoutChangeListener(object : OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                if (b - t <= 0) return
+                content.removeOnLayoutChangeListener(this)
+                scroll.post { scroll.scrollTo(0, restored.scrollY) }
+            }
+        })
+    }
+
+    private fun hairline() = ctx.px(1f).coerceAtLeast(1)
+
+    private fun color(name: String, fallback: Int): Int =
+        theme.vars[name]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: fallback
+
+    private fun divider(): View = View(ctx.context).apply { setBackgroundColor(theme.dividerColor) }
+
+    /** `.header`: the active chip and, with a count, `mdi:filter-variant-remove`, 16 px inside. */
+    private fun header(label: String): View {
+        val row = LinearLayout(ctx.context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+        }
+        row.addView(control(sourcesChip(ctx, label, active = true) { if (!disabled) onClose() }, header = true), LayoutParams(WRAP_CONTENT, ctx.px(32f)))
+        row.addView(View(ctx.context), LayoutParams(0, 1, 1f))
+        if (query.targetCount > 0) {
+            row.addView(control(iconButton("mdi:filter-variant-remove", theme.primaryTextColor, HaText.ui("ui.components.subpage-data-table.clear_filter"), 48f) { onClear() }, header = true),
+                LayoutParams(ctx.px(48f), ctx.px(48f)))
+        }
+        return row
+    }
+
+    private fun iconButton(icon: String, tint: Int, name: String, size: Float, onClick: () -> Unit): View = FrameLayout(ctx.context).apply {
+        addView(MdiIconView(ctx.context).apply { setIcon(icon, tint) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        contentDescription = name
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { if (isEnabled) onClick() }
+        minimumWidth = ctx.px(size)
+    }
+
+    private fun build() {
+        content.removeAllViews()
+        builds++
+        rowControls.clear()
+        shown = query.entityIds.associateWith(::rowKey)
+        val ids = query.entityIds
+        if (ids.isEmpty()) {
+            // `.description`: 92 px at least, 16 px from the sides and the header, 24 px inside, centered.
+            val box = FrameLayout(ctx.context).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = 12f * ctx.dp
+                    // `--ha-color-fill-neutral-quiet-resting`: neutral-05 dark, neutral-95 light (as More Info's Stop).
+                    setColor(color("ha-color-fill-neutral-quiet-resting", if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt()))
+                }
+                setPadding(ctx.px(24f), 0, ctx.px(24f), 0)
+                minimumHeight = ctx.px(92f)
+            }
+            val text = cssText(ctx, 14f, theme.secondaryTextColor).apply {
+                text = HaText.ui("ui.panel.history.no_targets")
+                gravity = Gravity.CENTER
+            }
+            lineBox(ctx, text, 14f, 1.5f)
+            box.addView(text, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
+            content.addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                setMargins(ctx.px(16f), ctx.px(16f), ctx.px(16f), 0)
+            })
+        }
+        // `ha-target-picker`: 16 px inside, none over it under the description.
+        val picker = LinearLayout(ctx.context).apply {
+            orientation = VERTICAL
+            setPadding(ctx.px(16f), if (ids.isEmpty()) 0 else ctx.px(16f), ctx.px(16f), ctx.px(16f))
+        }
+        if (ids.isNotEmpty()) picker.addView(groups(ids), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // `.add-target-wrapper`: 12 px over `ha-generic-picker`'s add button (`size="s"`, `appearance="filled"`).
+        val add = HaButton(ctx, accent = false, small = true, filled = true).apply {
+            setLabel(HaText.ui("ui.components.target-picker.add_target"))
+            setStartIcon("mdi:playlist-plus")
+            setState(enabled = true, loading = false)
+            setOnClickListener { if (!disabled) onFrontend() }
+        }
+        control(add)
+        picker.addView(add, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { topMargin = ctx.px(12f) })
+        content.addView(picker, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // `.filters`: a divider over the filters, each closed.
+        content.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
+        for (key in listOf("ui.components.filter-entity-types.caption", "ui.panel.config.integrations.caption")) {
+            content.addView(filterHeader(HaText.ui(key)), LayoutParams(MATCH_PARENT, ctx.px(48f)))
+            content.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
+        }
+    }
+
+    /** `.item-groups`: a 1 px divider-colored border, `--ha-border-radius-lg` (12 px), around the Entities group. */
+    private fun groups(ids: List<String>): View {
+        val box = LinearLayout(ctx.context).apply {
+            orientation = VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = 12f * ctx.dp
+                setStroke(hairline(), theme.dividerColor)
+            }
+            val p = hairline()
+            setPadding(p, p, p, p)
+            clipToOutline = true
+        }
+        // The group's summary: `--ha-color-surface-low`, 4 px 8 px inside, the chevron first, a bold label.
+        val summary = LinearLayout(ctx.context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.px(8f), ctx.px(4f), ctx.px(8f), ctx.px(4f))
+            setBackgroundColor(color("ha-color-surface-low", theme.backgroundColor))
+            isClickable = true
+        }
+        val chevron = MdiIconView(ctx.context).apply { setIcon("mdi:chevron-down", theme.primaryTextColor) }
+        chevron.rotation = if (entitiesOpen) 180f else 0f
+        summary.addView(chevron, LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
+        val heading = cssText(ctx, 14f, theme.primaryTextColor, 700).apply {
+            text = HaText.ui("ui.components.target-picker.type.entities") +
+                if (entitiesOpen) "" else " (${ids.size})"
+        }
+        lineBox(ctx, heading, 14f, 1.5f)
+        summary.addView(heading, LayoutParams(0, WRAP_CONTENT, 1f))
+        summary.contentDescription = heading.text
+        summary.setOnClickListener {
+            entitiesOpen = !entitiesOpen
+            build()
+        }
+        box.addView(summary, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (entitiesOpen) for (id in ids) box.addView(entityRow(id), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        return box
+    }
+
+    /**
+     * `ha-target-picker-item-row` for an entity: `ha-state-icon` (24 px, `--ha-color-on-neutral-normal`) 16 px in, the
+     * name (`computeEntityPickerDisplay`'s primary) and its context under it (area and device, " ▸ "), and the remove
+     * button (`mdi:close`, 32 px) 16 px from the end. An entity HA has none of ([EntityStore.isMissing]: HA answered
+     * for it without one) is the `.error` row: its id over "Entity not found", on the warning's quiet fill.
+     */
+    private fun entityRow(id: String): View {
+        val notFound = ctx.store.isMissing(id)
+        val row = LinearLayout(ctx.context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+            minimumHeight = ctx.px(ROW)
+            if (notFound) setBackgroundColor(color("ha-color-fill-warning-quiet-resting", if (theme.dark) 0xFF2A0800.toInt() else 0xFFFFF0E5.toInt()))
+        }
+        val iconColor = color("ha-color-on-neutral-normal", theme.secondaryTextColor)
+        row.addView(MdiIconView(ctx.context).apply { setIcon(MdiIcons.resolveIconName(null, iconState(id)), iconColor) },
+            LayoutParams(ctx.px(24f), ctx.px(24f)))
+        val (primary, context) = pickerDisplay(id)
+        val secondary = if (notFound) HaText.ui("ui.components.target-picker.entity_not_found") else context
+        val texts = LinearLayout(ctx.context).apply { orientation = VERTICAL }
+        val name = cssText(ctx, 14f, theme.primaryTextColor).apply {
+            text = primary
+            maxLines = 1
+        }
+        lineBox(ctx, name, 14f, 1.5f)
+        texts.addView(name, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (secondary != null) {
+            val tint = if (notFound) color("ha-color-on-warning-normal", if (theme.dark) 0xFFF36D00.toInt() else 0xFFB45309.toInt()) else theme.secondaryTextColor
+            val line = cssText(ctx, 12f, tint).apply {
+                text = secondary
+                maxLines = 1
+            }
+            lineBox(ctx, line, 12f, SUPPORTING_LINE / 12f)
+            texts.addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            // A two-line row: 12 px over and under its lines (HA's capture: 65.6 px).
+            row.setPadding(row.paddingLeft, ctx.px(12f), row.paddingRight, ctx.px(12f))
+        }
+        row.addView(texts, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(16f) })
+        // HA's label: `ui.common.remove` alone.
+        row.addView(control(iconButton("mdi:close", theme.primaryTextColor, HaText.ui("ui.common.remove"), 32f) { onRemove(id) }),
+            LayoutParams(ctx.px(32f), ctx.px(32f)))
+        return row
+    }
+
+    /**
+     * `computeEntityPickerDisplay`: the entity's own name (else its device's, else its id) and, under it, its area and
+     * its device when the name is the entity's own. Without a state, the id alone (HA's `{ primary: item }`).
+     */
+    private fun pickerDisplay(id: String): Pair<String, String?> {
+        val s = ctx.store[id] ?: return id to null
+        val parts = HaDisplay.nameParts(id, s.friendlyName ?: id)
+        val primary = parts.entity ?: parts.device ?: id
+        val secondary = listOfNotNull(parts.area, if (parts.entity != null) parts.device else null)
+            .joinToString(" ▸ ").ifEmpty { null }
+        return primary to secondary
+    }
+
+    /** A filter's closed `ha-expansion-panel` (`left-chevron`): 48 px, 8 px in, the chevron, a medium label. */
+    private fun filterHeader(label: String): View {
+        val row = LinearLayout(ctx.context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
+            isClickable = true
+            contentDescription = label
+            setOnClickListener { onFrontend() }
+        }
+        row.addView(MdiIconView(ctx.context).apply { setIcon("mdi:chevron-down", theme.primaryTextColor) },
+            LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
+        val text = cssText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM).apply { this.text = label }
+        lineBox(ctx, text, 14f, 1.5f)
+        row.addView(text, LayoutParams(0, WRAP_CONTENT, 1f))
+        return row
+    }
+
+    companion object {
+        /** `--ha-filter-pane-width` as the History panel sets it, CSS px. */
+        const val WIDTH = 340f
+
+        /** A disabled control's opacity (`--ha-button-disabled-opacity`, webawesome's disabled). */
+        const val DISABLED_ALPHA = 0.5f
+
+        /** A target row: `ha-list-item-base`'s 56 px at least. */
+        const val ROW = 56f
+
+        /** The supporting text's line under a row's name: 20.6 px in HA's capture (12 px text). */
+        const val SUPPORTING_LINE = 20.58f
+    }
+}

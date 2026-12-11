@@ -202,11 +202,14 @@ class HistoryQueryTest {
     }
 
     @Test
-    fun onlyTheHistoryPanelAtANarrowWidthWithEntitiesIsNative() {
+    fun onlyTheHistoryPanelWithEntitiesIsNative() {
         val url = "http://192.0.2.10:8123/history?entity_id=sensor.temp"
         assertNull(NativePanels.frontendReason(url, 720f, never()))
         assertNull("HA's own breakpoint", NativePanels.frontendReason(url, 870f, never()))
-        assertNotNull("the sources pane", NativePanels.frontendReason(url, 871f, never()))
+        assertNull("its wide layout, beside the sources pane", NativePanels.frontendReason(url, 1280f, never()))
+        // Until HA's words for the pane are in (its config fragment's), the wide layout is HA's; the narrow needs none.
+        assertNotNull(NativePanels.frontendReason(url, 1280f, never()) { k -> if (k.startsWith("ui.panel.config.")) "" else "x" })
+        assertNull(NativePanels.frontendReason(url, 720f, never()) { k -> if (k.startsWith("ui.panel.config.")) "" else "x" })
         assertNotNull("a device target", NativePanels.frontendReason("$url&device_id=d1", 720f, never()))
         assertNull("nothing picked: its start state", NativePanels.frontendReason("http://192.0.2.10:8123/history", 720f, never()))
         assertNotNull("another panel", NativePanels.frontendReason("http://192.0.2.10:8123/logbook", 720f, never()))

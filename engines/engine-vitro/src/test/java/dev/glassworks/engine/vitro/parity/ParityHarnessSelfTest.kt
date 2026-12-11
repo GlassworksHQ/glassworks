@@ -389,17 +389,21 @@ class ParityHarnessSelfTest {
 
     /** A `panel` case (#1736): a page of HA's frontend by its URL, which Vitro hands to HA's frontend for now. */
     @Test
-    fun aPanelCaseIsHasPageRoutedToItsFrontend() {
+    fun aPanelCaseIsRoutedWhereVitroDrawsIt() {
         val root = ParityFiles.committed
         val ok = ParityCase.parse("p", JSONObject().put("panel", "/history?entity_id=sensor.a").put("route", "frontend"))
         assertEquals("/history?entity_id=sensor.a", ok.panel)
-        assertEquals(ParityRoute.FRONTEND, ParityRoute.of(ok, root)?.first)
-        assertTrue(ParityRoute.of(ok, root)?.second.orEmpty().contains("history panel"))
-        // Native where Vitro draws it: HA's narrow layout (the Mirror, 720 px), entity targets.
+        // Native where Vitro draws it, entity targets: HA's narrow layout (the Mirror, 720 px) and its wide one beside
+        // the sources pane (the S1, 960 px; no frame: the widest).
         val mirror = ParityFrame.load().first { it.id == "mirror" }
         val s1 = ParityFrame.load().first { it.id == "s1" }
         assertEquals(ParityRoute.NATIVE, ParityRoute.of(ok, root, mirror)?.first)
-        assertEquals(ParityRoute.FRONTEND, ParityRoute.of(ok, root, s1)?.first)
+        assertEquals(ParityRoute.NATIVE, ParityRoute.of(ok, root, s1)?.first)
+        assertEquals(ParityRoute.NATIVE, ParityRoute.of(ok, root)?.first)
+        // HA's frontend for what it doesn't draw: a device target, with why.
+        val device = ParityCase.parse("d", JSONObject().put("panel", "/history?device_id=d1").put("route", "frontend"))
+        assertEquals(ParityRoute.FRONTEND, ParityRoute.of(device, root, s1)?.first)
+        assertTrue(ParityRoute.of(device, root, s1)?.second.orEmpty().contains("history panel"))
         val narrowOnly = ParityCase.parse("n", JSONObject().put("panel", "/history?entity_id=sensor.a").put("route", "native").put("frames", org.json.JSONArray().put("mirror")))
         assertEquals("by its narrowest frame", ParityRoute.NATIVE, ParityRoute.of(narrowOnly, root)?.first)
         fun refused(o: JSONObject) = runCatching { ParityCase.parse("p", o) }.isFailure
