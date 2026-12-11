@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.view.View
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
 /**
@@ -48,6 +49,12 @@ internal interface MoreInfoPresenter {
      */
     fun handOff(entityId: String, state: EntityState?): String? =
         MoreInfoRoute.entityGap(state)
+
+    /**
+     * [handOff], for a presenter that also decides by what the connection of [store] has learned about the entity
+     * (a camera's `camera/capabilities`). [store] is null where there's none to ask.
+     */
+    fun handOff(entityId: String, state: EntityState?, store: EntityStore?): String? = handOff(entityId, state)
 
     /** Adds the dialog's views to [host]'s body, for [entityId] as [initial] has it, and returns what follows it. */
     fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding
