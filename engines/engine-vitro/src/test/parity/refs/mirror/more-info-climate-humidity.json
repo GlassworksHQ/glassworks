@@ -2,7 +2,7 @@
  "case": "more-info-climate-humidity",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "3fafcac10979463e268b0bfe566ba85c4119ed0489c0d0400f62853c7c303910",
+ "pngSha256": "cbaa996f0049616646c80c1ac453e37a90ff48165f319b63c4ee1a2dc13bdaa7",
  "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -36,9 +36,22 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "Living Room",
+   "x": 60,
+   "y": 18,
+   "w": 79,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "Thermostat",
    "x": 60,
-   "y": 22,
+   "y": 34,
    "w": 104,
    "h": 24,
    "size": 20,
@@ -285,7 +298,8 @@
     "ei": "climate.living_room",
     "pl": "demo",
     "di": "device-1",
-    "en": "Thermostat"
+    "en": "Thermostat",
+    "np": "device"
    }
   ],
   "devices": [

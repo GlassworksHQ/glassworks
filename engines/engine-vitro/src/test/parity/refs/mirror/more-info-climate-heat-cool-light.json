@@ -2,7 +2,7 @@
  "case": "more-info-climate-heat-cool-light",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "7bafaa061d3f6df59d40b67e89eef08eb1b3d00c68dd6f638c22707ed0c0f547",
+ "pngSha256": "508348068cbf53f7df29d09d83c5af7466c33f0afd5424c09f7ed5bb4d51097c",
  "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -36,9 +36,22 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "Living Room",
+   "x": 60,
+   "y": 18,
+   "w": 79,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "Thermostat",
    "x": 60,
-   "y": 22,
+   "y": 34,
    "w": 104,
    "h": 24,
    "size": 20,
@@ -222,7 +235,8 @@
     "ei": "climate.living_room",
     "pl": "demo",
     "di": "device-1",
-    "en": "Thermostat"
+    "en": "Thermostat",
+    "np": "device"
    }
   ],
   "devices": [

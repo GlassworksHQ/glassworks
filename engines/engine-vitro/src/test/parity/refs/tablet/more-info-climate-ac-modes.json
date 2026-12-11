@@ -2,7 +2,7 @@
  "case": "more-info-climate-ac-modes",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "a336aed84073c646eac3aa331125a243a85358a5a14608070fd4432287ec91a3",
+ "pngSha256": "e21fb288b1693200c2354cdd18b78ff3b570d337917fc509be128a83f8b81120",
  "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -37,9 +37,22 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "Living Room",
+   "x": 60,
+   "y": 18,
+   "w": 79,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "Thermostat",
    "x": 60,
-   "y": 22,
+   "y": 34,
    "w": 104,
    "h": 24,
    "size": 20,
@@ -313,7 +326,8 @@
     "ei": "climate.living_room",
     "pl": "demo",
     "di": "device-1",
-    "en": "Thermostat"
+    "en": "Thermostat",
+    "np": "device"
    }
   ],
   "devices": [
