@@ -2824,11 +2824,15 @@ class HaDashboardClientTest {
         )
         server.entityRegistryDisplay = JSONObject("""{"entities": [{"ei": "climate.lounge", "ai": "lounge"}, {"ei": "sensor.lounge_t", "ai": "lounge"}], "entity_categories": {}}""")
         server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge", "temperature_entity_id": "sensor.lounge_t"}]""")
+        // The sensor class's name in the user's language (`hass.localize`'s `entity_component` words), not HA's English fallback.
+        server.componentTranslations = JSONObject().put("component.sensor.entity_component.temperature.name", "Température")
         val c = connected()
+        awaitCondition("the sensor words") { HaDisplay.deviceClassName("sensor", "temperature") == "Température" }
         c.fetchDashboard("climate")
         awaitCondition("the Climate panel") { listener.configs.any { it.first == "climate" } }
         val view = listener.configs.last { it.first == "climate" }.second.views.single()
         assertTrue(view.subview)
+        assertEquals("Température", view.sections.flatMap { it.cards }.first { it.raw.optString("entity") == "sensor.lounge_t" }.raw.optString("name"))
         val tiles = view.sections.flatMap { it.cards }.filter { it.type == "tile" }
             .map { it.raw.optString("entity") to it.raw.optJSONArray("features")?.optJSONObject(0)?.optString("type") }
         assertEquals(listOf("sensor.lounge_t" to "trend-graph", "climate.lounge" to "target-temperature"), tiles)
