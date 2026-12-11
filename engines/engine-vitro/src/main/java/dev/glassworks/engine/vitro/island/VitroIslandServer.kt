@@ -150,6 +150,9 @@ class VitroIslandServer(
     /** [IslandIngressServer]'s origin, once an ingress path started it. */
     internal val ingressOrigin: String? get() = ingress.origin
 
+    /** Starts the ingress origin, for an island page to name ([IslandIngressServer]); null when it can't listen. */
+    internal fun startIngress(): String? = runCatching { ingress.ensureStarted() }.getOrNull()
+
     /** Guards a slot's removal against a socket of that slot registering at the same time. */
     private val slotLock = Any()
 
@@ -346,6 +349,8 @@ class VitroIslandServer(
             val target = req.rawTarget?.takeIf { it.startsWith("/") } ?: req.target
             return ingress.redirect(if (inside) target.removePrefix(capPath) else target)
         }
+        // No other WebSocket than the bridge's here: none goes to Home Assistant from this origin, with its token.
+        if (WebSocketStreams.key(req) != null) return HttpResponse.text(404, "Not found")
         if (!inside) {
             // Another app on the device must not borrow the panel's Home Assistant session.
             if (!referredFromInside(req)) return refused(req, path)

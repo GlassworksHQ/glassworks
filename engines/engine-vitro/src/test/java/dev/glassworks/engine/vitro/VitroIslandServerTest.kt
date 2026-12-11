@@ -91,7 +91,29 @@ class VitroIslandServerTest {
 
     private fun fakeHa(req: HttpRequest): HttpResponse {
         haSeen += Seen(req.target, req.method, req.headers["authorization"], String(req.body, Charsets.UTF_8), req.headers["x-requested-with"], req.headers["cookie"], req.rawTarget)
+        val wsKey = dev.glassworks.web.WebSocketStreams.key(req)
         return when {
+            // An add-on's WebSocket through ingress (Scrypted's engine.io), or one of HA's API: each line comes back
+            // as "echo:" and it.
+            wsKey != null && (req.path == "/api/hassio_ingress/fake-ingress-token/ws" || req.path == "/api/echo_ws") ->
+                HttpResponse(
+                    101,
+                    mapOf(
+                        "Upgrade" to "websocket", "Connection" to "Upgrade",
+                        "Sec-WebSocket-Accept" to dev.glassworks.web.WebSocketStreams.accept(wsKey),
+                    ) + (req.headers["sec-websocket-protocol"]?.let { mapOf("Sec-WebSocket-Protocol" to it.substringBefore(',').trim()) } ?: emptyMap()),
+                    ByteArray(0),
+                    HttpResponse.Upgrade(10_000) { i, o ->
+                        val ws = dev.glassworks.web.WebSocketStreams(i, o)
+                        val input = java.io.BufferedInputStream(ws.input)
+                        while (true) {
+                            val line = generateSequence { input.read().takeIf { it >= 0 && it != '\n'.code } }
+                                .map { it.toChar() }.joinToString("")
+                            if (line.isEmpty()) break
+                            ws.output.write("echo:$line\n".toByteArray()); ws.output.flush()
+                        }
+                    },
+                )
             req.path == "/local/custom-card.js" ->
                 HttpResponse(200, mapOf("Content-Type" to "application/javascript; charset=utf-8"), "customElements.define('x-card', class {});".toByteArray())
             // The page moves to another Home Assistant while this request is on its way, then HA redirects.
@@ -1288,6 +1310,195 @@ class VitroIslandServerTest {
         val (code, _) = raw(ingress, "GET", "/api/hassio_ingress/fake-ingress-token/x@evil.example/y", mapOf("Cookie" to "ingress_session=0123abcdef"))
         assertEquals(200, code)
         assertEquals("/api/hassio_ingress/fake-ingress-token/x@evil.example/y", haSeen.single().target)
+    }
+
+    /** A WebSocket client for [origin] (the island's or the ingress one), at the raw [target]. [status] is the answer's first line. */
+    private inner class WsClient(origin: String, target: String, headers: Map<String, String> = emptyMap(), protocol: String? = null) {
+        private val port = origin.substringAfterLast(':').toInt()
+        private val sock = java.net.Socket(loopback, port).apply { soTimeout = 5_000 }
+        private val input = java.io.BufferedInputStream(sock.getInputStream())
+        private val out = sock.getOutputStream()
+        val status: String
+        val answer = HashMap<String, String>()
+
+        init {
+            val req = StringBuilder("GET $target HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n")
+                .append("Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n")
+                .append("Sec-WebSocket-Version: 13\r\n")
+            protocol?.let { req.append("Sec-WebSocket-Protocol: ").append(it).append("\r\n") }
+            headers.forEach { (k, v) -> req.append(k).append(": ").append(v).append("\r\n") }
+            out.write(req.append("\r\n").toString().toByteArray()); out.flush()
+            status = readLine()
+            while (true) {
+                val h = readLine()
+                if (h.isEmpty()) break
+                answer[h.substringBefore(':').trim().lowercase()] = h.substringAfter(':').trim()
+            }
+        }
+
+        val upgraded get() = status.startsWith("HTTP/1.1 101")
+
+        private fun readLine(): String {
+            val sb = StringBuilder()
+            while (true) {
+                val c = input.read()
+                if (c < 0 || c == '\n'.code) return sb.toString().trimEnd('\r')
+                sb.append(c.toChar())
+            }
+        }
+
+        /** The next text message, or null once the other end closed. */
+        fun receive(): String? {
+            while (true) {
+                val b0 = input.read(); if (b0 < 0) return null
+                val b1 = input.read(); if (b1 < 0) return null
+                var len = (b1 and 0x7f).toLong()
+                if (len == 126L) len = ((input.read() shl 8) or input.read()).toLong()
+                val payload = ByteArray(len.toInt())
+                var got = 0
+                while (got < payload.size) { val n = input.read(payload, got, payload.size - got); if (n < 0) return null; got += n }
+                when (b0 and 0x0f) {
+                    0x1 -> return String(payload, Charsets.UTF_8)
+                    0x8 -> return null
+                }
+            }
+        }
+
+        fun say(text: String) {
+            val payload = text.toByteArray()
+            val mask = byteArrayOf(9, 8, 7, 6)
+            out.write(byteArrayOf(0x81.toByte(), (0x80 or payload.size).toByte()) + mask)
+            out.write(ByteArray(payload.size) { (payload[it].toInt() xor mask[it and 3].toInt()).toByte() })
+            out.flush()
+        }
+
+        fun close() = runCatching { sock.close() }
+    }
+
+    /**
+     * scrypted-camera-card's engine.io socket through HA's ingress (#1923, part 3): on the ingress origin, from the
+     * island page (its Origin the island's) or an add-on's page there, it's tunneled to HA with the page's
+     * `ingress_session` cookie alone and never a token, its frames both ways untouched.
+     */
+    @Test
+    fun anIngressWebSocketIsTunneledWithItsSessionCookieAlone() {
+        val ingress = ingressOrigin()
+        val base = island.ensureStarted()
+        val target = "/api/hassio_ingress/fake-ingress-token/ws?EIO=4&transport=websocket"
+        for (origin in listOf(base, ingress)) {
+            val ws = WsClient(ingress, target, mapOf("Origin" to origin, "Cookie" to "other=1; ingress_session=0123abcdef"), protocol = "chat, other")
+            try {
+                assertTrue("$origin: ${ws.status}", ws.upgraded)
+                assertEquals("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", ws.answer["sec-websocket-accept"])
+                assertEquals("the protocol HA chose", "chat", ws.answer["sec-websocket-protocol"])
+                ws.say("2probe\n")
+                assertEquals("echo:2probe\n", ws.receive())
+                ws.say("again\n")
+                assertEquals("echo:again\n", ws.receive())
+            } finally {
+                ws.close()
+            }
+            val seen = haSeen.single()
+            assertEquals(target, seen.target)
+            assertEquals("ingress_session=0123abcdef", seen.cookie)
+            assertNull("an add-on never gets the panel's token", seen.authorization)
+            haSeen.clear()
+        }
+    }
+
+    /**
+     * What gets no socket on the ingress origin: a page of another origin (a cross-site page can't ride the cookie), a
+     * socket without a session, a target naming another host, a path that isn't ingress. HA hears nothing of them.
+     */
+    @Test
+    fun anIngressWebSocketFromAnotherOriginOrWithoutASessionIsRefused() {
+        val ingress = ingressOrigin()
+        val base = island.ensureStarted()
+        val target = "/api/hassio_ingress/fake-ingress-token/ws"
+        val session = "ingress_session=0123abcdef"
+        val refusals = listOf(
+            target to mapOf("Cookie" to session),
+            target to mapOf("Cookie" to session, "Origin" to "http://evil.example"),
+            target to mapOf("Cookie" to session, "Origin" to "http://127.0.0.1:1"),
+            target to mapOf("Cookie" to session, "Origin" to "null"),
+            target to mapOf("Origin" to base),
+            target to mapOf("Origin" to base, "Cookie" to "ingress_session=a,b"),
+            "http://evil.example$target" to mapOf("Cookie" to session, "Origin" to base),
+            "//evil.example$target" to mapOf("Cookie" to session, "Origin" to base),
+            "/api/echo_ws" to mapOf("Cookie" to session, "Origin" to base),
+            "${island.capPath}/api/echo_ws" to mapOf("Cookie" to session, "Origin" to base),
+            "/api/hassio_ingress/..%2F..%2Fapi/echo_ws" to mapOf("Cookie" to session, "Origin" to base),
+        )
+        for ((t, headers) in refusals) {
+            val ws = WsClient(ingress, t, headers)
+            ws.close()
+            assertFalse("$t $headers: ${ws.status}", ws.upgraded)
+            assertTrue("$t $headers: ${ws.status}", Regex("HTTP/1.1 4\\d\\d .*").matches(ws.status))
+        }
+        assertTrue("Home Assistant heard nothing", haSeen.isEmpty())
+    }
+
+    /** A socket HA turns down: the page hears HA's answer, never a 101. */
+    @Test
+    fun anIngressWebSocketHomeAssistantRefusesIsNotUpgraded() {
+        val ingress = ingressOrigin()
+        val ws = WsClient(ingress, "/api/hassio_ingress/other-token/ws", mapOf("Origin" to island.ensureStarted(), "Cookie" to "ingress_session=0123abcdef"))
+        ws.close()
+        assertEquals("HTTP/1.1 404 Not Found", ws.status)
+        assertEquals("/api/hassio_ingress/other-token/ws", haSeen.single().target)
+    }
+
+    /**
+     * The island origin tunnels no WebSocket to Home Assistant: one to ingress is sent to the ingress origin (which a
+     * socket doesn't follow: the island page opens it there itself), and one to HA's API, with the capability or not,
+     * is refused rather than asked of HA as a plain request.
+     */
+    @Test
+    fun theIslandOriginTunnelsNoWebSocket() {
+        val (_, url) = island.registerSlot(RecordingSlot())
+        val base = island.ensureStarted()
+        val ingressWs = WsClient(base, "/api/hassio_ingress/fake-ingress-token/ws", mapOf("Origin" to base, "Cookie" to "ingress_session=0123abcdef"))
+        ingressWs.close()
+        assertTrue(ingressWs.status, ingressWs.status.startsWith("HTTP/1.1 307"))
+        for ((t, headers) in listOf(
+            "${island.capPath}/api/echo_ws" to mapOf("Origin" to base),
+            "/api/echo_ws" to mapOf("Origin" to base, "Referer" to url),
+            "${island.capPath}/local/echo_ws" to emptyMap(),
+        )) {
+            val ws = WsClient(base, t, headers)
+            ws.close()
+            assertFalse("$t: ${ws.status}", ws.upgraded)
+            assertTrue("$t: ${ws.status}", Regex("HTTP/1.1 4\\d\\d .*").matches(ws.status))
+        }
+        assertTrue("Home Assistant heard nothing", haSeen.isEmpty())
+    }
+
+    /**
+     * The ingress origin asks only the configured Home Assistant, parsed once: `http` or `https`, a host and a port.
+     * An address that is anything else (another scheme, a user, a path, a query) gets nothing asked of it, by a
+     * request or a socket; plain `http` is plain only to the address configured as such.
+     */
+    @Test
+    fun theIngressOriginAsksNothingOfAnAddressThatIsntHomeAssistants() {
+        val ingress = ingressOrigin()
+        val base = island.ensureStarted()
+        val port = ha.localPort
+        for (bad in listOf(
+            "ftp://127.0.0.1:$port", "file:///etc", "jar:http://127.0.0.1:$port/x!/", "http://user@127.0.0.1:$port",
+            "http://127.0.0.1:$port/some/path", "http://127.0.0.1:$port?x=1", "http://127.0.0.1:$port#f", "http://:$port", "not a url",
+        )) {
+            haBase = bad
+            val reply = get("$ingress/api/hassio_ingress/fake-ingress-token/x", headers = mapOf("Cookie" to "ingress_session=0123abcdef"), capability = false)
+            assertEquals(bad, 503, reply.code)
+            val ws = WsClient(ingress, "/api/hassio_ingress/fake-ingress-token/ws", mapOf("Origin" to base, "Cookie" to "ingress_session=0123abcdef"))
+            ws.close()
+            assertTrue("$bad: ${ws.status}", ws.status.startsWith("HTTP/1.1 503"))
+        }
+        assertTrue("Home Assistant heard nothing", haSeen.isEmpty())
+        // As configured, http or https, with or without its trailing slash.
+        for (good in listOf("http://127.0.0.1:$port", "http://127.0.0.1:$port/", "https://homeassistant.local:8123", "http://homeassistant.local")) {
+            assertEquals(good, good.trimEnd('/'), dev.glassworks.engine.vitro.island.IslandIngressServer.haHome(good).toString())
+        }
     }
 
     /**

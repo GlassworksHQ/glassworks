@@ -69,9 +69,11 @@ class HttpResponse(
     /**
      * What runs on an upgraded connection until it returns; then the connection closes. It runs on the request's
      * worker, or on a thread of its own when the server has [HttpServer]'s `upgradeThreads`. No request deadline any
-     * more: a read waits at most [idleMs].
+     * more: a read waits at most [idleMs] (0: no limit). [abandoned] runs instead of [run] when the server won't hand the
+     * connection over after all (no upgrade thread free, the answer replaced, or the 101 not written): what the
+     * handler opened for [run] (a socket to another server) is closed there.
      */
-    class Upgrade(val idleMs: Int, val run: (InputStream, OutputStream) -> Unit)
+    class Upgrade(val idleMs: Int, val abandoned: (() -> Unit)? = null, val run: (InputStream, OutputStream) -> Unit)
 
     companion object {
         fun html(status: Int, html: String, extra: Map<String, String> = emptyMap()) =
@@ -226,6 +228,7 @@ class HttpServer(
             try { checkHeaders(res) } catch (t: Throwable) {
                 log("[$id] ${req.method} ${req.path} failed: $t")
                 res.onDone?.invoke()
+                res.upgrade?.abandoned?.invoke()
                 res = HttpResponse.text(500, "Something went wrong on the panel.")
             }
             val slots = upgradeSlots
@@ -233,12 +236,16 @@ class HttpServer(
                 slot = slots.tryAcquire()
                 if (!slot) {
                     res.onDone?.invoke()
+                    res.upgrade?.abandoned?.invoke()
                     res = HttpResponse.text(503, "Too many open connections. Try again in a moment.")
                 }
             }
             log("[$id] ${req.method} ${req.path} -> ${res.status}")
             try {
                 write(sock.getOutputStream(), res, head = req.method == "HEAD")
+            } catch (e: IOException) {
+                res.upgrade?.abandoned?.invoke()
+                throw e
             } finally {
                 res.onDone?.invoke()
             }

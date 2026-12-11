@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.island
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
+import dev.glassworks.web.WebSocketStreams
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -37,6 +38,9 @@ internal class IslandIngressServer(
 ) {
     private var server: HttpServer? = null
 
+    /** An add-on's WebSockets through ingress (Scrypted's engine.io). */
+    private val sockets = IngressSockets(log)
+
     val port: Int get() = server?.localPort ?: -1
     val origin: String? get() = port.takeIf { it > 0 }?.let { "http://127.0.0.1:$it" }
 
@@ -56,6 +60,8 @@ internal class IslandIngressServer(
             maxBody = 256 * 1024,
             workers = 8,
             queued = 64,
+            // Sockets on threads of their own, so they never hold the workers the requests need.
+            upgradeThreads = IngressSockets.MAX_SOCKETS,
         )
         s.start()
         server = s
@@ -66,6 +72,7 @@ internal class IslandIngressServer(
     @Synchronized
     fun stop() {
         closed = true
+        sockets.closeAll()
         server?.stop()
         server = null
     }
@@ -89,6 +96,7 @@ internal class IslandIngressServer(
             log("ingress: refused a path that isn't ingress (${req.method})")
             return HttpResponse.text(404, "Not found")
         }
+        WebSocketStreams.key(req)?.let { key -> return socket(req, key) }
         val cors = cors(req)
         if (req.method == "OPTIONS") {
             if ("Access-Control-Allow-Origin" !in cors) return HttpResponse.text(403, "Not allowed")
@@ -104,6 +112,22 @@ internal class IslandIngressServer(
         return proxy(req).with(cors)
     }
 
+    /**
+     * An ingress WebSocket: from a page of the island origin (the card's) or of this one (an add-on's page here) alone,
+     * as the browser writes its Origin, so a page of another site can't ride the cookie; with the session cookie, which
+     * is all HA hears, and no token. A socket has no CORS: the Origin is the check.
+     */
+    private fun socket(req: HttpRequest, key: String): HttpResponse {
+        val from = req.headers["origin"]?.trim()
+        if (from == null || (from != islandOrigin() && from != origin)) {
+            log("ingress: refused a socket from another origin")
+            return HttpResponse.text(403, "Not allowed")
+        }
+        val cookie = ingressCookie(req.headers["cookie"]) ?: return HttpResponse.text(403, "Not allowed")
+        val home = haHome(haOrigin()) ?: return HttpResponse.text(503, "Home Assistant not configured")
+        return sockets.open(req, key, home, req.rawTarget ?: req.target, cookie)
+    }
+
     /** CORS for the island origin, the one other origin allowed to read an answer; nothing for any other. */
     private fun cors(req: HttpRequest): Map<String, String> {
         val island = islandOrigin() ?: return emptyMap()
@@ -112,14 +136,11 @@ internal class IslandIngressServer(
     }
 
     private fun proxy(req: HttpRequest): HttpResponse {
-        val base = haOrigin()?.trimEnd('/') ?: return HttpResponse.text(503, "Home Assistant not configured")
+        val home = haHome(haOrigin()) ?: return HttpResponse.text(503, "Home Assistant not configured")
+        val base = "${home.protocol}://${home.authority}"
         val cookie = ingressCookie(req.headers["cookie"])
-        // Only the path and query come from the request, checked as ingress ([servable]): the scheme, host and port are
-        // Home Assistant's own, on every hop.
-        val home = try { URL(base) } catch (e: java.net.MalformedURLException) {
-            return HttpResponse.text(503, "Home Assistant's address isn't one")
-        }
-        // The target as the client wrote it, its query too (a key given twice stays twice), checked above.
+        // Only the path and query come from the request, as the client wrote them (a key given twice stays twice) and
+        // checked as ingress above ([servable]): the scheme, host and port are Home Assistant's own, on every hop.
         var file = req.rawTarget ?: req.target
         var hops = 0
         return try {
@@ -228,6 +249,19 @@ internal class IslandIngressServer(
                 ?.firstOrNull { it.startsWith("$INGRESS_COOKIE=") }?.removePrefix("$INGRESS_COOKIE=")
                 ?: return null
             return value.takeIf { INGRESS_SESSION.matches(it) }
+        }
+
+        /**
+         * The configured Home Assistant [origin], parsed once for a request: `http` or `https`, a host and maybe a
+         * port, nothing else (no user, path, query or fragment). Null for anything else: nothing is asked of it. The
+         * request never names the host; plain `http` (HA on the LAN, as the user configured it) is plain only to it.
+         */
+        internal fun haHome(origin: String?): URL? {
+            val u = runCatching { URL(origin?.trimEnd('/') ?: return null) }.getOrNull() ?: return null
+            if (u.protocol != "http" && u.protocol != "https") return null
+            if (u.host.isNullOrEmpty() || u.userInfo != null || u.path.isNotEmpty() || u.query != null || u.ref != null) return null
+            if (u.port != -1 && u.port !in 1..65535) return null
+            return u
         }
 
         /** [path] with its `%XX` escapes decoded as UTF-8 (a malformed one is kept as it is). */
