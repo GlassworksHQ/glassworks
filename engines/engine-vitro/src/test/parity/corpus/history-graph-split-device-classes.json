@@ -1,0 +1,110 @@
+{
+ "title": "History graph: split_device_classes, two humidities and a battery in % as two charts (the history panel's charts, #1736)",
+ "card": {
+  "type": "history-graph",
+  "entities": [
+   {
+    "entity": "sensor.office_humidity",
+    "name": "Office"
+   },
+   {
+    "entity": "sensor.phone_battery",
+    "name": "Phone"
+   },
+   {
+    "entity": "sensor.bedroom_humidity",
+    "name": "Bedroom"
+   }
+  ],
+  "split_device_classes": true
+ },
+ "fixture": {
+  "states": {
+   "sensor.office_humidity": {
+    "state": "46",
+    "last_changed": -900,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "Office Humidity"
+    }
+   },
+   "sensor.phone_battery": {
+    "state": "78",
+    "last_changed": -1800,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "friendly_name": "Phone Battery"
+    }
+   },
+   "sensor.bedroom_humidity": {
+    "state": "51",
+    "last_changed": -1200,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "Bedroom Humidity"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.office_humidity",
+    "pl": "group",
+    "en": "Office Humidity",
+    "dp": 0
+   },
+   {
+    "ei": "sensor.phone_battery",
+    "pl": "group",
+    "en": "Phone Battery",
+    "dp": 0
+   },
+   {
+    "ei": "sensor.bedroom_humidity",
+    "pl": "group",
+    "en": "Bedroom Humidity",
+    "dp": 0
+   }
+  ],
+  "history": {
+   "sensor.office_humidity": {
+    "wave": {
+     "min": 40,
+     "max": 52,
+     "period": "16h",
+     "step": "10m",
+     "decimals": 0,
+     "quantum": 1,
+     "phase": 0.2
+    }
+   },
+   "sensor.phone_battery": {
+    "wave": {
+     "min": 35,
+     "max": 100,
+     "period": "30h",
+     "step": "15m",
+     "decimals": 0,
+     "quantum": 1,
+     "phase": 0.7
+    }
+   },
+   "sensor.bedroom_humidity": {
+    "wave": {
+     "min": 44,
+     "max": 58,
+     "period": "20h",
+     "step": "10m",
+     "decimals": 0,
+     "quantum": 1,
+     "phase": 0.55
+    }
+   }
+  }
+ }
+}
