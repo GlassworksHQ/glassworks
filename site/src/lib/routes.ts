@@ -37,6 +37,7 @@ const pages: RouteSource = () => [
   { path: "/developers" },
   { path: "/brand" },
   { path: "/trademarks" },
+  { path: "/privacy" },
   { path: "/research" },
 ];
 
