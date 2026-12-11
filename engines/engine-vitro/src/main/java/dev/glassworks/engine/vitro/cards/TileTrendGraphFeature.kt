@@ -110,6 +110,8 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     /** Whether the entity is a numeric sensor ([supports]): set by the tile on each state. */
     fun bind(s: EntityState?) {
         visibility = if (s != null && supports(s)) VISIBLE else INVISIBLE
+        // Back after [reset] (its entity was missing): a fresh stream, as HA's fresh feature asks for one.
+        if (s != null && unsubscribe == null && error == null && !refusedBlind && isAttachedToWindow) subscribe()
         recheck()
         // Before the history, or with an empty one: the current state's line follows the state.
         if (history.isNullOrEmpty()) requestBuild()
@@ -123,8 +125,8 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     }
 
     /**
-     * The tile's entity was missing and is back (`hui-tile-card` renders its features anew): no stream, history or
-     * refusal kept from before; a new stream once attached.
+     * The tile's entity is missing (`hui-tile-card` renders a warning instead of its features, and new ones once it's
+     * back): no stream, history or refusal kept from before. Its next state ([bind]) asks for a new stream.
      */
     fun reset() {
         unsubscribe?.invoke()
@@ -138,7 +140,6 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
         fill = null
         empty = false
         builtFor = -1
-        if (isAttachedToWindow) subscribe()
         invalidate()
     }
 
