@@ -54,7 +54,7 @@ class HistoryPanelViewTest {
     private val range = "start_date=2025-12-10T13%3A00%3A00.000Z&end_date=2025-12-10T16%3A00%3A00.000Z"
     private val connection = ArrayList<(Boolean) -> Unit>()
 
-    private fun panel(url: String = "/history?entity_id=$door&$range", wide: Boolean = false): HistoryPanelView {
+    private fun panel(url: String = "/history?entity_id=$door&$range", wide: Boolean = false, reroute: (String) -> String? = { null }): HistoryPanelView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val session = testSession(
             store = store,
@@ -70,7 +70,7 @@ class HistoryPanelViewTest {
             watchConnection = { onChange -> connection += onChange; { connection -= onChange } },
         )
         val ctx = testContext(activity, store, session = session, viewIndex = -1)
-        val view = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs), { frontend += it }, { navigated += it }, { backs++ }, wide)
+        val view = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs), { frontend += it }, { navigated += it }, { backs++ }, wide, reroute)
         activity.setContentView(FrameLayout(activity).apply { addView(view, ViewGroup.LayoutParams(-1, -1)) })
         idle()
         return view
@@ -317,5 +317,64 @@ class HistoryPanelViewTest {
         tap(view, HaText.ui("ui.common.back"))
         assertEquals(1, backs)
         assertTrue("the sidebar isn't HA's to open here", frontend.isEmpty())
+    }
+
+    @Test
+    fun wideATargetChangeIsRoutedAsANavigationIs() {
+        putDoor()
+        putTemp()
+        // HA's frontend showed the temperature alone (its stored filters may narrow it), and holds stored targets
+        // (so no targets at all is its too).
+        val record = dev.glassworks.engine.vitro.panels.FrontendHistoryTargets.fresh()
+        record.saw("http://192.0.2.10:8123/history?entity_id=$temp")
+        val routes = { path: String -> dev.glassworks.engine.vitro.panels.NativePanels.frontendReason("http://192.0.2.10:8123$path", 1280f, record) }
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true, reroute = routes)
+        // Removing the door leaves HA's set: HA's frontend at the new URL, nothing moved here.
+        tap(view, HaText.ui("ui.common.remove") + " Front Door")
+        assertEquals(listOf("/history?entity_id=$temp&$range"), frontend)
+        assertTrue(navigated.isEmpty())
+        assertTrue("the panel as it was", "Front Door" in texts(view))
+        // Clearing leaves none, which HA fills with its stored targets: HA's frontend too.
+        tap(view, HaText.ui("ui.components.subpage-data-table.clear_filter"))
+        assertEquals("/history?$range", frontend.last())
+        assertTrue(navigated.isEmpty())
+    }
+
+    @Test
+    fun wideTheChartsAreDrawnAgainAtTheWidthThePaneLeaves() {
+        putDoor()
+        val view = panel(wide = true)
+        subs[0].onEvent(doorStream("off" to nowMs), true)
+        answerStats()
+        layout(view)
+        val beside = view.renderedWidthCss
+        assertTrue("drawn beside the pane: $beside", beside > 0)
+        // The pane closes: drawn again once laid out at the results' new width, not before.
+        val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
+        (all(view).filterIsInstance<TextView>().first { it.text.toString() == label }.parent as View).performClick()
+        idle()
+        layout(view)
+        idle()
+        assertEquals("the pane's 340 px back to the charts", beside + 340.0, view.renderedWidthCss, 2.0)
+    }
+
+    @Test
+    fun widePaneRowsFollowTheirEntitiesWhileThePaneShows() {
+        putDoor()
+        val before = store.listenerCount(door)
+        val view = panel(wide = true)
+        assertTrue("Front Door" in texts(view))
+        // HA renames the door: its row reads the new name.
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(door, JSONObject()
+            .put("s", "off").put("lc", (nowMs - 600_000) / 1000.0)
+            .put("a", JSONObject().put("friendly_name", "Main Door").put("device_class", "door")))))
+        idle()
+        assertTrue(texts(view).toString(), "Main Door" in texts(view))
+        // The pane closes: its rows stop following.
+        val following = store.listenerCount(door)
+        val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
+        (all(view).filterIsInstance<TextView>().first { it.text.toString() == label }.parent as View).performClick()
+        idle()
+        assertTrue("$following > ${store.listenerCount(door)} >= $before", store.listenerCount(door) < following)
     }
 }

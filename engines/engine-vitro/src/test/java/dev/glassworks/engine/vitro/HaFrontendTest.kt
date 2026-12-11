@@ -47,6 +47,18 @@ class HaFrontendTest {
     }
 
     @Test
+    fun offlineATableCachedBeforeTheConfigWordsStillServes() {
+        assertTrue(HaFrontend.load(origin, "de"))
+        // A cache from before the config words: the old table only (core and Lovelace words), and HA out of reach.
+        File(cache, "strings-v2-de-d1.json").delete()
+        File(cache, "strings-de-d1.json").writeText("""{"ui.common.cancel":"Alt","state.default.unavailable":"Nicht verfügbar"}""")
+        HaText.reset()
+        assertTrue(HaFrontend.loadCached(origin, "de"))
+        assertEquals("Alt", HaText.installed()["ui.common.cancel"])
+        assertNull("no config words in it: the wide History layout waits", HaText.installed()["ui.panel.config.integrations.caption"])
+    }
+
+    @Test
     fun ofTheConfigFragmentOnlyTheWordsVitroDrawsAreKept() {
         assertTrue(HaFrontend.load(origin, "de"))
         assertEquals("Integrationen", HaText.ui("ui.panel.config.integrations.caption"))

@@ -63,7 +63,8 @@ internal object NativePanels {
         // Not laid out yet (the panel's first page): the screen's width, which the page will have.
         val w = widthCss.takeIf { it > 0f } ?: view.resources.displayMetrics.let { it.widthPixels / it.density }
         return frontendReason(url, w, FrontendHistoryTargets.of(view.context)) == null &&
-            view.showHistoryPanel(url, dev.glassworks.engine.vitro.VitroClock.now(), { toFrontend(it) }, { moved(it) }, back, wide = w > NARROW_MAX_CSS)
+            view.showHistoryPanel(url, dev.glassworks.engine.vitro.VitroClock.now(), { toFrontend(it) }, { moved(it) }, back, wide = w > NARROW_MAX_CSS,
+                reroute = { path -> frontendReason(origin + path, w, FrontendHistoryTargets.of(view.context)) })
     }
 
     /** Whether the native panel shows over [view]. */
@@ -83,11 +84,12 @@ internal val VitroView.nativePanel: HistoryPanelView?
  */
 internal fun VitroView.showHistoryPanel(
     url: String, nowMs: Long, onFrontend: (String) -> Unit, onNavigate: (String) -> Unit, onBack: () -> Unit, wide: Boolean = false,
+    reroute: (path: String) -> String? = { null },
 ): Boolean {
     val ctx: VitroCardContext = cardContext(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName), viewIndex = -1) ?: return false
     closeNativePanel()
     closeMoreInfo()
-    val panel = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs), onFrontend, onNavigate, onBack, wide)
+    val panel = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs), onFrontend, onNavigate, onBack, wide, reroute)
     addView(panel, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     return true
 }

@@ -70,6 +70,11 @@ internal class HistoryPanelView(
     private val onBack: () -> Unit,
     /** HA's wide layout (wider than [NativePanels.NARROW_MAX_CSS]): the sources pane beside the results. */
     private val wide: Boolean = false,
+    /**
+     * Why HA's frontend shows the panel at a path rather than Vitro ([NativePanels.frontendReason]), or null: a target
+     * change the pane makes is routed as a navigation to its new URL is.
+     */
+    private val reroute: (path: String) -> String? = { null },
 ) : LinearLayout(ctx.context) {
     private val theme = ctx.theme
     private val results = LinearLayout(ctx.context).apply { orientation = VERTICAL }
@@ -112,6 +117,11 @@ internal class HistoryPanelView(
         orientation = VERTICAL
         setBackgroundColor(theme.backgroundColor)
         addView(topBar(), LayoutParams(MATCH_PARENT, ctx.px(HEADER)))
+        // The charts take the results' width: the pane opening or closing changes it, and they're drawn again once
+        // laid out at the new one.
+        results.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ ->
+            if (r - l != or - ol && or - ol > 0 && stateHistory != null && statsDone) render()
+        }
         // `.main`: the pane (wide, while shown), then `.content-column`: the toolbar over the results.
         main.orientation = HORIZONTAL
         addView(main, LayoutParams(MATCH_PARENT, 0, 1f))
@@ -158,8 +168,7 @@ internal class HistoryPanelView(
         if (sourcesShown == show) return
         sourcesShown = show
         sources()
-        // The charts' width follows the results'.
-        if (stateHistory != null) post { render() }
+        // The charts' width follows the results': drawn again once laid out at it (the listener in init).
     }
 
     /** The targets less [id]'s entity (`remove-target-item`), its key dropped when empty. */
@@ -171,7 +180,15 @@ internal class HistoryPanelView(
      * (`_updatePath`), and the history asked for again. HA's storage keeps its own (stored on its page only).
      */
     private fun setTargets(targets: Map<String, List<String>>) {
-        query = query.copy(targets = targets, back = false)
+        val next = query.copy(targets = targets, back = false)
+        // Routed as a navigation to the new URL is: targets HA's frontend showed (its stored filters), or none once it
+        // showed any (HA opens its stored targets), are HA's frontend's at that URL.
+        if (reroute(next.path()) != null) {
+            handedOff = true
+            onFrontend(next.path())
+            return
+        }
+        query = next
         onNavigate(query.path())
         sources()
         load()
@@ -469,6 +486,7 @@ internal class HistoryPanelView(
         // `_computedEndTime`: the range's end, or now while it is still to come.
         val end = minOf(query.endMs, max(ctx.now(), newest(history)))
         val width = chartWidthCss()
+        renderedWidthCss = width
         val tempUnit = temperatureUnit()
         val specs = history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, emptyMap(), emptyMap(), true, tempUnit, null, null, false) }
         // `_maxYWidth`: the line charts' y axes; a timeline with names inside reports none.
@@ -546,6 +564,10 @@ internal class HistoryPanelView(
 
     /** Whether the sources pane shows (tests). */
     internal val paneShown: Boolean get() = wide && sourcesShown
+
+    /** The width the charts were last drawn for, CSS px (tests). */
+    internal var renderedWidthCss = 0.0
+        private set
 
     /** The query the panel shows now (tests). */
     internal val shown: HistoryQuery get() = query

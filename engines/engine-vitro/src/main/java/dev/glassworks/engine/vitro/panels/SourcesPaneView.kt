@@ -52,6 +52,36 @@ internal class SourcesPaneView(
     private val content = LinearLayout(ctx.context).apply { orientation = VERTICAL }
     private var entitiesOpen = true
 
+    /**
+     * The targets' store subscriptions while the pane is attached: a row shows its entity as it is now (HA's
+     * `ha-target-picker-item-row` reads `hass.states`), so a new name, context, icon or "not found" draws the rows
+     * again. [shown] is what each row drew, to tell those from a state change that leaves the row as it is.
+     */
+    private val follows = HashMap<String, () -> Unit>()
+    private var shown: Map<String, List<Any?>> = emptyMap()
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        for (id in query.entityIds) {
+            if (id in follows) continue
+            follows[id] = ctx.store.subscribe(id) { _ ->
+                ctx.main.post { if (id in follows && rowKey(id) != shown[id]) build() }
+            }
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        follows.values.forEach { it() }
+        follows.clear()
+        super.onDetachedFromWindow()
+    }
+
+    /** What a target's row draws: its name and context, its icon, and whether HA has none of it. */
+    private fun rowKey(id: String): List<Any?> = listOf(pickerDisplay(id), MdiIcons.resolveIconName(null, iconState(id)), ctx.store.isMissing(id))
+
+    /** `ha-state-icon`'s entity: its state, or `{ entity_id, attributes: {} }` for one with none (its domain's icon). */
+    private fun iconState(id: String) = ctx.store[id] ?: dev.glassworks.engine.vitro.data.EntityState(id, "", emptyMap())
+
     init {
         orientation = VERTICAL
         addView(header(label), LayoutParams(MATCH_PARENT, ctx.px(HistoryPanelView.HEADER) - hairline()))
@@ -97,6 +127,7 @@ internal class SourcesPaneView(
 
     private fun build() {
         content.removeAllViews()
+        shown = query.entityIds.associateWith(::rowKey)
         val ids = query.entityIds
         if (ids.isEmpty()) {
             // `.description`: 92 px at least, 16 px from the sides and the header, 24 px inside, centered.
@@ -188,7 +219,6 @@ internal class SourcesPaneView(
      * for it without one) is the `.error` row: its id over "Entity not found", on the warning's quiet fill.
      */
     private fun entityRow(id: String): View {
-        val s = ctx.store[id]
         val notFound = ctx.store.isMissing(id)
         val row = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
@@ -198,9 +228,7 @@ internal class SourcesPaneView(
             if (notFound) setBackgroundColor(color("ha-color-fill-warning-quiet-resting", if (theme.dark) 0xFF2A0800.toInt() else 0xFFFFF0E5.toInt()))
         }
         val iconColor = color("ha-color-on-neutral-normal", theme.secondaryTextColor)
-        // `ha-state-icon` of `{ entity_id, attributes: {} }` for an entity with no state: its domain's icon.
-        val iconState = s ?: dev.glassworks.engine.vitro.data.EntityState(id, "", emptyMap())
-        row.addView(MdiIconView(ctx.context).apply { setIcon(MdiIcons.resolveIconName(null, iconState), iconColor) },
+        row.addView(MdiIconView(ctx.context).apply { setIcon(MdiIcons.resolveIconName(null, iconState(id)), iconColor) },
             LayoutParams(ctx.px(24f), ctx.px(24f)))
         val (primary, context) = pickerDisplay(id)
         val secondary = if (notFound) HaText.ui("ui.components.target-picker.entity_not_found") else context

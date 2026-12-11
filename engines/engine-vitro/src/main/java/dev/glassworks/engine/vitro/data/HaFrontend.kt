@@ -208,8 +208,12 @@ object HaFrontend {
         val app = cached("current-${key(origin)}.json")?.optString("app")?.takeIf { it.isNotEmpty() } ?: return null
         val meta = cached("meta-$app.json") ?: return null
         val (lang, hash) = fileOf(meta, language) ?: return null
-        val strings = cached("$STRINGS-$lang-$hash.json")?.let(::flatMap) ?: return null
-        return Loaded(meta, strings, source = sourceOf(app, meta, language))
+        cached("$STRINGS-$lang-$hash.json")?.let(::flatMap)?.let { return Loaded(meta, it, source = sourceOf(app, meta, language)) }
+        // Offline, a table cached before the config words (`strings-…`) still has HA's core and Lovelace words: it
+        // serves until HA's own come (the wide History layout waits for the config words). Its own source, so HA's
+        // whole table installs over it.
+        val old = cached("$OLD_STRINGS-$lang-$hash.json")?.let(::flatMap) ?: return null
+        return Loaded(meta, old, source = sourceOf(app, meta, language)?.let { "$it|$OLD_STRINGS" })
     }
 
     /** Where [language]'s strings come from in frontend build [app]: the build and the language file it names. */
@@ -304,6 +308,9 @@ object HaFrontend {
      * them is read again from HA rather than served without them.
      */
     private const val STRINGS = "strings-v2"
+
+    /** The table's name before [STRINGS]: read offline when there's no [STRINGS] one yet. */
+    private const val OLD_STRINGS = "strings"
 
     /** The `config` fragment's keys Vitro draws: the History panel's Integrations filter (`ha-filter-integrations`). */
     val CONFIG_KEYS = listOf("ui.panel.config.integrations.caption")

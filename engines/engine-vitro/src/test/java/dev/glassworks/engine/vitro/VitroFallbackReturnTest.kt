@@ -450,6 +450,30 @@ class VitroFallbackReturnTest {
         assertTrue("no fallback page for it", fb.opens.none { it.background == Color.BLACK })
     }
 
+    @Config(qualifiers = "w1280dp-h800dp")
+    @Test fun aTargetRemovedInThePaneIsRoutedAsANavigationIs() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        // HA's frontend showed the living room alone: its stored filters may narrow that set.
+        page.load("$base/todo")
+        awaitMain("fallback") { fb.opens.isNotEmpty() }
+        fb.fallbackOpen().host.onLocationChange("$base/history?entity_id=sensor.living_room_temperature")
+        idle()
+        page.load(living)
+        awaitMain("native") { vitroView(page).dashboard != null }
+        // Two targets it never showed: native, beside the pane.
+        page.load("$base/history?entity_id=sensor.living_room_temperature%2Csensor.outside_temperature")
+        idle()
+        val panel = vitroView(page).nativePanel ?: throw AssertionError("drawn natively")
+        // The second's remove button leaves the living room alone: HA's frontend at that URL.
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val remove = dev.glassworks.engine.vitro.data.HaText.ui("ui.common.remove")
+        all(panel).filter { it.contentDescription?.toString()?.startsWith(remove) == true }[1].performClick()
+        idle()
+        val last = fb.fallbackPage().loads.last()
+        assertTrue(last, last.startsWith("$base/history?entity_id=sensor.living_room_temperature&start_date="))
+    }
+
     // ---- Paths the app is asked to open ----
 
     /**
