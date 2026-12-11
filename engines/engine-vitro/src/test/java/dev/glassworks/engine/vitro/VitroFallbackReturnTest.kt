@@ -379,6 +379,30 @@ class VitroFallbackReturnTest {
         assertEquals("$base/history?device_id=d1", fb.fallbackPage().loads.last())
     }
 
+    @Test fun targetsHasFrontendShowedOpenThereAsItsStoredFiltersMayNarrowThem() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val picked = "$base/history?entity_id=sensor.living_room_temperature"
+        val other = "$base/history?entity_id=sensor.outside_temperature"
+        // HA's frontend shows the panel on these targets (the user picked them there): its storage may hold filters
+        // for them now, which Vitro can't read.
+        page.load("$base/todo")
+        awaitMain("fallback") { fb.opens.isNotEmpty() }
+        fb.fallbackOpen().host.onLocationChange("$picked&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z")
+        idle()
+        page.load(living)
+        awaitMain("native") { host.messages("ready").isNotEmpty() }
+
+        page.load(picked)
+        idle()
+        assertNull("HA's frontend's: its filters may narrow them", vitroView(page).nativePanel)
+        assertEquals(picked, fb.fallbackPage().loads.last())
+        // Targets it never showed can't be its stored ones: native.
+        page.load(other)
+        idle()
+        assertNotNull(vitroView(page).nativePanel)
+    }
+
     @Config(qualifiers = "w1280dp-h800dp")
     @Test fun theHistoryPanelStaysHasWhereItsSourcesPaneShows() {
         val fb = RecordingEngine()
