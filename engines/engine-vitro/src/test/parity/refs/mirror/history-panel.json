@@ -2,7 +2,7 @@
  "case": "history-panel",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "b18f6f6ad5b5876f07e8d5bcf4b673f6f1efb2dcb072a04b366c5688d6f8a7dd",
+ "pngSha256": "10e9130834f3e9c4a3127ee3ddf327aa284c629783c07fa4961de2d885915618",
  "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -16,18 +16,18 @@
   "x": 0,
   "y": 0,
   "width": 720,
-  "height": 1280
+  "height": 1474
  },
  "docSize": {
   "width": 720,
-  "height": 1280
+  "height": 1474
  },
  "slots": [
   {
    "x": 0,
    "y": 0,
    "w": 720,
-   "h": 1280,
+   "h": 1474,
    "type": "ha-panel-history"
   }
  ],
@@ -116,6 +116,32 @@
    "text": "47%",
    "x": 403,
    "y": 1027,
+   "w": 23,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Phone Battery",
+   "x": 319.5,
+   "y": 1438.8,
+   "w": 76,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "88%",
+   "x": 399.5,
+   "y": 1439,
    "w": 23,
    "h": 14,
    "size": 12,

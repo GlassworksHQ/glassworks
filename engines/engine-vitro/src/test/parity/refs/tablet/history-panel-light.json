@@ -2,7 +2,7 @@
  "case": "history-panel-light",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "8f9cc3eb43e0b6456136233b402c107a5c0bd8cda8a424ae45e2a5720dade7ae",
+ "pngSha256": "86f1a2c593b50d2ce412378907ab5dee0da3e804528b5602da351d3a962f5ba6",
  "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -17,18 +17,18 @@
   "x": 0,
   "y": 0,
   "width": 1280,
-  "height": 800
+  "height": 1522
  },
  "docSize": {
   "width": 1280,
-  "height": 800
+  "height": 1522
  },
  "slots": [
   {
    "x": 0,
    "y": 0,
    "w": 1280,
-   "h": 800,
+   "h": 1522,
    "type": "ha-panel-history"
   }
  ],
@@ -196,6 +196,58 @@
    "x": 859.5,
    "y": 623,
    "w": 39,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Office Humidity",
+   "x": 771.5,
+   "y": 1050.8,
+   "w": 83,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "47%",
+   "x": 858.5,
+   "y": 1051,
+   "w": 23,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Phone Battery",
+   "x": 775,
+   "y": 1478.8,
+   "w": 76,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "88%",
+   "x": 855,
+   "y": 1479,
+   "w": 23,
    "h": 14,
    "size": 12,
    "weight": 400,

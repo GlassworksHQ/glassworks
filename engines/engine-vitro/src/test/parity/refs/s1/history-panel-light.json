@@ -2,7 +2,7 @@
  "case": "history-panel-light",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "246c3d716cd1c7ca9febf64a359b4c4028c4fa13e9f0806dec624f5771c086f9",
+ "pngSha256": "0c5f4da06355c54d347290cd2f782cddc88de889dafe1220de052d8229e5d61e",
  "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -17,18 +17,18 @@
   "x": 0,
   "y": 0,
   "width": 960,
-  "height": 480
+  "height": 1354
  },
  "docSize": {
   "width": 960,
-  "height": 480
+  "height": 1354
  },
  "slots": [
   {
    "x": 0,
    "y": 0,
    "w": 960,
-   "h": 480,
+   "h": 1354,
    "type": "ha-panel-history"
   }
  ],
@@ -153,6 +153,19 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "Integrations",
+   "x": 40,
+   "y": 511.8,
+   "w": 78,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "Nov 11, 10:00 AM – Nov 12, 10:00 AM",
    "x": 424,
    "y": 75.75,
@@ -161,6 +174,84 @@
    "size": 12.25,
    "weight": 400,
    "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Office Temperature",
+   "x": 594.5,
+   "y": 566.8,
+   "w": 101,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21.3 °C",
+   "x": 699.5,
+   "y": 567,
+   "w": 39,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Office Humidity",
+   "x": 611.5,
+   "y": 938.8,
+   "w": 83,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "47%",
+   "x": 698.5,
+   "y": 939,
+   "w": 23,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Phone Battery",
+   "x": 615,
+   "y": 1310.8,
+   "w": 76,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "88%",
+   "x": 695,
+   "y": 1311,
+   "w": 23,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
    "transform": "none"
   }
  ],
