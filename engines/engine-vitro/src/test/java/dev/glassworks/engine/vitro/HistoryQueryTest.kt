@@ -63,6 +63,13 @@ class HistoryQueryTest {
     }
 
     @Test
+    fun targetsAreWrittenInHasKeyOrder() {
+        // createQueryString writes historyLogbookTargetParamKeys' order: entities, labels, floors, areas, devices.
+        val q = HistoryQuery(linkedMapOf("device_id" to listOf("d1"), "area_id" to listOf("kitchen"), "entity_id" to listOf("sensor.a")), 0L, 0L)
+        assertTrue(q.path(), q.path().startsWith("/history?entity_id=sensor.a&area_id=kitchen&device_id=d1&start_date="))
+    }
+
+    @Test
     fun aRangeMovesByItsLength() {
         val (s, e) = HistoryQuery.shift(ms("2026-11-11T16:00:00Z"), ms("2026-11-12T16:00:00Z"), forward = true, chicago)
         assertEquals(ms("2026-11-12T16:00:00Z"), s)
