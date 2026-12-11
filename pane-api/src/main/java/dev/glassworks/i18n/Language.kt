@@ -50,16 +50,20 @@ object Language {
      * The HA profile's language is [tag] now (null: signed out, or the profile has none). Tells the listeners when
      * [current] changes.
      */
-    fun setProfile(tag: String?) {
-        profile = tag?.trim()?.takeIf { it.isNotEmpty() }
-        refresh()
-    }
+    fun setProfile(tag: String?) = update { profile = tag?.trim()?.takeIf { it.isNotEmpty() } }
 
-    /** Works [current] out again (after [setProfile], or a new Android language), and tells the listeners if it moved. */
-    fun refresh() {
-        val next = resolve()
+    /** Works [current] out again (after a new Android language), and tells the listeners if it moved. */
+    fun refresh() = update {}
+
+    /**
+     * [change], then [current] worked out again, as one step: two updates on two threads can't leave an older
+     * answer last. The listeners hear it after, outside the lock.
+     */
+    private fun update(change: () -> Unit) {
         val changed = synchronized(this) {
+            change()
             val before = resolved
+            val next = resolve()
             resolved = next
             before != null && before != next
         }
