@@ -23,6 +23,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,14 +44,15 @@ class TrendGraphFeatureTest {
     private val nowMs = 1_763_000_000_000L
     private val streams = ArrayList<JSONObject>()
     private var send: ((JSONObject) -> Unit)? = null
+    private var refuse: ((JSONObject?) -> Unit)? = null
 
-    private fun ctx(store: EntityStore, haConfig: JSONObject = JSONObject()) = VitroCardContext(
+    private fun ctx(store: EntityStore, haConfig: JSONObject = JSONObject(), config: () -> JSONObject = { haConfig }) = VitroCardContext(
         context = activity, haBase = "http://192.0.2.1", store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { null },
-        haConfig = { haConfig },
+        haConfig = config,
         callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-        subscribeWs = { msg, ev, _ -> streams += msg; send = ev; {} }, now = { nowMs },
+        subscribeWs = { msg, ev, err -> streams += msg; send = ev; refuse = err; {} }, now = { nowMs },
     )
 
     private fun all(v: View): List<View> =
@@ -70,15 +72,109 @@ class TrendGraphFeatureTest {
     private fun tile(entity: String, state: String, attrs: Map<String, Any?>, haConfig: JSONObject = JSONObject()): TrendGraphFeatureView? {
         val store = EntityStore()
         store.putLocal(EntityState(entity, state, attrs, lastUpdated = nowMs / 1000.0 - 600))
-        val card = TileCardView(ctx(store, haConfig), LovelaceParser.parseCard(JSONObject().put("type", "tile").put("entity", entity)
-            .put("features", JSONArray().put(JSONObject().put("type", "trend-graph")))))
+        return all(laidOut(TileCardView(ctx(store, haConfig), LovelaceParser.parseCard(JSONObject().put("type", "tile").put("entity", entity)
+            .put("features", JSONArray().put(JSONObject().put("type", "trend-graph")))))))
+            .filterIsInstance<TrendGraphFeatureView>().singleOrNull()
+    }
+
+    /** [card] on screen, laid out 400 x 200 device px. */
+    private fun laidOut(card: TileCardView): TileCardView {
         val root = FrameLayout(activity)
         activity.setContentView(root)
         root.addView(card, FrameLayout.LayoutParams(400, 200))
         card.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(200, MeasureSpec.EXACTLY))
         card.layout(0, 0, 400, 200)
         settle()
-        return all(card).filterIsInstance<TrendGraphFeatureView>().singleOrNull()
+        return card
+    }
+
+    private fun relayout(card: TileCardView) {
+        card.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(200, MeasureSpec.EXACTLY))
+        card.layout(0, 0, 400, 200)
+        settle()
+    }
+
+    private fun tileConfig(entity: String, vararg extra: Pair<String, Any>, features: Int = 1, feature: JSONObject = JSONObject().put("type", "trend-graph")) =
+        LovelaceParser.parseCard(JSONObject().put("type", "tile").put("entity", entity).apply { extra.forEach { (k, v) -> put(k, v) } }
+            .put("features", JSONArray().apply { repeat(features) { put(JSONObject(feature.toString())) } }))
+
+    @Test fun aPairOfBlankGraphsInlineKeepsItsRow() {
+        // CodeRabbit on #1933: an unsupported trend graph keeps its room (INVISIBLE), and so does a row of two of them
+        // beside the info's inline feature (`features_position: inline`), its divider too.
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.mode", "eco", mapOf("friendly_name" to "Mode")))
+        val card = laidOut(TileCardView(ctx(store), tileConfig("sensor.mode", "features_position" to "inline", features = 3)))
+        val graphs = all(card).filterIsInstance<TrendGraphFeatureView>()
+        assertEquals(3, graphs.size)
+        val line = graphs[1].parent as View
+        assertEquals("the pair's row stays", View.VISIBLE, line.visibility)
+        assertEquals("its right column too", View.VISIBLE, (graphs[2].parent as View).visibility)
+    }
+
+    @Test fun aRefusedGraphIsFreshOnceItsMissingEntityIsBack() {
+        // CodeRabbit on #1933: hui-tile-card renders its features anew once a missing entity is back, so a refusal
+        // from before doesn't stay.
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.lounge", "21.0", temperature, lastUpdated = nowMs / 1000.0 - 600))
+        // HA's components known, with history: a refusal is final (`_error`) while the entity stays.
+        val card = laidOut(TileCardView(ctx(store, JSONObject().put("components", JSONArray().put("history"))), tileConfig("sensor.lounge")))
+        refuse!!(JSONObject().put("code", "unauthorized").put("message", "Unauthorized"))
+        settle()
+        val before = all(card).filterIsInstance<TrendGraphFeatureView>().single()
+        assertEquals("Unauthorized", before.errorForTests)
+        // The entity goes (HA's snapshot no longer has it), then comes back.
+        val owner = Any()
+        store.clear()
+        store.resetSnapshot(owner)
+        store.markSnapshot(setOf("sensor.lounge"), owner)
+        settle()
+        val asked = streams.size
+        store.putLocal(EntityState("sensor.lounge", "21.0", temperature, lastUpdated = nowMs / 1000.0 - 60))
+        relayout(card)
+        val after = all(card).filterIsInstance<TrendGraphFeatureView>().single()
+        assertEquals("no refusal kept", null, after.errorForTests)
+        assertTrue("asked again: $streams", streams.size > asked)
+    }
+
+    @Test fun aQuotedHoursToShowIsThatManyHours() {
+        // CodeRabbit on #1933: `hours_to_show: "6"` (a number the compat rule lets through) is 6 hours, as HA's
+        // arithmetic coerces it, not the default 24.
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.lounge", "21.0", temperature, lastUpdated = nowMs / 1000.0 - 600))
+        laidOut(TileCardView(ctx(store), tileConfig("sensor.lounge", feature = JSONObject().put("type", "trend-graph").put("hours_to_show", "6"))))
+        val stream = streams.last { it.optString("type") == "history/stream" }
+        assertEquals(dev.glassworks.engine.vitro.cards.HaGraph.isoString(nowMs - 6 * 3_600_000L), stream.getString("start_time"))
+    }
+
+    @Test fun aRefusalBeforeHasComponentsAreKnownIsntFinal() {
+        // CodeRabbit on #1933: a kept dashboard draws before `get_config`; a refusal then isn't the graph's last word.
+        var config = JSONObject()
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.lounge", "21.0", temperature, lastUpdated = nowMs / 1000.0 - 600))
+        val card = laidOut(TileCardView(ctx(store, config = { config }), tileConfig("sensor.lounge")))
+        refuse!!(JSONObject().put("code", "not_loaded").put("message", "History not loaded yet"))
+        settle()
+        val graph = all(card).filterIsInstance<TrendGraphFeatureView>().single()
+        assertEquals("no refusal shown while the components are unknown", null, graph.errorForTests)
+        val asked = streams.size
+        config = JSONObject().put("components", JSONArray().put("history"))
+        store.putLocal(EntityState("sensor.lounge", "21.2", temperature, lastUpdated = nowMs / 1000.0 - 30))
+        settle()
+        assertTrue("asked again once they are: $streams", streams.size > asked)
+    }
+
+    @Test fun anEmptyHistoryBeforeTheStateDrawsTheReadingOnceItComes() {
+        // CodeRabbit on #1933: an empty answer stands for the current state (`limitedHistoryFromStateObj`), whenever
+        // the state comes, not only when it was there first.
+        val store = EntityStore()
+        val card = laidOut(TileCardView(ctx(store), tileConfig("sensor.lounge")))
+        send!!(JSONObject().put("states", JSONObject()))
+        settle()
+        store.putLocal(EntityState("sensor.lounge", "21.0", temperature, lastUpdated = nowMs / 1000.0 - 600))
+        relayout(card)
+        val graph = all(card).filterIsInstance<TrendGraphFeatureView>().single()
+        assertEquals(View.VISIBLE, graph.visibility)
+        assertNotNull("the reading's flat line", graph.lineBoundsForTests())
     }
 
     private val temperature = mapOf("friendly_name" to "Lounge", "unit_of_measurement" to "°C", "device_class" to "temperature")

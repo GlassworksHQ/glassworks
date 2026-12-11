@@ -37,11 +37,15 @@ import org.json.JSONObject
  * [View.INVISIBLE]): its host is `height: var(--feature-height)` whatever it renders, so HA's tile keeps the room.
  */
 internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: JSONObject, private val entityId: String) : View(ctx.context) {
-    /** `hours_to_show ?? 24`: only an absent or null value is the default. */
-    private val hoursToShow: Double = if (config.has("hours_to_show") && !config.isNull("hours_to_show")) {
-        (config.opt("hours_to_show") as? Number)?.toDouble() ?: DEFAULT_HOURS
-    } else {
-        DEFAULT_HOURS
+    /**
+     * `hours_to_show ?? 24`: only an absent or null value is the default. A quoted number (`"6"`, which the compat rule
+     * lets through as a number) is that number, as HA's arithmetic (`hourToShow * HOUR`) coerces it.
+     */
+    private val hoursToShow: Double = when (val v = if (config.isNull("hours_to_show")) null else config.opt("hours_to_show")) {
+        null -> DEFAULT_HOURS
+        is Number -> v.toDouble()
+        is String -> HaGraph.jsNumber(v).takeIf { it.isFinite() } ?: DEFAULT_HOURS
+        else -> DEFAULT_HOURS
     }
 
     /** `detail !== false`: anything but `false` is high detail. */
@@ -79,8 +83,17 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
 
     private val since202612: Boolean get() = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig())
 
-    /** The history (`_stateHistory`): null until the stream's first answer. */
+    /**
+     * The recorder's answer (`historyStates[entity]`): null until the stream's first. Kept as HA sent it; an empty one
+     * stands for the current state ([requestBuild]), whenever that arrives.
+     */
     private var history: List<HistoryState>? = null
+
+    /**
+     * A refusal that came before HA's components were known (a kept dashboard drawn before `get_config`): HA's own
+     * graph never asks then, so it isn't final. Once the components are known, [recheck] asks again, or not at all.
+     */
+    private var refusedBlind = false
     private var stream: HaGraph.Stream? = null
     private var unsubscribe: (() -> Unit)? = null
 
@@ -97,8 +110,36 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     /** Whether the entity is a numeric sensor ([supports]): set by the tile on each state. */
     fun bind(s: EntityState?) {
         visibility = if (s != null && supports(s)) VISIBLE else INVISIBLE
-        // Before the history: the current state's line follows the state.
-        if (history == null) requestBuild()
+        recheck()
+        // Before the history, or with an empty one: the current state's line follows the state.
+        if (history.isNullOrEmpty()) requestBuild()
+    }
+
+    /** A refusal before the components were known ([refusedBlind]): asks again once they are (or never, without history). */
+    private fun recheck() {
+        if (!refusedBlind || ctx.haConfig().optJSONArray("components") == null) return
+        refusedBlind = false
+        if (isAttachedToWindow) subscribe()
+    }
+
+    /**
+     * The tile's entity was missing and is back (`hui-tile-card` renders its features anew): no stream, history or
+     * refusal kept from before; a new stream once attached.
+     */
+    fun reset() {
+        unsubscribe?.invoke()
+        unsubscribe = null
+        stream = null
+        history = null
+        error = null
+        refusedBlind = false
+        buildToken++
+        line = null
+        fill = null
+        empty = false
+        builtFor = -1
+        if (isAttachedToWindow) subscribe()
+        invalidate()
     }
 
     override fun onAttachedToWindow() {
@@ -118,6 +159,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
 
     /** Every minute (`setInterval(_calculateCoordinates, 60000)`): the window moves with the clock. */
     private val redraw: PausableTimer = PausableTimer(ctx.main) {
+        recheck()
         requestBuild()
         redraw.schedule(60_000L)
     }
@@ -136,17 +178,16 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
         if (components != null && (0 until components.length()).none { components.opt(it) == "history" }) return
         val s = HaGraph.Stream(hoursToShow)
         stream = s
+        val blind = components == null
         unsubscribe = ctx.subscribeWsFresh({
             HaGraph.historyStreamMessage(listOf(entityId), hoursToShow, ctx.now()) { ctx.store[it] != null }
         }, { ev, first ->
             ctx.main.post {
                 if (stream !== s) return@post
                 val now = ctx.now()
-                val current = ctx.store[entityId]?.let { st -> HistoryState(st.state, st.lastUpdated) }
                 GraphWork.run(ctx.main, {
                     if (first) s.restart()
-                    val states = s.process(ev, now)[entityId].orEmpty()
-                    if (states.isEmpty() && current != null) listOf(current) else states
+                    s.process(ev, now)[entityId].orEmpty()
                 }) { states ->
                     if (stream !== s) return@run
                     history = states
@@ -158,6 +199,11 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
                 if (stream !== s) return@post
                 stream = null
                 unsubscribe = null
+                // Before the components were known: not final ([refusedBlind]); the loading line stays meanwhile.
+                if (blind) {
+                    refusedBlind = true
+                    return@post
+                }
                 // `this._error.message || this._error.code`.
                 error = err?.text("message") ?: err?.text("code").orEmpty()
                 buildToken++
@@ -178,8 +224,9 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return
-        val states = history
         val current = ctx.store[entityId]?.let { HistoryState(it.state, it.lastUpdated) }
+        // `if (!history?.length) history = limitedHistoryFromStateObj(stateObj)`: an empty answer is the current state.
+        val states = history?.let { if (it.isEmpty() && current != null) listOf(current) else it }
         // Before the history and without a state: nothing yet (`if (!stateObj) return`).
         if (states == null && current == null) return
         val token = ++buildToken
@@ -222,6 +269,9 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
 
     /** Tests: whether the minute's redraw is posted (nothing is while the tile waits). */
     internal val redrawPostedForTests: Boolean get() = redraw.isPosted
+
+    /** Tests: the refusal shown in place of the graph, if any. */
+    internal val errorForTests: String? get() = error
 
     /** Tests: whether the history has arrived (else the loading line, from the state). */
     internal val hasHistoryForTests: Boolean get() = history != null

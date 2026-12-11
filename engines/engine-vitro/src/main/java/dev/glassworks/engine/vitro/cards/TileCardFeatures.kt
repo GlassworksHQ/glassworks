@@ -177,8 +177,9 @@ internal fun TileCardView.buildFeatures(
 internal fun TileCardView.bindFeatures(features: TileFeatureViews, s: EntityState?) {
     featureBinders.forEach { it(s) }
     for (p in features.inlinePairs) {
-        val leftVis = p.left.visibility == VISIBLE
-        val rightVis = p.right.visibility == VISIBLE
+        // A slot that keeps its room while it draws nothing (an unsupported trend graph, INVISIBLE) holds its place.
+        val leftVis = p.left.visibility != GONE
+        val rightVis = p.right.visibility != GONE
         val bothVis = leftVis && rightVis
         p.line.visibility = if (leftVis || rightVis) VISIBLE else GONE
         p.gutter.visibility = if (bothVis) VISIBLE else GONE
@@ -214,6 +215,8 @@ private fun TileCardView.buildFeatureView(
         "fan-speed" -> buildFanSpeedFeature(cfg, entityId)
         "trend-graph" -> TrendGraphFeatureView(ctx, cfg, entityId).also { v ->
             featurePausers += { paused -> v.setPaused(paused) }
+            // hui-tile-card renders its features anew once a missing entity is back: a fresh graph, no refusal kept.
+            featureResets += { v.reset() }
             v.setPaused(paused)
             featureBinders += { s ->
                 v.bind(s)
