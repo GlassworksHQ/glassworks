@@ -92,6 +92,9 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
             })
             controls.addView(frame, LayoutParams(dial, dial))
         }
+        // Until a state picks the control, the temperature's (`_mainControl`'s default), and no toggle.
+        humidityFrame.visibility = GONE
+        toggle.visibility = GONE
         // `.controls > *:not(:last-child)`: 24 px between the dial and the toggle.
         controls.addView(toggle, LayoutParams(WRAP_CONTENT, ctx.px(48f)).apply { topMargin = ctx.px(24f) })
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
