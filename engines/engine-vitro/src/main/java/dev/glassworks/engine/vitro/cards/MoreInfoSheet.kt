@@ -764,7 +764,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
         }
 
-        val LIGHT: MoreInfoPresenter = Adapter(setOf("light")) { id, _, s -> buildLight(id, s) }
+        val LIGHT: MoreInfoPresenter = Adapter(setOf("light"), gap = MoreInfoGaps::light) { id, _, s -> buildLight(id, s) }
 
         val TOGGLE: MoreInfoPresenter = Adapter(setOf("switch", "input_boolean")) { id, domain, _ -> buildToggle(id, domain) }
 
@@ -788,8 +788,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** more-info-fan's speed; its preset menu, direction and oscillation are HA's ([MoreInfoGaps.fan]). */
         val FAN: MoreInfoPresenter = Adapter(setOf("fan"), gap = MoreInfoGaps::fan) { id, _, s -> buildFan(id, s) }
-
-        val CLIMATE: MoreInfoPresenter = Adapter(setOf("climate"), gap = MoreInfoGaps::climate) { id, _, _ -> buildClimate(id) }
 
         /**
          * The cover dialog before HA 2026.12 (2026.12's is [MoreInfoCoverView]): not registered, [MoreInfoCoverPresenter]
@@ -1377,168 +1375,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun selectedFill(): Int = if (theme.dark) Color.WHITE else SELECTED_DARK
     private fun selectedIcon(): Int = if (theme.dark) SELECTED_DARK else Color.WHITE
-
-    private fun buildClimate(id: String): (EntityState?) -> Unit {
-        val unit = ThermostatCardView.temperatureUnit(ctx)
-        val caption = text(13f, theme.secondaryTextColor).apply {
-            gravity = Gravity.CENTER
-            this.text = "Current temperature"
-        }
-        val current = text(22f, theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
-        addCentered(caption, topDp = 4f)
-        addCentered(current, topDp = 4f)
-        controlsGap()
-
-        val dial = ThermostatDialView(ctx, unit, showCurrentInDial = false).apply {
-            onCommit = commit@{ t ->
-                val s = ctx.store[id]
-                // Only while the store still holds a single target: not after HA moved to a range (its state, not the
-                // dial's last bind), and not for an entity the store no longer has.
-                if (s == null || ClimateTargets.of(s.attributes).value == null) return@commit
-                ctx.callOptimistic(ClimateTargets.withValue(s, t), "climate", "set_temperature", JSONObject().put("entity_id", id).put("temperature", t))
-            }
-            onRangeCommit = { handle, low, high ->
-                // Finished against the entity as the store holds it now: HA's newer other end wins.
-                val s = ctx.store[id]
-                ClimateTargets.rangeToSend(handle, low, high, s)?.let { (lo, hi) ->
-                    ctx.callOptimistic(ClimateTargets.withRange(s, lo, hi), "climate", "set_temperature", ClimateTargets.rangeData(id, lo, hi))
-                }
-            }
-        }
-        val dialFrame = FrameLayout(ctx.context)
-        dialFrame.addView(dial, LayoutParams(MATCH_PARENT, ctx.px(dialDp)))
-        val steppers = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        fun stepBtn(icon: String, sign: Int) = FrameLayout(ctx.context).apply {
-            addView(MdiIconView(ctx.context).apply { setIcon(icon, theme.primaryTextColor) },
-                LayoutParams(ctx.px(22f), ctx.px(22f), Gravity.CENTER))
-            contentDescription = ThermostatCardView.stepperLabel(sign, null)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.TRANSPARENT)
-                setStroke(ctx.px(1f).coerceAtLeast(1), CardSurface.withAlpha(theme.secondaryTextColor, 0.5f))
-            }
-            isClickable = true
-            ripple(this)
-            setOnGuardedClick { dial.nudge(sign) }
-        }
-        val minus = stepBtn("mdi:minus", -1)
-        val plus = stepBtn("mdi:plus", 1)
-        // A range: the − and + move the selected end, named after it and outlined in its color while it runs.
-        fun styleSteppers() {
-            val handle = dial.selected.takeIf { dial.isRange }
-            val outline = handle?.let { dial.handleColor(it) }?.takeIf { it != theme.secondaryTextColor }
-                ?: CardSurface.withAlpha(theme.secondaryTextColor, 0.5f)
-            for ((view, sign) in listOf(minus to -1, plus to 1)) {
-                view.contentDescription = ThermostatCardView.stepperLabel(sign, handle)
-                (view.background as? GradientDrawable)?.setStroke(ctx.px(1f).coerceAtLeast(1), outline)
-            }
-        }
-        dial.onSelect = { styleSteppers() }
-        steppers.addView(minus, LinearLayout.LayoutParams(ctx.px(44f), ctx.px(44f)).apply { marginEnd = ctx.px(20f) })
-        steppers.addView(plus, LinearLayout.LayoutParams(ctx.px(44f), ctx.px(44f)))
-        dialFrame.addView(steppers, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
-        body.addView(dialFrame, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(dialDp)).apply { topMargin = ctx.px(dialGap) })
-        controlsGap()
-
-        val controls = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        val modeBtn = infoPill("Mode")
-        val presetBtn = infoPill("Preset")
-        controls.addView(modeBtn.root, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(56f)))
-        controls.addView(presetBtn.root, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(56f)).apply { marginStart = ctx.px(12f) })
-        addCentered(controls, topDp = dockGap)
-
-        modeBtn.root.setOnGuardedClick { v ->
-            val modes = listAttr(ctx.store[id], "hvac_modes")
-            showMenu(v, modes.map { humanize(it) }) { i ->
-                val m = modes[i]
-                ctx.callOptimistic(ctx.store[id]?.copy(state = m), "climate", "set_hvac_mode", JSONObject().put("entity_id", id).put("hvac_mode", m))
-            }
-        }
-        presetBtn.root.setOnGuardedClick { v ->
-            val presets = listAttr(ctx.store[id], "preset_modes")
-            showMenu(v, presets.map { humanize(it) }) { i ->
-                val p = presets[i]
-                val next = ctx.store[id]?.let { it.copy(attributes = it.attributes + ("preset_mode" to p)) }
-                ctx.callOptimistic(next, "climate", "set_preset_mode", JSONObject().put("entity_id", id).put("preset_mode", p))
-            }
-        }
-
-        return { s ->
-            val attrs = s?.attributes.orEmpty()
-            val mode = s?.state ?: "off"
-            val targets = ClimateTargets.of(attrs)
-            dial.bind(
-                min = (attrs["min_temp"] as? Number)?.toDouble() ?: 7.0,
-                max = (attrs["max_temp"] as? Number)?.toDouble() ?: 35.0,
-                step = ClimateTargets.stepOf(attrs, unit),
-                current = (attrs["current_temperature"] as? Number)?.toDouble(),
-                target = targets.value,
-                mode = mode,
-                action = attrs["hvac_action"] as? String,
-                stateLabel = s?.let { dev.glassworks.engine.vitro.data.HaDisplay.stateLabel(it) }.orEmpty(),
-                low = targets.low,
-                high = targets.high,
-                // As the dashboard's dial: one mode (heat, cool) fills from the start, several (auto) draw the segment
-                // from the current temperature to the target.
-                hvacModes = (attrs["hvac_modes"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty(),
-            )
-            styleSteppers()
-            current.text = (attrs["current_temperature"] as? Number)?.toDouble()
-                ?.let { HaFormat.formatNumberWithUnit(it, unit) } ?: "–"
-            modeBtn.icon.setIcon(ThermostatCardView.modeIcon(mode), theme.primaryTextColor)
-            modeBtn.value.text = if (s == null) "Unknown" else humanize(mode).replace("Heat cool", "Heat/Cool")
-            val presets = listAttr(s, "preset_modes")
-            presetBtn.root.visibility = if (presets.isEmpty()) GONE else VISIBLE
-            presetBtn.icon.setIcon("mdi:tune", theme.primaryTextColor)
-            presetBtn.value.text = (attrs["preset_mode"] as? String)?.let { humanize(it) } ?: HaText.ui("ui.common.none")
-        }
-    }
-
-    private class InfoPill(val root: LinearLayout, val icon: MdiIconView, val value: TextView)
-
-    /** HA 2026's rounded control button: an icon, then a small caption over the current value. */
-    private fun infoPill(caption: String): InfoPill {
-        val icon = MdiIconView(ctx.context)
-        // ha-control-select-menu's `.content p`: `overflow: hidden; white-space: nowrap; text-overflow: ellipsis`
-        // (ha-control-select-menu.ts:216-223).
-        val value = text(14f, theme.primaryTextColor, Inter.MEDIUM, cut = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-        val root = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(16f), 0, ctx.px(20f), 0)
-            background = GradientDrawable().apply {
-                cornerRadius = 16f * ctx.dp
-                setColor(if (theme.dark) DOCK_DARK else DOCK_LIGHT)
-            }
-            isClickable = true
-            ripple(this, 16f * ctx.dp)
-            contentDescription = caption
-            addView(icon, LinearLayout.LayoutParams(ctx.px(22f), ctx.px(22f)).apply { marginEnd = ctx.px(12f) })
-            addView(LinearLayout(ctx.context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(text(11f, theme.secondaryTextColor).apply { this.text = caption })
-                addView(value, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(2f) })
-            })
-        }
-        return InfoPill(root, icon, value)
-    }
-
-    private fun showMenu(anchor: View, labels: List<String>, onPick: (Int) -> Unit) {
-        if (labels.isEmpty()) return
-        val menu = PopupMenu(ctx.context, anchor)
-        labels.forEachIndexed { i, l -> menu.menu.add(0, i, i, l) }
-        menu.setOnMenuItemClickListener { item ->
-            anchor.sheetGuarded("action") { onPick(item.itemId) }
-            true
-        }
-        menu.show()
-    }
 
     /**
      * HA's `more-info-alarm_control_panel`: the state header, then `ha-state-control-alarm_control_panel-modes`, the
@@ -2134,12 +1970,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         const val COVER_SET_POSITION = 4
         val COVER_PRESETS = listOf(0, 25, 75, 100)
 
-        fun listAttr(s: EntityState?, key: String): List<String> = when (val v = s?.attributes?.get(key)) {
-            is List<*> -> v.mapNotNull { it?.toString() }
-            is JSONArray -> (0 until v.length()).map { v.optString(it) }
-            else -> emptyList()
-        }
-
         fun alarmIcon(state: String): String = when (state) {
             "disarmed" -> "mdi:shield-off"
             "armed_home" -> "mdi:shield-home"
@@ -2154,7 +1984,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             else -> 0xFF9E9E9E.toInt()
         }
 
-        fun humanize(raw: String): String = raw.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
 
 
         /** `<ha-relative-time capitalize>` of the last change ("Now", "5 minutes ago"); empty without a timestamp. */

@@ -88,6 +88,7 @@ dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getPid
 dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getProcessName
 dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getReason
 dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getTimestamp
+dev/glassworks/platform/Platform.kt|android.app.NotificationManager#areNotificationsEnabled
 dev/glassworks/platform/Platform.kt|android.app.Service#startForeground
 dev/glassworks/platform/Platform.kt|android.content.Context#createDeviceProtectedStorageContext
 dev/glassworks/platform/Platform.kt|android.content.Context#registerReceiver

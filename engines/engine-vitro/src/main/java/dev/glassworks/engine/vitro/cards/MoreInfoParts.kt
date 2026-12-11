@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -248,16 +250,30 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         setOnGuardedClick { open() }
     }
 
+    /**
+     * The icon over the fill: the current option's (`iconPath`, or `renderIcon`'s attribute icon), else the `icon`
+     * slot's. Null: `renderIcon` drew nothing for the value (an attribute value without an icon), and the box stays.
+     */
+    fun setIcon(icon: String?) {
+        iconView.visibility = if (icon == null) INVISIBLE else VISIBLE
+        if (icon != null) iconView.setIcon(icon, iconView.tintColor)
+    }
+
     /** HA's `label`: what the menu sets (the attribute's name). */
     fun setLabel(label: String) {
         labelText.text = label
         contentDescription = label
     }
 
-    /** `ha-more-info-control-select-container ::slotted(*)`: 120 to 160 px wide, its content's width between. */
+    /**
+     * `ha-more-info-control-select-container ::slotted(*)`: 120 to 160 px wide, its content's width between; the
+     * container's own width for it where it sets one ([SelectFlow]: 140 px, or at most 140).
+     */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        super.onMeasure(MeasureSpec.makeMeasureSpec(ctx.px(160f), MeasureSpec.AT_MOST), heightMeasureSpec)
-        val w = measuredWidth.coerceIn(ctx.px(120f), ctx.px(160f))
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val cap = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) minOf(ctx.px(160f), MeasureSpec.getSize(widthMeasureSpec)) else ctx.px(160f)
+        super.onMeasure(MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST), heightMeasureSpec)
+        val w = measuredWidth.coerceIn(minOf(ctx.px(120f), cap), cap)
         super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), heightMeasureSpec)
     }
 
@@ -297,5 +313,89 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
             true
         }
         menu.show()
+    }
+}
+
+/**
+ * `ha-icon-button-group` with its `ha-icon-button-toggle`s ([items]: icon, label, value): a 48 px pill in
+ * `rgba(139, 145, 151, 0.1)`, the chosen toggle under a 40 px thumb in the text color, its icon in the background
+ * color. The thumb slides to a new choice over 150 ms. Disabled ([setToggles]), the toggles take no tap and their icons
+ * HA's disabled color.
+ */
+internal open class HaIconToggleGroup<T>(private val ctx: VitroCardContext, private val items: List<Triple<String, String, T>>) :
+    LinearLayout(ctx.context) {
+    private val toggles = items.map { (icon, label, value) -> toggle(icon, label, value) }
+    private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.theme.primaryTextColor }
+    private var thumbX = -1f
+    private var thumbAnimator: android.animation.ValueAnimator? = null
+    private var selected: T? = null
+    private var enabled = true
+    var onPick: ((T) -> Unit)? = null
+
+    init {
+        orientation = HORIZONTAL
+        setWillNotDraw(false)
+        background = GradientDrawable().apply {
+            cornerRadius = 28f * ctx.dp
+            setColor(0x1A8B9197)
+        }
+        toggles.forEach { addView(it, LayoutParams(ctx.px(48f), ctx.px(48f))) }
+    }
+
+    private fun toggle(icon: String, label: String, value: T) = FrameLayout(ctx.context).apply {
+        val view = MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor) }
+        addView(view, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        contentDescription = label
+        isClickable = true
+        isFocusable = true
+        tag = view
+        dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.TOGGLE_BUTTON, label) { selected == value }
+        setOnGuardedClick { if (enabled) onPick?.invoke(value) }
+    }
+
+    /** The toggles take taps ([on]) or not, their icons in the text or the disabled color. */
+    fun setToggles(on: Boolean) {
+        if (enabled == on) return
+        enabled = on
+        tint()
+    }
+
+    private fun tint() {
+        val background = ThemeResolver.parseColor(ctx.theme.vars["primary-background-color"]) ?: ctx.theme.backgroundColor
+        val idle = if (enabled) ctx.theme.primaryTextColor else ctx.theme.disabledTextColor
+        toggles.forEachIndexed { i, v -> (v.tag as MdiIconView).tintColor = if (items[i].third == selected) background else idle }
+    }
+
+    fun bind(value: T) {
+        if (selected == value) return
+        val first = selected == null
+        selected = value
+        tint()
+        val target = ctx.dp * (4f + 48f * items.indexOfFirst { it.third == value }.coerceAtLeast(0))
+        thumbAnimator?.cancel()
+        val animate = !first && thumbX >= 0f && runCatching {
+            android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+        }.getOrDefault(true)
+        if (!animate) {
+            thumbX = target
+            invalidate()
+            return
+        }
+        thumbAnimator = android.animation.ValueAnimator.ofFloat(thumbX, target).apply {
+            duration = 150L
+            interpolator = android.view.animation.PathInterpolator(0.42f, 0f, 0.58f, 1f)
+            addUpdateListener {
+                thumbX = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (thumbX < 0f) return
+        val r = 20f * ctx.dp
+        canvas.drawCircle(thumbX + r, height / 2f, r, thumbPaint)
     }
 }

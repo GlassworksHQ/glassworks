@@ -5,4 +5,17 @@
     <queries>
         <package android:name="com.google.android.apps.nest.dockmanager.app" />
     </queries>
+
+    <application>
+        <!-- Reopens the app when it restarts itself (#1926). It runs in its own process, so it outlives the one that
+             ends, and it's on screen, so its start isn't a background start that Android blocks for an app that
+             isn't the Home app. Only the app starts it. -->
+        <activity
+            android:name="dev.glassworks.RestartActivity"
+            android:process=":restart"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|navigation" />
+    </application>
 </manifest>

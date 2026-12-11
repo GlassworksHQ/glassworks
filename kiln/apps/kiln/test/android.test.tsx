@@ -98,7 +98,7 @@ describe('the screens', () => {
     expect(heading()).toBe('Installing Glassworks');
     expect(document.querySelector('.plist')?.textContent).toContain('Pixel Tablet, Android 14, 64-bit');
     const grants = [...document.querySelectorAll('.grants > div')].map((g) => g.textContent);
-    expect(grants).toEqual(['MicrophoneOn', 'CameraNot requested', 'Automatic locationOn', 'Show over other appsOn', 'Turn the screen offOn', 'Updates without a tapOn']);
+    expect(grants).toEqual(['MicrophoneOn', 'CameraNot requested', 'NotificationsOn', 'Automatic locationOn', 'Show over other appsOn', 'Turn the screen offOn', 'Updates without a tapOn']);
     expect(document.querySelector('.warnbox')).toBeNull();
     expect(rail()).toContain('Install:now');
   });
