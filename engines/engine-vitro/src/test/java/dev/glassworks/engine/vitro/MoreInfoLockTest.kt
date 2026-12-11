@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 /**
- * The sheet's lock dialog as HA's `more-info-lock` draws it (#1908, frontend 20261125.5): `ha-state-control-lock-toggle`
+ * The sheet's lock dialog as HA's `more-info-lock` draws it (#1908, frontend 20261125.1): `ha-state-control-lock-toggle`
  * (its switch moves at once, the service follows), `callProtectedLockService` (a `code_format` asks for the code unless
  * the registry has a default one), the Open button's confirm and done states, and the jammed and unknown states.
  * Codes here are made up.
@@ -101,6 +101,26 @@ class MoreInfoLockTest {
         store.putLocal(EntityState(LOCK, "unlocked", mapOf("friendly_name" to "Front door")))
         idle()
         assertFalse(sheet.switch().onTop())
+    }
+
+    @Test
+    fun aLateFailureDoesNotUndoANewerStateFromHomeAssistant() {
+        val sheet = open("locked")
+        sheet.switch().performClick()
+        store.putLocal(EntityState(LOCK, "unlocked", mapOf("friendly_name" to "Front door")))
+        idle()
+        calls.single().second(false)
+        idle()
+        assertEquals("Lock", sheet.switch().contentDescription)
+    }
+
+    @Test
+    fun anEmptyCodeFormatNeedsNoPrompt() {
+        val sheet = open("unlocked", "code_format" to "")
+        sheet.switch().performClick()
+        idle()
+        assertNull(HaCodeDialog.lastView)
+        assertEquals(listOf("""lock.lock {"entity_id":"$LOCK"}"""), sent())
     }
 
     @Test
@@ -191,6 +211,22 @@ class MoreInfoLockTest {
         buttons[1].performClick()
         idle()
         assertEquals(listOf("""lock.unlock {"entity_id":"$LOCK"}"""), sent())
+    }
+
+    @Test
+    fun eitherUnknownStateActionCancelsOpenConfirmation() {
+        val sheet = open("unknown", "supported_features" to 1)
+        val openDoor = all(sheet).filterIsInstance<TextControlButton>().single { it.isShown }
+        val actions = all(sheet).filterIsInstance<HaControlButton>().filter { it.isShown }
+        assertEquals(2, actions.size)
+        for (action in actions) {
+            openDoor.performClick()
+            assertEquals("Really open?", openDoor.contentDescription)
+            action.performClick()
+            idle()
+            assertEquals("Open door", openDoor.contentDescription)
+        }
+        assertEquals(listOf("""lock.lock {"entity_id":"$LOCK"}""", """lock.unlock {"entity_id":"$LOCK"}"""), sent())
     }
 
     @Test
