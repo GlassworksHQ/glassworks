@@ -634,13 +634,13 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                                 serviceCalls += "${msg.optString("domain")}.${msg.optString("service")} ${msg.optJSONObject("service_data") ?: ""}".trim()
                                 main.post { done(true, JSONObject(), null) }
                             }
-                            // HA's icon data, which an island's card asks for itself (Bubble Card resolves an entity's
-                            // icon from `frontend/get_icons`): what HA gave the page for the case's domains and
-                            // integrations (the reference's display icons), as HA answers the card on a panel.
                             // Every entity's state, as the add-target picker reads them (#1736): the states HA's page
                             // held, the reference's (HA's page keeps them from `subscribe_entities`, never asking).
                             case.panel != null && msg.optString("type") == "get_states" ->
                                 main.post { done(true, statesAnswer(ref?.states), null) }
+                            // HA's icon data, which an island's card asks for itself (Bubble Card resolves an entity's
+                            // icon from `frontend/get_icons`): what HA gave the page for the case's domains and
+                            // integrations (the reference's display icons), as HA answers the card on a panel.
                             islands && msg.optString("type") == "frontend/get_icons" ->
                                 main.post { done(true, iconsAnswer(msg, ref?.json?.optJSONObject("display")?.optJSONObject("icons")), null) }
                             // An island card's own command HA's page never made for it (Bubble Card's module list): HA's

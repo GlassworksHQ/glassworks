@@ -33,7 +33,9 @@ const FOLLOWS_ALL_TYPES = new Set(['custom:auto-entities', 'updates', 'home-summ
  * Vitro follows every entity for such a view (CardRouter.followsAllEntities), so a reference must keep every state
  * the page held, not only the ones the config names (a `sensor.*` glob names none).
  */
-export function followsAllEntities(config) {
+export function followsAllEntities(config, panelAction) {
+  // HA's add-target picker on a panel (a case's `panel_action`) lists every entity the page holds.
+  if (panelAction) return true;
   const walk = (o) => {
     if (Array.isArray(o)) return o.some(walk);
     if (!o || typeof o !== 'object') return false;

@@ -278,6 +278,9 @@ test('a home summary, however deep, keeps every state and every area, and its en
   // It counts across the home: every state the page holds, not only the ones the config names (it names none).
   assert.equal(followsAllEntities(home), true);
   assert.equal(followsAllEntities(plain), false);
+  // A panel's add-target picker lists every entity: a picker case keeps them all.
+  assert.equal(followsAllEntities({ panel: '/history' }, 'add_target'), true);
+  assert.equal(followsAllEntities({ panel: '/history' }), false);
   // The climate summary reads each area's temperature sensor: every area, named or not.
   assert.equal(readsAllAreas(home), true);
   assert.equal(readsAllAreas(plain), false);

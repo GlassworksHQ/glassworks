@@ -1244,8 +1244,9 @@ async function capture() {
           }
           // A panel case's "config" is its URL, decoded: the entity ids in it are the ones its page reads.
           const config = c.panel ? { panel: decodeURIComponent(c.panel) } : c.card ?? c.view_config ?? JSON.parse(readFileSync(join(corpusRoot, 'dashboards', `${c.dashboard}.json`), 'utf8'));
-          // A config with auto-entities keeps every state the page held, in its order (followsAllEntities).
-          const allStates = followsAllEntities(config);
+          // A config with auto-entities, or a panel's picker, keeps every state the page held, in its order
+          // (followsAllEntities).
+          const allStates = followsAllEntities(config, c.panel_action);
           const outDir = join(refs, frame.id);
           mkdirSync(outDir, { recursive: true });
           let info, stable, clip, slots, png, texts, templates, ids, drawnStates, drawn, display, drawnGraphs, loadedAtShot, mode;
