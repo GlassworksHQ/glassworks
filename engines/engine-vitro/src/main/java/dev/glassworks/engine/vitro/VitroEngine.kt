@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -47,6 +46,7 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.LightPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.camera.CameraPlayers
@@ -361,6 +361,7 @@ class VitroEngine(
             override fun onPageStop(success: Boolean) { if (fallbackInFront()) host.onPageStop(success) }
             override fun onFirstPaint() {
                 fallbackPainted = true
+                handoff.drop()
                 if (fallbackInFront()) host.onFirstPaint()
             }
             override fun onLocationChange(url: String?) {
@@ -479,12 +480,15 @@ class VitroEngine(
          */
         private var fallbackPainted = false
 
+        /** The dashboard as it was when HA's frontend took the page: [capture]'s answer until the fallback paints (#1905). */
+        private val handoff = HandoffPicture(container, vitroView) { Log.i(logTag, it) }
+
         private fun fallbackInFront(): Boolean = fallbackPage?.view?.visibility == View.VISIBLE
 
-        /** True when [url] is a dashboard HA had no config for, or a Home panel view Vitro doesn't draw: no way back to Vitro. */
+        /** True when [url] is a dashboard HA had no config for, or a Home or Lights panel page Vitro doesn't draw: no way back to Vitro. */
         private fun isWebDashboard(url: String): Boolean =
             (OAuth.origin(url) to LovelaceParser.parseRoute(url).first).let { it in webDashboards || it in failedDashboards } ||
-                isWebView(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig)
+                isWebView(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig) || LightPanel.webOnly(url)
 
         /**
          * True when [url] opens a view of the dashboard on screen that Vitro sends to HA's frontend (a strategy, a card
@@ -976,7 +980,7 @@ class VitroEngine(
                 if (!disposed && nativeActive && displayedDashboard != null && displayedDashboard == (currentOrigin to currentDashboardPath)) {
                     val url = buildViewUrl(currentOrigin, currentDashboardPath, v.path ?: v.index.toString())
                     if (url != null) {
-                        val withDialog = "$url?more-info-entity-id=${java.net.URLEncoder.encode(entityId, "UTF-8")}" +
+                        val withDialog = "$url${if ('?' in url) '&' else '?'}more-info-entity-id=${java.net.URLEncoder.encode(entityId, "UTF-8")}" +
                             (moreInfoView?.let { "&more-info-view=${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: "")
                         Log.i(logTag, "Vitro doesn't draw $reason; Home Assistant's frontend shows ${forLog(url)} with its dialog")
                         leaveNativeDashboard()
@@ -992,6 +996,7 @@ class VitroEngine(
             vitroView.onTabNavigation = { currentUrl?.let(::remember) }
             vitroView.pageBack = { backInHistory() }
             vitroView.dashboardRoot = { "/" + (currentDashboardPath?.takeUnless { it == NO_DASHBOARD } ?: "lovelace") }
+            vitroView.drawnDashboard = { displayedDashboard?.second }
             vitroView.onThemeResolved = { theme -> reportThemeToHost(theme) }
             vitroView.currentUserId = { currentUserId() }
             vitroView.haOrigin = { currentOrigin }
@@ -1027,8 +1032,9 @@ class VitroEngine(
             currentUrl = url
 
             // Only the panel's own Home Assistant has dashboards. Any other address (a card's link to a web page, an
-            // island's) is a page, shown as it is, as HA's frontend opens an outside URL. So is a Home panel view Vitro doesn't draw.
-            if (!LovelaceParser.isDashboardUrl(url) || !onPanelsHa(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig?.takeIf { OAuth.origin(url) == currentOrigin })) {
+            // island's) is a page, shown as it is, as HA's frontend opens an outside URL. So is a Home or Lights panel page Vitro doesn't draw.
+            if (!LovelaceParser.isDashboardUrl(url) || !onPanelsHa(url) || LightPanel.webOnly(url) ||
+                HomeDashboardStrategy.webOnly(url, client?.haConfig?.takeIf { OAuth.origin(url) == currentOrigin })) {
                 leaveNativeDashboard()
                 openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
                 return
@@ -1292,24 +1298,11 @@ class VitroEngine(
         override fun capture(done: (Bitmap?) -> Unit) {
             val activeFallback = fallbackPage
             if (activeFallback != null && activeFallback.view.visibility == View.VISIBLE) {
-                if (fallbackPainted) activeFallback.capture(done) else main.post { done(null) }
+                // Not painted yet: the dashboard it was opened over, what the panel last showed ([HandoffPicture]).
+                if (fallbackPainted) activeFallback.capture(done) else handoff.handOver().let { held -> main.post { done(held) } }
                 return
             }
-            main.post {
-                val w = container.width
-                val h = container.height
-                if (w <= 0 || h <= 0) {
-                    done(null)
-                    return@post
-                }
-                val bmp = runCatching {
-                    Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
-                        // With the screen off the cards wait: they're brought up to date for this picture alone.
-                        vitroView.drawCurrent { container.draw(Canvas(b)) }
-                    }
-                }.getOrNull()
-                done(bmp)
-            }
+            main.post { done(handoff.draw()) }
         }
 
         private fun handleFromHost(m: JSONObject) {
@@ -1400,6 +1393,7 @@ class VitroEngine(
         }
 
         private fun showVitroLayer() {
+            handoff.drop()
             val left = fallbackInFront()
             if (frontendDrawn != null) {
                 frontendDrawn = null
@@ -1449,6 +1443,7 @@ class VitroEngine(
          */
         private fun openInFallback(url: String, why: ViewDrawing, viewIndex: Int = -1) {
             Log.i(logTag, "Routing non-dashboard URL to fallback engine: ${forLog(url)}")
+            handoff.take() // before a new fallback page, whose view starts shown, covers the dashboard
             fallbackLocation = url
             frontendDrawn = why
             frontendIndex = viewIndex

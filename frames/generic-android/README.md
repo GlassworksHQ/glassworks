@@ -63,7 +63,7 @@ Both builds also carry **Vitro**, an experimental renderer that draws your dashb
 
 Key behaviors to know on non-rooted Android tablets and phones:
 
-- **Screen and sensors:** Uses Android's built-in proximity sensor (short-range hand wave, typically under 5 cm) and ambient light sensor when available. On tablets without a proximity sensor, you can enable the **Camera** pane for motion-based wake on approach, or simply let the screen sleep after your idle timeout and wake on touch. The screen stays awake until initial setup finishes and until you configure an idle timeout under **Settings → Screen → Turn off when idle**.
+- **Screen and sensors:** Uses Android's built-in proximity sensor (short-range hand wave, typically under 5 cm) and ambient light sensor when available. To wake the screen as someone walks up, enable the **Camera** pane for motion-based wake on approach (on a phone it works alongside the proximity sensor's hand wave), or simply let the screen sleep after your idle timeout and wake on touch. The screen stays awake until initial setup finishes and until you configure an idle timeout under **Settings → Screen → Turn off when idle**.
 - **Screen lock warning:** If your Android device has a PIN, pattern, or password enabled, turning the screen off locks Android and requires unlocking on wake. Both Screen settings and the Manage page display an amber reminder explaining how to disable the lock screen or keep the display awake.
 - **Bluetooth proxy:** Without a root helper to read the Bluetooth adapter's hardware MAC, Home Assistant keys the scanner on the panel's ESPHome MAC.
 - **Non-touch displays:** On touchless screens (like the lululemon Studio Mirror), high or critical notifications without a `timeout` or `tag` dismiss automatically after 2 minutes, and the Camera setup step stays in *Presence only* mode without blocking for touch input.
@@ -99,7 +99,7 @@ Neither build is distributed on Google Play because Glassworks manages its own u
 | Component | Support |
 |---|---|
 | Radio | None |
-| Presence | Built-in proximity sensor or front camera (if present) |
+| Presence | Built-in proximity sensor and front camera (if present) |
 | Audio | Built-in microphone and speaker (if present) |
 | Root | Not required |
 

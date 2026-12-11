@@ -25,8 +25,11 @@ data class ScreenHardware(
 
     /** Who tells the screen that someone is near. */
     sealed interface Presence {
-        /** The frame's own sensor. [ranged]: the person can set how far it sees ([PresenceSource.ranged]). */
-        data class Sensor(val ranged: Boolean) : Presence
+        /**
+         * The frame's own sensor. [ranged]: the person can set how far it sees ([PresenceSource.ranged]). [pane]: a
+         * pane that watches for people beside a sensor that sees only a hand ([PresenceSource.seesRoom], #1922).
+         */
+        data class Sensor(val ranged: Boolean, val pane: Pane? = null) : Presence
 
         /** A pane on a device without a sensor ([PaneDefinition.givesPresence]): its section [id] and [title], and whether it's [on]. */
         data class Pane(val id: String, val title: String, val on: Boolean) : Presence
@@ -52,13 +55,12 @@ data class ScreenHardware(
         /**
          * [frame] on the device of [context], with its [panes] as the app has them (a pane the frame can't run is
          * already [dev.glassworks.pane.CantRun], and gives nothing). The frame's own sensor comes first, as the
-         * camera pane's plan has it.
+         * camera pane's plan has it; a sensor that sees only a hand keeps the pane beside it (#1922).
          */
         fun of(frame: Frame, panes: List<PaneDefinition>, context: Context): ScreenHardware {
             val own = frame.presence?.takeIf { it.builtIn || it.available(context) }
-            val presence = own?.let { Presence.Sensor(it.ranged) }
-                ?: panes.firstOrNull { it.givesPresence }?.let { d -> Presence.Pane(d.id, d.switch?.title ?: d.id, d.switch?.on ?: true) }
-                ?: Presence.None
+            val pane = panes.firstOrNull { it.givesPresence }?.let { d -> Presence.Pane(d.id, d.switch?.title ?: d.id, d.switch?.on ?: true) }
+            val presence = own?.let { Presence.Sensor(it.ranged, if (it.seesRoom) null else pane) } ?: pane ?: Presence.None
             return ScreenHardware(
                 presence,
                 light = frame.light?.available(context) == true,

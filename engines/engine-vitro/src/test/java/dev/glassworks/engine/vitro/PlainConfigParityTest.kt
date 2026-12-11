@@ -250,6 +250,50 @@ class PlainConfigParityTest {
         assertTrue(texts(c).toString(), "—" in texts(c))
     }
 
+    @Test fun aHeadingBadgeShowsOnlyWhileItsVisibilityHolds() {
+        // HA's hui-heading-badge (ConditionalListenerMixin): a badge whose `visibility` fails is `display: none`, out of
+        // the row, gap and height. The Lights panel's area headings (light-view-strategy.ts) show a small screen's Off
+        // button while no light is on and its On button while one is, and neither on a screen of two columns.
+        put("light.a", "off")
+        val json = """{"type": "heading", "heading": "Kitchen", "heading_style": "subtitle", "badges": [
+            {"type": "button", "icon": "mdi:power", "text": "Off", "visibility": [{"condition": "view_columns", "max": 1},
+              {"condition": "not", "conditions": [{"condition": "or", "conditions": [{"condition": "state", "entity": "light.a", "state": "on"}]}]}]},
+            {"type": "button", "icon": "mdi:power", "color": "orange", "text": "On", "visibility": [{"condition": "view_columns", "max": 1},
+              {"condition": "or", "conditions": [{"condition": "state", "entity": "light.a", "state": "on"}]}]}]}"""
+        val narrow = dev.glassworks.engine.vitro.cards.HeadingCardView(ctx().apply { scope.viewColumns = 1 }, card(json))
+        idle()
+        assertTrue(texts(narrow).toString(), "Off" in texts(narrow) && "On" !in texts(narrow))
+        put("light.a", "on")
+        idle()
+        assertTrue(texts(narrow).toString(), "On" in texts(narrow) && "Off" !in texts(narrow))
+        val wide = dev.glassworks.engine.vitro.cards.HeadingCardView(ctx().apply { scope.viewColumns = 2 }, card(json))
+        idle()
+        assertTrue(texts(wide).toString(), "On" !in texts(wide) && "Off" !in texts(wide))
+        // No badge shows: the row is the subtitle's 16.8 px line, not the 26 px button's, at the bottom of the card's 24 px.
+        assertEquals(((24f - 16.8f) * activity.resources.displayMetrics.density).roundToInt(), wide.paddingTop)
+        assertEquals(0, narrow.paddingTop)
+        // A heading with a tap_action has its chevron (`ha-icon-next`, 18 px) in the row: an 18 px row, not the line's 16.8.
+        val tappable = dev.glassworks.engine.vitro.cards.HeadingCardView(ctx().apply { scope.viewColumns = 2 },
+            card(JSONObject(json).put("tap_action", JSONObject().put("action", "navigate").put("navigation_path", "/home/areas-kitchen")).toString()))
+        idle()
+        assertEquals(((24f - 18f) * activity.resources.displayMetrics.density).roundToInt(), tappable.paddingTop)
+    }
+
+    @Test @org.robolectric.annotation.Config(qualifiers = "w680dp") fun aHeadingBadgesScreenConditionFollowsAResize() {
+        // CodeRabbit on #1900: a resize the activity isn't recreated for (a split screen) reaches the view as a
+        // configuration change, and a badge's `screen` condition reads the new width, as HA's matchMedia listener does.
+        val json = """{"type": "heading", "heading": "Kitchen", "badges": [
+            {"type": "button", "icon": "mdi:power", "text": "Wide", "visibility": [{"condition": "screen", "media_query": "(min-width: 700px)"}]}]}"""
+        val h = dev.glassworks.engine.vitro.cards.HeadingCardView(ctx(), card(json))
+        activity.setContentView(h)
+        idle()
+        assertTrue(texts(h).toString(), "Wide" !in texts(h))
+        org.robolectric.RuntimeEnvironment.setQualifiers("w720dp")
+        h.dispatchConfigurationChanged(activity.resources.configuration)
+        idle()
+        assertTrue(texts(h).toString(), "Wide" in texts(h))
+    }
+
     @Test fun mushroomCardsOnTheTilePathTakeMushroomsIconColors() {
         // Mushroom 5.3.0's renderIcon (HA's references: mushroom-cover-closing, mushroom-entity-timestamp).
         val theme = ThemeResolver.resolve(ThemeCatalog(), true)
