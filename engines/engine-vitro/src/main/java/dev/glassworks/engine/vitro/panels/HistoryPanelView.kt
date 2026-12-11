@@ -272,7 +272,11 @@ internal class HistoryPanelView(
     private fun closePicker() {
         val p = picker ?: return
         picker = null
-        (p.parent as? android.view.ViewGroup)?.removeView(p)
+        val host = p.parent as? android.view.ViewGroup ?: return
+        // While the panel detaches its parent may be detaching every child: removing one then breaks that walk, so
+        // the picker goes once it's done.
+        if (isAttachedToWindow) host.removeView(p)
+        else android.os.Handler(android.os.Looper.getMainLooper()).post { if (p.parent === host) host.removeView(p) }
     }
 
     /** `_targetPicked`: the targets with [id] added under its type's key, last. */
