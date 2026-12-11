@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.panels
 
 import android.view.View
+import dev.glassworks.auth.OAuth
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -35,7 +36,7 @@ internal object NativePanels {
         val q = HistoryQuery.of(url, 0L)
         if (q.targets.keys.any { it != "entity_id" }) return "the History panel's device, area, floor or label targets"
         if (q.foreignDate) return "a History date outside the ECMAScript format, which the browser reads its own way"
-        if (frontendTargets?.shown(q) != false) return "targets HA's frontend showed, which its stored sources may narrow or fill in"
+        if (frontendTargets?.shown(url, q) != false) return "targets HA's frontend showed, which its stored sources may narrow or fill in"
         return null
     }
 
@@ -45,16 +46,23 @@ internal object NativePanels {
     }
 
     /**
-     * Shows [url] natively over [view] when Vitro draws it at [widthCss] ([frontendReason]) and the view has a session:
-     * true then. [toFrontend] opens a path in HA's frontend, [moved] takes the panel's new path (replacing the page's
-     * location), [back] is the back arrow.
+     * Shows [url] natively over [view] when Vitro draws it at [widthCss] ([frontendReason]), and [url], the view's
+     * session and the page's client ([origin]: null without one) are on one Home Assistant: true then. Another HA's
+     * History page would read this one's recorder through this one's session. [toFrontend] opens a path in HA's
+     * frontend, [moved] takes the panel's new path (replacing the page's location), [back] is the back arrow.
      */
-    fun open(view: VitroView, url: String, widthCss: Float, toFrontend: (String) -> Any?, moved: (String) -> Any?, back: () -> Unit): Boolean {
+    fun open(
+        view: VitroView, url: String, widthCss: Float, origin: String?, toFrontend: (String) -> Any?, moved: (String) -> Any?, back: () -> Unit,
+    ): Boolean {
+        if (origin == null || OAuth.origin(url) != origin || view.session?.haBase?.let(OAuth::origin) != origin) return false
         // Not laid out yet (the panel's first page): the screen's width, which the page will have.
         val w = widthCss.takeIf { it > 0f } ?: view.resources.displayMetrics.let { it.widthPixels / it.density }
         return frontendReason(url, w, FrontendHistoryTargets.of(view.context)) == null &&
             view.showHistoryPanel(url, dev.glassworks.engine.vitro.VitroClock.now(), { toFrontend(it) }, { moved(it) }, back)
     }
+
+    /** Whether the native panel shows over [view]. */
+    fun isOpen(view: VitroView): Boolean = view.nativePanel != null
 
     /** Closes the native panel over [view], if one shows. */
     fun close(view: VitroView): Boolean = view.closeNativePanel()

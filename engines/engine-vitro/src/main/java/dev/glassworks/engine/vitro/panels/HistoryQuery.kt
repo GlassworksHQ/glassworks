@@ -112,12 +112,6 @@ data class HistoryQuery(
             if (v.isEmpty()) return JsDate(null)
             val foreign = JsDate(null, foreign = true)
             val g = JS_DATE.matchEntire(v)?.groupValues ?: return foreign
-            val hasTime = g[4].isNotEmpty()
-            val tz = when {
-                !hasTime || g[8] == "Z" -> TimeZone.getTimeZone("UTC")
-                g[8].isEmpty() -> zone
-                else -> TimeZone.getTimeZone("GMT" + g[8])
-            }
             val year = g[1].toInt()
             val month = g[2].ifEmpty { "01" }.toInt()
             val day = g[3].ifEmpty { "01" }.toInt()
@@ -125,8 +119,8 @@ data class HistoryQuery(
             val minute = g[5].ifEmpty { "00" }.toInt()
             val second = g[6].ifEmpty { "00" }.toInt()
             val milli = g[7].take(3).padEnd(3, '0').toInt()
-            // The proleptic Gregorian calendar, as ECMAScript's (no Julian dates before 1582).
-            val cal = java.util.GregorianCalendar(tz).apply {
+            // The fields as UTC's wall clock, on the proleptic Gregorian calendar, as ECMAScript's (no Julian dates).
+            val cal = java.util.GregorianCalendar(TimeZone.getTimeZone("UTC")).apply {
                 gregorianChange = java.util.Date(Long.MIN_VALUE)
                 clear()
                 set(year, 0, 1)
@@ -141,7 +135,31 @@ data class HistoryQuery(
             cal.set(Calendar.MINUTE, minute)
             cal.set(Calendar.SECOND, second)
             cal.set(Calendar.MILLISECOND, milli)
-            return JsDate(cal.timeInMillis)
+            val wall = cal.timeInMillis
+            val offset = g[8]
+            return when {
+                g[4].isEmpty() || offset == "Z" -> JsDate(wall)
+                offset.isEmpty() -> JsDate(localInstant(wall, zone))
+                else -> {
+                    // `±HH:mm`: an hour or minute out of range is no offset (the browser's Invalid Date, here HA's to read).
+                    val h = offset.substring(1, 3).toInt()
+                    val m = offset.substring(4, 6).toInt()
+                    if (h > 23 || m > 59) return foreign
+                    JsDate(wall - (if (offset[0] == '-') -1 else 1) * (h * 60L + m) * 60_000L)
+                }
+            }
+        }
+
+        /**
+         * ECMA-262's `UTC(t)` for a local wall clock [wall] (its fields as UTC's) in [zone]: of the instants that read
+         * [wall] there, the earliest (a time the clocks went back over happens twice: the first); a time they jumped
+         * over reads with the offset before the jump.
+         */
+        private fun localInstant(wall: Long, zone: TimeZone): Long {
+            val day = 86_400_000L
+            val offsets = listOf(zone.getOffset(wall - day), zone.getOffset(wall), zone.getOffset(wall + day)).distinct()
+            return offsets.map { wall - it }.filter { t -> zone.getOffset(t).toLong() == wall - t }.minOrNull()
+                ?: (wall - zone.getOffset(wall - day))
         }
 
         /**
@@ -188,15 +206,25 @@ data class HistoryQuery(
             return months
         }
 
-        /** date-fns `differenceInDays(later, earlier)`: whole days by the calendar, a partial last day not counted. */
+        /**
+         * date-fns `differenceInDays(later, earlier)`: whole days by the calendar, a partial last day not counted. The
+         * calendar days between the two dates, less one when the last isn't whole: no walk a day at a time (a range of
+         * millennia would take the UI thread most of a second).
+         */
         private fun daysBetween(later: Calendar, earlier: Calendar): Int {
-            var days = 0
-            val probe = earlier.clone() as Calendar
-            while (true) {
-                probe.add(Calendar.DAY_OF_MONTH, 1)
-                if (probe.after(later)) return days
-                days++
-            }
+            fun dayNumber(c: Calendar): Long = java.util.GregorianCalendar(TimeZone.getTimeZone("UTC")).apply {
+                gregorianChange = java.util.Date(Long.MIN_VALUE)
+                clear()
+                set(c.get(Calendar.ERA).let { if (it == java.util.GregorianCalendar.BC) 1 - c.get(Calendar.YEAR) else c.get(Calendar.YEAR) },
+                    c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH))
+            }.timeInMillis.floorDiv(86_400_000L)
+            // A first guess from the dates, then put right by the calendar's own steps: a few at most (a partial last
+            // day; the days the calendar's Julian dates before 1582 count differently).
+            var days = (dayNumber(later) - dayNumber(earlier)).toInt()
+            fun at(n: Int) = (earlier.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, n) }
+            while (days > 0 && at(days).after(later)) days--
+            while (!at(days + 1).after(later)) days++
+            return days
         }
 
         private fun dec(s: String): String = URLDecoder.decode(s, "UTF-8")

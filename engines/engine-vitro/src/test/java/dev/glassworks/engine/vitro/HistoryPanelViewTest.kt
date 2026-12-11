@@ -48,6 +48,10 @@ class HistoryPanelViewTest {
     private val watched = ArrayList<String>()
     private val store = EntityStore()
     private val navigated = ArrayList<String>()
+    private var backs = 0
+    private val frontend = ArrayList<String>()
+    private val range = "start_date=2025-12-10T13%3A00%3A00.000Z&end_date=2025-12-10T16%3A00%3A00.000Z"
+    private val connection = ArrayList<(Boolean) -> Unit>()
 
     private fun panel(url: String = "/history?entity_id=$door&start_date=2025-12-10T13%3A00%3A00.000Z&end_date=2025-12-10T16%3A00%3A00.000Z"): HistoryPanelView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -61,9 +65,11 @@ class HistoryPanelViewTest {
             },
             callWs = { msg, done -> if (msg.optString("type") == "recorder/statistics_during_period") statsCalls += done else done(false, null, null) },
             watchEntity = { watched += it },
+            // HA's connection: the panel's watches on it, until their handles drop them.
+            watchConnection = { onChange -> connection += onChange; { connection -= onChange } },
         )
         val ctx = testContext(activity, store, session = session, viewIndex = -1)
-        val view = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs), {}, { navigated += it }, {})
+        val view = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs), { frontend += it }, { navigated += it }, { backs++ })
         activity.setContentView(FrameLayout(activity).apply { addView(view, ViewGroup.LayoutParams(-1, -1)) })
         idle()
         return view
@@ -138,17 +144,22 @@ class HistoryPanelViewTest {
         assertTrue("the first subscription is closed", first.closed)
         assertEquals(2, subs.size)
         assertEquals("2025-12-10T16:00:00.000Z", subs[1].msg.getString("start_time"))
-        // The first range's answers land late, after the second range's statistics: dropped, still loading.
+        // The first range's stream answers late: dropped, still loading.
         val firstStats = statsCalls.removeAt(0)
-        answerStats()
         first.onEvent(doorStream("on" to nowMs - 3 * 3_600_000L), true)
-        firstStats(true, JSONObject(), null)
         idle()
         assertTrue(charts(view).isEmpty())
-        assertTrue(HaText.ui("ui.panel.history.no_results_title") !in texts(view))
-        // The second range's answer draws.
+        // The second range's stream answers; its statistics haven't: still loading.
         subs[1].onEvent(doorStream("off" to nowMs), true)
         idle()
+        assertTrue(charts(view).isEmpty())
+        // The first range's statistics land now, with the door's: not this range's, so it still waits for its own.
+        firstStats(true, JSONObject().put(door, org.json.JSONArray()), null)
+        idle()
+        assertTrue("the first range's statistics don't finish this one", charts(view).isEmpty())
+        assertTrue(HaText.ui("ui.panel.history.no_results_title") !in texts(view))
+        // The second range's statistics: it draws.
+        answerStats()
         assertEquals(1, charts(view).size)
     }
 
@@ -167,5 +178,60 @@ class HistoryPanelViewTest {
         // Followed once: a later state doesn't ask again.
         putDoor()
         assertEquals(listOf(door), watched)
+    }
+
+    private fun tap(view: View, description: String) {
+        all(view).first { it.contentDescription?.toString() == description }.performClick()
+        idle()
+    }
+
+    @Test
+    fun statisticsTheConnectionLostAreAskedAgainWhenHaIsBack() {
+        putDoor()
+        val view = panel()
+        subs[0].onEvent(doorStream("off" to nowMs), true)
+        // The statistics fail with the connection: the history draws without them meanwhile.
+        statsCalls.removeAt(0)(false, null, JSONObject().put("code", "disconnected"))
+        idle()
+        assertEquals(1, charts(view).size)
+        assertEquals("waits for HA's connection", 1, connection.size)
+        // HA is back: the same range's statistics again, once; the watch goes.
+        connection.toList().forEach { it(true) }
+        idle()
+        assertEquals(1, statsCalls.size)
+        assertTrue(connection.isEmpty())
+        answerStats()
+        assertEquals(1, charts(view).size)
+        // HA's own refusal stands: nothing to wait for.
+        all(view).first { it.contentDescription == HaText.ui("ui.common.next") }.performClick()
+        idle()
+        statsCalls.removeAt(0)(false, null, JSONObject().put("code", "unauthorized"))
+        idle()
+        assertTrue(connection.isEmpty())
+    }
+
+    @Test
+    fun aRangeMovedDropsTheWaitForTheConnection() {
+        putDoor()
+        val view = panel()
+        statsCalls.removeAt(0)(false, null, JSONObject().put("code", "disconnected"))
+        idle()
+        assertEquals(1, connection.size)
+        all(view).first { it.contentDescription == HaText.ui("ui.common.next") }.performClick()
+        idle()
+        assertTrue("the old range's wait is dropped", connection.isEmpty())
+        assertEquals("only the new range's statistics", 1, statsCalls.size)
+    }
+
+    @Test
+    fun theBackArrowStaysTheBackArrowWhenTheRangeMoves() {
+        putDoor()
+        val view = panel("/history?entity_id=$door&$range&back=1")
+        all(view).first { it.contentDescription == HaText.ui("ui.common.next") }.performClick()
+        idle()
+        assertTrue("the URL drops back=1", !navigated.last().contains("back="))
+        tap(view, HaText.ui("ui.common.back"))
+        assertEquals(1, backs)
+        assertTrue("the sidebar isn't HA's to open here", frontend.isEmpty())
     }
 }

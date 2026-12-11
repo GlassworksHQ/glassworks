@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.cards.historyEntry
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.cards.scrollingLegend
 import dev.glassworks.engine.vitro.cards.stateHistoryLineSpec
+import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -80,6 +81,18 @@ internal class HistoryPanelView(
     private var streamed: Map<String, List<dev.glassworks.engine.vitro.cards.HistoryState>>? = null
     private var statsAnswer: JSONObject? = null
 
+    /**
+     * The back arrow (`_showBack`): set once from `back=1` as HA's `firstUpdated` reads it, for the panel's life. The
+     * URL drops `back` (HA removes it at once); the arrow stays an arrow whatever the range does after.
+     */
+    private val showBack = query.back
+
+    /** A control went to HA's frontend: once its page covers the panel ([onVisibilityChanged]), the panel goes. */
+    private var handedOff = false
+
+    /** The statistics' wait for HA's connection to come back (they failed with it), or null. */
+    private var statsRetry: (() -> Unit)? = null
+
     /** The targets the store had no state for: followed until theirs lands ([followTargets]). */
     private val awaited = HashMap<String, () -> Unit>()
 
@@ -123,7 +136,26 @@ internal class HistoryPanelView(
         awaited.clear()
     }
 
+    /** HA's frontend at the panel's URL, for a control the panel leaves to it. */
+    private fun toFrontend() {
+        handedOff = true
+        onFrontend(query.path())
+    }
+
+    /**
+     * The engine hides the native view once HA's page has painted over it (the hand-off's curtain settled): a panel
+     * that handed off then stops its history and leaves, this panel only (a later one isn't this one's to remove).
+     */
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (!handedOff || changedView === this || visibility == VISIBLE) return
+        stop()
+        ctx.main.post { (parent as? android.view.ViewGroup)?.removeView(this) }
+    }
+
     private fun cancelLoad() {
+        statsRetry?.invoke()
+        statsRetry = null
         generation++
         unsubscribe?.invoke()
         unsubscribe = null
@@ -170,9 +202,9 @@ internal class HistoryPanelView(
             setPadding(ctx.px(12f), 0, ctx.px(12f), 0)
         }
         // `ha-menu-button` (the sidebar, HA's frontend's) or, for `back=1`, `ha-icon-button-arrow-prev`.
-        val lead = iconButton(if (query.back) "mdi:arrow-left" else "mdi:menu", fg,
-            HaText.ui(if (query.back) "ui.common.back" else "ui.sidebar.sidebar_toggle")) {
-            if (query.back) onBack() else onFrontend(query.path())
+        val lead = iconButton(if (showBack) "mdi:arrow-left" else "mdi:menu", fg,
+            HaText.ui(if (showBack) "ui.common.back" else "ui.sidebar.sidebar_toggle")) {
+            if (showBack) onBack() else toFrontend()
         }
         row.addView(lead, LayoutParams(ctx.px(48f), ctx.px(48f)))
         val title = cssText(ctx, 20f, fg).apply {
@@ -181,7 +213,7 @@ internal class HistoryPanelView(
         }
         lineBox(ctx, title, 20f, 1.2f)
         row.addView(title, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(8f) })
-        row.addView(iconButton("mdi:dots-vertical", fg, HaText.ui("ui.common.menu")) { onFrontend(query.path()) },
+        row.addView(iconButton("mdi:dots-vertical", fg, HaText.ui("ui.common.menu")) { toFrontend() },
             LayoutParams(ctx.px(48f), ctx.px(48f)))
         bar.addView(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // `--app-header-border-bottom`: the divider along its bottom edge.
@@ -219,7 +251,7 @@ internal class HistoryPanelView(
             background = outline(10f, if (active) activeChipColor() else 0)
             contentDescription = null
             isClickable = true
-            setOnClickListener { onFrontend(query.path()) }
+            setOnClickListener { toFrontend() }
         }
         chip.addView(MdiIconView(ctx.context).apply { setIcon("mdi:tune-variant", theme.primaryTextColor) }, LayoutParams(ctx.px(18f), ctx.px(18f)))
         val label = cssText(ctx, CHIP_TEXT, theme.primaryTextColor).apply {
@@ -252,7 +284,7 @@ internal class HistoryPanelView(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(8f), 0, ctx.px(16f), 0)
             isClickable = true
-            setOnClickListener { onFrontend(query.path()) }
+            setOnClickListener { toFrontend() }
         }
         range.addView(MdiIconView(ctx.context).apply { setIcon("mdi:calendar", theme.primaryTextColor) }, LayoutParams(ctx.px(18f), ctx.px(18f)))
         lineBox(ctx, rangeLabel, CHIP_TEXT, 20f / CHIP_TEXT)
@@ -316,6 +348,15 @@ internal class HistoryPanelView(
                 render()
             }
         })
+        loadStatistics(gen, ids)
+    }
+
+    /**
+     * `_getStats`: the hourly statistics from an hour before the range. One that failed because HA's connection did
+     * (`disconnected`, `send_failed`: no answer of HA's) counts as none for now, and is asked again for the same range
+     * ([gen]) once HA is back; HA's own refusal stands.
+     */
+    private fun loadStatistics(gen: Int, ids: List<String>) {
         // `statsStartDate.setHours(statsStartDate.getHours() - 1)`, on the device's clock.
         val statsStart = Calendar.getInstance().apply { timeInMillis = query.startMs; add(Calendar.HOUR_OF_DAY, -1) }.timeInMillis
         val msg = JSONObject().put("type", "recorder/statistics_during_period")
@@ -324,9 +365,21 @@ internal class HistoryPanelView(
             .put("statistic_ids", JSONArray(ids))
             .put("period", "hour")
             .put("types", JSONArray(listOf("mean", "state")))
-        ctx.callWs(msg) { ok, result, _ ->
+        ctx.callWs(msg) { ok, result, error ->
             ctx.main.post {
                 if (gen != generation) return@post
+                if (!ok && error?.optString("code") in CONNECTION_ERRORS && statsRetry == null) {
+                    var handle: (() -> Unit)? = null
+                    handle = ctx.watchConnection { connected ->
+                        if (connected) ctx.main.post {
+                            if (gen != generation || statsRetry !== handle) return@post
+                            statsRetry = null
+                            handle?.invoke()
+                            loadStatistics(gen, ids)
+                        }
+                    }
+                    statsRetry = handle
+                }
                 statsDone = true
                 statsAnswer = (result as? JSONObject)?.takeIf { ok }
                 statistics = if (ok && result is JSONObject) HaHistory.statisticsToHistory({ ctx.store[it] }, result, ids, splitDeviceClasses = true)
@@ -430,7 +483,7 @@ internal class HistoryPanelView(
         val change = cssText(ctx, 14f, theme.primaryColor, Inter.MEDIUM).apply {
             text = HaText.ui("ui.panel.history.change_sources")
             isClickable = true
-            setOnClickListener { onFrontend(query.path()) }
+            setOnClickListener { toFrontend() }
         }
         lineBox(ctx, change, 14f, 1.2f)
         col.addView(change, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
@@ -448,6 +501,9 @@ internal class HistoryPanelView(
 
         /** The chips' label size, as HA's page draws it (`ha-assist-chip`'s label). */
         const val CHIP_TEXT = 12.25f
+
+        /** A call that failed with HA's connection, not by HA's answer ([HaDashboardClient]'s own codes). */
+        private val CONNECTION_ERRORS = setOf(HaDashboardClient.DISCONNECTED, HaDashboardClient.SEND_FAILED)
 
         /** Until laid out: the Mirror's width less the results' sides. */
         const val FALLBACK_WIDTH = 704.0

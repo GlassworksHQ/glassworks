@@ -1162,7 +1162,8 @@ class VitroEngine(
             }
             if (vitroView.closeMoreInfo()) return
             // A subview goes back as HA's arrow does, shown or not: a kiosk hides it with the header (#1001).
-            if (vitroView.subviewBack { path -> navigateInPlace(path, replace = true) }) return
+            // Over the native History panel, Back leaves the panel (its own entry) first, not the subview under it.
+            if (!NativePanels.isOpen(vitroView) && vitroView.subviewBack { path -> navigateInPlace(path, replace = true) }) return
             // Every view change (load or tab) is in [history], so it alone says where back goes. The view's own back
             // stack mirrors it, and replaying that after the history would revisit views already gone back through.
             backInHistory()
@@ -1478,11 +1479,17 @@ class VitroEngine(
             }
         }
 
-        /** [url] as HA's History panel over the native view; false where HA's frontend draws it ([NativePanels.open]). */
+        /**
+         * [url] as HA's History panel over the native view; false where HA's frontend draws it ([NativePanels.open]):
+         * only on the Home Assistant the page's client is connected to, whose session the panel reads with. The panel
+         * owns the page then: the dashboard under it gives up its route ([leaveNativeDashboard]: a config arriving
+         * meanwhile reports no location of its own), and the client stays for the panel's history.
+         */
         private fun openNativePanel(url: String): Boolean = NativePanels.open(vitroView, url, container.width / vitroView.dp,
+            origin = currentOrigin.takeIf { client != null },
             toFrontend = { p -> FrontendUrls.pathOn(currentOrigin, p)?.let { leaveNativeDashboard(); openInFallback(it, VitroDrawing.NOT_A_DASHBOARD_PAGE) } },
             moved = { p -> FrontendUrls.pathOn(currentOrigin, p)?.let { currentUrl = it; host.onLocationChange(it) } }, back = { goBack() },
-        ).also { if (it) { showVitroLayer(); host.onPageStart(url); host.onLocationChange(url); signalReady("panel") } }
+        ).also { if (it) { leaveNativeDashboard(); showVitroLayer(); host.onPageStart(url); host.onLocationChange(url); signalReady("panel") } }
 
         private fun signalReady(why: String) {
             if (!firstPaintReported) {
