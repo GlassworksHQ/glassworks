@@ -271,6 +271,28 @@ class MoreInfoVacuumCleanAreasTest {
     }
 
     @Test
+    fun anAreaRenamedWhileTheViewIsOpenShowsItsNewNameAndIconAndStaysPicked() {
+        val s = sheet().openAreas()
+        s.areaCard("Kitchen").performClick()
+        idle()
+        // The area registry read again with the kitchen renamed and its icon changed (HA's area_registry_updated).
+        HaDisplay.applyAreas(JSONArray(
+            """[{"area_id": "office", "name": "Office", "floor_id": "first"},
+               {"area_id": "kitchen", "name": "Cuisine", "icon": "mdi:pot-steam", "floor_id": "ground"},
+               {"area_id": "garage", "name": "Garage", "floor_id": "ground"},
+               {"area_id": "hall", "name": "Hall", "floor_id": "ground"},
+               {"area_id": "shed", "name": "Shed"}]""",
+        ))
+        store.renotifyAll()
+        idle()
+        val texts = s.texts()
+        assertTrue("its new name", "Cuisine" in texts)
+        assertFalse("not its old one", "Kitchen" in texts)
+        assertTrue("still picked", s.areaCard("Cuisine").isSelected)
+        assertTrue(s.named("Start cleaning (1)").isEnabled)
+    }
+
+    @Test
     fun backReturnsToTheMainView() {
         val s = sheet().openAreas()
         s.named("Back to info").performClick()
