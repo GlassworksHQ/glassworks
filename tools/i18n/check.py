@@ -186,6 +186,8 @@ class Catalog:
     where: dict
     # Literal starts of keys built at run time (t(`shell.browser.${state}`)): every English key under one is asked for.
     prefixes: set = field(default_factory=set)
+    # Where the code names the catalog (Kotlin: `Catalog("timers")`), if it does.
+    bound_at: str = ''
 
 
 def load_languages(path: Path = LANGUAGES) -> dict:
@@ -210,21 +212,28 @@ def rel(p: Path, root: Path) -> str:
         return p.as_posix()
 
 
-CATALOG_BINDING = re.compile(r'\b(?:val|var)\s+(\w+)\s*(?::\s*Catalog\s*)?=\s*Catalog\(\s*"([^"]+)"\s*\)')
+# `val T = Catalog("timers")` in code, not in a comment (a KDoc's example names no catalog).
+CATALOG_BINDING = re.compile(
+    r'^(?![ \t]*(?:\*|//|/\*))[^\n]*?\b(?:val|var)\s+(\w+)\s*(?::\s*Catalog\s*)?=\s*Catalog\(\s*"([^"]+)"\s*\)', re.M)
 
 
 def kotlin_catalogs(root: Path) -> list[Catalog]:
     """Every Kotlin catalog under [root], with the keys its module's code asks for."""
     out = []
-    for folder in sorted(walk(root, 'i18n')):
-        parent = folder.as_posix()
-        if not folder.is_dir() or not parent.endswith('src/main/resources/dev/glassworks/i18n'):
-            continue
-        module = Path(parent[: -len('/src/main/resources/dev/glassworks/i18n')])
+    # Every module with code or a catalog: a module's code asks only its own catalogs.
+    modules = {p.parent for p in walk(root, 'build.gradle.kts') if (p.parent / 'src/main').is_dir()}
+    for module in sorted(modules):
+        folder = module / 'src/main/resources/dev/glassworks/i18n'
         sources = [p for d in ('src/main/java', 'src/main/kotlin') if (module / d).is_dir() for p in walk(module / d, '*.kt')]
         texts = {p: p.read_text(encoding='utf-8') for p in sources}
-        for cat in sorted(c for c in folder.iterdir() if c.is_dir()):
-            names = {m.group(1) for t in texts.values() for m in CATALOG_BINDING.finditer(t) if m.group(2) == cat.name}
+        bound = {}  # catalog name -> where the code first names it
+        for p, t in texts.items():
+            for m in CATALOG_BINDING.finditer(t):
+                bound.setdefault(m.group(2), f'{rel(p, root)}:{t.count(chr(10), 0, m.start()) + 1}')
+        have = {c.name for c in folder.iterdir() if c.is_dir()} if folder.is_dir() else set()
+        for name in sorted(have | set(bound)):
+            cat = folder / name
+            names = {m.group(1) for t in texts.values() for m in CATALOG_BINDING.finditer(t) if m.group(2) == name}
             used, where, prefixes = set(), {}, set()
             for p, t in texts.items():
                 for n in names:
@@ -234,7 +243,7 @@ def kotlin_catalogs(root: Path) -> list[Catalog]:
                             continue
                         used.add(m.group(1))
                         where.setdefault(m.group(1), f'{rel(p, root)}:{t.count(chr(10), 0, m.start()) + 1}')
-            out.append(Catalog(f'{rel(module, root)}: {cat.name}', cat, used, where, prefixes))
+            out.append(Catalog(f'{rel(module, root)}: {name}', cat, used, where, prefixes, bound.get(name, '')))
     return out
 
 
@@ -287,7 +296,8 @@ def check_catalogs(catalogs: list[Catalog], languages: dict, root: Path, shared_
     for c in catalogs:
         en_path = c.folder / 'en.json'
         if not en_path.is_file():
-            problems.append(f'{rel(c.folder, root)}: no en.json, the source every language is checked against')
+            bound = f'{c.bound_at}: Catalog("{c.folder.name}") reads ' if c.bound_at else ''
+            problems.append(f'{bound}{rel(c.folder, root)}: no en.json, the source every language is checked against')
             continue
         en = read_catalog(en_path, problems, root) or {}
         english_all.update(en)

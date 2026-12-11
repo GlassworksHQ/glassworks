@@ -115,7 +115,24 @@ class Catalogs(unittest.TestCase):
         code = ('private val T = Catalog("demo")\nprivate val O = Catalog("other")\n'
                 'fun f() = T("demo.title") + O("other.key") + T.text("demo.more", emptyMap())\n')
         _, problems = self.run_repo({'demo.title': 'A', 'demo.more': 'B'}, code=code)
-        self.assertEqual([], problems)
+        # other.key is the other catalog's, not demo's; that catalog has no folder, which is its own problem.
+        self.assertEqual(1, len(problems), problems)
+        self.assertIn('Catalog("other") reads', problems[0])
+
+    def test_a_catalog_the_code_names_must_exist(self):
+        code = ('private val T = Catalog("demo")\nprivate val G = Catalog("ghost")\n'
+                '/** e.g. `private val X = Catalog("example")`: a comment names no catalog. */\n'
+                'fun f() = T("demo.title") + G("ghost.title")\n')
+        _, problems = self.run_repo({'demo.title': 'A'}, code=code)
+        self.assertEqual(1, len(problems), problems)
+        self.assertRegex(problems[0], r'Demo\.kt:2: Catalog\("ghost"\) reads .*/i18n/ghost: no en\.json')
+
+    def test_a_catalog_folder_without_english(self):
+        r = Repo({'demo.title': 'A'})
+        self.addCleanup(r.close)
+        (r.root / 'panes/demo/src/main/resources/dev/glassworks/i18n/demo/en.json').unlink()
+        _, problems = r.problems()
+        self.assertTrue(any('Catalog("demo") reads' in p and 'no en.json' in p for p in problems), problems)
 
     def test_web_catalogs_take_any_root(self):
         r = Repo({'demo.title': 'Timers'})

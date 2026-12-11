@@ -18,7 +18,9 @@ import dev.glassworks.auth.HaGatewayClient.ProfileLanguage
  * - again when the settings menu opens ([menuOpened]), at most once a minute: in GeckoView nothing else hears a
  *   profile change, since HA's own page holds the only long-lived connection.
  *
- * A sign-out goes back to the Android language. An answer to a read started before a sign-in change is dropped.
+ * A sign-out goes back to the Android language. Every source shares one count of what happened ([seq]): a read's
+ * answer counts only if nothing came after the read started (a live tag, a sign-in change, a newer read), so an older
+ * answer never overwrites a newer one.
  */
 class PanelLanguage(
     private val signedIn: () -> Boolean,
@@ -28,21 +30,27 @@ class PanelLanguage(
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     private val log: (String) -> Unit = {},
 ) {
-    /** Counts sign-in changes: a read answers only for the sign-in it was started in. */
-    @Volatile private var epoch = 0
+    /** Counts live tags, sign-in changes and reads started. Guarded by this. */
+    private var seq = 0L
     @Volatile private var lastRead: Long? = null
 
     /** At start: the engine's live language if it has one, and one read now when signed in. */
-    fun start(watch: ((String) -> Unit) -> Boolean) {
-        val live = watch { tag -> if (signedIn()) setProfile(tag) }
+    fun start(watch: ((String) -> Unit) -> AutoCloseable?) {
+        // Kept for the process, as this is: MainActivity makes one PanelLanguage per process.
+        val live = watch(::heard) != null
         log("Language: the HA profile's, ${if (live) "live from the engine and " else ""}read at start, at sign-in and when the menu opens")
         if (signedIn()) read()
     }
 
+    /** The engine heard the profile's language ([tag]), live: the newest word, while signed in. */
+    fun heard(tag: String) {
+        if (!signedIn()) return
+        synchronized(this) { seq++; setProfile(tag) }
+    }
+
     /** The sign-in changed ([now]: signed in). */
     fun signedInChanged(now: Boolean) {
-        epoch++
-        if (now) read() else { lastRead = null; setProfile(null) }
+        if (now) read() else synchronized(this) { seq++; lastRead = null; setProfile(null) }
     }
 
     /** The settings menu opened: the profile is read again if the last read is a minute old. */
@@ -53,11 +61,11 @@ class PanelLanguage(
 
     /** Asks HA once; its answer sets the profile language, or clears it when the profile has none. */
     fun read() {
-        val asked = epoch
+        val asked = synchronized(this) { ++seq }
         lastRead = clock()
         ask { answer ->
-            if (answer == null || asked != epoch) return@ask
-            setProfile(answer.tag)
+            if (answer == null) return@ask
+            synchronized(this) { if (seq == asked) setProfile(answer.tag) }
         }
     }
 

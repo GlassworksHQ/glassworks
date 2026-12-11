@@ -118,6 +118,9 @@ object HaLocale {
     fun addListener(l: () -> Unit) { listeners += l }
     fun removeListener(l: () -> Unit) { listeners -= l }
 
+    /** How many listeners hear it: tests. */
+    internal val listenerCount: Int get() = listeners.size
+
     /** Back to the browser's defaults: a new connection, or tests. */
     fun reset() {
         zoneLock.locked { deviceZone = null }

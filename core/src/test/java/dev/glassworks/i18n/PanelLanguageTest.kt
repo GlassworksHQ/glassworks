@@ -18,20 +18,20 @@ class PanelLanguageTest {
     private fun subject() = PanelLanguage({ signedIn }, { done -> asks += done }, { set += it }, clock = { now })
 
     @Test fun signedOutAtStartAsksNothing() {
-        subject().start { false }
+        subject().start { null }
         assertEquals(0, asks.size)
         assertEquals(emptyList<String?>(), set)
     }
 
     @Test fun signedInAtStartReadsTheProfile() {
         signedIn = true
-        subject().start { false }
+        subject().start { null }
         asks.single()(ProfileLanguage("de"))
         assertEquals(listOf<String?>("de"), set)
     }
 
     @Test fun aSignInReadsItAndASignOutGoesBackToAndroid() {
-        val l = subject().apply { start { false } }
+        val l = subject().apply { start { null } }
         signedIn = true
         l.signedInChanged(true)
         asks.single()(ProfileLanguage("fr"))
@@ -42,7 +42,7 @@ class PanelLanguageTest {
 
     @Test fun aProfileWithNoneIsAndroidsAndNoAnswerKeepsWhatItHas() {
         signedIn = true
-        val l = subject().apply { start { false } }
+        val l = subject().apply { start { null } }
         asks[0](null)
         assertEquals(emptyList<String?>(), set)
         now += PanelLanguage.REREAD_MS
@@ -53,7 +53,7 @@ class PanelLanguageTest {
 
     @Test fun anAnswerFromBeforeASignInChangeIsDropped() {
         signedIn = true
-        val l = subject().apply { start { false } }
+        val l = subject().apply { start { null } }
         l.signedInChanged(false)
         asks[0](ProfileLanguage("de"))
         assertEquals(listOf<String?>(null), set)
@@ -61,7 +61,7 @@ class PanelLanguageTest {
 
     @Test fun theMenuReadsAgainAtMostOnceAMinute() {
         signedIn = true
-        val l = subject().apply { start { false } }
+        val l = subject().apply { start { null } }
         l.menuOpened()
         assertEquals(1, asks.size)
         now += PanelLanguage.REREAD_MS
@@ -73,10 +73,29 @@ class PanelLanguageTest {
         assertEquals(2, asks.size)
     }
 
+    @Test fun aReadStartedBeforeALiveTagDoesntOverwriteIt() {
+        var live: ((String) -> Unit)? = null
+        signedIn = true
+        subject().start { l -> live = l; AutoCloseable {} }
+        live!!("nl") // the engine hears the profile change after the start's read went out
+        asks.single()(ProfileLanguage("de")) // the older read answers late
+        assertEquals(listOf<String?>("nl"), set)
+    }
+
+    @Test fun onlyTheNewestReadCounts() {
+        signedIn = true
+        val l = subject().apply { start { null } }
+        now += PanelLanguage.REREAD_MS
+        l.menuOpened()
+        asks[1](ProfileLanguage("fr"))
+        asks[0](ProfileLanguage("de"))
+        assertEquals(listOf<String?>("fr"), set)
+    }
+
     @Test fun theEnginesLiveLanguageWhileSignedIn() {
         var live: ((String) -> Unit)? = null
         signedIn = true
-        subject().start { l -> live = l; true }
+        subject().start { l -> live = l; AutoCloseable {} }
         live!!("nl")
         signedIn = false
         live!!("de")
