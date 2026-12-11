@@ -169,6 +169,11 @@ class MoreInfoFanTest {
         val menu = shown(sheet, HaControlSelectMenu::class.java).single()
         assertFalse(menu.isEnabled)
         assertEquals(emptyList<String>(), services)
+        // Other speeds while still unavailable: the same select builds its options again, all disabled.
+        store.putLocal(EntityState(ID, "unavailable", mapOf("friendly_name" to "Ceiling", "supported_features" to (1 or 2), "percentage_step" to 100)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("on", "off"), select.options.keys.toList())
+        assertTrue(select.options.values.none { it.isEnabled })
         // Back with other speeds (the options built again): enabled; unavailable again, disabled again.
         store.putLocal(EntityState(ID, "on", mapOf("friendly_name" to "Ceiling", "supported_features" to (1 or 2), "percentage_step" to 100, "percentage" to 100)))
         ShadowLooper.idleMainLooper()
