@@ -512,6 +512,9 @@ class SectionsViewChromeTest {
         vv.currentScroll()!!.scrollTo(0, 200)
         store.putLocal(EntityState("input_boolean.gate", "off", emptyMap()))
         draw(vv, 400, 800)
+        // B laid out again (its content, a rotation): nothing of A's waits to scroll it.
+        vv.currentScroll()!!.requestLayout()
+        draw(vv, 400, 800)
         assertEquals("B's scroll, untouched", 200, vv.currentScroll()!!.scrollY)
     }
 
