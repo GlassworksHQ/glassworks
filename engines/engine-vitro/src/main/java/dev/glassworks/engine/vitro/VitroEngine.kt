@@ -401,7 +401,7 @@ class VitroEngine(
                 // HA's page moved on from the view the dialog opened over: closing the dialog is no way back now.
                 if (url != null && moreInfoReturn?.let { samePage(it, url) } != true) moreInfoReturn = null
                 pendingHandBack = null
-                url?.let(::followFrontend)
+                url?.let { NativePanels.sawFrontend(vitroView, it); followFrontend(it) }
                 host.onLocationChange(url)
             }
             override fun redirect(url: String): String? = host.redirect(url)

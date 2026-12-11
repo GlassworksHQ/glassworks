@@ -76,6 +76,13 @@ internal class HistoryPanelView(
     private var statsDone = false
     private var generation = 0
 
+    /** What the stream and the statistics answered, kept to compute the charts again as targets' states land. */
+    private var streamed: Map<String, List<dev.glassworks.engine.vitro.cards.HistoryState>>? = null
+    private var statsAnswer: JSONObject? = null
+
+    /** The targets the store had no state for: followed until theirs lands ([followTargets]). */
+    private val awaited = HashMap<String, () -> Unit>()
+
     init {
         orientation = VERTICAL
         setBackgroundColor(theme.backgroundColor)
@@ -109,12 +116,44 @@ internal class HistoryPanelView(
         super.onDetachedFromWindow()
     }
 
-    /** Stops the history subscription and drops answers still on their way. */
+    /** Stops the history subscription, drops answers still on their way, and stops following the targets. */
     fun stop() {
+        cancelLoad()
+        awaited.values.forEach { it() }
+        awaited.clear()
+    }
+
+    private fun cancelLoad() {
         generation++
         unsubscribe?.invoke()
         unsubscribe = null
         stream = null
+    }
+
+    /**
+     * HA's panel reads every target's name, icon, unit and device class from `hass.states`, which holds every entity;
+     * Vitro's store holds the dashboard's. A target it has no state for is asked of HA ([VitroCardContext.watchEntity])
+     * and, once its state lands, the charts are computed again with it (its name, its device class's chart).
+     */
+    private fun followTargets(ids: List<String>) {
+        for (id in ids) {
+            if (ctx.store[id] != null || id in awaited) continue
+            awaited[id] = ctx.store.subscribe(id) { st ->
+                if (st != null) ctx.main.post {
+                    awaited.remove(id)?.invoke() ?: return@post
+                    recompute()
+                }
+            }
+            ctx.watchEntity(id)
+        }
+    }
+
+    /** The charts again from what HA answered, with the states the store has now. */
+    private fun recompute() {
+        val ids = query.entityIds
+        streamed?.let { stateHistory = HaHistory.compute({ ctx.store[it] }, it, ids, temperatureUnit(), splitDeviceClasses = true) }
+        statsAnswer?.let { statistics = HaHistory.statisticsToHistory({ ctx.store[it] }, it, ids, splitDeviceClasses = true) }
+        render()
     }
 
     // --- The top bar ------------------------------------------------------------------------------------------------
@@ -247,13 +286,16 @@ internal class HistoryPanelView(
 
     /** `_getHistory` and `_getStats`: the stream for the range, and the hourly statistics from an hour before it. */
     private fun load() {
-        stop()
+        cancelLoad()
         val gen = generation
         stateHistory = null
         statistics = null
+        streamed = null
+        statsAnswer = null
         statsDone = false
         val ids = query.entityIds
         if (query.targetCount == 0) return showEmpty(hasTargets = false)
+        followTargets(ids)
         showSpinner()
         val s = HaGraph.Stream(null)
         stream = s
@@ -262,6 +304,7 @@ internal class HistoryPanelView(
                 if (gen != generation || stream !== s) return@post
                 if (first) s.restart()
                 val combined = s.process(ev, ctx.now())
+                streamed = combined
                 stateHistory = HaHistory.compute({ ctx.store[it] }, combined, ids, temperatureUnit(), splitDeviceClasses = true)
                 render()
             }
@@ -285,6 +328,7 @@ internal class HistoryPanelView(
             ctx.main.post {
                 if (gen != generation) return@post
                 statsDone = true
+                statsAnswer = (result as? JSONObject)?.takeIf { ok }
                 statistics = if (ok && result is JSONObject) HaHistory.statisticsToHistory({ ctx.store[it] }, result, ids, splitDeviceClasses = true)
                 else HistoryResult(emptyList(), emptyList())
                 render()

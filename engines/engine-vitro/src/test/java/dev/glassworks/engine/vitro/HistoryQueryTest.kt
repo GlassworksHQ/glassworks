@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.panels.FrontendHistoryTargets
 import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.NativePanels
 import org.junit.Assert.assertEquals
@@ -50,8 +51,68 @@ class HistoryQueryTest {
         assertEquals(ms("2026-11-12T18:00:00Z"), q.endMs)
         assertEquals(0, q.targetCount)
         assertFalse(q.back)
-        // An unreadable date is left out as HA leaves an Invalid Date out.
-        assertEquals(ms("2026-11-12T15:00:00Z"), HistoryQuery.of("/history?start_date=soon", ms("2026-11-12T16:08:00Z"), chicago).startMs)
+        // An empty date is Invalid Date, which HA leaves out.
+        val empty = HistoryQuery.of("/history?start_date=", ms("2026-11-12T16:08:00Z"), chicago)
+        assertEquals(ms("2026-11-12T15:00:00Z"), empty.startMs)
+        assertFalse(empty.foreignDate)
+    }
+
+    @Test
+    fun datesAreReadAsTheBrowsersNewDateReadsThem() {
+        fun at(v: String) = HistoryQuery.parseDate(v, chicago)
+        // A date alone is UTC's midnight (`new Date("2026-12-10")`), not the device's.
+        assertEquals(ms("2026-12-10T00:00:00Z"), at("2026-12-10").ms)
+        assertEquals(ms("2026-12-01T00:00:00Z"), at("2026-12").ms)
+        assertEquals(ms("2026-01-01T00:00:00Z"), at("2026").ms)
+        // A date and time without an offset is local time; with one, that instant.
+        assertEquals(ms("2026-12-10T16:00:00Z"), at("2026-12-10T10:00").ms)
+        assertEquals(ms("2026-12-10T16:00:30.120Z"), at("2026-12-10T10:00:30.12").ms)
+        assertEquals(ms("2026-12-10T10:00:00.123Z"), at("2026-12-10T10:00:00.123456Z").ms)
+        assertEquals(ms("2026-12-10T08:00:00Z"), at("2026-12-10T10:00+02:00").ms)
+        // 24:00 is the next day's midnight.
+        assertEquals(ms("2026-12-11T06:00:00Z"), at("2026-12-10T24:00").ms)
+        // Empty is Invalid Date; another format, or a field out of range, is the browser's own to read.
+        assertNull(at("").ms)
+        assertFalse(at("").foreign)
+        for (v in listOf("soon", "Dec 10 2026", "2026-12-10 10:00", "2026-02-30", "2026-13", "2026-12-10T25:00", "+002026-12-10")) {
+            assertTrue(v, at(v).foreign)
+        }
+        // So a URL with one goes to HA's frontend, and a date alone stays native.
+        val url = "http://192.0.2.10:8123/history?entity_id=sensor.temp"
+        assertNotNull(NativePanels.frontendReason("$url&start_date=Dec%2010%202026", 720f, never()))
+        val dateOnly = HistoryQuery.of("$url&start_date=2026-12-10&end_date=2026-12-11", 0L, chicago)
+        assertEquals(ms("2026-12-10T00:00:00Z") to ms("2026-12-11T00:00:00Z"), dateOnly.startMs to dateOnly.endMs)
+        assertNull(NativePanels.frontendReason("$url&start_date=2026-12-10&end_date=2026-12-11", 720f, never()))
+    }
+
+    /** A record of the frontend's History targets that starts as [keys] (empty: it has shown none). */
+    private fun never(vararg keys: String) = FrontendHistoryTargets(object : FrontendHistoryTargets.Memory {
+        var kept = keys.toList()
+        override fun load() = kept
+        override fun save(keys: List<String>) { kept = keys }
+    })
+
+    @Test
+    fun targetsHasFrontendShowedAreItsAsItsStoredFiltersMayNarrowThem() {
+        val url = "http://192.0.2.10:8123/history?entity_id=sensor.temp%2Csensor.hum"
+        val record = never()
+        assertNull("never shown: no stored filter applies", NativePanels.frontendReason(url, 720f, record))
+        assertNull("nothing picked, nothing stored", NativePanels.frontendReason("http://192.0.2.10:8123/history", 720f, record))
+        // HA's frontend showed them (its URL after the user picked them): its stored filters may narrow them now.
+        record.saw("http://192.0.2.10:8123/history?entity_id=sensor.temp%2Csensor.hum&start_date=2026-12-10T10%3A00%3A00.000Z")
+        assertNotNull(NativePanels.frontendReason(url, 720f, record))
+        assertNotNull("HA opens /history on its stored targets", NativePanels.frontendReason("http://192.0.2.10:8123/history", 720f, record))
+        // Other targets, or the same ones in another order (historyLogbookTargetsEqual compares lists), are never stored ones.
+        assertNull(NativePanels.frontendReason("http://192.0.2.10:8123/history?entity_id=sensor.temp", 720f, record))
+        assertNull(NativePanels.frontendReason("http://192.0.2.10:8123/history?entity_id=sensor.hum%2Csensor.temp", 720f, record))
+        // Unknown (no record): HA's frontend's.
+        assertNotNull(NativePanels.frontendReason(url, 720f, null))
+        // Another page of the frontend's isn't recorded; the oldest of more than MAX goes first.
+        record.saw("http://192.0.2.10:8123/logbook?entity_id=sensor.x")
+        assertNull(NativePanels.frontendReason("http://192.0.2.10:8123/history?entity_id=sensor.x", 720f, record))
+        for (i in 0 until FrontendHistoryTargets.MAX) record.saw("http://192.0.2.10:8123/history?entity_id=sensor.n$i")
+        assertNull("pushed out", NativePanels.frontendReason(url, 720f, record))
+        assertNotNull(NativePanels.frontendReason("http://192.0.2.10:8123/history?entity_id=sensor.n0", 720f, record))
     }
 
     @Test
@@ -102,12 +163,12 @@ class HistoryQueryTest {
     @Test
     fun onlyTheHistoryPanelAtANarrowWidthWithEntitiesIsNative() {
         val url = "http://192.0.2.10:8123/history?entity_id=sensor.temp"
-        assertNull(NativePanels.frontendReason(url, 720f))
-        assertNull("HA's own breakpoint", NativePanels.frontendReason(url, 870f))
-        assertNotNull("the sources pane", NativePanels.frontendReason(url, 871f))
-        assertNotNull("a device target", NativePanels.frontendReason("$url&device_id=d1", 720f))
-        assertNull("nothing picked: its start state", NativePanels.frontendReason("http://192.0.2.10:8123/history", 720f))
-        assertNotNull("another panel", NativePanels.frontendReason("http://192.0.2.10:8123/logbook", 720f))
+        assertNull(NativePanels.frontendReason(url, 720f, never()))
+        assertNull("HA's own breakpoint", NativePanels.frontendReason(url, 870f, never()))
+        assertNotNull("the sources pane", NativePanels.frontendReason(url, 871f, never()))
+        assertNotNull("a device target", NativePanels.frontendReason("$url&device_id=d1", 720f, never()))
+        assertNull("nothing picked: its start state", NativePanels.frontendReason("http://192.0.2.10:8123/history", 720f, never()))
+        assertNotNull("another panel", NativePanels.frontendReason("http://192.0.2.10:8123/logbook", 720f, never()))
         assertTrue(HistoryQuery.isHistory("http://192.0.2.10:8123/history/"))
         assertFalse(HistoryQuery.isHistory("http://192.0.2.10:8123/historyx"))
     }

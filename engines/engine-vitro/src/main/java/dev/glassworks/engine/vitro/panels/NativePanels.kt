@@ -23,14 +23,25 @@ internal object NativePanels {
     /**
      * Why HA's frontend shows [url] rather than a native panel, or null when Vitro draws it. Only HA's History panel,
      * only as HA draws it at [widthCss] or less ([NARROW_MAX_CSS]: the sources pane closed), and only for entity
-     * targets: a device, area, floor or label resolves through registries the native panel doesn't read yet.
+     * targets: a device, area, floor or label resolves through registries the native panel doesn't read yet. A date
+     * outside ECMAScript's format ([HistoryQuery.foreignDate]) is the browser's to read. Targets HA's frontend has
+     * shown ([frontendTargets]; null: unknown, so they count as shown) are its too: its stored source filters
+     * ([FrontendHistoryTargets]) may apply to them, which Vitro can't see; so is a URL without targets once it has
+     * shown any (HA opens that on its stored targets).
      */
-    fun frontendReason(url: String, widthCss: Float): String? {
+    fun frontendReason(url: String, widthCss: Float, frontendTargets: FrontendHistoryTargets? = null): String? {
         if (!HistoryQuery.isHistory(url)) return "not a panel Vitro draws"
         if (widthCss > NARROW_MAX_CSS) return "the History panel's sources pane (wider than ${NARROW_MAX_CSS.toInt()} px)"
         val q = HistoryQuery.of(url, 0L)
         if (q.targets.keys.any { it != "entity_id" }) return "the History panel's device, area, floor or label targets"
+        if (q.foreignDate) return "a History date outside the ECMAScript format, which the browser reads its own way"
+        if (frontendTargets?.shown(q) != false) return "targets HA's frontend showed, which its stored sources may narrow or fill in"
         return null
+    }
+
+    /** HA's frontend is at [url] (the fallback page's location): a History page's targets go in [view]'s app's record. */
+    fun sawFrontend(view: View, url: String) {
+        if (HistoryQuery.isHistory(url)) FrontendHistoryTargets.of(view.context).saw(url)
     }
 
     /**
@@ -41,7 +52,7 @@ internal object NativePanels {
     fun open(view: VitroView, url: String, widthCss: Float, toFrontend: (String) -> Any?, moved: (String) -> Any?, back: () -> Unit): Boolean {
         // Not laid out yet (the panel's first page): the screen's width, which the page will have.
         val w = widthCss.takeIf { it > 0f } ?: view.resources.displayMetrics.let { it.widthPixels / it.density }
-        return frontendReason(url, w) == null &&
+        return frontendReason(url, w, FrontendHistoryTargets.of(view.context)) == null &&
             view.showHistoryPanel(url, dev.glassworks.engine.vitro.VitroClock.now(), { toFrontend(it) }, { moved(it) }, back)
     }
 

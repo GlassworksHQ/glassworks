@@ -18,13 +18,16 @@ import java.util.TimeZone
  * and written back as it writes them (`createHistoryLogbookUrl`) when the range moves.
  *
  * [targets] by key (`entity_id`, `label_id`, `floor_id`, `area_id`, `device_id`), each a list as the URL's comma list.
- * [back]: `back=1`, the panel's back arrow (HA drops it from the URL once read).
+ * [back]: `back=1`, the panel's back arrow (HA drops it from the URL once read). [foreignDate]: a `start_date` or
+ * `end_date` outside the ECMAScript date format ([parseDate]), which a browser's `new Date` reads by rules of its own:
+ * HA's frontend shows such a URL ([NativePanels.frontendReason]).
  */
 data class HistoryQuery(
     val targets: Map<String, List<String>>,
     val startMs: Long,
     val endMs: Long,
     val back: Boolean = false,
+    val foreignDate: Boolean = false,
 ) {
     /** The panel's entity ids: its targets' `entity_id`s. Devices, areas, floors and labels resolve through the registries. */
     val entityIds: List<String> get() = targets["entity_id"].orEmpty()
@@ -74,17 +77,72 @@ data class HistoryQuery(
                 set(Calendar.HOUR_OF_DAY, get(Calendar.HOUR_OF_DAY) + offset)
                 set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             }.timeInMillis
+            val dates = listOf("start_date", "end_date").map { k -> params[k]?.let { parseDate(it, zone) } }
             return HistoryQuery(
                 targets = targets,
-                startMs = params["start_date"]?.let(::parseDate) ?: hour(-1),
-                endMs = params["end_date"]?.let(::parseDate) ?: hour(2),
+                startMs = dates[0]?.ms ?: hour(-1),
+                endMs = dates[1]?.ms ?: hour(2),
                 back = params["back"] == "1",
+                foreignDate = dates.any { it?.foreign == true },
             )
         }
 
-        /** `new Date(value)` for the ISO dates HA writes; null for one that doesn't parse (HA's Invalid Date is dropped). */
-        fun parseDate(v: String): Long? = runCatching { java.time.Instant.parse(v).toEpochMilli() }.getOrNull()
-            ?: runCatching { java.time.OffsetDateTime.parse(v).toInstant().toEpochMilli() }.getOrNull()
+        /**
+         * What `new Date(value)` makes of a URL's date: [ms], or null for HA's Invalid Date (left out: the default);
+         * [foreign] for a value outside the ECMAScript format, which each browser's own fallback parser reads, so Vitro
+         * doesn't guess.
+         */
+        data class JsDate(val ms: Long?, val foreign: Boolean = false)
+
+        /**
+         * The ECMAScript Date Time String Format (ECMA-262 21.4.1.32), with any number of a fraction's digits (browsers
+         * read them, to the millisecond). Its six-digit years stay [JsDate.foreign]: no URL of HA's has one.
+         */
+        private val JS_DATE = Regex(
+            """(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?)?"""
+        )
+
+        /**
+         * `decodeQueryParams`' `new Date(value)` (`src/common/url/query-params.ts`) for [v], as the spec has it: a date
+         * alone (`2026-12-10`, `2026-12`, `2026`) is UTC's midnight, a date and time without an offset is local time
+         * ([zone], the browser's), and one with `Z` or an offset is that instant. Empty is Invalid Date (null
+         * [JsDate.ms]); anything else, or a field out of range, is [JsDate.foreign]. No `java.time`: minSdk 23.
+         */
+        fun parseDate(v: String, zone: TimeZone = HaLocale.deviceTimeZone()): JsDate {
+            if (v.isEmpty()) return JsDate(null)
+            val foreign = JsDate(null, foreign = true)
+            val g = JS_DATE.matchEntire(v)?.groupValues ?: return foreign
+            val hasTime = g[4].isNotEmpty()
+            val tz = when {
+                !hasTime || g[8] == "Z" -> TimeZone.getTimeZone("UTC")
+                g[8].isEmpty() -> zone
+                else -> TimeZone.getTimeZone("GMT" + g[8])
+            }
+            val year = g[1].toInt()
+            val month = g[2].ifEmpty { "01" }.toInt()
+            val day = g[3].ifEmpty { "01" }.toInt()
+            val hour = g[4].ifEmpty { "00" }.toInt()
+            val minute = g[5].ifEmpty { "00" }.toInt()
+            val second = g[6].ifEmpty { "00" }.toInt()
+            val milli = g[7].take(3).padEnd(3, '0').toInt()
+            // The proleptic Gregorian calendar, as ECMAScript's (no Julian dates before 1582).
+            val cal = java.util.GregorianCalendar(tz).apply {
+                gregorianChange = java.util.Date(Long.MIN_VALUE)
+                clear()
+                set(year, 0, 1)
+            }
+            if (month !in 1..12) return foreign
+            cal.set(Calendar.MONTH, month - 1)
+            val inRange = day in 1..cal.getActualMaximum(Calendar.DAY_OF_MONTH) && minute in 0..59 && second in 0..59 &&
+                (hour in 0..23 || (hour == 24 && minute == 0 && second == 0 && milli == 0))
+            if (!inRange) return foreign
+            cal.set(Calendar.DAY_OF_MONTH, day)
+            cal.set(Calendar.HOUR_OF_DAY, hour)
+            cal.set(Calendar.MINUTE, minute)
+            cal.set(Calendar.SECOND, second)
+            cal.set(Calendar.MILLISECOND, milli)
+            return JsDate(cal.timeInMillis)
+        }
 
         /**
          * `shiftDateRange` (`src/common/datetime/calc_date.ts`): a whole number of months moves by its months, a range
