@@ -272,6 +272,11 @@ class PlainConfigParityTest {
         // No badge shows: the row is the subtitle's 16.8 px line, not the 26 px button's, at the bottom of the card's 24 px.
         assertEquals(((24f - 16.8f) * activity.resources.displayMetrics.density).roundToInt(), wide.paddingTop)
         assertEquals(0, narrow.paddingTop)
+        // A heading with a tap_action has its chevron (`ha-icon-next`, 18 px) in the row: an 18 px row, not the line's 16.8.
+        val tappable = dev.glassworks.engine.vitro.cards.HeadingCardView(ctx().apply { scope.viewColumns = 2 },
+            card(JSONObject(json).put("tap_action", JSONObject().put("action", "navigate").put("navigation_path", "/home/areas-kitchen")).toString()))
+        idle()
+        assertEquals(((24f - 18f) * activity.resources.displayMetrics.density).roundToInt(), tappable.paddingTop)
     }
 
     @Test fun mushroomCardsOnTheTilePathTakeMushroomsIconColors() {

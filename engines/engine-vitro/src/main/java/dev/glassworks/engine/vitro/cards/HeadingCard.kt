@@ -262,7 +262,9 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 shown.any { badgeIsButton[it] } -> 26f
                 else -> 20f
             }
-            return maxOf(if (isSubtitle) 16.8f else 25.6f, if (config.icon.isNullOrBlank()) 0f else 18f, badgeHeight)
+            // The heading's icon and a tap_action's chevron (`ha-icon-next`) are 18 px flex items of the row (`--mdc-icon-size`).
+            val icons = !config.icon.isNullOrBlank() || ActionConfig.parse(config.raw.optJSONObject("tap_action"), "none").action != "none"
+            return maxOf(if (isSubtitle) 16.8f else 25.6f, if (icons) 18f else 0f, badgeHeight)
         }
         var rowHeight = 0f
         fun applyRowHeight(height: Float) {
