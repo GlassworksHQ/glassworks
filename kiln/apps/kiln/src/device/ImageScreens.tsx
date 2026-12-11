@@ -320,7 +320,7 @@ export function ImageFastboot({ f, s }: P) {
       </>}
       {r && !r.ok && (
         <Note tone="bad" title={t('image.fastboot.wrong')}>
-          <ul className="checks">{r.checks.map((c) => <li key={c.what} className={c.ok ? 'ok' : 'fail'}>{c.ok ? t('image.check', { what: c.what, found: c.found }) : t('image.check.needs', { what: c.what, found: c.found, need: c.need })}</li>)}</ul>
+          <ul className="checks">{r.checks.map((c) => <li key={c.what} className={c.ok ? 'ok' : 'fail'}>{c.ok ? t('image.check', { what: tx(c.what), found: tx(c.found) }) : t('image.check.needs', { what: tx(c.what), found: tx(c.found), need: tx(c.need) })}</li>)}</ul>
         </Note>
       )}
       {!s.connecting && <BrowserAsk listed={d.listed} short={d.short} the={d.the} />}
@@ -348,10 +348,11 @@ function UsbSetup({ d }: { d: DeviceFrame }) {
 /** What Kiln's checks read in fastboot, all passed: one calm line, the details beside it. */
 function Checked({ d, checks }: { d: DeviceFrame; checks: readonly { what: string; found: string }[] }) {
   const t = useKilnT();
+  const tx = useText();
   return (
     <Note tone="ok" title={cap(t('image.checked.title', { the: d.the }))}>
       {t('image.checked.body')}
-      <Details label={t('image.checked.details')} hide={t('image.checked.hide')}><ul className="checks">{checks.map((c) => <li key={c.what}>{t('image.check', { what: c.what, found: c.found })}</li>)}</ul></Details>
+      <Details label={t('image.checked.details')} hide={t('image.checked.hide')}><ul className="checks">{checks.map((c) => <li key={c.what}>{t('image.check', { what: tx(c.what), found: tx(c.found) })}</li>)}</ul></Details>
     </Note>
   );
 }
