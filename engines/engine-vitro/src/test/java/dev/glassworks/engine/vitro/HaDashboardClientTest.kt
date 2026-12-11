@@ -2739,15 +2739,19 @@ class HaDashboardClientTest {
         // CodeRabbit on #1900: `ha-panel-light` generates again when `hass.localize` changes. Vitro's generated panel
         // takes HA's strings as they are when it's made, so new ones (another language, or the first to arrive) make it again.
         server.otherPanels = mapOf("light" to "light")
+        dev.glassworks.engine.vitro.data.HaText.reset() // no other test's strings: the panel's first are the classpath's
         try {
             val c = connected()
             c.fetchDashboard("light")
-            fun title() = listener.configs.last { it.first == "light" }.second.views.single().title
-            awaitCondition("the Lights panel") { listener.configs.any { it.first == "light" } }
-            dev.glassworks.engine.vitro.data.HaText.install("es", mapOf("panel.light" to "Luces"))
+            fun titles() = listener.configs.filter { it.first == "light" }.map { it.second.views.single().title }
+            awaitCondition("the Lights panel") { titles().isNotEmpty() }
+            // New strings, then a locale change that fetches none (a number format, not a language): only the strings
+            // are new, and the panel is made again with them. A language would fetch its own strings, and their
+            // install would make the panel again over this one.
+            dev.glassworks.engine.vitro.data.HaText.install("en", mapOf("panel.light" to "Luces"))
             val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
-            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("language", "es")))
-            awaitCondition("generated again with HA's new strings") { title() == "Luces" }
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("number_format", "decimal_comma")))
+            awaitCondition("generated again with HA's new strings: ${titles()}") { "Luces" in titles() }
         } finally {
             dev.glassworks.engine.vitro.data.HaText.reset()
             dev.glassworks.engine.vitro.data.HaLocale.reset()
