@@ -1,0 +1,307 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.ui.Inter
+import org.json.JSONObject
+
+/** A climate's dialog ([MoreInfoClimateView]), inside HA's 24 px `.content`, filling the sheet's height. */
+internal object MoreInfoClimatePresenter : MoreInfoPresenter {
+    override val domains = setOf("climate")
+    override val padding = MoreInfoPadding.CONTENT
+
+    override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
+        val view = MoreInfoClimateView(host.ctx, entityId)
+        MoreInfoFlex.mount(host, view)
+        return MoreInfoBinding(view::bind)
+    }
+}
+
+/**
+ * `more-info-climate` (frontend 20261125.5, #1906): the current temperature and humidity (`.current`, 40 px over the
+ * controls), the main control (`ha-state-control-climate-temperature`, or `-humidity` once the temperature/humidity
+ * toggle picks it, a 320 px dial with its − and + in the opening), the toggle for a climate with `TARGET_HUMIDITY`,
+ * then `ha-more-info-control-select-container`'s menus: the HVAC mode, and the preset, fan, swing and horizontal swing
+ * modes each climate supports and lists. Every word is HA's (`formatEntityState`, `formatEntityAttributeName` and
+ * `formatEntityAttributeValue`, the frontend's own strings).
+ */
+internal class MoreInfoClimateView(private val ctx: VitroCardContext, private val entityId: String) : LinearLayout(ctx.context) {
+    private enum class Control { TEMPERATURE, HUMIDITY }
+
+    private val unit = ThermostatCardView.temperatureUnit(ctx)
+    private val current = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }
+    private val currentTemperature = CurrentValue()
+    private val currentHumidity = CurrentValue()
+    private val temperature = ThermostatDialView(ctx, unit, showCurrentInDial = false)
+    private val humidity = ThermostatDialView(ctx, "%", showCurrentInDial = false).apply { humidifier = true }
+    private val temperatureFrame = FrameLayout(ctx.context)
+    private val humidityFrame = FrameLayout(ctx.context)
+    private val temperatureSteps = steppers(temperature, humidityKeys = false)
+    private val humiditySteps = steppers(humidity, humidityKeys = true)
+    private val toggle = HaIconToggleGroup(ctx, listOf(
+        Triple("mdi:thermometer", HaText.ui("ui.dialogs.more_info_control.climate.temperature"), Control.TEMPERATURE),
+        Triple("mdi:water-percent", HaText.ui("ui.dialogs.more_info_control.climate.humidity"), Control.HUMIDITY),
+    ))
+    private val controls = LinearLayout(ctx.context).apply {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+    }
+    private val mode = HaControlSelectMenu(ctx, "mdi:thermostat", HaText.ui("ui.card.climate.mode"))
+    private val preset = HaControlSelectMenu(ctx, "mdi:tune-variant", "")
+    private val fan = HaControlSelectMenu(ctx, "mdi:fan", "")
+    private val swing = HaControlSelectMenu(ctx, "mdi:arrow-oscillating", "")
+    private val swingHorizontal = HaControlSelectMenu(ctx, "mdi:arrow-oscillating", "")
+    private val selects = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }
+    private var control = Control.TEMPERATURE
+
+    init {
+        orientation = VERTICAL
+        current.addView(currentTemperature.root, LayoutParams(0, WRAP_CONTENT, 1f))
+        current.addView(currentHumidity.root, LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(current, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(40f) })
+        // `.controls` (flex: 1): the dial and the toggle, centred between the current values and the menus.
+        MoreInfoFlex.addGap(this)
+        val dial = ctx.px(320f)
+        for ((frame, pair) in listOf(temperatureFrame to (temperature to temperatureSteps), humidityFrame to (humidity to humiditySteps))) {
+            frame.addView(pair.first, FrameLayout.LayoutParams(dial, dial))
+            // `.buttons`: 24 px apart, 10 px above the dial's bottom.
+            frame.addView(pair.second, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = ctx.px(10f)
+            })
+            controls.addView(frame, LayoutParams(dial, dial))
+        }
+        // `.controls > *:not(:last-child)`: 24 px between the dial and the toggle.
+        controls.addView(toggle, LayoutParams(WRAP_CONTENT, ctx.px(48f)).apply { topMargin = ctx.px(24f) })
+        addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        MoreInfoFlex.addGap(this)
+        // `.controls:not(:last-child)`: 24 px over the menus.
+        addView(View(ctx.context), LayoutParams(MATCH_PARENT, ctx.px(24f)))
+        for (menu in listOf(mode, preset, fan, swing, swingHorizontal)) selects.addView(menu, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+        addView(selectContainer(ctx, selects))
+        wire()
+    }
+
+    /** `.current div`: the label (14 px at 80 %, 0.4 px tracking, 4 px under it) over the value (20 px / 500). */
+    private inner class CurrentValue {
+        val label: TextView = cssLine(ctx, 14f, ctx.theme.primaryTextColor).apply {
+            alpha = 0.8f
+            setCssLetterSpacing(0.4f / 14f)
+            gravity = Gravity.CENTER
+        }
+        val value: TextView = cssLine(ctx, 20f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
+        val root = LinearLayout(ctx.context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(label, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.2f)).apply { bottomMargin = ctx.px(4f) })
+            addView(value, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 20f, 1.2f)))
+        }
+
+        fun bind(s: EntityState, attribute: String): Boolean {
+            val v = s.attributes[attribute]
+            root.visibility = if (v == null) GONE else VISIBLE
+            if (v == null) return false
+            label.text = HaDisplay.attributeName(s, attribute)
+            value.text = HaStateDisplay.attributeValue(s, attribute, v, ctx.haConfig())
+            return true
+        }
+    }
+
+    /** `ha-outlined-icon-button`s: 48 px, a 1 px outline and a 24 px icon in the secondary text color, 24 px apart. */
+    private fun steppers(dial: ThermostatDialView, humidityKeys: Boolean): LinearLayout {
+        val row = LinearLayout(ctx.context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        for (sign in listOf(-1, 1)) {
+            val button = FrameLayout(ctx.context).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.TRANSPARENT)
+                    setStroke(ctx.px(1f).coerceAtLeast(1), ctx.theme.secondaryTextColor)
+                }
+                addView(MdiIconView(ctx.context).apply { setIcon(if (sign > 0) "mdi:plus" else "mdi:minus", ctx.theme.secondaryTextColor) },
+                    FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+                isClickable = true
+                applyHaRipple(this, 999f, ctx.theme.dark)
+                if (humidityKeys) {
+                    contentDescription = HaText.ui(if (sign > 0) "ui.components.climate-control.humidity_up" else "ui.components.climate-control.humidity_down")
+                }
+                setOnGuardedClick { dial.nudge(sign) }
+            }
+            row.addView(button, LayoutParams(ctx.px(48f), ctx.px(48f)).apply { if (sign > 0) marginStart = ctx.px(24f) })
+        }
+        return row
+    }
+
+    private fun wire() {
+        temperature.onCommit = commit@{ t ->
+            val s = ctx.store[entityId]
+            // Only while the store still holds a single target (HA's state, not the dial's last bind).
+            if (s == null || ClimateTargets.of(s.attributes).value == null) return@commit
+            ctx.callOptimistic(ClimateTargets.withValue(s, t), "climate", "set_temperature", JSONObject().put("entity_id", entityId).put("temperature", t))
+        }
+        temperature.onRangeCommit = { handle, low, high ->
+            val s = ctx.store[entityId]
+            ClimateTargets.rangeToSend(handle, low, high, s)?.let { (lo, hi) ->
+                ctx.callOptimistic(ClimateTargets.withRange(s, lo, hi), "climate", "set_temperature", ClimateTargets.rangeData(entityId, lo, hi))
+            }
+        }
+        temperature.onSelect = { styleTemperatureSteps(ctx.store[entityId]) }
+        humidity.onCommit = commit@{ target ->
+            val s = ctx.store[entityId] ?: return@commit
+            if (s.state == "unavailable") return@commit
+            val value: Number = if (target % 1.0 == 0.0) target.toInt() else target
+            ctx.callOptimistic(s.copy(attributes = s.attributes + ("humidity" to value)), "climate", "set_humidity",
+                JSONObject().put("entity_id", entityId).put("humidity", value))
+        }
+        toggle.onPick = { picked ->
+            control = picked
+            bind(ctx.store[entityId])
+        }
+        // `_callServiceHelper`: nothing sent for the value already set.
+        fun pick(menu: HaControlSelectMenu, current: (EntityState) -> Any?, service: String, key: String) {
+            menu.onPick = pick@{ v ->
+                val s = ctx.store[entityId] ?: return@pick
+                if (current(s) == v) return@pick
+                ctx.callService("climate", service, JSONObject().put("entity_id", entityId).put(key, v), null)
+            }
+        }
+        pick(mode, { it.state }, "set_hvac_mode", "hvac_mode")
+        pick(preset, { it.attributes["preset_mode"] }, "set_preset_mode", "preset_mode")
+        pick(fan, { it.attributes["fan_mode"] }, "set_fan_mode", "fan_mode")
+        pick(swing, { it.attributes["swing_mode"] }, "set_swing_mode", "swing_mode")
+        pick(swingHorizontal, { it.attributes["swing_horizontal_mode"] }, "set_swing_horizontal_mode", "swing_horizontal_mode")
+    }
+
+    fun bind(s: EntityState?) {
+        s ?: return
+        val unavailable = s.state == "unavailable"
+        val shown = listOf(currentTemperature.bind(s, "current_temperature"), currentHumidity.bind(s, "current_humidity"))
+        current.visibility = if (shown.any { it }) VISIBLE else INVISIBLE
+        // `willUpdate`: back to the temperature once the climate no longer takes a target humidity.
+        val humidityTarget = s.supports(TARGET_HUMIDITY)
+        if (!humidityTarget) control = Control.TEMPERATURE
+        toggle.visibility = if (humidityTarget) VISIBLE else GONE
+        toggle.bind(control)
+        toggle.setToggles(!unavailable)
+        temperatureFrame.visibility = if (control == Control.TEMPERATURE) VISIBLE else GONE
+        humidityFrame.visibility = if (control == Control.HUMIDITY) VISIBLE else GONE
+        bindTemperature(s)
+        bindHumidity(s)
+        bindMenus(s, unavailable)
+    }
+
+    private fun bindTemperature(s: EntityState) {
+        val attrs = s.attributes
+        val targets = ClimateTargets.of(attrs)
+        temperature.bind(
+            min = (attrs["min_temp"] as? Number)?.toDouble() ?: 7.0,
+            max = (attrs["max_temp"] as? Number)?.toDouble() ?: 35.0,
+            step = ClimateTargets.stepOf(attrs, unit),
+            current = (attrs["current_temperature"] as? Number)?.toDouble(),
+            target = targets.value,
+            mode = s.state,
+            action = attrs["hvac_action"] as? String,
+            stateLabel = HaStateDisplay.formatEntityState(s),
+            low = targets.low,
+            high = targets.high,
+            hvacModes = MoreInfoSheetLists.list(s, "hvac_modes"),
+        )
+        // `_renderLabel`: unavailable, the action while it runs (off aside), else the state beside a target.
+        val action = attrs["hvac_action"]?.toString()
+        val targetShown = s.supports(TARGET_TEMPERATURE) || s.supports(TARGET_TEMPERATURE_RANGE)
+        temperature.label = when {
+            s.state == "unavailable" -> HaStateDisplay.formatEntityState(s)
+            action != null && action != "off" -> HaStateDisplay.attributeValue(s, "hvac_action", action, ctx.haConfig())
+            targetShown -> HaStateDisplay.formatEntityState(s)
+            else -> ""
+        }
+        temperatureSteps.visibility = if (s.state != "unavailable" && (targets.value != null || targets.isRange)) VISIBLE else GONE
+        styleTemperatureSteps(s)
+    }
+
+    /** The − and + for the single target, or for the range's selected end, named and outlined after it (HA's colors). */
+    private fun styleTemperatureSteps(s: EntityState?) {
+        val handle = temperature.selected.takeIf { temperature.isRange }
+        val colored = handle != null && s?.isActive == true
+        val outline = if (colored) temperature.handleColor(handle!!) else ctx.theme.secondaryTextColor
+        for (i in 0 until temperatureSteps.childCount) {
+            val up = i == 1
+            val button = temperatureSteps.getChildAt(i)
+            button.contentDescription = HaText.ui("ui.components.climate-control." + when (handle) {
+                ClimateHandle.LOW -> if (up) "lower_temperature_up" else "lower_temperature_down"
+                ClimateHandle.HIGH -> if (up) "upper_temperature_up" else "upper_temperature_down"
+                null -> if (up) "temperature_up" else "temperature_down"
+            })
+            (button.background as? GradientDrawable)?.setStroke(ctx.px(1f).coerceAtLeast(1), outline)
+        }
+    }
+
+    private fun bindHumidity(s: EntityState) {
+        val attrs = s.attributes
+        fun num(key: String) = (attrs[key] as? Number)?.toDouble()
+        val unavailable = s.state == "unavailable"
+        val target = num("humidity")?.takeIf { s.supports(TARGET_HUMIDITY) && !unavailable }
+        // The humidifier's colors: `--state-humidifier-on-color` while the climate is active, never inverted.
+        humidity.bind(
+            min = num("min_humidity") ?: 0.0,
+            max = num("max_humidity") ?: 100.0,
+            step = num("target_humidity_step")?.takeIf { it > 0 } ?: 1.0,
+            current = num("current_humidity"),
+            target = target,
+            mode = if (unavailable) "unavailable" else if (s.isActive) "on" else "off",
+            action = null,
+            stateLabel = HaStateDisplay.formatEntityState(s),
+        )
+        humidity.label = when {
+            unavailable -> HaStateDisplay.formatEntityState(s)
+            target == null -> HaStateDisplay.formatEntityState(s)
+            else -> HaText.ui("ui.card.climate.humidity_target")
+        }
+        humiditySteps.visibility = if (target != null) VISIBLE else GONE
+    }
+
+    private fun bindMenus(s: EntityState, unavailable: Boolean) {
+        // The HVAC mode: `compareClimateHvacModes`, each as `formatEntityState` names it, its icon the current mode's.
+        val modes = MoreInfoSheetLists.list(s, "hvac_modes").sortedBy { HVAC_MODE_ORDER.indexOf(it) }
+        mode.setIcon(hvacModeIcon(s.state))
+        mode.bind(modes.map { it to HaStateDisplay.formatEntityState(s.copy(state = it)) }, s.state, !unavailable)
+        fun attributeMenu(menu: HaControlSelectMenu, feature: Int, list: String, attribute: String) {
+            val show = s.supports(feature) && s.attributes[list] != null
+            menu.visibility = if (show) VISIBLE else GONE
+            if (!show) return
+            menu.setLabel(HaDisplay.attributeName(s, attribute))
+            val options = MoreInfoSheetLists.list(s, list).map { it to HaStateDisplay.attributeValue(s, attribute, it, ctx.haConfig()) }
+            menu.bind(options, s.attributes[attribute]?.toString(), !unavailable)
+        }
+        attributeMenu(preset, PRESET_MODE, "preset_modes", "preset_mode")
+        attributeMenu(fan, MoreInfoGaps.CLIMATE_FAN_MODE, "fan_modes", "fan_mode")
+        attributeMenu(swing, MoreInfoGaps.CLIMATE_SWING_MODE, "swing_modes", "swing_mode")
+        attributeMenu(swingHorizontal, MoreInfoGaps.CLIMATE_SWING_HORIZONTAL_MODE, "swing_horizontal_modes", "swing_horizontal_mode")
+    }
+
+    private companion object {
+        /** HA's `ClimateEntityFeature` (`data/feature/climate_entity_feature.ts`). */
+        const val TARGET_TEMPERATURE = 1
+        const val TARGET_TEMPERATURE_RANGE = 2
+        const val TARGET_HUMIDITY = 4
+        const val PRESET_MODE = 16
+    }
+}
