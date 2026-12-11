@@ -424,6 +424,28 @@ class VitroEngineTest {
         assertTrue(fallback.opens.isEmpty())
     }
 
+    /**
+     * #1905: a notification's view on the panel's own Home Assistant, as the core opens it (MainActivity.openInPage):
+     * posted as `navigate` (replacing the page) when the page is on that origin, else loaded with the `external_auth=1`
+     * flag (`externalize`). Neither is another Home Assistant: the one connection stays, a view of the dashboard on
+     * screen switches in place, and another dashboard is fetched over the same socket.
+     */
+    @Test
+    fun aNotificationsViewOnThePanelsHomeAssistantKeepsTheOneConnection() {
+        val page = readyPage()
+        page.post(JSONObject().put("type", "navigate").put("url", "$base/wall-test/wall").put("replace", true))
+        idle()
+        assertEquals("in place", 1, vitroView(page).currentViewIndex)
+        page.load("$base/wall-test/living?external_auth=1")
+        idle()
+        assertEquals("in place, the flag notwithstanding", 0, vitroView(page).currentViewIndex)
+        page.load("$base/clarity-ref/typical?external_auth=1")
+        awaitMain("another dashboard's config") { server.commands("lovelace/config").size == 2 }
+        assertEquals("clarity-ref", server.commands("lovelace/config")[1].getString("url_path"))
+        assertEquals("one connection: ${server.describe()}", 1, server.connectUrls.size)
+        assertEquals(1, server.commands("auth").size)
+    }
+
     @Test
     fun clarityMeasuresOnlyTheReferenceDashboardOnTheTestHoldsOrigin() {
         // docs/perf.md "Vitro": the native harness runs only while the test hold shows Clarity's reference dashboard.
@@ -1272,6 +1294,70 @@ class VitroEngineTest {
         assertNull(bitmap) // the view has no size here
     }
 
+    /**
+     * #1905: a doorbell notification's view that Vitro leaves to Home Assistant's frontend, opened over the native
+     * dashboard. The core asks the page for a picture as the change starts (MainActivity.holdPage) and keeps it on screen,
+     * with its loading bar, until the new page says it's ready. Vitro had already put the fallback in front, which hadn't
+     * painted, so it answered null, and the core covered the panel with its full "Connecting to Home Assistant" screen
+     * for as long as HA's frontend took to load in the fallback's fresh session (the emulator: 1.1–1.7 s; a panel, more).
+     * The picture is the native dashboard as it was, until the fallback paints; then the fallback's own.
+     */
+    @Test
+    fun aPageHandedToTheFallbackIsCapturedAsTheDashboardItLeftUntilItPaints() {
+        val page = readyPage()
+        page.view.measure(
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
+        )
+        page.view.layout(0, 0, 800, 600)
+        idle()
+
+        page.load("$base/history")
+        idle()
+        val fp = fallback.pages.single()
+        assertEquals("the fallback is in front", View.VISIBLE, fp.view.visibility)
+        var asked = 0
+        var held: Bitmap? = null
+        page.capture { asked++; held = it }
+        idle()
+        assertEquals(1, asked)
+        assertNotNull("a picture of the dashboard the page left, not null (the core's connecting screen)", held)
+        assertEquals(800, held!!.width)
+        assertEquals(600, held!!.height)
+
+        // Once HA's page has painted, its own picture.
+        val painted = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        fp.picture = painted
+        fallback.opens.single().host.onFirstPaint()
+        var after: Bitmap? = null
+        page.capture { after = it }
+        idle()
+        assertSame(painted, after)
+    }
+
+    @Test
+    fun aPageTheFallbackShowsAfterAnotherIsNotCapturedAsTheDashboard() {
+        // Fallback to fallback: no native dashboard was on screen, so no picture of one (the fallback hasn't painted).
+        val page = readyPage()
+        page.view.measure(
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
+        )
+        page.view.layout(0, 0, 800, 600)
+        page.load("$base/history")
+        idle()
+        page.capture { }
+        idle()
+        page.load("$base/logbook")
+        idle()
+        var called = false
+        var pic: Bitmap? = null
+        page.capture { called = true; pic = it }
+        idle()
+        assertTrue(called)
+        assertNull("no stale picture of the dashboard for a second page", pic)
+    }
+
     @Test
     fun restartReconnectsToTheCurrentAddress() {
         val page = readyPage()
@@ -1303,6 +1389,8 @@ class VitroEngineTest {
         assertEquals("$base/wall-test/living", buildViewUrl("$base/", "wall-test", "living"))
         assertEquals("$base/lovelace/0", buildViewUrl(base, null, "0"))
         assertEquals("$base/lovelace/0", buildViewUrl(base, "  ", "0"))
+        // The Lights panel's one view has no path: its address is the panel's, with its back arrow.
+        assertEquals("$base/light?historyBack=1", buildViewUrl("$base/", "light", "0"))
         assertNull(buildViewUrl(null, "wall-test", "living"))
         assertNull(buildViewUrl("", "wall-test", "living"))
         // And the parser reads it back.

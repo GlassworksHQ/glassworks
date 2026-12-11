@@ -339,6 +339,34 @@ class FakeHaServer {
         pushEvent(eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
     }
 
+    /** `get_states` goes unanswered until [releaseStates], as from a busy Home Assistant. */
+    @Volatile var holdStates: Boolean = false
+    private val heldStates = ArrayList<Pair<Socket, Int>>()
+
+    /** Answers the `get_states` [holdStates] held, and stops holding them. */
+    fun releaseStates() {
+        val held = synchronized(heldStates) { holdStates = false; heldStates.toList().also { heldStates.clear() } }
+        held.forEach { (sock, id) -> ok(sock, id, statesList()) }
+    }
+
+    /** `get_states`' answer: `hass.states` as a list, from the same states `subscribe_entities` answers with. */
+    private fun statesList() = org.json.JSONArray().apply {
+        for (k in initialEntities.keys()) {
+            val e = initialEntities.getJSONObject(k)
+            put(JSONObject().put("entity_id", k).put("state", e.optString("s")).put("attributes", e.optJSONObject("a") ?: JSONObject()))
+        }
+    }
+
+    /** `get_panels` goes unanswered until [releasePanels], as on a slow connection. */
+    @Volatile var holdPanels: Boolean = false
+    private val heldPanels = ArrayList<Pair<Socket, Int>>()
+
+    /** Answers the `get_panels` [holdPanels] held, and stops holding them. */
+    fun releasePanels() {
+        val held = synchronized(heldPanels) { holdPanels = false; heldPanels.toList().also { heldPanels.clear() } }
+        held.forEach { (sock, id) -> ok(sock, id, panels()) }
+    }
+
     /** `auth/current_user` goes unanswered, for a test to answer it later (on [sockets]). */
     @Volatile var holdCurrentUser: Boolean = false
 
@@ -382,6 +410,9 @@ class FakeHaServer {
 
     /** `config/floor_registry/list`'s answer; null refuses it, as a Home Assistant without floors does. */
     @Volatile var floorRegistry: org.json.JSONArray? = null
+
+    /** The code `config/floor_registry/list` fails with while [floorRegistry] is null (an older HA: `unknown_command`). */
+    @Volatile var floorRegistryError: String = "unknown_command"
 
     /**
      * Commands of these types aren't answered until [release]: they're recorded as they come, and answered in order
@@ -575,7 +606,11 @@ class FakeHaServer {
             "lovelace/dashboards/list" -> if (failDashboardList) fail(sock, id, "unknown_error") else ok(sock, id, dashboards)
             "frontend/get_user_data" -> coreUserData?.takeIf { m.optString("key") == "core" }
                 ?.let { ok(sock, id, JSONObject().put("value", it)) } ?: fail(sock, id, "unknown_command")
-            "get_panels" -> if (failPanels) fail(sock, id, "unknown_error") else ok(sock, id, panels())
+            "get_panels" -> when {
+                failPanels -> fail(sock, id, "unknown_error")
+                synchronized(heldPanels) { holdPanels.also { if (it) heldPanels += sock to id } } -> Unit
+                else -> ok(sock, id, panels())
+            }
             "auth/current_user" -> if (!holdCurrentUser) currentUser?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "lovelace/resources" -> ok(sock, id, resources)
             "lovelace/config" -> {
@@ -623,12 +658,11 @@ class FakeHaServer {
                 else -> fail(sock, id, "unknown_command")
             }
             // `hass.states` as a list, from the same states `subscribe_entities` answers with.
-            "get_states" -> if (failStates) fail(sock, id, "unknown_error") else ok(sock, id, org.json.JSONArray().apply {
-                for (k in initialEntities.keys()) {
-                    val e = initialEntities.getJSONObject(k)
-                    put(JSONObject().put("entity_id", k).put("state", e.optString("s")).put("attributes", e.optJSONObject("a") ?: JSONObject()))
-                }
-            })
+            "get_states" -> when {
+                failStates -> fail(sock, id, "unknown_error")
+                synchronized(heldStates) { holdStates.also { if (it) heldStates += sock to id } } -> Unit
+                else -> ok(sock, id, statesList())
+            }
             // HA's config flows in progress: accepted; a test pushes the flow messages (a list) itself.
             "config_entries/flow/subscribe" -> ok(sock, id, JSONObject.NULL)
             "ping" -> if (answerPings) sock.push(JSONObject().put("id", id).put("type", "pong"))
@@ -660,7 +694,7 @@ class FakeHaServer {
             "config/entity_registry/list_for_display" ->
                 entityRegistryDisplay?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/device_registry/list" -> deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
-            "config/floor_registry/list" -> floorRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "config/floor_registry/list" -> floorRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, floorRegistryError)
             else -> fail(sock, id, "unknown_command")
         }
     }

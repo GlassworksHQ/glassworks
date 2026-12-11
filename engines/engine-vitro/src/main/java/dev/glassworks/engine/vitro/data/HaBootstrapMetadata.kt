@@ -319,7 +319,7 @@ internal class HaBootstrapMetadata(
     }
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
-    private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { currentUser }, { panels?.keys })
+    private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { currentUser }, { panels }, { panelsAnswered })
 
     /** Whether [urlPath] is still the dashboard the page shows: a generated config for another one goes nowhere. */
     private fun stillShown(urlPath: String?) = !closed.get() && dashboardActive && requestedDashboardPath == urlPath
@@ -662,8 +662,11 @@ internal class HaBootstrapMetadata(
             HaLocale.current.language != before.language
         }
         if (languageChanged) languageChanged()
-        listener.onLocaleChanged()
+        localeChanged()
     }
+
+    /** The user's language or HA's strings changed: the view draws again, and the generated panels are made again. */
+    private fun localeChanged() = listener.onLocaleChanged().also { generated.configChanged() }
 
     /** The words of a language the user just picked: HA's backend translations again, and its frontend strings. */
     private fun languageChanged() {
@@ -689,17 +692,14 @@ internal class HaBootstrapMetadata(
     /** HA's own origin, where its frontend files are (`http(s)://host:port`). */
     private val origin: String? = runCatching { java.net.URL(haBase).let { "${it.protocol}://${it.authority}" } }.getOrNull()
 
-    /**
-     * HA's frontend strings for the user's language, fetched from HA ([HaFrontend]); the view draws again once they
-     * are in. A browser language matched again against HA's own list may change the language: its words follow.
-     */
+    /** HA's strings for the user's language ([HaFrontend]), then the view draws again; a language HA matched anew too. */
     private fun ensureStrings(revalidate: Boolean = false) {
         val o = origin ?: return
         val language = HaLocale.current.language
         HaFrontend.ensure(requester, o, language, revalidate) {
             if (closed.get()) return@ensure
             if (HaLocale.current.language != language) languageChanged()
-            listener.onLocaleChanged()
+            localeChanged()
         }
     }
 
@@ -716,7 +716,7 @@ internal class HaBootstrapMetadata(
         // HA's frontend strings as this HA served them last time, until it answers (or when it can't be reached).
         // This client's requests are the ones that install strings from now on (a retired one's late download doesn't).
         origin?.let { HaFrontend.claim(requester, it) }
-        origin?.let { o -> HaFrontend.ensureCached(requester, o, HaLocale.current.language) { if (!closed.get()) listener.onLocaleChanged() } }
+        origin?.let { o -> HaFrontend.ensureCached(requester, o, HaLocale.current.language) { if (!closed.get()) localeChanged() } }
     }
 
     /**

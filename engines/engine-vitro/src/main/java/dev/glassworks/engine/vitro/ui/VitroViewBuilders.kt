@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
+import dev.glassworks.engine.vitro.model.LightPanel
 import dev.glassworks.engine.vitro.model.SectionConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
@@ -68,6 +69,10 @@ internal fun VitroView.pinIfFixed(
  * (HA's theme: `1px solid var(--divider-color)`) inside those 56 px (`box-sizing: border-box`); the arrow is a 48 px
  * `ha-icon-button` around a 24 px `mdi:arrow-left`; `.main-title` starts `--ha-space-6` (24 px; narrow `--ha-space-2`,
  * 8 px) after it, in the body font at `--ha-font-size-xl` (20 px), weight 400, on one line with an ellipsis.
+ *
+ * HA's Lights panel ([LightPanel]) draws its view as a subview, whose toolbar is the panel's `ha-top-app-bar-fixed`
+ * header: the same geometry, but its `.section` keeps its 12 px (`--ha-space-3`) padding when narrow. Its `.scrolled`
+ * shadow, once the view scrolls, isn't drawn (#1893).
  */
 internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): View {
     val theme = ctx.theme
@@ -75,7 +80,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
     val color = listOf("app-header-text-color", "sidebar-text-color")
         .firstNotNullOfOrNull { ThemeResolver.parseColor(theme.vars[it]) } ?: theme.primaryTextColor
     val height = ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f)
-    val side = px(if (narrow) 4f else 12f)
+    val side = px(if (narrow && drawnDashboard() != LightPanel.PANEL) 4f else 12f)
     val (borderCssPx, borderColor) = headerBorder(theme.vars["app-header-border-bottom"], theme.vars["divider-color"])
     val border = if (borderCssPx > 0f) (borderCssPx * dp).toInt().coerceAtLeast(1) else 0
     val toolbar = SubviewToolbar(context, border, borderColor).apply {
