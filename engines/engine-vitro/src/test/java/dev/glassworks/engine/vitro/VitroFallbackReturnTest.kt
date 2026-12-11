@@ -306,6 +306,23 @@ class VitroFallbackReturnTest {
         assertEquals(View.VISIBLE, surface.visibility)
     }
 
+    /** Another page while the native view fades out: it covers again, and its islands show on it again. */
+    @Test fun anotherPageDuringTheFadeBringsTheIslandsBackWithTheCover() {
+        val fb = RecordingEngine(surfaces = true, paints = false)
+        val page = readyPage(fb, wall)
+        awaitMain("an island") { fb.islandPages().isNotEmpty() }
+        val surface = (fb.islandPages().single().view as ViewGroup).getChildAt(0) as SurfaceView
+        page.load("$base/energy")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(HandoffCurtain.VEIL_DELAY_MS + 50))
+        fb.fallbackOpen().host.onFirstPaint()
+        idle()
+        assertEquals("fading out: the island's surface gone", View.INVISIBLE, surface.visibility)
+        page.load("$base/logbook")
+        idle()
+        assertEquals("covering again", View.VISIBLE, vitroView(page).visibility)
+        assertEquals("with its island", View.VISIBLE, surface.visibility)
+    }
+
     // ---- Paths the app is asked to open ----
 
     /**

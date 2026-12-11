@@ -71,6 +71,8 @@ internal class HandoffCurtain(
     private var settle: (() -> Unit)? = null
     /** What runs as the native view starts to fade out over HA's page ([forward]'s `beforeFade`). */
     private var fadeStart: (() -> Unit)? = null
+    /** What undoes [fadeStart] when a fade it began is called off ([forward]'s `fadeCancelled`). */
+    private var fadeUndo: (() -> Unit)? = null
     private var startedAt = 0L
 
     /** The fade under way, stepped on the curtain's own clock ([now]) a frame at a time; null when none. */
@@ -87,18 +89,24 @@ internal class HandoffCurtain(
     /**
      * HA's frontend takes the page: the native view (shown now when [nativeShown]) stays over it until [painted], and
      * [settle] runs when it has gone. With the native view not on screen (a page after another of HA's), at once.
-     * [beforeFade] runs as it starts to fade out: what can't fade with it (the islands' surfaces) goes then.
+     * [beforeFade] runs as it starts to fade out: what can't fade with it (the islands' surfaces) goes then, and
+     * [fadeCancelled] brings it back when another page calls that fade off and the native view covers again.
      */
-    fun forward(nativeShown: Boolean, beforeFade: () -> Unit = {}, settle: () -> Unit) {
+    fun forward(nativeShown: Boolean, beforeFade: () -> Unit = {}, fadeCancelled: () -> Unit = {}, settle: () -> Unit) {
         // Another page before this one painted: the native view keeps covering, and the hide is the new step's to run.
         // A return under way completes first (HA's page goes and starts over), then the native view covers the new one.
         if (covering) {
             // Its veil stays up (no flicker), the native view and the veil back at full, and the cap starts over.
             fade?.let { f -> fade = null; main.removeCallbacks(f) }
             main.removeCallbacks(cap)
+            // A fade under way is called off: what its start took away comes back with the cover.
+            if (step == Step.REVEALING) fadeUndo?.invoke()
             this.settle = settle
             fadeStart = beforeFade
+            fadeUndo = fadeCancelled
             step = Step.OPENING
+            // The new page's own wait: painted as quickly, it cuts in too.
+            startedAt = now()
             native.alpha = 1f
             veil?.let { it.animate().cancel(); it.alpha = 1f }
             // One whose veil hadn't come yet (and whose wait the paint ended) gets it after the usual wait.
@@ -110,6 +118,7 @@ internal class HandoffCurtain(
         if (!nativeShown) return settle()
         this.settle = settle
         fadeStart = beforeFade
+        fadeUndo = fadeCancelled
         step = Step.OPENING
         startedAt = now()
         native.alpha = 1f
@@ -166,6 +175,7 @@ internal class HandoffCurtain(
         val s = settle
         settle = null
         fadeStart = null
+        fadeUndo = null
         step = Step.IDLE
         native.alpha = 1f
         if (runSettle) s?.invoke()

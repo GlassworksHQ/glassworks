@@ -223,6 +223,33 @@ class HandoffCurtainTest {
     }
 
     @Test
+    fun aFadeCalledOffByAnotherPageBringsBackWhatItsStartTookAway() {
+        val c = curtain()
+        c.forward(nativeShown = true, beforeFade = { settled += "surfaces hidden" }, fadeCancelled = { settled += "surfaces back" }) { settled += "first gone" }
+        after(HandoffCurtain.VEIL_DELAY_MS + 10)
+        c.painted()
+        after(HandoffCurtain.FADE_MS / 2)
+        c.forward(nativeShown = true, beforeFade = { settled += "hidden again" }, fadeCancelled = { settled += "back again" }) { settled += "second gone" }
+        assertEquals("covering again, with the islands", listOf("surfaces hidden", "surfaces back"), settled)
+        // A replacement while it only covered (no fade begun) has nothing to bring back.
+        c.forward(nativeShown = true) { settled += "third gone" }
+        assertEquals(listOf("surfaces hidden", "surfaces back"), settled)
+    }
+
+    @Test
+    fun aReplacementThatPaintsQuicklyCutsInToo() {
+        val c = curtain()
+        c.forward(nativeShown = true) { settled += "first gone" }
+        after(HandoffCurtain.VEIL_DELAY_MS - 10)
+        c.forward(nativeShown = true) { settled += "second gone" }
+        after(20)
+        // 160 ms after the first page, 20 ms after the second: the second's own wait says cut.
+        c.painted()
+        assertEquals(listOf("second gone"), settled)
+        assertEquals(Step.IDLE, c.step)
+    }
+
+    @Test
     fun theMarksLightClimbsTheStackAndRestsOnTop() {
         assertEquals(1f, GlassMarkView.glow(0f, 0), 0.001f)
         assertEquals(1f, GlassMarkView.glow(0.375f, 1), 0.001f)

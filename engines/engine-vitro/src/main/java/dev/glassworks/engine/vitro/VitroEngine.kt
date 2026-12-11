@@ -1443,7 +1443,8 @@ class VitroEngine(
             fallbackFront = true
             // The native view stays over the page until it paints; then it goes, its islands stop painting under the
             // fallback's page, and Android 6 stops showing their surfaces.
-            curtain.forward(vitroView.visibility == View.VISIBLE && vitroView.dashboardShown, beforeFade = { islandSurfaces.hide(vitroView) }) {
+            curtain.forward(vitroView.visibility == View.VISIBLE && vitroView.dashboardShown, beforeFade = { islandSurfaces.hide(vitroView) },
+                fadeCancelled = { islandSurfaces.show() }) {
                 vitroView.visibility = View.GONE
                 vitroView.dashboardShown = false
                 islandSurfaces.hide(vitroView)
