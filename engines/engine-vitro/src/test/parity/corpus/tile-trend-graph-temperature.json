@@ -13,7 +13,7 @@
   "states": {
    "sensor.lounge_temperature": {
     "state": "22.2",
-    "last_changed": -1200,
+    "last_changed": 0,
     "attributes": {
      "unit_of_measurement": "°C",
      "device_class": "temperature",

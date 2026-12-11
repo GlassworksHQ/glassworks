@@ -13,7 +13,7 @@
   "states": {
    "sensor.garden_temperature": {
     "state": "-3.0",
-    "last_changed": -1200,
+    "last_changed": 0,
     "attributes": {
      "unit_of_measurement": "°C",
      "device_class": "temperature",

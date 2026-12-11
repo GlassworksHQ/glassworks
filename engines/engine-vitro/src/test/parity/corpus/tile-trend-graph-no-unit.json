@@ -13,10 +13,11 @@
   "states": {
    "sensor.lounge_mode": {
     "state": "comfort",
-    "last_changed": -1200,
+    "last_changed": -43200,
     "attributes": {
      "friendly_name": "Lounge Mode"
-    }
+    },
+    "last_updated": 0
    }
   },
   "entities": [
