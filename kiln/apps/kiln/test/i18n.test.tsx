@@ -137,7 +137,7 @@ describe('screens', () => {
   it("keep a namespace that never loads in English, and still apply the others and show the page", async () => {
     document.documentElement.setAttribute(PENDING_ATTR, '');
     render(
-      <I18nProvider loaders={{ setup: () => new Promise(() => {}), kiln: loadKiln }} initial={undefined} timeoutMs={20}>
+      <I18nProvider loaders={{ setup: () => new Promise(() => {}), kiln: async () => read('kiln', 'de') }} initial={undefined} timeoutMs={20}>
         <Shell steps={steps} level={1}>
           <StartOverDialog open onOpenChange={() => {}} onConfirm={() => {}} resets={[]} keeps={[]} the="the panel" />
         </Shell>
@@ -192,12 +192,18 @@ describe('text made outside React', () => {
     expect(screen.getByTestId('shown').textContent).toBe(note);
   });
 
-  it("translates arguments made the same way, and leaves the panel's own words as they are", () => {
-    const nested = setupText('radio.status', { status: setupText('radio.switching') });
+  it("translates the arguments it names as made, and leaves the panel's own words as they are", () => {
+    const nested = setupText('radio.status', { status: setupText('radio.switching') }, ['status']);
     const { rerender } = render(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s={nested} /></I18nProvider>);
     expect(screen.getByTestId('shown').textContent).toBe('Aktueller Status: Funk wird umgeschaltet…');
     rerender(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s="Zigbee coordinator, 3 devices" /></I18nProvider>);
     expect(screen.getByTestId('shown').textContent).toBe('Zigbee coordinator, 3 devices');
+  });
+
+  it("keeps a network's name as it is, even one that reads like a text Kiln made (CodeRabbit on #1949)", () => {
+    const ssid = setupText('lan.connectingNote'); // "Connecting to the panel.", a valid SSID
+    render(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s={joinNote(ssid)} /></I18nProvider>);
+    expect(screen.getByTestId('shown').textContent).toBe(format(read('setup', 'de')['wifi.lan.joinNote']!, { ssid: 'Connecting to the panel.' }));
   });
 
   it('carries a radio plan whole into another language', () => {

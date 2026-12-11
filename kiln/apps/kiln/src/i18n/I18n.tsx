@@ -109,8 +109,9 @@ export function hookFor(ns: Namespace, english: Catalog): () => (key: string, ar
 }
 
 /**
- * Shows a text a session made (made.ts) in the current language: one `textFor` made is translated, its arguments too
- * when they were made that way; any other text (the panel's own words, a network's name) is shown as it is.
+ * Shows a text a session made (made.ts) in the current language: one `textFor` made is translated, and so are the
+ * arguments it named as made (`nested`); any other text or argument (the panel's own words, a network's name) is shown
+ * as it is.
  */
 export function useText(): <T extends string | undefined>(s: T) => T {
   const { lang, catalogs } = useContext(I18nContext);
@@ -120,7 +121,7 @@ export function useText(): <T extends string | undefined>(s: T) => T {
       const m = madeFrom(s);
       const english = m && ENGLISH[m.ns];
       if (!m || !english) return s;
-      const args = m.args && Object.fromEntries(Object.entries(m.args).map(([k, v]) => [k, typeof v === 'string' ? show(v) : v]));
+      const args = m.args && Object.fromEntries(Object.entries(m.args).map(([k, v]) => [k, typeof v === 'string' && m.nested?.includes(k) ? show(v) : v]));
       return translator(lang, catalogs[m.ns] ?? english, english).t(m.key, args);
     };
     return <T extends string | undefined>(s: T) => (s === undefined ? s : show(s)) as T;

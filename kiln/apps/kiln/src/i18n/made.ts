@@ -4,7 +4,8 @@
 import { format, type Args, type Catalog } from '@glassworks/i18n';
 import type { Namespace } from './I18n';
 
-interface Made { ns: Namespace; key: string; args?: Args }
+/** `nested`: the arguments that are texts made here too, shown translated; every other argument is shown as it is. */
+interface Made { ns: Namespace; key: string; args?: Args; nested?: readonly string[] }
 
 /** How many texts are remembered: far more than any screen shows; the oldest goes first. */
 const MAX = 2000;
@@ -15,14 +16,16 @@ export const ENGLISH: Partial<Record<Namespace, Catalog>> = {};
 
 /**
  * A namespace's `t` for code outside React: the English text for [key], remembered with its key. Import it as `t`
- * (`import { setupText as t }`), so the catalog check finds the keys.
+ * (`import { setupText as t }`), so the catalog check finds the keys. [nested]: the arguments that are themselves texts
+ * made this way (`t('radio.status', { status }, ['status'])`), so they show translated too. Any other argument
+ * (a network's name, the panel's own words) is shown as given, even if it reads like one of Kiln's texts.
  */
-export function textFor(ns: Namespace, english: Catalog): (key: string, args?: Args) => string {
+export function textFor(ns: Namespace, english: Catalog): (key: string, args?: Args, nested?: readonly string[]) => string {
   ENGLISH[ns] = english;
-  return (key, args) => {
+  return (key, args, nested) => {
     const s = format(Object.hasOwn(english, key) ? english[key]! : key, args, 'en');
     made.delete(s);
-    made.set(s, { ns, key, args });
+    made.set(s, { ns, key, args, ...(nested?.length ? { nested } : {}) });
     if (made.size > MAX) made.delete(made.keys().next().value!);
     return s;
   };
