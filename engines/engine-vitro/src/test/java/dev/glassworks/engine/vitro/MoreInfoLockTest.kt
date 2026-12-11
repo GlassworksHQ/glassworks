@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
@@ -188,6 +189,31 @@ class MoreInfoLockTest {
         // Without OPEN: no button.
         val plain = open("locked")
         assertTrue(all(plain).filterIsInstance<TextControlButton>().none { it.isShown })
+    }
+
+    @Test
+    fun movingAndJammedLocksPulseUntilTheStateSettles() {
+        val sheet = open("locking")
+        fun tick() = ShadowLooper.idleMainLooper(300, java.util.concurrent.TimeUnit.MILLISECONDS)
+        fun change(state: String) {
+            store.putLocal(EntityState(LOCK, state, mapOf("friendly_name" to "Front door")))
+            idle()
+        }
+        for (state in listOf("locking", "unlocking")) {
+            change(state)
+            tick()
+            val icon = all(sheet.switch()).filterIsInstance<MdiIconView>().single()
+            assertTrue("$state pulses", icon.alpha < 1f)
+            change("locked")
+            tick()
+            assertEquals(1f, icon.alpha, 0f)
+        }
+        change("jammed")
+        tick()
+        val status = all(sheet).filterIsInstance<MdiIconView>().single { it.isShown && it.width > sheet.resources.displayMetrics.density * 70 }
+        assertTrue("the whole jammed circle pulses", (status.parent as View).alpha < 1f)
+        change("locked")
+        assertEquals(1f, (status.parent as View).alpha, 0f)
     }
 
     @Test
