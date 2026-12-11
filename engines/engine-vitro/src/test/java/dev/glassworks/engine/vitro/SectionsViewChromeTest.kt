@@ -295,7 +295,7 @@ class SectionsViewChromeTest {
     // ---- The sidebar's tabs (HA's single-column tab switcher) ----
 
     private fun labelled(visibility: JSONArray? = null, tiles: Int = 1) = JSONObject()
-        .put("sections", JSONArray().put(section(*Array(tiles) { tile("light.a") })))
+        .put("sections", JSONArray().put(JSONObject().put("type", "grid").put("cards", JSONArray().apply { repeat(tiles) { put(tile("light.a")) } })))
         .put("sidebar", JSONObject().put("sections", JSONArray().put(section(tile("light.b"))))
             .put("content_label", "Devices").put("sidebar_label", "Activity").apply { visibility?.let { put("visibility", it) } })
 
@@ -355,6 +355,23 @@ class SectionsViewChromeTest {
         vv.tabs()!!.option("Activity").performClick()
         draw(vv, 400, 800)
         assertEquals("the sidebar's alone", side, frame.sectionsInDocumentOrder())
+    }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun aPinnedCardGoesWithItsTab() {
+        // A card-mod `position: fixed` card sits in the view's overlay, but in HA it's inside its tab: the other tab
+        // is `display: none`, and a fixed box inside one isn't drawn. Each tab's pinned card shows only with its tab.
+        fun pinned(entity: String) = tile(entity).put("card_mod", JSONObject().put("style", "ha-card { position: fixed; right: 24px; bottom: 96px; width: 160px; }"))
+        val vv = render(JSONObject()
+            .put("sections", JSONArray().put(section(tile("light.a"), pinned("light.c"))))
+            .put("sidebar", JSONObject().put("sections", JSONArray().put(section(tile("light.b"), pinned("light.b"))))
+                .put("content_label", "Devices").put("sidebar_label", "Activity")), w = 400, h = 800)
+        fun shownPinned() = all(vv.overlayLayer).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>()
+            .filter { it.isShown }.map { it.config.raw.optString("entity") }
+        assertEquals("the content's", listOf("light.c"), shownPinned())
+        vv.tabs()!!.option("Activity").performClick()
+        draw(vv, 400, 800)
+        assertEquals("the sidebar's", listOf("light.b"), shownPinned())
     }
 
     @Config(qualifiers = "w400dp-h800dp-port-mdpi")
