@@ -4,6 +4,7 @@
 
 package dev.glassworks.generic
 
+import android.os.Looper
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import org.junit.Assert.assertEquals
@@ -12,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -55,6 +57,23 @@ class HelperNotRunningTest {
             val after = h.eventsDuring { GeckoShadows.install.complete(GeckoShadows.extension("moz-extension://helper/")) }
 
             assertEquals(listOf("messageDelegate glassworks", "s1.load $dashboard"), after)
+        }
+
+    @Test
+    fun `after a recovered launch, a crashed content process's new session loads its page once`() =
+        harness(notRunning = true).use { h ->
+            h.progress.onPageStart(h.session, dashboard)
+            h.eventsDuring { GeckoShadows.install.complete(GeckoShadows.extension("moz-extension://helper/")) }
+
+            val after = h.eventsDuring {
+                h.content.onCrash(h.session)
+                // The restart and its dashboard load run first; the new session's page begins before the helper's
+                // (already done) result reaches it.
+                shadowOf(Looper.getMainLooper()).runOneTask()
+                h.progress.onPageStart(h.session, dashboard)
+            }
+
+            assertEquals(listOf("s2.load $dashboard"), after.filter { ".load " in it })
         }
 
     @Test

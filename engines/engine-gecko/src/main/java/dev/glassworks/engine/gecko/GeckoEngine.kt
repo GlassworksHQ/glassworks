@@ -65,6 +65,8 @@ class GeckoEngine(
     /** Null in the current engine: pages load anything. The legacy engine's locks them to Home Assistant. */
     private val guard: PageGuard? = GeckoVariant.guard(logTag)
     private var helper: GeckoResult<BuiltIn>? = null
+    /** The first live session got a [helper] that had to be started again, and loaded its page again if needed. */
+    private var lateHelperHandled = false
 
     private fun runtime(context: Context): GeckoRuntime {
         runtime?.let { return it }
@@ -186,11 +188,14 @@ class GeckoEngine(
                 val ext = h?.extension
                 if (ext != null) s.webExtensionController.setMessageDelegate(ext, messageDelegate, extension.nativeApp)
                 // The helper only started now (#1890). A page that began before it has no window.externalApp, and
-                // Home Assistant's frontend gave up on signing in when it found none. Load that page again.
-                val began = pageBegan
-                if (h?.restarted == true && !closed && s === session && began != null) {
-                    Log.i(logTag, "Helper extension started late; loading the page again")
-                    s.loadUri(began)
+                // Home Assistant's frontend gave up on signing in when it found none. Load that page again. Once: the
+                // cached result stays restarted, and a later session (after a content process crash) has the helper.
+                if (h?.restarted == true && !lateHelperHandled && !closed && s === session) {
+                    lateHelperHandled = true
+                    pageBegan?.let {
+                        Log.i(logTag, "Helper extension started late; loading the page again")
+                        s.loadUri(it)
+                    }
                 }
             }, { e -> Log.e(logTag, "helper extension failed", e) })
             // A new session starts out active (shown). GeckoView makes it active when the view has a surface
