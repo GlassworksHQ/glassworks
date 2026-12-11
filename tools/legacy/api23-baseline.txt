@@ -101,6 +101,7 @@ dev/glassworks/platform/Platform.kt|android.app.role.RoleManager
 dev/glassworks/platform/Platform.kt|android.app.role.RoleManager#isRoleHeld
 dev/glassworks/platform/Platform.kt|android.app.role.RoleManager#isRoleAvailable
 dev/glassworks/platform/Platform.kt|android.app.role.RoleManager#createRequestRoleIntent
+dev/glassworks/platform/Platform.kt|javax.net.ssl.SSLParameters#setEndpointIdentificationAlgorithm
 dev/glassworks/secrets/SecretPrefs.kt|java.util.concurrent.ConcurrentHashMap#newKeySet
 dev/glassworks/secrets/SecretStore.kt|java.util.Base64#getDecoder
 dev/glassworks/secrets/SecretStore.kt|java.util.Base64#getEncoder
