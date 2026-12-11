@@ -1297,7 +1297,9 @@ class VitroEngine(
 
         override fun capture(done: (Bitmap?) -> Unit) {
             val activeFallback = fallbackPage
-            if (activeFallback != null && activeFallback.view.visibility == View.VISIBLE && !curtain.covering) {
+            // HA's page is on screen only while it has the page and the native view doesn't cover it; coming back, the
+            // native view fades in over it and the picture is the native view's.
+            if (activeFallback != null && fallbackInFront() && !curtain.covering) {
                 if (fallbackPainted) activeFallback.capture(done) else main.post { done(null) }
                 return
             }

@@ -168,6 +168,49 @@ class HandoffCurtainTest {
     }
 
     @Test
+    fun anotherPageBeforeThisOnePaintedKeepsTheNativeViewCovering() {
+        val c = curtain()
+        c.forward(nativeShown = true) { settled += "first" }
+        after(HandoffCurtain.VEIL_DELAY_MS + 10)
+        val veil = c.veil
+        // The engine asks again with the native view still on screen (it is: it covers the first page).
+        c.forward(nativeShown = true) { settled += "second" }
+        assertTrue("the same veil stays up, no flicker", veil != null && c.veil === veil)
+        assertEquals("the native view isn't hidden by the first page's settle", emptyList<String>(), settled)
+        assertTrue(c.covering)
+        assertEquals(1f, native.alpha)
+        c.painted()
+        after(HandoffCurtain.FADE_MS + 50)
+        assertEquals("one hide, the page on screen's", listOf("second"), settled)
+    }
+
+    @Test
+    fun anotherPageWhileTheNativeViewFadesOutCoversAgain() {
+        val c = curtain()
+        c.forward(nativeShown = true) { settled += "first" }
+        after(HandoffCurtain.VEIL_DELAY_MS + 10)
+        c.painted()
+        after(HandoffCurtain.FADE_MS / 2)
+        c.forward(nativeShown = true) { settled += "second" }
+        assertEquals(emptyList<String>(), settled)
+        assertEquals(Step.OPENING, c.step)
+        assertEquals("covering fully again", 1f, native.alpha)
+        after(HandoffCurtain.FADE_MS * 2)
+        assertEquals("still loading", emptyList<String>(), settled)
+    }
+
+    @Test
+    fun aSecondReturnDuringTheFadeCompletesTheFirst() {
+        val c = curtain()
+        c.back(fallbackShown = true) { settled += "page gone, restarted" }
+        after(HandoffCurtain.FADE_MS / 3)
+        c.back(fallbackShown = false) { settled += "again" }
+        assertEquals("the first return's page goes and starts over", listOf("page gone, restarted", "again"), settled)
+        assertEquals(1f, native.alpha)
+        assertEquals(Step.IDLE, c.step)
+    }
+
+    @Test
     fun theMarksLightClimbsTheStackAndRestsOnTop() {
         assertEquals(1f, GlassMarkView.glow(0f, 0), 0.001f)
         assertEquals(1f, GlassMarkView.glow(0.375f, 1), 0.001f)

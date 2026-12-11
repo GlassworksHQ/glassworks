@@ -43,7 +43,8 @@ import kotlin.math.max
  * still, and both ways cut. The native view never covers the page for more than [CAP_MS].
  *
  * Each [forward] and [back] takes what to do once the native view is fully gone or fully back ([settle]): the engine's
- * own layer change, which this only times. A new step settles the last one first. Main thread.
+ * own layer change, which this only times. A new step settles a return under way first; a hand-off replaced before
+ * its page painted is dropped instead, the native view still covering. Main thread.
  */
 internal class HandoffCurtain(
     private val container: FrameLayout,
@@ -78,7 +79,7 @@ internal class HandoffCurtain(
         native.translationZ = NATIVE_Z
     }
 
-    private val showVeil = Runnable { if (step == Step.OPENING) addVeil() }
+    private val showVeil = Runnable { if (step == Step.OPENING && veil == null) addVeil() }
     private val cap = Runnable { if (step == Step.OPENING) painted() }
 
     /**
@@ -86,6 +87,21 @@ internal class HandoffCurtain(
      * [settle] runs when it has gone. With the native view not on screen (a page after another of HA's), at once.
      */
     fun forward(nativeShown: Boolean, settle: () -> Unit) {
+        // Another page before this one painted: the native view keeps covering, and the hide is the new step's to run.
+        // A return under way completes first (HA's page goes and starts over), then the native view covers the new one.
+        if (covering) {
+            // Its veil stays up (no flicker), the native view and the veil back at full, and the cap starts over.
+            fade?.let { f -> fade = null; main.removeCallbacks(f) }
+            main.removeCallbacks(cap)
+            this.settle = settle
+            step = Step.OPENING
+            native.alpha = 1f
+            veil?.let { it.animate().cancel(); it.alpha = 1f }
+            // One whose veil hadn't come yet (and whose wait the paint ended) gets it after the usual wait.
+            if (veil == null) { main.removeCallbacks(showVeil); main.postDelayed(showVeil, VEIL_DELAY_MS) }
+            main.postDelayed(cap, CAP_MS)
+            return
+        }
         finish()
         if (!nativeShown) return settle()
         this.settle = settle
@@ -119,9 +135,10 @@ internal class HandoffCurtain(
      * reduced motion, at once.
      */
     fun back(fallbackShown: Boolean, settle: () -> Unit) {
-        // Back before HA's page painted: the native view never left, so nothing fades.
+        // Back before HA's page painted: the native view never left, so nothing fades, and the hide it was waiting
+        // to run is dropped. A return under way completes first: its page goes and starts over.
         val wasCovering = covering
-        finish(runSettle = false)
+        finish(runSettle = step == Step.RETURNING)
         if (!fallbackShown || wasCovering || !animating(container.context)) {
             native.alpha = 1f
             return settle()

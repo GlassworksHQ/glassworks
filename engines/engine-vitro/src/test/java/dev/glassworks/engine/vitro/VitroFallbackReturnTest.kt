@@ -249,6 +249,8 @@ class VitroFallbackReturnTest {
         idle()
         assertEquals("the native view is back, fading in", View.VISIBLE, vv.visibility)
         assertEquals("over HA's page, still there", View.VISIBLE, fp.view.visibility)
+        fp.picture = android.graphics.Bitmap.createBitmap(4, 2, android.graphics.Bitmap.Config.ARGB_8888)
+        assertTrue("the page on screen is the native view: its picture, not HA's", capture(page).let { it != null && it !== fp.picture })
         val restarts = fp.restarts
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(HandoffCurtain.FADE_MS + 50))
         assertNative(page, fp)
