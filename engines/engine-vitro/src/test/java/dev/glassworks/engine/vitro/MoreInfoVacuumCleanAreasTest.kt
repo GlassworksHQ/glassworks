@@ -52,6 +52,10 @@ class MoreInfoVacuumCleanAreasTest {
     private var mapping: List<String> = listOf("kitchen", "hall", "office")
     private var admin = false
 
+    /** How `config/entity_registry/get` answers: at once (null), never yet ([held] keeps the answer), or refused. */
+    private var entryAnswer: String? = null
+    private var held: ((Boolean, Any?, JSONObject?) -> Unit)? = null
+
     @After fun forget() = HaDisplay.reset()
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -87,11 +91,15 @@ class MoreInfoVacuumCleanAreasTest {
 
     private fun answer(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) {
         when (msg.optString("type")) {
-            "config/entity_registry/get" -> {
-                val areaMapping = JSONObject()
-                mapping.forEach { areaMapping.put(it, JSONArray().put("seg-$it")) }
-                val options = JSONObject().put("vacuum", JSONObject().put("area_mapping", areaMapping))
-                done(true, JSONObject().put("entity_id", ID).put("options", options), null)
+            "config/entity_registry/get" -> when (entryAnswer) {
+                "held" -> { held = done }
+                "refused" -> done(false, null, JSONObject().put("code", "not_found").put("message", "Entity not found"))
+                else -> {
+                    val areaMapping = JSONObject()
+                    mapping.forEach { areaMapping.put(it, JSONArray().put("seg-$it")) }
+                    val options = JSONObject().put("vacuum", JSONObject().put("area_mapping", areaMapping))
+                    done(true, JSONObject().put("entity_id", ID).put("options", options), null)
+                }
             }
             else -> done(false, null, null)
         }
@@ -209,6 +217,41 @@ class MoreInfoVacuumCleanAreasTest {
         val s = sheet().openAreas()
         s.named("Configure area mapping").performClick()
         assertEquals(listOf("settings"), handedOff)
+    }
+
+    @Test
+    fun aSpinnerUntilTheEntryAnswersThenTheAreas() {
+        entryAnswer = "held"
+        val s = sheet().openAreas()
+        assertTrue("HA's spinner", all(s).any { shown(it) && it is dev.glassworks.engine.vitro.cards.HaSpinner })
+        assertFalse("no areas, no Start cleaning yet", s.texts().any { it == "Kitchen" || it.startsWith("Start cleaning") })
+        held!!(true, JSONObject().put("options", JSONObject().put("vacuum", JSONObject().put("area_mapping", JSONObject().put("kitchen", JSONArray())))), null)
+        idle()
+        assertFalse(all(s).any { shown(it) && it is dev.glassworks.engine.vitro.cards.HaSpinner })
+        assertTrue(s.texts().containsAll(listOf("Kitchen", "Start cleaning")))
+    }
+
+    @Test
+    fun aRefusedEntrySaysWhyInHasAlert() {
+        entryAnswer = "refused"
+        val texts = sheet().openAreas().texts()
+        assertTrue("HA's ha-alert with the error's message", "Entity not found" in texts)
+        assertFalse(texts.any { it.startsWith("Start cleaning") })
+        assertFalse("No areas mapped" in texts)
+    }
+
+    @Test
+    fun aFloorsIconIsItsOwnElseItsLevelsElseAHouse() {
+        fun icon(icon: String?, level: Int?) = dev.glassworks.engine.vitro.data.VacuumAreas.floorIcon(
+            dev.glassworks.engine.vitro.data.VacuumAreas.Floor("f", "F", icon, level))
+        assertEquals("mdi:stairs-up", icon("mdi:stairs-up", 1))
+        assertEquals("mdi:home-floor-0", icon(null, 0))
+        assertEquals("mdi:home-floor-1", icon(null, 1))
+        assertEquals("mdi:home-floor-2", icon(null, 2))
+        assertEquals("mdi:home-floor-3", icon(null, 3))
+        assertEquals("mdi:home-floor-negative-1", icon(null, -1))
+        assertEquals("a level HA has no icon for", "mdi:home", icon(null, 4))
+        assertEquals("no level", "mdi:home", icon(null, null))
     }
 
     @Test
