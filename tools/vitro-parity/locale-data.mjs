@@ -52,7 +52,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync }
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { TEST_LANGUAGES, kotlinFiles, testStrings, translationFiles, usedKeys } from './lib/localestrings.mjs';
+import { TEST_LANGUAGES, kotlinFiles, testStrings, translationFiles, usedKeys, within } from './lib/localestrings.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -95,12 +95,12 @@ if (CHECK || STRINGS_ONLY) {
   if (missing.length) problems.push(`keys Vitro uses that HA's frontend ${FRONTEND_VERSION} doesn't have:\n  ${missing.join('\n  ')}`);
   if (stale.length) problems.push(`built keys whose source no longer builds them (BUILT_KEYS in tools/vitro-parity/lib/localekeys.mjs):\n  ${stale.join('\n  ')}`);
   if (STRINGS_ONLY) {
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(TEST_OUT, name), text);
+    for (const [name, text] of Object.entries(files)) writeFileSync(within(TEST_OUT, name), text);
     console.log(`${keys.length} strings, from frontend ${FRONTEND_VERSION}: ${TEST_OUT}`);
   } else {
     for (const [name, text] of Object.entries(files)) {
       let committed = '';
-      try { committed = readFileSync(join(TEST_OUT, name), 'utf8'); } catch { /* none: every key is new */ }
+      try { committed = readFileSync(within(TEST_OUT, name), 'utf8'); } catch { /* none: every key is new */ }
       if (committed === text) continue;
       const was = committed ? JSON.parse(committed) : {};
       const now = JSON.parse(text);
@@ -432,12 +432,12 @@ for (const t of Object.values(tables)) {
 const { keys, files: stringFiles, missing: missingKeys, stale } = strings();
 const missing = new Set(missingKeys);
 mkdirSync(TEST_OUT, { recursive: true });
-for (const [name, text] of Object.entries(stringFiles)) writeFileSync(join(TEST_OUT, name), text);
+for (const [name, text] of Object.entries(stringFiles)) writeFileSync(within(TEST_OUT, name), text);
 if (stale.length) {
   console.error(`built keys whose source no longer builds them (BUILT_KEYS in tools/vitro-parity/lib/localekeys.mjs):\n  ${stale.join('\n  ')}`);
   process.exitCode = 1;
 }
-for (const tag of Object.keys(tables)) writeFileSync(join(OUT, `${tag}.json`), JSON.stringify(tables[tag]) + '\n');
+for (const tag of Object.keys(tables)) writeFileSync(tableFile(tag), JSON.stringify(tables[tag]) + '\n');
 if (missing.size) {
   console.error(`keys Vitro uses that HA's frontend ${FRONTEND_VERSION} doesn't have:\n  ${[...missing].join('\n  ')}`);
   process.exitCode = 1;

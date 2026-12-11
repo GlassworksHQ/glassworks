@@ -8,21 +8,29 @@ const FRONTEND = /^(?:state|state_badge|ui)\.[A-Za-z0-9_\-]/;
 
 /**
  * The keys Vitro's code builds at run time, which no literal names whole (#1966): each with the Kotlin file (its path
- * under engines/engine-vitro/src/main/java) that builds it from a literal start. locale-data.mjs copies them with the
- * literal ones, and `--check` fails when that file no longer holds the start, so the list follows the code. Add one
- * here when a key is built (`"ui.panel.x." + name`, `"ui.panel.x.$state"`), never by hand to the string files.
+ * under engines/engine-vitro/src/main/java) that builds it, and every literal that file must hold for it to build
+ * that key: the template and the key's own branch (`"temperature_up"`, `"on" to "off"`). locale-data.mjs copies them
+ * with the literal ones, and `--check` fails when the file no longer holds one of them, so the list follows the code
+ * key by key. Add one here when a key is built (`"ui.panel.x." + name`, `"ui.panel.x.$state"`), never by hand to the
+ * string files.
  */
+const CLIMATE = 'dev/glassworks/engine/vitro/cards/MoreInfoClimate.kt';
+const LIGHTS = 'dev/glassworks/engine/vitro/model/LightPanel.kt';
+// LightPanel's badge: `val (state, turn) = if (on) "on" to "off" else "off" to "on"`.
+const ON = '"on" to "off"';
+const OFF = '"off" to "on"';
 export const BUILT_KEYS = [
-  // The climate control's − and + names: `"ui.components.climate-control." + when (handle) { … }`.
+  // The climate control's − and + names: `"ui.components.climate-control." + when (handle) { … "temperature_up" … }`.
   ...['temperature', 'lower_temperature', 'upper_temperature'].flatMap((t) => ['down', 'up'].map((d) => ({
     key: `ui.components.climate-control.${t}_${d}`,
-    source: 'dev/glassworks/engine/vitro/cards/MoreInfoClimate.kt',
+    source: CLIMATE,
+    literals: ['"ui.components.climate-control." + when', `"${t}_${d}"`],
   }))),
   // The Lights panel's area badge: `"ui.panel.lovelace.strategy.light.$state"` and `…turn_${turn}_area`.
-  ...['on', 'off', 'turn_on_area', 'turn_off_area'].map((k) => ({
-    key: `ui.panel.lovelace.strategy.light.${k}`,
-    source: 'dev/glassworks/engine/vitro/model/LightPanel.kt',
-  })),
+  { key: 'ui.panel.lovelace.strategy.light.on', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', ON] },
+  { key: 'ui.panel.lovelace.strategy.light.off', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', OFF] },
+  { key: 'ui.panel.lovelace.strategy.light.turn_on_area', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.turn_${turn}_area"', OFF] },
+  { key: 'ui.panel.lovelace.strategy.light.turn_off_area', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.turn_${turn}_area"', ON] },
 ];
 
 /**
