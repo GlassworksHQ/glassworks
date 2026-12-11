@@ -2769,6 +2769,7 @@ class HaDashboardClientTest {
         // takes HA's strings as they are when it's made, so new ones (another language, or the first to arrive) make it again.
         server.otherPanels = mapOf("light" to "light")
         dev.glassworks.engine.vitro.data.HaText.reset() // no other test's strings: the panel's first are the classpath's
+        dev.glassworks.engine.vitro.data.HaLocale.reset() // nor its formats
         try {
             // A connection that answers the user's language subscription, so its events reach the client.
             val c = connected(connect = userDataConnect(JSONObject().put("id", "u1").put("is_admin", true), null))
@@ -2781,7 +2782,9 @@ class HaDashboardClientTest {
             // install would make the panel again over this one.
             dev.glassworks.engine.vitro.data.HaText.install("en", mapOf("panel.light" to "Luces"))
             val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
-            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("number_format", "decimal_comma")))
+            // A format other than the one in force, whatever an earlier test left: an event that changes nothing does nothing.
+            val format = if (dev.glassworks.engine.vitro.data.HaLocale.current.numberFormat == "decimal_comma") "comma_decimal" else "decimal_comma"
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("number_format", format)))
             awaitCondition("generated again with HA's new strings: ${titles()}") { "Luces" in titles() }
         } finally {
             dev.glassworks.engine.vitro.data.HaText.reset()
