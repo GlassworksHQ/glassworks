@@ -5,6 +5,8 @@
 package dev.glassworks.engine.vitro.panels
 
 import android.view.View
+import dev.glassworks.engine.vitro.data.HaFrontend
+import dev.glassworks.engine.vitro.data.HaText
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -32,6 +34,7 @@ internal object NativePanels {
         if (!HistoryQuery.isHistory(url)) return "not a panel Vitro draws"
         val q = HistoryQuery.of(url, 0L)
         if (q.targets.keys.any { it != "entity_id" }) return "the History panel's device, area, floor or label targets"
+        if (widthCss > NARROW_MAX_CSS && HaText.ui(HaFrontend.CONFIG_KEYS.first()).isEmpty()) return "the sources pane's words (HA's config fragment) not loaded yet"
         if (q.foreignDate) return "a History date outside the ECMAScript format, which the browser reads its own way"
         if (frontendTargets?.shown(q) != false) return "targets HA's frontend showed, which its stored sources may narrow or fill in"
         return null

@@ -15,6 +15,7 @@ import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -175,26 +176,31 @@ internal class SourcesPaneView(
             build()
         }
         box.addView(summary, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        if (entitiesOpen) for (id in ids) box.addView(entityRow(id), LayoutParams(MATCH_PARENT, ctx.px(ROW)))
+        if (entitiesOpen) for (id in ids) box.addView(entityRow(id), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         return box
     }
 
     /**
      * `ha-target-picker-item-row` for an entity: `ha-state-icon` (24 px, `--ha-color-on-neutral-normal`) 16 px in, the
      * name (`computeEntityPickerDisplay`'s primary) and its context under it (area and device, " ▸ "), and the remove
-     * button (`mdi:close`, 32 px) 16 px from the end.
+     * button (`mdi:close`, 32 px) 16 px from the end. An entity HA has none of ([EntityStore.isMissing]: HA answered
+     * for it without one) is the `.error` row: its id over "Entity not found", on the warning's quiet fill.
      */
     private fun entityRow(id: String): View {
         val s = ctx.store[id]
+        val notFound = ctx.store.isMissing(id)
         val row = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+            minimumHeight = ctx.px(ROW)
+            if (notFound) setBackgroundColor(color("ha-color-fill-warning-quiet-resting", if (theme.dark) 0xFF2A0800.toInt() else 0xFFFFF0E5.toInt()))
         }
         val iconColor = color("ha-color-on-neutral-normal", theme.secondaryTextColor)
         row.addView(MdiIconView(ctx.context).apply { setIcon(MdiIcons.resolveIconName(null, s), iconColor) },
             LayoutParams(ctx.px(24f), ctx.px(24f)))
-        val (primary, secondary) = pickerDisplay(id)
+        val (primary, context) = pickerDisplay(id)
+        val secondary = if (notFound) HaText.ui("ui.components.target-picker.entity_not_found") else context
         val texts = LinearLayout(ctx.context).apply { orientation = VERTICAL }
         val name = cssText(ctx, 14f, theme.primaryTextColor).apply {
             text = primary
@@ -203,12 +209,15 @@ internal class SourcesPaneView(
         lineBox(ctx, name, 14f, 1.5f)
         texts.addView(name, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (secondary != null) {
-            val context = cssText(ctx, 12f, theme.secondaryTextColor).apply {
+            val tint = if (notFound) color("ha-color-on-warning-normal", if (theme.dark) 0xFFF36D00.toInt() else 0xFFB45309.toInt()) else theme.secondaryTextColor
+            val line = cssText(ctx, 12f, tint).apply {
                 text = secondary
                 maxLines = 1
             }
-            lineBox(ctx, context, 12f, 1.5f)
-            texts.addView(context, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            lineBox(ctx, line, 12f, SUPPORTING_LINE / 12f)
+            texts.addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            // A two-line row: 12 px over and under its lines (HA's capture: 65.6 px).
+            row.setPadding(row.paddingLeft, ctx.px(12f), row.paddingRight, ctx.px(12f))
         }
         row.addView(texts, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(16f) })
         row.addView(iconButton("mdi:close", theme.primaryTextColor, HaText.ui("ui.common.remove") + " " + primary, 32f) { onRemove(id) },
@@ -251,7 +260,10 @@ internal class SourcesPaneView(
         /** `--ha-filter-pane-width` as the History panel sets it, CSS px. */
         const val WIDTH = 340f
 
-        /** A target row: `ha-list-item-base`'s 56 px. */
+        /** A target row: `ha-list-item-base`'s 56 px at least. */
         const val ROW = 56f
+
+        /** The supporting text's line under a row's name: 20.6 px in HA's capture (12 px text). */
+        const val SUPPORTING_LINE = 20.58f
     }
 }

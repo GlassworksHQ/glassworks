@@ -198,8 +198,12 @@ internal class HistoryPanelView(
         for (id in ids) {
             if (ctx.store[id] != null || id in awaited) continue
             awaited[id] = ctx.store.subscribe(id) { st ->
-                if (st != null) ctx.main.post {
-                    awaited.remove(id)?.invoke() ?: return@post
+                ctx.main.post {
+                    if (id !in awaited) return@post
+                    // HA answered without it: the pane's row reads "Entity not found" (it stays followed).
+                    if (st == null) { if (ctx.store.isMissing(id)) sources(); return@post }
+                    awaited.remove(id)?.invoke()
+                    sources()
                     recompute()
                 }
             }
