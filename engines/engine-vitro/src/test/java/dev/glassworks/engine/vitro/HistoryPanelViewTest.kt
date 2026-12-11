@@ -368,14 +368,11 @@ class HistoryPanelViewTest {
         val view = panel(wide = true)
         subs[0].onEvent(doorStream("off" to nowMs), true)
         answerStats()
-        layout(view)
         val beside = view.renderedWidthCss
         assertTrue("drawn beside the pane: $beside", beside > 0)
-        // The pane closes: drawn again once laid out at the results' new width, not before.
+        // The pane closes: drawn again once laid out at the results' new width (the activity's layout), not before.
         val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
         (all(view).filterIsInstance<TextView>().first { it.text.toString() == label }.parent as View).performClick()
-        idle()
-        layout(view)
         idle()
         assertEquals("the pane's 340 px back to the charts", beside + 340.0, view.renderedWidthCss, 2.0)
     }
@@ -402,7 +399,7 @@ class HistoryPanelViewTest {
     }
 
     @Test
-    fun wideTheEntitiesGroupCollapsesExpandsAndStaysAsItWasWhenARowGoes() {
+    fun wideTheEntitiesGroupCollapsesAndExpands() {
         putDoor()
         putTemp()
         val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true)
@@ -411,11 +408,39 @@ class HistoryPanelViewTest {
         tap(view, entities)
         assertTrue("collapsed: its count, no rows", "$entities (2)" in texts(view) && "Front Door" !in texts(view))
         tap(view, "$entities (2)")
-        assertTrue("expanded again", "Front Door" in texts(view))
-        // Collapsed, then a target goes (the pane is drawn again): still collapsed.
-        tap(view, entities)
-        removeRow(view, "Office Temperature")
-        assertTrue(texts(view).toString(), "$entities (1)" in texts(view))
+        assertTrue("expanded again", "Front Door" in texts(view) && "$entities (2)" !in texts(view))
+    }
+
+    @Test
+    fun wideThePaneDrawnAgainKeepsItsScroll() {
+        // Enough targets to scroll the pane.
+        val ids = (0 until 16).map { "sensor.s$it" }
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject().apply {
+            for (id in ids) put(id, JSONObject().put("s", "1").put("a", JSONObject().put("friendly_name", id.removePrefix("sensor."))))
+        }))
+        idle()
+        val view = panel("/history?entity_id=${ids.joinToString("%2C")}&$range", wide = true)
+        settle()
+        val scroller = all(pane(view)).filterIsInstance<android.widget.ScrollView>().single()
+        scroller.scrollTo(0, 200)
+        assertEquals(200, pane(view).state.scrollY)
+        // A target goes: the pane is drawn again, as far down as it was.
+        removeRow(view, "s15")
+        idle()
+        assertEquals(200, all(pane(view)).filterIsInstance<android.widget.ScrollView>().single().scrollY)
+    }
+
+    @Test
+    fun aPaneDrawnAgainKeepsItsGroupCollapsed() {
+        putDoor()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = testContext(activity, store, viewIndex = -1)
+        val q = HistoryQuery.of("/history?entity_id=$door&$range", nowMs)
+        val pane = dev.glassworks.engine.vitro.panels.SourcesPaneView(ctx, q, "x", {}, {}, {}, {},
+            restored = dev.glassworks.engine.vitro.panels.SourcesPaneView.State(entitiesOpen = false))
+        val shown = all(pane).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+        assertTrue(shown.toString(), HaText.ui("ui.components.target-picker.type.entities") + " (1)" in shown && "Front Door" !in shown)
+        assertEquals(false, pane.state.entitiesOpen)
     }
 
     @Test

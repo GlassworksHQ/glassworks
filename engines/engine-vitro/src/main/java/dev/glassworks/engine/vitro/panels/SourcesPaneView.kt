@@ -129,7 +129,14 @@ internal class SourcesPaneView(
             addView(content, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }, LayoutParams(MATCH_PARENT, 0, 1f))
         build()
-        if (restored.scrollY > 0) scroll.post { scroll.scrollTo(0, restored.scrollY) }
+        // As far down as the pane it replaces, once its rows are laid out (a scroll before that has nowhere to go).
+        if (restored.scrollY > 0) content.addOnLayoutChangeListener(object : OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                if (b - t <= 0) return
+                content.removeOnLayoutChangeListener(this)
+                scroll.post { scroll.scrollTo(0, restored.scrollY) }
+            }
+        })
     }
 
     private fun hairline() = ctx.px(1f).coerceAtLeast(1)

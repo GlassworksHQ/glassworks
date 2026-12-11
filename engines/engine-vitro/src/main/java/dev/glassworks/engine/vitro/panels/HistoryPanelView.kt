@@ -132,9 +132,9 @@ internal class HistoryPanelView(
         setBackgroundColor(theme.backgroundColor)
         addView(topBar(), LayoutParams(MATCH_PARENT, ctx.px(HEADER)))
         // The charts take the results' width: the pane opening or closing changes it, and they're drawn again once
-        // laid out at the new one.
+        // laid out at the new one (after this layout pass, not inside it).
         results.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ ->
-            if (r - l != or - ol && or - ol > 0 && stateHistory != null && statsDone) render()
+            if (r - l != or - ol && or - ol > 0) post { if (stateHistory != null && statsDone) render() }
         }
         // `.main`: the pane (wide, while shown), then `.content-column`: the toolbar over the results.
         main.orientation = HORIZONTAL
