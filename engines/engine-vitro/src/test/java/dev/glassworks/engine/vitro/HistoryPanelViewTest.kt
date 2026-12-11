@@ -60,8 +60,8 @@ class HistoryPanelViewTest {
     private val pickerAnswers: Map<String, Any> by lazy {
         mapOf(
             "config/entity_registry/list_for_display" to JSONObject().put("entity_categories", JSONObject()).put("entities", org.json.JSONArray()
-                .put(JSONObject().put("ei", kitchen).put("di", "dev_lamp").put("lb", org.json.JSONArray()))
-                .put(JSONObject().put("ei", temp).put("ai", "office").put("lb", org.json.JSONArray()))),
+                .put(JSONObject().put("ei", kitchen).put("en", "Kitchen Ceiling").put("di", "dev_lamp").put("lb", org.json.JSONArray()))
+                .put(JSONObject().put("ei", temp).put("en", "Office Temperature").put("ai", "office").put("lb", org.json.JSONArray()))),
             "config/device_registry/list" to org.json.JSONArray().put(JSONObject().put("id", "dev_lamp").put("name", "Ceiling Lamp")
                 .put("area_id", "kitchen").put("config_entries", org.json.JSONArray().put("entry_hue")).put("labels", org.json.JSONArray())),
             "config/area_registry/list" to org.json.JSONArray()
