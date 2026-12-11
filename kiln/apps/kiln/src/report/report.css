@@ -16,3 +16,9 @@
   .report-form .fields { grid-template-columns: minmax(0, 1fr); }
 }
 .sheet.report:focus-visible { outline: none; } /* the sheet itself, when its content changes; its controls keep theirs */
+
+/* "Report a problem" (ProblemDialog.tsx): a quiet link under the rail, or under the card on a phone and on the picker. */
+.link.report-problem { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--muted); }
+.link.report-problem:hover { color: var(--fg); }
+.rail-report { padding: 12px 10px 0; }
+.report-under { display: flex; justify-content: center; padding-top: 14px; }

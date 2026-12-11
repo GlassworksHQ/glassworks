@@ -13,7 +13,7 @@ const TOKEN: ReportEnv = { REPORT_GITHUB_TOKEN: 'github_pat_test' };
 
 const FIELDS: ReportFields = {
   model: 'Lenovo Tab M10, TB-X605F', android: '10 (API 29)', osKind: 'stock', customOs: '', abi: 'arm64-v8a,armeabi-v7a',
-  flow: 'usb', step: 'done', worked: 'The dashboard and Home Assistant adding it.', didnt: 'Nothing so far.', clarity: 'c', appVersion: '0.2.0',
+  flow: 'usb', step: 'done', worked: 'The dashboard and Home Assistant adding it.', didnt: 'Nothing so far.', clarity: 'c', appVersion: '0.2.0', github: '',
 };
 
 const T0 = 1_800_000_000_000;

@@ -24,6 +24,8 @@ import { ROUTES, canonical, fromHash, status } from '../wizard/routes';
 import { FrameCard } from './FrameCard';
 import { LastRun } from './LastRun';
 import { Mark } from './Mark';
+import { ReportProblem } from '../report/ProblemDialog';
+import { browserLine } from '../report/problem';
 import p from './Picker.module.css';
 import { useBrowserChip } from './Shell';
 
@@ -560,6 +562,7 @@ export function Picker() {
               </Dialog.Portal>
             </Dialog.Root>
           )}
+          <div className="report-under"><ReportProblem where={() => 'Pick your panel'} browser={() => browserLine()} /></div>
         </section>
       </main>
     </div>

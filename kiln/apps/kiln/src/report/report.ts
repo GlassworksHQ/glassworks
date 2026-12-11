@@ -54,16 +54,38 @@ export interface ReportFields {
   didnt: string;
   clarity: string;
   appVersion: string;
+  /** Optional: the person's GitHub username, so we can follow up with them under the issue. Never checked against GitHub. */
+  github: string;
 }
 
 /** What Kiln read and may fill in: never a serial, a MAC, an address, a network, Home Assistant's URL or a token. */
 export type ReportPrefill = Partial<Pick<ReportFields, 'model' | 'android' | 'abi' | 'flow' | 'step' | 'appVersion' | 'osKind' | 'customOs'>>;
 
-export const EMPTY: ReportFields = { model: '', android: '', osKind: '', customOs: '', abi: '', flow: '', step: '', worked: '', didnt: '', clarity: '', appVersion: '' };
+export const EMPTY: ReportFields = { model: '', android: '', osKind: '', customOs: '', abi: '', flow: '', step: '', worked: '', didnt: '', clarity: '', appVersion: '', github: '' };
+
+/** GitHub's longest username. */
+export const GITHUB_MAX = 39;
+/** A GitHub username as GitHub allows it: letters, digits and single dashes, not at either end. Or nothing. */
+export const GITHUB_NAME = /^(?:[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38})?$/;
+/** What a report says when the username isn't one GitHub would take. */
+export const GITHUB_PROBLEM = 'That doesn\'t look like a GitHub username. Use letters, numbers and dashes, or leave it blank.';
+
+/**
+ * The username as typed, cleaned: one line, without an @ or a github.com address before it. Not scrubbed: it's the
+ * person's own public name, and GITHUB_NAME already holds it to letters, digits and dashes.
+ */
+export const cleanGithub = (s: string) => line(s).replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, '').replace(/^@/, '').replace(/\/+$/, '');
+
+/**
+ * The follow-up line under a report: the username in a code span, so GitHub neither links nor notifies it. Kiln never
+ * checks it, and the line says so: anyone can type any name.
+ */
+export const followUp = (github: string) =>
+  github ? ` For a follow-up, they left the GitHub username \`${github}\` (Kiln doesn't check it).` : '';
 
 /** Each field's longest value, in characters. */
 export const LIMITS: Record<keyof ReportFields, number> = {
-  model: 100, android: 40, osKind: 10, customOs: 100, abi: 80, flow: 10, step: 10, worked: 4000, didnt: 4000, clarity: 2, appVersion: 40,
+  model: 100, android: 40, osKind: 10, customOs: 100, abi: 80, flow: 10, step: 10, worked: 4000, didnt: 4000, clarity: 2, appVersion: 40, github: GITHUB_MAX,
 };
 /**
  * The longest request the route reads, in bytes: every field at its limit in the widest UTF-8 a JavaScript character can
@@ -78,6 +100,7 @@ const ONE_LINE: Partial<Record<keyof ReportFields, RegExp>> = {
   android: /^[\p{L}\p{N} ().]*$/u,
   abi: /^[A-Za-z0-9_, -]*$/,
   appVersion: /^(?:\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)?$/,
+  github: GITHUB_NAME,
 };
 
 const REMOVED = '(removed)';
@@ -134,22 +157,29 @@ export function scrub(text: string): string {
 }
 
 /** One line: no control characters, spaces collapsed, trimmed. */
-const line = (s: string) => s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').replace(/\s+/g, ' ').trim();
+export const line = (s: string) => s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').replace(/\s+/g, ' ').trim();
 /** Several lines: \r\n to \n, no control characters but newlines and tabs, at most two blank lines in a row. */
-const lines = (s: string) => s.replace(/\r\n?/g, '\n').replace(/[\p{Cf}\u2028\u2029]/gu, '').replace(/[^\P{Cc}\n\t]/gu, ' ').replace(/\n{3,}/g, '\n\n').trim();
+export const lines = (s: string) => s.replace(/\r\n?/g, '\n').replace(/[\p{Cf}\u2028\u2029]/gu, '').replace(/[^\P{Cc}\n\t]/gu, ' ').replace(/\n{3,}/g, '\n\n').trim();
 
 /** A field as the report sends it: cleaned and scrubbed, but not escaped. */
+/**
+ * `step` again until nothing changes: dropping a character can join two runs into something private (ACME:AB12345678),
+ * so cleaning what's cleaned is a no-op and the preview is what the route sends.
+ */
+export const settle = (s: string, step: (x: string) => string) => { let t = step(s); for (let i = 0; i < 5; i++) { const n = step(t); if (n === t) break; t = n; } return t; };
+/** A one-line field: scrubbed, without what `keep` doesn't allow. */
+export const oneLine = (s: string, keep: RegExp) => settle(s, (x) => line(scrub(line(x)).replace(keep, '')));
+/** A several-line answer: scrubbed. */
+export const textBlock = (s: string) => settle(s, (x) => scrub(lines(x)));
+
 export function clean(f: ReportFields): ReportFields {
-  // until nothing changes: dropping a character can join two runs into something private (ACME:AB12345678), so
-  // cleaning what's cleaned is a no-op and the preview is what the route sends
-  const settle = (s: string, step: (x: string) => string) => { let t = step(s); for (let i = 0; i < 5; i++) { const n = step(t); if (n === t) break; t = n; } return t; };
-  const one = (s: string, keep: RegExp) => settle(s, (x) => line(scrub(line(x)).replace(keep, '')));
-  const text = (s: string) => settle(s, (x) => scrub(lines(x)));
+  const one = oneLine;
+  const text = textBlock;
   return {
     model: one(f.model, NOT_NAME), android: one(f.android, NOT_ANDROID), osKind: f.osKind, customOs: one(f.customOs, NOT_NAME),
     abi: one(f.abi, NOT_ABI).replace(/\s*,\s*/g, ','),
     flow: f.flow, step: f.step, worked: text(f.worked), didnt: text(f.didnt),
-    clarity: line(f.clarity).toUpperCase(), appVersion: line(f.appVersion).replace(/^v/i, ''),
+    clarity: line(f.clarity).toUpperCase(), appVersion: line(f.appVersion).replace(/^v/i, ''), github: cleanGithub(f.github),
   };
 }
 
@@ -167,8 +197,8 @@ export function problems(f: ReportFields): Problems {
   if (!f.didnt) p.didnt = 'Share what didn\'t work, or write "Nothing so far".';
   if (f.clarity && !(GRADES as readonly string[]).includes(f.clarity)) p.clarity = 'Choose a grade from A+ to E, or leave it blank.';
   for (const k of Object.keys(LIMITS) as (keyof ReportFields)[]) {
-    if (f[k].length > LIMITS[k]) p[k] = `Keep this under ${LIMITS[k]} characters.`;
-    else if (ONE_LINE[k] && !ONE_LINE[k].test(f[k])) p[k] ??= k === 'appVersion' ? 'Use a version number like 0.2.0.' : 'Use only letters, numbers, and simple punctuation.';
+    if (f[k].length > LIMITS[k]) p[k] = k === 'github' ? GITHUB_PROBLEM : `Keep this under ${LIMITS[k]} characters.`;
+    else if (ONE_LINE[k] && !ONE_LINE[k].test(f[k])) p[k] ??= k === 'appVersion' ? 'Use a version number like 0.2.0.' : k === 'github' ? GITHUB_PROBLEM : 'Use only letters, numbers, and simple punctuation.';
   }
   return p;
 }
@@ -227,7 +257,7 @@ export function issueOf(f: ReportFields): { title: string; body: string } {
     ['Clarity grade', val(f.clarity)],
     ['Glassworks version', val(f.appVersion)],
   ];
-  const from = `Sent from Kiln, without a GitHub account${f.step ? `. Kiln had reached: ${STEPS[f.step]}` : ''}.`;
+  const from = `Sent from Kiln, without a GitHub account${f.step ? `. Kiln had reached: ${STEPS[f.step]}` : ''}.${followUp(f.github)}`;
   const body = `${sections.map(([h, v]) => `### ${h}\n\n${v}`).join('\n\n')}\n\n---\n\n_${from}_\n`;
   // the title is plain text on GitHub: the model as cleaned, nothing escaped
   return { title: `Tested: ${f.model || 'an Android device'}`.slice(0, 120), body };
@@ -237,10 +267,10 @@ export function issueOf(f: ReportFields): { title: string; body: string } {
 export const FORM_URL_MAX = 7500;
 
 /** How a value is sent in the address (URLSearchParams: UTF-8, percent-encoded, spaces as +). */
-const encoded = (k: string, v: string) => new URLSearchParams({ [k]: v }).toString().length;
+export const encoded = (k: string, v: string) => new URLSearchParams({ [k]: v }).toString().length;
 
 /** The longest start of `v` whose encoding fits `budget`, never ending in half of a surrogate pair. */
-function fit(k: string, v: string, budget: number): string {
+export function fit(k: string, v: string, budget: number): string {
   if (encoded(k, v) <= budget) return v;
   let lo = 0, hi = v.length;
   while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (encoded(k, v.slice(0, mid)) <= budget) lo = mid; else hi = mid - 1; }
