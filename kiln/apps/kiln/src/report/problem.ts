@@ -2,7 +2,7 @@
 // its "Web installer" area), with where Kiln was and the browser filled in. It shares everything with the device report
 // (./report.ts): the privacy pass, the escaping, the time token, the honeypot and the rate limit. As there, the route
 // rebuilds the title and body from these fields alone, so what the preview shows is what GitHub gets.
-import { cleanGithub, encoded, escapeMarkdown, fit, followUp, GITHUB_NAME, GITHUB_PROBLEM, LIMITS as DEVICE_LIMITS, oneLine, REPO, textBlock } from './report';
+import { cleanGithub, encoded, escapeMarkdown, fit, followUp, GITHUB_PROBLEM, isGithubName, LIMITS as DEVICE_LIMITS, oneLine, REPO, textBlock } from './report';
 
 /** A report's kind: a device report (the default) or a problem report from any step. */
 export type ReportKind = 'device' | 'problem';
@@ -59,7 +59,7 @@ export function problemProblems(f: ProblemFields): ProblemProblems {
   }
   if (!WHERE.test(f.where)) p.where ??= 'Use only letters, numbers, and simple punctuation.';
   if (!BROWSER.test(f.browser)) p.browser ??= 'Use only letters, numbers, and simple punctuation.';
-  if (!GITHUB_NAME.test(f.github)) p.github ??= GITHUB_PROBLEM;
+  if (!isGithubName(f.github)) p.github ??= GITHUB_PROBLEM;
   return p;
 }
 
@@ -134,7 +134,7 @@ export function browserLine(ua = typeof navigator === 'undefined' ? '' : navigat
     : v(/SamsungBrowser\/(\d+)/) ? `Samsung Internet ${v(/SamsungBrowser\/(\d+)/)}`
     : v(/Firefox\/(\d+)/) ? `Firefox ${v(/Firefox\/(\d+)/)}`
     : v(/(?:Chrome|CriOS)\/(\d+)/) ? `Chrome ${v(/(?:Chrome|CriOS)\/(\d+)/)}`
-    : v(/Version\/(\d+)[\d.]* (?:Mobile\/\S+ )?Safari/) ? `Safari ${v(/Version\/(\d+)[\d.]* (?:Mobile\/\S+ )?Safari/)}`
+    : /Safari\//.test(ua) && v(/Version\/(\d+)/) ? `Safari ${v(/Version\/(\d+)/)}`
     : '';
   const os = /Android/.test(ua) ? 'Android'
     : /iPhone|iPad|iPod/.test(ua) ? 'iOS'

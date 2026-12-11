@@ -114,6 +114,17 @@ describe('the GitHub username', () => {
     expect(problemProblems(cleanProblem({ ...PROBLEM, github: typed })).github).toMatch(/doesn't look like a GitHub username/);
   });
 
+  it('cleaning and checking stay linear on long, hostile input (the route runs them before the rate limit)', () => {
+    const slashes = 'a' + '/'.repeat(30_000) + 'x';
+    const dashes = 'a' + '-a'.repeat(15_000) + '-';
+    const t0 = performance.now();
+    expect(clean({ ...FIELDS, github: slashes }).github).toBe(slashes);
+    expect(problems(clean({ ...FIELDS, github: slashes })).github).toMatch(/GitHub username/);
+    expect(problemProblems(cleanProblem({ ...PROBLEM, github: dashes })).github).toMatch(/GitHub username/);
+    expect(clean({ ...FIELDS, github: 'octocat' + '/'.repeat(30_000) }).github).toBe('octocat');
+    expect(performance.now() - t0).toBeLessThan(500);
+  });
+
   it('a device report carries it the same way, and says "without a GitHub account" only of how it was sent', () => {
     const { body } = issueOf(clean({ ...FIELDS, github: 'octocat' }));
     expect(body).toMatch(/_Sent from Kiln, without a GitHub account\. For a follow-up, they left the GitHub username `octocat` \(Kiln doesn't check it\)\._/);
@@ -128,6 +139,7 @@ describe('what Kiln fills in', () => {
     ['Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36', 'Chrome 142 on Android'],
     ['Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0', 'Firefox 140 on Linux'],
     ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', 'Safari 18 on iOS'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15', 'Safari 18 on macOS'],
     ['Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36', 'Chrome 142 on ChromeOS'],
   ])('the browser by name and major version: %s', (ua, want) => {
     expect(browserLine(ua)).toBe(want);

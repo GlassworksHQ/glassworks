@@ -65,8 +65,12 @@ export const EMPTY: ReportFields = { model: '', android: '', osKind: '', customO
 
 /** GitHub's longest username. */
 export const GITHUB_MAX = 39;
-/** A GitHub username as GitHub allows it: letters, digits and single dashes, not at either end. Or nothing. */
-export const GITHUB_NAME = /^(?:[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38})?$/;
+/**
+ * Whether `s` is a GitHub username as GitHub allows it, or nothing: up to GITHUB_MAX letters, digits and dashes, with no
+ * dash at either end and no two in a row. Plain string checks, linear in the input (the route runs it on what anyone sends).
+ */
+export const isGithubName = (s: string) =>
+  s.length <= GITHUB_MAX && /^[A-Za-z0-9-]*$/.test(s) && !s.startsWith('-') && !s.endsWith('-') && !s.includes('--');
 /** What a report says when the username isn't one GitHub would take. */
 export const GITHUB_PROBLEM = 'That doesn\'t look like a GitHub username. Use letters, numbers and dashes, or leave it blank.';
 
@@ -74,7 +78,18 @@ export const GITHUB_PROBLEM = 'That doesn\'t look like a GitHub username. Use le
  * The username as typed, cleaned: one line, without an @ or a github.com address before it. Not scrubbed: it's the
  * person's own public name, and GITHUB_NAME already holds it to letters, digits and dashes.
  */
-export const cleanGithub = (s: string) => line(s).replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, '').replace(/^@/, '').replace(/\/+$/, '');
+export function cleanGithub(s: string): string {
+  let t = line(s);
+  // bounded steps, no backtracking: the route runs this on what anyone sends, before the rate limit
+  const lower = t.slice(0, 30).toLowerCase();
+  for (const p of ['https://www.github.com/', 'http://www.github.com/', 'https://github.com/', 'http://github.com/', 'www.github.com/', 'github.com/']) {
+    if (lower.startsWith(p)) { t = t.slice(p.length); break; }
+  }
+  if (t.startsWith('@')) t = t.slice(1);
+  let end = t.length;
+  while (end > 0 && t[end - 1] === '/') end--;
+  return t.slice(0, end);
+}
 
 /**
  * The follow-up line under a report: the username in a code span, so GitHub neither links nor notifies it. Kiln never
@@ -100,7 +115,6 @@ const ONE_LINE: Partial<Record<keyof ReportFields, RegExp>> = {
   android: /^[\p{L}\p{N} ().]*$/u,
   abi: /^[A-Za-z0-9_, -]*$/,
   appVersion: /^(?:\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)?$/,
-  github: GITHUB_NAME,
 };
 
 const REMOVED = '(removed)';
@@ -198,7 +212,7 @@ export function problems(f: ReportFields): Problems {
   if (f.clarity && !(GRADES as readonly string[]).includes(f.clarity)) p.clarity = 'Choose a grade from A+ to E, or leave it blank.';
   for (const k of Object.keys(LIMITS) as (keyof ReportFields)[]) {
     if (f[k].length > LIMITS[k]) p[k] = k === 'github' ? GITHUB_PROBLEM : `Keep this under ${LIMITS[k]} characters.`;
-    else if (ONE_LINE[k] && !ONE_LINE[k].test(f[k])) p[k] ??= k === 'appVersion' ? 'Use a version number like 0.2.0.' : k === 'github' ? GITHUB_PROBLEM : 'Use only letters, numbers, and simple punctuation.';
+    else if (k === 'github' ? !isGithubName(f.github) : ONE_LINE[k] && !ONE_LINE[k].test(f[k])) p[k] ??= k === 'appVersion' ? 'Use a version number like 0.2.0.' : k === 'github' ? GITHUB_PROBLEM : 'Use only letters, numbers, and simple punctuation.';
   }
   return p;
 }

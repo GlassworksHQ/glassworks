@@ -22,3 +22,9 @@
 .link.report-problem:hover { color: var(--fg); }
 .rail-report { padding: 12px 10px 0; }
 .report-under { display: flex; justify-content: center; padding-top: 14px; }
+/* the Shell's two places for it: the rail's above 760px, under the card at or below (both mounted, one shown) */
+.report-under.phone-only { display: none; }
+@media (max-width: 760px) {
+  .rail-report { display: none; }
+  .report-under.phone-only { display: flex; }
+}

@@ -160,8 +160,12 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
     h.focus({ preventScroll: true });
     if (typeof h.scrollIntoView === 'function' && h.getBoundingClientRect().top < 0) h.scrollIntoView({ block: 'start' });
   });
-  // "Report a problem" on every step: under the rail, or on a phone under the card. It reads where Kiln is as it opens.
-  const report = <ReportProblem where={() => whereLine(document.title, curName, !!error)} browser={() => browserLine()} />;
+  // "Report a problem" on every step: under the rail, or on a phone under the card. Both stay mounted and the stylesheet
+  // shows one (report.css), so an open sheet and what's typed in it live through a resize or a rotation across 760px.
+  // Each reads where Kiln is as it opens.
+  const whereNow = () => whereLine(document.title, curName, !!error);
+  const report = <ReportProblem where={whereNow} browser={() => browserLine()} />;
+  const reportUnder = <ReportProblem where={whereNow} browser={() => browserLine()} />;
   const nav = useMemo<NavValue>(() => {
     if (back === null) return {};
     if (back) return { back };
@@ -185,7 +189,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
         <nav className="rail" aria-label="Steps">
           <Rail steps={steps} />
           <RailFoot steps={steps} lock={lock} actions={actions} />
-          {!phone && <div className="rail-report">{report}</div>}
+          <div className="rail-report">{report}</div>
           <div className="rail-stack"><Stack level={level} error={error} /></div>
         </nav>
         {/* a phone: the step, its place, and the whole rail one tap away */}
@@ -219,7 +223,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
               {actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => a.run()}>{a.label}</FlowAction>)}
             </div>
           )}
-          {phone && <div className="report-under">{report}</div>}
+          <div className="report-under phone-only">{reportUnder}</div>
         </main>
       </div>
     </div>

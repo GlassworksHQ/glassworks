@@ -54,10 +54,10 @@ describe('Report a problem', () => {
     const s = await androidDemo('find', true);
     render(<Screens session={s} />);
     await until(() => !!document.querySelector('h2'));
-    // on the rail, once (the phone's place under the card is for phones)
-    expect(screen.getAllByRole('button', { name: 'Report a problem' })).toHaveLength(1);
-    expect(document.querySelector('.rail .rail-report')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
+    // under the rail, and under the card for a phone: both there, the stylesheet shows one
+    expect(document.querySelector('.rail .rail-report .report-problem')).toBeTruthy();
+    expect(document.querySelector('.main .report-under.phone-only .report-problem')).toBeTruthy();
+    fireEvent.click(document.querySelector('.rail .rail-report .report-problem')!);
     await screen.findByRole('heading', { name: 'Report a problem' });
     expect(input('Where in Kiln').value).toBe(`${document.title.replace(/ · Kiln$/, '')} · Device`);
     // jsdom's user agent is no browser Kiln names: the field is there to fill in, never the raw user agent
@@ -109,6 +109,29 @@ describe('Report a problem', () => {
     expect(bodies[0]).toMatchObject({ kind: 'problem', token: 'tok' });
     expect(bodies[1]).not.toHaveProperty('kind');
     globalThis.fetch = (async () => new Response('{"error":"not-configured"}', { status: 503 })) as typeof fetch;
+  });
+});
+
+describe('across the phone breakpoint', () => {
+  it('an open sheet and what\'s typed in it live through a resize or a rotation', async () => {
+    let phone = false;
+    const listeners: (() => void)[] = [];
+    const before = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ get matches() { return q.includes('760') ? phone : false; }, media: q, addEventListener: (_: string, f: () => void) => listeners.push(f), removeEventListener() {} })) as never;
+    try {
+      const s = await androidDemo('find', true);
+      render(<Screens session={s} />);
+      await until(() => !!document.querySelector('h2'));
+      fireEvent.click(document.querySelector('.rail .rail-report .report-problem')!);
+      await screen.findByRole('heading', { name: 'Report a problem' });
+      type('What happened', 'It stopped at Connect.');
+      phone = true;
+      act(() => { for (const f of listeners) f(); });
+      expect(screen.getByRole('heading', { name: 'Report a problem' })).toBeTruthy();
+      expect((byLabel('What happened') as HTMLTextAreaElement).value).toBe('It stopped at Connect.');
+    } finally {
+      window.matchMedia = before;
+    }
   });
 });
 

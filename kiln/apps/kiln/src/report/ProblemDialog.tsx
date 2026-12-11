@@ -43,7 +43,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
     if (a === 'off') { setAccess('off'); setStage('preview'); return; }
     setStage('sending');
     try {
-      const r = demo === 'error' ? Promise.reject(new SendError(WHY.github!)) : transport.send(cleanProblem(f), a.token, honeypot, 'problem');
+      const r = demo === 'error' ? Promise.reject(new SendError(WHY.github ?? 'GitHub couldn\'t accept the report just now.')) : transport.send(cleanProblem(f), a.token, honeypot, 'problem');
       setSent(await r);
       setStage('sent');
     } catch (e) {
