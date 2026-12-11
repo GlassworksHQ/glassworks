@@ -1101,8 +1101,26 @@ class VitroFallbackReturnTest {
         assertEquals("$base/climate", fb.fallbackPage().loads.last())
     }
 
+    /**
+     * HA's Security panel is drawn natively too (#1893) for a user who isn't an admin: HA's header gives an admin a
+     * pencil to its editor, which Vitro doesn't draw, so an admin's is HA's page.
+     */
+    @Test fun theSecurityPanelIsDrawnNativelyForAUserWhoIsntAnAdmin() {
+        server.currentUser = wallUser
+        server.otherPanels = summaryPanels
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val readies = host.messages("ready").size
+        page.load("$base/security?historyBack=1")
+        awaitMain("the Security panel") { host.messages("ready").size > readies }
+        assertTrue("no page of HA's opens", fb.opens.isEmpty())
+        assertEquals("$base/security?historyBack=1", host.locations.last())
+        assertTrue(vitroView(page).let { it.dashboard!!.views[it.currentViewIndex] }.subview)
+    }
+
     /** Every summary that opens one of HA's panels Vitro doesn't draw yet hands it to HA's frontend, with its query. */
     @Test fun everySummaryPanelButLightsAndClimateIsHomeAssistantsPage() {
+        // The test's user is an admin: the Security panel's pencil makes theirs HA's page too.
         val fb = RecordingEngine()
         val page = homePanel(fb)
         val paths = listOf("/security?historyBack=1",
