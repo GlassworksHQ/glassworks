@@ -237,6 +237,9 @@ internal class GlassMarkView(context: Context, private val dark: Boolean, privat
     }
     private val startedAt = SystemClock.uptimeMillis()
 
+    /** A still point of the flow, 0 to 1, in place of the clock's (mockups). */
+    internal var phase: Float? = null
+
     override fun onDraw(canvas: Canvas) {
         val scale = minOf(width, height) / 120f
         canvas.save()
@@ -244,9 +247,9 @@ internal class GlassMarkView(context: Context, private val dark: Boolean, privat
         canvas.scale(scale, scale)
         val ink = if (dark) 0xF4F4F5 else 0x0C0E13
         // Bottom pane first, top pane last: the order of the SVG's paths.
-        val phase = if (flowing) ((SystemClock.uptimeMillis() - startedAt) % FLOW_MS) / FLOW_MS.toFloat() else 1f
+        val now = phase ?: if (flowing) ((SystemClock.uptimeMillis() - startedAt) % FLOW_MS) / FLOW_MS.toFloat() else 1f
         panes.forEachIndexed { i, path ->
-            val light = if (flowing) glow(phase, i) else if (i == 2) 1f else 0f
+            val light = if (flowing) glow(now, i) else if (i == 2) 1f else 0f
             val outline = OUTLINE[i]
             if (light < 1f && outline > 0f) {
                 stroke.color = Color.argb((255 * outline * (1f - light)).toInt(), ink shr 16 and 0xFF, ink shr 8 and 0xFF, ink and 0xFF)
@@ -258,7 +261,7 @@ internal class GlassMarkView(context: Context, private val dark: Boolean, privat
             }
         }
         canvas.restore()
-        if (flowing) postInvalidateOnAnimation()
+        if (flowing && this.phase == null) postInvalidateOnAnimation()
     }
 
     companion object {
