@@ -294,8 +294,8 @@ class SectionsViewChromeTest {
 
     // ---- The sidebar's tabs (HA's single-column tab switcher) ----
 
-    private fun labelled(visibility: JSONArray? = null) = JSONObject()
-        .put("sections", JSONArray().put(section(tile("light.a"))))
+    private fun labelled(visibility: JSONArray? = null, tiles: Int = 1) = JSONObject()
+        .put("sections", JSONArray().put(section(*Array(tiles) { tile("light.a") })))
         .put("sidebar", JSONObject().put("sections", JSONArray().put(section(tile("light.b"))))
             .put("content_label", "Devices").put("sidebar_label", "Activity").apply { visibility?.let { put("visibility", it) } })
 
@@ -308,7 +308,8 @@ class SectionsViewChromeTest {
     @Test fun withASingleColumnALabelledSidebarIsATabOfItsOwn() {
         // `useSidebarTabs`: a single column, a sidebar shown, both tabs labelled. The pill floats 12 px over the
         // bottom (`position: fixed`), centered, 56 px tall and at least 280 px wide, and the content shows alone.
-        val vv = render(labelled(), w = 400, h = 800)
+        // Twenty tiles: taller than the screen, so the page's height is its content's (a short one fills the screen).
+        val vv = render(labelled(tiles = 20), w = 400, h = 800)
         val tabs = vv.tabs()
         assertTrue("the tab switcher", tabs != null && tabs.isShown)
         tabs!!
