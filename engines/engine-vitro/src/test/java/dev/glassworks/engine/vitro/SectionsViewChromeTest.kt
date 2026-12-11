@@ -301,6 +301,10 @@ class SectionsViewChromeTest {
         .put("sidebar", JSONObject().put("sections", JSONArray().put(tiles(sideTiles, "light.b")))
             .put("content_label", "Devices").put("sidebar_label", "Activity").apply { visibility?.let { put("visibility", it) } })
 
+    /** The view on screen's sections grid and sidebar (a cached view's are in the tree too). */
+    private fun VitroView.shownGrid(): HaGridLayout = all(currentScroll()!!).filterIsInstance<HaGridLayout>().first()
+    private fun VitroView.shownSidebar(): SidebarColumn = all(currentScroll()!!).filterIsInstance<SidebarColumn>().first()
+
     private fun VitroView.tabs(): SidebarTabsView? = all(this).filterIsInstance<SidebarTabsView>().firstOrNull()
 
     private fun SidebarTabsView.option(label: String): View =
@@ -460,6 +464,75 @@ class SectionsViewChromeTest {
         draw(vv, 400, 800)
         assertTrue(vv.grid().isShown)
         assertFalse(vv.find<SidebarColumn>().isShown)
+    }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun aThemeChangeKeepsTheShownTabsScroll() {
+        // CodeRabbit on #1957: HA re-renders in place, so a theme change leaves the page where it was scrolled.
+        val vv = render(labelled(tiles = 40), w = 400, h = 800)
+        vv.currentScroll()!!.scrollTo(0, 500)
+        vv.setUserTheme(null, true)
+        draw(vv, 400, 800)
+        assertEquals(500, vv.currentScroll()!!.scrollY)
+    }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun aSidebarThatStartsHiddenForgetsItsTab() {
+        // CodeRabbit on #1957: the sidebar's tab chosen, then the dashboard updated so the sidebar starts hidden: HA's
+        // `_sidebarTabActive` is false then, so the content's tab is the one shown when the sidebar shows again.
+        store.putLocal(EntityState("input_boolean.gate", "off", emptyMap()))
+        val vv = render(labelled().put("path", "home"), w = 400, h = 800)
+        vv.tabs()!!.option("Activity").performClick()
+        draw(vv, 400, 800)
+        val gate = JSONArray().put(JSONObject().put("condition", "state").put("entity", "input_boolean.gate").put("state", "on"))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(labelled(gate).put("path", "home").put("type", "sections")))), "home")
+        draw(vv, 400, 800)
+        store.putLocal(EntityState("input_boolean.gate", "on", emptyMap()))
+        draw(vv, 400, 800)
+        assertTrue("the content's tab", vv.shownGrid().isShown)
+        assertFalse(vv.shownSidebar().isShown)
+    }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun aCachedViewsSidebarHidingLeavesTheShownViewsScrollAlone() {
+        // CodeRabbit on #1957: A's sidebar's tab chosen and scrolled, then B shown. A's sidebar hiding meanwhile sends A
+        // back to its content's tab, on A's own scroll, never the one on screen.
+        store.putLocal(EntityState("input_boolean.gate", "on", emptyMap()))
+        val gate = JSONArray().put(JSONObject().put("condition", "state").put("entity", "input_boolean.gate").put("state", "on"))
+        val vv = render(labelled(gate, tiles = 40, sideTiles = 40).put("path", "a"), w = 400, h = 800)
+        val b = JSONObject().put("path", "b").put("type", "sections").put("sections", JSONArray().put(tiles(40, "light.c")))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray()
+            .put(labelled(gate, tiles = 40, sideTiles = 40).put("path", "a").put("type", "sections")).put(b))), "a")
+        draw(vv, 400, 800)
+        vv.tabs()!!.option("Activity").performClick()
+        draw(vv, 400, 800)
+        vv.currentScroll()!!.scrollTo(0, 300)
+        vv.navigateToView("b")
+        draw(vv, 400, 800)
+        vv.currentScroll()!!.scrollTo(0, 200)
+        store.putLocal(EntityState("input_boolean.gate", "off", emptyMap()))
+        draw(vv, 400, 800)
+        assertEquals("B's scroll, untouched", 200, vv.currentScroll()!!.scrollY)
+    }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun aViewsTabFollowsItWhenTheViewsAreReordered() {
+        // CodeRabbit on #1957: the tab chosen is the view's (its `path`), not its place: views reordered by a refresh of
+        // the same dashboard don't hand one view's tab to another.
+        fun dash(vararg paths: String) = LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().apply {
+            paths.forEach { put(labelled().put("path", it).put("type", "sections")) }
+        }))
+        val vv = render(labelled().put("path", "a"), w = 400, h = 800)
+        vv.setDashboard(dash("a", "b"), "a")
+        draw(vv, 400, 800)
+        vv.tabs()!!.option("Activity").performClick()
+        draw(vv, 400, 800)
+        vv.setDashboard(dash("b", "a"), "b")
+        draw(vv, 400, 800)
+        assertTrue("b, now first: its content's tab", vv.shownGrid().isShown)
+        vv.navigateToView("a")
+        draw(vv, 400, 800)
+        assertTrue("a: its sidebar's tab still", vv.shownSidebar().isShown)
     }
 
     @Config(qualifiers = "w400dp-h800dp-port-mdpi")
