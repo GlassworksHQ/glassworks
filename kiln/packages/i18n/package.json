@@ -1,0 +1,13 @@
+{
+  "name": "@glassworks/i18n",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Glassworks text in other languages, for the web apps: the ICU MessageFormat subset the panel apps use, and which language to show.",
+  "license": "MIT",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  }
+}

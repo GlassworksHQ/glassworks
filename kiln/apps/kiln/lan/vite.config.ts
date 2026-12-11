@@ -21,7 +21,9 @@ export default defineConfig({
     reportCompressedSize: false,
     rolldownOptions: {
       // React's and Radix's licence headers stay in the file the APK ships (THIRD-PARTY-NOTICES.md lists them too)
-      output: { entryFileNames: 'setup.js', chunkFileNames: 'setup-[name].js', assetFileNames: 'setup.[ext]', comments: { legal: true } },
+      // One script: the panel serves only the files LanSetup.PAGE_TYPES names, so another language's text (a dynamic
+      // import in Kiln, src/i18n/setup.ts) goes in it too, not in a chunk of its own
+      output: { entryFileNames: 'setup.js', chunkFileNames: 'setup-[name].js', assetFileNames: 'setup.[ext]', comments: { legal: true }, codeSplitting: false },
       // Radix marks its modules "use client" for Next; a plain bundle has no server side to keep apart
       onwarn(w, warn) { if (w.code !== 'MODULE_LEVEL_DIRECTIVE') warn(w); },
     },
