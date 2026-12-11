@@ -135,6 +135,15 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         wire()
     }
 
+    // An unchanged snapshot replaces the store object without firing an entity change. It still confirms
+    // the actual lock position after a lost service reply, even when the local switch was moved.
+    private val stopSnapshots = ctx.store.subscribeSnapshot {
+        ctx.main.post {
+            val state = ctx.store[entityId]
+            if (!released && state !== boundState) bind(state)
+        }
+    }
+
     private fun wire() {
         // `_valueChanged`: `_isOn` moves at once, then the protected service; it goes back if that doesn't go out.
         fun requestToggle(on: Boolean) {
@@ -220,6 +229,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
 
     fun release() {
         released = true
+        stopSnapshots()
         enableActions(null)
         setPulse(null)
         removeCallbacks(buttonReset)
