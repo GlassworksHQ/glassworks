@@ -1,0 +1,107 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import dev.glassworks.engine.vitro.panels.HistoryQuery
+import dev.glassworks.engine.vitro.panels.NativePanels
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+import java.util.TimeZone
+
+/**
+ * HA's History panel's URL state (#1736): its targets and dates as `decodeHistoryLogbookQueryParams` reads them and
+ * `createHistoryLogbookUrl` writes them, its default range, and `shiftDateRange` (frontend 20261125.1).
+ */
+class HistoryQueryTest {
+    private val chicago = TimeZone.getTimeZone("America/Chicago")
+    private fun ms(iso: String) = Instant.parse(iso).toEpochMilli()
+
+    @Test
+    fun theUrlsTargetsAndDatesAreTheQuery() {
+        val q = HistoryQuery.of(
+            "http://192.0.2.10:8123/history?entity_id=binary_sensor.door%2Csensor.temp&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z&back=1",
+            ms("2026-11-12T16:08:00Z"), chicago,
+        )
+        assertEquals(listOf("binary_sensor.door", "sensor.temp"), q.entityIds)
+        assertEquals(2, q.targetCount)
+        assertEquals(ms("2026-11-11T16:00:00Z"), q.startMs)
+        assertEquals(ms("2026-11-12T16:00:00Z"), q.endMs)
+        assertTrue(q.back)
+        // Written back as HA writes it: the targets, then the dates, without `back`.
+        assertEquals(
+            "/history?entity_id=binary_sensor.door%2Csensor.temp&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z",
+            q.path(),
+        )
+        assertEquals(q.copy(back = false), HistoryQuery.of(q.path(), 0L, chicago))
+    }
+
+    @Test
+    fun withoutDatesThePanelShowsTheHourBeforeToTwoAfter() {
+        // The panel's constructor: setHours(h - 1, 0, 0, 0) and setHours(h + 2, 0, 0, 0), on the device's clock.
+        val q = HistoryQuery.of("/history", ms("2026-11-12T16:08:00Z"), chicago)
+        assertEquals(ms("2026-11-12T15:00:00Z"), q.startMs)
+        assertEquals(ms("2026-11-12T18:00:00Z"), q.endMs)
+        assertEquals(0, q.targetCount)
+        assertFalse(q.back)
+        // An unreadable date is left out as HA leaves an Invalid Date out.
+        assertEquals(ms("2026-11-12T15:00:00Z"), HistoryQuery.of("/history?start_date=soon", ms("2026-11-12T16:08:00Z"), chicago).startMs)
+    }
+
+    @Test
+    fun everyTargetTypeIsReadAndCounted() {
+        val q = HistoryQuery.of("/history?device_id=d1%2Cd2&area_id=kitchen&label_id=l", 0L, chicago)
+        assertEquals(mapOf("label_id" to listOf("l"), "area_id" to listOf("kitchen"), "device_id" to listOf("d1", "d2")), q.targets)
+        assertEquals(4, q.targetCount)
+        assertTrue(q.entityIds.isEmpty())
+    }
+
+    @Test
+    fun aRangeMovesByItsLength() {
+        val (s, e) = HistoryQuery.shift(ms("2026-11-11T16:00:00Z"), ms("2026-11-12T16:00:00Z"), forward = true, chicago)
+        assertEquals(ms("2026-11-12T16:00:00Z"), s)
+        assertEquals(ms("2026-11-13T16:00:00Z"), e)
+        val (bs, be) = HistoryQuery.shift(ms("2026-11-12T15:00:00Z"), ms("2026-11-12T18:00:00Z"), forward = false, chicago)
+        assertEquals(ms("2026-11-12T12:00:00Z"), bs)
+        assertEquals(ms("2026-11-12T15:00:00Z"), be)
+    }
+
+    @Test
+    fun wholeDaysMoveByTheirDaysAcrossAClockChange() {
+        // Nov 1 to Nov 2, 2026 in Chicago (the clocks go back on Nov 1): a two-day range moves by two days of the
+        // calendar, not by 48 hours.
+        val start = ms("2026-11-01T05:00:00Z") // Nov 1, 00:00 CDT
+        val end = ms("2026-11-03T05:59:59.999Z") // Nov 2, 23:59:59.999 CST
+        val (s, e) = HistoryQuery.shift(start, end, forward = true, chicago)
+        assertEquals(ms("2026-11-03T06:00:00Z"), s) // Nov 3, 00:00 CST
+        assertEquals(ms("2026-11-05T05:59:59.999Z"), e) // Nov 4, 23:59:59.999 CST
+    }
+
+    @Test
+    fun wholeMonthsMoveByTheirMonthsToTheMonthsEnd() {
+        val start = ms("2026-02-01T06:00:00Z") // Feb 1, 00:00 CST
+        val end = ms("2026-03-01T05:59:59.999Z") // Feb 28, 23:59:59.999 CST
+        val (s, e) = HistoryQuery.shift(start, end, forward = true, chicago)
+        assertEquals(ms("2026-03-01T06:00:00Z"), s) // Mar 1, 00:00 CST
+        assertEquals(ms("2026-04-01T04:59:59.999Z"), e) // Mar 31, 23:59:59.999 CDT
+    }
+
+    @Test
+    fun onlyTheHistoryPanelAtANarrowWidthWithEntitiesIsNative() {
+        val url = "http://192.0.2.10:8123/history?entity_id=sensor.temp"
+        assertNull(NativePanels.frontendReason(url, 720f))
+        assertNull("HA's own breakpoint", NativePanels.frontendReason(url, 870f))
+        assertNotNull("the sources pane", NativePanels.frontendReason(url, 871f))
+        assertNotNull("a device target", NativePanels.frontendReason("$url&device_id=d1", 720f))
+        assertNull("nothing picked: its start state", NativePanels.frontendReason("http://192.0.2.10:8123/history", 720f))
+        assertNotNull("another panel", NativePanels.frontendReason("http://192.0.2.10:8123/logbook", 720f))
+        assertTrue(HistoryQuery.isHistory("http://192.0.2.10:8123/history/"))
+        assertFalse(HistoryQuery.isHistory("http://192.0.2.10:8123/historyx"))
+    }
+}

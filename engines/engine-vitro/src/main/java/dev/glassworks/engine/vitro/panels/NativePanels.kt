@@ -32,6 +32,21 @@ internal object NativePanels {
         if (q.targets.keys.any { it != "entity_id" }) return "the History panel's device, area, floor or label targets"
         return null
     }
+
+    /**
+     * Shows [url] natively over [view] when Vitro draws it at [widthCss] ([frontendReason]) and the view has a session:
+     * true then. [toFrontend] opens a path in HA's frontend, [moved] takes the panel's new path (replacing the page's
+     * location), [back] is the back arrow.
+     */
+    fun open(view: VitroView, url: String, widthCss: Float, toFrontend: (String) -> Any?, moved: (String) -> Any?, back: () -> Unit): Boolean {
+        // Not laid out yet (the panel's first page): the screen's width, which the page will have.
+        val w = widthCss.takeIf { it > 0f } ?: view.resources.displayMetrics.let { it.widthPixels / it.density }
+        return frontendReason(url, w) == null &&
+            view.showHistoryPanel(url, dev.glassworks.engine.vitro.VitroClock.now(), { toFrontend(it) }, { moved(it) }, back)
+    }
+
+    /** Closes the native panel over [view], if one shows. */
+    fun close(view: VitroView): Boolean = view.closeNativePanel()
 }
 
 /** The native panel on screen over this view, or null. */

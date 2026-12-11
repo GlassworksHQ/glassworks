@@ -46,6 +46,7 @@ import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LightPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.camera.CameraStreamHost
@@ -1037,6 +1038,8 @@ class VitroEngine(
             currentUrl?.let { if (it != url) remember(it) }
             currentUrl = url
 
+            // HA's History panel, natively where Vitro draws it (NativePanels, #1736); any other page closes it.
+            NativePanels.close(vitroView); if (!LovelaceParser.isDashboardUrl(url) && onPanelsHa(url) && openNativePanel(url)) return
             // Only the panel's own Home Assistant has dashboards. Any other address (a card's link to a web page, an
             // island's) is a page, shown as it is, as HA's frontend opens an outside URL. So is a Home or Lights panel page Vitro doesn't draw.
             if (!LovelaceParser.isDashboardUrl(url) || !onPanelsHa(url) || LightPanel.webOnly(url) ||
@@ -1540,6 +1543,12 @@ class VitroEngine(
                 readyOnBuild = why
             }
         }
+
+        /** [url] as HA's History panel over the native view; false where HA's frontend draws it ([NativePanels.open]). */
+        private fun openNativePanel(url: String): Boolean = NativePanels.open(vitroView, url, container.width / vitroView.dp,
+            toFrontend = { p -> FrontendUrls.pathOn(currentOrigin, p)?.let { leaveNativeDashboard(); openInFallback(it, VitroDrawing.NOT_A_DASHBOARD_PAGE) } },
+            moved = { p -> FrontendUrls.pathOn(currentOrigin, p)?.let { currentUrl = it; host.onLocationChange(it) } }, back = { goBack() },
+        ).also { if (it) { showVitroLayer(); host.onPageStart(url); host.onLocationChange(url); signalReady("panel") } }
 
         private fun signalReady(why: String) {
             if (!firstPaintReported) {
