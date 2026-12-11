@@ -161,6 +161,17 @@ class MoreInfoFanTest {
         assertEquals(emptyList<String>(), services)
     }
 
+    @Test
+    fun aScrollingSelectRowWithNoMenusShownLaysOut() {
+        // The select container's one scrolling row (a phone's), every menu hidden: no row to lay out, nothing thrown.
+        val flow = dev.glassworks.engine.vitro.cards.SelectFlow(ctx()).apply { wraps = false }
+        flow.addView(View(activity).apply { visibility = View.GONE })
+        val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        flow.measure(any, any)
+        flow.layout(0, 0, flow.measuredWidth, flow.measuredHeight)
+        assertEquals(0, flow.measuredHeight)
+    }
+
     private companion object {
         const val ID = "fan.ceiling"
     }
