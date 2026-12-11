@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
 import dev.glassworks.engine.vitro.cards.HaIconToggleGroup
 import dev.glassworks.engine.vitro.cards.MoreInfoClimateView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.SelectFlow
 import dev.glassworks.engine.vitro.cards.ThermostatDialView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -153,5 +154,44 @@ class MoreInfoClimateTest {
 
     private companion object {
         const val AC = "climate.living_room_ac"
+    }
+
+    @Test
+    fun severalMenusWrapAsHasContainerDoes() {
+        // `.controls-scroll` where it wraps: 12 px apart, centred, 140 px each from four menus, at most 450 px wide
+        // (three to a row), 300 with exactly four (two to a row).
+        val ctx = ctx()
+        fun flow(n: Int) = SelectFlow(ctx).apply {
+            repeat(n) { addView(View(activity), android.view.ViewGroup.LayoutParams(ctx.px(100f), ctx.px(48f))) }
+            measure(View.MeasureSpec.makeMeasureSpec(ctx.px(600f), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            layout(0, 0, measuredWidth, measuredHeight)
+        }
+        val five = flow(5)
+        val tops = (0 until 5).map { five.getChildAt(it).top }
+        assertEquals(listOf(0, 0, 0, ctx.px(60f), ctx.px(60f)), tops)
+        assertEquals(ctx.px(140f), five.getChildAt(0).width)
+        assertEquals(ctx.px(152f), five.getChildAt(1).left - five.getChildAt(0).left)
+        // Centred: the first row (3 × 140 + 2 × 12) in 600.
+        assertEquals((ctx.px(600f) - (3 * ctx.px(140f) + 2 * ctx.px(12f))) / 2, five.getChildAt(0).left)
+        assertEquals(listOf(0, 0, ctx.px(60f), ctx.px(60f)), (0 until 4).map { flow(4).getChildAt(it).top })
+        // A menu that's gone takes no place.
+        val gone = flow(5).apply {
+            getChildAt(1).visibility = View.GONE
+            measure(View.MeasureSpec.makeMeasureSpec(ctx.px(600f), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            layout(0, 0, measuredWidth, measuredHeight)
+        }
+        assertEquals(listOf(0, 0), listOf(gone.getChildAt(0).top, gone.getChildAt(2).top))
+        assertEquals(ctx.px(60f), gone.getChildAt(4).top)
+    }
+
+    @Test
+    fun aMenuShowsItsValuesIconOrNoneAndTheSlotsWithoutAValue() {
+        // renderIcon: the value's attribute icon (none here: no icon translations), the slot's icon without a value.
+        val sheet = open("supported_features" to (1 or 8 or 16), "fan_modes" to listOf("low"), "fan_mode" to "low", "preset_modes" to listOf("eco"))
+        val (_, preset, fan) = menus(sheet)
+        val presetIcon = all(preset).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single()
+        val fanIcon = all(fan).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single()
+        assertEquals(View.VISIBLE, presetIcon.visibility)
+        assertEquals(View.INVISIBLE, fanIcon.visibility)
     }
 }
