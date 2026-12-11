@@ -101,7 +101,8 @@ class MoreInfoSheetGuardTest {
     @Test
     fun aControlThatThrowsOnClickClosesTheSheet() {
         val sheet = sheet()
-        val activate = all(sheet).filterIsInstance<TextView>().single { it.text == "Activate" }
+        // state-card-scene's Activate (#1894): the label's button.
+        val activate = all(sheet).filterIsInstance<TextView>().single { it.text == "Activate" }.parent as View
         servicesThrow = true
         // The click runs where Android posts it, outside any touch dispatch: nothing above it would catch.
         activate.performClick()

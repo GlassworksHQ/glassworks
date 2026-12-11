@@ -1,5 +1,5 @@
 {
- "title": "HA 2026.12, light theme: More Info of a scene (#1894) and its members' tiles, as more-info-scene-members",
+ "title": "HA 2026.12, light theme: More Info of a scene (#1894): its Activate row, then its members' tiles as more-info-scene-members; a hidden member (Hall Spot) and one without a state (light.porch) get none",
  "frames": [
   "s1",
   "tablet",
@@ -15,7 +15,8 @@
   "scene.lights_on": "2026-11-12T15:30:00+00:00",
   "light.sofa_lamp": "on",
   "light.kitchen_strip": "on",
-  "switch.coffee_maker": "off"
+  "switch.coffee_maker": "off",
+  "light.hall_spot": "on"
  },
  "fixture": {
   "admin": false,
@@ -27,7 +28,9 @@
      "entity_id": [
       "light.sofa_lamp",
       "light.kitchen_strip",
-      "switch.coffee_maker"
+      "switch.coffee_maker",
+      "light.hall_spot",
+      "light.porch"
      ],
      "id": "1700000000101",
      "friendly_name": "Lights on"
@@ -69,12 +72,26 @@
     "attributes": {
      "friendly_name": "Coffee Maker"
     }
+   },
+   "light.hall_spot": {
+    "state": "on",
+    "last_changed": -1800,
+    "attributes": {
+     "friendly_name": "Hall Spot",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 80,
+     "supported_features": 0
+    }
    }
   },
   "entities": [
    {
     "ei": "scene.lights_on",
-    "pl": "homeassistant"
+    "pl": "homeassistant",
+    "en": "Lights on"
    },
    {
     "ei": "light.sofa_lamp",
@@ -92,6 +109,13 @@
     "ei": "switch.coffee_maker",
     "pl": "tplink",
     "di": "dev-coffee"
+   },
+   {
+    "ei": "light.hall_spot",
+    "pl": "hue",
+    "di": "dev-sofa",
+    "en": "Spot",
+    "hb": true
    }
   ],
   "devices": [

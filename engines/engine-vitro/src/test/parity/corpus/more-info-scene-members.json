@@ -73,7 +73,8 @@
   "entities": [
    {
     "ei": "scene.lights_on",
-    "pl": "homeassistant"
+    "pl": "homeassistant",
+    "en": "Lights on"
    },
    {
     "ei": "light.sofa_lamp",

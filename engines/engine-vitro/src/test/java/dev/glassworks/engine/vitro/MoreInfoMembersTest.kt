@@ -8,9 +8,11 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.LightModeButton
 import dev.glassworks.engine.vitro.cards.MoreInfoMembers
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.MoreInfoStateCard
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -41,6 +43,7 @@ class MoreInfoMembersTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val frontend = ArrayList<String>()
+    private val services = ArrayList<String>()
 
     @After fun tearDown() = HaDisplay.reset()
 
@@ -50,7 +53,7 @@ class MoreInfoMembersTest {
 
     private fun ctx() = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
-        resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {},
+        resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { domain, service, data, _ -> services += "$domain.$service ${data?.optString("entity_id")}" }, navigate = {},
         openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         callWs = { _, _ -> }, subscribeWs = { _, _, _ -> {} },
     )
@@ -145,6 +148,16 @@ class MoreInfoMembersTest {
         put("scene.movie", "2026-11-12T10:05:00+00:00", "friendly_name" to "Movie", "entity_id" to listOf("light.a", "switch.b", "light.gone", "cover.c"))
         ShadowLooper.idleMainLooper()
         assertEquals(listOf("light.a", "switch.b", "light.gone", "cover.c"), tiles(sheet).map { it.first })
+    }
+
+    @Test
+    fun aScenesControlIsItsStateCardSceneRow() {
+        // HA has no more-info-scene: ha-more-info-info draws state-card-scene (state-info, then a plain Activate).
+        put("scene.movie", "2026-11-12T10:00:00+00:00", "friendly_name" to "Movie", "entity_id" to listOf("light.a"))
+        val sheet = open("scene.movie")
+        assertEquals(listOf("scene"), all(sheet).filterIsInstance<MoreInfoStateCard>().map { it.shownType })
+        (all(sheet).filterIsInstance<TextView>().single { it.text == "Activate" }.parent as View).performClick()
+        assertEquals(listOf("scene.turn_on scene.movie"), services)
     }
 
     @Test
