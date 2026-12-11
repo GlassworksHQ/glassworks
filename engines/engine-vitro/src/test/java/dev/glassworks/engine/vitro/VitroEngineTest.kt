@@ -359,14 +359,13 @@ class VitroEngineTest {
     fun islandsShareOneRegistryFeed() {
         server.floorRegistry = org.json.JSONArray("""[{"floor_id": "ground", "name": "Ground floor"}]""")
         val page = readyPage()
-        val watch = page.javaClass.getDeclaredMethod("watchIslandRegistries", Function1::class.java).apply { isAccessible = true }
+        // The page's feed for its islands (IslandRegistryFeed), as the islands' sessions reach it.
+        val feed = page.javaClass.getDeclaredField("registryFeed").apply { isAccessible = true }.get(page) as IslandRegistryFeed
         val a = CopyOnWriteArrayList<JSONObject>()
         val b = CopyOnWriteArrayList<JSONObject>()
-        @Suppress("UNCHECKED_CAST")
-        val releaseA = watch.invoke(page, { set: JSONObject -> a += set }) as () -> Unit
+        val releaseA = feed.watch { set -> a += set }
         awaitMain("the first island's registries") { a.isNotEmpty() }
-        @Suppress("UNCHECKED_CAST")
-        val releaseB = watch.invoke(page, { set: JSONObject -> b += set }) as () -> Unit
+        val releaseB = feed.watch { set -> b += set }
         awaitMain("the second island's, from the same feed") { b.isNotEmpty() }
         assertEquals("ground", b.single().getJSONObject("floors").getJSONObject("ground").getString("floor_id"))
         assertEquals(1, server.commands("config/floor_registry/list").size)

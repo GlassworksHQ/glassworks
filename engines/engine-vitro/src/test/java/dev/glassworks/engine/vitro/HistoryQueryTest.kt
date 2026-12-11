@@ -106,9 +106,54 @@ class HistoryQueryTest {
         // Another page of the frontend's isn't recorded; the oldest of more than MAX goes first.
         record.saw("http://192.0.2.10:8123/logbook?entity_id=sensor.x")
         assertNull(NativePanels.frontendReason("http://192.0.2.10:8123/history?entity_id=sensor.x", 720f, record))
+        // Another Home Assistant's record is its own (its own page storage): this one's sets are native there.
+        assertNull(NativePanels.frontendReason("http://192.0.2.20:8123/history?entity_id=sensor.temp%2Csensor.hum", 720f, record))
+        assertNull("nothing shown there yet", NativePanels.frontendReason("http://192.0.2.20:8123/history", 720f, record))
+        record.saw("http://192.0.2.20:8123/history?entity_id=sensor.b")
+        assertNotNull(NativePanels.frontendReason("http://192.0.2.20:8123/history?entity_id=sensor.b", 720f, record))
+        assertNull(NativePanels.frontendReason("http://192.0.2.10:8123/history?entity_id=sensor.b", 720f, record))
+        // Past MAX sets the oldest go, and one gone may be HA's stored one: from then on every set is HA's frontend's
+        // on that Home Assistant, a set never shown too. The other keeps its own record.
         for (i in 0 until FrontendHistoryTargets.MAX) record.saw("http://192.0.2.10:8123/history?entity_id=sensor.n$i")
-        assertNull("pushed out", NativePanels.frontendReason(url, 720f, record))
-        assertNotNull(NativePanels.frontendReason("http://192.0.2.10:8123/history?entity_id=sensor.n0", 720f, record))
+        assertNotNull("pushed out, still HA's", NativePanels.frontendReason(url, 720f, record))
+        assertNotNull("never shown, but the record overflowed", NativePanels.frontendReason("http://192.0.2.10:8123/history?entity_id=sensor.new", 720f, record))
+        assertNull(NativePanels.frontendReason("http://192.0.2.20:8123/history?entity_id=sensor.new", 720f, record))
+    }
+
+    @Test
+    fun anOffsetOutOfRangeIsTheBrowsersToRead() {
+        assertTrue(HistoryQuery.parseDate("2026-11-01T01:30+01:60", chicago).foreign)
+        assertTrue(HistoryQuery.parseDate("2026-11-01T01:30+24:00", chicago).foreign)
+        assertEquals(ms("2026-10-31T23:30:00Z"), HistoryQuery.parseDate("2026-11-01T01:30+02:00", chicago).ms)
+        assertEquals(ms("2026-10-31T01:31:00Z"), HistoryQuery.parseDate("2026-11-01T01:30+23:59", chicago).ms)
+    }
+
+    @Test
+    fun aLocalTimeTheClocksGoBackOverIsItsFirstInstant() {
+        // Chicago, Nov 1 2026: 01:30 happens in CDT (06:30Z), then again in CST (07:30Z). The browser takes the first.
+        assertEquals(ms("2026-11-01T06:30:00Z"), HistoryQuery.parseDate("2026-11-01T01:30", chicago).ms)
+        assertEquals(ms("2026-11-01T06:59:00Z"), HistoryQuery.parseDate("2026-11-01T01:59", chicago).ms)
+        assertEquals(ms("2026-11-01T08:00:00Z"), HistoryQuery.parseDate("2026-11-01T02:00", chicago).ms)
+        // Mar 8 2026: 02:30 never happens (the clocks jump to 03:00); it reads with the offset before (CST), 08:30Z.
+        assertEquals(ms("2026-03-08T08:30:00Z"), HistoryQuery.parseDate("2026-03-08T02:30", chicago).ms)
+    }
+
+    @Test
+    fun aRangeOfMillenniaMovesByItsDaysWithoutWalkingThem() {
+        // Day ranges: the start a midnight's millisecond (0), the end 999. Thousands of years, as fast as a day.
+        val utc = TimeZone.getTimeZone("UTC")
+        val start = ms("1000-01-02T00:00:00Z")
+        val end = ms("9998-01-02T23:59:59.999Z")
+        val t0 = System.nanoTime()
+        val (s, e) = HistoryQuery.shift(start, end, forward = true, utc)
+        val took = (System.nanoTime() - t0) / 1_000_000
+        val days = java.time.temporal.ChronoUnit.DAYS.between(Instant.ofEpochMilli(start), Instant.ofEpochMilli(end + 1))
+        assertEquals(start + days * 86_400_000L, s)
+        assertEquals(end + days * 86_400_000L, e)
+        assertTrue("took $took ms", took < 250)
+        // A partial last day isn't counted (`differenceInDays(end, start) + 1`): Dec 1 to Dec 3, 22:59 is 2 + 1 days.
+        val (s2, _) = HistoryQuery.shift(ms("2026-12-01T00:00:00Z"), ms("2026-12-03T22:59:59.999Z"), forward = true, utc)
+        assertEquals(ms("2026-12-04T00:00:00Z"), s2)
     }
 
     @Test

@@ -87,8 +87,8 @@ class VitroFallbackReturnTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     private fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
 
-    private fun engine(fb: RecordingEngine, cfg: EngineSettings = settings) = VitroEngine(
-        fallback = fb, settings = { cfg }, enabled = { true },
+    private fun engine(fb: RecordingEngine, cfg: EngineSettings = settings, testDashboard: String? = null) = VitroEngine(
+        fallback = fb, settings = { cfg }, enabled = { true }, testDashboard = { testDashboard },
         tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
     ).also { engines += it }
 
@@ -98,7 +98,7 @@ class VitroFallbackReturnTest {
         idle()
     }
 
-    private fun readyPage(fb: RecordingEngine, url: String = living): Page = page(engine(fb)).also {
+    private fun readyPage(fb: RecordingEngine, url: String = living, testDashboard: String? = null): Page = page(engine(fb, testDashboard = testDashboard)).also {
         it.load(url)
         awaitMain("ready") { host.messages("ready").isNotEmpty() }
     }
@@ -359,7 +359,8 @@ class VitroFallbackReturnTest {
         assertEquals(listOf("$base/history?entity_id=sensor.living_room_temperature&start_date=2026-11-10T16%3A00%3A00.000Z&end_date=2026-11-11T16%3A00%3A00.000Z"),
             fb.fallbackPage().loads.toList())
         settleHandoff()
-        assertNull("HA's page took it", vv.nativePanel?.takeIf { vv.visibility == View.VISIBLE })
+        // HA's page painted over it: the panel stopped and went, its history no longer followed under the page.
+        assertNull("HA's page took it", vv.nativePanel)
 
         page.goBack()
         idle()
@@ -377,6 +378,40 @@ class VitroFallbackReturnTest {
         idle()
         assertNull(vv.nativePanel)
         assertEquals("$base/history?device_id=d1", fb.fallbackPage().loads.last())
+    }
+
+    @Test fun theDashboardUnderTheHistoryPanelReportsNoLocationWhenItsConfigChanges() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val history = "$base/history?entity_id=sensor.living_room_temperature"
+        page.load(history)
+        idle()
+        assertNotNull(vitroView(page).nativePanel)
+        // HA's dashboard config changes while the panel owns the page: the dashboard under it gives up the route.
+        val asked = server.commands("lovelace/config").size
+        server.dashboardConfig = JSONObject(server.dashboardConfig.toString()).put("title", "Changed")
+        server.pushEvent(server.eventSubscriptionId("lovelace_updated")!!, JSONObject().put("event_type", "lovelace_updated"))
+        // Whatever the client fetches for it lands (a second at most) and builds nothing that claims the page.
+        val until = System.currentTimeMillis() + 1_000
+        while (System.currentTimeMillis() < until && server.commands("lovelace/config").size == asked) { idle(); Thread.sleep(20) }
+        repeat(10) { idle(); Thread.sleep(20) }
+        assertEquals(history, host.locations.last())
+        assertNotNull(vitroView(page).nativePanel)
+        // Back: the dashboard again, its route its own.
+        page.goBack()
+        awaitMain("living") { host.locations.last() == living }
+    }
+
+    @Test fun anotherAllowedHasHistoryIsItsFrontendsNotReadThroughThisOnesSession() {
+        // Two Home Assistants are the panel's (its own, and a test hold's): the page's client is on the first.
+        val other = "http://192.0.2.20:8123"
+        val fb = RecordingEngine()
+        val page = readyPage(fb, testDashboard = "$other/lovelace/0")
+        val url = "$other/history?entity_id=sensor.living_room_temperature"
+        page.load(url)
+        idle()
+        assertNull("not drawn with this HA's session", vitroView(page).nativePanel)
+        assertEquals(url, fb.fallbackPage().loads.last())
     }
 
     @Test fun targetsHasFrontendShowedOpenThereAsItsStoredFiltersMayNarrowThem() {

@@ -5,10 +5,11 @@
 package dev.glassworks.engine.vitro.panels
 
 import android.view.View
-import dev.glassworks.engine.vitro.data.HaFrontend
-import dev.glassworks.engine.vitro.data.HaText
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
+import dev.glassworks.auth.OAuth
+import dev.glassworks.engine.vitro.data.HaFrontend
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -24,7 +25,9 @@ internal object NativePanels {
 
     /**
      * Why HA's frontend shows [url] rather than a native panel, or null when Vitro draws it. Only HA's History panel, at
-     * any [widthCss] (its sources pane beside the results wider than [NARROW_MAX_CSS]), and only for entity targets: a device, area, floor or label resolves through registries the native panel doesn't read yet. A date
+     * any [widthCss] (its sources pane beside the results wider than [NARROW_MAX_CSS], once HA's words for the pane are
+     * in), and only for entity targets: a device, area, floor or label resolves through registries the native panel
+     * doesn't read yet. A date
      * outside ECMAScript's format ([HistoryQuery.foreignDate]) is the browser's to read. Targets HA's frontend has
      * shown ([frontendTargets]; null: unknown, so they count as shown) are its too: its stored source filters
      * ([FrontendHistoryTargets]) may apply to them, which Vitro can't see; so is a URL without targets once it has
@@ -36,7 +39,7 @@ internal object NativePanels {
         if (q.targets.keys.any { it != "entity_id" }) return "the History panel's device, area, floor or label targets"
         if (widthCss > NARROW_MAX_CSS && HaText.ui(HaFrontend.CONFIG_KEYS.first()).isEmpty()) return "the sources pane's words (HA's config fragment) not loaded yet"
         if (q.foreignDate) return "a History date outside the ECMAScript format, which the browser reads its own way"
-        if (frontendTargets?.shown(q) != false) return "targets HA's frontend showed, which its stored sources may narrow or fill in"
+        if (frontendTargets?.shown(url, q) != false) return "targets HA's frontend showed, which its stored sources may narrow or fill in"
         return null
     }
 
@@ -46,16 +49,23 @@ internal object NativePanels {
     }
 
     /**
-     * Shows [url] natively over [view] when Vitro draws it at [widthCss] ([frontendReason]) and the view has a session:
-     * true then. [toFrontend] opens a path in HA's frontend, [moved] takes the panel's new path (replacing the page's
-     * location), [back] is the back arrow.
+     * Shows [url] natively over [view] when Vitro draws it at [widthCss] ([frontendReason]), and [url], the view's
+     * session and the page's client ([origin]: null without one) are on one Home Assistant: true then. Another HA's
+     * History page would read this one's recorder through this one's session. [toFrontend] opens a path in HA's
+     * frontend, [moved] takes the panel's new path (replacing the page's location), [back] is the back arrow.
      */
-    fun open(view: VitroView, url: String, widthCss: Float, toFrontend: (String) -> Any?, moved: (String) -> Any?, back: () -> Unit): Boolean {
+    fun open(
+        view: VitroView, url: String, widthCss: Float, origin: String?, toFrontend: (String) -> Any?, moved: (String) -> Any?, back: () -> Unit,
+    ): Boolean {
+        if (origin == null || OAuth.origin(url) != origin || view.session?.haBase?.let(OAuth::origin) != origin) return false
         // Not laid out yet (the panel's first page): the screen's width, which the page will have.
         val w = widthCss.takeIf { it > 0f } ?: view.resources.displayMetrics.let { it.widthPixels / it.density }
         return frontendReason(url, w, FrontendHistoryTargets.of(view.context)) == null &&
             view.showHistoryPanel(url, dev.glassworks.engine.vitro.VitroClock.now(), { toFrontend(it) }, { moved(it) }, back, wide = w > NARROW_MAX_CSS)
     }
+
+    /** Whether the native panel shows over [view]. */
+    fun isOpen(view: VitroView): Boolean = view.nativePanel != null
 
     /** Closes the native panel over [view], if one shows. */
     fun close(view: VitroView): Boolean = view.closeNativePanel()

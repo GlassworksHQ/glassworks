@@ -48,8 +48,7 @@ import dev.glassworks.engine.vitro.model.LightPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.model.LovelaceResource
-import dev.glassworks.engine.vitro.camera.CameraPlayers
-import dev.glassworks.engine.vitro.camera.CameraStreamHost
+import dev.glassworks.engine.vitro.camera.pageCameraPlayers
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -271,9 +270,12 @@ class VitroEngine(
                 }
                 return false
             }
-            // The activity's host decides, as for every page (#847). An island's own page is on loopback, not Home
-            // Assistant, so its card gets no microphone or camera without a prompt.
-            override fun trusts(url: String): Boolean = host.trusts(url)
+            // The activity's host decides, as for every page (#847). An island document of this app's own island server
+            // (its capability path, never another of its paths, port or host) stands in for the Home Assistant page its
+            // card would be on: trusted when that Home Assistant's origin is (#1923, a camera card's talk button). A
+            // frame of another site inside the island asks for itself, as on HA's page.
+            override fun trusts(url: String): Boolean =
+                host.trusts(url) || (islandServer.isIslandPage(url) && currentOrigin?.let(host::trusts) == true)
             // The island's page draws nothing again: it never goes to another build of its card, and its card gets a
             // new one. Islands whose content lives on keep theirs.
             override fun onContentGone(killed: Boolean) {
@@ -616,50 +618,8 @@ class VitroEngine(
             subscribeSelectedView()
         }
 
-        /**
-         * The islands holding the registry feed ([watchIslandRegistries]); main thread only. One feed for them all,
-         * on the current client, while at least one holds it.
-         */
-        private val registryWatchers = LinkedHashSet<(JSONObject) -> Unit>()
-        private var registriesNow: JSONObject? = null
-        private var registryFeed: (() -> Unit)? = null
-
-        /** [onChange] gets the islands' registries until the returned handle is called. Any thread. */
-        private fun watchIslandRegistries(onChange: (JSONObject) -> Unit): () -> Unit {
-            main.post {
-                if (disposed || !registryWatchers.add(onChange)) return@post
-                if (registryFeed == null) attachRegistries()
-                registriesNow?.let(onChange)
-            }
-            return {
-                main.post {
-                    if (registryWatchers.remove(onChange) && registryWatchers.isEmpty()) detachRegistries()
-                }
-            }
-        }
-
-        /** Moves the registry feed onto the current client (a new one after a reconnect to another server). */
-        private fun attachRegistries() {
-            detachRegistries()
-            val c = client ?: return
-            if (registryWatchers.isEmpty()) return
-            lateinit var feed: () -> Unit
-            feed = c.watchRegistries { set ->
-                main.post {
-                    // Only the feed still attached: one replaced or released since drops its last answer.
-                    if (registryFeed !== feed) return@post
-                    registriesNow = set
-                    registryWatchers.toList().forEach { it(set) }
-                }
-            }
-            registryFeed = feed
-        }
-
-        private fun detachRegistries() {
-            registryFeed?.invoke()
-            registryFeed = null
-            registriesNow = null
-        }
+        /** The islands' registry feed, on the current client ([IslandRegistryFeed]). */
+        private val registryFeed = IslandRegistryFeed(main, { disposed }, { client })
 
         /**
          * The entities the page follows now, on the current client.
@@ -738,8 +698,7 @@ class VitroEngine(
             islandSurfaces.forget()
             signIn.cancel()
             retireClient()
-            detachRegistries()
-            registryWatchers.clear()
+            registryFeed.clear()
             client?.close()
             client = null
             // Nothing builds on the page's session from now on.
@@ -796,7 +755,7 @@ class VitroEngine(
             // The walk and the view are the build's: a walk reported after a new config, or for a view not on screen, is
             // the engine's to drop.
             watchAllEntities = { view -> main.post { followAllForIsland(view.viewIndex, view.walkGen) } },
-            watchRegistries = { onChange -> watchIslandRegistries(onChange) },
+            watchRegistries = { onChange -> registryFeed.watch(onChange) },
             watchToken = { onChange ->
                 tokenWatchers += onChange
                 ({ tokenWatchers -= onChange })
@@ -830,7 +789,7 @@ class VitroEngine(
             },
             // One set of players for the page and this Home Assistant: each kind's player is looked up as a camera asks,
             // so WebRTC's counts once it registers.
-            cameraPlayers = cameraPlayersFor(haBase),
+            cameraPlayers = pageCameraPlayers(activity, main, haBase, { tokenFor(haBase) }, { client }, store),
             islandServer = islandServer,
             openIslandPage = { _ ->
                 // Tier 3 islands always run through the wrapped fallback Engine (GeckoView)
@@ -864,31 +823,6 @@ class VitroEngine(
             moreInfoInFrontend = { entityId, view, reason -> vitroView.moreInfoInFrontend(entityId, view, reason) },
         )
 
-        /**
-         * The camera players for the dashboard on [haBase] (HLS and MJPEG, WebRTC once its player registers), on
-         * the dashboard's own WebSocket: one for the page's session, which looks each kind's player up as a camera asks
-         * ([CameraPlayers.forHost]), so a player registered meanwhile counts.
-         */
-        private fun cameraPlayersFor(haBase: String): CameraPlayers? {
-            if (haBase.isEmpty()) return null
-            val host = CameraStreamHost(
-                context = activity,
-                main = main,
-                haBase = haBase.trimEnd('/'),
-                accessToken = { tokenFor(haBase) },
-                callWs = { msg, done ->
-                    val c = client
-                    if (c != null) c.callWs(msg, done) else done(false, null, null)
-                },
-                // A camera's exchange (a WebRTC offer and its candidates) belongs to one connection: it isn't sent again
-                // on the next one, as a card's subscription is.
-                subscribeWs = { msg, onEvent, onError ->
-                    val c = client
-                    if (c != null) c.subscribeWs(msg, onEvent, onError, resubscribe = false) else { onError(null); {} }
-                },
-            )
-            return CameraPlayers.forHost(host) { id -> store[id]?.entityPicture }
-        }
         private val history = ArrayDeque<String>()
 
         /** Records [url] for back; a wall panel runs for months, so only the last [MAX_HISTORY] are kept. */
@@ -1153,7 +1087,7 @@ class VitroEngine(
             listener.ownClient = wsClient
             client = wsClient
             // Islands holding the registries keep them, now from this Home Assistant.
-            if (registryWatchers.isNotEmpty()) attachRegistries()
+            if (registryFeed.held) registryFeed.attach()
             wsClient.start(dashPath)
         }
 
@@ -1228,7 +1162,8 @@ class VitroEngine(
             }
             if (vitroView.closeMoreInfo()) return
             // A subview goes back as HA's arrow does, shown or not: a kiosk hides it with the header (#1001).
-            if (vitroView.subviewBack { path -> navigateInPlace(path, replace = true) }) return
+            // Over the native History panel, Back leaves the panel (its own entry) first, not the subview under it.
+            if (!NativePanels.isOpen(vitroView) && vitroView.subviewBack { path -> navigateInPlace(path, replace = true) }) return
             // Every view change (load or tab) is in [history], so it alone says where back goes. The view's own back
             // stack mirrors it, and replaying that after the history would revisit views already gone back through.
             backInHistory()
@@ -1355,7 +1290,7 @@ class VitroEngine(
         private fun dropClient(base: String) {
             VitroCardContext.clearImageCache()
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(base)
-            retireClient(); detachRegistries()
+            retireClient(); registryFeed.detach()
             client?.close(); client = null
         }
 
@@ -1544,11 +1479,17 @@ class VitroEngine(
             }
         }
 
-        /** [url] as HA's History panel over the native view; false where HA's frontend draws it ([NativePanels.open]). */
+        /**
+         * [url] as HA's History panel over the native view; false where HA's frontend draws it ([NativePanels.open]):
+         * only on the Home Assistant the page's client is connected to, whose session the panel reads with. The panel
+         * owns the page then: the dashboard under it gives up its route ([leaveNativeDashboard]: a config arriving
+         * meanwhile reports no location of its own), and the client stays for the panel's history.
+         */
         private fun openNativePanel(url: String): Boolean = NativePanels.open(vitroView, url, container.width / vitroView.dp,
+            origin = currentOrigin.takeIf { client != null },
             toFrontend = { p -> FrontendUrls.pathOn(currentOrigin, p)?.let { leaveNativeDashboard(); openInFallback(it, VitroDrawing.NOT_A_DASHBOARD_PAGE) } },
             moved = { p -> FrontendUrls.pathOn(currentOrigin, p)?.let { currentUrl = it; host.onLocationChange(it) } }, back = { goBack() },
-        ).also { if (it) { showVitroLayer(); host.onPageStart(url); host.onLocationChange(url); signalReady("panel") } }
+        ).also { if (it) { leaveNativeDashboard(); showVitroLayer(); host.onPageStart(url); host.onLocationChange(url); signalReady("panel") } }
 
         private fun signalReady(why: String) {
             if (!firstPaintReported) {
