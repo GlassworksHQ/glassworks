@@ -78,14 +78,16 @@ release.yml adds it), so 103.70 MB, and 100.78 MB `arm64-v8a` (without), so 103.
 1.3 MB to both for the engine itself (its code and icon table), and 6 MB (`armeabi-v7a`) and 7 MB
 (`arm64-v8a`) for its WebRTC cameras, of which libwebrtc's native library is 4.17 MB and 5.91 MB.
 That makes 111.00 MB and 111.60 MB. On 2026-12-06 the `arm64-v8a` budget went up 0.4 MB more, to
-112.00 MB, when main's music, video and timer features merged into exp/vitro (+168.5 kB, #1606), and on 2026-12-08 to 112.25 MB for clock-weather-card drawn natively (about 76 kB, #1642). Each pane's budget is about twice its own size in that build,
+112.00 MB, when main's music, video and timer features merged into exp/vitro (+168.5 kB, #1606), and on 2026-12-08 to 112.25 MB for clock-weather-card drawn natively (about 76 kB, #1642). On 2026-12-11
+both APK budgets went to 120.00 MB, the maintainer's pick for every frame: main sat at its `arm64-v8a`
+budget, and each Vitro port added a few kB. The comment still reports every change. Each pane's budget is about twice its own size in that build,
 at least 100 kB; the radio's own size includes the bundle (3.49 MB, of which the bundle is 3.32 MB),
 so its budget is 7.00 MB. These are project choices, so that growth is a decision, not a drift.
 
 Glassworks for generic Android has its own budgets, in `frames/generic-android/budgets.json`, by
 the same rules: its measured release build with Vitro and its WebRTC cameras, 110.02 MB
 `arm64-v8a` and 105.34 MB `armeabi-v7a` (Vitro is 8.12 MB and 6.38 MB of that), plus about 2.5%,
-so 112.80 MB and 108.00 MB, and each of its panes about twice its own size, at least 100 kB. CI's
+so 112.80 MB and 108.00 MB, raised to 120.00 MB for both on 2026-12-11 with the S1's; each of its panes is about twice its own size, at least 100 kB. CI's
 `size-generic` job checks them on every pull request that changes what goes into that APK. Like the
 `size` job, it builds the base commit's APKs too, for the change column, and its report goes into the
 same PR comment, under the S1's. The legacy build has no budget yet, so it isn't in the

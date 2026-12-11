@@ -21,7 +21,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
@@ -32,6 +31,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -310,7 +310,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             routed = true
             val handOff = inFrontend
             if (trace == null && handOff != null) {
-                MoreInfoRoute.handOff(id, s)?.let { reason ->
+                MoreInfoRoute.handOff(id, s, ctx.store)?.let { reason ->
                     handOff(id, "info", "More Info: $reason")
                     return
                 }
@@ -694,8 +694,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             final override val domains: Set<String>,
             final override val padding: MoreInfoPadding = MoreInfoPadding.CONTROL,
             final override val hasHistoryTab: Boolean = true,
+            /** What of HA's dialog this view leaves out ([MoreInfoGaps]), after what every dialog of the sheet's does. */
+            private val gap: (EntityState?) -> String? = { null },
             private val build: MoreInfoSheet.(id: String, domain: String, initial: EntityState?) -> (EntityState?) -> Unit,
         ) : MoreInfoPresenter {
+            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap(state) ?: gap(state)
+
             final override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
                 val sheet = (host as? SheetHost)?.sheet ?: error("${domains.first()}'s view is still MoreInfoSheet's own")
                 return MoreInfoBinding(sheet.build(entityId, entityId.substringBefore('.'), initial))
@@ -725,14 +729,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
 
         /** more-info-fan's speed; its preset menu, direction and oscillation are HA's ([MoreInfoGaps.fan]). */
-        val FAN: MoreInfoPresenter = object : Adapter(setOf("fan"), build = { id, _, s -> buildFan(id, s) }) {
-            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap(state) ?: MoreInfoGaps.fan(state)
-        }
+        val FAN: MoreInfoPresenter = Adapter(setOf("fan"), gap = MoreInfoGaps::fan) { id, _, s -> buildFan(id, s) }
 
-        /** A camera's dialog has no history (HA's `_shouldShowHistory`). */
-        val CAMERA: MoreInfoPresenter = Adapter(setOf("camera"), hasHistoryTab = false) { id, _, _ -> buildCamera(id) }
-
-        val CLIMATE: MoreInfoPresenter = Adapter(setOf("climate")) { id, _, _ -> buildClimate(id) }
+        val CLIMATE: MoreInfoPresenter = Adapter(setOf("climate"), gap = MoreInfoGaps::climate) { id, _, _ -> buildClimate(id) }
 
         /**
          * The cover dialog before HA 2026.12 (2026.12's is [MoreInfoCoverView]): not registered, [MoreInfoCoverPresenter]
@@ -741,9 +740,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val COVER: MoreInfoPresenter = Adapter(setOf("cover")) { id, _, s -> buildCover(id, s) }
 
         /** more-info-lock's lock and unlock; a lock that opens has HA's Open button ([MoreInfoGaps.lock]). */
-        val LOCK: MoreInfoPresenter = object : Adapter(setOf("lock"), build = { id, _, _ -> buildLock(id) }) {
-            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap(state) ?: MoreInfoGaps.lock(state)
-        }
+        val LOCK: MoreInfoPresenter = Adapter(setOf("lock"), gap = MoreInfoGaps::lock) { id, _, _ -> buildLock(id) }
 
         val MEDIA_PLAYER: MoreInfoPresenter = Adapter(setOf("media_player")) { id, _, _ -> buildMedia(id) }
 
@@ -1736,120 +1733,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         addCentered(button, topDp = 24f, heightDp = 52f)
         addCentered(timeLabel, topDp = 12f)
         return { s -> timeLabel.text = relativeTime(s) }
-    }
-
-    private fun buildCamera(id: String): (EntityState?) -> Unit {
-        val image = AspectImageView(ctx.context).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            background = GradientDrawable().apply {
-                cornerRadius = 16f * ctx.dp
-                setColor(CardSurface.withAlpha(theme.primaryTextColor, 0.06f))
-            }
-            clipToOutline = true
-        }
-        // The live players' views, over the still, in its rounded shape. The feed starts once the sheet is in a window
-        // that shows, pauses while the window is hidden (the screen off, the app in the background) and goes on when it
-        // shows again, as on the picture cards.
-        var feedRef: LiveCameraFeed? = null
-        // Posted, so the first state bind lands first; until then the feed waits.
-        var bound = false
-        var open = true
-        var started = false
-        var windowVisible = false
-        fun follow() {
-            val f = feedRef ?: return
-            if (!open || !bound) return
-            runCatching {
-                if (windowVisible) {
-                    if (!started) {
-                        started = true
-                        f.start()
-                    } else {
-                        f.setActive(true)
-                    }
-                } else if (started) {
-                    f.setActive(false)
-                }
-            }
-        }
-        val streamHost = object : FrameLayout(ctx.context) {
-            override fun onAttachedToWindow() {
-                super.onAttachedToWindow()
-                // Android calls back on attach only when the window isn't GONE: read it here.
-                windowVisible = windowVisibility == VISIBLE
-                follow()
-            }
-
-            override fun onWindowVisibilityChanged(visibility: Int) {
-                super.onWindowVisibilityChanged(visibility)
-                windowVisible = visibility == VISIBLE
-                follow()
-            }
-        }.apply {
-            background = GradientDrawable().apply {
-                cornerRadius = 16f * ctx.dp
-                setColor(Color.TRANSPARENT)
-            }
-            clipToOutline = true
-        }
-        val frame = FrameLayout(ctx.context).apply {
-            addView(image, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(streamHost, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(liveBadge(), LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
-                topMargin = ctx.px(10f); marginEnd = ctx.px(10f)
-            })
-        }
-        body.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(8f) })
-        val status = text(14f, theme.secondaryTextColor, Inter.MEDIUM)
-        body.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(12f) })
-
-        var picture: String? = ctx.store[id]?.entityPicture
-        // HA's ha-camera-stream (WebRTC, HLS, then MJPEG), snapshots every 1.5 s if none plays.
-        // It comes first for a video slot: with every slot held by the cards behind, it takes one of theirs.
-        val feed = LiveCameraFeed(ctx, id, { picture }, host = streamHost, cardType = "more-info", foreground = true, still = image) { bmp ->
-            image.setImageBitmap(bmp)
-        }
-        feedRef = feed
-        releasers += {
-            open = false
-            feed.stop()
-        }
-        ctx.main.post {
-            bound = true
-            follow()
-        }
-        return { s ->
-            picture = s?.entityPicture
-            val label = when (s?.state) {
-                null -> HaText.ui("state.default.unknown")
-                "idle" -> "Idle"
-                "streaming" -> "Streaming"
-                "recording" -> "Recording"
-                else -> s.formattedState()
-            }
-            status.text = listOf(label, relativeTime(s)).filter { it.isNotEmpty() }.joinToString(" · ")
-        }
-    }
-
-    /** The green `LIVE` pill over the camera picture. */
-    private fun liveBadge(): LinearLayout = LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(ctx.px(8f), ctx.px(4f), ctx.px(10f), ctx.px(4f))
-        background = GradientDrawable().apply {
-            cornerRadius = 999f
-            setColor(0xE62E7D32.toInt())
-        }
-        addView(View(ctx.context).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.WHITE)
-            }
-        }, LinearLayout.LayoutParams(ctx.px(6f), ctx.px(6f)).apply { marginEnd = ctx.px(6f) })
-        addView(text(11f, Color.WHITE, Inter.MEDIUM).apply {
-            this.text = "LIVE"
-            setCssLetterSpacing(0.08f)
-        })
     }
 
     /**

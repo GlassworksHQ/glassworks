@@ -15,7 +15,9 @@ import java.util.WeakHashMap
  *
  * - **Capabilities.** A camera's `camera/capabilities` answer, asked once and kept ([capabilities], [ask]): HA's
  *   frontend asks again for each `ha-camera-stream`, but the answer only changes with HA's settings, and every
- *   request on a busy view waits behind its build. Requests for the same camera at once share one.
+ *   request on a busy view waits behind its build. Requests for the same camera at once share one. The answer's
+ *   `two_way_audio` is kept beside it ([twoWayAudio]): HA's More Info shows its microphone button for it, and
+ *   whoever must know when an answer arrives without asking itself listens ([whenAnswered]).
  * - **WebRTC that can't connect.** A camera whose WebRTC failed to connect ([webRtcFailed]: HA in Docker's bridge
  *   network, go2rtc's candidates on another network, no TURN) plays HLS straight away for [WEBRTC_FAILED_FOR_MS]
  *   after ([webRtcFailedRecently]), rather than show its still while WebRTC times out again on each rebuild. HA's
@@ -23,11 +25,29 @@ import java.util.WeakHashMap
  */
 class CameraKnowledge internal constructor(private val now: () -> Long = SystemClock::elapsedRealtime) {
     private val capabilities = HashMap<String, List<CameraStreamKind>>()
+    private val twoWay = HashMap<String, Boolean>()
+    private val answered = HashMap<String, MutableList<() -> Unit>>()
     private val asking = HashMap<String, MutableList<(ok: Boolean, kinds: List<CameraStreamKind>?) -> Unit>>()
     private val webRtcFailedAt = HashMap<String, Long>()
 
     /** The [entityId]'s capabilities HA gave on this connection, or null when not known yet. */
     fun capabilities(entityId: String): List<CameraStreamKind>? = capabilities[entityId]
+
+    /** Whether [entityId]'s capabilities on this connection say `two_way_audio` ([CameraStreamChoice.twoWayAudio]); null when not known yet. */
+    fun twoWayAudio(entityId: String): Boolean? = if (capabilities.containsKey(entityId)) twoWay[entityId] == true else null
+
+    /**
+     * Calls [listener] each time [entityId]'s capabilities are known: now when they are, and after each answer that
+     * gives them (a reconnect asks again), without asking itself: the camera's players ask. Returns its removal.
+     */
+    fun whenAnswered(entityId: String, listener: () -> Unit): () -> Unit {
+        answered.getOrPut(entityId) { ArrayList() } += listener
+        if (capabilities.containsKey(entityId)) listener()
+        return { answered[entityId]?.let { it -= listener; if (it.isEmpty()) answered.remove(entityId) } }
+    }
+
+    /** How many [whenAnswered] listeners wait on [entityId]. Tests. */
+    internal fun listeners(entityId: String): Int = answered[entityId]?.size ?: 0
 
     /**
      * Asks HA for [entityId]'s capabilities through [send] (`camera/capabilities`; it answers on the main thread with
@@ -47,8 +67,12 @@ class CameraKnowledge internal constructor(private val now: () -> Long = SystemC
             if (asking[entityId] !== waiting) return@send
             asking.remove(entityId)
             val kinds = if (ok) CameraStreamChoice.kindsOf(result) else null
-            if (kinds != null) capabilities[entityId] = kinds
+            if (kinds != null) {
+                capabilities[entityId] = kinds
+                twoWay[entityId] = CameraStreamChoice.twoWayAudio(result)
+            }
             for (d in waiting.toList()) d(ok, kinds)
+            if (kinds != null) answered[entityId]?.toList()?.forEach { it() }
         }
     }
 
@@ -72,6 +96,7 @@ class CameraKnowledge internal constructor(private val now: () -> Long = SystemC
 
     /** The connection came back after a drop (HA may have restarted): everything is asked and tried afresh. */
     fun forget() {
+        // [twoWay] stays: it's read only while the capabilities are known, and each answer writes both.
         capabilities.clear()
         asking.clear()
         webRtcFailedAt.clear()

@@ -61,6 +61,7 @@ export async function Sidebar() {
         )}
         <NavLink href="/brand">Brand</NavLink>
         <NavLink href="/trademarks">Trademarks</NavLink>
+        <NavLink href="/privacy">Privacy</NavLink>
       </nav>
       <div className={s.who}>
         <a href={links.org}>
