@@ -714,7 +714,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 try {
                     view.openMoreInfo(id)
                     settle(view, ref, w, h)
-                    case.moreInfoCleanAreas?.let { picks -> openCleanAreas(view, case.id, picks) { settle(view, ref, w, h) } }
+                    // With a reference only: without one (collecting templates) the vacuum has no state, and its view
+                    // asks for none.
+                    if (ref != null) case.moreInfoCleanAreas?.let { picks -> openCleanAreas(view, case.id, picks) { settle(view, ref, w, h) } }
                 } finally {
                     android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, scale)
                 }
