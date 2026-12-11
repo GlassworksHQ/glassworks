@@ -144,7 +144,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var child: MoreInfoChild? = null
     private val closeIcon = MdiIconView(ctx.context)
 
-    /** The header's place for a child view's action (HA's `viewHeaderTag`), before the History button. */
+    /** The header's place for a child view's action (HA's `viewHeaderTag`), where the History button was. */
     private val headerActions = FrameLayout(ctx.context)
     private var dismissed = false
 
@@ -229,8 +229,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             buildBody()
             fadeIn(body)
         }
-        header.addView(headerActions, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(48f)))
         header.addView(historyButton, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
+        // A child view's action: never beside History, which a child view hides.
+        header.addView(headerActions, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(48f)))
         panel.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(HEADER_HEIGHT)))
 
         val scroll = ScrollView(ctx.context).apply {

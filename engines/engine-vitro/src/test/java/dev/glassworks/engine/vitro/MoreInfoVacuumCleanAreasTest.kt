@@ -100,7 +100,8 @@ class MoreInfoVacuumCleanAreasTest {
     private fun shown(v: View): Boolean = v.visibility == View.VISIBLE && (v.parent as? View)?.let(::shown) ?: true
     private fun MoreInfoSheet.texts() = all(this).filterIsInstance<TextView>().filter { shown(it) && it.text.isNotEmpty() }.map { it.text.toString() }
     private fun MoreInfoSheet.named(label: String) = all(this).single { shown(it) && it.contentDescription?.toString() == label }
-    private fun MoreInfoSheet.byArea() = all(this).single { shown(it) && it.isClickable && all(it).any { t -> t is TextView && t.text == "By area" } }
+    // The deepest clickable view holding the words (the sheet and its panel, which hold everything, take taps too).
+    private fun MoreInfoSheet.byArea() = all(this).last { shown(it) && it.isClickable && all(it).any { t -> t is TextView && t.text == "By area" } }
     private fun MoreInfoSheet.areaCard(name: String) = named(name)
 
     private fun MoreInfoSheet.openAreas(): MoreInfoSheet {
@@ -195,7 +196,7 @@ class MoreInfoVacuumCleanAreasTest {
         admin = true
         val s = sheet().openAreas()
         assertTrue("Map your vacuum's segments to areas in your home to start cleaning by area." in s.texts())
-        all(s).single { shown(it) && it.isClickable && all(it).any { t -> t is TextView && t.text == "Configure" } }.performClick()
+        all(s).last { shown(it) && it.isClickable && all(it).any { t -> t is TextView && t.text == "Configure" } }.performClick()
         assertEquals("mapping segments to areas is HA's", 1, handedOff.size)
     }
 

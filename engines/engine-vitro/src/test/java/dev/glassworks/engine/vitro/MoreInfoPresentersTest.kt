@@ -280,7 +280,8 @@ class MoreInfoPresentersTest {
                     null
                 }
                 in OLD_NATIVE -> null
-                "vacuum" -> if (features and 16384 != 0) "vacuum's clean-by-area view" else null
+                // Since #1907: cleaning by area is the sheet's own child view, so a vacuum never hands off.
+                "vacuum" -> null
                 "update" -> when {
                     features and 8 != 0 -> "update's backup option"
                     s?.attributes?.get("auto_update") == true -> "an update that installs itself (Skip asks first)"
