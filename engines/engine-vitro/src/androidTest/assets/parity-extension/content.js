@@ -465,9 +465,17 @@
     };
     const strategic = (c) => !!c && typeof c === 'object' && (!!c.strategy || (Array.isArray(c.views) && c.views.some((v) => v && v.strategy)));
     const KEY = 'ui.panel.lovelace.strategy.original-states.helpers';
+    // Why the last check couldn't run on a page whose \`home-assistant\` has its hass (a frontend that moved what it
+    // reads: hass.localize missing or throwing), else null.
+    let broken = null;
     const ready = () => {
       const ha = document.querySelector('home-assistant');
-      try { return !!(ha && ha.hass && typeof ha.hass.localize === 'function' && ha.hass.localize(KEY)); } catch (e) { return false; }
+      broken = null;
+      // No element, or one with no hass yet: HA still booting (its index.html has a static home-assistant from the first
+      // paint, and core.ts preloads lovelace/config before app.js upgrades it and sets hass), not a broken check.
+      if (!ha || !ha.hass || typeof ha.hass !== 'object') return false;
+      if (typeof ha.hass.localize !== 'function') { broken = 'home-assistant has no hass.localize'; return false; }
+      try { return !!ha.hass.localize(KEY); } catch (e) { broken = 'hass.localize threw: ' + String((e && e.message) || e).slice(0, 200); return false; }
     };
     const wrapped = new WeakMap();
     // HA's handler is one function per connection, kept across a reconnect's new socket: the socket is the one calling.
@@ -485,8 +493,12 @@
       const t0 = performance.now();
       const tick = () => {
         const waited = Math.round(performance.now() - t0);
-        if (!ready() && waited < LIMIT_MS) { setTimeout(tick, 20); return; }
-        window.__gwConfigHold = { ms: waited, timedOut: waited >= LIMIT_MS };
+        const ok = ready();
+        if (!ok && waited < LIMIT_MS) { setTimeout(tick, 20); return; }
+        // Timed out only when the check at the deadline isn't ready either: strings in by then went with the config.
+        // Out of time with a check that couldn't run, the hook is broken, and every strategy dashboard waits 5 s for
+        // nothing; the device run fails on it (tools/vitro-parity/lib/confighold.mjs, #1874).
+        window.__gwConfigHold = { ms: waited, timedOut: !ok, ...(!ok && broken ? { broken } : {}) };
         for (const m of held) fn.call(this, { data: JSON.stringify(m), target: ev.target });
       };
       tick();

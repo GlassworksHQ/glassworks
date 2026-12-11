@@ -42,6 +42,7 @@ import dev.glassworks.device.PanelDevice
 import dev.glassworks.manage.AppManage
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.update.ReleaseLine
+import dev.glassworks.update.SilentUpdatesStep
 import dev.glassworks.update.UpdateManager
 import dev.glassworks.assist.AssistDefinition
 
@@ -157,6 +158,34 @@ class GenericAppTest {
         }
     }
 
+    /**
+     * #1499: the Google Play build leaves installing to Play, whose policy bans an app updating itself. Its card in
+     * Home Assistant says Install opens Play, setup has no Silent updates step, and Install opens Play's page.
+     */
+    @Test fun thePlayBuildLeavesUpdatesToPlay() {
+        val runtime = GenericApp.runtime(GenericApp.frame(app), build, applicationId = GenericApp.PLAY_APPLICATION_ID)
+        assertSame(ReleaseLine.GENERIC_ANDROID_PLAY, runtime.releases)
+        assertTrue(runtime.deviceSetupSteps(app).none { it is SilentUpdatesStep })
+        assertTrue("the GitHub build still asks", runtime().deviceSetupSteps(app).any { it is SilentUpdatesStep })
+        val updates = UpdateManager(app, runtime) {}
+        try {
+            assertEquals(UpdateManager.PLAY_NOTE, updates.model.installNote)
+            val open = UpdateManager::class.java.getDeclaredMethod("open", String::class.java).apply { isAccessible = true }
+            val c = open.invoke(updates, "https://192.0.2.10/") as java.net.HttpURLConnection
+            assertEquals("glassworks-generic-android-play/1.0.0 (+https://github.com/GlassworksHQ/glassworks)", c.getRequestProperty("User-Agent"))
+        } finally {
+            updates.stop()
+        }
+        val intents = UpdateManager.playIntents(GenericApp.PLAY_APPLICATION_ID)
+        assertEquals(
+            listOf("market://details?id=dev.glassworks.play", "https://play.google.com/store/apps/details?id=dev.glassworks.play"),
+            intents.map { it.dataString },
+        )
+        assertEquals("the Play Store app first", "com.android.vending", intents[0].`package`)
+        assertNull("then any browser", intents[1].`package`)
+        assertTrue("from the update thread: a task of its own", intents.all { it.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0 })
+    }
+
     /** #198: the legacy build (its own id) updates from its own line, and this build never from that one. */
     @Test fun theLegacyBuildUpdatesFromItsOwnLine() {
         assertSame(ReleaseLine.GENERIC_ANDROID_LEGACY, GenericApp.releaseLine("dev.glassworks.generic_android.legacy"))
@@ -164,6 +193,9 @@ class GenericAppTest {
         assertSame("its debug build too", ReleaseLine.GENERIC_ANDROID_LEGACY, GenericApp.releaseLine("dev.glassworks.generic_android.legacy.debug"))
         assertSame(ReleaseLine.GENERIC_ANDROID, GenericApp.releaseLine("dev.glassworks.generic_android.debug"))
         assertSame("only that id", ReleaseLine.GENERIC_ANDROID, GenericApp.releaseLine("dev.glassworks.generic_android.legacy.other"))
+        // The Google Play build (#1499): the generic app's releases, installed by Play.
+        assertSame(ReleaseLine.GENERIC_ANDROID_PLAY, GenericApp.releaseLine("dev.glassworks.play"))
+        assertSame("only that id", ReleaseLine.GENERIC_ANDROID, GenericApp.releaseLine("dev.glassworks.play.debug"))
     }
 
     /** #198: the legacy engine stays on the dashboard's origin, which it takes once, at the first open. */

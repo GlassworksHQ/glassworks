@@ -168,6 +168,84 @@ test('config hold: a fragment that never loads holds it 5 s at most', { skip, ti
     const hold = await page.evaluate(() => window.__gwConfigHold);
     assert.equal(hold.timedOut, true);
     assert.ok(hold.ms >= 5000 && hold.ms < 7000, `waited ${hold.ms} ms`);
+    // The strings just never came: the check itself ran, so the hook isn't broken.
+    assert.equal(hold.broken, undefined);
+  } finally {
+    await browser.close();
+  }
+});
+
+// A frontend that moves what the ready check reads (#1874): `home-assistant` is there, but the check can't run. The
+// hold still ends at 5 s, and the page says the hook is broken, which the device run reports (lib/confighold.mjs).
+for (const [what, mode, why] of [
+  ['no hass.localize', 'none', /home-assistant has no hass\.localize/],
+  ['a hass.localize that throws', 'throws', /hass\.localize threw: .*no resources/],
+]) {
+  test(`config hold: ${what} on home-assistant is reported as a broken hook`, { skip, timeout: 30_000 }, async () => {
+    const { browser, page } = await open(STRATEGY);
+    try {
+      await page.evaluate((m) => {
+        document.querySelector('home-assistant').hass = m === 'none' ? {} : { localize: () => { throw new Error('no resources'); } };
+      }, mode);
+      await ask(page);
+      await until(page, 1);
+      assert.deepEqual(await got(page), ['event']);
+      await until(page, 2, 8000);
+      const hold = await page.evaluate(() => window.__gwConfigHold);
+      assert.equal(hold.timedOut, true);
+      assert.match(String(hold.broken), why);
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+test('config hold: no home-assistant on the page yet times out without calling the hook broken', { skip, timeout: 30_000 }, async () => {
+  const { browser, page } = await open(STRATEGY);
+  try {
+    await page.evaluate(() => document.querySelector('home-assistant').remove());
+    await ask(page);
+    await until(page, 2, 8000);
+    const hold = await page.evaluate(() => window.__gwConfigHold);
+    assert.equal(hold.timedOut, true);
+    assert.equal(hold.broken, undefined);
+  } finally {
+    await browser.close();
+  }
+});
+
+// HA's index.html has a static `<home-assistant>` from the first paint, and core.ts preloads `lovelace/config` before
+// app.js upgrades it and sets `hass`: on a slow emulator the held answer can time out with no `hass` yet. That's HA
+// still booting, not a broken hook.
+test('config hold: home-assistant with no hass yet (HA booting) times out without calling the hook broken', { skip, timeout: 30_000 }, async () => {
+  const { browser, page } = await open(STRATEGY);
+  try {
+    await page.evaluate(() => { document.querySelector('home-assistant').hass = undefined; });
+    await ask(page);
+    await until(page, 2, 8000);
+    const hold = await page.evaluate(() => window.__gwConfigHold);
+    assert.equal(hold.timedOut, true);
+    assert.equal(hold.broken, undefined);
+  } finally {
+    await browser.close();
+  }
+});
+
+// The check at the deadline is the last one: strings that are in by then let the config go as ready, not as a timeout,
+// with the time it really waited. The page's performance.now is the test's, so that check is the one past 5 s.
+test('config hold: strings in on the check at the deadline count as ready, with the real wait', { skip, timeout: 20_000 }, async () => {
+  const { browser, page } = await open(STRATEGY);
+  try {
+    await page.evaluate(() => { window.gwNow = 1000; performance.now = () => window.gwNow; });
+    await ask(page);
+    await until(page, 1);
+    assert.deepEqual(await got(page), ['event'], 'held');
+    // The clock passes the deadline and the strings land before the next check runs.
+    await page.evaluate(() => { window.gwNow = 1000 + 5400; window.gwFragment(); });
+    await until(page, 2);
+    assert.deepEqual(await got(page), ['event', 'config']);
+    const hold = await page.evaluate(() => window.__gwConfigHold);
+    assert.deepEqual(hold, { ms: 5400, timedOut: false });
   } finally {
     await browser.close();
   }

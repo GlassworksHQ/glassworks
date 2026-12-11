@@ -112,7 +112,7 @@ class GlassworksRuntime(
      * This device (#403), only on a touch screen with no frame of its own (a tablet: GenericAndroid), then Silent updates
      * (#422): shown during setup whenever updates ask for a tap and there's a way to change that. The Silent updates
      * answer is read on every ask, at most once a second, once [UpdateManager] has read the frame's root update service;
-     * a new answer goes to Home Assistant at once (#666).
+     * a new answer goes to Home Assistant at once (#666). Not on a Google Play build (#1499), which Play updates.
      */
     override fun deviceSetupSteps(context: Context): List<SetupStep> = synchronized(this) {
         deviceSteps ?: run {
@@ -122,7 +122,8 @@ class GlassworksRuntime(
             listOfNotNull(
                 // Not on a device a frame recognises (the Mirror): its recipe sets both, whatever input it reports.
                 thisDevice(ctx).takeIf { frame is GenericAndroid && frame.namedBy != NamedBy.FRAME && touch },
-                SilentUpdatesStep(silent, { prefs.silentUpdatesAnswered }, { prefs.silentUpdatesAnswered = true }, { touch }),
+                SilentUpdatesStep(silent, { prefs.silentUpdatesAnswered }, { prefs.silentUpdatesAnswered = true }, { touch })
+                    .takeIf { releases.playId == null },
             )
         }.also { deviceSteps = it }
     }

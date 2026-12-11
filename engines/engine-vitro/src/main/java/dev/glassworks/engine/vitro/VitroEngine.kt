@@ -189,6 +189,9 @@ class VitroEngine(
 
     override fun isContentProcess(processName: String): Boolean = fallback.isContentProcess(processName)
 
+    /** The fallback's: GeckoView may have opened (a dashboard Vitro hands to it), and Vitro saves nothing it would lose. */
+    override fun beforeRestart(done: () -> Unit) = fallback.beforeRestart(done)
+
     /** While Vitro draws in this process, the page's ([VitroPage.drawing]): nothing on screen yet before it opens. */
     override fun drawing(): Drawing? =
         if (activeInProcess == true) activePage?.drawing ?: Drawing(null) else fallback.drawing()
@@ -362,8 +365,19 @@ class VitroEngine(
             }
             override fun onLocationChange(url: String?) {
                 if (!fallbackInFront()) return
+                val from = fallbackLocation
                 if (url != null) fallbackLocation = url
-                if (url != null && handsBack(url)) {
+                // HA's router finishing the arrow's move (`/`, then the default panel) keeps it; any other location drops it.
+                if (pendingBack && url != null && FallbackReturn.isRoot(url, proxyOrigin)) return
+                pendingBack = false
+                if (url != null && FallbackReturn.haBackArrow(currentUrl, from, url, proxyOrigin, history, ::drawsNatively)) {
+                    Log.i(logTag, "Home Assistant's back arrow left the page Vitro opened: back to the view it came from")
+                    pendingHandBack = null
+                    pendingBack = true
+                    main.post { if (pendingBack && !disposed && fallbackInFront()) { pendingBack = false; backToNative() } }
+                    return
+                }
+                if (url != null && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
                     Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${forLog(url)}")
                     pendingHandBack = url
                     // HA's More Info dialog closed (its URL lost `more-info-entity-id`): back to the view it opened
@@ -429,6 +443,9 @@ class VitroEngine(
         /** A dashboard HA's frontend went to, queued to load natively; null once a newer location supersedes it. */
         private var pendingHandBack: String? = null
 
+        /** HA's back arrow ([FallbackReturn.haBackArrow]), queued as Back; false once a location other than a root supersedes it. */
+        private var pendingBack = false
+
         /**
          * The native view HA's More Info dialog was opened over ([VitroView.onMoreInfoInFrontend]), while HA's page shows it:
          * the dialog closing goes back there in place, without a step in the history.
@@ -463,26 +480,6 @@ class VitroEngine(
         private var fallbackPainted = false
 
         private fun fallbackInFront(): Boolean = fallbackPage?.view?.visibility == View.VISIBLE
-
-        /**
-         * True when [url], where Home Assistant's frontend went, is a dashboard of the page's Home Assistant that Vitro draws itself. Not
-         * one HA's frontend had to draw, a sign-in's return, edit mode, nor HA's Home panel ([HomeDashboardStrategy.webOnly]: a loop).
-         */
-        private fun handsBack(url: String): Boolean {
-            val origin = OAuth.origin(url) ?: return false
-            if (!VitroCardContext.sameOrigin(origin, proxyOrigin) || !LovelaceParser.isDashboardUrl(url)) return false
-            val query = runCatching { java.net.URI(url).rawQuery }.getOrNull().orEmpty()
-            // HA's own More Info dialog over the view (a script's fields): it stays HA's until the dialog closes.
-            if (inFrontendWorkflow(query) || HomeDashboardStrategy.webOnly(url, null, handBack = true)) return false
-            return !isWebDashboard(url)
-        }
-
-        /**
-         * A sign-in callback, HA's dashboard editor or its More Info dialog (a script's fields) on the page: the user is
-         * in the middle of something there, which neither a hand-back nor a reconnect's retry may reload.
-         */
-        private fun inFrontendWorkflow(query: String): Boolean =
-            "auth_callback" in query || "edit=" in query || "more-info-entity-id=" in query
 
         /** True when [url] is a dashboard HA had no config for, or a Home panel view Vitro doesn't draw: no way back to Vitro. */
         private fun isWebDashboard(url: String): Boolean =
@@ -1523,7 +1520,7 @@ class VitroEngine(
          * sends there. Null keeps what Labs says: a dialog or the editor over the page, or a place Vitro can't tell.
          */
         private fun frontendAt(url: String): Pair<ViewDrawing, Int>? {
-            if (inFrontendWorkflow(runCatching { java.net.URI(url).rawQuery }.getOrNull().orEmpty())) return null
+            if (FallbackReturn.inFrontendWorkflow(url)) return null
             val origin = OAuth.origin(url)
             if (origin == null || !LovelaceParser.isDashboardUrl(url) || !onPanelsHa(url)) return VitroDrawing.NOT_A_DASHBOARD_PAGE to -1
             val (dash, view) = LovelaceParser.parseRoute(url)
@@ -1635,7 +1632,7 @@ class VitroEngine(
                     // Not while HA's editor or a dialog is open in it: a reload would lose what the user was doing.
                     val retry = (fallbackLocation ?: currentUrl)?.takeIf { url ->
                         fallbackInFront() && (OAuth.origin(url) to LovelaceParser.parseRoute(url).first) in failedDashboards &&
-                            !inFrontendWorkflow(runCatching { java.net.URI(url).rawQuery }.getOrNull().orEmpty())
+                            !FallbackReturn.inFrontendWorkflow(url)
                     }
                     failedDashboards.clear()
                     retry?.let(::load)

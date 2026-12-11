@@ -45,9 +45,9 @@ class ReleasesTest {
     @Test fun selectsTheTwoAssets() {
         val o = Releases.offer(Releases.parse(latest), S1, ReleaseLine.AQARA_S1_PLUS)
         assertEquals(AppVersion(1, 3, 0), o.version)
-        assertEquals("s1-kiosk-1.3.0.apk", o.apk.name)
+        assertEquals("s1-kiosk-1.3.0.apk", o.apk!!.name)
         assertEquals("https://github.com/GlassworksHQ/glassworks/releases/download/v1.3.0/s1-kiosk-1.3.0.apk", o.apk.url)
-        assertEquals("s1-kiosk-1.3.0.apk.sha256", o.sha256.name)
+        assertEquals("s1-kiosk-1.3.0.apk.sha256", o.sha256!!.name)
         assertEquals("https://github.com/GlassworksHQ/glassworks/releases/tag/v1.3.0", o.releaseUrl)
         assertTrue(o.notes.startsWith("## What's Changed"))
         // The fixture's .sha256 file and GitHub's own digest agree, as the manager requires.
@@ -59,7 +59,7 @@ class ReleasesTest {
             getJSONArray("assets").put(JSONObject().put("name", "s1-kiosk-1.3.0-debug.apk").put("size", 9)
                 .put("browser_download_url", "https://github.com/GlassworksHQ/glassworks/releases/download/v1.3.0/s1-kiosk-1.3.0-debug.apk"))
         }
-        assertEquals("s1-kiosk-1.3.0.apk", Releases.offer(Releases.parse(json), S1, ReleaseLine.AQARA_S1_PLUS).apk.name)
+        assertEquals("s1-kiosk-1.3.0.apk", Releases.offer(Releases.parse(json), S1, ReleaseLine.AQARA_S1_PLUS).apk!!.name)
     }
 
     @Test fun refusesDraftsAndPrereleases() {
@@ -226,10 +226,10 @@ class ReleasesTest {
     @Test fun theGenericAppTakesItsOwnApkForTheDevicesAbi() {
         val o = Releases.offer(Releases.parse(genericRelease().toString()), tablet, ReleaseLine.GENERIC_ANDROID)
         assertEquals(AppVersion(1, 3, 0), o.version)
-        assertEquals("glassworks-generic-android-arm64-v8a-1.3.0.apk", o.apk.name)
-        assertEquals("glassworks-generic-android-arm64-v8a-1.3.0.apk.sha256", o.sha256.name)
+        assertEquals("glassworks-generic-android-arm64-v8a-1.3.0.apk", o.apk!!.name)
+        assertEquals("glassworks-generic-android-arm64-v8a-1.3.0.apk.sha256", o.sha256!!.name)
         val armv7 = Releases.offer(Releases.parse(genericRelease().toString()), listOf("armeabi-v7a", "armeabi"), ReleaseLine.GENERIC_ANDROID)
-        assertEquals("glassworks-generic-android-armeabi-v7a-1.3.0.apk", armv7.apk.name)
+        assertEquals("glassworks-generic-android-armeabi-v7a-1.3.0.apk", armv7.apk!!.name)
     }
 
     @Test fun neitherAppTakesTheOthersRelease() {
@@ -314,7 +314,7 @@ class ReleasesTest {
 
     @Test fun theLegacyBuildTakesItsOwnApkAndNeitherTakesTheOthers() {
         val o = Releases.offer(Releases.parse(legacyRelease().toString()), listOf("arm64-v8a", "armeabi-v7a", "armeabi"), ReleaseLine.GENERIC_ANDROID_LEGACY)
-        assertEquals("glassworks-generic-android-legacy-arm64-v8a-1.3.0.apk", o.apk.name)
+        assertEquals("glassworks-generic-android-legacy-arm64-v8a-1.3.0.apk", o.apk!!.name)
         // Newest first: the generic 2.0.0 above the legacy 1.3.0, and the other way round.
         val legacy = Releases.newest(Releases.parseList(list(genericRelease("2.0.0"), legacyRelease("1.3.0"))), tablet, ReleaseLine.GENERIC_ANDROID_LEGACY)
         assertEquals(AppVersion(1, 3, 0), legacy.offer!!.version)
@@ -324,10 +324,69 @@ class ReleasesTest {
         assertNull(generic.problem)
     }
 
+    // ---------------------------------------------------------------- the Google Play build (#1499)
+
+    /** The generic app's release with the word that Play serves it: the asset play-sync.yml adds. */
+    private fun onPlay(release: JSONObject, version: String = "1.3.0", url: String? = null): JSONObject {
+        val tag = release.getString("tag_name")
+        val name = "google-play-$version.txt"
+        return release.put("assets", release.getJSONArray("assets").put(JSONObject()
+            .put("name", name).put("size", 40)
+            .put("browser_download_url", url ?: "https://github.com/GlassworksHQ/glassworks/releases/download/$tag/$name")))
+    }
+
+    /** It reads the generic app's tags (its releases are the same versions), under its own User-Agent id. */
+    @Test fun thePlayBuildReadsTheGenericAppsTags() {
+        val play = ReleaseLine.GENERIC_ANDROID_PLAY
+        assertEquals("dev.glassworks.play", play.playId)
+        assertEquals(AppVersion(1, 2, 3), play.tagVersion("generic-android-v1.2.3"))
+        assertEquals("generic-android-v1.2.3", play.tag("1.2.3"))
+        assertNull(play.tagVersion("v1.2.3"))
+        assertEquals("glassworks-generic-android-play", play.id)
+        assertNull("only the Play build waits for Play", ReleaseLine.GENERIC_ANDROID.playId)
+        assertNull(ReleaseLine.GENERIC_ANDROID_LEGACY.playId)
+        assertNull(ReleaseLine.AQARA_S1_PLUS.playId)
+    }
+
+    /** Offered once Play serves it, with no APK to download: Play installs it, on any ABI. */
+    @Test fun thePlayBuildTakesAReleaseOncePlayServesIt() {
+        val play = ReleaseLine.GENERIC_ANDROID_PLAY
+        val waiting = Releases.newest(Releases.parseList(list(genericRelease("1.3.0"))), tablet, play)
+        assertNull("not on Play yet: nothing to offer", waiting.offer)
+        assertEquals("release generic-android-v1.3.0 is not on Google Play yet", waiting.problem)
+
+        val o = Releases.offer(Releases.parse(onPlay(genericRelease("1.3.0")).toString()), listOf("x86_64"), play)
+        assertEquals(AppVersion(1, 3, 0), o.version)
+        assertNull(o.apk)
+        assertNull(o.sha256)
+
+        // 1.4.0 is out on GitHub, Play still serves 1.3.0: Play's is the offer.
+        val both = Releases.newest(Releases.parseList(list(genericRelease("1.4.0"), onPlay(genericRelease("1.3.0")))), tablet, play)
+        assertEquals(AppVersion(1, 3, 0), both.offer!!.version)
+    }
+
+    /** Another version's word, or one from outside the release's own downloads, is no word. */
+    @Test fun thePlayBuildReadsOnlyThatReleasesOwnWord() {
+        val play = ReleaseLine.GENERIC_ANDROID_PLAY
+        val otherVersion = onPlay(genericRelease("1.4.0"), version = "1.3.0")
+        assertNull(Releases.newest(Releases.parseList(list(otherVersion)), tablet, play).offer)
+        val elsewhere = onPlay(genericRelease("1.3.0"), url = "https://example.com/google-play-1.3.0.txt")
+        assertNull(Releases.newest(Releases.parseList(list(elsewhere)), tablet, play).offer)
+    }
+
+    /** Play has testing tracks of its own: a pre-release's word never reaches Stable, nor a draft's. */
+    @Test fun thePlayBuildSkipsPreReleasesAndDrafts() {
+        val play = ReleaseLine.GENERIC_ANDROID_PLAY
+        val beta = onPlay(genericRelease("1.3.0")).put("prerelease", true)
+        assertNull(Releases.newest(Releases.parseList(list(beta)), tablet, play).offer)
+        val draft = onPlay(genericRelease("1.3.0")).put("draft", true)
+        assertNull(Releases.newest(Releases.parseList(list(draft)), tablet, play).offer)
+    }
+
     @Test fun prefixedTagIsInstallable() {
         val o = Releases.offer(Releases.parse(release("aqara-s1-plus-v1.3.0").toString()), S1, ReleaseLine.AQARA_S1_PLUS)
         assertEquals(AppVersion(1, 3, 0), o.version)
-        assertEquals("https://github.com/GlassworksHQ/glassworks/releases/download/aqara-s1-plus-v1.3.0/s1-kiosk-1.3.0.apk", o.apk.url)
+        assertEquals("https://github.com/GlassworksHQ/glassworks/releases/download/aqara-s1-plus-v1.3.0/s1-kiosk-1.3.0.apk", o.apk!!.url)
     }
 
     @Test fun picksThisAppsNewestReleaseAmongOthers() {
@@ -378,16 +437,16 @@ class ReleasesTest {
 
     @Test fun theS1TakesItsOwnApkWhenArm64IsThereToo() {
         val o = Releases.offer(Releases.parse(withArm64()), S1, ReleaseLine.AQARA_S1_PLUS)
-        assertEquals("s1-kiosk-1.3.0.apk", o.apk.name)
-        assertEquals("s1-kiosk-1.3.0.apk.sha256", o.sha256.name)
+        assertEquals("s1-kiosk-1.3.0.apk", o.apk!!.name)
+        assertEquals("s1-kiosk-1.3.0.apk.sha256", o.sha256!!.name)
     }
 
     @Test fun anArm64DeviceTakesTheArm64Apk() {
         for (abis in listOf(listOf("arm64-v8a"), listOf("arm64-v8a", "armeabi-v7a", "armeabi"))) {
             val o = Releases.offer(Releases.parse(withArm64()), abis, ReleaseLine.AQARA_S1_PLUS)
-            assertEquals("$abis", "s1-kiosk-arm64-v8a-1.3.0.apk", o.apk.name)
+            assertEquals("$abis", "s1-kiosk-arm64-v8a-1.3.0.apk", o.apk!!.name)
             assertEquals("https://github.com/GlassworksHQ/glassworks/releases/download/v1.3.0/s1-kiosk-arm64-v8a-1.3.0.apk", o.apk.url)
-            assertEquals("s1-kiosk-arm64-v8a-1.3.0.apk.sha256", o.sha256.name)
+            assertEquals("s1-kiosk-arm64-v8a-1.3.0.apk.sha256", o.sha256!!.name)
             assertEquals(15L, o.apk.size)
         }
     }
@@ -395,7 +454,7 @@ class ReleasesTest {
     @Test fun anArm64DeviceThatRuns32BitFallsBackToTheS1Apk() {
         // Every release up to 0.4.3 has only the armeabi-v7a APK.
         val o = Releases.offer(Releases.parse(latest), listOf("arm64-v8a", "armeabi-v7a", "armeabi"), ReleaseLine.AQARA_S1_PLUS)
-        assertEquals("s1-kiosk-1.3.0.apk", o.apk.name)
+        assertEquals("s1-kiosk-1.3.0.apk", o.apk!!.name)
     }
 
     @Test fun anArm64OnlyDeviceRefusesAReleaseWithoutArm64() {
@@ -415,8 +474,8 @@ class ReleasesTest {
                 .let { assets.remove(it) }
         }.toString()
         val o = Releases.offer(Releases.parse(halfArm64), listOf("arm64-v8a", "armeabi-v7a", "armeabi"), ReleaseLine.AQARA_S1_PLUS)
-        assertEquals("s1-kiosk-1.3.0.apk", o.apk.name)
-        assertEquals("s1-kiosk-1.3.0.apk.sha256", o.sha256.name)
+        assertEquals("s1-kiosk-1.3.0.apk", o.apk!!.name)
+        assertEquals("s1-kiosk-1.3.0.apk.sha256", o.sha256!!.name)
         val e = try { Releases.offer(Releases.parse(halfArm64), listOf("arm64-v8a"), ReleaseLine.AQARA_S1_PLUS); null } catch (e: ReleaseFormatException) { e }
         assertTrue(e!!.message!!.contains("has no s1-kiosk-arm64-v8a-1.3.0.apk with s1-kiosk-arm64-v8a-1.3.0.apk.sha256"))
     }
@@ -486,7 +545,7 @@ class ReleasesTest {
         val stable = Releases.newest(promoted, S1, ReleaseLine.AQARA_S1_PLUS, UpdateChannel.STABLE).offer!!
         val beta = Releases.newest(promoted, S1, ReleaseLine.AQARA_S1_PLUS, UpdateChannel.BETA).offer!!
         assertEquals(stable, beta)
-        assertEquals("s1-kiosk-1.4.0.apk", stable.apk.name)
+        assertEquals("s1-kiosk-1.4.0.apk", stable.apk!!.name)
     }
 
     @Test fun betaStillRefusesDraftsAndSemverPrereleaseTags() {
@@ -507,8 +566,8 @@ class ReleasesTest {
         assertNull(b.problem)
         assertEquals(AppVersion.parse("1.4.0-beta.2"), b.offer!!.version)
         assertTrue(b.offer!!.prerelease)
-        assertEquals("s1-kiosk-1.4.0-beta.2.apk", b.offer!!.apk.name)
-        assertEquals("s1-kiosk-1.4.0-beta.2.apk.sha256", b.offer!!.sha256.name)
+        assertEquals("s1-kiosk-1.4.0-beta.2.apk", b.offer!!.apk!!.name)
+        assertEquals("s1-kiosk-1.4.0-beta.2.apk.sha256", b.offer!!.sha256!!.name)
         // 1.4.0 is released on its own: newer than every beta of it, on both channels.
         val released = Releases.parseList(list(release("aqara-s1-plus-v1.4.0", "1.4.0"), beta2, beta1, release("v1.3.0")))
         for (ch in UpdateChannel.entries) {

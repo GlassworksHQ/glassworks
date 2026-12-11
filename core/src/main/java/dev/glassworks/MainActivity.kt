@@ -1380,6 +1380,12 @@ open class MainActivity : Activity() {
             return
         }
         restartWaitingSince = 0L
+        // The process dies without the engine shutting down: let it finish saving first (GeckoView's add-ons, #1890).
+        runtime.engine.beforeRestart(::killAndRestart)
+    }
+
+    /** Schedules the app's start in a new process, then ends this one ([restartProcess]). */
+    private fun killAndRestart() {
         VitroSentinel.restarting() // the app's own restart isn't a failed start: a start that stayed up clears its strikes
         val pi = PendingIntent.getActivity(
             this, 0,

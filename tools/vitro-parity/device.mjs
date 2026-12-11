@@ -38,6 +38,7 @@ import { aliasTransitions, buttonCardTemplates, planBatches, skipReason, halves,
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeSource } from './lib/devicepage.mjs';
 import { mountChanges, mountChangesNote, redrawNote, vitroStep, widthLoopFailures } from './lib/redraw.mjs';
+import { brokenHoldFailure, configHoldNote } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { heightOf as planHeightOf, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
 import { prepareEmulator } from './lib/emulator.mjs';
@@ -308,6 +309,12 @@ async function main() {
   /** Cases the run couldn't settle, and why: the manifest's `unsettled` (DeviceParityReportTest lists them). */
   const unsettled = {};
   /**
+   * Screens whose strategy config hold ran out of time, or whose hook was broken (lib/confighold.mjs, #1874), by screen:
+   * the page's `configHold` and the screen's cases. The log has the annotation, the run's summary keeps them, and a
+   * broken one fails the run once the summary is written ([brokenHoldFailure]).
+   */
+  const configHolds = {};
+  /**
    * Draws [b] again in front of the queue: in halves for a card HA's frontend draws (a quick screen each), card by card
    * after a crash or a hang (each one costs minutes, and can take the emulator with it: one more finds the culprit).
    */
@@ -522,6 +529,12 @@ async function main() {
           console.warn(`  ${r.batch} ${r.engine}: the capture stayed blank`);
         }
         if (r.engine === 'web' && r.dump) {
+          // The parity extension's strategy config hold, out of time or broken: said where CI shows it (#1874).
+          const hold = configHoldNote(r.batch, r.dump.configHold);
+          if (hold) {
+            console.warn(hold.line);
+            configHolds[r.batch] = { ...r.dump.configHold, cases: views.get(r.batch)?.cases || [] };
+          }
           // Cards that run past the screen's bottom aren't in its screenshot: the screen is drawn again in halves (the
           // Vitro side of this one still runs, and is dropped). A card taller than the whole screen stays as it is.
           const batch = views.get(r.batch);
@@ -831,6 +844,7 @@ async function main() {
   const summary = {
     canvas: CANVAS, widths: WIDTHS.map((w) => w.css), shard: args.shard, screens: Object.keys(done).length, launches, ms: Date.now() - t0,
     skipped, failures, frontend, unsettled, screenMs: done,
+    ...(Object.keys(configHolds).length ? { configHolds } : {}),
     // The screens drawn again because adb's connection dropped while they drew (#1691), and any that never drew without.
     ...(Object.keys(adbScreens).length ? { adb: adbScreens } : {}),
     // A run of selected cases (--cases, --cases-file): how many of the corpus's it drew. Never a run that shows an
@@ -840,6 +854,12 @@ async function main() {
   writeFileSync(join(out, `run-${si}-of-${sn}.json`), JSON.stringify(summary, null, 1));
   const adbRedrawn = Object.keys(adbScreens).length;
   console.log(`device parity: ${summary.screens} screens in ${Math.round(summary.ms / 1000)} s, ${launches} app start(s), ${Object.keys(failures).length} card(s) failed on their own${adbRedrawn ? `, ${adbRedrawn} screen(s) drawn again after an adb drop` : ''}; ${out}`);
+  // A broken strategy config hold (lib/confighold.mjs): the summary above is written, and the run fails.
+  const broken = brokenHoldFailure(configHolds);
+  if (broken) {
+    console.error(`::error title=Vitro device parity::${broken}`);
+    process.exit(1);
+  }
 }
 
 main().catch((e) => { console.error(e.stack || e); process.exit(1); });

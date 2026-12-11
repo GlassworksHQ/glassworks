@@ -32,6 +32,8 @@ import java.time.Duration
 class GeckoPinHarness(
     startIntent: Intent? = null,
     prefs: (KioskPrefs) -> Unit = {},
+    /** Sets up GeckoShadows (after their reset) before the activity starts. */
+    shadows: () -> Unit = {},
 ) : AutoCloseable {
     val app: Application = RuntimeEnvironment.getApplication()
     /** The app's own activity class (its subclass at the name its manifest declares, #22). */
@@ -40,6 +42,7 @@ class GeckoPinHarness(
 
     init {
         GeckoShadows.reset()
+        shadows()
         Dashboards::class.java.getDeclaredField("latest").apply { isAccessible = true }.set(null, null)
         haAuthPrefs()?.auth = null
         holdRestarts()

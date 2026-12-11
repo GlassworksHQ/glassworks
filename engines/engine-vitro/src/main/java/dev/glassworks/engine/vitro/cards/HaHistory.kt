@@ -22,8 +22,11 @@ class LineState(val state: String, val lastChanged: Double, val attributes: JSON
 /** One entity of a line chart (`LineChartEntity`), with the statistics that come before its first state. */
 class LineEntity(val entityId: String, val name: String, val states: List<LineState>, var statistics: List<LineState>? = null)
 
-/** One line chart: entities sharing a unit (`LineChartUnit`). */
-class LineUnit(val unit: String, val data: MutableList<LineEntity>)
+/**
+ * One line chart (`LineChartUnit`): entities sharing a unit, and with `split_device_classes` (the history panel's
+ * charts) a device class too, which HA keeps only to group and merge by ([HaHistory.groupKey]).
+ */
+class LineUnit(val unit: String, val data: MutableList<LineEntity>, val deviceClass: String? = null)
 
 /** One timeline row (`TimelineEntity`). */
 class TimelineRow(val entityId: String, val name: String, val data: List<TimelineState>)
@@ -40,8 +43,18 @@ object HaHistory {
     /** HA's numeric sensor device classes (`isNumericSensorDeviceClass`): every one but these. */
     private val NON_NUMERIC_SENSOR_CLASSES = setOf("date", "enum", "timestamp")
 
-    /** `computeHistory`: line charts per unit, timelines for the rest. [forceNumeric] for statistics. */
-    fun compute(store: (String) -> EntityState?, history: Map<String, List<HistoryState>>, entityIds: List<String>, temperatureUnit: String?, forceNumeric: Boolean = false): HistoryResult {
+    /** `SPECIAL_DOMAIN_CLASSES`: the device class a domain's line charts group by, whatever its entities say. */
+    private val SPECIAL_DOMAIN_CLASSES = mapOf("climate" to "temperature", "humidifier" to "humidity", "water_heater" to "temperature")
+
+    /**
+     * `computeHistory`: line charts per unit, timelines for the rest. [splitDeviceClasses] (the history graph card's
+     * `split_device_classes`, the history panel's charts) gives each device class of a unit its own chart.
+     * [forceNumeric] for statistics.
+     */
+    fun compute(
+        store: (String) -> EntityState?, history: Map<String, List<HistoryState>>, entityIds: List<String>, temperatureUnit: String?,
+        forceNumeric: Boolean = false, splitDeviceClasses: Boolean = false,
+    ): HistoryResult {
         val local = LinkedHashMap<String, List<HistoryState>>()
         for (id in LinkedHashSet(entityIds + history.keys)) {
             val h = history[id]
@@ -70,16 +83,40 @@ object HaHistory {
                 "zone" -> HaText.ui("ui.dialogs.more_info_control.zone.graph_unit")
                 else -> null
             }
+            // `SPECIAL_DOMAIN_CLASSES[domain] || (currentState?.attributes || numericStateFromHistory?.a)?.device_class`
+            val deviceClass: Any? = SPECIAL_DOMAIN_CLASSES[domain]
+                ?: if (current != null) current.attributes["device_class"] else fromHistory?.a?.opt("device_class")
             if (unit == null) {
                 timeline += timelineRow(id, states, current)
             } else {
-                lineGroups.getOrPut(unit) { LinkedHashMap() }.getOrPut(id) { ArrayList() }.addAll(states)
+                lineGroups.getOrPut(groupKey(unit, deviceClass, splitDeviceClasses)) { LinkedHashMap() }.getOrPut(id) { ArrayList() }.addAll(states)
             }
         }
-        val lines = lineGroups.map { (unit, entities) ->
-            LineUnit(unit, entities.map { (id, states) -> lineEntity(id, states, store(id)) }.toMutableList())
+        // HA's groups are an object's keys: an array index ("10") comes before the rest, in numeric order.
+        val lines = jsKeyOrder(lineGroups.keys).map { key ->
+            // `key.split("_")`: the unit is the part before the first "_", the device class the rest (none when empty).
+            val parts = key.split('_')
+            LineUnit(parts[0], lineGroups.getValue(key).map { (id, states) -> lineEntity(id, states, store(id)) }.toMutableList(),
+                parts.drop(1).joinToString("_").ifEmpty { null })
         }
         return HistoryResult(lines, timeline)
+    }
+
+    /** `computeGroupKey`: the unit, and with [split] the device class after a "_" (empty when it has none). */
+    fun groupKey(unit: String, deviceClass: Any?, split: Boolean): String = if (split) unit + "_" + jsOrEmpty(deviceClass) else unit
+
+    /** JavaScript's `${v || ""}`: a falsy value (missing, null, "", 0, false) is empty, anything else its text. */
+    private fun jsOrEmpty(v: Any?): String = when (v) {
+        null, JSONObject.NULL, false -> ""
+        is Number -> if (v.toDouble() == 0.0 || v.toDouble().isNaN()) "" else jsString(v)
+        else -> v.toString()
+    }
+
+    /** The order JavaScript lists an object's [keys] in: array indices (canonical, below 2^32 - 1) first and ascending. */
+    private fun jsKeyOrder(keys: Collection<String>): List<String> {
+        fun index(k: String): Long? = k.toLongOrNull()?.takeIf { it in 0 until 4_294_967_295L && it.toString() == k }
+        val (indices, rest) = keys.partition { index(it) != null }
+        return indices.sortedBy { index(it) } + rest
     }
 
     /** The attributes a climate, humidifier or water-heater chart draws (`LINE_ATTRIBUTES_TO_KEEP`). */
@@ -149,7 +186,7 @@ object HaHistory {
         if (current == null) id else HaDisplay.deviceEntityName(id, " ▸ ") ?: current.friendlyName
 
     /** `convertStatisticsToHistory`: hourly means (or states) as the statistics part of line charts. */
-    fun statisticsToHistory(store: (String) -> EntityState?, statistics: JSONObject, statisticIds: List<String>): HistoryResult {
+    fun statisticsToHistory(store: (String) -> EntityState?, statistics: JSONObject, statisticIds: List<String>, splitDeviceClasses: Boolean = false): HistoryResult {
         val hist = LinkedHashMap<String, List<HistoryState>>()
         for (id in statisticIds) {
             val rows = statistics.optJSONArray(id) ?: continue
@@ -162,11 +199,11 @@ object HaHistory {
             }
             hist[id] = list
         }
-        val res = compute(store, hist, emptyList(), null, forceNumeric = true)
+        val res = compute(store, hist, emptyList(), null, forceNumeric = true, splitDeviceClasses = splitDeviceClasses)
         for (u in res.line) for (e in u.data) {
             e.statistics = e.states
         }
-        return HistoryResult(res.line.map { u -> LineUnit(u.unit, u.data.map { LineEntity(it.entityId, it.name, emptyList(), it.statistics) }.toMutableList()) }, res.timeline)
+        return HistoryResult(res.line.map { u -> LineUnit(u.unit, u.data.map { LineEntity(it.entityId, it.name, emptyList(), it.statistics) }.toMutableList(), u.deviceClass) }, res.timeline)
     }
 
     /** JavaScript's `String(number)` for the values HA turns back into numbers. */
@@ -176,29 +213,36 @@ object HaHistory {
         else -> v.toString()
     }
 
-    /** `mergeHistoryResults`: statistics fill each entity's line before its first recorded state. */
+    /**
+     * `mergeHistoryResults` (its `splitDeviceClasses` left true): statistics fill each entity's line before its first
+     * recorded state. A line is keyed by its unit and device class, which only a split history has.
+     */
     fun merge(history: HistoryResult, lts: HistoryResult?): HistoryResult {
         if (lts == null) return history
+        fun key(u: LineUnit) = groupKey(u.unit, u.deviceClass, split = true)
         val lookup = LinkedHashMap<String, Pair<LineUnit?, LineUnit?>>()
-        for (u in history.line) lookup[u.unit + "_"] = u to null
+        for (u in history.line) lookup[key(u)] = u to null
         fun addLts(u: LineUnit) {
-            val key = u.unit + "_"
+            val key = key(u)
             val e = lookup[key]
             if (e?.second != null) e.second!!.data.addAll(u.data)
-            else lookup[key] = (e?.first) to LineUnit(u.unit, u.data.toMutableList())
+            else lookup[key] = (e?.first) to LineUnit(u.unit, u.data.toMutableList(), u.deviceClass)
         }
-        // Statistics fetched before an entity's state arrived have no unit: each takes the unit of the history line
-        // its entity is in (or stays apart when there is none).
-        val historyUnitOf = HashMap<String, String>()
-        for (u in history.line) for (e in u.data) historyUnitOf[e.entityId] = u.unit
+        // Statistics fetched before an entity's state arrived have no unit: each takes the unit and device class of the
+        // history line its entity is in (or stays apart when there is none).
+        val historyLineOf = HashMap<String, LineUnit>()
+        for (u in history.line) for (e in u.data) historyLineOf[e.entityId] = u
         for (u in lts.line) {
             if (u.unit != BLANK_UNIT) { addLts(u); continue }
-            for (e in u.data) addLts(LineUnit(historyUnitOf[e.entityId] ?: u.unit, mutableListOf(e)))
+            for (e in u.data) {
+                val h = historyLineOf[e.entityId]
+                addLts(LineUnit(h?.unit ?: u.unit, mutableListOf(e), if (h != null) h.deviceClass else u.deviceClass))
+            }
         }
         val out = ArrayList<LineUnit>()
         for ((h, l) in lookup.values) {
             if (h == null || l == null) { out += (h ?: l)!!; continue }
-            val merged = LineUnit(h.unit, ArrayList())
+            val merged = LineUnit(h.unit, ArrayList(), h.deviceClass)
             val hBy = h.data.associateBy { it.entityId }
             val lBy = l.data.associateBy { it.entityId }
             for (id in LinkedHashSet(hBy.keys + lBy.keys)) {
