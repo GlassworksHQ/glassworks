@@ -75,7 +75,8 @@ class PictureFallbackLowsTest {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             requests += ex.requestURI.path
-            if (requests.size == 1) heldFirst?.await(10, java.util.concurrent.TimeUnit.SECONDS)
+            // Until the test releases it (or its @After does): a timeout could let the answer land before the change.
+            if (requests.size == 1) heldFirst?.await()
             ex.responseHeaders.add("Content-Type", "image/png")
             ex.sendResponseHeaders(200, png.size.toLong())
             ex.responseBody.use { it.write(png) }
