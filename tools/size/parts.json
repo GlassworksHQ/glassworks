@@ -1,5 +1,5 @@
 {
- "_comment": "Which part of the APK each file and dex class belongs to (tools/size/apksize.py, docs/size.md). Read from the module build files and the imports in each module's src/main (2026-11-13). The longest matching dex prefix wins; a class nothing matches is core. A library is counted in a pane's own total only when that pane alone uses it. A pane's `assets` are paths outside assets/panes/<id>/ that are its own (the radio bundle, which the app and release.yml expect at assets/radio-bundle/). A pane's `dex` lists its package and the classes elsewhere that only it uses (read 2026-11-13 from their users).",
+ "_comment": "Which part of the APK each file and dex class belongs to (tools/size/apksize.py, docs/size.md). Read from the module build files and the imports in each module's src/main (2026-11-13). The longest matching dex prefix wins; a class nothing matches is core. A library is counted in a pane's own total only when that pane alone uses it. A pane's `assets` are paths outside assets/panes/<id>/ that are its own (the radio bundle, which the app and release.yml expect at assets/radio-bundle/). A pane's `dex` lists its package and the classes elsewhere that only it uses (read 2026-11-13 from their users); its `files`, Java resources that are its own (its catalog, dev/glassworks/i18n/<pane>/).",
  "engine": {
   "_why": "GeckoView: its Java and native code, and omni.ja (Gecko's own JS, CSS and resources).",
   "dex": ["org.mozilla.", "org.webrtc."],
@@ -37,7 +37,8 @@
   "radio": {"dex": ["dev.glassworks.radio."], "assets": ["assets/radio-bundle/"],
             "_why": "the signed radio bundle, which the release adds to armeabi-v7a (release.yml, RadioBundle.kt)"},
   "wall-base": {"dex": ["dev.glassworks.s1.base."]},
-  "timers": {"dex": ["dev.glassworks.timers.", "dev.glassworks.TimerBoard", "dev.glassworks.TimerOverlay"]},
+  "timers": {"dex": ["dev.glassworks.timers.", "dev.glassworks.TimerBoard", "dev.glassworks.TimerOverlay"], "files": ["dev/glassworks/i18n/timers/"],
+             "_why": "the pane, its overlay, and its texts' catalog (Java resources, docs/i18n.md)"},
   "time-zone": {"dex": ["dev.glassworks.s1.frame.TimeZonePane", "dev.glassworks.s1.frame.TimeZoneKeeper"],
                 "_why": "TimeZoneKeeper is used only by TimeZonePane"},
   "diagnostics": {"dex": ["dev.glassworks.diagnostics."]},

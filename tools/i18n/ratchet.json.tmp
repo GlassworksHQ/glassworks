@@ -1,0 +1,1 @@
+{"_comment": "English texts still written straight into UI code, per Gradle module (tools/i18n/check.py, docs/i18n.md). A count may only go down: move a text into the module's catalog, then run tools/i18n/check.py --update-ratchet."}

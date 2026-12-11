@@ -1190,6 +1190,10 @@ jobs:
         run: python3 tools/check-device-bins.py
       - name: Mechanically enforced repository rules
         run: python3 tools/check-repo-rules.py
+      # The catalogs, the panel's and the web's: keys, arguments, plural forms, the text parses, every key asked for
+      # and every one used, and the ratchet on English still written into the code (docs/i18n.md, "Checks in CI").
+      - name: Translations (tools/i18n/check.py)
+        run: python3 tools/i18n/check.py && python3 -m unittest discover -s tools/i18n/test -v
 
   # Which corpus cases the device parity run draws (tools/vitro-parity/affected.py, README.md "On the device"). Draft
   # pull requests skip the device run (vitro-parity-select, vitro-parity-apk, vitro-parity); marking a PR ready for

@@ -68,6 +68,7 @@ It's its own Gradle module, `:glassworks-pane-api` in `pane-api/`, and the core 
 | `VideoPane` | (`dev.glassworks.video`) A video or audio link from Home Assistant on the screen: the `play_media` and `stop_media` actions and the `video_status` sensor. Off by default. Phones cast to the same player over FCast (libs/urlcast) behind its own switch, `video_fcast`, also off by default. The overlay draws what its `VideoHub` holds, full screen for a picture and as the audio halo for audio; Media3 plays it. How to use it: [docs/video.md](../../../../../../docs/video.md). |
 | `DiagnosticsPane` | (`dev.glassworks.diagnostics`) The panel's health as diagnostic entities: CPU, temperature, RAM, storage, Wi-Fi, uptime, the last restart reason. A core pane, so every frame has it. The entities are in [docs/esphome.md](../../../../../../docs/esphome.md#diagnostics). |
 | `BluetoothProxyPane` | (`dev.glassworks.bluetoothproxy`) The panel as an ESPHome Bluetooth proxy (#121). The work is in the [bluetooth-proxy library](../../../../../../libs/bluetooth-proxy/README.md); the pane gives it the device's server and adds two diagnostic entities. Its page is `BluetoothProxyPage`, drawn from a [`BluetoothProxyModel`](../../../../../../panes/bluetooth-proxy/src/main/java/dev/glassworks/bluetoothproxy/ProxyPhase.kt), the same in both apps. See [its README](../../../../../../panes/bluetooth-proxy/src/main/java/dev/glassworks/bluetoothproxy/README.md). |
+| `Catalog` | (`dev.glassworks.i18n`) A pane's texts by key, in the panel's language (`Language`): the HA profile's, else Android's, else English. ICU MessageFormat, CLDR plurals. See [Adding text](#adding-text). |
 | `Engine` | (`dev.glassworks.engine`) The web engine that shows the dashboard: open a page, load, reload, go back, restart after a crash, and talk to the page's scripts. `GeckoEngine` (`dev.glassworks.engine.gecko`) is the only code that uses GeckoView. One per process, on `GlassworksRuntime.engine`. |
 
 ## What makes a pane
@@ -290,6 +291,45 @@ server for this. The core owns it, including its restarts.
 Entities come from [esphome-api](../../../../../../libs/esphome-api/README.md). Home Assistant
 keys them by object id, so an object id is permanent: renaming one makes a new entity in every
 home that already has the panel.
+
+## Adding text
+
+Every word a pane shows comes from its catalog, so the panel can speak the Home Assistant user's language. English
+is the source; the other languages are translations of it.
+
+1. Put the English in `src/main/resources/dev/glassworks/i18n/<pane>/en.json`, a flat object of keys to texts. A key
+   says where the text lives (`timers.board.title`), never what it says.
+2. Ask for it by key, with a `Catalog` named for the folder:
+
+   ```kotlin
+   private val T = Catalog("timers")
+
+   T("timers.board.title", "count" to timers.size)   // "Timers · 4"
+   ```
+
+   Read it when you draw, not once in a constructor or a `const val`: the language can change while the panel runs
+   (`Language.addListener` hears it).
+3. The texts are ICU MessageFormat, a small subset: `{name}`, `{n, number}`, `{n, plural, one {# timer} other {# timers}}`
+   (`=0 {…}` too) and `{kind, select, a {…} other {…}}`. `other` is required. A plural is one whole phrase per form:
+   never glue `"s"` onto a word, and never build a sentence from translated pieces when one key can hold all of it.
+   Upper-case a label with `uppercase(Language.locale)`.
+4. Keys are literal strings in the call (`T("timers.board.paused")`, not `T(key)`): the check reads them from the
+   code.
+
+`tools/i18n/check.py` runs in CI ([`docs/ci.md`](../../../../../../docs/ci.md)). It fails when the code asks for a key
+`en.json` lacks, when `en.json` has a key no code asks for, when a translation has a key English lacks, other
+arguments than English, or plural forms its language doesn't have or needs, and when a text doesn't parse. A key
+English lacks also fails a JVM test that reaches it; on a panel it is logged and the key is shown. A language that
+lacks a key shows English's for that key alone.
+
+It also keeps a ratchet (`tools/i18n/ratchet.json`): per module, the English still written straight into the code.
+The count may only go down. Move what you touch into the catalog, then run `tools/i18n/check.py --update-ratchet`.
+
+The languages Glassworks speaks, with their CLDR plural rules and number formats, are in
+[`languages.json`](../../../resources/dev/glassworks/i18n/languages.json); adding one is an entry there. Which one
+the panel uses: the HA user's profile language once signed in, else the Android language, else English (`Language`).
+The Timers pane ([`TimerTexts`](../../../../../../panes/timers/src/main/java/dev/glassworks/timers/TimerTexts.kt)) is
+the pattern.
 
 ## Settings
 

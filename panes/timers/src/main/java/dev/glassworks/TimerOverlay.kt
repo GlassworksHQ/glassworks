@@ -19,6 +19,8 @@ import android.view.ViewConfiguration
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import dev.glassworks.assist.OrbBakes
+import dev.glassworks.i18n.Catalog
+import dev.glassworks.i18n.Language
 import dev.glassworks.theme.Themes
 import dev.glassworks.timers.Anchor
 import dev.glassworks.timers.BoardView
@@ -40,6 +42,8 @@ import dev.glassworks.ui.Inter
 import java.util.Locale
 import kotlin.math.hypot
 import kotlin.math.max
+
+private val T = Catalog("timers")
 
 /**
  * Voice timers on screen, adapting automatically to the Appearance page's theme and Assist look:
@@ -814,8 +818,9 @@ class TimerOverlay(
         }
         private val arrow = Path()
         private val r = RectF()
-        private val label = "Hide timers"
-        private val tagText = "DRAG TO MOVE"
+        // Read as drawn: a new language shows at the next draw.
+        private val label: String get() = T("timers.chip.hide")
+        private val tagText: String get() = T("timers.chip.drag").uppercase(Language.locale)
 
         init {
             isClickable = true
@@ -920,7 +925,7 @@ class TimerOverlay(
             val t = TimerBoard.timers.firstOrNull { it.active } ?: TimerBoard.timers.firstOrNull()
             val label = t?.label?.uppercase(Locale.getDefault())?.let {
                 TextUtils.ellipsize(it, namePaint, 84 * dp, TextUtils.TruncateAt.END).toString()
-            } ?: "TIMER"
+            } ?: T("timers.unnamed").uppercase(Language.locale)
             val digits = t?.let { TimerBoard.format(it.secondsLeft(now)) } ?: "0:00"
             val w = 12 * dp + 6 * dp + 7 * dp + namePaint.measureText(label) + 7 * dp + timePaint.measureText(digits) + 12 * dp
             setMeasuredDimension(w.toInt() + 1, (28 * dp).toInt())

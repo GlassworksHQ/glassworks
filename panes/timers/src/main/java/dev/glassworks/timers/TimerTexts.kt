@@ -1,8 +1,11 @@
 package dev.glassworks.timers
 
 import dev.glassworks.TimerBoard
+import dev.glassworks.i18n.Catalog
 
-/** Words of the timer views (0.4.3, direction B). Pure. */
+private val T = Catalog("timers")
+
+/** Words of the timer views (0.4.3, direction B), in the panel's language (timers/en.json). Pure. */
 object TimerTexts {
 
     /** The four lines of the done screen; "" means the line is not shown. */
@@ -16,12 +19,12 @@ object TimerTexts {
         if (seconds <= 0) return ""
         val h = seconds / 3600; val m = seconds / 60 % 60; val s = seconds % 60
         return when {
-            seconds < 60 -> "$seconds-second"
-            seconds % 3600 == 0 -> "$h-hour"
-            seconds < 3600 && s == 0 -> "$m-minute"
-            s == 0 -> "$h h $m min"
-            h == 0 -> "$m min $s s"
-            else -> "$h h $m min $s s"
+            seconds < 60 -> T("timers.length.second", "n" to seconds)
+            seconds % 3600 == 0 -> T("timers.length.hour", "n" to h)
+            seconds < 3600 && s == 0 -> T("timers.length.minute", "n" to m)
+            s == 0 -> "${hours(h)} ${minutes(m)}"
+            h == 0 -> "${minutes(m)} ${secs(s)}"
+            else -> "${hours(h)} ${minutes(m)} ${secs(s)}"
         }
     }
 
@@ -29,8 +32,12 @@ object TimerTexts {
     fun join(items: List<String>): String = when (items.size) {
         0 -> ""
         1 -> items[0]
-        else -> items.dropLast(1).joinToString(", ") + " and " + items.last()
+        else -> T("timers.list.last", "rest" to items.dropLast(1).joinToString(T("timers.list.separator")), "last" to items.last())
     }
+
+    private fun hours(n: Int) = T("timers.unit.hours", "n" to n)
+    private fun minutes(n: Int) = T("timers.unit.minutes", "n" to n)
+    private fun secs(n: Int) = T("timers.unit.seconds", "n" to n)
 
     /**
      * The done screen for [done] (oldest first; not empty) while [running] are still going.
@@ -41,17 +48,18 @@ object TimerTexts {
      */
     fun done(done: List<TimerBoard.Done>, running: List<TimerBoard.Shown>, now: Long): DoneTexts {
         val n = done.size
-        val label = if (n <= 1) "Timer done" else "$n timers done"
+        val label = T("timers.done.title", "count" to n.coerceAtLeast(1))
         val names = done.map { it.name }
+        val unnamed = T("timers.unnamed")
         val main = when {
-            n <= 1 -> names.firstOrNull()?.ifBlank { "Timer" } ?: "Timer"
-            names.all { it.isBlank() } -> "$n timers"
-            else -> join(names.map { it.ifBlank { "Timer" } })
+            n <= 1 -> names.firstOrNull()?.ifBlank { unnamed } ?: unnamed
+            names.all { it.isBlank() } -> T("timers.done.count", "count" to n)
+            else -> join(names.map { it.ifBlank { unnamed } })
         }
         val lengths = done.map { length(it.totalSeconds) }
         val sub = when {
-            n == 1 && lengths[0].isNotEmpty() -> "${lengths[0]} timer"
-            n == 2 && lengths.all { it.isNotEmpty() } -> "${join(lengths)} timers"
+            n == 1 && lengths[0].isNotEmpty() -> T("timers.done.length", "length" to lengths[0])
+            n == 2 && lengths.all { it.isNotEmpty() } -> T("timers.done.lengths", "lengths" to join(lengths))
             else -> ""
         }
         return DoneTexts(label, main, sub, rest(running, now))
@@ -61,10 +69,11 @@ object TimerTexts {
     fun rest(running: List<TimerBoard.Shown>, now: Long): String {
         if (running.isEmpty()) return ""
         val shown = running.take(2).joinToString("  ·  ") { t ->
-            "${t.label} ${TimerBoard.format(t.secondsLeft(now))}" + if (t.active) "" else " paused"
+            val time = TimerBoard.format(t.secondsLeft(now))
+            if (t.active) T("timers.running", "name" to t.label, "time" to time) else T("timers.running.paused", "name" to t.label, "time" to time)
         }
         val more = running.size - 2
-        return if (more > 0) "$shown  ·  +$more more" else shown
+        return if (more > 0) "$shown  ·  ${T("timers.more", "count" to more)}" else shown
     }
 
     /** What the ring shows: "8:12", "1:02:15", and in the last 10 s just the seconds ("7"). */
@@ -74,18 +83,18 @@ object TimerTexts {
     }
 
     /** The tag under a ring: "PASTA", "TIMER", "PASTA · PAUSED" (upper-cased by the view). */
-    fun tag(t: TimerBoard.Shown): String = t.label + if (t.active) "" else " · paused"
+    fun tag(t: TimerBoard.Shown): String = if (t.active) t.label else T("timers.tag.paused", "name" to t.label)
 
     // ---------------------------------------------------------------- the board (#691: three or more timers)
 
     /** The board's heading: "Timers · 4" (upper-cased by the view). */
-    fun boardTitle(n: Int): String = "Timers · $n"
+    fun boardTitle(n: Int): String = T("timers.board.title", "count" to n)
 
     /** A length in short: "10 min", "1 h 30 min", "45 s", "2 min 30 s"; "" when unknown. */
     fun short(seconds: Int): String {
         if (seconds <= 0) return ""
         val h = seconds / 3600; val m = seconds / 60 % 60; val s = seconds % 60
-        return listOfNotNull(h.takeIf { it > 0 }?.let { "$it h" }, m.takeIf { it > 0 }?.let { "$it min" }, s.takeIf { it > 0 }?.let { "$it s" })
+        return listOfNotNull(h.takeIf { it > 0 }?.let(::hours), m.takeIf { it > 0 }?.let(::minutes), s.takeIf { it > 0 }?.let(::secs))
             .joinToString(" ")
     }
 
@@ -93,13 +102,13 @@ object TimerTexts {
     fun boardLine(t: TimerBoard.Shown, now: Long): String {
         val length = short(t.totalSeconds)
         if (t.active) return length
-        val left = "${TimerBoard.format(t.secondsLeft(now))} left"
+        val left = T("timers.board.left", "time" to TimerBoard.format(t.secondsLeft(now)))
         return if (length.isEmpty()) left else "$length · $left"
     }
 
     /** A board row's time on the right: what's left ("8:11", "0:07"), or "Paused". */
-    fun boardTime(t: TimerBoard.Shown, now: Long): String = if (t.active) TimerBoard.format(t.secondsLeft(now)) else "Paused"
+    fun boardTime(t: TimerBoard.Shown, now: Long): String = if (t.active) TimerBoard.format(t.secondsLeft(now)) else T("timers.board.paused")
 
     /** The board's last line when it lists only some: "+2 more"; "" when it lists them all. */
-    fun boardMore(total: Int, shown: Int): String = if (total > shown) "+${total - shown} more" else ""
+    fun boardMore(total: Int, shown: Int): String = if (total > shown) T("timers.more", "count" to total - shown) else ""
 }

@@ -145,6 +145,12 @@ object HaLocale {
     @Volatile private var languageFromProfile = false
 
     /**
+     * The language the HA user's profile set, once it has (a frontend language: "de", "pt-BR"), else null: until then
+     * [current]'s is the browser's. The panel's own words follow it (VitroEngine.watchLanguage).
+     */
+    val profileLanguage: String? get() = if (languageFromProfile) current.language else null
+
+    /**
      * HA's frontend told which languages it has ([HaFrontend.languages]): a language still the browser's is matched
      * against them again, as `getLocalLanguage` would have on HA's page. Tells the listeners when it changes.
      */

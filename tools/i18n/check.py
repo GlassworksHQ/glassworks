@@ -1,0 +1,519 @@
+#!/usr/bin/env python3
+"""The catalogs' checks (docs/i18n.md, "Checks in CI"), for the panel's Kotlin catalogs and the web's.
+
+A catalog is a folder of `<lang>.json` files, flat keys to ICU MessageFormat texts in the subset every Glassworks
+formatter reads (pane-api's Message, kiln/packages/i18n's message.ts), English (`en.json`) the source. For each:
+
+- every text parses, in that subset;
+- every language is one of languages.json's, and has only keys English has;
+- a translation uses the same arguments as English, and its plurals give each form its language needs, and no form
+  it doesn't have (CLDR, languages.json);
+- every key the code asks for is in `en.json`, and every key in `en.json` is asked for.
+
+Where they are:
+
+- Kotlin: every `<module>/src/main/resources/dev/glassworks/i18n/<name>/`, asked for through a `Catalog("<name>")`
+  bound to a name in that module's code (`private val T = Catalog("timers")`, then `T("timers.board.title", ...)`).
+- Web: each `--web CATALOGS=SOURCES` pair (default: Kiln's, once it exists), a folder of `<namespace>/<lang>.json`
+  asked for as `t('key')` or `t("key", {...})` anywhere under SOURCES.
+
+A key is asked for by its literal, the call's first argument: a key built at run time can't be checked, so the code
+doesn't build them.
+
+And a ratchet (ratchet.json): per Gradle module, how many English texts are still written straight into the code
+rather than a catalog (what counts: [ui_literals]). A module's count may only go down: a higher one fails, and a lower
+one fails until `--update-ratchet` writes it, so the next change can't spend it.
+
+Exit 0 when all is well, 1 with each problem on its own line. Stdlib only.
+"""
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import json
+import os
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+LANGUAGES = ROOT / 'pane-api/src/main/resources/dev/glassworks/i18n/languages.json'
+RATCHET = Path(__file__).resolve().parent / 'ratchet.json'
+WEB_DEFAULT = ('kiln/apps/kiln/src/i18n/catalogs', 'kiln/apps/kiln/src')
+SKIP_DIRS = {'build', 'node_modules', '.gradle', '.git', '.next', 'dumps', '.kotlin'}
+
+
+# ------------------------------------------------------------------------------------------------ the message subset
+
+class MessageError(ValueError):
+    pass
+
+
+PLURAL_KEYS = {'zero', 'one', 'two', 'few', 'many', 'other'}
+EXACT = re.compile(r'=\d+$')
+
+
+@dataclass
+class Parsed:
+    arguments: set = field(default_factory=set)
+    plurals: list = field(default_factory=list)  # each plural's option keys
+
+
+def parse(src: str) -> Parsed:
+    """[src] in the subset, or a MessageError: the same parser as pane-api's Message and the web's message.ts."""
+    out = Parsed()
+    i = 0
+
+    def fail(what):
+        raise MessageError(f'{what} at {i}')
+
+    def ws():
+        nonlocal i
+        while i < len(src) and src[i].isspace():
+            i += 1
+
+    def word():
+        nonlocal i
+        start = i
+        while i < len(src) and not src[i].isspace() and src[i] not in ',{}':
+            i += 1
+        if i == start:
+            fail('expected a name')
+        return src[start:i]
+
+    def message(nested, in_plural):
+        nonlocal i
+        while i < len(src):
+            c = src[i]
+            if c == "'":
+                nxt = src[i + 1] if i + 1 < len(src) else ''
+                if nxt == "'":
+                    i += 2
+                    continue
+                if nxt in ('{', '}') or (in_plural and nxt == '#'):
+                    i += 1
+                    while True:
+                        if i >= len(src):
+                            fail('unclosed quote')
+                        if src[i] == "'":
+                            if i + 1 < len(src) and src[i + 1] == "'":
+                                i += 2
+                                continue
+                            i += 1
+                            break
+                        i += 1
+                    continue
+                i += 1
+                continue
+            if c == '}':
+                if nested:
+                    return
+                fail('unmatched }')
+            if c == '{':
+                argument(in_plural)
+                continue
+            i += 1
+        if nested:
+            fail('unclosed {')
+
+    def argument(in_plural):
+        nonlocal i
+        i += 1
+        ws()
+        name = word()
+        out.arguments.add(name)
+        ws()
+        if i < len(src) and src[i] == '}':
+            i += 1
+            return
+        if i >= len(src) or src[i] != ',':
+            fail('expected , or }')
+        i += 1
+        ws()
+        kind = word()
+        ws()
+        if kind == 'number':
+            if i >= len(src) or src[i] != '}':
+                fail('a number takes no style')
+            i += 1
+            return
+        if kind not in ('plural', 'select'):
+            fail(f'unknown type {kind}')
+        if i >= len(src) or src[i] != ',':
+            fail('expected ,')
+        i += 1
+        keys = []
+        while True:
+            ws()
+            if i < len(src) and src[i] == '}':
+                i += 1
+                break
+            if i >= len(src):
+                fail('unclosed {')
+            key = word()
+            if kind == 'plural' and key not in PLURAL_KEYS and not EXACT.match(key):
+                fail(f'not a plural form: {key}')
+            if key in keys:
+                fail(f'{key} twice')
+            keys.append(key)
+            ws()
+            if i >= len(src) or src[i] != '{':
+                fail('expected {')
+            i += 1
+            message(True, kind == 'plural' or in_plural)
+            i += 1
+        if 'other' not in keys:
+            fail(f'{kind} needs other')
+        if kind == 'plural':
+            out.plurals.append(keys)
+
+    message(False, False)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ catalogs
+
+@dataclass
+class Catalog:
+    """One catalog: its folder, a name for messages, and the keys its code asks for."""
+    name: str
+    folder: Path
+    used: set
+    # Where each used key is asked for, for the message.
+    where: dict
+
+
+def load_languages(path: Path = LANGUAGES) -> dict:
+    data = json.loads(path.read_text(encoding='utf-8'))
+    return {tag: {'categories': set(v['plural']) | {'other'}, 'counts': set(v['counts'])}
+            for tag, v in data.items() if not tag.startswith('_')}
+
+
+def walk(base: Path, pattern: str):
+    """Files and folders under [base] whose name matches [pattern], build output and dependencies left out."""
+    for d, dirs, files in os.walk(base):
+        dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS)
+        for name in dirs + sorted(files):
+            if fnmatch.fnmatch(name, pattern):
+                yield Path(d) / name
+
+
+def rel(p: Path, root: Path) -> str:
+    try:
+        return p.relative_to(root).as_posix()
+    except ValueError:
+        return p.as_posix()
+
+
+CATALOG_BINDING = re.compile(r'\b(?:val|var)\s+(\w+)\s*(?::\s*Catalog\s*)?=\s*Catalog\(\s*"([^"]+)"\s*\)')
+
+
+def kotlin_catalogs(root: Path) -> list[Catalog]:
+    """Every Kotlin catalog under [root], with the keys its module's code asks for."""
+    out = []
+    for folder in sorted(walk(root, 'i18n')):
+        parent = folder.as_posix()
+        if not folder.is_dir() or not parent.endswith('src/main/resources/dev/glassworks/i18n'):
+            continue
+        module = Path(parent[: -len('/src/main/resources/dev/glassworks/i18n')])
+        sources = [p for d in ('src/main/java', 'src/main/kotlin') if (module / d).is_dir() for p in walk(module / d, '*.kt')]
+        texts = {p: p.read_text(encoding='utf-8') for p in sources}
+        for cat in sorted(c for c in folder.iterdir() if c.is_dir()):
+            names = {m.group(1) for t in texts.values() for m in CATALOG_BINDING.finditer(t) if m.group(2) == cat.name}
+            used, where = set(), {}
+            for p, t in texts.items():
+                for n in names:
+                    for m in re.finditer(r'(?<![\w.])' + re.escape(n) + r'(?:\.text)?\(\s*"([^"\\$]+)"', t):
+                        used.add(m.group(1))
+                        where.setdefault(m.group(1), f'{rel(p, root)}:{t.count(chr(10), 0, m.start()) + 1}')
+            out.append(Catalog(f'{rel(module, root)}: {cat.name}', cat, used, where))
+    return out
+
+
+WEB_CALL = re.compile(r'''(?<![\w.$])t\(\s*(['"])([^'"\\$]+)\1''')
+WEB_SOURCES = ('.ts', '.tsx', '.js', '.mjs', '.svelte', '.vue', '.html')
+
+
+def web_catalogs(catalogs: Path, sources: Path, root: Path) -> list[Catalog]:
+    """Each namespace of a web catalog root: all of them share the keys asked for under [sources]."""
+    used, where = set(), {}
+    for p in walk(sources, '*'):
+        if p.suffix not in WEB_SOURCES or not p.is_file() or 'test' in p.relative_to(sources).parts:
+            continue
+        t = p.read_text(encoding='utf-8')
+        for m in WEB_CALL.finditer(t):
+            used.add(m.group(2))
+            where.setdefault(m.group(2), f'{rel(p, root)}:{t.count(chr(10), 0, m.start()) + 1}')
+    out = [Catalog(f'{rel(ns, root)}', ns, set(), {}) for ns in sorted(catalogs.iterdir()) if ns.is_dir()]
+    # The namespaces share the code: a key is used if asked for anywhere; each is checked against all of English.
+    for c in out:
+        c.used, c.where = used, where
+    return out
+
+
+def read_catalog(path: Path, problems: list, root: Path):
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as e:
+        problems.append(f'{rel(path, root)}: not JSON ({e})')
+        return None
+    if not isinstance(data, dict):
+        problems.append(f'{rel(path, root)}: not an object of keys to texts')
+        return None
+    out = {}
+    for k, v in data.items():
+        if not isinstance(v, str):
+            problems.append(f'{rel(path, root)}: {k} is not a string')
+        else:
+            out[k] = v
+    return out
+
+
+def check_catalogs(catalogs: list[Catalog], languages: dict, root: Path, shared_keys: bool = False) -> list[str]:
+    problems = []
+    english_all = {}
+    for c in catalogs:
+        en_path = c.folder / 'en.json'
+        if not en_path.is_file():
+            problems.append(f'{rel(c.folder, root)}: no en.json, the source every language is checked against')
+            continue
+        en = read_catalog(en_path, problems, root) or {}
+        english_all.update(en)
+        parsed_en = {}
+        for k, v in en.items():
+            try:
+                parsed_en[k] = parse(v)
+            except MessageError as e:
+                problems.append(f'{rel(en_path, root)}: {k}: {e} in {json.dumps(v, ensure_ascii=False)}')
+                continue
+            problems += plural_problems(rel(en_path, root), k, parsed_en[k], 'en', languages)
+        for f in sorted(c.folder.glob('*.json')):
+            lang = f.stem
+            if lang == 'en':
+                continue
+            where = rel(f, root)
+            if lang not in languages:
+                problems.append(f'{where}: {lang} is not a language in languages.json')
+                continue
+            texts = read_catalog(f, problems, root) or {}
+            for k, v in texts.items():
+                if k not in en:
+                    problems.append(f'{where}: {k} is not in en.json')
+                    continue
+                try:
+                    p = parse(v)
+                except MessageError as e:
+                    problems.append(f'{where}: {k}: {e} in {json.dumps(v, ensure_ascii=False)}')
+                    continue
+                if k in parsed_en and p.arguments != parsed_en[k].arguments:
+                    problems.append(f'{where}: {k} uses {sorted(p.arguments)}, English {sorted(parsed_en[k].arguments)}')
+                problems += plural_problems(where, k, p, lang, languages)
+        if not shared_keys:
+            problems += usage_problems(c, set(en), root)
+    if shared_keys and catalogs:
+        # Web namespaces: the code's keys against every namespace's English together.
+        c = catalogs[0]
+        problems += usage_problems(Catalog(rel(c.folder.parent, root), c.folder.parent, c.used, c.where), set(english_all), root)
+    return problems
+
+
+def plural_problems(where: str, key: str, parsed: Parsed, lang: str, languages: dict) -> list[str]:
+    out = []
+    info = languages[lang]
+    for forms in parsed.plurals:
+        named = {f for f in forms if not f.startswith('=')}
+        extra = named - info['categories']
+        if extra:
+            out.append(f'{where}: {key}: {lang} has no plural form {", ".join(sorted(extra))} '
+                       f'(it has {", ".join(sorted(info["categories"]))})')
+        missing = info['counts'] - named
+        if missing:
+            out.append(f'{where}: {key}: {lang} needs plural form {", ".join(sorted(missing))} too')
+    return out
+
+
+def usage_problems(c: Catalog, english: set, root: Path) -> list[str]:
+    out = []
+    for k in sorted(c.used - english):
+        out.append(f'{c.where.get(k, c.name)}: asks for {k}, which {rel(c.folder, root)}/en.json lacks')
+    for k in sorted(english - c.used):
+        out.append(f'{rel(c.folder, root)}/en.json: {k} is never asked for in the code')
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ the ratchet
+
+# The ratchet counts what a person could read: every literal in a module's main Kotlin code that looks like English
+# text (a word, and a space or a capital: so not "tnum", a prefs key or a catalog key), but
+# - not on a line that logs (Log.w, EspHomeLog.i, log(...), println) or in a comment;
+# - not an exception's or a check's message (error, require, check, throw ...Exception), which a person reads only in
+#   the log;
+# - not an identifier, a URL or a path (no space, and a `-_.:/@#=`), nor one word in capitals (an enum, an HTTP verb);
+# - not an entity's `name = "..."`: entity names stay English in 1.2 (docs/i18n.md);
+# - not a thread's, a bake's or a tag's name.
+# Matching only UI calls (setText, `text =`, a SettingsItem's title) missed most of it: the settings pass their texts
+# positionally, through helpers (switch("Full screen", ...)) and constants. This errs the other way, and counts the
+# odd string no one reads; the count only has to go down.
+TEMPLATE = re.compile(r'\$\{[^}]*\}|\$\w+')
+LOG_LINE = re.compile(r'\b\w*Log\.\w+\(|\blog\w*\(|\bwarn\w*\(|\bprintln\(|\bprint\(|System\.(?:out|err)')
+NOT_TEXT_BEFORE = re.compile(
+    r'(?:\b(?:error|require|requireNotNull|check|checkNotNull|TODO|assert)\s*\(\s*\{?\s*'
+    r'|\b\w*(?:Exception|Error)\(\s*|\bthrow\s+\w+\(\s*'
+    r'|\bTAG\s*(?::\s*String\s*)?=\s*|\bname\s*=\s*|\bThread\([^"\n]*,\s*|\bBakery\.bake\(\s*|\bnewThread\(\s*'
+    r'|@\w+\(\s*)$')
+IDENTIFIER = re.compile(r'^[^\s]*[-_.:/@#=][^\s]*$|^[A-Z0-9_]+$')
+
+
+def english(s: str) -> bool:
+    words = TEMPLATE.sub(' ', s).strip()
+    if not re.search(r'[A-Za-z]{2,}', words) or IDENTIFIER.match(words):
+        return False
+    return ' ' in words or bool(re.match(r'[A-Z]', words))
+
+
+def literals(code: str):
+    """The string literals on one line of Kotlin, each template (`$x`, `${...}`, quotes inside it too) made a space."""
+    i, n = 0, len(code)
+    while i < n:
+        if code[i] == "'":  # a char literal: '"' isn't a string
+            j = code.find("'", i + 2 if i + 1 < n and code[i + 1] == '\\' else i + 1)
+            i = (j + 1) if j > i else n
+            continue
+        if code[i] != '"':
+            i += 1
+            continue
+        start, i, out = i, i + 1, []
+        while i < n and code[i] != '"':
+            if code[i] == '\\':
+                out.append(code[i:i + 2]); i += 2
+            elif code.startswith('${', i):
+                depth, i = 1, i + 2
+                while i < n and depth:
+                    depth += {'{': 1, '}': -1}.get(code[i], 0)
+                    i += 1
+                out.append(' ')
+            else:
+                out.append(code[i]); i += 1
+        yield start, ''.join(out)
+        i += 1
+
+
+def ui_literals(text: str) -> int:
+    n = 0
+    in_comment = False
+    for line in text.splitlines():
+        s = line.strip()
+        if in_comment:
+            if '*/' in s:
+                in_comment = False
+            continue
+        if s.startswith('/*') and '*/' not in s:
+            in_comment = True
+            continue
+        if s.startswith(('//', '*', '/*', 'import ', 'package ')) or LOG_LINE.search(s):
+            continue
+        code = line.split(' // ')[0]
+        for start, content in literals(code):
+            if english(content) and not NOT_TEXT_BEFORE.search(code[:start]):
+                n += 1
+    return n
+
+
+def gradle_modules(root: Path) -> list[Path]:
+    """The Gradle modules that can draw text: not libs/, which don't depend on Glassworks, so have no catalog."""
+    return sorted(p.parent for p in walk(root, 'build.gradle.kts')
+                  if (p.parent / 'src/main').is_dir() and p.parent.relative_to(root).parts[:1] != ('libs',))
+
+
+def ratchet_counts(root: Path) -> dict:
+    out = {}
+    modules = gradle_modules(root)
+    for m in modules:
+        # A module nested in another (a test app) is its own: the outer one doesn't count it.
+        inner = [o for o in modules if o != m and m in o.parents]
+        n = 0
+        for d in ('src/main/java', 'src/main/kotlin'):
+            if (m / d).is_dir():
+                for p in walk(m / d, '*.kt'):
+                    if not any(o in p.parents for o in inner):
+                        n += ui_literals(p.read_text(encoding='utf-8'))
+        out[rel(m, root)] = n
+    return out
+
+
+def check_ratchet(counts: dict, baseline: dict) -> list[str]:
+    out = []
+    for m, n in sorted(counts.items()):
+        was = baseline.get(m, 0)
+        if n > was:
+            out.append(f'{m}: {n} English texts written straight into UI code, {was} before: new text goes through the '
+                       f'catalog (pane-api README, "Adding text")')
+        elif n < was:
+            out.append(f'{m}: {n} English texts in UI code, down from {was}: run tools/i18n/check.py --update-ratchet '
+                       f'so the count stays there')
+    for m in sorted(set(baseline) - set(counts) - {'_comment'}):
+        out.append(f'{m}: in ratchet.json but no longer a module: run tools/i18n/check.py --update-ratchet')
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ main
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap.add_argument('--root', type=Path, default=ROOT, help='the repo (default: this one)')
+    ap.add_argument('--kotlin', type=Path, action='append',
+                    help="a folder to find Kotlin modules' catalogs under (default: the repo)")
+    ap.add_argument('--web', action='append', metavar='CATALOGS=SOURCES',
+                    help=f'a web catalog root and the code that asks for its keys (default: {"=".join(WEB_DEFAULT)}, if there)')
+    ap.add_argument('--no-web', action='store_true', help='check no web catalogs')
+    ap.add_argument('--languages', type=Path, default=None, help='languages.json (default: pane-api\'s)')
+    ap.add_argument('--ratchet', type=Path, default=None, help='the ratchet baseline (default: tools/i18n/ratchet.json)')
+    ap.add_argument('--no-ratchet', action='store_true', help='check the catalogs only')
+    ap.add_argument('--update-ratchet', action='store_true', help='write the counts as they are now to the baseline')
+    a = ap.parse_args(argv)
+    root = a.root.resolve()
+    languages = load_languages(a.languages or root / LANGUAGES.relative_to(ROOT))
+    ratchet = a.ratchet or root / RATCHET.relative_to(ROOT)
+
+    problems = []
+    for k in a.kotlin or [root]:
+        problems += check_catalogs(kotlin_catalogs(k.resolve()), languages, root)
+    webs = [] if a.no_web else a.web if a.web is not None else ['='.join(WEB_DEFAULT)]
+    for w in webs:
+        cats, _, src = w.partition('=')
+        cats_p, src_p = root / cats, root / (src or cats)
+        if not cats_p.is_dir():
+            if a.web is not None:
+                problems.append(f'{cats}: no such folder')
+            continue
+        problems += check_catalogs(web_catalogs(cats_p, src_p, root), languages, root, shared_keys=True)
+
+    if not a.no_ratchet:
+        counts = ratchet_counts(root)
+        if a.update_ratchet:
+            old = json.loads(ratchet.read_text(encoding='utf-8')) if ratchet.is_file() else {}
+            # Once there is a baseline, a new module starts at 0 like any other.
+            grew = [m for m, n in counts.items() if n > old.get(m, 0)] if old else []
+            if grew:
+                problems += [f'{m}: {counts[m]} English texts in UI code, more than the {old.get(m, 0)} recorded: the '
+                             f'ratchet only goes down' for m in grew]
+            else:
+                body = {'_comment': old.get('_comment', ''), **dict(sorted(counts.items()))}
+                ratchet.write_text(json.dumps(body, indent=1, ensure_ascii=False) + '\n', encoding='utf-8', newline='\n')
+                print(f'wrote {rel(ratchet, root)}')
+        else:
+            baseline = json.loads(ratchet.read_text(encoding='utf-8')) if ratchet.is_file() else {}
+            problems += check_ratchet(counts, baseline)
+
+    for p in problems:
+        print(p)
+    if problems:
+        print(f'\n{len(problems)} problem(s). The rules: docs/i18n.md and the pane API README, "Adding text".', file=sys.stderr)
+        return 1
+    print('i18n: catalogs and ratchet OK')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

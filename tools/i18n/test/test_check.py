@@ -1,0 +1,180 @@
+"""tools/i18n/check.py: the catalog checks and the ratchet, on made-up repos in a temporary folder."""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import check  # noqa: E402
+
+REPO = HERE.parents[2]
+
+
+def write(root: Path, path: str, content) -> Path:
+    p = root / path
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(content if isinstance(content, str) else json.dumps(content, ensure_ascii=False), encoding='utf-8')
+    return p
+
+
+class Repo:
+    """A repo with pane-api's languages.json and one Kotlin module, `panes/demo`, whose code asks for [used]."""
+
+    def __init__(self, en, others=None, used=('demo.title',), code=None):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        write(self.root, 'pane-api/src/main/resources/dev/glassworks/i18n/languages.json',
+              check.LANGUAGES.read_text(encoding='utf-8'))
+        write(self.root, 'panes/demo/build.gradle.kts', '')
+        cat = 'panes/demo/src/main/resources/dev/glassworks/i18n/demo'
+        write(self.root, f'{cat}/en.json', en)
+        for lang, texts in (others or {}).items():
+            write(self.root, f'{cat}/{lang}.json', texts)
+        calls = '\n'.join(f'    val x{i} = T("{k}", "n" to 1)' for i, k in enumerate(used))
+        write(self.root, 'panes/demo/src/main/java/dev/glassworks/demo/Demo.kt',
+              code or f'package dev.glassworks.demo\n\nprivate val T = Catalog("demo")\n\nfun f() {{\n{calls}\n}}\n')
+
+    def problems(self, *extra):
+        import io
+        from contextlib import redirect_stdout, redirect_stderr
+        buf = io.StringIO()
+        with redirect_stdout(buf), redirect_stderr(io.StringIO()):
+            code = check.main(['--root', str(self.root), '--no-ratchet', *(extra or ['--no-web'])])
+        return code, [l for l in buf.getvalue().splitlines() if l and not l.startswith('i18n:')]
+
+    def close(self):
+        self.tmp.cleanup()
+
+
+class Subset(unittest.TestCase):
+    def test_the_shared_cases_parse_or_fail_as_the_formatters_do(self):
+        cases = json.loads((REPO / 'tools/i18n/message-vectors.json').read_text(encoding='utf-8'))['cases']
+        for c in cases:
+            with self.subTest(c['message']):
+                if c.get('error'):
+                    self.assertRaises(check.MessageError, check.parse, c['message'])
+                else:
+                    check.parse(c['message'])
+
+    def test_arguments_nested_ones_too(self):
+        p = check.parse('{a} {n, plural, one {# {b}} other {{c, select, x {{d}} other {}}}}')
+        self.assertEqual({'a', 'b', 'c', 'd', 'n'}, p.arguments)
+        self.assertEqual([['one', 'other']], p.plurals)
+
+
+class Catalogs(unittest.TestCase):
+    def run_repo(self, *args, **kw):
+        r = Repo(*args, **kw)
+        self.addCleanup(r.close)
+        return r.problems()
+
+    def test_a_good_catalog_passes(self):
+        code, problems = self.run_repo(
+            {'demo.title': '{n, plural, one {# timer} other {# timers}}'},
+            {'de': {'demo.title': '{n, plural, one {# Timer} other {# Timer}}'},
+             'pl': {'demo.title': '{n, plural, one {# minutnik} few {# minutniki} many {# minutników} other {# minutnika}}'}})
+        self.assertEqual((0, []), (code, problems))
+
+    def test_a_language_with_a_key_english_lacks(self):
+        _, problems = self.run_repo({'demo.title': 'Timers'}, {'de': {'demo.title': 'Timer', 'demo.extra': 'Mehr'}})
+        self.assertTrue(any('demo.extra is not in en.json' in p for p in problems), problems)
+
+    def test_placeholders_must_match_english(self):
+        _, problems = self.run_repo({'demo.title': 'Timers · {n}'}, {'de': {'demo.title': 'Timer · {count}'}})
+        self.assertTrue(any("uses ['count'], English ['n']" in p for p in problems), problems)
+
+    def test_plural_forms_the_language_lacks_or_needs(self):
+        _, problems = self.run_repo(
+            {'demo.title': '{n, plural, one {# timer} other {# timers}}'},
+            {'de': {'demo.title': '{n, plural, one {# Timer} few {# Timer} other {# Timer}}'},
+             'pl': {'demo.title': '{n, plural, one {# minutnik} other {# minutnika}}'}})
+        self.assertTrue(any('de has no plural form few' in p for p in problems), problems)
+        self.assertTrue(any('pl needs plural form few, many too' in p for p in problems), problems)
+
+    def test_english_plurals_are_checked_too(self):
+        _, problems = self.run_repo({'demo.title': '{n, plural, =1 {a timer} other {# timers}}'})
+        self.assertTrue(any('en needs plural form one too' in p for p in problems), problems)
+
+    def test_text_outside_the_subset(self):
+        _, problems = self.run_repo({'demo.title': '{n, date}'}, {'de': {'demo.title': '{n, plural, one {x}}'}})
+        self.assertTrue(any('en.json: demo.title: unknown type date' in p for p in problems), problems)
+        self.assertTrue(any('de.json: demo.title: plural needs other' in p for p in problems), problems)
+
+    def test_an_unknown_language(self):
+        _, problems = self.run_repo({'demo.title': 'Timers'}, {'xx': {'demo.title': 'Timers'}})
+        self.assertTrue(any('xx is not a language in languages.json' in p for p in problems), problems)
+
+    def test_a_key_the_code_asks_for_must_be_in_english_and_every_english_key_asked_for(self):
+        _, problems = self.run_repo({'demo.title': 'Timers', 'demo.unused': 'Nobody'}, used=('demo.title', 'demo.missing'))
+        self.assertTrue(any('Demo.kt:' in p and 'asks for demo.missing' in p for p in problems), problems)
+        self.assertTrue(any('demo.unused is never asked for' in p for p in problems), problems)
+
+    def test_only_a_name_bound_to_that_catalog_counts(self):
+        code = ('private val T = Catalog("demo")\nprivate val O = Catalog("other")\n'
+                'fun f() = T("demo.title") + O("other.key") + T.text("demo.more", emptyMap())\n')
+        _, problems = self.run_repo({'demo.title': 'A', 'demo.more': 'B'}, code=code)
+        self.assertEqual([], problems)
+
+    def test_web_catalogs_take_any_root(self):
+        r = Repo({'demo.title': 'Timers'})
+        self.addCleanup(r.close)
+        write(r.root, 'web/src/i18n/catalogs/setup/en.json', {'setup.title': 'Set up', 'setup.gone': 'Unused'})
+        write(r.root, 'web/src/i18n/catalogs/setup/de.json', {'setup.title': 'Einrichten {x}'})
+        write(r.root, 'web/src/App.ts', "const a = t('setup.title'); const b = t(\"setup.nope\", { n: 1 });\n")
+        code, problems = r.problems('--web', 'web/src/i18n/catalogs=web/src')
+        self.assertEqual(1, code)
+        self.assertTrue(any("uses ['x'], English []" in p for p in problems), problems)
+        self.assertTrue(any('App.ts:1: asks for setup.nope' in p for p in problems), problems)
+        self.assertTrue(any('setup.gone is never asked for' in p for p in problems), problems)
+
+    def test_the_repo_passes(self):
+        import io
+        from contextlib import redirect_stdout
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = check.main([])
+        self.assertEqual(0, code, buf.getvalue())
+
+
+class Ratchet(unittest.TestCase):
+    def test_what_counts_as_english_text(self):
+        count = check.ui_literals
+        self.assertEqual(1, count('label.text = "Hide timers"'))
+        self.assertEqual(1, count('switch("Full screen", { prefs.on })'))
+        self.assertEqual(1, count('val x = "Paused"'))
+        self.assertEqual(1, count('val x = "${a.name} is ready"'))
+        self.assertEqual(0, count('fontFeatureSettings = "tnum"'))
+        self.assertEqual(0, count('T("timers.board.title", "count" to n)'))
+        self.assertEqual(0, count('val a = "${T("timers.more", "count" to more)}"'))
+        self.assertEqual(0, count('Log.w(TAG, "Something broke")'))
+        self.assertEqual(0, count('error("No such pane")'))
+        self.assertEqual(0, count('throw IllegalStateException("Not ready")'))
+        self.assertEqual(0, count('// "A comment"'))
+        self.assertEqual(0, count('val url = "http://homeassistant.local:8123/x"'))
+        self.assertEqual(0, count('EntityInfo(name = "Screen brightness")'))
+        self.assertEqual(0, count('val m = "POST"'))
+
+    def test_a_count_may_only_go_down(self):
+        self.assertEqual([], check.check_ratchet({'core': 3}, {'core': 3}))
+        self.assertIn('new text goes through the catalog', check.check_ratchet({'core': 4}, {'core': 3})[0])
+        self.assertIn('--update-ratchet', check.check_ratchet({'core': 2}, {'core': 3})[0])
+        self.assertIn('new text goes through', check.check_ratchet({'panes/new': 1}, {})[0])
+
+    def test_update_refuses_to_raise_a_count(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write(root, 'panes/demo/build.gradle.kts', '')
+            write(root, 'panes/demo/src/main/java/A.kt', 'val a = "Hide timers"\n')
+            write(root, 'pane-api/src/main/resources/dev/glassworks/i18n/languages.json', check.LANGUAGES.read_text(encoding='utf-8'))
+            base = write(root, 'tools/i18n/ratchet.json', {'panes/demo': 0})
+            import io
+            from contextlib import redirect_stdout
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(1, check.main(['--root', d, '--no-web', '--update-ratchet']))
+            self.assertEqual({'panes/demo': 0}, json.loads(base.read_text(encoding='utf-8')))
+
+
+if __name__ == '__main__':
+    unittest.main()

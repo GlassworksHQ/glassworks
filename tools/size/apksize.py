@@ -142,6 +142,10 @@ def owner_of_file(path, parts, lint):
     for k, v in parts["libraries"].items():
         if any(path.startswith(p) for p in v.get("files", [])):
             return ("library", k), "other"
+    # A pane's Java resources: its catalog (dev/glassworks/i18n/<pane>/, docs/i18n.md).
+    for k, v in parts["panes"].items():
+        if any(path.startswith(p) for p in v.get("files", [])):
+            return ("pane", k), "other"
     return ("core", None), "other"
 
 
