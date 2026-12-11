@@ -77,7 +77,7 @@ internal class IslandIngressServer(
         }
         val cors = cors(req)
         if (req.method == "OPTIONS") {
-            if (cors.isEmpty()) return HttpResponse.text(403, "Not allowed")
+            if ("Access-Control-Allow-Origin" !in cors) return HttpResponse.text(403, "Not allowed")
             val asked = req.headers["access-control-request-headers"]?.trim().orEmpty()
             val allowed = if (TOKENS.matches(asked)) mapOf("Access-Control-Allow-Headers" to asked) else emptyMap()
             return HttpResponse(
