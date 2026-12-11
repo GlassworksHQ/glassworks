@@ -40,6 +40,8 @@ class VitroIslandServerTest {
         val body: String,
         val requestedWith: String? = null,
         val cookie: String? = null,
+        /** The target as the request line wrote it. */
+        val raw: String? = null,
     )
 
     private val haSeen = CopyOnWriteArrayList<Seen>()
@@ -88,7 +90,7 @@ class VitroIslandServerTest {
     }
 
     private fun fakeHa(req: HttpRequest): HttpResponse {
-        haSeen += Seen(req.target, req.method, req.headers["authorization"], String(req.body, Charsets.UTF_8), req.headers["x-requested-with"], req.headers["cookie"])
+        haSeen += Seen(req.target, req.method, req.headers["authorization"], String(req.body, Charsets.UTF_8), req.headers["x-requested-with"], req.headers["cookie"], req.rawTarget)
         return when {
             req.path == "/local/custom-card.js" ->
                 HttpResponse(200, mapOf("Content-Type" to "application/javascript; charset=utf-8"), "customElements.define('x-card', class {});".toByteArray())
@@ -1286,5 +1288,58 @@ class VitroIslandServerTest {
         val (code, _) = raw(ingress, "GET", "/api/hassio_ingress/fake-ingress-token/x@evil.example/y", mapOf("Cookie" to "ingress_session=0123abcdef"))
         assertEquals(200, code)
         assertEquals("/api/hassio_ingress/fake-ingress-token/x@evil.example/y", haSeen.single().target)
+    }
+
+    /**
+     * An ingress query reaches HA as the page sent it: a key given twice stays twice, an escape stays as written. So does
+     * the island origin's redirect there.
+     */
+    @Test
+    fun anIngressQueryGoesAsItWasSent() {
+        val ingress = ingressOrigin()
+        val target = "/api/hassio_ingress/fake-ingress-token/x?item=a&item=b&q=a%20b&e="
+        assertEquals(200, get(ingress + target, headers = mapOf("Cookie" to "ingress_session=0123abcdef"), capability = false).code)
+        assertEquals(target, haSeen.single().raw)
+        val base = island.ensureStarted()
+        assertEquals(ingress + target, get(base + target, capability = false).location)
+        assertEquals(ingress + target, get(base + island.capPath + target, capability = false).location)
+    }
+
+    /**
+     * HA's redirect of a POST within ingress goes back to the page, at the same path on the ingress origin: the browser
+     * goes on. One out of ingress is refused, as a GET's is.
+     */
+    @Test
+    fun aPostsRedirectWithinIngressGoesBackToThePage() {
+        val ingress = ingressOrigin()
+        val cookies = mapOf("Cookie" to "ingress_session=0123abcdef")
+        val hop = get("$ingress/api/hassio_ingress/fake-ingress-token/hop", "POST", "{}", headers = cookies, capability = false)
+        assertEquals(302, hop.code)
+        assertEquals("$ingress/api/hassio_ingress/fake-ingress-token/x", hop.location)
+        assertEquals("not followed here", listOf("/api/hassio_ingress/fake-ingress-token/hop"), haSeen.map { it.target })
+        assertEquals(502, get("$ingress/api/hassio_ingress/fake-ingress-token/away", "POST", "{}", headers = cookies, capability = false).code)
+    }
+
+    /**
+     * Stopped with its owner, the ingress origin stays stopped: a request still in flight can't start it again (it gets
+     * a 503). The owner starting again reopens it.
+     */
+    @Test
+    fun theIngressOriginStaysStoppedWithItsOwner() {
+        val alone = dev.glassworks.engine.vitro.island.IslandIngressServer({ null }, { haBase })
+        alone.ensureStarted()
+        alone.stop()
+        assertEquals(503, alone.redirect("/api/hassio_ingress/fake-ingress-token/x").status)
+        assertNull("not started again", alone.origin)
+        alone.reopen()
+        assertEquals(307, alone.redirect("/api/hassio_ingress/fake-ingress-token/x").status)
+        alone.stop()
+
+        ingressOrigin()
+        island.stop()
+        assertNull(island.ingressOrigin)
+        val base = island.ensureStarted()
+        assertEquals(307, get("$base/api/hassio_ingress/fake-ingress-token/x", capability = false).code)
+        assertNotNull("started again with its owner", island.ingressOrigin)
     }
 }
