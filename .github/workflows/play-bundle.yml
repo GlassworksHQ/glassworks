@@ -3,7 +3,7 @@
 # Developer API.
 #
 #   gh workflow run play-bundle.yml --ref main                    # the latest generic-android release's version
-#   gh workflow run play-bundle.yml --ref main -f version=1.1.1
+#   gh workflow run play-bundle.yml --ref main -f version=1.1.2   # 1.1.2 is the first release with the play build
 #   git push origin HEAD:test-build/play-<name>                   # a test build of a branch, never for upload
 #   gh run download <run-id> -n glassworks-play-<version>
 #
@@ -86,6 +86,11 @@ jobs:
           ref: ${{ env.BUILD_REF }}
           path: build-src
           persist-credentials: false
+
+      - name: The release has the play build
+        run: |
+          [ -f build-src/frames/generic-android/android/src/play/AndroidManifest.xml ] ||
+            { echo "::error::generic-android-v$VERSION has no play build type; the first release with it is 1.1.2"; exit 1; }
 
       # AGP 9.3 / Gradle 9.8 / Kotlin 2.4 need JDK 17+; the app is developed on Temurin 21.
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
