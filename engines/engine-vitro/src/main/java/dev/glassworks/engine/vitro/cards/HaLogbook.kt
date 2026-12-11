@@ -255,6 +255,49 @@ internal object HaLogbook {
         return message
     }
 
+    /** HA's `LogbookNameDetail`: how much of a row's entity naming shows, least to most. */
+    enum class NameDetail { NONE, ENTITY, DEVICE, AREA }
+
+    /**
+     * `hui-logbook-card`'s `_getAutoNameDetail`: the least detail the card's entities need to stay unambiguous. One
+     * entity needs no name; all on one device, the entity's; all in one area, its device's; otherwise its area too. An
+     * entity with no device (or no area) is a group of its own, so it never lets the level collapse.
+     */
+    fun autoNameDetail(entityIds: List<String>): NameDetail {
+        if (entityIds.size <= 1) return NameDetail.NONE
+        val devices = HashSet<String?>()
+        val areas = HashSet<String?>()
+        for (id in entityIds) {
+            val entry = HaDisplay.registry[id]
+            devices += entry?.deviceId?.takeIf { it in HaDisplay.devices }
+            areas += if (entry == null) null else HaDisplay.areaOf(id)?.takeIf { it in HaDisplay.areas }
+        }
+        if (devices.size == 1 && null !in devices) return NameDetail.ENTITY
+        if (areas.size == 1 && null !in areas) return NameDetail.DEVICE
+        return NameDetail.AREA
+    }
+
+    /**
+     * `entityDisplay`: a row's subject (the entity's own name, else its device's, else its id) and its context, the
+     * [detail]'s parts joined with " ▸ " (`area`: area ▸ parent device ▸ device; `device`: parent device ▸ device; the
+     * device only for an entity with a name of its own, whose subject it isn't). An entity HA's registry doesn't list
+     * is named as its state is, with no context (`computeEntityNameParts`).
+     */
+    fun entityDisplay(entityId: String, s: EntityState, detail: NameDetail): Pair<String, String?> {
+        val entry = HaDisplay.registry[entityId] ?: return s.friendlyName to null
+        val entityName = entry.name?.trim()?.takeIf { it.isNotEmpty() }
+        val deviceName = entry.deviceId?.let { HaDisplay.devices[it] }
+        val parentName = entry.deviceId?.let { HaDisplay.deviceParents[it] }?.let { HaDisplay.devices[it] }
+        val areaName = HaDisplay.areaOf(entityId)?.let { HaDisplay.areas[it]?.name }
+        val qualifier = if (entityName != null) deviceName else null
+        val parts = when (detail) {
+            NameDetail.NONE, NameDetail.ENTITY -> emptyList()
+            NameDetail.DEVICE -> listOf(parentName, qualifier)
+            NameDetail.AREA -> listOf(areaName, parentName, qualifier)
+        }
+        return (entityName ?: deviceName ?: entityId) to parts.filter { !it.isNullOrEmpty() }.joinToString(" ▸ ").ifEmpty { null }
+    }
+
     /** `entityDisplay(...).primary`: the entity's own name, else its device's, else its id. */
     fun entityPrimary(entityId: String, s: EntityState): String {
         val parts = HaDisplay.nameParts(entityId, s.friendlyName)

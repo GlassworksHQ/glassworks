@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.cards.LogbookList
 import dev.glassworks.engine.vitro.cards.LogbookRow
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -26,6 +27,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -413,5 +415,119 @@ class LogbookCardTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf(android.graphics.Color.TRANSPARENT), dots())
         assertTrue(texts(c).toString(), "Not_home" in texts(c))
+    }
+
+    // ---- A card of several entities: HA's list rows (`_renderList`, `_getAutoNameDetail`) ----
+
+    /**
+     * A card of [entities] (each `id` to its friendly name), their registry entries ([registry], `list_for_display`'s
+     * compressed form), devices and areas, with [rows] for them.
+     */
+    private fun listCard(entities: List<Pair<String, String>>, registry: String, devices: String, areas: String, rows: JSONArray): LogbookCardView {
+        HaDisplay.applyAreas(JSONArray(areas))
+        HaDisplay.applyDevices(JSONArray(devices))
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray(registry)).put("entity_categories", JSONObject()))
+        val store = EntityStore()
+        entities.forEach { (id, name) -> store.putLocal(EntityState(id, "off", mapOf("friendly_name" to name))) }
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haUser = { JSONObject().put("is_admin", false) },
+            callWs = { _, done -> done(true, JSONArray(), null) },
+            subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", rows)); {} },
+            now = { now },
+        )
+        val ids = JSONArray().apply { entities.forEach { put(it.first) } }
+        return LogbookCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "logbook").put("target", JSONObject().put("entity_id", ids))))
+    }
+
+    private fun change(id: String, state: String, agoSec: Double) = JSONObject().put("entity_id", id).put("state", state).put("when", nowSec - agoSec)
+
+    @After fun forgetRegistries() {
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray()).put("entity_categories", JSONObject()))
+        HaDisplay.applyDevices(JSONArray())
+        HaDisplay.applyAreas(JSONArray())
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun entitiesInDifferentAreasShowEachRowsArea() {
+        // `_getAutoNameDetail`: no shared device or area, so `area`: each row's second line names its area.
+        val c = listCard(listOf("lock.front" to "Front door", "binary_sensor.bed_window" to "Bedroom window"),
+            """[{"ei": "lock.front", "en": "Front door", "ai": "hall"}, {"ei": "binary_sensor.bed_window", "en": "Bedroom window", "ai": "bedroom"}]""",
+            "[]", """[{"area_id": "hall", "name": "Hall"}, {"area_id": "bedroom", "name": "Bedroom"}]""",
+            JSONArray().put(change("lock.front", "unlocked", 600.0)).put(change("binary_sensor.bed_window", "on", 1200.0)))
+        show(c, 400)
+        val t = texts(c)
+        assertTrue(t.toString(), "Front door" in t && "Bedroom window" in t)
+        assertTrue("each row's area: $t", "Hall" in t && "Bedroom" in t)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun entitiesSharingAnAreaShowTheirDeviceAndNotTheArea() {
+        // All in one area: `device`, the parent device ▸ device of an entity with a name of its own.
+        val c = listCard(listOf("lock.front" to "Front door Lock", "lock.back" to "Back door Lock"),
+            """[{"ei": "lock.front", "en": "Lock", "di": "d1", "ai": "hall"}, {"ei": "lock.back", "en": "Lock", "di": "d2", "ai": "hall"}]""",
+            """[{"id": "d1", "name": "Front door", "area_id": "hall"}, {"id": "d2", "name": "Back door", "area_id": "hall"}]""",
+            """[{"area_id": "hall", "name": "Hall"}]""",
+            JSONArray().put(change("lock.front", "unlocked", 600.0)).put(change("lock.back", "locked", 1200.0)))
+        show(c, 400)
+        val t = texts(c)
+        assertTrue("the devices: $t", "Front door" in t && "Back door" in t)
+        assertFalse("not the area they share: $t", "Hall" in t)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun entitiesSharingADeviceShowNoContext() {
+        val c = listCard(listOf("lock.front" to "Door Lock", "binary_sensor.front" to "Door Contact"),
+            """[{"ei": "lock.front", "en": "Lock", "di": "d1", "ai": "hall"}, {"ei": "binary_sensor.front", "en": "Contact", "di": "d1", "ai": "hall"}]""",
+            """[{"id": "d1", "name": "Door", "area_id": "hall"}]""", """[{"area_id": "hall", "name": "Hall"}]""",
+            JSONArray().put(change("lock.front", "unlocked", 600.0)).put(change("binary_sensor.front", "on", 1200.0)))
+        show(c, 400)
+        val t = texts(c)
+        assertTrue(t.toString(), "Lock" in t && "Contact" in t)
+        assertFalse("no device or area: $t", "Door" in t || "Hall" in t)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun anEntityWithNoNameInItsRegistryEntryIsNamedByItsId() {
+        // `entityDisplay`'s primary: the entity's own name, else its device's, else its id; never the friendly name.
+        val c = listCard(listOf("lock.front" to "Front door", "lock.back" to "Back door"),
+            """[{"ei": "lock.front", "ai": "hall"}, {"ei": "lock.back", "en": "Back door", "ai": "porch"}]""",
+            "[]", """[{"area_id": "hall", "name": "Hall"}, {"area_id": "porch", "name": "Porch"}]""",
+            JSONArray().put(change("lock.front", "unlocked", 600.0)).put(change("lock.back", "locked", 1200.0)))
+        show(c, 400)
+        val t = texts(c)
+        assertTrue(t.toString(), "lock.front" in t && "Front door" !in t)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aDevicesMainEntityIsNamedByItsDeviceWhichItsContextDoesntRepeat() {
+        // An entity with no name of its own is its device's main one: its subject is the device, so its context is the
+        // area alone, not "Hall ▸ Front door" (`deviceQualifier`).
+        val c = listCard(listOf("lock.front" to "Front door", "binary_sensor.bed_window" to "Bedroom window"),
+            """[{"ei": "lock.front", "di": "d1"}, {"ei": "binary_sensor.bed_window", "en": "Bedroom window", "ai": "bedroom"}]""",
+            """[{"id": "d1", "name": "Front door", "area_id": "hall"}]""",
+            """[{"area_id": "hall", "name": "Hall"}, {"area_id": "bedroom", "name": "Bedroom"}]""",
+            JSONArray().put(change("lock.front", "unlocked", 600.0)).put(change("binary_sensor.bed_window", "on", 1200.0)))
+        show(c, 400)
+        val t = texts(c)
+        assertTrue(t.toString(), "Front door" in t && "Hall" in t)
+        assertFalse(t.toString(), "Hall ▸ Front door" in t)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aListRowsContextAndTimeAreOnALineUnderItsSubjectAndValue() {
+        val c = listCard(listOf("lock.front" to "Front door", "binary_sensor.bed_window" to "Bedroom window"),
+            """[{"ei": "lock.front", "en": "Front door", "ai": "hall"}, {"ei": "binary_sensor.bed_window", "en": "Bedroom window", "ai": "bedroom"}]""",
+            "[]", """[{"area_id": "hall", "name": "Hall"}, {"area_id": "bedroom", "name": "Bedroom"}]""",
+            JSONArray().put(change("lock.front", "unlocked", 600.0)).put(change("binary_sensor.bed_window", "on", 1200.0)))
+        show(c, 400)
+        fun view(text: String) = all(c).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == text }
+        fun top(v: View) = IntArray(2).also(v::getLocationInWindow)[1]
+        val subject = view("Front door")
+        val area = view("Hall")
+        assertTrue("the context under the subject", top(area) >= top(subject) + subject.height)
     }
 }

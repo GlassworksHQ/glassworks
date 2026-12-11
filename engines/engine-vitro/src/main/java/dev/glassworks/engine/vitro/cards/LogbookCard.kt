@@ -306,7 +306,8 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val v = row(e, firstOfDay, lastOfDay)
             rowViews += v to e
             // An inline row grows with its value's lines (`grid-auto-rows: minmax(40px, auto)`).
-            list.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, if (inline) WRAP_CONTENT else ctx.px(60f)))
+            // A row grows with its lines (an inline row's value, a list row's two).
+            list.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         updateFloating()
     }
@@ -348,7 +349,9 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             // HA opens its logbook detail dialog, which only its frontend has (HaLogbook.openEntryDetail).
             e.entityId?.let { eid -> setGuardedClickListener { HaLogbook.openEntryDetail(ctx, eid) } }
         }
-        row.addView(LogbookNode(ctx.context, color, ctx.theme.dividerColor, ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]) ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt(), unavailable, firstOfDay, lastOfDay),
+        // A list row's dot sits on its first line (`--dot-pos: 20px`); an inline row's in its middle.
+        row.addView(LogbookNode(ctx.context, color, ctx.theme.dividerColor, ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]) ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt(), unavailable, firstOfDay, lastOfDay,
+            dotTopDp = if (inline) null else 20f),
             LinearLayout.LayoutParams(ctx.px(28f), MATCH_PARENT).apply { marginEnd = ctx.px(8f) })
 
         val body = FrameLayout(ctx.context)
@@ -367,31 +370,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             body.clipChildren = false
             list.clipChildren = false
         }
-        val line = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val text = listOfNotNull(entityName(e), value.ifEmpty { null }).joinToString(" ")
-        if (!inline) line.addView(extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply {
-            this.text = text
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        if (!inline) cause(e)?.let { icon ->
-            line.addView(MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.secondaryTextColor) },
-                LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(8f) })
-        }
-        if (!inline) {
-            line.addView(extLabel(ctx, 12f, ctx.theme.secondaryTextColor).apply {
-                this.text = timeText((e.whenSec * 1000).toLong())
-                gravity = Gravity.END
-                minWidth = ctx.px(72f)
-                maxLines = 1
-            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
-            line.addView(MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", ctx.theme.secondaryTextColor) },
-                LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginStart = ctx.px(8f) })
-            body.addView(line, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        }
+        if (!inline) body.addView(listContent(e, value), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (!lastOfDay) {
             body.addView(View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) },
                 FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1), Gravity.BOTTOM))
@@ -399,6 +378,71 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         row.addView(body, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         row.contentDescription = listOfNotNull(entityName(e), value, timeText((e.whenSec * 1000).toLong())).joinToString(", ")
         return row
+    }
+
+    /**
+     * A list row (`_renderList`, `.entry.layout-list .content`): 8 px above and below, 4 px between its lines. The first,
+     * its subject (500, cut short with an ellipsis) and its value (end-aligned, at most 60 %); the second, at 12 px in the
+     * secondary color, its context (`entityDisplay`'s secondary, cut short) and, at its end, the cause's 20 px badge and
+     * the time chip. Then the 24 px chevron, 8 px on, in the middle.
+     */
+    private fun listContent(e: LogbookEntry, value: String): View {
+        val id = e.entityId
+        val s = id?.let { ctx.store[it] }
+        // `computeLogbookItem`: `entityDisplay` with the entity's state, else the row's own name; `_entityName` then
+        // falls back to the entity's formatted name, else its id.
+        val display = if (id != null && s != null) HaLogbook.entityDisplay(id, s, HaLogbook.autoNameDetail(ids)) else null
+        val subject = display?.first ?: e.name ?: id?.let { ctx.store[it]?.displayName ?: it }.orEmpty()
+        fun label(size: Float, color: Int, weight: Int = Inter.REGULAR) = TextView(ctx.context).apply {
+            textSize = size
+            setTextColor(color)
+            cssTypeface = VitroFonts.typeface(ctx.context, weight, size)
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val subjectView = label(14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { text = subject }
+        val valueView = label(14f, ctx.theme.primaryTextColor).apply {
+            text = value
+            gravity = Gravity.END
+            // `overflow-wrap: anywhere` within its 60 %: a long value wraps.
+            maxLines = Int.MAX_VALUE
+            ellipsize = null
+        }
+        lineBox(ctx, subjectView, 14f, 1.6f, cumulative = true)
+        lineBox(ctx, valueView, 14f, 1.6f, cumulative = true)
+        val context = label(12f, ctx.theme.secondaryTextColor).apply { text = display?.second.orEmpty() }
+        lineBox(ctx, context, 12f, 1.6f, cumulative = true)
+        val badge = HaLogbook.rowCause(e, usersFeed.users) { eid -> ctx.store[eid] }?.let { c ->
+            logbookCauseBadge(ctx, c, usersFeed.users, fallbackIcon = c.brandDomain?.let(::domainIcon))
+        }
+        val time = label(12f, ctx.theme.secondaryTextColor).apply {
+            text = timeText((e.whenSec * 1000).toLong())
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            // .time-chip: at least 4.5em (6em with AM/PM), tabular figures.
+            minWidth = ctx.px(12f * if (HaFormat.useAmPm()) 6f else 4.5f)
+            fontFeatureSettings = "tnum"
+        }
+        val second = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(context, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            badge?.let { addView(it, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(8f) }) }
+            addView(time, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
+        }
+        val content = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, ctx.px(8f), 0, ctx.px(8f))
+            addView(LogbookListPrimary(ctx.context, subjectView, valueView, ctx.px(8f)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(second, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(4f) })
+        }
+        return LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(content, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", ctx.theme.secondaryTextColor) },
+                LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginStart = ctx.px(8f) })
+        }
     }
 
     /**
@@ -566,13 +610,15 @@ internal class LogbookNode(
     private val unavailable: Boolean,
     private val trimTop: Boolean,
     private val trimBottom: Boolean,
+    /** The dot's center from the top, in dp (a list row's first line); null for the middle (an inline row's). */
+    private val dotTopDp: Float? = null,
 ) : View(context) {
     private val dp = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
-        val cy = height / 2f
+        val cy = dotTopDp?.let { it * dp } ?: (height / 2f)
         paint.style = Paint.Style.FILL
         paint.color = rail
         if (!trimTop) canvas.drawRect(cx - dp, 0f, cx + dp, cy - 9f * dp, paint)
