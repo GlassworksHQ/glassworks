@@ -2770,23 +2770,15 @@ class HaDashboardClientTest {
         server.otherPanels = mapOf("light" to "light")
         dev.glassworks.engine.vitro.data.HaText.reset() // no other test's strings: the panel's first are the classpath's
         try {
-            val c = connected()
+            // A connection that answers the user's language subscription, so its events reach the client.
+            val c = connected(connect = userDataConnect(JSONObject().put("id", "u1").put("is_admin", true), null))
+            awaitCondition("language subscribed") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "language" } }
             c.fetchDashboard("light")
             fun titles() = listener.configs.filter { it.first == "light" }.map { it.second.views.single().title }
             awaitCondition("the Lights panel") { titles().isNotEmpty() }
             // New strings, then a locale change that fetches none (a number format, not a language): only the strings
             // are new, and the panel is made again with them. A language would fetch its own strings, and their
             // install would make the panel again over this one.
-            // HA's own strings this connection installs (HaFrontend's cache, from an earlier test) land first: one landing
-            // after the test's would make the panel again with them, over the test's.
-            val quiet = System.currentTimeMillis() + 5_000
-            var seen = dev.glassworks.engine.vitro.data.HaText.version
-            while (System.currentTimeMillis() < quiet) {
-                Thread.sleep(400)
-                val now = dev.glassworks.engine.vitro.data.HaText.version
-                if (now == seen) break
-                seen = now
-            }
             dev.glassworks.engine.vitro.data.HaText.install("en", mapOf("panel.light" to "Luces"))
             val sub = server.commands("frontend/subscribe_user_data").first { it.optString("key") == "language" }
             server.pushEvent(sub.getInt("id"), JSONObject().put("value", JSONObject().put("number_format", "decimal_comma")))
