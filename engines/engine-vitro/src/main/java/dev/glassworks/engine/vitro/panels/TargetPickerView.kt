@@ -56,7 +56,7 @@ internal class TargetPickerView(
     private val theme = ctx.theme
     private val surface = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val search: EditText
-    private val chips = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private val chips = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
     private val list = ListView(ctx.context)
     private var section: TargetPickerItems.Type? = null
     private var rows: List<TargetPickerItems.Row> = emptyList()
@@ -107,17 +107,18 @@ internal class TargetPickerView(
             }
             setPadding(ctx.px(12f), 0, ctx.px(12f), 0)
         }
-        field.addView(MdiIconView(ctx.context).apply { setIcon("mdi:magnify", theme.primaryTextColor) }, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
+        field.addView(MdiIconView(ctx.context).apply { setIcon("mdi:magnify", theme.primaryTextColor) }, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(8f) })
         search = EditText(ctx.context).apply {
             background = null
-            setPadding(ctx.px(8f), 0, 0, 0)
+            setPadding(0, 0, 0, 0)
             hint = HaText.ui("ui.common.search").ifEmpty { "Search" }
             setHintTextColor(theme.secondaryTextColor)
             setTextColor(theme.primaryTextColor)
-            textSize = 16f
+            // `ha-input-search`'s 14 px.
+            textSize = 14f
             isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_SEARCH
-            typeface = Inter.typeface(ctx.context, Inter.REGULAR, 16f)
+            typeface = Inter.typeface(ctx.context, Inter.REGULAR, 14f)
         }
         field.addView(search, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         surface.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(40f)).apply {
@@ -198,8 +199,9 @@ internal class TargetPickerView(
         )
         for ((type, key) in sections) {
             if (type == null) {
+                // `.separator`: 32 px tall in a 1 px border all round, so the row is 34 px, the chips at its top.
                 chips.addView(View(ctx.context).apply { setBackgroundColor(color("ha-color-border-neutral-quiet", theme.dividerColor)) },
-                    LinearLayout.LayoutParams(ctx.px(2f), ctx.px(32f)).apply { marginStart = ctx.px(8f) })
+                    LinearLayout.LayoutParams(ctx.px(2f), ctx.px(34f)).apply { marginStart = ctx.px(8f) })
                 continue
             }
             val on = section == type
