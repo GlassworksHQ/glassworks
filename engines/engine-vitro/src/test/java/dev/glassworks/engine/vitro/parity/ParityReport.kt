@@ -190,7 +190,9 @@ object ParityCompare {
             var hit: Pair<VitroText, Int>? = null
             var elidedHit: Pair<VitroText, Int>? = null
             val slotV = render.slots.getOrNull(t.slot)
-            for (vt in candidates) {
+            // A run that is the whole text first: HA's "Entities" chip is Vitro's "Entities" chip, not the word in a
+            // sentence an earlier view holds ("Select areas, devices, entities or labels…").
+            for (vt in candidates.sortedByDescending { it.normalized.trim().equals(needle, ignoreCase = true) }) {
                 val idx = shownOccurrence(render, vt, needle, used[vt] ?: 0, slotV)
                 if (idx < 0) continue
                 val cut = ParityViews.elided(vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1) && !haCut

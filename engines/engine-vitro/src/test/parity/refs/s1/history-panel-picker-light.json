@@ -320,21 +320,271 @@
    "transform": "none"
   }
  ],
- "states": {},
+ "states": {
+  "light.kitchen_ceiling": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Kitchen Lights Ceiling",
+    "brightness": 200
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "light.kitchen_island": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Kitchen Lights Island"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "sensor.living_room_temperature": {
+   "s": "21.3",
+   "a": {
+    "friendly_name": "Climate Sensor Temperature",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "state_class": "measurement"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "binary_sensor.front_door": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Front Door",
+    "device_class": "door"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "switch.coffee_maker": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Coffee Maker"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "sensor.phone_battery": {
+   "s": "88",
+   "a": {
+    "friendly_name": "Phone Battery",
+    "unit_of_measurement": "%",
+    "device_class": "battery",
+    "state_class": "measurement"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  }
+ },
  "templates": {},
  "display": {
-  "entities": [],
-  "devices": [],
+  "entities": [
+   {
+    "ei": "binary_sensor.front_door",
+    "pl": "zha",
+    "en": "Front Door",
+    "ai": "hallway"
+   },
+   {
+    "ei": "light.kitchen_ceiling",
+    "pl": "hue",
+    "di": "device-1",
+    "en": "Ceiling"
+   },
+   {
+    "ei": "light.kitchen_island",
+    "pl": "hue",
+    "di": "device-1",
+    "en": "Island"
+   },
+   {
+    "ei": "sensor.living_room_temperature",
+    "pl": "zha",
+    "di": "device-2",
+    "en": "Temperature"
+   },
+   {
+    "ei": "sensor.phone_battery",
+    "pl": "mobile_app",
+    "en": "Phone Battery"
+   },
+   {
+    "ei": "switch.coffee_maker",
+    "pl": "shelly",
+    "di": "device-3"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Kitchen Lights",
+    "area_id": "kitchen"
+   },
+   {
+    "id": "device-2",
+    "name": "Climate Sensor",
+    "area_id": "living_room"
+   },
+   {
+    "id": "device-3",
+    "name": "Coffee Maker",
+    "area_id": "kitchen"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "living_room",
+    "name": "Living Room",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "hallway",
+    "name": "Hallway",
+    "floor_id": "ground"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0
+   }
+  ],
   "requested": {
-   "domains": [],
+   "domains": [
+    "binary_sensor",
+    "light",
+    "sensor",
+    "switch"
+   ],
    "platforms": []
   },
   "icons": {
-   "entity_component": {},
+   "entity_component": {
+    "binary_sensor": {
+     "_": {
+      "default": "mdi:radiobox-blank",
+      "state": {
+       "on": "mdi:checkbox-marked-circle"
+      }
+     },
+     "door": {
+      "default": "mdi:door-closed",
+      "state": {
+       "on": "mdi:door-open"
+      }
+     }
+    },
+    "light": {
+     "_": {
+      "default": "mdi:lightbulb",
+      "state": {
+       "off": "mdi:lightbulb-off"
+      },
+      "state_attributes": {
+       "effect": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:star-off"
+        }
+       }
+      }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "battery": {
+      "default": "mdi:battery-unknown",
+      "range": {
+       "0": "mdi:battery-alert",
+       "10": "mdi:battery-10",
+       "20": "mdi:battery-20",
+       "30": "mdi:battery-30",
+       "40": "mdi:battery-40",
+       "50": "mdi:battery-50",
+       "60": "mdi:battery-60",
+       "70": "mdi:battery-70",
+       "80": "mdi:battery-80",
+       "90": "mdi:battery-90",
+       "100": "mdi:battery"
+      }
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    },
+    "switch": {
+     "_": {
+      "default": "mdi:toggle-switch-variant",
+      "state": {
+       "off": "mdi:toggle-switch-variant-off"
+      }
+     }
+    }
+   },
    "entity": {}
   },
   "translations": {
-   "entity_component": {},
+   "entity_component": {
+    "component.binary_sensor.entity_component._.state.off": "Off",
+    "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
+    "component.binary_sensor.entity_component.door.state.off": "Closed",
+    "component.binary_sensor.entity_component.door.state.on": "Open",
+    "component.light.entity_component._.state.off": "Off",
+    "component.light.entity_component._.state.on": "On",
+    "component.light.entity_component._.state_attributes.brightness.name": "Brightness",
+    "component.light.entity_component._.state_attributes.color_mode.name": "Color mode",
+    "component.light.entity_component._.state_attributes.color_mode.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.color_mode.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.color_mode.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.color_mode.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.color_mode.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.color_mode.state.white": "White",
+    "component.light.entity_component._.state_attributes.color_mode.state.xy": "XY",
+    "component.light.entity_component._.state_attributes.color_temp_kelvin.name": "Color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.effect.name": "Effect",
+    "component.light.entity_component._.state_attributes.effect.state.off": "Off",
+    "component.light.entity_component._.state_attributes.effect_list.name": "Available effects",
+    "component.light.entity_component._.state_attributes.max_color_temp_kelvin.name": "Maximum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.min_color_temp_kelvin.name": "Minimum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.supported_color_modes.name": "Available color modes",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery",
+    "component.sensor.entity_component.temperature.name": "Temperature",
+    "component.switch.entity_component._.state.off": "Off",
+    "component.switch.entity_component._.state.on": "On"
+   },
    "entity": {}
   }
  },

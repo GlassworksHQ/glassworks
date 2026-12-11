@@ -167,6 +167,32 @@ class ParityExtraTextTest {
     }
 
     /**
+     * HA's "Entities" chip and the sentence "Select entities or labels" behind it: the chip's text is Vitro's chip, a run
+     * that is the whole text, even when a run holding the word comes first, so the sentence is whole for its own.
+     */
+    @Test
+    fun aTextIsAWholeRunBeforeAWordInAnother() {
+        val content = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label("Select entities or labels"))
+            addView(label("Entities"))
+        }
+        val render = render(content, slotW = 400)
+        val d = ctx.resources.displayMetrics.density.toDouble()
+        val ref = ParityReference(java.io.File("none.png"), org.json.JSONObject()
+            .put("slots", org.json.JSONArray().put(org.json.JSONObject().put("x", 0).put("y", 0).put("w", 400 / d).put("h", 80 / d)))
+            .put("texts", org.json.JSONArray().apply {
+                for (t in listOf("Entities", "Select entities or labels")) {
+                    put(org.json.JSONObject().put("slot", 0).put("text", t).put("x", 0).put("y", 0).put("w", 100).put("h", 16).put("size", 14))
+                }
+            }))
+        val case = ParityCase.parse("c", org.json.JSONObject().put("card", org.json.JSONObject().put("type", "tile")))
+        val m = ParityCompare.measureStructure(case, ref, render)
+        assertEquals(emptyList<String>(), m.missingTexts)
+        assertEquals(emptyList<String>(), m.extraTexts)
+    }
+
+    /**
      * The capture keeps at most [ParityReference.TEXT_CAP] runs (`lib/texts.mjs`). A reference that holds that many may
      * lack texts HA shows, so what Vitro shows beyond them isn't judged (and the harness says so), rather than failed.
      */
