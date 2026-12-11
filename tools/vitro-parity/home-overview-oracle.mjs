@@ -11,7 +11,7 @@
 //
 // What it touches: reads HA's source from ~/.cache/glassworks-perf/src (branches.mjs fetch; this adds the folders it
 // needs that branches.mjs doesn't to that sparse checkout), reads and writes
-// engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/{home-overview,light-panel}/*.json. No network but that git
+// engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/{home-overview,light-panel,climate-panel}/*.json. No network but that git
 // sparse checkout, no Home Assistant.
 //
 //   node tools/vitro-parity/home-overview-oracle.mjs          # write each fixture's `expected`
@@ -104,12 +104,22 @@ const STUBS = {
     export const computeAlertActiveStates = (entityId) => { switch (entityId.substr(0, entityId.indexOf("."))) {
       case "alarm_control_panel": return ["triggered"]; case "cover": return ["open"]; case "lock": return ["jammed", "unlocked", "open"]; default: return ["on"]; } };
     export const isAlertActive = (stateObj) => computeAlertActiveStates(stateObj.entity_id).includes(stateObj.state);`,
-  // The tile features' support checks the Lights panel's tiles import through areas-strategy-helper.ts, each a Lit
-  // element's module that pulls in HA's UI. The panel asks for no feature (`computeAreaTileCardConfig(hass, false)`),
-  // so none is ever called: each throws, and a fixture that reaches one fails the oracle rather than guessing.
-  ...Object.fromEntries(["alarm-modes", "cover-open-close", "fan-speed", "light-brightness", "lock-commands", "target-temperature"].map((f) => {
+  // The tile features' support checks the panels' tiles import through areas-strategy-helper.ts, each from a Lit
+  // element's module that pulls in HA's UI: each check, its FromState and what it reads (computeDomain, supportsFeature,
+  // the feature bits, lightSupportsBrightness), copied from the pinned source.
+  ...Object.fromEntries(Object.entries({
+    "alarm-modes": `(s) => dom(s) === "alarm_control_panel"`,
+    "cover-open-close": `(s) => dom(s) === "cover" && (sf(s, 1) || sf(s, 2))`,
+    "fan-speed": `(s) => dom(s) === "fan" && sf(s, 1)`,
+    "light-brightness": `(s) => dom(s) === "light" && (s.attributes.supported_color_modes?.some((m) => ["hs", "xy", "rgb", "rgbw", "rgbww", "color_temp", "brightness", "white"].includes(m)) || false)`,
+    "lock-commands": `(s) => dom(s) === "lock"`,
+    "target-temperature": `(s) => (dom(s) === "climate" && (sf(s, 1) || sf(s, 2))) || (dom(s) === "water_heater" && sf(s, 1))`,
+  }).map(([f, fromState]) => {
     const name = "supports" + f.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join("") + "CardFeature";
-    return [`card-features/hui-${f}-card-feature`, `export const ${name} = () => { throw new Error("${name} isn't stood in for"); };`];
+    return [`card-features/hui-${f}-card-feature`, `const dom = (s) => s.entity_id.substr(0, s.entity_id.indexOf("."));
+      const sf = (s, feature) => (s.attributes.supported_features & feature) !== 0;
+      const fromState = ${fromState};
+      export const ${name} = (hass, context) => { const stateObj = context.entity_id ? hass.states[context.entity_id] : undefined; if (!stateObj) return false; return fromState(stateObj); };`];
   })),
   // src/data/usage_prediction.ts
   "data/usage_prediction": `export const getCommonControlsUsagePrediction = (hass) => hass.callWS({ type: "usage_prediction/common_control" });`,
@@ -155,12 +165,14 @@ function under(root, rel) {
 const FRONTEND_MODULES = {
   homeOverview: "src/panels/lovelace/strategies/home/home-overview-view-strategy.ts",
   light: "src/panels/light/strategies/light-view-strategy.ts",
+  climate: "src/panels/climate/strategies/climate-view-strategy.ts",
 };
 const frontendModule = (name) =>
   // eslint-disable-next-line no-unsanitized/method -- an allowlisted module, checked to stay under the pinned frontend (under)
   import(pathToFileURL(under(SRC, FRONTEND_MODULES[name])).href);
 const { HomeOverviewViewStrategy } = await frontendModule("homeOverview");
 const { LightViewStrategy } = await frontendModule("light");
+const { ClimateViewStrategy } = await frontendModule("climate");
 
 // The fixture folders below are literal paths from the repo's root: nothing else is listed or read.
 process.chdir(REPO);
@@ -177,6 +189,12 @@ const GENERATORS = [
     dir: "light-panel",
     files: fs.readdirSync("engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/light-panel"),
     generate: (fx, hass) => LightViewStrategy.generate({ type: "light" }, hass),
+  },
+  // `CLIMATE_LOVELACE_VIEW_CONFIG`'s: the Climate panel takes none either.
+  {
+    dir: "climate-panel",
+    files: fs.readdirSync("engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/climate-panel"),
+    generate: (fx, hass) => ClimateViewStrategy.generate({ type: "climate" }, hass),
   },
 ];
 

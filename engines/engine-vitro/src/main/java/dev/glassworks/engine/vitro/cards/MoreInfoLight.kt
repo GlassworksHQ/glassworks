@@ -1,0 +1,502 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.LightColor
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A light's dialog ([MoreInfoLightView]), inside HA's 24 px `.content`, filling the sheet's height. */
+internal object MoreInfoLightPresenter : MoreInfoPresenter {
+    override val domains = setOf("light")
+    override val padding = MoreInfoPadding.CONTENT
+
+    override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
+        val view = MoreInfoLightView(host, entityId)
+        MoreInfoFlex.mount(host, view)
+        return object : MoreInfoBinding {
+            override fun bind(state: EntityState?) = view.bind(state)
+            override fun release() = view.release()
+        }
+    }
+}
+
+/**
+ * `more-info-light` (frontend 20261125.5, #1908, #1897): the state header (the brightness as its state), then
+ * `.controls`: a light without brightness gets `ha-state-control-toggle`; any other its main control
+ * (`ha-state-control-light-brightness`, `light-color-rgb-picker` or `light-color-temp-picker`, 130 px wide and 45vh
+ * tall within 200–320 px), the `ha-icon-button-group` (power, then the brightness, color and color temperature
+ * toggles after a separator, and white after another), and the favorite colors (an entity with a registry entry: its
+ * own, else HA's defaults for its color modes). Under them, the effect menu in the select container.
+ */
+internal class MoreInfoLightView(private val host: MoreInfoHost, private val entityId: String) : LinearLayout(host.ctx.context) {
+    private val ctx: VitroCardContext = host.ctx
+    private val header = MoreInfoStateHeader(ctx)
+    private val controls = LinearLayout(ctx.context).apply {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+    }
+    // `ha-state-control-toggle` with the bulb icons (a light without brightness).
+    private val toggle = HaControlSwitchView(ctx, "mdi:lightbulb-on", "mdi:lightbulb-off").apply {
+        onToggle = { on -> host.optimisticToggle(entityId, "light", on) }
+    }
+    private val main = FrameLayout(ctx.context)
+    private val slider = VerticalSliderPillView(ctx.context, ctx.theme.activeColor("light")).apply {
+        contentDescription = HaText.ui("ui.card.light.brightness")
+        min = 1f
+        // `ha-control-slider` min 1: the slider never turns the light off; `brightness_pct` as HA sends it.
+        onRelease = { pct ->
+            val p = pct.coerceIn(1, 100)
+            val next = ctx.store[entityId]?.let { it.copy(state = "on", attributes = it.attributes + ("brightness" to Math.round(p * 255.0 / 100.0).toInt())) }
+            ctx.callOptimistic(next, "light", "turn_on", JSONObject().put("entity_id", entityId).put("brightness_pct", p))
+        }
+    }
+    private val wheel = RgbColorWheelView(ctx.context).apply { onRelease = { c -> setColor(c, null) } }
+    private var temp: ColorTempSliderView? = null
+    private var tempRange: Pair<Int, Int>? = null
+    private val bar = LinearLayout(ctx.context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = GradientDrawable().apply {
+            cornerRadius = 28f * ctx.dp
+            setColor(0x1A8B9197)
+        }
+    }
+    private val power = iconButton("mdi:power", HaText.ui("ui.dialogs.more_info_control.light.toggle")) {
+        val s = ctx.store[entityId] ?: return@iconButton
+        ctx.callService("light", if (s.state == "on") "turn_off" else "turn_on", JSONObject().put("entity_id", entityId), null)
+    }
+    private val white = iconButton("mdi:file-word-box", HaText.ui("ui.dialogs.more_info_control.light.set_white")) {
+        ctx.callService("light", "turn_on", JSONObject().put("entity_id", entityId).put("white", true), null)
+    }
+    private val modeButtons = LightMode.values().associateWith { LightModeButton(ctx.context, it, ctx.theme) }
+    private val favorites = FavoriteColorsView(ctx)
+    private val effect = HaControlSelectMenu(ctx, "mdi:creation", "")
+    private val effectRow = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }
+    private val effectBox: View
+    private var mode = LightMode.BRIGHTNESS
+    private var built: String? = null
+
+    /** The registry entry's `options.light.favorite_colors`: unknown until HA answers, then the entry's (or none). */
+    private var entryAnswered = false
+    private var hasEntry = false
+    private var savedFavorites: JSONArray? = null
+    private var released = false
+    private var wheelRequested = false
+
+    init {
+        orientation = VERTICAL
+        addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // `.controls` (flex: 1): centred between the header and the effect menu ([MoreInfoFlex]).
+        MoreInfoFlex.addGap(this)
+        addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        MoreInfoFlex.addGap(this)
+        // `.controls:not(:last-child)`: the select container's `<div>` always follows, so 24 px under the controls.
+        addView(View(ctx.context), LayoutParams(MATCH_PARENT, ctx.px(24f)))
+        effectRow.addView(effect, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+        effectBox = selectContainer(ctx, effectRow)
+        addView(effectBox)
+        modeButtons.forEach { (k, b) ->
+            applyHaRipple(b, 999f, ctx.theme.dark)
+            b.setOnGuardedClick {
+                if (b.isEnabled) {
+                    mode = k
+                    host.lightMainControl(k)
+                    bind(ctx.store[entityId])
+                }
+            }
+        }
+        favorites.onPick = { color ->
+            val data = JSONObject().put("entity_id", entityId)
+            for (k in color.keys()) data.put(k, color.get(k))
+            ctx.callService("light", "turn_on", data, null)
+        }
+        effect.onPick = pick@{ v ->
+            val s = ctx.store[entityId] ?: return@pick
+            if (v.isEmpty() || s.attributes["effect"]?.toString() == v) return@pick
+            ctx.callService("light", "turn_on", JSONObject().put("entity_id", entityId).put("effect", v), null)
+        }
+        askEntry()
+    }
+
+    /** HA's dialog reads the entity's registry entry (`config/entity_registry/get`): its favorite colors. */
+    private fun askEntry() {
+        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, _ ->
+            ctx.main.post {
+                if (released) return@post
+                entryAnswered = true
+                val entry = (result as? JSONObject)?.takeIf { ok }
+                hasEntry = entry != null
+                savedFavorites = entry?.optJSONObject("options")?.optJSONObject("light")?.optJSONArray("favorite_colors")
+                // `favorite_colors: null` is "the defaults", as a key left out.
+                if (entry?.optJSONObject("options")?.optJSONObject("light")?.isNull("favorite_colors") == true) savedFavorites = null
+                bind(ctx.store[entityId])
+            }
+        }
+    }
+
+    fun release() {
+        released = true
+    }
+
+    private fun iconButton(icon: String, label: String, onClick: () -> Unit) = FrameLayout(ctx.context).apply {
+        addView(MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        contentDescription = label
+        isClickable = true
+        applyHaRipple(this, 999f, ctx.theme.dark)
+        setOnGuardedClick { if (isEnabled) onClick() }
+    }
+
+    private fun separator() = View(ctx.context).apply {
+        setBackgroundColor(CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.15f))
+    }
+
+    /** The main control's height: `45vh`, within 200–320 px. */
+    private fun controlHeightDp(): Float = (ctx.context.resources.configuration.screenHeightDp * 0.45f).coerceIn(200f, 320f)
+
+    /** Builds `.controls` for the light's capabilities, again only when they change. */
+    private fun build(caps: Caps, s: EntityState) {
+        val key = "$caps ${s.attributes["min_color_temp_kelvin"]} ${s.attributes["max_color_temp_kelvin"]}"
+        if (key == built) return
+        built = key
+        controls.removeAllViews()
+        main.removeAllViews()
+        bar.removeAllViews()
+        val h = ctx.px(controlHeightDp())
+        // `.controls > *:not(:last-child)`: 24 px between its children.
+        fun add(v: View, lp: LayoutParams) {
+            if (controls.childCount > 0) lp.topMargin = ctx.px(24f)
+            controls.addView(v, lp)
+        }
+        if (!caps.brightness) add(toggle, LayoutParams(ctx.px(130f), h))
+        if (caps.brightness || caps.color || caps.colorTemp) {
+            main.addView(slider, FrameLayout.LayoutParams(ctx.px(130f), h, Gravity.CENTER))
+            if (caps.color) main.addView(wheel, FrameLayout.LayoutParams(h, h, Gravity.CENTER))
+            if (caps.colorTemp) {
+                val minK = (s.attributes["min_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MIN_K
+                val maxK = (s.attributes["max_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MAX_K
+                temp = ColorTempSliderView(ctx.context, minK, maxK).apply {
+                    contentDescription = HaText.ui("ui.card.light.color_temperature")
+                    onRelease = { k -> setColor(LightColor.kelvinToArgb(k), k) }
+                }
+                tempRange = minK to maxK
+                main.addView(temp, FrameLayout.LayoutParams(ctx.px(130f), h, Gravity.CENTER))
+            } else {
+                temp = null
+            }
+            add(main, LayoutParams(MATCH_PARENT, h))
+            val b = ctx.px(48f)
+            fun sep() = bar.addView(separator(), LayoutParams(ctx.px(1f).coerceAtLeast(1), ctx.px(40f)).apply { setMargins(ctx.px(1f), 0, ctx.px(1f), 0) })
+            if (caps.brightness) bar.addView(power, LayoutParams(b, b))
+            if (caps.color || caps.colorTemp) {
+                sep()
+                bar.addView(modeButtons.getValue(LightMode.BRIGHTNESS), LayoutParams(b, b))
+            }
+            if (caps.color) bar.addView(modeButtons.getValue(LightMode.COLOR), LayoutParams(b, b))
+            if (caps.colorTemp) bar.addView(modeButtons.getValue(LightMode.TEMP), LayoutParams(b, b))
+            if (caps.white) {
+                sep()
+                bar.addView(white, LayoutParams(b, b))
+            }
+            add(bar, LayoutParams(WRAP_CONTENT, b).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            add(favorites, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        }
+    }
+
+    fun bind(s: EntityState?) {
+        s ?: return
+        val caps = Caps.of(s)
+        build(caps, s)
+        // `.wheel.color`: HA's own color wheel picture, from its `/static`, the button's CSS background, so only a
+        // light with the color button loads it.
+        if (caps.color && !wheelRequested) {
+            wheelRequested = true
+            val button = modeButtons.getValue(LightMode.COLOR)
+            ctx.loadImage("/static/images/color_wheel.png", button, public = true) { bmp -> button.wheelImage = bmp }
+        }
+        val unavailable = s.state == "unavailable"
+        // `_stateOverride`: the brightness, as `formatEntityAttributeValue` writes it, while it has one.
+        val brightness = s.attributes["brightness"]?.takeIf { it is Number && it.toDouble() != 0.0 }
+        header.bind(s, MoreInfoStateHeader.stateOf(s, ctx.now(), brightness?.let { HaStateDisplay.attributeValue(s, "brightness", it, ctx.haConfig()) }))
+        // `stateColorCss(stateObj, "on" | "off")`.
+        toggle.bind(s.state == "on", HaStateColor.of(ctx, s, "on") ?: ctx.theme.activeColor("light"),
+            HaStateColor.of(ctx, s, "off") ?: disabledColor(ctx), !unavailable)
+        // The main control: brightness unless the toggles picked another the light has.
+        if (mode == LightMode.COLOR && !caps.color || mode == LightMode.TEMP && !caps.colorTemp) mode = LightMode.BRIGHTNESS
+        slider.visibility = if (mode == LightMode.BRIGHTNESS && caps.brightness) VISIBLE else GONE
+        wheel.visibility = if (mode == LightMode.COLOR) VISIBLE else GONE
+        temp?.visibility = if (mode == LightMode.TEMP) VISIBLE else GONE
+        modeButtons.forEach { (k, b) ->
+            b.chosen = k == mode
+            b.isEnabled = !unavailable
+            b.alpha = if (unavailable) 0.5f else 1f
+        }
+        // ha-state-control-light-brightness and light-color-temp-picker: `.disabled` while unavailable.
+        slider.isEnabled = !unavailable
+        temp?.isEnabled = !unavailable
+        for (v in listOf(power, white)) {
+            v.isEnabled = !unavailable
+            v.alpha = if (unavailable) 0.5f else 1f
+        }
+        // ha-state-control-light-brightness: the state's color, or the light's `rgb_color` lifted for contrast.
+        slider.setActiveColor(brightnessColor(s))
+        slider.active = s.isActive
+        if (!slider.adjusting) slider.setPercent(if (s.state == "on") s.brightnessPct ?: 0 else 0)
+        (s.attributes["rgb_color"] as? List<*>)?.let { rgb ->
+            val c = rgb.take(3).map { (it as? Number)?.toInt() ?: 0 }
+            if (c.size == 3 && !wheel.dragging) wheel.setColor(LightColor.pack(c[0], c[1], c[2]))
+        }
+        (s.attributes["color_temp_kelvin"] as? Number)?.toInt()?.let { k -> temp?.takeIf { !it.adjusting }?.setKelvin(k) }
+        bindFavorites(s, caps, unavailable)
+        bindEffect(s, unavailable)
+    }
+
+    /** `showFavoriteColors`: an entry, a light that takes a color or a temperature, and favorites not emptied. */
+    private fun bindFavorites(s: EntityState, caps: Caps, unavailable: Boolean) {
+        val show = entryAnswered && hasEntry && (caps.color || caps.colorTemp) && (savedFavorites == null || savedFavorites!!.length() > 0)
+        favorites.visibility = if (show) VISIBLE else GONE
+        if (!show) return
+        val list = savedFavorites?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: defaultFavorites(s, caps)
+        favorites.bind(list, unavailable)
+    }
+
+    private fun bindEffect(s: EntityState, unavailable: Boolean) {
+        val list = s.attributes["effect_list"]
+        val show = s.supports(MoreInfoGaps.LIGHT_EFFECT) && list != null
+        effectBox.visibility = if (show) VISIBLE else GONE
+        if (!show) return
+        effect.setLabel(HaDisplay.attributeName(s, "effect"))
+        // `_renderEffectIcon`: the effect's attribute icon (none for an effect without one); the slot's without a value.
+        val value = s.attributes["effect"]?.toString()
+        effect.setIcon(if (value == null) "mdi:creation" else HaDisplay.attributeIcon(s, "effect", value))
+        val options = MoreInfoSheetLists.list(s, "effect_list").map { it to HaStateDisplay.attributeValue(s, "effect", it, ctx.haConfig()) }
+        effect.bind(options, s.attributes["effect"]?.toString(), !unavailable)
+    }
+
+    /** The light's color for the brightness slider (`ha-state-control-light-brightness`). */
+    private fun brightnessColor(s: EntityState): Int {
+        val rgb = (s.attributes["rgb_color"] as? List<*>)?.mapNotNull { (it as? Number)?.toDouble() }
+        if (rgb != null && rgb.size >= 3) return TileCardView.contrastLightColor(rgb[0], rgb[1], rgb[2])
+        return HaStateColor.of(ctx, s) ?: ctx.theme.activeColor("light")
+    }
+
+    /** Sets a light's color (and color temperature, when [kelvin] is given) optimistically, then calls HA. */
+    private fun setColor(color: Int, kelvin: Int?) {
+        val rgb = listOf(LightColor.red(color), LightColor.green(color), LightColor.blue(color))
+        val next = ctx.store[entityId]?.let { cur ->
+            val attrs = cur.attributes.toMutableMap()
+            attrs["rgb_color"] = rgb
+            if (kelvin != null) {
+                attrs["color_temp_kelvin"] = kelvin
+                attrs["color_mode"] = "color_temp"
+            } else {
+                attrs.remove("color_temp_kelvin")
+                attrs["color_mode"] = "rgb"
+            }
+            cur.copy(state = "on", attributes = attrs)
+        }
+        val data = JSONObject().put("entity_id", entityId)
+        if (kelvin != null) data.put("color_temp_kelvin", kelvin) else data.put("rgb_color", JSONArray().put(rgb[0]).put(rgb[1]).put(rgb[2]))
+        ctx.callOptimistic(next, "light", "turn_on", data)
+    }
+
+    /** HA's `lightSupports*` (`data/light.ts`), from `supported_color_modes` alone. */
+    internal data class Caps(val brightness: Boolean, val color: Boolean, val colorTemp: Boolean, val white: Boolean) {
+        companion object {
+            private val COLOR = setOf("hs", "xy", "rgb", "rgbw", "rgbww")
+            private val BRIGHTNESS = COLOR + setOf("color_temp", "brightness", "white")
+
+            fun of(s: EntityState): Caps {
+                val modes = MoreInfoSheetLists.list(s, "supported_color_modes").toSet()
+                return Caps(modes.any { it in BRIGHTNESS }, modes.any { it in COLOR }, "color_temp" in modes, "white" in modes)
+            }
+        }
+    }
+
+    companion object {
+        /** HA's `DEFAULT_COLORED_COLORS`. */
+        private val COLORED = listOf(listOf(127, 172, 255), listOf(215, 150, 255), listOf(255, 158, 243), listOf(255, 110, 84))
+
+        /**
+         * HA's `computeDefaultFavoriteColors`: four color temperatures across the light's range (with a temperature),
+         * or four whites from 2000 to 6500 K as RGB (a color light without one), then four colors (a color light).
+         */
+        internal fun defaultFavorites(s: EntityState, caps: Caps): List<JSONObject> {
+            val out = ArrayList<JSONObject>()
+            if (caps.colorTemp) {
+                val min = (s.attributes["min_color_temp_kelvin"] as? Number)?.toDouble() ?: 2000.0
+                val max = (s.attributes["max_color_temp_kelvin"] as? Number)?.toDouble() ?: 6500.0
+                for (i in 0 until 4) out += JSONObject().put("color_temp_kelvin", Math.round(min + (max - min) / 3 * i).toInt())
+            } else if (caps.color) {
+                for (i in 0 until 4) {
+                    val (r, g, b) = HaColorTempBarView.temperatureToRgb(Math.round(2000 + 4500.0 / 3 * i).toDouble())
+                    out += JSONObject().put("rgb_color", JSONArray().put(r).put(g).put(b))
+                }
+            }
+            if (caps.color) COLORED.forEach { (r, g, b) -> out += JSONObject().put("rgb_color", JSONArray().put(r).put(g).put(b)) }
+            return out
+        }
+    }
+}
+
+/**
+ * `ha-more-info-favorites` of `ha-more-info-light-favorite-colors`: `ha-favorite-color-button`s, 40 px circles 16 px
+ * apart, wrapped and centred within 250 px; a light color (luminosity over 0.8) gets a 1 px `--divider-color` border.
+ * A tap turns the light on in that color (`_apply`: the favorite's own keys).
+ */
+internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
+    var onPick: ((JSONObject) -> Unit)? = null
+    private var shown: List<String> = emptyList()
+    private var colors: List<JSONObject> = emptyList()
+
+    fun bind(favorites: List<JSONObject>, disabled: Boolean) {
+        val keys = favorites.map { it.toString() }
+        if (keys != shown) {
+            shown = keys
+            colors = favorites
+            removeAllViews()
+            favorites.forEachIndexed { i, f ->
+                val rgb = rgbOf(f)
+                addView(View(ctx.context).apply {
+                    val light = luminosity(rgb) > 0.8
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(rgb)
+                        setStroke(ctx.px(1f).coerceAtLeast(1), if (light) ctx.theme.dividerColor else Color.TRANSPARENT)
+                    }
+                    contentDescription = HaText.ui("ui.dialogs.more_info_control.light.favorite_color.set", "number" to (i + 1))
+                    isClickable = true
+                    setOnGuardedClick { if (isEnabled) onPick?.invoke(colors[i]) }
+                })
+            }
+        }
+        for (i in 0 until childCount) {
+            val v = getChildAt(i)
+            v.isEnabled = !disabled
+            v.alpha = if (disabled) 0.5f else 1f
+        }
+    }
+
+    private val size get() = ctx.px(40f)
+    private val gap get() = ctx.px(16f)
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val perRow = ((ctx.px(250f) + gap) / (size + gap)).coerceAtLeast(1)
+        val n = childCount
+        for (i in 0 until n) getChildAt(i).measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY))
+        val cols = minOf(n, perRow)
+        val rows = if (n == 0) 0 else (n + perRow - 1) / perRow
+        setMeasuredDimension(if (cols == 0) 0 else cols * size + (cols - 1) * gap, if (rows == 0) 0 else rows * size + (rows - 1) * gap)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val perRow = ((ctx.px(250f) + gap) / (size + gap)).coerceAtLeast(1)
+        val n = childCount
+        for (i in 0 until n) {
+            val row = i / perRow
+            val inRow = minOf(perRow, n - row * perRow)
+            val rowW = inRow * size + (inRow - 1) * gap
+            val x0 = (width - rowW) / 2
+            val col = i % perRow
+            val x = x0 + col * (size + gap)
+            val y = row * (size + gap)
+            getChildAt(i).layout(x, y, x + size, y + size)
+        }
+    }
+
+    private companion object {
+        /** `ha-favorite-color-button`'s color: a temperature through `temperature2rgb`, else its RGB (or HS). */
+        fun rgbOf(f: JSONObject): Int {
+            f.optJSONArray("rgb_color")?.let { return Color.rgb(it.optInt(0), it.optInt(1), it.optInt(2)) }
+            f.optJSONArray("rgbw_color")?.let { return Color.rgb(it.optInt(0), it.optInt(1), it.optInt(2)) }
+            f.optJSONArray("rgbww_color")?.let { return Color.rgb(it.optInt(0), it.optInt(1), it.optInt(2)) }
+            f.optJSONArray("hs_color")?.let { return LightColor.hsvToArgb(it.optDouble(0).toFloat(), (it.optDouble(1) / 100).toFloat(), 1f) }
+            if (f.has("color_temp_kelvin")) {
+                val (r, g, b) = HaColorTempBarView.temperatureToRgb(f.optDouble("color_temp_kelvin"))
+                return Color.rgb(r, g, b)
+            }
+            return Color.WHITE
+        }
+
+        /** HA's `luminosity` (relative luminance, sRGB). */
+        fun luminosity(c: Int): Double {
+            fun ch(v: Int): Double {
+                val x = v / 255.0
+                return if (x <= 0.03928) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * ch(Color.red(c)) + 0.7152 * ch(Color.green(c)) + 0.0722 * ch(Color.blue(c))
+        }
+    }
+}
+
+/**
+ * `ha-state-control-toggle`'s `ha-control-switch`, vertical and reversed (`state-control-styles.ts`: 130 px thick,
+ * 45vh tall within 200–320 px, `--ha-border-radius-6xl` corners, 6 px padding, a 24 px icon): the background in the off
+ * color, or the on color once checked, at 20 %; the half-height button at the bottom in the off color with [iconOff],
+ * at the top in the on color with [iconOn] once checked, its icon white. A tap toggles ([onToggle]); disabled, it's at
+ * half opacity and takes none. The assumed-state pair of buttons isn't drawn (#1898).
+ */
+internal class HaControlSwitchView(
+    private val ctx: VitroCardContext,
+    private val iconOn: String,
+    private val iconOff: String,
+) : FrameLayout(ctx.context) {
+    var onToggle: ((Boolean) -> Unit)? = null
+    private var checked = false
+    private var onColor = ctx.theme.activeColor("light")
+    private var offColor = disabledColor(ctx)
+    private val background = GradientDrawable().apply { cornerRadius = 36f * ctx.dp }
+    private val buttonFill = GradientDrawable().apply { cornerRadius = 30f * ctx.dp }
+    private val button = FrameLayout(ctx.context).apply { background = buttonFill }
+    private val icon = MdiIconView(ctx.context)
+
+    init {
+        setBackground(background)
+        val pad = ctx.px(6f)
+        setPadding(pad, pad, pad, pad)
+        button.addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        addView(button)
+        isClickable = true
+        contentDescription = HaText.ui("ui.card.common.toggle")
+        setOnGuardedClick { if (isEnabled) onToggle?.invoke(!checked) }
+    }
+
+    fun bind(on: Boolean, onColor: Int, offColor: Int, enabled: Boolean) {
+        checked = on
+        this.onColor = onColor
+        this.offColor = offColor
+        isEnabled = enabled
+        alpha = if (enabled) 1f else 0.5f
+        background.setColor(CardSurface.withAlpha(if (on) onColor else offColor, 0.2f))
+        buttonFill.setColor(if (on) onColor else offColor)
+        icon.setIcon(if (on) iconOn else iconOff, Color.WHITE)
+        requestLayout()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val w = right - left - paddingLeft - paddingRight
+        val h = (bottom - top - paddingTop - paddingBottom) / 2
+        // `column-reverse`: off at the bottom; checked, `translateY(-100%)` to the top.
+        val y = if (checked) paddingTop else paddingTop + h
+        button.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        button.layout(paddingLeft, y, paddingLeft + w, y + h)
+    }
+}

@@ -261,6 +261,8 @@
  "ui.panel.lovelace.editor.action-editor.actions.toggle": "Basculer",
  "ui.panel.lovelace.editor.action-editor.actions.url": "URL",
  "ui.panel.lovelace.editor.section.default_section_title": "Nouvelle section",
+ "ui.panel.lovelace.strategy.climate.devices": "Appareils",
+ "ui.panel.lovelace.strategy.climate.other_devices": "Autres appareils",
  "ui.panel.lovelace.strategy.common_controls.no_data": "Cet espace se remplira rapidement des entités que vous utilisez le plus souvent, en fonction de votre activité.",
  "ui.panel.lovelace.strategy.common_controls.not_loaded": "L'intégration de la prédiction d'utilisation n'est pas chargée.",
  "ui.panel.lovelace.strategy.home.areas": "Pièces",

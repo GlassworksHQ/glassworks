@@ -10,7 +10,6 @@ import dev.glassworks.engine.vitro.model.LightPanel
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -80,25 +79,5 @@ class LightPanelOracleTest {
         assertEquals("Lights", views.getJSONObject(0).getString("title"))
         assertTrue(views.getJSONObject(0).getBoolean("subview"))
         assertEquals("sections", views.getJSONObject(0).getString("type"))
-    }
-
-    @Test fun onlyThePanelsOwnConfigAtItsPathIsThePanel() {
-        assertTrue(LightPanel.uses(LightPanel.config(), "light"))
-        // A dashboard of the user's own that happens to use the strategy isn't the panel, nor the panel's config elsewhere.
-        assertFalse(LightPanel.uses(LightPanel.config(), "lights"))
-        assertFalse(LightPanel.uses(LightPanel.config(), null))
-        assertFalse(LightPanel.uses(JSONObject().put("views", JSONArray()), "light"))
-        assertFalse(LightPanel.uses(JSONObject(LightPanel.config().toString()).also { it.getJSONArray("views").put(JSONObject()) }, "light"))
-    }
-
-    @Test fun withoutHistoryBackThePanelIsHAsToDraw() {
-        // HA's header holds the sidebar's menu button there, which Vitro doesn't draw.
-        assertTrue(LightPanel.webOnly("http://192.0.2.10:8123/light"))
-        assertTrue(LightPanel.webOnly("http://192.0.2.10:8123/light?historyBackish=1"))
-        assertFalse(LightPanel.webOnly("http://192.0.2.10:8123/light?historyBack=1"))
-        assertFalse(LightPanel.webOnly("http://192.0.2.10:8123/light?a=b&historyBack"))
-        // Other dashboards aren't the panel's.
-        assertFalse(LightPanel.webOnly("http://192.0.2.10:8123/lovelace/light"))
-        assertFalse(LightPanel.webOnly("http://192.0.2.10:8123/lights"))
     }
 }

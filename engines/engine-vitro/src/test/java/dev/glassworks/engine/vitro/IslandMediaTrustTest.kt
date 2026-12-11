@@ -13,6 +13,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -110,5 +111,25 @@ class IslandMediaTrustTest {
         assertFalse(islandHost.trusts("http://127.0.0.1:1/__vitro/island/x"))
         // A frame of another site inside the island (a camera's own page).
         assertFalse(islandHost.trusts("http://cams.example:1984/webrtc.html"))
+    }
+
+    /**
+     * Android's own permission (RECORD_AUDIO, which Gecko asks for before it grants a page the microphone) is the
+     * activity's to ask: the island's host passes the request on, and the activity's answer back, whatever it is. An
+     * island never answers for the activity.
+     */
+    @Test
+    fun androidsPermissionPromptIsTheActivitys() {
+        host.trust = { it.startsWith(base) }
+        val (islandHost, _) = island()
+        val asked = listOf("android.permission.RECORD_AUDIO")
+        for (answer in listOf(true, false)) {
+            host.androidPermissions.clear()
+            host.androidAnswer = answer
+            var got: Boolean? = null
+            islandHost.onAndroidPermissions(asked) { got = it }
+            assertEquals("asked of the activity", listOf(asked), host.androidPermissions.toList())
+            assertEquals("the activity's answer", answer, got)
+        }
     }
 }
