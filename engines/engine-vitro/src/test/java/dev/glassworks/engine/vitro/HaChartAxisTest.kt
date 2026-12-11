@@ -81,13 +81,7 @@ class HaChartAxisTest {
 
     @Test
     fun theStatisticsGraphLabelsItsMonthLikeHa() {
-        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
-        val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
-            context = activity, haBase = "http://192.0.2.1", store = dev.glassworks.engine.vitro.data.EntityStore(),
-            theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true),
-            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { end },
-        )
+        val ctx = chartTestContext(end)
         val xs = DoubleArray(721) { start + it * 3_600_000.0 }
         val ys = DoubleArray(721) { 21.5 + 1.8 * kotlin.math.sin(it / 3.0) }
         // statistics-chart: containLabel, so the outer bounds always move the grid (its y labels sit left of it).
@@ -112,13 +106,7 @@ class HaChartAxisTest {
     fun aTickShowsOnlyUnderALabelDrawn() {
         // ECharts hides the tick of every label its overlap rules hid (syncLabelIgnoreToMajorTicks): the extent's
         // ends, whose labels aren't nice, and each label hideOverlap dropped.
-        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
-        val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
-            context = activity, haBase = "http://192.0.2.1", store = dev.glassworks.engine.vitro.data.EntityStore(),
-            theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true),
-            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { end },
-        )
+        val ctx = chartTestContext(end)
         val divider = ctx.theme.dividerColor
         val xs = DoubleArray(721) { start + it * 3_600_000.0 }
         val ys = DoubleArray(721) { 21.5 + 1.8 * kotlin.math.sin(it / 3.0) }
@@ -145,17 +133,11 @@ class HaChartAxisTest {
         // the y axis fixed at 1012 to 1020 and 50 px wide). HA's page in GeckoView puts that grid at y 17.9 (half a
         // 12 px label box, the unit's name's box above it, less ECharts' 0.1 touch threshold) and 20 px above the bottom
         // (8 + a 12 px label box), so 195.1 tall, and draws it into a 699 x 349 px canvas at 1.5x.
-        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val t0 = 1_794_499_200_000L // 2026-11-12 10:00 CST
         val t1 = t0 + 50 * 60_000L
         val t2 = t0 + 100 * 60_000L
         val tEnd = t0 + 230 * 60_000L
-        val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
-            context = activity, haBase = "http://192.0.2.1", store = dev.glassworks.engine.vitro.data.EntityStore(),
-            theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true),
-            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { tEnd },
-        )
+        val ctx = chartTestContext(tEnd)
         val line = ChartLine(
             doubleArrayOf(t0.toDouble(), t1.toDouble(), t2.toDouble(), tEnd.toDouble()),
             doubleArrayOf(1013.0, 1014.0, 1013.0, 1013.0), Color.BLUE, 1.5f, step = true,
@@ -194,15 +176,9 @@ class HaChartAxisTest {
         // first state end with an hourly mean of 1013.5 at 10:00. HA's dataZoom filter (ECharts 6.1.0 has no
         // `boundaryFilter`, so `filter`) drops that point, so the line starts at 10:08 at 1014 with no step at the edge,
         // and 1013.5 doesn't widen the value axis.
-        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val start = 1_794_478_080_000L // 10:08
         val end = start + 6 * 3_600_000L
-        val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
-            context = activity, haBase = "http://192.0.2.1", store = dev.glassworks.engine.vitro.data.EntityStore(),
-            theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true),
-            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { end },
-        )
+        val ctx = chartTestContext(end)
         val line = ChartLine(
             doubleArrayOf((start - 480_000L).toDouble(), start.toDouble(), (start + 3_600_000L).toDouble(), end.toDouble()),
             doubleArrayOf(1013.5, 1014.0, 1015.0, 1015.0), Color.BLUE, 1.5f, step = true,

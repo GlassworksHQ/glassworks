@@ -1,0 +1,986 @@
+{
+ "case": "history-graph-label-below-light",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "e55a80657ed324ba3e52b853ab58237383bbc89789401b630c4a6c414d5edf97",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 382,
+  "y": 16,
+  "width": 516,
+  "height": 511
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 390,
+   "y": 24,
+   "w": 500,
+   "h": 495,
+   "type": "hui-history-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Temperature",
+   "x": 211,
+   "y": 458.8,
+   "w": 68,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21.3 °C",
+   "x": 283,
+   "y": 459,
+   "w": 39,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "binary_sensor.front_door": {
+   "s": "off",
+   "a": {
+    "device_class": "door",
+    "friendly_name": "Front Door"
+   },
+   "lc": 1794496980,
+   "lu": 1794496980
+  },
+  "binary_sensor.office_occupancy": {
+   "s": "off",
+   "a": {
+    "device_class": "occupancy",
+    "friendly_name": "Office Occupancy"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "sensor.office_temperature": {
+   "s": "21.3",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Office Temperature"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "binary_sensor.front_door",
+    "pl": "group",
+    "en": "Front Door"
+   },
+   {
+    "ei": "binary_sensor.office_occupancy",
+    "pl": "group",
+    "en": "Office Occupancy"
+   },
+   {
+    "ei": "sensor.office_temperature",
+    "pl": "group",
+    "dp": 1,
+    "en": "Office Temperature"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "binary_sensor",
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "binary_sensor": {
+     "_": {
+      "default": "mdi:radiobox-blank",
+      "state": {
+       "on": "mdi:checkbox-marked-circle"
+      }
+     },
+     "door": {
+      "default": "mdi:door-closed",
+      "state": {
+       "on": "mdi:door-open"
+      }
+     },
+     "occupancy": {
+      "default": "mdi:home-outline",
+      "state": {
+       "on": "mdi:home"
+      }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.binary_sensor.entity_component._.state.off": "Off",
+    "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
+    "component.binary_sensor.entity_component.door.state.off": "Closed",
+    "component.binary_sensor.entity_component.door.state.on": "Open",
+    "component.binary_sensor.entity_component.occupancy.name": "Occupancy",
+    "component.binary_sensor.entity_component.occupancy.state.off": "Clear",
+    "component.binary_sensor.entity_component.occupancy.state.on": "Detected",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "binary_sensor.office_occupancy",
+     "binary_sensor.front_door",
+     "sensor.office_temperature"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "minimal_response": true,
+    "significant_changes_only": true,
+    "no_attributes": true
+   },
+   "events": [
+    {
+     "states": {
+      "binary_sensor.office_occupancy": [
+       {
+        "s": "off",
+        "lu": 1794413280
+       },
+       {
+        "s": "on",
+        "lu": 1794416280
+       },
+       {
+        "s": "off",
+        "lu": 1794419280
+       },
+       {
+        "s": "on",
+        "lu": 1794427380
+       },
+       {
+        "s": "off",
+        "lu": 1794428280
+       },
+       {
+        "s": "on",
+        "lu": 1794442080
+       },
+       {
+        "s": "off",
+        "lu": 1794443880
+       },
+       {
+        "s": "on",
+        "lu": 1794464880
+       },
+       {
+        "s": "off",
+        "lu": 1794467580
+       },
+       {
+        "s": "on",
+        "lu": 1794474480
+       },
+       {
+        "s": "off",
+        "lu": 1794478980
+       },
+       {
+        "s": "on",
+        "lu": 1794487680
+       },
+       {
+        "s": "off",
+        "lu": 1794492480
+       },
+       {
+        "s": "on",
+        "lu": 1794495180
+       },
+       {
+        "s": "off",
+        "lu": 1794497280
+       }
+      ],
+      "binary_sensor.front_door": [
+       {
+        "s": "off",
+        "lu": 1794413280
+       },
+       {
+        "s": "on",
+        "lu": 1794424080
+       },
+       {
+        "s": "off",
+        "lu": 1794424680
+       },
+       {
+        "s": "on",
+        "lu": 1794456480
+       },
+       {
+        "s": "off",
+        "lu": 1794458280
+       },
+       {
+        "s": "on",
+        "lu": 1794477480
+       },
+       {
+        "s": "off",
+        "lu": 1794478080
+       },
+       {
+        "s": "on",
+        "lu": 1794496680
+       },
+       {
+        "s": "off",
+        "lu": 1794496980
+       }
+      ],
+      "sensor.office_temperature": [
+       {
+        "s": "19.9",
+        "lu": 1794413280
+       },
+       {
+        "s": "19.8",
+        "lu": 1794413400
+       },
+       {
+        "s": "20.0",
+        "lu": 1794414000
+       },
+       {
+        "s": "20.2",
+        "lu": 1794414600
+       },
+       {
+        "s": "20.1",
+        "lu": 1794416400
+       },
+       {
+        "s": "20.4",
+        "lu": 1794417000
+       },
+       {
+        "s": "20.2",
+        "lu": 1794417600
+       },
+       {
+        "s": "20.3",
+        "lu": 1794418200
+       },
+       {
+        "s": "20.5",
+        "lu": 1794418800
+       },
+       {
+        "s": "20.4",
+        "lu": 1794420600
+       },
+       {
+        "s": "20.8",
+        "lu": 1794421200
+       },
+       {
+        "s": "20.7",
+        "lu": 1794421800
+       },
+       {
+        "s": "20.9",
+        "lu": 1794422400
+       },
+       {
+        "s": "21.0",
+        "lu": 1794423000
+       },
+       {
+        "s": "20.9",
+        "lu": 1794423600
+       },
+       {
+        "s": "21.2",
+        "lu": 1794424200
+       },
+       {
+        "s": "21.1",
+        "lu": 1794424800
+       },
+       {
+        "s": "20.9",
+        "lu": 1794425400
+       },
+       {
+        "s": "21.1",
+        "lu": 1794426000
+       },
+       {
+        "s": "21.3",
+        "lu": 1794427200
+       },
+       {
+        "s": "21.2",
+        "lu": 1794427800
+       },
+       {
+        "s": "21.4",
+        "lu": 1794428400
+       },
+       {
+        "s": "21.7",
+        "lu": 1794429000
+       },
+       {
+        "s": "21.5",
+        "lu": 1794429600
+       },
+       {
+        "s": "21.7",
+        "lu": 1794430200
+       },
+       {
+        "s": "21.9",
+        "lu": 1794430800
+       },
+       {
+        "s": "21.8",
+        "lu": 1794431400
+       },
+       {
+        "s": "22.0",
+        "lu": 1794432000
+       },
+       {
+        "s": "21.7",
+        "lu": 1794433200
+       },
+       {
+        "s": "22.0",
+        "lu": 1794433800
+       },
+       {
+        "s": "21.9",
+        "lu": 1794434400
+       },
+       {
+        "s": "22.2",
+        "lu": 1794435000
+       },
+       {
+        "s": "21.9",
+        "lu": 1794435600
+       },
+       {
+        "s": "22.1",
+        "lu": 1794436200
+       },
+       {
+        "s": "22.3",
+        "lu": 1794436800
+       },
+       {
+        "s": "22.2",
+        "lu": 1794437400
+       },
+       {
+        "s": "22.3",
+        "lu": 1794438000
+       },
+       {
+        "s": "22.4",
+        "lu": 1794439200
+       },
+       {
+        "s": "22.1",
+        "lu": 1794439800
+       },
+       {
+        "s": "22.5",
+        "lu": 1794440400
+       },
+       {
+        "s": "22.3",
+        "lu": 1794441000
+       },
+       {
+        "s": "22.2",
+        "lu": 1794441600
+       },
+       {
+        "s": "22.4",
+        "lu": 1794442200
+       },
+       {
+        "s": "22.3",
+        "lu": 1794442800
+       },
+       {
+        "s": "22.4",
+        "lu": 1794443400
+       },
+       {
+        "s": "22.0",
+        "lu": 1794444600
+       },
+       {
+        "s": "22.3",
+        "lu": 1794445200
+       },
+       {
+        "s": "22.1",
+        "lu": 1794445800
+       },
+       {
+        "s": "22.0",
+        "lu": 1794446400
+       },
+       {
+        "s": "21.9",
+        "lu": 1794447000
+       },
+       {
+        "s": "22.1",
+        "lu": 1794447600
+       },
+       {
+        "s": "21.9",
+        "lu": 1794448200
+       },
+       {
+        "s": "22.3",
+        "lu": 1794448800
+       },
+       {
+        "s": "22.0",
+        "lu": 1794449400
+       },
+       {
+        "s": "22.2",
+        "lu": 1794450000
+       },
+       {
+        "s": "21.8",
+        "lu": 1794450600
+       },
+       {
+        "s": "21.7",
+        "lu": 1794451200
+       },
+       {
+        "s": "21.9",
+        "lu": 1794451800
+       },
+       {
+        "s": "21.8",
+        "lu": 1794452400
+       },
+       {
+        "s": "21.7",
+        "lu": 1794453000
+       },
+       {
+        "s": "21.6",
+        "lu": 1794453600
+       },
+       {
+        "s": "21.8",
+        "lu": 1794454800
+       },
+       {
+        "s": "21.3",
+        "lu": 1794455400
+       },
+       {
+        "s": "21.4",
+        "lu": 1794456000
+       },
+       {
+        "s": "21.6",
+        "lu": 1794456600
+       },
+       {
+        "s": "21.4",
+        "lu": 1794457200
+       },
+       {
+        "s": "21.2",
+        "lu": 1794457800
+       },
+       {
+        "s": "21.4",
+        "lu": 1794458400
+       },
+       {
+        "s": "21.3",
+        "lu": 1794459000
+       },
+       {
+        "s": "21.2",
+        "lu": 1794459600
+       },
+       {
+        "s": "21.1",
+        "lu": 1794460200
+       },
+       {
+        "s": "20.9",
+        "lu": 1794460800
+       },
+       {
+        "s": "20.8",
+        "lu": 1794461400
+       },
+       {
+        "s": "20.5",
+        "lu": 1794462600
+       },
+       {
+        "s": "20.7",
+        "lu": 1794463200
+       },
+       {
+        "s": "20.8",
+        "lu": 1794463800
+       },
+       {
+        "s": "20.5",
+        "lu": 1794464400
+       },
+       {
+        "s": "20.3",
+        "lu": 1794465000
+       },
+       {
+        "s": "20.4",
+        "lu": 1794465600
+       },
+       {
+        "s": "20.2",
+        "lu": 1794466200
+       },
+       {
+        "s": "20.3",
+        "lu": 1794466800
+       },
+       {
+        "s": "20.0",
+        "lu": 1794468000
+       },
+       {
+        "s": "20.2",
+        "lu": 1794468600
+       },
+       {
+        "s": "20.0",
+        "lu": 1794469200
+       },
+       {
+        "s": "20.2",
+        "lu": 1794469800
+       },
+       {
+        "s": "19.9",
+        "lu": 1794470400
+       },
+       {
+        "s": "20.2",
+        "lu": 1794471000
+       },
+       {
+        "s": "19.7",
+        "lu": 1794471600
+       },
+       {
+        "s": "20.0",
+        "lu": 1794472200
+       },
+       {
+        "s": "19.8",
+        "lu": 1794472800
+       },
+       {
+        "s": "19.9",
+        "lu": 1794473400
+       },
+       {
+        "s": "20.0",
+        "lu": 1794474000
+       },
+       {
+        "s": "19.8",
+        "lu": 1794474600
+       },
+       {
+        "s": "19.7",
+        "lu": 1794475200
+       },
+       {
+        "s": "19.6",
+        "lu": 1794475800
+       },
+       {
+        "s": "19.8",
+        "lu": 1794477000
+       },
+       {
+        "s": "19.6",
+        "lu": 1794477600
+       },
+       {
+        "s": "19.8",
+        "lu": 1794478200
+       },
+       {
+        "s": "19.7",
+        "lu": 1794478800
+       },
+       {
+        "s": "19.8",
+        "lu": 1794479400
+       },
+       {
+        "s": "19.6",
+        "lu": 1794480000
+       },
+       {
+        "s": "19.8",
+        "lu": 1794480600
+       },
+       {
+        "s": "19.6",
+        "lu": 1794481800
+       },
+       {
+        "s": "19.9",
+        "lu": 1794482400
+       },
+       {
+        "s": "20.0",
+        "lu": 1794483600
+       },
+       {
+        "s": "19.9",
+        "lu": 1794484200
+       },
+       {
+        "s": "20.1",
+        "lu": 1794484800
+       },
+       {
+        "s": "19.9",
+        "lu": 1794486600
+       },
+       {
+        "s": "20.1",
+        "lu": 1794487200
+       },
+       {
+        "s": "20.3",
+        "lu": 1794487800
+       },
+       {
+        "s": "20.4",
+        "lu": 1794488400
+       },
+       {
+        "s": "20.2",
+        "lu": 1794489000
+       },
+       {
+        "s": "20.3",
+        "lu": 1794489600
+       },
+       {
+        "s": "20.4",
+        "lu": 1794490200
+       },
+       {
+        "s": "20.6",
+        "lu": 1794490800
+       },
+       {
+        "s": "20.3",
+        "lu": 1794491400
+       },
+       {
+        "s": "20.7",
+        "lu": 1794492000
+       },
+       {
+        "s": "20.4",
+        "lu": 1794492600
+       },
+       {
+        "s": "20.8",
+        "lu": 1794493200
+       },
+       {
+        "s": "20.6",
+        "lu": 1794493800
+       },
+       {
+        "s": "20.7",
+        "lu": 1794494400
+       },
+       {
+        "s": "21.0",
+        "lu": 1794495000
+       },
+       {
+        "s": "21.1",
+        "lu": 1794495600
+       },
+       {
+        "s": "20.9",
+        "lu": 1794496200
+       },
+       {
+        "s": "21.2",
+        "lu": 1794496800
+       },
+       {
+        "s": "20.9",
+        "lu": 1794497400
+       },
+       {
+        "s": "21.4",
+        "lu": 1794498000
+       },
+       {
+        "s": "21.2",
+        "lu": 1794498600
+       },
+       {
+        "s": "21.3",
+        "lu": 1794499200
+       }
+      ]
+     },
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-11T15:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "statistic_ids": [
+     "binary_sensor.office_occupancy",
+     "binary_sensor.front_door",
+     "sensor.office_temperature"
+    ],
+    "period": "hour",
+    "types": [
+     "mean",
+     "state"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.office_temperature": [
+     {
+      "start": 1794409200000,
+      "end": 1794412800000,
+      "mean": 19.883333
+     },
+     {
+      "start": 1794412800000,
+      "end": 1794416400000,
+      "mean": 20.05
+     },
+     {
+      "start": 1794416400000,
+      "end": 1794420000000,
+      "mean": 20.333333
+     },
+     {
+      "start": 1794420000000,
+      "end": 1794423600000,
+      "mean": 20.716667
+     },
+     {
+      "start": 1794423600000,
+      "end": 1794427200000,
+      "mean": 21.05
+     },
+     {
+      "start": 1794427200000,
+      "end": 1794430800000,
+      "mean": 21.466667
+     },
+     {
+      "start": 1794430800000,
+      "end": 1794434400000,
+      "mean": 21.9
+     },
+     {
+      "start": 1794434400000,
+      "end": 1794438000000,
+      "mean": 22.1
+     },
+     {
+      "start": 1794438000000,
+      "end": 1794441600000,
+      "mean": 22.316667
+     },
+     {
+      "start": 1794441600000,
+      "end": 1794445200000,
+      "mean": 22.283333
+     },
+     {
+      "start": 1794445200000,
+      "end": 1794448800000,
+      "mean": 22.05
+     },
+     {
+      "start": 1794448800000,
+      "end": 1794452400000,
+      "mean": 21.983333
+     },
+     {
+      "start": 1794452400000,
+      "end": 1794456000000,
+      "mean": 21.633333
+     },
+     {
+      "start": 1794456000000,
+      "end": 1794459600000,
+      "mean": 21.383333
+     },
+     {
+      "start": 1794459600000,
+      "end": 1794463200000,
+      "mean": 20.883333
+     },
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "mean": 20.483333
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "mean": 20.166667
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "mean": 19.916667
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "mean": 19.75
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "mean": 19.716667
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "mean": 19.85
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "mean": 20.1
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "mean": 20.366667
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "mean": 20.7
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "mean": 21.116667
+     }
+    ]
+   }
+  }
+ ]
+}
