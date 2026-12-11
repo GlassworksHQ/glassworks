@@ -226,9 +226,14 @@ internal class HistoryPanelView(
     }
 
     override fun onDetachedFromWindow() {
+        detaching = true
         stop()
+        detaching = false
         super.onDetachedFromWindow()
     }
+
+    /** In [onDetachedFromWindow]: the parent may be walking its children to detach them all. */
+    private var detaching = false
 
     /** Stops the history subscription, drops answers still on their way, and stops following the targets. */
     fun stop() {
@@ -275,7 +280,7 @@ internal class HistoryPanelView(
         val host = p.parent as? android.view.ViewGroup ?: return
         // While the panel detaches its parent may be detaching every child: removing one then breaks that walk, so
         // the picker goes once it's done.
-        if (isAttachedToWindow) host.removeView(p)
+        if (!detaching) host.removeView(p)
         else android.os.Handler(android.os.Looper.getMainLooper()).post { if (p.parent === host) host.removeView(p) }
     }
 

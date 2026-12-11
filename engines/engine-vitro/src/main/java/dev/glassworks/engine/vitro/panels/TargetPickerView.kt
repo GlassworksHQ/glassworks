@@ -74,7 +74,6 @@ internal class TargetPickerView(
         }
     }
 
-
     init {
         // A tap outside closes the picker (the popover's light dismiss, the sheet's backdrop).
         isClickable = true
@@ -152,6 +151,14 @@ internal class TargetPickerView(
 
     /** The rows shown now (tests). */
     internal val shownRows: List<TargetPickerItems.Row> get() = rows
+
+    /** Whether it opened as a bottom sheet, not a popover (tests). */
+    internal val isSheet: Boolean get() = sheet
+
+    /** Picks the row at [position], as a tap on it does (tests). */
+    internal fun pick(position: Int) {
+        list.performItemClick(null, position, position.toLong())
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
