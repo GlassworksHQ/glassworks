@@ -2860,6 +2860,16 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun haMaintenancePanelRequiresTheListedMaintenanceComponent() {
+        server.otherPanels = mapOf("maintenance" to "lovelace")
+        val c = connected()
+        c.fetchDashboard("maintenance")
+        awaitCondition("the unlisted panel goes to HA") { listener.failedConfigs.any { it.first == "maintenance" } }
+        assertEquals(listOf("maintenance" to HaDashboardClient.CONFIG_NOT_FOUND), listener.failedConfigs.toList())
+        assertTrue(listener.configs.none { it.first == "maintenance" })
+    }
+
+    @Test
     fun haMaintenancePanelIncludesHealthyBatteriesAndResolvedProblems() {
         server.otherPanels = mapOf("maintenance" to "maintenance")
         server.initialEntities = JSONObject(

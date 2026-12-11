@@ -81,10 +81,6 @@ const STUBS = {
       { domain: "binary_sensor", device_class: ["tamper"], entity_category: "diagnostic" },
     ];
     export const findSecurityEntities = (sources) => findFilteredEntities(sources, securityEntityFilters);`,
-  // src/panels/maintenance/strategies/maintenance-view-strategy.ts
-  "maintenance/strategies/maintenance-view-strategy": `import { findFilteredEntities } from "${EF}";
-    export const maintenanceEntityFilters = [{ domain: "sensor", device_class: ["battery"] }, { domain: "binary_sensor", device_class: ["battery", "problem"] }];
-    export const findMaintenanceEntities = (sources) => findFilteredEntities(sources, maintenanceEntityFilters);`,
   // src/panels/lovelace/strategies/home/helpers/home-summaries.ts: the filters the overview reads (light's is
   // lightEntityFilters, src/panels/light/strategies/light-view-strategy.ts).
   "helpers/home-summaries": `export const HOME_SUMMARIES_FILTERS = {

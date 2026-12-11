@@ -974,7 +974,7 @@ class VitroFallbackReturnTest {
     private fun summaryTile(page: Page, key: String): View = all(vitroView(page))
         .filterIsInstance<dev.glassworks.engine.vitro.cards.HomeSummaryCardView>()
         .filter { v -> v.isShown && v.javaClass.getDeclaredField("summary").also { it.isAccessible = true }.get(v) == key }
-        .also { assertTrue("the Light summary is on screen", it.isNotEmpty()) }
+        .also { assertTrue("the $key summary is on screen", it.isNotEmpty()) }
         .first()
 
     /** The Home panel, natively, its Light summary on screen, with HA's [panels] ([summaryPanels]). */
@@ -1102,10 +1102,11 @@ class VitroFallbackReturnTest {
     }
 
     @Test fun theMaintenancePanelsBackArrowReturnsToHome() {
+        server.initialEntities.put("sensor.remote", JSONObject("""{"s":"83","a":{"device_class":"battery","unit_of_measurement":"%"}}"""))
         val fb = RecordingEngine()
         val page = homePanel(fb)
         val before = host.messages("ready").size
-        page.load("$base/maintenance?historyBack=1&backPath=/home")
+        summaryTile(page, "maintenance").performClick()
         awaitMain("native Maintenance panel") { host.messages("ready").size > before }
         assertTrue(fb.opens.isEmpty())
         assertEquals("$base/maintenance?historyBack=1&backPath=/home", host.locations.last())
