@@ -138,4 +138,14 @@ class MoreInfoLightTest {
     private companion object {
         const val ID = "light.ceiling"
     }
+
+    @Test
+    fun aLightWithoutBrightnessGetsHasSwitchWhichTogglesIt() {
+        // ha-state-control-toggle (ha-control-switch, the bulb icons) for `supported_color_modes: [onoff]`; no slider.
+        val sheet = open("on", "supported_color_modes" to listOf("onoff"), "color_mode" to "onoff")
+        val switch = all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.HaControlSwitchView>().single { it.isShown }
+        assertTrue(all(sheet).filterIsInstance<VerticalSliderPillView>().none { it.isShown })
+        switch.performClick()
+        assertTrue(services.toString(), services.single().startsWith("light.turn_off"))
+    }
 }

@@ -275,6 +275,9 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         effectBox.visibility = if (show) VISIBLE else GONE
         if (!show) return
         effect.setLabel(HaDisplay.attributeName(s, "effect"))
+        // `_renderEffectIcon`: the effect's attribute icon (none for an effect without one); the slot's without a value.
+        val value = s.attributes["effect"]?.toString()
+        effect.setIcon(if (value == null) "mdi:creation" else HaDisplay.attributeIcon(s, "effect", value))
         val options = MoreInfoSheetLists.list(s, "effect_list").map { it to HaStateDisplay.attributeValue(s, "effect", it, ctx.haConfig()) }
         effect.bind(options, s.attributes["effect"]?.toString(), !unavailable)
     }

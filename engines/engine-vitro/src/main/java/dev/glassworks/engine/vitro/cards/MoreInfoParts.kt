@@ -248,6 +248,15 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         setOnGuardedClick { open() }
     }
 
+    /**
+     * The icon over the fill: the value's (`renderIcon`, an attribute icon), else the `icon` slot's. Null: the value
+     * has no icon, and the box stays.
+     */
+    fun setIcon(icon: String?) {
+        iconView.visibility = if (icon == null) INVISIBLE else VISIBLE
+        if (icon != null) iconView.setIcon(icon, iconView.tintColor)
+    }
+
     /** HA's `label`: what the menu sets (the attribute's name). */
     fun setLabel(label: String) {
         labelText.text = label
