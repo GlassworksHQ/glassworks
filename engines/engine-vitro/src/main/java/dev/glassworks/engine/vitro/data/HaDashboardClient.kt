@@ -17,6 +17,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
+/** A lost reply says nothing about whether HA acted on a service request. */
+enum class ServiceCallOutcome { ACCEPTED, REFUSED, UNKNOWN }
+
 /** History point `(timestampEpochSec, numericValue)` for native sparkline/history-graph cards. */
 data class HistoryPoint(val epochSec: Double, val value: Double)
 

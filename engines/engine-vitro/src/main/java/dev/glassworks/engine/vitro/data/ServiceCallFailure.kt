@@ -6,9 +6,6 @@ package dev.glassworks.engine.vitro.data
 
 import org.json.JSONObject
 
-/** A lost reply says nothing about whether HA acted on a service request. */
-enum class ServiceCallOutcome { ACCEPTED, REFUSED, UNKNOWN }
-
 /**
  * What HA's frontend tells when a service call fails (`hass.callService` with `notifyOnError`, `connection-mixin.ts`,
  * frontend 20261125.1): a toast for 10 s ([TOAST_MS]) with the integration's own translated words for the error when
