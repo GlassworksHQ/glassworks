@@ -117,6 +117,15 @@ class IslandCompositeTest {
     }
 
     @Test
+    fun anIslandIsLookedAtInsideItsEdges() {
+        // Uncomposited inside, with a 2 px outline at its edges (the card's border, its rounded corners' antialiasing):
+        // the run looks 8 dp inside each island, as inside a slot, so the outline doesn't make it drawn.
+        val px = stackShot(left to card, right to card)
+        for (r in listOf(left, right)) for (y in r[1] + 2 until r[1] + r[3] - 2) for (x in r[0] + 2 until r[0] + r[2] - 2) px[y * stackW + x] = IslandComposite.BLACK
+        assertTrue(partial(px))
+    }
+
+    @Test
     fun aStackOfDrawnIslandsIsDrawn() {
         assertFalse(partial(stackShot(left to card, right to card)))
         // A dark card a level above black is drawn, as for a slot.
