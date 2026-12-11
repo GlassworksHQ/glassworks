@@ -26,6 +26,9 @@ export interface ReportTransport {
   send(fields: ReportFields | ProblemFields, token: string, honeypot: string, kind?: ReportKind): Promise<Sent>;
 }
 
+/** The longest the username box takes: GitHub's longest name, pasted as its profile address (cleanGithub trims it). */
+const GITHUB_TYPED_MAX = 'https://www.github.com/'.length + GITHUB_MAX + 1;
+
 /** Why Send didn't work when GitHub turned the report down. */
 export const GITHUB_DOWN = 'GitHub couldn\'t accept the report just now.';
 
@@ -246,7 +249,7 @@ export function GithubField({ value, onChange, error }: { value: string; onChang
     <div className="field">
       {/* in a span, as Field's label words are (.field > span); the line under it stays outside the label */}
       <span><label htmlFor={id}>Your GitHub username (optional)</label></span>
-      <input id={id} className="input" value={value} onChange={onChange} maxLength={GITHUB_MAX + 20} placeholder="octocat" autoComplete="username" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
+      <input id={id} className="input" value={value} onChange={onChange} maxLength={GITHUB_TYPED_MAX} placeholder="octocat" autoComplete="username" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
       <span id={`${id}-why`} className="small">So we can follow up with you on GitHub. It appears with the report. No account? Leave it blank.</span>
       {error && <span className="status err" role="alert">{error}</span>}
     </div>

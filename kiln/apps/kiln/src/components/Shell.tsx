@@ -165,7 +165,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
   // Each reads where Kiln is as it opens.
   const whereNow = () => whereLine(document.title, curName, !!error);
   const report = <ReportProblem where={whereNow} browser={() => browserLine()} />;
-  const reportUnder = <ReportProblem where={whereNow} browser={() => browserLine()} />;
+  const reportUnder = <ReportProblem where={whereNow} browser={() => browserLine()} demos={false} />;
   const nav = useMemo<NavValue>(() => {
     if (back === null) return {};
     if (back) return { back };

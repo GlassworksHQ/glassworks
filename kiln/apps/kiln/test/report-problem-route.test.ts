@@ -114,6 +114,11 @@ describe('the GitHub username', () => {
     expect(problemProblems(cleanProblem({ ...PROBLEM, github: typed })).github).toMatch(/doesn't look like a GitHub username/);
   });
 
+  it('GitHub\'s longest name fits pasted as its whole profile address', () => {
+    const name = 'a'.repeat(39);
+    expect(clean({ ...FIELDS, github: `https://www.github.com/${name}/` }).github).toBe(name);
+  });
+
   it('cleaning and checking stay linear on long, hostile input (the route runs them before the rate limit)', () => {
     const slashes = 'a' + '/'.repeat(30_000) + 'x';
     const dashes = 'a' + '-a'.repeat(15_000) + '-';

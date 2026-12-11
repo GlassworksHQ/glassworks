@@ -112,6 +112,23 @@ describe('Report a problem', () => {
   });
 });
 
+describe('a demo', () => {
+  it('opens one sheet, not one for each place the link is', async () => {
+    history.replaceState(null, '', '/android?problem=form');
+    vi.stubEnv('NODE_ENV', 'development');
+    try {
+      const s = await androidDemo('find', true);
+      render(<Screens session={s} />);
+      await until(() => !!document.querySelector('h2'));
+      await screen.findByRole('heading', { name: 'Report a problem' });
+      expect(document.querySelectorAll('.sheet.report')).toHaveLength(1);
+      expect(input('Your GitHub username (optional)').maxLength).toBe('https://www.github.com/'.length + 40);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe('across the phone breakpoint', () => {
   it('an open sheet and what\'s typed in it live through a resize or a rotation', async () => {
     let phone = false;

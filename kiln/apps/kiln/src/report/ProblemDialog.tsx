@@ -140,10 +140,11 @@ const Flag = () => (
 
 /**
  * "Report a problem" as a quiet link, and the sheet it opens. `where`: what the page says of where Kiln is, read when
- * the sheet opens (whereLine). In a demo build, `&problem=form|preview|sent|error|off` opens it at that stage.
+ * the sheet opens (whereLine). In a demo build, `&problem=form|preview|sent|error|off` opens it at that stage; `demos`
+ * false: this one doesn't (the Shell's second place for it, so a demo opens one sheet).
  */
-export function ReportProblem({ where, browser, transport }: { where: () => string; browser: () => string; transport?: ReportTransport }) {
-  const [demo] = useState(() => problemDemo());
+export function ReportProblem({ where, browser, transport, demos = true }: { where: () => string; browser: () => string; transport?: ReportTransport; demos?: boolean }) {
+  const [demo] = useState(() => (demos ? problemDemo() : undefined));
   // read as it opens, not at each render: where Kiln is then, and the browser (known only in the browser)
   const read = (): ProblemPrefill => ({ where: where(), browser: browser() });
   const [prefill, setPrefill] = useState<ProblemPrefill>(() => (demo ? read() : {}));
