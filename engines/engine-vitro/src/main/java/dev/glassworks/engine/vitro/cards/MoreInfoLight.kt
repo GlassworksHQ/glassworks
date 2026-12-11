@@ -111,7 +111,13 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         addView(effectBox)
         modeButtons.forEach { (k, b) ->
             applyHaRipple(b, 999f, ctx.theme.dark)
-            b.setOnGuardedClick { if (b.isEnabled) { mode = k; bind(ctx.store[entityId]) } }
+            b.setOnGuardedClick {
+                if (b.isEnabled) {
+                    mode = k
+                    host.lightMainControl(k)
+                    bind(ctx.store[entityId])
+                }
+            }
         }
         favorites.onPick = { color ->
             val data = JSONObject().put("entity_id", entityId)

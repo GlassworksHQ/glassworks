@@ -680,6 +680,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         override fun historyLoaded(): Boolean = this@MoreInfoSheet.historyLoaded()
 
         override fun pad(padding: MoreInfoPadding) = this@MoreInfoSheet.pad(padding)
+
+        override fun lightMainControl(mode: LightMode) {
+            members?.mainControl = MoreInfoMembers.controlOf(mode)
+        }
     }
 
     private val host = SheetHost()
