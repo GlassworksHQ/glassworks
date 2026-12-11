@@ -369,6 +369,14 @@ object VitroDump {
                             a.put(JSONObject().put("w", isl.width).put("page", page?.width ?: -1).put("reach", isl.overflowEndPx))
                         }
                     })
+                    // Each shown island's own rect on the screen, device px, in the order of [islandIds]: the run looks
+                    // for an uncomposited island inside a card that holds more than it (#1599).
+                    .put("islandRects", JSONArray().also { a ->
+                        shownIslands.filter { it.islandSlotId != null }.forEach { isl ->
+                            val r = screen(isl)
+                            a.put(JSONArray().put(r[0]).put(r[1]).put(isl.width).put(isl.height))
+                        }
+                    })
                     .apply { columns[v]?.let { put("column", it) } })
                 val runs = drawnTexts(v).mapNotNull { d -> run(d, v, i, density)?.let { d.view to it } }
                 val under = covered(runs)

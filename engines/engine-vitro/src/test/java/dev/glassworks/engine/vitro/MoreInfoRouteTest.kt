@@ -56,8 +56,10 @@ class MoreInfoRouteTest {
         web("update.fw", "supported_features" to (1 or 8))
         // A siren's tones, volume or duration ("More controls").
         web("siren.hall", "supported_features" to (3 or 4))
-        // A group's members, listed under its control.
-        web("light.kitchen", "entity_id" to listOf("light.a", "light.b"))
+        // A group's members, listed under its control: the sheet's own since #1894 (MoreInfoMembers).
+        native("light.kitchen", "entity_id" to listOf("light.a", "light.b"))
+        native("light.kitchen", "group_entities" to listOf("light.a", "light.b"))
+        native("scene.movie", "entity_id" to listOf("light.a", "switch.b"))
         // A custom more-info element.
         web("sensor.temp", "custom_ui_more_info" to "my-more-info")
     }
@@ -84,9 +86,9 @@ class MoreInfoRouteTest {
             assertNull(state, MoreInfoRoute.handOff("timer.tea", EntityState("timer.tea", state, mapOf("duration" to "0:05:00"))))
         }
         assertNull(MoreInfoRoute.handOff("timer.tea", null))
-        // What every dialog leaves to HA: a custom element, a group's members.
+        // What every dialog leaves to HA: a custom element. A group's members are the sheet's (#1894).
         web("timer.tea", "custom_ui_more_info" to "my-more-info")
-        web("timer.all", "entity_id" to listOf("timer.a", "timer.b"))
+        native("timer.all", "entity_id" to listOf("timer.a", "timer.b"))
     }
 
     @Test
@@ -102,8 +104,9 @@ class MoreInfoRouteTest {
             }
         }
         assertNull(MoreInfoRoute.handOff("cover.c", null))
-        // What still goes to HA for every domain does for a cover too: its group members, a custom element.
-        web("cover.all", "entity_id" to listOf("cover.a", "cover.b"))
+        // What still goes to HA for every domain does for a cover too: a custom element. Its group members are the
+        // sheet's (#1894).
+        native("cover.all", "entity_id" to listOf("cover.a", "cover.b"))
         web("cover.c", "custom_ui_more_info" to "my-more-info")
     }
 
