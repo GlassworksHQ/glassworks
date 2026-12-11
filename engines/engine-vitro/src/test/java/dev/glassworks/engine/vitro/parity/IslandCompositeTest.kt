@@ -39,7 +39,31 @@ class IslandCompositeTest {
     @Test
     fun aBlackColumnWhereTheIslandsPageReachesPastItIsASurfaceNotComposited() {
         assertTrue("in the reach", seam(reachShot { x, _ -> x == 21 }))
-        assertTrue("the island's own last column", seam(reachShot { x, _ -> x == 19 }))
+        assertTrue("its first column", seam(reachShot { x, _ -> x == 20 }))
+    }
+
+    /**
+     * A card's own black border on the island's last column is the card, drawn: only the reach, where the card never
+     * draws, can hold a seam (Codacy on #1969). Else such a card held the wait to its deadline.
+     */
+    @Test
+    fun aCardsBlackBorderOnTheIslandsOwnEdgeIsNoSeam() {
+        assertFalse(seam(reachShot { x, _ -> x == 19 }))
+        assertFalse("its last two columns", seam(reachShot { x, _ -> x == 18 || x == 19 }))
+    }
+
+    /**
+     * An island all but off the screen leaves a few rows of it on the capture: too few to tell a seam from a black
+     * pixel, so not looked at (Codacy on #1969). The least is [inset] rows, the 8 dp the run looks inside an island.
+     */
+    @Test
+    fun aFewRowsOfAnIslandAreTooFewToCallASeam() {
+        // The island from y 20 down past the screen's 30 rows: inside its 8-row inset, rows 28 and 29 on it.
+        assertFalse(seam(reachShot { x, _ -> x == 21 }, island = intArrayOf(0, 20, 20, 30), inset = 8))
+        // One row on it.
+        assertFalse(seam(reachShot { x, y -> x == 21 && y == 29 }, island = intArrayOf(0, 25, 20, 30), inset = 4))
+        // Enough rows on it: looked at.
+        assertTrue(seam(reachShot { x, _ -> x == 21 }, island = intArrayOf(0, -10, 20, 30), inset = 8))
     }
 
     @Test
