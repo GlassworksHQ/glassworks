@@ -562,7 +562,9 @@ class LogbookCardTest {
         assertEquals(0, area.width)
         assertTrue("time chip ${time.width}px, minimum ${time.minWidth}px", time.width >= time.minWidth)
         assertEquals(0, time.layout.getEllipsisCount(0))
-        assertTrue("the time extends past the content", time.right > (time.parent as View).width)
+        val visible = android.graphics.Rect()
+        assertTrue(time.getGlobalVisibleRect(visible))
+        assertEquals("the row must let the time reach the card edge", time.width, visible.width())
     }
 
     @Test @Config(qualifiers = "hdpi")

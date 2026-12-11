@@ -361,16 +361,15 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val line = inlineLine(e, value, lastOfDay)
             row.line = line as? FractionalHeight
             body.addView(line, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            // The value's lines and the trailing block that runs on past a narrow row aren't clipped at the row:
-            // the card's scroller clips them, as HA's card does. That includes the row's own 16 px end padding, which
-            // a ViewGroup clips to unless told not to: the time chip's last letters ("9:03:00 A") ran to the card's
-            // edge in HA and stopped 24 px short of it here (t-logbook-added-to-removed at 150).
-            row.clipChildren = false
-            row.clipToPadding = false
-            body.clipChildren = false
-            list.clipChildren = false
+        } else {
+            body.addView(listContent(e, value, detail), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
-        if (!inline) body.addView(listContent(e, value, detail), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // In both layouts the trailing block can run past the chevron and into the row's 16 px end
+        // padding. Only the card's scroller clips it (ha-logbook-entry.ts, .trailing).
+        row.clipChildren = false
+        row.clipToPadding = false
+        body.clipChildren = false
+        list.clipChildren = false
         if (!lastOfDay) {
             body.addView(View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) },
                 FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1), Gravity.BOTTOM))
@@ -393,21 +392,15 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         // falls back to the entity's formatted name, else its id.
         val display = if (id != null && s != null) HaLogbook.entityDisplay(id, s, detail) else null
         val subject = display?.first ?: entityName(e).orEmpty()
-        fun label(size: Float, color: Int, weight: Int = Inter.REGULAR) = TextView(ctx.context).apply {
-            textSize = size
-            setTextColor(color)
-            cssTypeface = VitroFonts.typeface(ctx.context, weight, size)
-            includeFontPadding = false
+        // Gecko clips the first letters when even one letter and the ellipsis cannot fit.
+        fun label(size: Float, color: Int, weight: Int = Inter.REGULAR) = extLabel(ctx, size, color, weight, cut = true).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
         val subjectView = label(14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { text = subject }
-        val valueView = label(14f, ctx.theme.primaryTextColor).apply {
+        val valueView = extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply {
             text = value
             gravity = Gravity.END
-            // `overflow-wrap: anywhere` within its 60 %: a long value wraps.
-            maxLines = Int.MAX_VALUE
-            ellipsize = null
         }
         lineBox(ctx, subjectView, 14f, 1.6f, cumulative = true)
         lineBox(ctx, valueView, 14f, 1.6f, cumulative = true)
@@ -416,27 +409,29 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val badge = HaLogbook.rowCause(e, usersFeed.users) { eid -> ctx.store[eid] }?.let { c ->
             logbookCauseBadge(ctx, c, usersFeed.users, fallbackIcon = c.brandDomain?.let(::domainIcon))
         }
-        val time = label(12f, ctx.theme.secondaryTextColor).apply {
-            text = timeText((e.whenSec * 1000).toLong())
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            // .time-chip: at least 4.5em (6em with AM/PM), tabular figures.
-            minWidth = ctx.px(12f * if (HaFormat.useAmPm()) 6f else 4.5f)
-            fontFeatureSettings = "tnum"
-        }
+        // .trailing has flex-shrink: 0. WRAP_CONTENT would cap the chip at the remaining width
+        // before the context has had a chance to shrink to zero.
+        val time = timeChip(e)
+        val unbounded = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        time.measure(unbounded, unbounded)
         val second = LinearLayout(ctx.context).apply {
+            clipChildren = false
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(context, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             badge?.let { addView(it, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(8f) }) }
-            addView(time, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
+            addView(time, LinearLayout.LayoutParams(time.measuredWidth, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
         }
         val content = LinearLayout(ctx.context).apply {
+            clipChildren = false
+            clipToPadding = false
             orientation = LinearLayout.VERTICAL
             setPadding(0, ctx.px(8f), 0, ctx.px(8f))
             addView(LogbookListPrimary(ctx.context, subjectView, valueView, ctx.px(8f)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(second, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(4f) })
         }
         return LinearLayout(ctx.context).apply {
+            clipChildren = false
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(content, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -465,18 +460,20 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val badge = HaLogbook.rowCause(e, usersFeed.users) { id -> ctx.store[id] }?.let { c ->
             logbookCauseBadge(ctx, c, usersFeed.users, fallbackIcon = c.brandDomain?.let(::domainIcon))
         }
-        val time = extLabel(ctx, 12f, ctx.theme.secondaryTextColor).apply {
-            text = timeText((e.whenSec * 1000).toLong())
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            // .time-chip: at least 4.5em (6em with AM/PM), tabular figures, on one line.
-            minWidth = ctx.px(12f * if (HaFormat.useAmPm()) 6f else 4.5f)
-            maxLines = 1
-            fontFeatureSettings = "tnum"
-        }
+        val time = timeChip(e)
         val chevron = MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", ctx.theme.secondaryTextColor) }
         // `.body { border-bottom: 1px }` but a day's last row: inside the track `grid-auto-rows` sizes, under the content.
         val border = if (lastOfDay) 0 else ctx.px(1f).coerceAtLeast(1)
         return LogbookInlineLine(ctx.context, ctx.dp, primary, badge, time, chevron, DATE_LINE * ctx.dp * ctx.theme.fontScale, border)
+    }
+
+    private fun timeChip(e: LogbookEntry) = extLabel(ctx, 12f, ctx.theme.secondaryTextColor).apply {
+        text = timeText((e.whenSec * 1000).toLong())
+        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        // .time-chip: at least 4.5em (6em with AM/PM), tabular figures, on one line.
+        minWidth = ctx.px(12f * if (HaFormat.useAmPm()) 6f else 4.5f)
+        maxLines = 1
+        fontFeatureSettings = "tnum"
     }
 
     private fun entityName(e: LogbookEntry): String? =
