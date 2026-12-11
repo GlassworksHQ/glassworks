@@ -1,0 +1,51 @@
+{
+ "title": "HA 2026.12, light theme: More Info of an RGBW light that has a white mode (#1908): the set-white button after a separator",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "dark": false,
+ "card": {
+  "type": "tile",
+  "entity": "light.living_room"
+ },
+ "more_info": "light.living_room",
+ "expect": {
+  "light.living_room": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "light.living_room": {
+    "state": "on",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Living Room",
+     "supported_features": 0,
+     "supported_color_modes": [
+      "hs",
+      "white"
+     ],
+     "color_mode": "white",
+     "brightness": 200
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.living_room",
+    "pl": "hue",
+    "di": "dev-living-room-light",
+    "en": "Ceiling",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-light",
+    "name": "Living Room"
+   }
+  ]
+ }
+}
