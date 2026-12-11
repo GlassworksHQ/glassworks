@@ -791,16 +791,21 @@ class DeviceParityRun {
     /**
      * Whether [slot]'s card (a dump slot), or any of its islands (`islandRects`), is only partly composited in [b]
      * ([IslandComposite.slotPartlyComposited]): its bottom [inset] rows or more pure black all across, each rect looked
-     * at [inset] inside its edges. [inset] is the island inset, 8 dp.
+     * at [inset] inside its edges. [inset] is the island inset, 8 dp. Or, where an island's page view reaches past it
+     * (`islandViews`), a column of pure black there all the way down ([IslandComposite.reachSeam], #1945).
      */
     private fun partlyComposited(b: Bitmap, slot: JSONObject?, inset: Int): Boolean {
         if (slot == null) return false
         val r = intArrayOf(slot.optInt("x"), slot.optInt("y"), slot.optInt("w"), slot.optInt("h"))
-        val islands = slot.optJSONArray("islandRects")?.let { a ->
-            (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { q -> IntArray(4) { q.optInt(it) } } }
-        }.orEmpty()
-        return IslandComposite.slotPartlyComposited(b.width, b.height, r, islands, inset) { x, y, w, h ->
-            IntArray(w * h).also { b.getPixels(it, 0, w, x, y, w, h) }
+        val rects = slot.optJSONArray("islandRects")
+        val views = slot.optJSONArray("islandViews")
+        val islands = (0 until (rects?.length() ?: 0)).mapNotNull { i -> rects!!.optJSONArray(i)?.let { q -> IntArray(4) { q.optInt(it) } } }
+        val pixels = { x: Int, y: Int, w: Int, h: Int -> IntArray(w * h).also { b.getPixels(it, 0, w, x, y, w, h) } }
+        if (IslandComposite.slotPartlyComposited(b.width, b.height, r, islands, inset, pixels)) return true
+        // In the order of islandRects, the same islands.
+        return islands.withIndex().any { (i, isl) ->
+            val pageW = views?.optJSONObject(i)?.optInt("page", -1) ?: -1
+            IslandComposite.reachSeam(b.width, b.height, isl, pageW, inset, pixels)
         }
     }
 
