@@ -1466,9 +1466,9 @@ class VitroEngine(
         private fun openInFallback(url: String, why: ViewDrawing, viewIndex: Int = -1) {
             Log.i(logTag, "Routing non-dashboard URL to fallback engine: ${forLog(url)}")
             // The native dashboard on screen, taken before the fallback covers it (a new fallback page's view is shown
-            // as it's made): the core holds it while HA's page loads ([handoffPicture]). None from a page the fallback
-            // already shows: that isn't the dashboard.
-            handoffPicture = if (vitroView.visibility == View.VISIBLE && !fallbackInFront()) nativePicture() else null
+            // as it's made): the core holds it while HA's page loads ([handoffPicture]). None while the fallback already
+            // shows a page (the native view is gone then): that isn't the dashboard.
+            handoffPicture = if (vitroView.visibility == View.VISIBLE) nativePicture() else null
             fallbackLocation = url
             frontendDrawn = why
             frontendIndex = viewIndex
