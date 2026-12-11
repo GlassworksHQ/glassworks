@@ -507,6 +507,11 @@ class LogbookCardTest {
         val t = texts(c)
         assertTrue(t.toString(), "Lock" in t && "Contact" in t)
         assertFalse("no device or area: $t", "Door" in t || "Hall" in t)
+        // .entry has a 60 CSS px minimum track even when only the time occupies the second line.
+        val rows = all(c).filterIsInstance<LogbookRow>()
+        val track = (60 * activity.resources.displayMetrics.density).toInt()
+        assertEquals(listOf(track, track), rows.map { it.height })
+        assertEquals(track, rows.last().top - rows.first().top)
     }
 
     @Test @Config(qualifiers = "hdpi")
