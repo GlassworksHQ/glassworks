@@ -33,11 +33,13 @@ internal object NativePanels {
      * ([FrontendHistoryTargets]) may apply to them, which Vitro can't see; so is a URL without targets once it has
      * shown any (HA opens that on its stored targets).
      */
-    fun frontendReason(url: String, widthCss: Float, frontendTargets: FrontendHistoryTargets? = null): String? {
+    fun frontendReason(
+        url: String, widthCss: Float, frontendTargets: FrontendHistoryTargets? = null, words: (String) -> String = { HaText.ui(it) },
+    ): String? {
         if (!HistoryQuery.isHistory(url)) return "not a panel Vitro draws"
         val q = HistoryQuery.of(url, 0L)
         if (q.targets.keys.any { it != "entity_id" }) return "the History panel's device, area, floor or label targets"
-        if (widthCss > NARROW_MAX_CSS && HaText.ui(HaFrontend.CONFIG_KEYS.first()).isEmpty()) return "the sources pane's words (HA's config fragment) not loaded yet"
+        if (widthCss > NARROW_MAX_CSS && words(HaFrontend.CONFIG_KEYS.first()).isEmpty()) return "the sources pane's words (HA's config fragment) not loaded yet"
         if (q.foreignDate) return "a History date outside the ECMAScript format, which the browser reads its own way"
         if (frontendTargets?.shown(url, q) != false) return "targets HA's frontend showed, which its stored sources may narrow or fill in"
         return null

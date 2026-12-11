@@ -41,8 +41,9 @@ import java.util.Calendar
 import kotlin.math.max
 
 /**
- * HA's History panel (`ha-panel-history`, frontend 20261125.1) in its narrow layout (#1736): the layout HA draws at
- * 870 CSS px or less, where the sources pane is closed and a chip opens it.
+ * HA's History panel (`ha-panel-history`, frontend 20261125.1) (#1736), in its narrow layout (870 CSS px or less: the
+ * sources pane closed, a chip opens HA's sheet) and its wide one ([wide]: the sources pane, [SourcesPaneView], beside
+ * the results, the toolbar's chip left out while it shows).
  *
  * - The top bar (`ha-top-app-bar-fixed`): the menu button, or the back arrow for `back=1`, the title, and the overflow
  *   menu (Download data, Add to dashboard).
@@ -53,8 +54,9 @@ import kotlin.math.max
  *   class with its legend; hourly statistics merged before the first state. Or HA's empty state: nothing picked, or
  *   nothing found.
  *
- * What the native panel doesn't draw goes to HA's frontend at the panel's URL ([onFrontend]): the sources sheet (the
- * chip, "Change sources"), the date picker (the range), the overflow menu, and the sidebar (the menu button).
+ * What the native panel doesn't draw goes to HA's frontend at the panel's URL ([onFrontend]): the sources sheet on a
+ * narrow screen (the chip, "Change sources"), the pane's add-target picker and filters, the date picker (the range),
+ * the overflow menu, and the sidebar (the menu button). On a wide screen the chip and "Change sources" open the pane.
  * Previous and next move the range here ([onNavigate] with the new URL, replacing this one), as HA's do.
  */
 internal class HistoryPanelView(
