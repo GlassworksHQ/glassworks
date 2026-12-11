@@ -424,6 +424,28 @@ class VitroEngineTest {
         assertTrue(fallback.opens.isEmpty())
     }
 
+    /**
+     * #1905: a notification's view on the panel's own Home Assistant, as the core opens it (MainActivity.openInPage):
+     * posted as `navigate` (replacing the page) when the page is on that origin, else loaded with the `external_auth=1`
+     * flag (`externalize`). Neither is another Home Assistant: the one connection stays, a view of the dashboard on
+     * screen switches in place, and another dashboard is fetched over the same socket.
+     */
+    @Test
+    fun aNotificationsViewOnThePanelsHomeAssistantKeepsTheOneConnection() {
+        val page = readyPage()
+        page.post(JSONObject().put("type", "navigate").put("url", "$base/wall-test/wall").put("replace", true))
+        idle()
+        assertEquals("in place", 1, vitroView(page).currentViewIndex)
+        page.load("$base/wall-test/living?external_auth=1")
+        idle()
+        assertEquals("in place, the flag notwithstanding", 0, vitroView(page).currentViewIndex)
+        page.load("$base/clarity-ref/typical?external_auth=1")
+        awaitMain("another dashboard's config") { server.commands("lovelace/config").size == 2 }
+        assertEquals("clarity-ref", server.commands("lovelace/config")[1].getString("url_path"))
+        assertEquals("one connection: ${server.describe()}", 1, server.connectUrls.size)
+        assertEquals(1, server.commands("auth").size)
+    }
+
     @Test
     fun clarityMeasuresOnlyTheReferenceDashboardOnTheTestHoldsOrigin() {
         // docs/perf.md "Vitro": the native harness runs only while the test hold shows Clarity's reference dashboard.
