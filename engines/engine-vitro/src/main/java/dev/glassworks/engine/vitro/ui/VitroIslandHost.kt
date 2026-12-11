@@ -162,7 +162,8 @@ internal fun VitroView.updateIslandsShown() {
     }
     for ((index, frame) in viewCache.overlayFrames) {
         val shown = onScreen && index == currentViewIndex && frame.visibility == VISIBLE
-        islandsIn(frame).forEach { it.setShown(shown) }
+        // A pinned island hidden in its frame (its tab's box) pauses too.
+        islandsIn(frame).forEach { it.setShown(shown && visibleWithin(it as View, frame)) }
     }
 }
 
