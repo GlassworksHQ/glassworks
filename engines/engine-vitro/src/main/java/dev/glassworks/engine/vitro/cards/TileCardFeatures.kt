@@ -211,6 +211,13 @@ private fun TileCardView.buildFeatureView(
         "target-temperature" -> buildTargetTemperatureFeature(cfg, entityId)
         "numeric-input" -> buildNumericInputFeature(cfg, entityId)
         "fan-speed" -> buildFanSpeedFeature(cfg, entityId)
+        "trend-graph" -> TrendGraphFeatureView(ctx, cfg, entityId).also { v ->
+            featureBinders += { s ->
+                v.bind(s)
+                // `--accent-color: var(--feature-color)`: the tile's color.
+                v.color = if (tintsFeatures) featureColor(s) else ctx.theme.accentColor
+            }
+        }
         "light-brightness" -> {
             // HA's brightness feature is a 1..100 slider of brightness_pct.
             val sb = HaHorizontalSliderView(
