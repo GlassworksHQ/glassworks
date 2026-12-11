@@ -29,40 +29,19 @@ object SecurityPanel {
      */
     const val ADMIN_EDITS = "admin_edits"
 
-    /** `securityEntityFilters`. */
-    private val FILTERS = listOf(
-        HomeEntityFilters.EntityFilter(domains = setOf("camera"), categories = setOf("none")),
-        HomeEntityFilters.EntityFilter(domains = setOf("alarm_control_panel"), categories = setOf("none")),
-        HomeEntityFilters.EntityFilter(domains = setOf("lock"), categories = setOf("none")),
-        HomeEntityFilters.EntityFilter(domains = setOf("cover"), deviceClasses = setOf("door", "garage", "gate", "window"), categories = setOf("none")),
-        HomeEntityFilters.EntityFilter(
-            domains = setOf("binary_sensor"),
-            deviceClasses = setOf(
-                "lock", "door", "window", "garage_door", "opening",
-                "carbon_monoxide", "gas", "glass_break", "moisture", "safety", "smoke", "tamper",
-            ),
-            categories = setOf("none"),
-        ),
-        // The tamper sensors also when they're diagnostic.
-        HomeEntityFilters.EntityFilter(domains = setOf("binary_sensor"), deviceClasses = setOf("tamper"), categories = setOf("diagnostic")),
-    )
-
     /** `ALERT_DOMAINS` (`common/entity/alert_active.ts`). */
     private val ALERT_DOMAINS = setOf("alarm_control_panel", "binary_sensor", "cover", "lock")
-
-    /** `DANGER_BINARY_SENSOR_DEVICE_CLASSES`: an alert of theirs is red, not amber. */
-    private val DANGER_CLASSES = setOf("carbon_monoxide", "gas", "glass_break", "moisture", "safety", "smoke")
 
     private const val MAX_COLUMNS = 3
 
     /**
      * The panel's `security` system data (`SecurityFrontendSystemData`), as `_loadConfig` gives the strategy: each
-     * alert's entity and its `severity` (null: by its entity), and the favorites. Null lists: none configured.
+     * alert's entity and its `severity` (null: by its entity), and the favorites. Missing lists mean none are configured.
      */
-    class Config(val alertEntities: List<Pair<Any?, Any?>>?, val favoriteEntities: List<Any?>?) {
+    class Config private constructor(val alertEntities: List<JSONObject>, val favoriteEntities: List<String>) {
         companion object {
             /** None: the system data unread or refused (`this._config` undefined). */
-            val NONE = Config(null, null)
+            val NONE = Config(emptyList(), emptyList())
 
             /**
              * From the system data's `value` ([value]; null: none). A list that isn't one throws, as the strategy's
@@ -77,11 +56,11 @@ object SecurityPanel {
                 }
                 val alerts = list("alert_entities")?.let { a ->
                     (0 until a.length()).map { i ->
-                        val o = a.opt(i) as? JSONObject ?: throw IllegalArgumentException("alert_entities[$i] isn't an object")
-                        o.opt("entity") to (if (o.isNull("severity")) null else o.opt("severity"))
+                        a.opt(i) as? JSONObject ?: throw IllegalArgumentException("alert_entities[$i] isn't an object")
                     }
                 }
-                return Config(alerts, list("favorite_entities")?.let { f -> (0 until f.length()).map { f.opt(it) } })
+                val favorites = list("favorite_entities")?.let { f -> (0 until f.length()).mapNotNull { f.opt(it) as? String } }
+                return Config(alerts.orEmpty(), favorites.orEmpty())
             }
         }
     }
@@ -117,7 +96,7 @@ object SecurityPanel {
     ): JSONObject {
         val has: (String) -> Boolean = { attributes(it) != null }
         val deviceClass: (String) -> Any? = { attributes(it)?.let { a -> if (a.isNull("device_class")) null else a.opt("device_class") } }
-        val filters = FILTERS.map { HomeEntityFilters.filter(it, reg, deviceClass, has) }
+        val filters = HomeSummaries.SECURITY.map { HomeEntityFilters.filter(it.entityFilter, reg, deviceClass, has) }
         val hierarchy = HomeEntityFilters.hierarchy(reg)
         val entities = HomeEntityFilters.findEntities(entityIds, filters)
         val sections = JSONArray()
@@ -126,10 +105,10 @@ object SecurityPanel {
         fun section(cards: List<JSONObject>) = JSONObject().put("type", "grid").put("column_span", 2).put("cards", JSONArray(cards))
 
         // `isSecurityPanelEntity` with a state: a favorite that isn't one of the panel's is left out.
-        val favorites = config.favoriteEntities.orEmpty().mapNotNull { it as? String }
+        val favorites = config.favoriteEntities
             .filter { id -> has(id) && filters.any { f -> f(id) } }
         if (favorites.isNotEmpty()) {
-            sections.put(section(listOf(heading(text("ui.panel.lovelace.strategy.security.favorites")).put("heading_style", "title")) + favorites.map(::favoriteCard)))
+            sections.put(section(listOf(heading(text("ui.panel.lovelace.strategy.security.favorites")).put("heading_style", "title")) + favorites.map(HomeOverviewStrategy::favoriteCard)))
         }
 
         val floorCount = hierarchy.floors.size + if (hierarchy.areas.isNotEmpty()) 1 else 0
@@ -161,7 +140,7 @@ object SecurityPanel {
         }
 
         val view = JSONObject().put("type", "sections").put("max_columns", MAX_COLUMNS).put("sections", sections)
-        val sidebar = sidebar(entityIds, entities, attributes, config, logbook, ::text) ?: return view
+        val sidebar = sidebar(entityIds, entities, has, deviceClass, config, logbook, ::text) ?: return view
         return view.put("sidebar", sidebar)
     }
 
@@ -169,22 +148,29 @@ object SecurityPanel {
     private fun sidebar(
         entityIds: List<String>,
         entities: List<String>,
-        attributes: (String) -> JSONObject?,
+        has: (String) -> Boolean,
+        deviceClass: (String) -> Any?,
         config: Config,
         logbook: Boolean,
         text: (String) -> String,
     ): JSONObject? {
-        val alerts = config.alertEntities?.filter { (entity, _) -> domain(entity) in ALERT_DOMAINS }?.map { (entity, severity) ->
-            alertCard(entity as String, severity, attributes(entity))
+        val alerts = config.alertEntities.mapNotNull { item ->
+            val entity = item.opt("entity") as? String ?: throw IllegalArgumentException("an alert needs an entity id")
+            if (entity.substringBefore('.') !in ALERT_DOMAINS) return@mapNotNull null
+            val severity = HomeOverviewStrategy.severity(item, has, deviceClass)
+            JSONObject().put("type", "alert").put("entity", entity)
+                .put("alert_color", if (severity == "alert") "red" else "amber")
+                .put("visibility", HomeOverviewStrategy.alertVisibility(entity))
+                .put("grid_options", JSONObject().put("columns", 12))
         }
         // Shown while any alert is (each alert's own conditions, all of them).
         fun anyActive() = JSONArray().put(JSONObject().put("condition", "or").put("conditions", JSONArray().apply {
-            alerts!!.forEach { put(JSONObject().put("condition", "and").put("conditions", JSONArray(it.getJSONArray("visibility").toString()))) }
+            alerts.forEach { put(JSONObject().put("condition", "and").put("conditions", it.getJSONArray("visibility"))) }
         }))
         val sections = JSONArray()
-        if (!alerts.isNullOrEmpty()) {
+        if (alerts.isNotEmpty()) {
             val cards = JSONArray().put(JSONObject().put("type", "heading").put("heading", text("ui.panel.lovelace.strategy.security.active_alerts")).put("heading_style", "title"))
-            alerts.forEach { cards.put(JSONObject(it.toString()).put("grid_options", JSONObject().put("columns", 12))) }
+            alerts.forEach { cards.put(it) }
             sections.put(JSONObject().put("type", "grid").put("visibility", anyActive()).put("cards", cards))
         }
         // The security devices', then every person's (`computeStateDomain(...) === "person"`, in `hass.states`' order).
@@ -200,59 +186,15 @@ object SecurityPanel {
         if (sections.length() == 0) return null
         val sidebar = JSONObject().put("sections", sections)
         // The alerts alone: the whole sidebar shows only while one is active.
-        if (!withLog && !alerts.isNullOrEmpty()) sidebar.put("visibility", anyActive())
+        if (!withLog && alerts.isNotEmpty()) sidebar.put("visibility", anyActive())
         return sidebar.put("content_label", text("ui.panel.lovelace.strategy.security.devices"))
             .put("sidebar_label", text("ui.panel.lovelace.strategy.security.activity"))
     }
 
-    /** `computeDomain(alertEntity.entity)`: an entity id that isn't a string throws, as HA's `.split` does. */
-    private fun domain(entity: Any?): String {
-        val id = entity as? String ?: throw IllegalArgumentException("an alert's entity isn't an entity id")
-        return id.substringBefore('.')
-    }
-
-    /** `computeSecurityAlertCardConfig`: red for an alert, amber for a warning, shown while its entity is alerting. */
-    private fun alertCard(entity: String, severity: Any?, attrs: JSONObject?): JSONObject {
-        val resolved = severity ?: defaultSeverity(entity, attrs)
-        val states = alertActiveStates(entity)
-        val state: Any = if (states.size == 1) states[0] else JSONArray(states)
-        return JSONObject().put("type", "alert").put("entity", entity).put("alert_color", if (resolved == "alert") "red" else "amber")
-            .put("visibility", JSONArray().put(JSONObject().put("condition", "state").put("entity", entity).put("state", state)))
-    }
-
-    /** `computeDefaultSecurityAlertSeverity`: an alarm panel's, a dangerous binary sensor's alerts; the rest warn. */
-    private fun defaultSeverity(entity: String, attrs: JSONObject?): String {
-        attrs ?: return "warning"
-        return when (entity.substringBefore('.')) {
-            "alarm_control_panel" -> "alert"
-            "binary_sensor" -> if ((attrs.opt("device_class") as? String) in DANGER_CLASSES) "alert" else "warning"
-            else -> "warning"
-        }
-    }
-
-    /** `computeAlertActiveStates`. */
-    private fun alertActiveStates(entity: String): List<String> = when (entity.substringBefore('.')) {
-        "alarm_control_panel" -> listOf("triggered")
-        "cover" -> listOf("open")
-        "lock" -> listOf("jammed", "unlocked", "open")
-        else -> listOf("on")
-    }
-
-    /** `computeFavoriteCardConfig`: a camera's picture, two tiles' room; any other a tile naming its area. */
-    private fun favoriteCard(entity: String): JSONObject =
-        if (entity.substringBefore('.') == "camera") {
-            JSONObject().put("type", "picture-entity").put("entity", entity).put("show_name", false).put("show_state", false)
-                .put("grid_options", JSONObject().put("columns", 6).put("rows", 2))
-        } else {
-            JSONObject().put("type", "tile").put("entity", entity).put("state_content", JSONArray().put("state").put("area_name"))
-                .put("show_entity_picture", true)
-        }
-
     /** `computeAreaTileCardConfig(hass, false)`: a camera's picture, any other a plain tile. */
     private fun areaTile(entity: String): JSONObject =
         if (entity.substringBefore('.') == "camera") {
-            JSONObject().put("type", "picture-entity").put("entity", entity).put("show_state", false).put("show_name", false)
-                .put("grid_options", JSONObject().put("columns", 6).put("rows", 2))
+            HomeOverviewStrategy.favoriteCard(entity)
         } else {
             JSONObject().put("type", "tile").put("entity", entity)
         }
