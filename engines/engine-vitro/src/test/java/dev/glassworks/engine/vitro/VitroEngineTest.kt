@@ -1272,6 +1272,70 @@ class VitroEngineTest {
         assertNull(bitmap) // the view has no size here
     }
 
+    /**
+     * #1905: a doorbell notification's view that Vitro leaves to Home Assistant's frontend, opened over the native
+     * dashboard. The core asks the page for a picture as the change starts (MainActivity.holdPage) and keeps it on screen,
+     * with its loading bar, until the new page says it's ready. Vitro had already put the fallback in front, which hadn't
+     * painted, so it answered null, and the core covered the panel with its full "Connecting to Home Assistant" screen
+     * for as long as HA's frontend took to load in the fallback's fresh session (the emulator: 1.1–1.7 s; a panel, more).
+     * The picture is the native dashboard as it was, until the fallback paints; then the fallback's own.
+     */
+    @Test
+    fun aPageHandedToTheFallbackIsCapturedAsTheDashboardItLeftUntilItPaints() {
+        val page = readyPage()
+        page.view.measure(
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
+        )
+        page.view.layout(0, 0, 800, 600)
+        idle()
+
+        page.load("$base/history")
+        idle()
+        val fp = fallback.pages.single()
+        assertEquals("the fallback is in front", View.VISIBLE, fp.view.visibility)
+        var asked = 0
+        var held: Bitmap? = null
+        page.capture { asked++; held = it }
+        idle()
+        assertEquals(1, asked)
+        assertNotNull("a picture of the dashboard the page left, not null (the core's connecting screen)", held)
+        assertEquals(800, held!!.width)
+        assertEquals(600, held!!.height)
+
+        // Once HA's page has painted, its own picture.
+        val painted = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        fp.picture = painted
+        fallback.opens.single().host.onFirstPaint()
+        var after: Bitmap? = null
+        page.capture { after = it }
+        idle()
+        assertSame(painted, after)
+    }
+
+    @Test
+    fun aPageTheFallbackShowsAfterAnotherIsNotCapturedAsTheDashboard() {
+        // Fallback to fallback: no native dashboard was on screen, so no picture of one (the fallback hasn't painted).
+        val page = readyPage()
+        page.view.measure(
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
+        )
+        page.view.layout(0, 0, 800, 600)
+        page.load("$base/history")
+        idle()
+        page.capture { }
+        idle()
+        page.load("$base/logbook")
+        idle()
+        var called = false
+        var pic: Bitmap? = null
+        page.capture { called = true; pic = it }
+        idle()
+        assertTrue(called)
+        assertNull("no stale picture of the dashboard for a second page", pic)
+    }
+
     @Test
     fun restartReconnectsToTheCurrentAddress() {
         val page = readyPage()
