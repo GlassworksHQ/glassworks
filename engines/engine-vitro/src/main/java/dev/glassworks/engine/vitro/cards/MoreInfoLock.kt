@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -72,11 +73,12 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
     // A jammed lock's `.status`: its state icon in a 144 px circle of the state color at 20 %.
     private val statusFill = GradientDrawable().apply { shape = GradientDrawable.OVAL }
     private val statusIcon = MdiIconView(ctx.context)
+    private val circle = FrameLayout(ctx.context).apply {
+        background = statusFill
+        addView(statusIcon, FrameLayout.LayoutParams(ctx.px(80f), ctx.px(80f), Gravity.CENTER))
+    }
     private val status = FrameLayout(ctx.context).apply {
-        addView(FrameLayout(ctx.context).apply {
-            background = statusFill
-            addView(statusIcon, FrameLayout.LayoutParams(ctx.px(80f), ctx.px(80f), Gravity.CENTER))
-        }, FrameLayout.LayoutParams(ctx.px(144f), ctx.px(144f), Gravity.CENTER))
+        addView(circle, FrameLayout.LayoutParams(ctx.px(144f), ctx.px(144f), Gravity.CENTER))
     }
 
     // `.buttons` with the Open button, or "Done" once it's sent.
@@ -106,6 +108,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
     private var built: String? = null
     private var boundState: EntityState? = null
     private var released = false
+    private var pulse: ObjectAnimator? = null
 
     init {
         orientation = VERTICAL
@@ -208,6 +211,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
 
     fun release() {
         released = true
+        setPulse(null)
         removeCallbacks(buttonReset)
     }
 
@@ -262,7 +266,28 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         toggle.setIcons(stateIcon(s, if (s.state == "locking") "locking" else "locked"),
             stateIcon(s, if (s.state == "unlocking") "unlocking" else "unlocked"))
         toggle.bind(isOn, color, color, s.state != "unavailable")
+        setPulse(when {
+            s.state == "jammed" -> circle
+            isOn && s.state == "locking" || !isOn && s.state == "unlocking" -> toggle.icon
+            else -> null
+        })
         toggle.contentDescription = HaText.ui(if (isOn) "ui.card.lock.unlock" else "ui.card.lock.lock")
+    }
+
+    /** HA's one-second pulse affects only the active icon, or the entire jammed circle. */
+    private fun setPulse(target: View?) {
+        if (pulse?.target === target) return
+        pulse?.let {
+            it.cancel()
+            (it.target as? View)?.alpha = 1f
+        }
+        pulse = null
+        if (target == null || !AnimatorScale.animating(context)) return
+        pulse = ObjectAnimator.ofFloat(target, View.ALPHA, 1f, 0f, 1f).apply {
+            duration = 1_000L
+            repeatCount = ObjectAnimator.INFINITE
+            start()
+        }
     }
 
     private fun bindOpen(s: EntityState) {

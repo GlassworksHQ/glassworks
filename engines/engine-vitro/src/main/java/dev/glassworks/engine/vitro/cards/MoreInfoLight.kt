@@ -468,7 +468,7 @@ internal class HaControlSwitchView(
     private val background = GradientDrawable().apply { cornerRadius = 36f * ctx.dp }
     private val buttonFill = GradientDrawable().apply { cornerRadius = 30f * ctx.dp }
     private val button = FrameLayout(ctx.context).apply { background = buttonFill }
-    private val icon = MdiIconView(ctx.context)
+    val icon = MdiIconView(ctx.context)
 
     init {
         setBackground(background)
