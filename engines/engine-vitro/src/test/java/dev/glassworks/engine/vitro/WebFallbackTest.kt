@@ -224,14 +224,14 @@ class WebFallbackTest {
         val p = page()
         p.load("$base/wall-test/living")
         awaitMain("ready") { host.messages("ready").isNotEmpty() }
-        p.load("$base/history")
+        p.load("$base/todo")
         idle()
         val fp = pageFallback()!!
         pageFallbackHost().onLocationChange("$base/home")
         idle()
         Thread.sleep(200)
         idle()
-        assertEquals("no reload", listOf("$base/history"), fp.loads.toList())
+        assertEquals("no reload", listOf("$base/todo"), fp.loads.toList())
         assertEquals(View.GONE, vitroView(p).visibility)
 
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
@@ -243,7 +243,7 @@ class WebFallbackTest {
         val readies = host.messages("ready").size
         p.load("$base/home")
         awaitMain("the overview") { host.messages("ready").size > readies }
-        assertEquals("not HA's page", listOf("$base/history"), fp.loads.toList())
+        assertEquals("not HA's page", listOf("$base/todo"), fp.loads.toList())
         assertEquals(View.VISIBLE, vitroView(p).visibility)
     }
 
@@ -253,21 +253,21 @@ class WebFallbackTest {
         val p = page()
         p.load("$base/wall-test/living")
         awaitMain("ready") { host.messages("ready").isNotEmpty() }
-        p.load("$base/history")
+        p.load("$base/todo")
         idle()
         val fp = pageFallback()!!
-        assertEquals(listOf("$base/history"), fp.loads.toList())
+        assertEquals(listOf("$base/todo"), fp.loads.toList())
         pageFallbackHost().onLocationChange("$base/home")
         idle()
         pageFallbackHost().onLocationChange("$base/home/overview")
         idle()
-        assertEquals("no reload", listOf("$base/history"), fp.loads.toList())
+        assertEquals("no reload", listOf("$base/todo"), fp.loads.toList())
         assertEquals(View.GONE, vitroView(p).visibility)
         // Opened (not handed back): its overview, natively.
         val readies = host.messages("ready").size
         p.load("$base/home")
         awaitMain("the overview") { host.messages("ready").size > readies }
-        assertEquals(listOf("$base/history"), fp.loads.toList())
+        assertEquals(listOf("$base/todo"), fp.loads.toList())
         assertEquals(View.VISIBLE, vitroView(p).visibility)
     }
 

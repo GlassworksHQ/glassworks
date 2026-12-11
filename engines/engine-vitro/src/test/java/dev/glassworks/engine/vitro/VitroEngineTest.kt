@@ -714,7 +714,7 @@ class VitroEngineTest {
             assertTrue(loopback, loopback.startsWith("http://127.0.0.1:"))
 
             val pages = listOf(
-                "$base/auth/authorize?client_id=abc&redirect_uri=def", "$base/history", "$base/logbook",
+                "$base/auth/authorize?client_id=abc&redirect_uri=def", "$base/todo", "$base/logbook",
                 "$base/profile/general", "$base/config/dashboard", "https://example.com/config/blueprint/import",
             )
             pages.forEach(page::load)
@@ -740,7 +740,7 @@ class VitroEngineTest {
         island.addView(alreadyGone)
         vv.addView(island)
 
-        page.load("$base/history")
+        page.load("$base/todo")
         idle()
         assertEquals(View.INVISIBLE, surface.visibility)
         assertEquals("one hidden by its own card stays as it was", View.GONE, alreadyGone.visibility)
@@ -1322,7 +1322,7 @@ class VitroEngineTest {
         page.view.layout(0, 0, 800, 600)
         idle()
 
-        page.load("$base/history")
+        page.load("$base/todo")
         idle()
         val fp = unpainted.pages.single()
         assertEquals("the fallback is in front", View.VISIBLE, fp.view.visibility)
@@ -1356,7 +1356,7 @@ class VitroEngineTest {
             View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
         )
         page.view.layout(0, 0, 800, 600)
-        page.load("$base/history")
+        page.load("$base/todo")
         idle()
         page.capture { }
         idle()
