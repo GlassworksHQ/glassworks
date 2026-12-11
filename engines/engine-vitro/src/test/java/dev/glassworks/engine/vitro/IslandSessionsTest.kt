@@ -837,6 +837,8 @@ class IslandSessionsTest {
         // Back to the dashboard: the island shows and runs.
         p.load("$base/wall-test/a")
         idle()
+        // Once the native view has faded in over HA's page (#1892).
+        settleHandoff()
         assertEquals(View.VISIBLE, surface(a2).visibility)
         assertTrue(a2.active)
         assertOnePagePerIsland(p)
