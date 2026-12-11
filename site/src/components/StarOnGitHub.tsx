@@ -1,7 +1,7 @@
 /* A quiet ask to star Glassworks on GitHub, by the places a download or an install starts. Kiln's Done says the
    same words (kiln/apps/kiln/src/components/StarOnGitHub.tsx): one wording everywhere. */
-import { StarGlyph } from "@/components/Glyphs";
-import { links } from "@/lib/links";
+import { StarGlyph } from "./Glyphs";
+import { links } from "../lib/links";
 import s from "./StarOnGitHub.module.css";
 
 /** "Enjoying Glassworks? Star it on GitHub to help others find it." */
