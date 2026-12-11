@@ -238,11 +238,18 @@ Everything here already exists for option A except the pull and the base image
    (GitHub sends no CORS headers): a line in the frame's `installer.json` `releases`.
 2. **Connect.** The Mirror runs option A, and Kiln holds its key (in the browser, as today).
    Kiln checks the fingerprint, the board (`msm8916`) and the space it has in the browser (OPFS).
+   It also records the running kernel (`/proc/version`). Mirrors don't all run the same kernel:
+   four builds are known so far ([community-1-21-0-wifi-module.md](community-1-21-0-wifi-module.md)).
+   And it checks that Wi-Fi is up (`wlan0` exists and has an address). If it isn't, Kiln stops here
+   and writes nothing.
 3. **Pull.** Kiln reads each slot over adb's sync protocol and hashes it as it streams.
    `@yume-chan/adb`, which Kiln uses, has the sync `read`; Kiln's `Panel` only wraps `push` today,
    so this adds a `pull`. A file whose hash isn't in the list stops the install, and nothing is
    written. The 13 daemons come from the person's `system.img`, through `readSparse` and
-   `Ext4.readFile`, the same way.
+   `Ext4.readFile`, the same way. So does `pronto_wlan.ko`: Kiln carries over the module the Mirror
+   loads today instead of one we build. Step 2 saw Wi-Fi working, so that module is proven on this
+   kernel, and we never ship a `Dual BSD/GPL` module. Kiln checks its size and SHA-256 again after
+   it's written into the image: a module one byte short fails to load without a line in `dmesg`.
 4. **Keep a copy.** The pulled files stay in OPFS, and Kiln offers to save them as one file on the
    person's computer. After the flash, the Mirror no longer has them.
 5. **Assemble.** `readSparse` the base image into a `Disk`, `Ext4.open`, `writeFile` each slot with
@@ -258,6 +265,8 @@ Everything here already exists for option A except the pull and the base image
    question.
 8. **Flash.** `adb reboot bootloader` (no need to open the back: the Mirror already runs adb),
    the fastboot checks, flash `system` and `userdata`, then the first boot, all as in option A.
+9. **Wi-Fi joins.** The install isn't done until the Mirror joins Wi-Fi after that first boot. If
+   it doesn't, the way back below applies.
 
 **The way back** is option A again: the patched Glass Panes image, which Kiln already builds.
 Neither image touches anything but `system` and `userdata`.
@@ -309,6 +318,10 @@ on the computer.
   and labels were never read — likely the same, since the policy is in the signed boot, but
   unverified).
 - Does Android 6 keep userdata across a change of platform key, or must the move wipe it?
+- Do all known kernels (`gf46dad5260f`, `g4869d64961b`, `g87fe01fd365`, `ga517f00fb8b`) share the
+  Wi-Fi module's symbol CRCs? Carrying over the unit's own module (§4, step 3) avoids needing the
+  answer, but it decides whether one module could serve every unit
+  ([community-1-21-0-wifi-module.md](community-1-21-0-wifi-module.md)).
 
 ## The plan, in PR-sized pieces
 

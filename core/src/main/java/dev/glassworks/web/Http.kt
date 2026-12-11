@@ -33,6 +33,11 @@ class HttpRequest(
     val body: ByteArray = ByteArray(0),
     /** The client's IP address, for the log. Null in tests that build requests by hand. */
     val remote: String? = null,
+    /**
+     * The request line's target as the client wrote it (an absolute `http://host/…` or `//host/…` one included), for a
+     * handler that must refuse what isn't a plain path. Null in tests that build requests by hand.
+     */
+    val rawTarget: String? = null,
 ) {
     /** The `Cookie` header's pairs. */
     val cookies: Map<String, String> by lazy { HttpServer.parseCookies(headers["cookie"]) }
@@ -64,9 +69,11 @@ class HttpResponse(
     /**
      * What runs on an upgraded connection until it returns; then the connection closes. It runs on the request's
      * worker, or on a thread of its own when the server has [HttpServer]'s `upgradeThreads`. No request deadline any
-     * more: a read waits at most [idleMs].
+     * more: a read waits at most [idleMs] (0: no limit). [abandoned] runs instead of [run] when the server won't hand the
+     * connection over after all (no upgrade thread free, the answer replaced, or the 101 not written): what the
+     * handler opened for [run] (a socket to another server) is closed there.
      */
-    class Upgrade(val idleMs: Int, val run: (InputStream, OutputStream) -> Unit)
+    class Upgrade(val idleMs: Int, val abandoned: (() -> Unit)? = null, val run: (InputStream, OutputStream) -> Unit)
 
     companion object {
         fun html(status: Int, html: String, extra: Map<String, String> = emptyMap()) =
@@ -221,6 +228,7 @@ class HttpServer(
             try { checkHeaders(res) } catch (t: Throwable) {
                 log("[$id] ${req.method} ${req.path} failed: $t")
                 res.onDone?.invoke()
+                res.upgrade?.abandoned?.invoke()
                 res = HttpResponse.text(500, "Something went wrong on the panel.")
             }
             val slots = upgradeSlots
@@ -228,12 +236,16 @@ class HttpServer(
                 slot = slots.tryAcquire()
                 if (!slot) {
                     res.onDone?.invoke()
+                    res.upgrade?.abandoned?.invoke()
                     res = HttpResponse.text(503, "Too many open connections. Try again in a moment.")
                 }
             }
             log("[$id] ${req.method} ${req.path} -> ${res.status}")
             try {
                 write(sock.getOutputStream(), res, head = req.method == "HEAD")
+            } catch (e: IOException) {
+                res.upgrade?.abandoned?.invoke()
+                throw e
             } finally {
                 res.onDone?.invoke()
             }
@@ -389,8 +401,8 @@ class HttpServer(
                 if (n < 0) return null
                 got += n
             }
-            val target = try { URI(parts[1]) } catch (_: Exception) { return HttpRequest(parts[0], "?", emptyMap(), headers, body, remote) }
-            return HttpRequest(parts[0], target.rawPath ?: "/", parseQuery(target.rawQuery), headers, body, remote)
+            val target = try { URI(parts[1]) } catch (_: Exception) { return HttpRequest(parts[0], "?", emptyMap(), headers, body, remote, parts[1]) }
+            return HttpRequest(parts[0], target.rawPath ?: "/", parseQuery(target.rawQuery), headers, body, remote, parts[1])
         }
 
         /**

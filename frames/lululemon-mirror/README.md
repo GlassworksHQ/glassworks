@@ -201,6 +201,7 @@ Deep engineering notes from bringing up the Mirror (see [all research notes](../
 - [camera-stock.md](research/camera-stock.md) — Why the stock camera sent green stills and a stream with no pictures, then upside-down stills and a sideways stream, and what the camera pane does about it
 - [stock-inplace-parity.md](research/stock-inplace-parity.md) — USB debugging, the boot animation and one Home Assistant device on Stock-in-place, within its write-in-place limit
 - [stock-wifi-boot.md](research/stock-wifi-boot.md) — Why stock Wi-Fi switches itself off after a fast boot, and how the app turns it back on
+- [community-1-21-0-wifi-module.md](research/community-1-21-0-wifi-module.md) — A community report from a stock 1.21.0 Mirror: a fourth kernel build, and what its Wi-Fi module needs to load
 
 ## Files
 
