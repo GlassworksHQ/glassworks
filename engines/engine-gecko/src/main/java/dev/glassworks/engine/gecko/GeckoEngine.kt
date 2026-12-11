@@ -64,7 +64,7 @@ class GeckoEngine(
     private var runtime: GeckoRuntime? = null
     /** Null in the current engine: pages load anything. The legacy engine's locks them to Home Assistant. */
     private val guard: PageGuard? = GeckoVariant.guard(logTag)
-    private var helper: GeckoResult<WebExtension>? = null
+    private var helper: GeckoResult<BuiltIn>? = null
 
     private fun runtime(context: Context): GeckoRuntime {
         runtime?.let { return it }
@@ -112,10 +112,9 @@ class GeckoEngine(
         })
     }
 
-    private fun helper(context: Context): GeckoResult<WebExtension> {
+    private fun helper(context: Context): GeckoResult<BuiltIn> {
         helper?.let { return it }
-        return runtime(context).webExtensionController
-            .ensureBuiltIn(extension.location, extension.id)
+        return ensureRunning(runtime(context).webExtensionController, extension.location, extension.id, logTag)
             .also { helper = it }
     }
 
@@ -183,8 +182,16 @@ class GeckoEngine(
             s.progressDelegate = progressDelegate
             s.open(runtime(activity))
             forgetUntrustedGrants(runtime(activity), host)
-            helper(activity).accept({ ext ->
+            helper(activity).accept({ h ->
+                val ext = h?.extension
                 if (ext != null) s.webExtensionController.setMessageDelegate(ext, messageDelegate, extension.nativeApp)
+                // The helper only started now (#1890). A page that began before it has no window.externalApp, and
+                // Home Assistant's frontend gave up on signing in when it found none. Load that page again.
+                val began = pageBegan
+                if (h?.restarted == true && !closed && s === session && began != null) {
+                    Log.i(logTag, "Helper extension started late; loading the page again")
+                    s.loadUri(began)
+                }
             }, { e -> Log.e(logTag, "helper extension failed", e) })
             // A new session starts out active (shown). GeckoView makes it active when the view has a surface
             // (setSession, and each new surface) and inactive when the surface goes, but setSession without a
@@ -205,6 +212,7 @@ class GeckoEngine(
             }
             session = null
             shown = null // the new session is empty until it reports a location
+            pageBegan = null
             canGoBack = false // and has no history
             start()
         }
@@ -226,6 +234,9 @@ class GeckoEngine(
 
         /** Where the page is (onLocationChange), for a guard's refusal of the app's own load. */
         private var shown: String? = null
+
+        /** The last web page this session started (onPageStart), to load again if the helper starts after it (#1890). */
+        private var pageBegan: String? = null
 
         /** The words over the page are a refusal, which a page that then commits takes away (not a wait). */
         private var refusalShown = false
@@ -406,7 +417,10 @@ class GeckoEngine(
         }
 
         private val progressDelegate = object : GeckoSession.ProgressDelegate {
-            override fun onPageStart(session: GeckoSession, url: String) = host.onPageStart(url)
+            override fun onPageStart(session: GeckoSession, url: String) {
+                if (url.startsWith("http://") || url.startsWith("https://")) pageBegan = url
+                host.onPageStart(url)
+            }
             override fun onPageStop(session: GeckoSession, success: Boolean) = host.onPageStop(success)
         }
 

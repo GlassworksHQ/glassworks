@@ -8,6 +8,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Fixed
+- **The dashboard no longer gets stuck on "Unable to connect to Home Assistant" after signing in.** If GeckoView kept
+  the app's helper installed but never started it (#1890, seen on a Galaxy Tab S6), the dashboard never got the
+  panel's sign-in. The app now notices, starts the helper again and reloads the page.
+
 ## [1.1.1] - 2026-12-10
 
 **Vitro fixes: Home Assistant's Home panel draws natively on a new install and at `/home`, plus picture, island card and calendar fixes.**

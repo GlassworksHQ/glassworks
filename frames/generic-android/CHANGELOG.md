@@ -20,6 +20,12 @@ line of each version is what Home Assistant shows on the update card. A change o
   Kiln's download page on the tablet, which picks the build that fits: 64 or 32-bit, or the legacy build for
   Android 6 and 7.
 
+### Fixed
+- **The dashboard no longer gets stuck on "Unable to connect to Home Assistant" after signing in.** On some tablets
+  (a Galaxy Tab S6 in #1890), GeckoView kept the app's helper installed but never started it, so the dashboard never
+  got the panel's sign-in. The app now notices, starts the helper again and reloads the page. The legacy build's
+  lockdown gets the same fix.
+
 ## [1.1.1] - 2026-12-10
 
 **Vitro fixes: Home Assistant's Home panel draws natively on a new install and at `/home`, plus picture, island card and calendar fixes.**
