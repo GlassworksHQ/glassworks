@@ -536,6 +536,35 @@ class LogbookCardTest {
         assertFalse(t.toString(), "Hall ▸ Front door" in t)
     }
 
+    private fun narrowListRow(): LogbookRow {
+        val c = listCard(listOf("lock.front" to "Front door", "binary_sensor.bed_window" to "Bedroom window"),
+            """[{"ei":"lock.front","en":"Front door","ai":"hall"},{"ei":"binary_sensor.bed_window","ai":"bedroom"}]""",
+            "[]", """[{"area_id":"hall","name":"Hall"},{"area_id":"bedroom","name":"Bedroom"}]""",
+            JSONArray().put(change("lock.front", "unlocked", 600.0)))
+        showAt(c, 150)
+        return all(c).filterIsInstance<LogbookRow>().single()
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun narrowListRowClipsTheSubjectWhenEvenOneLetterAndTheEllipsisCannotFit() {
+        // GeckoView at w150 shows the beginning of Front door, clipped at the gap before Unlocked.
+        val subject = all(narrowListRow()).filterIsInstance<TextView>().single { it.text.toString() == "Front door" }
+        assertTrue(subject.width > 0 && subject.width < subject.paint.measureText("F…"))
+        assertEquals(0, subject.layout.getEllipsisCount(0))
+        assertTrue(subject.layout.text.startsWith("F"))
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun narrowListRowKeepsTheFullTimeWhenTheContextShrinksToZero() {
+        val labels = all(narrowListRow()).filterIsInstance<TextView>()
+        val area = labels.single { it.text.toString() == "Hall" }
+        val time = labels.single { ':' in it.text }
+        assertEquals(0, area.width)
+        assertTrue("time chip ${time.width}px, minimum ${time.minWidth}px", time.width >= time.minWidth)
+        assertEquals(0, time.layout.getEllipsisCount(0))
+        assertTrue("the time extends past the content", time.right > (time.parent as View).width)
+    }
+
     @Test @Config(qualifiers = "hdpi")
     fun aListRowsContextAndTimeAreOnALineUnderItsSubjectAndValue() {
         val c = listCard(listOf("lock.front" to "Front door", "binary_sensor.bed_window" to "Bedroom window"),
