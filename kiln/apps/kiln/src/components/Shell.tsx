@@ -104,12 +104,14 @@ function Rail({ steps, onGo }: { steps: RailStep[]; onGo?: () => void }) {
 /** What the rail says under its steps: once, why the done ones can't be returned to, then the flow's own actions. */
 function RailFoot({ steps, lock, actions, run = (a) => a.run() }: { steps: RailStep[]; lock?: string; actions?: readonly FlowActionSpec[]; run?: (a: FlowActionSpec) => void }) {
   const t = useKilnT();
+  // the lock and the actions' labels may be a session's made text (i18n/made.ts)
+  const tx = useText();
   const locked = !!lock && steps.some((s) => s.mark === 'done' && s.lock);
   if (!locked && !actions?.length) return null;
   return (
     <div className="rail-foot">
-      {locked && <p className="rail-note"><LockGlyph /><span>{t('shell.rail.locked', { lock })}</span></p>}
-      {!!actions?.length && <div className="rail-actions">{actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => run(a)}>{a.label}</FlowAction>)}</div>}
+      {locked && <p className="rail-note"><LockGlyph /><span>{t('shell.rail.locked', { lock: tx(lock!) })}</span></p>}
+      {!!actions?.length && <div className="rail-actions">{actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => run(a)}>{tx(a.label)}</FlowAction>)}</div>}
     </div>
   );
 }
@@ -190,7 +192,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
         </span>
       </header>
       <div className="body">
-        <nav className="rail" aria-label="Steps">
+        <nav className="rail" aria-label={t('shell.steps')}>
           <Rail steps={steps} />
           <RailFoot steps={steps} lock={lock} actions={actions} />
           <div className="rail-stack"><Stack level={level} error={error} /></div>
@@ -223,7 +225,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
           {/* a phone: the flow's ways out stay one tap away, under the card, not only in the Steps sheet */}
           {phone && !!actions?.length && (
             <div className="flow-under">
-              {actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => a.run()}>{a.label}</FlowAction>)}
+              {actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => a.run()}>{tx(a.label)}</FlowAction>)}
             </div>
           )}
         </main>
