@@ -499,6 +499,24 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     /**
+     * A vacuum's clean-areas view (#1907, [ParityCase.moreInfoCleanAreas]), as capture.mjs opens HA's: the sheet's
+     * "Cleaning · By area" button, then the areas [picks] names, in order, each found by its name in the area registry.
+     */
+    private fun openCleanAreas(view: VitroView, id: String, picks: List<String>, settle: () -> Unit) {
+        val sheet = view.openSheet ?: error("$id: the More Info sheet didn't open")
+        val button = ParityViews.all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.VacuumCleanAreasButton>().firstOrNull { it.isShown }
+            ?: error("$id: the vacuum's More Info has no clean-areas button")
+        button.performClick()
+        settle()
+        for (area in picks) {
+            val name = HaDisplay.areas[area]?.name ?: error("$id: no area $area in the reference's registry")
+            ParityViews.all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.AreaPickCard>()
+                .singleOrNull { it.isShown && it.contentDescription == name }?.performClick() ?: error("$id: the clean-areas view has no area $area")
+        }
+        settle()
+    }
+
+    /**
      * Feeds the reference's `display` block to HaDisplay the way HaDashboardClient feeds it HA's answers: the
      * registry (`list_for_display`), the devices, then the icons and state labels of the requested domains and
      * integrations.
@@ -696,6 +714,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 try {
                     view.openMoreInfo(id)
                     settle(view, ref, w, h)
+                    case.moreInfoCleanAreas?.let { picks -> openCleanAreas(view, case.id, picks) { settle(view, ref, w, h) } }
                 } finally {
                     android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, scale)
                 }

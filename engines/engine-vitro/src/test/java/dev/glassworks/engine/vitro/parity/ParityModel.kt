@@ -195,6 +195,11 @@ data class ParityCase(
      */
     val moreInfo: String? = null,
     /**
+     * `more_info_clean_areas` (#1907): the vacuum's dialog opens its clean-areas view ("Cleaning · By area"), and the
+     * areas listed (area ids) are picked in that order; an empty list opens it with none picked.
+     */
+    val moreInfoCleanAreas: List<String>? = null,
+    /**
      * `route`: where the strict compat rule sends the case's card ([ParityRoute]): `native` (the default), `island`
      * (a custom card the island draws when its script is a Lovelace resource; without one, the native card is what's
      * compared) or `frontend` (its view opens in HA's frontend, so there is nothing of Vitro's to compare).
@@ -270,6 +275,10 @@ data class ParityCase(
                 dashboard = o.optString("dashboard").ifBlank { null },
                 viewConfig = o.optJSONObject("view_config"),
                 moreInfo = o.optString("more_info").ifBlank { null }?.also { require(o.has("card")) { "$id: `more_info` opens over a card's view: the case needs a `card`" } },
+                moreInfoCleanAreas = o.optJSONArray("more_info_clean_areas")?.let { a ->
+                    require(o.has("more_info")) { "$id: `more_info_clean_areas` opens a More Info dialog's view: the case needs `more_info`" }
+                    (0 until a.length()).map { a.getString(it) }
+                },
                 view = o.optString("view").ifBlank { null },
                 before = o.optJSONObject("before")?.also { b ->
                     require(b.optJSONObject("states") != null) { "$id: `before` needs `states`" }

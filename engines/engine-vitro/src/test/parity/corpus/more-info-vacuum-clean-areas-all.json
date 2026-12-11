@@ -1,0 +1,147 @@
+{
+ "title": "The clean-areas view of a vacuum's More Info (\"Cleaning · By area\"): the five areas mapped to its segments, by floor (First floor, Ground floor; the garage isn't mapped), HA's order hint, and all five picked in order, \"Start cleaning (5)\"; a user who isn't an administrator",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "vacuum.robot"
+ },
+ "more_info": "vacuum.robot",
+ "more_info_clean_areas": [
+  "bedroom",
+  "office",
+  "hall",
+  "kitchen",
+  "living_room"
+ ],
+ "device": false,
+ "device_reason": "the device run doesn't open a More Info child view yet (#1907)",
+ "expect": {
+  "vacuum.robot": "docked",
+  "sensor.robot_battery": "87"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "vacuum.robot": {
+    "state": "docked",
+    "last_changed": -2700,
+    "attributes": {
+     "supported_features": 31676,
+     "fan_speed": "standard",
+     "fan_speed_list": [
+      "quiet",
+      "standard",
+      "max"
+     ],
+     "friendly_name": "Robot",
+     "status": "Charging"
+    }
+   },
+   "sensor.robot_battery": {
+    "state": "87",
+    "last_changed": -600,
+    "attributes": {
+     "device_class": "battery",
+     "unit_of_measurement": "%",
+     "state_class": "measurement",
+     "friendly_name": "Robot Battery"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "vacuum.robot",
+    "pl": "roborock",
+    "di": "dev-robot",
+    "np": "device",
+    "op": {
+     "vacuum": {
+      "area_mapping": {
+       "bedroom": [
+        "2"
+       ],
+       "hall": [
+        "3"
+       ],
+       "kitchen": [
+        "1"
+       ],
+       "living_room": [
+        "4"
+       ],
+       "office": [
+        "5"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "ei": "sensor.robot_battery",
+    "pl": "roborock",
+    "di": "dev-robot",
+    "en": "Battery",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-robot",
+    "name": "Robot"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": "first",
+    "icon": "mdi:bed"
+   },
+   {
+    "area_id": "garage",
+    "name": "Garage",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "floor_id": "ground",
+    "icon": "mdi:stove"
+   },
+   {
+    "area_id": "living_room",
+    "name": "Living room",
+    "floor_id": "ground",
+    "icon": "mdi:sofa"
+   },
+   {
+    "area_id": "office",
+    "name": "Office",
+    "floor_id": "first"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "first",
+    "name": "First floor",
+    "level": 1,
+    "icon": null
+   },
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0,
+    "icon": null
+   }
+  ]
+ }
+}

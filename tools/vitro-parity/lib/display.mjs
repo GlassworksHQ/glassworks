@@ -108,7 +108,8 @@ export function buildDisplay(ids, registry, devices, icons, translations, device
   const floorList = [];
   for (const fid of [...new Set(areaList.map((a) => a.floor_id).filter(Boolean))].sort()) {
     const f = floors.find((x) => x.floor_id === fid);
-    if (f?.name) floorList.push({ floor_id: f.floor_id, name: f.name });
+    // Its icon and level too, when it has them: `ha-floor-icon` draws one or the other (a vacuum's areas by floor, #1907).
+    if (f?.name) floorList.push({ floor_id: f.floor_id, name: f.name, ...(f.icon ? { icon: f.icon } : {}), ...(Number.isInteger(f.level) ? { level: f.level } : {}) });
   }
   return {
     entities,
