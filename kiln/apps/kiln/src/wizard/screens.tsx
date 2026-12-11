@@ -405,7 +405,7 @@ export function Undo({ s, session, frame }: P) {
       </RadioGroup.Root>
       {u.source === 'browser' && u.inBrowser ? (
         <div className="well">
-          <span className="grow"><span>{u.locked ? t('undo.backup.locked') : t('undo.backup.browser')}</span><span className="small">{u.inBrowser}</span></span>
+          <span className="grow"><span>{u.locked ? t('undo.backup.locked') : t('undo.backup.browser')}</span><span className="small">{tx(u.inBrowser)}</span></span>
           <button type="button" className="btn ghost" onClick={() => session.downloadUndoBackup()}>{t('undo.backup.download')}</button>
         </div>
       ) : u.source === 'file' && u.ready && u.file ? (
