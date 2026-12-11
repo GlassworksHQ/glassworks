@@ -139,9 +139,11 @@ class CameraTwoWayHandOffTest {
         answer(capabilities(false))
         idle()
         assertEquals(emptyList<String>(), handedOff)
-        // Closed, the sheet hears no later answer (a reconnect's).
+        assertEquals("the open sheet listens", 1, CameraKnowledge.of(store).listeners(id))
+        // Closed, the sheet hears no later answer (a reconnect's), and the connection holds nothing of it.
         sheet.dismiss()
         idle()
+        assertEquals(0, CameraKnowledge.of(store).listeners(id))
         CameraKnowledge.of(store).forget()
         answer(capabilities(true))
         idle()

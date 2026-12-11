@@ -46,6 +46,9 @@ class CameraKnowledge internal constructor(private val now: () -> Long = SystemC
         return { answered[entityId]?.let { it -= listener; if (it.isEmpty()) answered.remove(entityId) } }
     }
 
+    /** How many [whenAnswered] listeners wait on [entityId]. Tests. */
+    internal fun listeners(entityId: String): Int = answered[entityId]?.size ?: 0
+
     /**
      * Asks HA for [entityId]'s capabilities through [send] (`camera/capabilities`; it answers on the main thread with
      * success and HA's result), unless a request for it is out already: [done] then hears that one's answer. A
@@ -93,8 +96,8 @@ class CameraKnowledge internal constructor(private val now: () -> Long = SystemC
 
     /** The connection came back after a drop (HA may have restarted): everything is asked and tried afresh. */
     fun forget() {
+        // [twoWay] stays: it's read only while the capabilities are known, and each answer writes both.
         capabilities.clear()
-        twoWay.clear()
         asking.clear()
         webRtcFailedAt.clear()
     }
