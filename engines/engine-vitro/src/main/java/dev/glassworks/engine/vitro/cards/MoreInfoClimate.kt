@@ -72,6 +72,10 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
     private val defaultIcons = mapOf(preset to "mdi:tune-variant", fan to "mdi:fan", swing to "mdi:arrow-oscillating", swingHorizontal to "mdi:arrow-oscillating")
     private var control = Control.TEMPERATURE
 
+    /** The picks waiting on HA ([wire]'s `_callServiceHelper`), each menu's, for the state [pickedOn] they were made on. */
+    private val picked = HashMap<HaControlSelectMenu, String>()
+    private var pickedOn: EntityState? = null
+
     init {
         orientation = VERTICAL
         current.addView(currentTemperature.root, LayoutParams(0, WRAP_CONTENT, 1f))
@@ -176,12 +180,24 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
             control = picked
             bind(ctx.store[entityId])
         }
-        // `_callServiceHelper`: nothing sent for the value already set.
+        // `_callServiceHelper`: nothing sent for the value already set; the menu shows the pick until a new state
+        // comes, or for 2 s, when HA resets its `stateObj` to resync the menus with the state.
         fun pick(menu: HaControlSelectMenu, current: (EntityState) -> Any?, service: String, key: String) {
             menu.onPick = pick@{ v ->
                 val s = ctx.store[entityId] ?: return@pick
                 if (current(s) == v) return@pick
                 ctx.callService("climate", service, JSONObject().put("entity_id", entityId).put(key, v), null)
+                if (pickedOn !== s) picked.clear()
+                pickedOn = s
+                picked[menu] = v
+                bind(s)
+                ctx.main.postDelayed({
+                    if (pickedOn === s) {
+                        picked.clear()
+                        pickedOn = null
+                        bind(ctx.store[entityId])
+                    }
+                }, RESYNC_MS)
             }
         }
         pick(mode, { it.state }, "set_hvac_mode", "hvac_mode")
@@ -193,6 +209,11 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
 
     fun bind(s: EntityState?) {
         s ?: return
+        // A new state: the picks made on the one before are its to show now.
+        if (s !== pickedOn) {
+            picked.clear()
+            pickedOn = null
+        }
         val unavailable = s.state == "unavailable"
         val shown = listOf(currentTemperature.bind(s, "current_temperature"), currentHumidity.bind(s, "current_humidity"))
         current.visibility = if (shown.any { it }) VISIBLE else INVISIBLE
@@ -282,8 +303,9 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
     private fun bindMenus(s: EntityState, unavailable: Boolean) {
         // The HVAC mode: `compareClimateHvacModes`, each as `formatEntityState` names it, its icon the current mode's.
         val modes = MoreInfoSheetLists.list(s, "hvac_modes").sortedBy { HVAC_MODE_ORDER.indexOf(it) }
-        mode.setIcon(hvacModeIcon(s.state))
-        mode.bind(modes.map { it to HaStateDisplay.formatEntityState(s.copy(state = it)) }, s.state, !unavailable)
+        val shownMode = picked[mode] ?: s.state
+        mode.setIcon(hvacModeIcon(shownMode))
+        mode.bind(modes.map { it to HaStateDisplay.formatEntityState(s.copy(state = it)) }, shownMode, !unavailable)
         fun attributeMenu(menu: HaControlSelectMenu, feature: Int, list: String, attribute: String) {
             val show = s.supports(feature) && s.attributes[list] != null
             menu.visibility = if (show) VISIBLE else GONE
@@ -291,10 +313,10 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
             menu.setLabel(HaDisplay.attributeName(s, attribute))
             // `renderIcon`: the current value's attribute icon (`ha-attribute-icon`), none for a value without one;
             // the slot's icon only while there's no value.
-            val value = s.attributes[attribute]?.toString()
+            val value = picked[menu] ?: s.attributes[attribute]?.toString()
             menu.setIcon(if (value == null) defaultIcons.getValue(menu) else HaDisplay.attributeIcon(s, attribute, value))
             val options = MoreInfoSheetLists.list(s, list).map { it to HaStateDisplay.attributeValue(s, attribute, it, ctx.haConfig()) }
-            menu.bind(options, s.attributes[attribute]?.toString(), !unavailable)
+            menu.bind(options, value, !unavailable)
         }
         attributeMenu(preset, PRESET_MODE, "preset_modes", "preset_mode")
         attributeMenu(fan, MoreInfoGaps.CLIMATE_FAN_MODE, "fan_modes", "fan_mode")
@@ -308,5 +330,8 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         const val TARGET_TEMPERATURE_RANGE = 2
         const val TARGET_HUMIDITY = 4
         const val PRESET_MODE = 16
+
+        /** `_callServiceHelper`'s wait before it resyncs the menus with the state. */
+        const val RESYNC_MS = 2000L
     }
 }

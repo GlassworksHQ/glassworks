@@ -194,4 +194,24 @@ class MoreInfoClimateTest {
         assertEquals(View.VISIBLE, presetIcon.visibility)
         assertEquals(View.INVISIBLE, fanIcon.visibility)
     }
+
+    @Test
+    fun aPickShowsUntilTheStateAnswersOrTwoSecondsPass() {
+        // `_callServiceHelper` (Codacy on #1917): the menu shows the pick at once; 2 s later, with no new state, HA
+        // resets its stateObj and the menu shows the state again; a new state shows as it is.
+        val sheet = open("supported_features" to (1 or 8), "fan_modes" to listOf("low", "high"), "fan_mode" to "low")
+        val fan = menus(sheet)[1]
+        fan.onPick!!.invoke("high")
+        assertEquals(listOf("Fan mode", "high"), texts(fan))
+        ShadowLooper.idleMainLooper(1_999, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf("Fan mode", "high"), texts(fan))
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf("Fan mode", "low"), texts(fan))
+        // Picked, then HA's new state: the state's value, whatever was picked.
+        fan.onPick!!.invoke("high")
+        val now = store[AC]!!
+        store.putLocal(now.copy(attributes = now.attributes + ("current_temperature" to 25.0)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("Fan mode", "low"), texts(fan))
+    }
 }
