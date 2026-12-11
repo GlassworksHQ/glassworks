@@ -110,7 +110,7 @@ function RailFoot({ steps, lock, actions, run = (a) => a.run() }: { steps: RailS
   if (!locked && !actions?.length) return null;
   return (
     <div className="rail-foot">
-      {locked && <p className="rail-note"><LockGlyph /><span>{t('shell.rail.locked', { lock: tx(lock!) })}</span></p>}
+      {locked && lock && <p className="rail-note"><LockGlyph /><span>{t('shell.rail.locked', { lock: tx(lock) })}</span></p>}
       {!!actions?.length && <div className="rail-actions">{actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => run(a)}>{tx(a.label)}</FlowAction>)}</div>}
     </div>
   );

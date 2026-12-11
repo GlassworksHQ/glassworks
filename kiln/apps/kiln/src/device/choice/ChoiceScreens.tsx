@@ -217,12 +217,13 @@ function WifiFields({ f, s, r }: P & { r: ImageRecipe }) {
 /** Kiln's checks and the wipe warning before a community image is written: its safety steps, as for Glassworks. */
 export function ConfirmCommunity({ f, s, reversible }: P & { reversible?: string }) {
   const t = useKilnT();
+  const tx = useText();
   const r = f.recipe;
   return (
     <section className="card" aria-labelledby="h">
       <Whose r={r} />
       <h2 id="h">{t('confirm.community.title', { the: f.frame.the })}</h2>
-      <ol className="join">{s.fastboot!.checks.map((x) => <li key={x.what} className="done">{t('image.check', { what: x.what, found: x.found })}</li>)}</ol>
+      <ol className="join">{s.fastboot!.checks.map((x) => <li key={x.what} className="done">{t('image.check', { what: tx(x.what), found: tx(x.found) })}</li>)}</ol>
       <p className="lede">
         {`${t('confirm.community.lede', { the: f.frame.the })} ${f.frame.words['community.ifVendor']}`}
       </p>

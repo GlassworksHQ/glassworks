@@ -488,7 +488,7 @@ function Working({ s, f }: { s: AppState; f: DeviceFrame }) {
   );
 }
 
-const opened = (f?: string) => (!f ? t('app.opened.nothing') : /ResolverActivity|ChooserActivity/.test(f) ? t('app.opened.list') : f.split('/')[0]!);
+const opened = (f?: string) => (!f ? t('app.opened.nothing') : /ResolverActivity|ChooserActivity/.test(f) ? t('app.opened.list') : f.split('/')[0] ?? f);
 
 /** An undo's Done (an install's is the standard flow's, with AppOutcome under it). */
 function Done({ s, session }: { s: AppState; session: AppSession }) {

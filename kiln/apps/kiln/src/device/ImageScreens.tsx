@@ -216,7 +216,7 @@ export function InPlaceStart({ f, s, m, ms }: P) {
       {s.changed && <Note tone="info">{t('image.changed', { the: d.the })}</Note>}
       {road.length > 0 && (
         <div className="road">
-          <span className="road-h">{totalTime(d, f.recipe.id) ? t('image.road.titleTime', { time: totalTime(d, f.recipe.id)! }) : t('image.road.title')}</span>
+          <span className="road-h">{((time) => (time ? t('image.road.titleTime', { time }) : t('image.road.title')))(totalTime(d, f.recipe.id))}</span>
           <ol className="road-list">
             {road.map((x) => (
               <li key={x.text} className={x.you ? 'you' : undefined}>
