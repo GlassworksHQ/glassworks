@@ -30,7 +30,17 @@
 // engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/locale/ (<tag>.json per locale and
 // languages.json) and the three test string files. No Home Assistant, no device.
 //
-//   node tools/vitro-parity/locale-data.mjs
+//   node tools/vitro-parity/locale-data.mjs              # everything: the tables (a browser) and the test strings
+//   node tools/vitro-parity/locale-data.mjs --strings    # the test strings only, no browser
+//   node tools/vitro-parity/locale-data.mjs --check      # fails unless the committed strings are what this makes (CI)
+//
+// The test strings are every frontend key Vitro's code names (lib/localekeys.mjs: each literal, and BUILT_KEYS, the
+// keys it builds at run time), so never add one to the string files by hand (#1966: lanes did, to strings-en.json
+// only, and a real run then dropped them): a built key goes in BUILT_KEYS, and `--strings` writes all three languages.
+// `--check` also fails when languages.json names another frontend than the pin, or other languages than it ships.
+//
+// The tables are one browser's capture (languages.json records its Chromium and Node's ICU): a full run refuses
+// another one, which would rewrite tables nothing else changed, unless `--new-browser` says it's on purpose.
 //
 // `--duration-only` adds only the narrow unit amounts and list (`unitNarrow`, `listUnitNarrow`, HA's formatDuration)
 // to the tables already committed, and changes nothing else in them: it refuses a browser other than the one
