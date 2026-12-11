@@ -150,7 +150,7 @@ internal class IslandIngressServer(
                     if (code == 204 || code == 205 || req.method == "HEAD") return HttpResponse(code, headers, ByteArray(0))
                     val stream = if (code in 200..399) conn.inputStream else conn.errorStream
                     val bytes = stream?.use {
-                        VitroIslandServer.readCapped(it, VitroIslandServer.MAX_PROXY_BODY, expected = conn.contentLengthLong)
+                        VitroIslandServer.readCapped(it, VitroIslandServer.MAX_PROXY_BODY, expected = conn.contentLength.toLong()) // an Int: getContentLengthLong is API 24
                     } ?: ByteArray(0)
                     return HttpResponse(code, headers, bytes)
                 } finally {
