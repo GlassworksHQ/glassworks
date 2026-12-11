@@ -115,6 +115,32 @@ class TrendGraphFeatureTest {
         assertTrue(streams.any { it.optString("type") == "history/stream" })
     }
 
+    @Test fun aGraphAttachedBeforeItsSensorsStateStillDrawsItsHistory() {
+        // Codacy on #1933: the history is asked for whether the state is in yet or not (HA's `_subscribeHistory` doesn't
+        // wait on it); the state and its history arriving later draw the graph.
+        val store = EntityStore()
+        val card = TileCardView(ctx(store), LovelaceParser.parseCard(JSONObject().put("type", "tile").put("entity", "sensor.lounge")
+            .put("features", JSONArray().put(JSONObject().put("type", "trend-graph")))))
+        val root = FrameLayout(activity)
+        activity.setContentView(root)
+        root.addView(card, FrameLayout.LayoutParams(400, 200))
+        card.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(200, MeasureSpec.EXACTLY))
+        card.layout(0, 0, 400, 200)
+        settle()
+        assertTrue("asked for before the state: $streams", streams.any { it.optString("type") == "history/stream" })
+        store.putLocal(EntityState("sensor.lounge", "24.0", temperature, lastUpdated = nowMs / 1000.0 - 600))
+        val states = JSONArray()
+        for ((ago, v) in listOf(20 * 3600 to "18.0", 3600 to "24.0")) states.put(JSONObject().put("s", v).put("lu", nowMs / 1000.0 - ago))
+        send!!(JSONObject().put("states", JSONObject().put("sensor.lounge", states)))
+        settle()
+        card.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(200, MeasureSpec.EXACTLY))
+        card.layout(0, 0, 400, 200)
+        settle()
+        val graph = all(card).filterIsInstance<TrendGraphFeatureView>().single()
+        assertEquals(View.VISIBLE, graph.visibility)
+        assertTrue("its history drawn: ${graph.lineBoundsForTests()}", graph.lineBoundsForTests()!!.height() > 10f)
+    }
+
     @Test fun anEntityItDoesntSupportDrawsNothing() {
         // `supportsTrendGraphCardFeature`: a sensor with no unit or state class has no trend graph.
         val graph = tile("sensor.mode", "eco", mapOf("friendly_name" to "Mode"))!!

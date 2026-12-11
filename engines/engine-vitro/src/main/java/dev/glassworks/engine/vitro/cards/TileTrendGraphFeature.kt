@@ -217,6 +217,9 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     /** Tests: the line's bounds as built (null: none), in device px. */
     internal fun lineBoundsForTests(): RectF? = line?.let { RectF().also { r -> it.computeBounds(r, true) } }
 
+    /** Tests: whether the minute's redraw is posted (nothing is while the tile waits). */
+    internal val redrawPostedForTests: Boolean get() = redraw.isPosted
+
     /** Tests: whether the history has arrived (else the loading line, from the state). */
     internal val hasHistoryForTests: Boolean get() = history != null
 

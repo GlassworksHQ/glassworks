@@ -212,6 +212,8 @@ private fun TileCardView.buildFeatureView(
         "numeric-input" -> buildNumericInputFeature(cfg, entityId)
         "fan-speed" -> buildFanSpeedFeature(cfg, entityId)
         "trend-graph" -> TrendGraphFeatureView(ctx, cfg, entityId).also { v ->
+            featurePausers += { paused -> v.setPaused(paused) }
+            v.setPaused(paused)
             featureBinders += { s ->
                 v.bind(s)
                 // `--accent-color: var(--feature-color)`: the tile's color.
