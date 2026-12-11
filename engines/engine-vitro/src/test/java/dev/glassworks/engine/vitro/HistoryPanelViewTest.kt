@@ -385,6 +385,7 @@ class HistoryPanelViewTest {
         settle()
         tap(view, HaText.ui("ui.components.target-picker.add_target"))
         assertTrue("1280 x 800: a popover", !view.shownPicker!!.isSheet)
+        assertEquals("no scrim under a popover", null, view.shownPicker!!.background)
     }
 
     @Test
@@ -395,6 +396,8 @@ class HistoryPanelViewTest {
         settle()
         tap(view, HaText.ui("ui.components.target-picker.add_target"))
         assertTrue("720 wide: a sheet", view.shownPicker!!.isSheet)
+        // HA's scrim, `brightness(68%)`: black at 32 % over the page.
+        assertEquals(0x52000000, (view.shownPicker!!.background as android.graphics.drawable.ColorDrawable).color)
     }
 
     @Test

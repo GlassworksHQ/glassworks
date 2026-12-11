@@ -78,6 +78,9 @@ internal class TargetPickerView(
         // A tap outside closes the picker (the popover's light dismiss, the sheet's backdrop).
         isClickable = true
         setOnClickListener { onClose() }
+        // The sheet's scrim: `--ha-dialog-scrim-backdrop-filter: brightness(68%)`, which over the opaque page is black at
+        // 32 % on top. The popover has none.
+        if (sheet) setBackgroundColor(0x52000000)
         surface.isClickable = true
         surface.background = GradientDrawable().apply {
             setColor(color("card-background-color", theme.cardBackgroundColor))
