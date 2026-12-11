@@ -333,7 +333,8 @@ internal class SelectFlow(private val ctx: VitroCardContext) : ViewGroup(ctx.con
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         var y = 0
-        for (row in rows) {
+        // An empty row (none is measured, but a subclass or a future change could add one) has nothing to lay out.
+        for (row in rows.filter { it.isNotEmpty() }) {
             val w = row.sumOf { it.measuredWidth } + gap * (row.size - 1)
             var x = if (wraps) (width - w) / 2 else 0
             val rowH = row.maxOf { it.measuredHeight }

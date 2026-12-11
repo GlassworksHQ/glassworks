@@ -60,11 +60,14 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
         onToggle = { on -> host.optimisticToggle(entityId, "fan", on) }
     }
     private val slider = VerticalSliderPillView(ctx.context, ctx.theme.activeColor("fan")).apply {
-        // `_valueChanged`: `set_percentage` with the slider's value, in `percentage_step` steps, rounded (`round-value`).
-        onRelease = { pct ->
+        // `_valueChanged`: `set_percentage` with the slider's value, `steppedValue` (snapped to `percentage_step`, then
+        // within 0–100) and not rounded: `round-value` rounds only what the slider shows, so a step of 100 / 7 sends
+        // 42.857142857142854.
+        onRelease = {
             val step = step(ctx.store[entityId])
-            val value = Math.round(Math.round(pct / step) * step).toInt().coerceIn(0, 100)
-            ctx.callService("fan", "set_percentage", JSONObject().put("entity_id", entityId).put("percentage", value), null)
+            val value = (Math.round(releasedValue / step) * step).coerceIn(0.0, 100.0)
+            val sent: Number = if (value == Math.floor(value)) value.toInt() else value
+            ctx.callService("fan", "set_percentage", JSONObject().put("entity_id", entityId).put("percentage", sent), null)
         }
     }
     private val speeds = FanSpeedSelect(ctx) { speed ->
@@ -122,13 +125,22 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
         oscillating.onPick = { v -> pick("oscillating", v, "oscillate", "oscillating", v == "true") }
     }
 
-    /** `_handlePresetMode`, `_handleDirection`, `_handleOscillating`: nothing for the value the fan already has. */
+    /**
+     * `_handlePresetMode`, `_handleDirection`, `_handleOscillating`: nothing for the value the fan already has, as each
+     * compares it. The preset against `_presetMode` (the last pick, until the next state); the direction and
+     * oscillation against the attribute, so an absent `oscillating` (`undefined === false` is false) still sends.
+     */
     private fun pick(attribute: String, value: String, service: String, key: String, sent: Any) {
         val s = ctx.store[entityId] ?: return
-        val old = if (attribute == "oscillating") (s.attributes[attribute] == true).toString() else s.attributes[attribute]?.toString()
+        val old = if (attribute == "preset_mode") presetMode else s.attributes[attribute]?.toString()
         if (value.isEmpty() || old == value) return
+        if (attribute == "preset_mode") presetMode = value
         ctx.callService("fan", service, JSONObject().put("entity_id", entityId).put(key, sent), null)
     }
+
+    /** `_presetMode`: the fan's preset, or the last pick until the next state (`updated` on `stateObj`). */
+    private var presetMode: String? = null
+    private var boundState: EntityState? = null
 
     /** The control's height: `45vh`, within 200–320 px. */
     private fun controlHeightDp(): Float = (ctx.context.resources.configuration.screenHeightDp * 0.45f).coerceIn(200f, 320f)
@@ -160,6 +172,9 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
 
     fun bind(s: EntityState?) {
         s ?: return
+        // A new state (not the sheet's clock tick, which binds the same one again): `_presetMode` from it.
+        if (s !== boundState) presetMode = s.attributes["preset_mode"]?.toString()
+        boundState = s
         build(s)
         val unavailable = s.state == "unavailable"
         val on = s.state == "on"

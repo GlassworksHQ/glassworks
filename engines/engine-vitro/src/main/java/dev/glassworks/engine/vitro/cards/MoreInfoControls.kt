@@ -259,6 +259,16 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
     var onChange: ((Int) -> Unit)? = null
     var onRelease: ((Int) -> Unit)? = null
 
+    /** The value at the last release, unrounded: `ha-control-slider`'s own (a fan sends it stepped, as it is). */
+    var releasedValue = 0f
+        private set
+
+    /** A release at [value]: [releasedValue], then [onRelease] with it rounded. */
+    internal fun release(value: Float) {
+        releasedValue = value
+        onRelease?.invoke(value.roundToInt())
+    }
+
     /** TalkBack and keys: a [min]–100 % slider, as HA's `ha-control-slider` is (a light's never reaches 0 %). */
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
         min = { Math.round(this@VerticalSliderPillView.min) }, max = { 100 }, step = { 1 },
@@ -271,7 +281,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
             onChange?.invoke(v)
             dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
         },
-        commit = { v -> onRelease?.invoke(v) },
+        commit = { v -> release(v.toFloat()) },
         // Back to HA's value, caption included (onChange), as a cancelled drag does: nothing is sent.
         restore = { bound?.let { targetPct = -1f; setPercent(it); onChange?.invoke(it) } },
     )
@@ -402,7 +412,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
                 track(event.y)
                 dragging = false
                 parent?.requestDisallowInterceptTouchEvent(false)
-                onRelease?.invoke(pct.roundToInt())
+                release(pct)
                 // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).
                 dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
                 performClick()

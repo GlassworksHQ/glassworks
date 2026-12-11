@@ -111,14 +111,21 @@ class MoreInfoFanTest {
         val slider = shown(sheet, VerticalSliderPillView::class.java).single() as VerticalSliderPillView
         assertTrue(shown(sheet, FanSpeedSelect::class.java).isEmpty())
         // ha-state-control-fan-speed sets no `show-handle`: 50 % sits halfway down the whole height, though it's on.
+        assertTrue("laid out", slider.height > 0)
         assertEquals(slider.height / 2f, slider.barTop(), 0.5f)
-        slider.onRelease!!.invoke(47)
+        slider.release(47f)
         assertEquals("""fan.set_percentage {"entity_id":"$ID","percentage":50}""", services.last())
-        slider.onRelease!!.invoke(44)
+        slider.release(44.4f)
         assertEquals("""fan.set_percentage {"entity_id":"$ID","percentage":40}""", services.last())
         val power = all(sheet).single { it.isShown && it.contentDescription == "Turn off" }
         power.performClick()
         assertEquals("""fan.turn_off {"entity_id":"$ID"}""", services.last())
+        // `steppedValue` isn't rounded (`round-value` only rounds what's shown): a step of 100 / 7 (8 speeds, so the
+        // slider) sends 3 steps, 42.857142857142854, as HA's doubles make it.
+        val sevenths = open("on", "supported_features" to 1, "percentage_step" to 100.0 / 7, "percentage" to 0)
+        val s7 = shown(sevenths, VerticalSliderPillView::class.java).single() as VerticalSliderPillView
+        s7.release(47f)
+        assertEquals("""fan.set_percentage {"entity_id":"$ID","percentage":42.857142857142854}""", services.last())
         // Without TURN_ON or TURN_OFF: no power button.
         val plain = open("on", "supported_features" to 1, "percentage" to 50)
         assertTrue(all(plain).none { it.isShown && it.contentDescription == "Turn off" })
@@ -142,6 +149,13 @@ class MoreInfoFanTest {
         val menus = shown(sheet, HaControlSelectMenu::class.java).map { it as HaControlSelectMenu }
         assertEquals(3, menus.size)
         val (preset, direction, oscillating) = menus
+        // A real pick: the menu opens HA's options, and choosing one sends it.
+        direction.performClick()
+        val popup = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu()
+        assertEquals("forward and reverse", 2, popup.menu.size())
+        org.robolectric.Shadows.shadowOf(popup).onMenuItemClickListener.onMenuItemClick(popup.menu.getItem(1))
+        assertEquals(listOf("""fan.set_direction {"entity_id":"$ID","direction":"reverse"}"""), services)
+        services.clear()
         preset.onPick!!.invoke("auto")
         direction.onPick!!.invoke("forward")
         oscillating.onPick!!.invoke("false")
@@ -154,6 +168,21 @@ class MoreInfoFanTest {
             """fan.set_direction {"entity_id":"$ID","direction":"reverse"}""",
             """fan.oscillate {"entity_id":"$ID","oscillating":true}""",
         ), services)
+        // `_presetMode`: the last pick until the next state, so the same preset picked again sends nothing...
+        preset.onPick!!.invoke("sleep")
+        assertEquals(3, services.size)
+        // ...until a new state (still auto) sets it back.
+        store.putLocal(EntityState(ID, "on", mapOf("friendly_name" to "Ceiling", "supported_features" to (2 or 4 or 8),
+            "preset_modes" to listOf("auto", "sleep"), "preset_mode" to "auto", "direction" to "forward", "oscillating" to false)))
+        ShadowLooper.idleMainLooper()
+        preset.onPick!!.invoke("sleep")
+        assertEquals("""fan.set_preset_mode {"entity_id":"$ID","preset_mode":"sleep"}""", services.last())
+        assertEquals(4, services.size)
+        // No `oscillating` attribute: `undefined === false` is false, so "Off" is sent.
+        services.clear()
+        val bare = open("on", "supported_features" to 2)
+        (shown(bare, HaControlSelectMenu::class.java).single() as HaControlSelectMenu).onPick!!.invoke("false")
+        assertEquals(listOf("""fan.oscillate {"entity_id":"$ID","oscillating":false}"""), services)
         // PRESET_MODE without `preset_modes`, and no DIRECTION or OSCILLATE: no menus.
         val none = open("on", "supported_features" to 8)
         assertTrue(shown(none, HaControlSelectMenu::class.java).isEmpty())
