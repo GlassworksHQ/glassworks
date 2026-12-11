@@ -375,6 +375,8 @@ internal class ThermostatDialView(
         set(value) {
             if (field != value) {
                 field = value
+                // TalkBack reads the label as the ring draws it (HeyDeer on #1917).
+                describe()
                 invalidate()
             }
         }
