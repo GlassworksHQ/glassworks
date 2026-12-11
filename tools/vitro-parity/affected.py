@@ -70,12 +70,16 @@ def tap_only(path):
     return matches(path, TAP_ONLY)
 
 
-# Code that runs only once a tap opens a sheet or a dialog (More Info, TAP_ONLY's dialogs and toast), and Clarity's
-# hooks: the device run never taps. A change there reaches the device run only through a card that uses it to draw,
+# Code that runs only once a tap opens a sheet or a dialog (More Info, TAP_ONLY's dialogs and toast), Clarity's
+# hooks, and the native pages (`panels`: HA's History panel, #1736): the device run never taps, and draws cards at its
+# four widths, not pages (every `panel` case is `device: false`; the host harness judges them). A change there reaches the device run only through a card that uses it to draw,
 # and, for the More Info sheet (MORE_INFO_FILES), through the More Info cases, whose screens open it (batches.mjs).
 NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",) + TAP_ONLY + (
                # Clarity's hooks: they time and count what Vitro draws for the perf harness, and draw nothing.
-               VITRO_SRC + "dev/glassworks/engine/vitro/clarity",)
+               VITRO_SRC + "dev/glassworks/engine/vitro/clarity",
+               # The native pages (NativePanels), opened over a view in place of HA's page: never a device screen
+               # until the device run draws pages (then they reach their `panel` cases, as More Info's reach theirs).
+               VITRO_SRC + "dev/glassworks/engine/vitro/panels",)
 
 
 def never_drawn(path):

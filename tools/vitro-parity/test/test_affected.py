@@ -215,6 +215,19 @@ class KotlinTest(unittest.TestCase):
         for path, name in ((CARDS + "HaCodeDialog.kt", "HaCodeDialog"), (A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt", "HaToast")):
             self.assertEqual(self.climb((path, name), m=m), (set(), None), name)
 
+    def test_a_native_page_is_never_on_a_device_screen(self):
+        # #1736: the History panel's sources pane draws with HaButton, and the panel opens from the engine (NativePanels),
+        # which nothing names. The device run draws cards, not pages (every `panel` case is `device: false`): a button
+        # change still reaches only the cards that draw buttons, and a change to a page reaches nothing on the device.
+        m = real_module()
+        panels = A.VITRO_SRC + "dev/glassworks/engine/vitro/panels/"
+        self.assertTrue(A.never_drawn(panels + "SourcesPaneView.kt"))
+        types, why = self.climb((CARDS + "HaButton.kt", "HaButton"), m=m)
+        self.assertIsNone(why)
+        self.assertTrue(types)
+        for path, name in ((panels + "SourcesPaneView.kt", "SourcesPaneView"), (panels + "HistoryPanelView.kt", "HistoryPanelView")):
+            self.assertEqual(self.climb((path, name), m=m), (set(), None), name)
+
     # Who names each declaration of the TAP_ONLY files, outside the More Info sheet and those files themselves: each a tap
     # handler, an error's toast, or the engine closing a dialog. affected.py stops the climb at these declarations
     # whoever names them, so a new user (a card drawing with HaCodeDialog's KeypadGrid) must be a decision: it fails here.
