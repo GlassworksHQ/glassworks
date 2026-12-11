@@ -30,12 +30,68 @@ class RestartActivityTest {
     private val app = RuntimeEnvironment.getApplication()
     private var exits = 0
 
-    @Before fun noExit() { RestartActivity.exit = { exits++ } }
-    @After fun restoreExit() { RestartActivity.exit = { kotlin.system.exitProcess(0) } }
+    private val defaultAlive = RestartActivity.alive
+    private val defaultKill = RestartActivity.kill
+    private val killed = mutableListOf<Int>()
+
+    @Before fun fakes() {
+        RestartActivity.exit = { exits++ }
+        RestartActivity.kill = { killed += it }
+    }
+
+    @After fun restore() {
+        RestartActivity.exit = { kotlin.system.exitProcess(0) }
+        RestartActivity.alive = defaultAlive
+        RestartActivity.kill = defaultKill
+    }
+
+    private val looper get() = shadowOf(Looper.getMainLooper())
+    private fun waitFor(ms: Long) { looper.idleFor(java.time.Duration.ofMillis(ms)) }
+
+    /** Started for the old process [pid], with [alive] saying whether it still runs. */
+    private fun restartFor(pid: Int, alive: (Int) -> Boolean): Activity {
+        RestartActivity.alive = alive
+        return Robolectric.buildActivity(RestartActivity::class.java, RestartActivity.intent(app, "x.Main", pid, -1)).create().get()
+    }
+
+    /** The old process ends on its own: nothing starts until it has gone, and nothing is killed. */
+    @Test fun itWaitsForTheOldProcessToGo() {
+        var oldRuns = true
+        val activity = restartFor(4242) { oldRuns }
+        waitFor(1_000)
+        assertNull(shadowOf(activity).nextStartedActivity)
+        oldRuns = false
+        waitFor(RestartActivity.POLL_MS)
+        assertEquals("x.Main", shadowOf(activity).nextStartedActivity?.component?.className)
+        assertTrue(killed.isEmpty())
+    }
+
+    /** One that hangs is ended after WAIT_MS, and the app starts once it has gone, not before. */
+    @Test fun aHangingOldProcessIsEndedThenWaitedFor() {
+        var oldRuns = true
+        val activity = restartFor(4242) { oldRuns }
+        waitFor(RestartActivity.WAIT_MS + RestartActivity.POLL_MS)
+        assertEquals(listOf(4242), killed)
+        assertNull(shadowOf(activity).nextStartedActivity)
+        oldRuns = false
+        waitFor(RestartActivity.POLL_MS)
+        assertEquals("x.Main", shadowOf(activity).nextStartedActivity?.component?.className)
+    }
+
+    /** One that still shows after it was ended doesn't keep the app closed: it starts anyway, once. */
+    @Test fun aProcessThatWontGoStillGetsTheAppBack() {
+        val activity = restartFor(4242) { true }
+        waitFor(RestartActivity.WAIT_MS + RestartActivity.KILL_WAIT_MS + 2 * RestartActivity.POLL_MS)
+        assertEquals(listOf(4242), killed)
+        assertEquals("x.Main", shadowOf(activity).nextStartedActivity?.component?.className)
+        assertNull(shadowOf(activity).nextStartedActivity)
+        assertEquals(1, exits)
+    }
 
     /** No process left to wait for (pid 0): it starts the app's activity at once, on a clean task, and ends. */
     @Test fun itReopensTheAppsActivityOnACleanTaskAndEnds() {
         val main = "dev.glassworks.MainActivity"
+        RestartActivity.alive = { false }
         val controller = Robolectric.buildActivity(
             RestartActivity::class.java,
             RestartActivity.intent(app, main, pid = 0, orientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE),

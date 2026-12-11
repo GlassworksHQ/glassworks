@@ -45,20 +45,24 @@ class RestartActivity : Activity() {
             return
         }
         val since = SystemClock.elapsedRealtime()
-        // The old process ends itself after it starts this activity; waiting for it keeps the new process from
-        // starting while the old one is still there.
+        // The old process ends itself after it starts this activity. Waiting for it keeps the new process from starting
+        // while the old one is still there. One that hangs gets ended after WAIT_MS, and is waited for again.
         val waitThenReopen = object : Runnable {
+            private var killed = false
+
             override fun run() {
                 val waited = SystemClock.elapsedRealtime() - since
-                if (alive(pid) && waited < WAIT_MS) {
-                    handler.postDelayed(this, POLL_MS)
-                    return
-                }
-                if (alive(pid)) {
+                if (!alive(pid)) return reopen(activity)
+                if (waited >= WAIT_MS && !killed) {
                     Log.w(TAG, "restart: the old process still runs after $waited ms, ending it")
-                    Process.killProcess(pid)
+                    kill(pid)
+                    killed = true
                 }
-                reopen(activity)
+                if (waited >= WAIT_MS + KILL_WAIT_MS) {
+                    Log.w(TAG, "restart: the old process still shows after it was ended; reopening anyway")
+                    return reopen(activity)
+                }
+                handler.postDelayed(this, POLL_MS)
             }
         }
         handler.post(waitThenReopen)
@@ -91,15 +95,19 @@ class RestartActivity : Activity() {
         internal const val EXTRA_PID = "dev.glassworks.restart.PID"
         internal const val EXTRA_ORIENTATION = "dev.glassworks.restart.ORIENTATION"
 
-        /** How long the old process gets to end itself, and how often this activity checks. */
+        /** How long the old process gets to end itself, how long it gets to go once ended, and how often this checks. */
         internal const val WAIT_MS = 3_000L
-        private const val POLL_MS = 50L
+        internal const val KILL_WAIT_MS = 1_000L
+        internal const val POLL_MS = 50L
 
         /** Ends this process. Tests replace it: their JVM is the process. */
         internal var exit: () -> Unit = { exitProcess(0) }
 
-        /** Whether process [pid] (this app's, same user) still runs. */
-        private fun alive(pid: Int) = pid > 0 && pid != Process.myPid() && File("/proc/$pid").exists()
+        /** Whether process [pid] (this app's, same user) still runs. Tests replace it, and [kill]. */
+        internal var alive: (Int) -> Boolean = { pid -> pid > 0 && pid != Process.myPid() && File("/proc/$pid").exists() }
+
+        /** Ends process [pid], one of this app's. */
+        internal var kill: (Int) -> Unit = Process::killProcess
 
         /**
          * Starts this activity from [from], which must be on screen, to start [activity] again once this process ends.
