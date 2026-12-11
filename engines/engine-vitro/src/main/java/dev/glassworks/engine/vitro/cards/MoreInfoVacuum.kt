@@ -12,6 +12,7 @@ import android.graphics.RectF
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.HorizontalScrollView
@@ -26,19 +27,18 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
- * The vacuum's dialog ([MoreInfoVacuumView]) inside HA's 24 px `.content`. Cleaning by area is a view of its own the
- * sheet doesn't draw, so such a vacuum's dialog is HA's.
+ * The vacuum's dialog ([MoreInfoVacuumView]) inside HA's 24 px `.content`, with cleaning by area as HA's child view of
+ * it ([VacuumCleanAreas], #1907).
  */
 internal object MoreInfoVacuumPresenter : MoreInfoPresenter {
     override val domains = setOf("vacuum")
     override val padding = MoreInfoPadding.CONTENT
 
-    /** `more-info-vacuum`: everything but cleaning by area (`CLEAN_AREA`), a view of its own. */
-    override fun handOff(entityId: String, state: EntityState?): String? =
-        MoreInfoRoute.customUi(state) ?: if (VacuumFeatures.has(state, VacuumFeatures.CLEAN_AREA)) "vacuum's clean-by-area view" else null
+    /** `more-info-vacuum`, cleaning by area included: only a custom more-info element is HA's. */
+    override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.customUi(state)
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
-        val view = MoreInfoVacuumView(host.ctx, entityId)
+        val view = MoreInfoVacuumView(host.ctx, entityId) { VacuumCleanAreas.open(host, entityId) }
         MoreInfoFlex.mount(host, view)
         return MoreInfoBinding(view::update)
     }
@@ -47,10 +47,14 @@ internal object MoreInfoVacuumPresenter : MoreInfoPresenter {
 /**
  * `more-info-vacuum` (HA 20261125.1): the state header (the vacuum's `status` when it reports one, the device's
  * battery at the time row's end), `ha-state-control-vacuum-status`'s robot, the command buttons the vacuum's
- * `supported_features` allow (start/pause, stop, return home, locate, clean spot) and the fan speed menu. Cleaning by
- * area is a view of its own the sheet doesn't draw: such a vacuum's dialog is HA's ([MoreInfoRoute]).
+ * `supported_features` allow (start/pause, stop, return home, locate, clean spot), the fan speed menu, and (frontend
+ * 20261125.5) with `CLEAN_AREA` the "Cleaning · By area" button beside it, which opens the clean-areas view ([onCleanAreas]).
  */
-internal class MoreInfoVacuumView(private val ctx: VitroCardContext, private val entityId: String) : LinearLayout(ctx.context) {
+internal class MoreInfoVacuumView(
+    private val ctx: VitroCardContext,
+    private val entityId: String,
+    private val onCleanAreas: () -> Unit = {},
+) : LinearLayout(ctx.context) {
     private val header = MoreInfoStateHeader(ctx)
     private val batteryText = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1 }
     private val batteryIcon = MdiIconView(ctx.context)
@@ -71,6 +75,7 @@ internal class MoreInfoVacuumView(private val ctx: VitroCardContext, private val
     private val group = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }
     private val buttons = LinearLayout(ctx.context).apply { gravity = Gravity.CENTER }
     private val fanSpeed = HaControlSelectMenu(ctx, "mdi:fan", "")
+    private val cleanAreas = VacuumCleanAreasButton(ctx)
     private val selects = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }
     private var built: Int? = null
 
@@ -97,6 +102,8 @@ internal class MoreInfoVacuumView(private val ctx: VitroCardContext, private val
             }
         }
         selects.addView(fanSpeed, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+        cleanAreas.setOnGuardedClick { if (cleanAreas.isEnabled) onCleanAreas() }
+        selects.addView(cleanAreas, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
         addView(selectContainer(ctx, selects))
     }
 
@@ -145,13 +152,18 @@ internal class MoreInfoVacuumView(private val ctx: VitroCardContext, private val
         val speeds = MoreInfoSheetLists.list(s, "fan_speed_list")
         val showFan = s.supports(VacuumFeatures.FAN_SPEED) && s?.attributes?.containsKey("fan_speed_list") == true
         fanSpeed.visibility = if (showFan) VISIBLE else GONE
-        (selects.parent as View).visibility = if (showFan) VISIBLE else GONE
+        val byArea = s.supports(VacuumFeatures.CLEAN_AREA)
+        cleanAreas.visibility = if (byArea) VISIBLE else GONE
+        cleanAreas.bind(enabled = !unavailable)
+        // The container's 12 px gap between the two.
+        (cleanAreas.layoutParams as LayoutParams).marginStart = if (showFan && byArea) ctx.px(12f) else 0
+        (selects.parent as View).visibility = if (showFan || byArea) VISIBLE else GONE
         if (showFan && s != null) {
             fanSpeed.setLabel(HaDisplay.attributeName(s, "fan_speed"))
             fanSpeed.bind(speeds.map { it to (HaDisplay.attributeLabel(s, "fan_speed", it) ?: it) }, s.attributes["fan_speed"]?.toString(), !unavailable)
         }
-        // .controls:not(:last-child) leaves 24 px above the menu, which only shows with one.
-        (buttons.layoutParams as LayoutParams).bottomMargin = ctx.px(if (showFan) 12f + 24f else 12f)
+        // .controls:not(:last-child) leaves 24 px above the menus, which only show with one.
+        (buttons.layoutParams as LayoutParams).bottomMargin = ctx.px(if (showFan || byArea) 12f + 24f else 12f)
     }
 
     /** The buttons the vacuum supports, 12 px apart; none at all, and the status is the controls' last child. */
@@ -167,9 +179,11 @@ internal class MoreInfoVacuumView(private val ctx: VitroCardContext, private val
         shown.forEachIndexed { i, b ->
             group.addView(b, LayoutParams(ctx.px(48f), ctx.px(48f)).apply { if (i > 0) marginStart = ctx.px(12f) })
         }
-        buttons.visibility = if (shown.isEmpty()) GONE else VISIBLE
+        // `hasAnyCommand` counts cleaning by area: its row is there, empty, for a vacuum with no other command.
+        val anyCommand = shown.isNotEmpty() || s.supports(VacuumFeatures.CLEAN_AREA)
+        buttons.visibility = if (anyCommand) VISIBLE else GONE
         // `.controls > *:not(:last-child)`: 24 px under the status when the buttons follow it.
-        (status.layoutParams as LayoutParams).bottomMargin = ctx.px(if (shown.isEmpty()) 0f else 24f)
+        (status.layoutParams as LayoutParams).bottomMargin = ctx.px(if (anyCommand) 24f else 0f)
     }
 
     /**
@@ -234,14 +248,15 @@ internal object MoreInfoSheetLists {
  * query holds (`(hover: hover)`, or a window at least 600 × 501 px), else one row that scrolls sideways from the start,
  * running 24 px past the content's sides.
  */
-internal fun selectContainer(ctx: VitroCardContext, row: LinearLayout): View {
+internal fun selectContainer(ctx: VitroCardContext, row: ViewGroup): View {
     val cfg = ctx.context.resources.configuration
     val centred = !ctx.touch || (cfg.screenWidthDp >= 600 && cfg.screenHeightDp >= 501)
-    row.gravity = if (centred) Gravity.CENTER_HORIZONTAL else Gravity.START
+    (row as? LinearLayout)?.gravity = if (centred) Gravity.CENTER_HORIZONTAL else Gravity.START
+    (row as? SelectFlow)?.wraps = centred
     if (centred) {
         return LinearLayout(ctx.context).apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(row, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(row, LinearLayout.LayoutParams(if (row is SelectFlow) MATCH_PARENT else WRAP_CONTENT, WRAP_CONTENT))
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
             // HA's bottom sheet never drags from it (`isSwipeLocked`).
             setTag(dev.glassworks.engine.vitro.R.id.vitro_sheet_swipe_locked, true)
@@ -257,6 +272,75 @@ internal fun selectContainer(ctx: VitroCardContext, row: LinearLayout): View {
         // margin: -2px -24px.
         scroll.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
             setMargins(-ctx.px(24f), -ctx.px(2f), -ctx.px(24f), -ctx.px(2f))
+        }
+    }
+}
+
+/**
+ * `.controls-scroll` of `ha-more-info-control-select-container` for several menus: 12 px apart (`gap`). Where it
+ * [wraps] (HA's media query, [selectContainer]), its rows wrap and are centred, at most 450 px wide (300 with four
+ * menus), each menu 140 px wide with four or more (`.multiline`) and at most 140 with three; else one row that
+ * scrolls. Menus that are GONE take no place, as HA renders `nothing` for them.
+ */
+internal class SelectFlow(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
+    var wraps = true
+        set(value) {
+            field = value
+            requestLayout()
+        }
+    private val gap get() = ctx.px(12f)
+    private val rows = ArrayList<List<View>>()
+
+    private fun shown() = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val kids = shown()
+        val n = kids.size
+        val avail = MeasureSpec.getSize(widthMeasureSpec)
+        val childSpec = when {
+            wraps && n >= 4 -> MeasureSpec.makeMeasureSpec(ctx.px(140f), MeasureSpec.EXACTLY)
+            wraps && n == 3 -> MeasureSpec.makeMeasureSpec(ctx.px(140f), MeasureSpec.AT_MOST)
+            else -> MeasureSpec.makeMeasureSpec(ctx.px(160f), MeasureSpec.AT_MOST)
+        }
+        val childH = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        // The container's width for each menu, whatever its own layout params say (`::slotted(*)`); its own height.
+        kids.forEach { it.measure(childSpec, getChildMeasureSpec(childH, 0, it.layoutParams.height)) }
+        rows.clear()
+        if (!wraps) {
+            rows += kids
+            val w = kids.sumOf { it.measuredWidth } + gap * (n - 1).coerceAtLeast(0)
+            setMeasuredDimension(w, kids.maxOfOrNull { it.measuredHeight } ?: 0)
+            return
+        }
+        val max = minOf(avail.takeIf { it > 0 } ?: Int.MAX_VALUE, ctx.px(if (n == 4) 300f else 450f))
+        var row = ArrayList<View>()
+        var used = 0
+        for (k in kids) {
+            val add = if (row.isEmpty()) k.measuredWidth else gap + k.measuredWidth
+            if (row.isNotEmpty() && used + add > max) {
+                rows += row
+                row = ArrayList()
+                used = 0
+            }
+            used += if (row.isEmpty()) k.measuredWidth else gap + k.measuredWidth
+            row += k
+        }
+        if (row.isNotEmpty()) rows += row
+        val h = rows.sumOf { r -> r.maxOf { it.measuredHeight } } + gap * (rows.size - 1).coerceAtLeast(0)
+        setMeasuredDimension(if (avail > 0) avail else max, h)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        var y = 0
+        for (row in rows) {
+            val w = row.sumOf { it.measuredWidth } + gap * (row.size - 1)
+            var x = if (wraps) (width - w) / 2 else 0
+            val rowH = row.maxOf { it.measuredHeight }
+            for (k in row) {
+                k.layout(x, y, x + k.measuredWidth, y + k.measuredHeight)
+                x += k.measuredWidth + gap
+            }
+            y += rowH + gap
         }
     }
 }

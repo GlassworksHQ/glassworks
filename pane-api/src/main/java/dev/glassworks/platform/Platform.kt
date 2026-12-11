@@ -9,6 +9,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.app.role.RoleManager
@@ -266,6 +267,20 @@ open class PlatformApi(
         apiLevel >= 26 -> Manifest.permission.ACCESS_FINE_LOCATION
         else -> null
     }
+
+    /**
+     * The runtime permission an app needs to post notifications, or null for none (#1930). From Android 13 (for apps
+     * targeting it), `POST_NOTIFICATIONS`: off until the app asks and the person allows it. Below it notifications are
+     * on unless the person turns them off.
+     */
+    val notificationPermission: String? get() = if (apiLevel >= 33) Manifest.permission.POST_NOTIFICATIONS else null
+
+    /**
+     * The person (or Android 13's unanswered [notificationPermission]) hasn't turned this app's notifications off
+     * (`NotificationManager.areNotificationsEnabled`, Android 7). Below it Android can't say, so true.
+     */
+    fun notificationsAllowed(context: Context): Boolean = apiLevel < 24 ||
+        runCatching { context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != false }.getOrDefault(true)
 
     /** A local-only hotspot refuses to start while location is off (Android 8 to 12). From 13 the nearby permission replaces it. */
     val hotspotNeedsLocationOn: Boolean get() = apiLevel in 26..32

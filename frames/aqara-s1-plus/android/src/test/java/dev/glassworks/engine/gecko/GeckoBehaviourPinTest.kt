@@ -704,6 +704,8 @@ class GeckoBehaviourPinTest {
         shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName).requestedPermissions =
             Regex("""<uses-permission\s+android:name="([^"]+)"""").findAll(manifest).map { it.groupValues[1] }.toList().toTypedArray()
         shadowOf(app).denyPermissions(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        // The S1 runs Android 8.1, where notifications need no grant (#1930); this runs at 34.
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         harness().use { h ->
             val startup = shadowOf(h.activity).lastRequestedPermission
             assertEquals("the startup dialog", 1, startup.requestCode)

@@ -57,6 +57,18 @@ class PermissionsToAskTest {
         assertEquals("granted", listOf(cam), listOf(voice, camera).permissionsToAsk(touch = true, declared) { it == mic })
     }
 
+    /** #1930: notifications on Android 13+, after the panes', whichever are on, and only where the app declares them. */
+    @Test fun theAppsOwnComeAfterThePanes() {
+        val notify = Manifest.permission.POST_NOTIFICATIONS
+        val all = declared + notify
+        assertEquals(listOf(mic, notify), listOf(voice, camera).permissionsToAsk(touch = true, all, app = listOf(notify)) { false })
+        voice.switch.on = false
+        assertEquals("no pane on", listOf(notify), listOf(voice, camera).permissionsToAsk(touch = true, all, app = listOf(notify)) { false })
+        assertEquals("allowed", emptyList<String>(), listOf(voice, camera).permissionsToAsk(touch = true, all, app = listOf(notify)) { it == notify })
+        assertEquals("not declared", emptyList<String>(), listOf(voice, camera).permissionsToAsk(touch = true, declared, app = listOf(notify)) { false })
+        assertEquals("no touch: Kiln grants it", emptyList<String>(), listOf(voice, camera).permissionsToAsk(touch = false, all, app = listOf(notify)) { false })
+    }
+
     @Test fun aPaneThatCantRunAsksForNothing() {
         camera.switch.on = true
         assertEquals(listOf(mic), listOf(voice, CantRun(camera)).permissionsToAsk(touch = true, declared) { false })

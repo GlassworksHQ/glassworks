@@ -955,78 +955,11 @@ internal class CoverActionButton(private val ctx: VitroCardContext) : FrameLayou
     }
 }
 
-/**
- * `ha-icon-button-group` with its two `ha-icon-button-toggle`s (position, tilt): a 48 px pill in
- * `rgba(139, 145, 151, 0.1)`, the chosen toggle under a 40 px thumb in the text color, its icon in the background
- * color. The thumb slides to a new choice over 150 ms.
- */
-internal class CoverModeGroup(private val ctx: VitroCardContext) : LinearLayout(ctx.context) {
-    private val position = toggle("mdi:arrow-up-down", HaText.ui("ui.card.cover.position"), CoverMode.POSITION)
-    private val tilt = toggle("mdi:angle-acute", HaText.ui("ui.card.cover.tilt_position"), CoverMode.TILT)
-    private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.theme.primaryTextColor }
-    private var thumbX = -1f
-    private var thumbAnimator: android.animation.ValueAnimator? = null
-    private var selected: CoverMode? = null
-    var onPick: ((CoverMode) -> Unit)? = null
-
-    init {
-        orientation = HORIZONTAL
-        setWillNotDraw(false)
-        background = GradientDrawable().apply {
-            cornerRadius = 28f * ctx.dp
-            setColor(0x1A8B9197)
-        }
-        addView(position, LayoutParams(ctx.px(48f), ctx.px(48f)))
-        addView(tilt, LayoutParams(ctx.px(48f), ctx.px(48f)))
-    }
-
-    private fun toggle(icon: String, label: String, mode: CoverMode) = FrameLayout(ctx.context).apply {
-        val view = MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor) }
-        addView(view, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-        contentDescription = label
-        isClickable = true
-        isFocusable = true
-        tag = view
-        dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.TOGGLE_BUTTON, label) { selected == mode }
-        setOnGuardedClick { onPick?.invoke(mode) }
-    }
-
-    fun bind(mode: CoverMode) {
-        if (selected == mode) return
-        val first = selected == null
-        selected = mode
-        val background = ThemeResolver.parseColor(ctx.theme.vars["primary-background-color"]) ?: ctx.theme.backgroundColor
-        for ((v, m) in listOf(position to CoverMode.POSITION, tilt to CoverMode.TILT)) {
-            (v.tag as MdiIconView).tintColor = if (m == mode) background else ctx.theme.primaryTextColor
-        }
-        val target = ctx.dp * (if (mode == CoverMode.POSITION) 4f else 52f)
-        thumbAnimator?.cancel()
-        val animate = !first && thumbX >= 0f && runCatching {
-            android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
-        }.getOrDefault(true)
-        if (!animate) {
-            thumbX = target
-            invalidate()
-            return
-        }
-        thumbAnimator = android.animation.ValueAnimator.ofFloat(thumbX, target).apply {
-            duration = 150L
-            interpolator = android.view.animation.PathInterpolator(0.42f, 0f, 0.58f, 1f)
-            addUpdateListener {
-                thumbX = it.animatedValue as Float
-                invalidate()
-            }
-            start()
-        }
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        if (thumbX < 0f) return
-        val r = 20f * ctx.dp
-        canvas.drawCircle(thumbX + r, height / 2f, r, thumbPaint)
-    }
-}
+/** The cover dialog's `ha-icon-button-group` ([HaIconToggleGroup]): position, then tilt. */
+internal class CoverModeGroup(ctx: VitroCardContext) : HaIconToggleGroup<CoverMode>(ctx, listOf(
+    Triple("mdi:arrow-up-down", HaText.ui("ui.card.cover.position"), CoverMode.POSITION),
+    Triple("mdi:angle-acute", HaText.ui("ui.card.cover.tilt_position"), CoverMode.TILT),
+))
 
 /**
  * `ha-more-info-favorites` of `ha-more-info-cover-favorite-positions`: 72 × 36 px pill buttons ("25%", 14 px / 500),

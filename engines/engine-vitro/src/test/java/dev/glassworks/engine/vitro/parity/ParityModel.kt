@@ -195,6 +195,11 @@ data class ParityCase(
      */
     val moreInfo: String? = null,
     /**
+     * `more_info_clean_areas` (#1907): the vacuum's dialog opens its clean-areas view ("Cleaning · By area"), and the
+     * areas listed (area ids) are picked in that order; an empty list opens it with none picked.
+     */
+    val moreInfoCleanAreas: List<String>? = null,
+    /**
      * `route`: where the strict compat rule sends the case's card ([ParityRoute]): `native` (the default), `island`
      * (a custom card the island draws when its script is a Lovelace resource; without one, the native card is what's
      * compared) or `frontend` (its view opens in HA's frontend, so there is nothing of Vitro's to compare).
@@ -277,6 +282,10 @@ data class ParityCase(
                 dashboard = o.optString("dashboard").ifBlank { null },
                 viewConfig = o.optJSONObject("view_config"),
                 moreInfo = o.optString("more_info").ifBlank { null }?.also { require(o.has("card")) { "$id: `more_info` opens over a card's view: the case needs a `card`" } },
+                moreInfoCleanAreas = o.optJSONArray("more_info_clean_areas")?.let { a ->
+                    require(o.has("more_info")) { "$id: `more_info_clean_areas` opens a More Info dialog's view: the case needs `more_info`" }
+                    (0 until a.length()).map { a.getString(it) }
+                },
                 view = o.optString("view").ifBlank { null },
                 before = o.optJSONObject("before")?.also { b ->
                     require(b.optJSONObject("states") != null) { "$id: `before` needs `states`" }
@@ -346,9 +355,11 @@ object ParityRoute {
         // A page of HA's frontend that isn't a dashboard (#1736): native where Vitro draws it at the frame's width
         // (NativePanels), else HA's frontend's.
         case.panel?.let { url ->
-            // Without a frame (the route dump), the case's narrowest: a case of narrow frames only is native there.
+            // Without a frame (the route dump), the case's narrowest: a case of narrow frames only is native there. A
+            // fresh app's: HA's frontend has shown no History targets, so none of HA's stored sources apply.
             val width = frame?.width ?: case.frames?.let { ids -> ParityFrame.load().filter { it.id in ids }.minOfOrNull { it.width } }
-            val why = dev.glassworks.engine.vitro.panels.NativePanels.frontendReason(url, width?.toFloat() ?: Float.MAX_VALUE)
+            val why = dev.glassworks.engine.vitro.panels.NativePanels.frontendReason(url, width?.toFloat() ?: Float.MAX_VALUE,
+                dev.glassworks.engine.vitro.panels.FrontendHistoryTargets.fresh())
             return if (why == null) NATIVE to null else FRONTEND to "HA's ${url.removePrefix("/").substringBefore('?')} panel: $why"
         }
         // A view HA's `original-states` strategy generates is routed as Vitro generates it (ParityStrategy).

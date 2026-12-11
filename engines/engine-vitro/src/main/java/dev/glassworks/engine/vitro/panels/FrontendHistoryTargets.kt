@@ -59,6 +59,13 @@ internal class FrontendHistoryTargets(private val memory: Memory) {
             .mapNotNull { k -> query.targets[k]?.takeIf { it.isNotEmpty() }?.let { "$k=" + it.joinToString(",") } }
             .takeIf { it.isNotEmpty() }?.joinToString("&")
 
+        /** A record in memory that starts empty: a fresh app's (the parity harness, tests). */
+        fun fresh(): FrontendHistoryTargets = FrontendHistoryTargets(object : Memory {
+            private var kept = emptyList<String>()
+            override fun load(): List<String> = kept
+            override fun save(keys: List<String>) { kept = keys }
+        })
+
         /** The record in [context]'s app preferences. */
         fun of(context: Context): FrontendHistoryTargets {
             val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

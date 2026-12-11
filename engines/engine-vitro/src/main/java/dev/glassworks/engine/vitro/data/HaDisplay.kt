@@ -68,6 +68,13 @@ object HaDisplay {
     @Volatile var floors: Map<String, String> = emptyMap()
         private set
 
+    /** One floor of `config/floor_registry/list`: its name, and what `ha-floor-icon` draws (its icon, else its level's). */
+    data class Floor(val name: String, val icon: String?, val level: Int?)
+
+    /** Floor id to the floor, in the registry's order (`hass.floors`', which a vacuum's clean-areas view follows). */
+    @Volatile var floorEntries: Map<String, Floor> = emptyMap()
+        private set
+
     /** The registry in HA's order (an area card's sensors and camera follow it). */
     @Volatile var registry: Map<String, Entry> = emptyMap()
         private set
@@ -112,6 +119,7 @@ object HaDisplay {
         deviceParents = emptyMap()
         areas = emptyMap()
         floors = emptyMap()
+        floorEntries = emptyMap()
         componentIcons.clear(); platformIcons.clear(); stateLabels.clear()
         labelRevision++
         translatedDomains.clear(); translatedPlatforms.clear(); iconDomains.clear(); iconPlatforms.clear(); refused.clear()
@@ -182,9 +190,9 @@ object HaDisplay {
         deviceParents = parents
     }
 
-    /** Reads `config/area_registry/list`'s result. */
+    /** Reads `config/area_registry/list`'s result, in its order (`hass.areas`', which a vacuum's areas follow). */
     fun applyAreas(result: org.json.JSONArray) {
-        val out = HashMap<String, Area>(result.length() * 2)
+        val out = LinkedHashMap<String, Area>(result.length() * 2)
         fun JSONObject.str(key: String) = if (isNull(key)) null else optString(key).ifEmpty { null }
         for (i in 0 until result.length()) {
             val a = result.optJSONObject(i) ?: continue
@@ -197,16 +205,22 @@ object HaDisplay {
         areas = out
     }
 
-    /** Reads `config/floor_registry/list`'s result, keeping each floor's name. */
+    /** Reads `config/floor_registry/list`'s result, keeping each floor's name, icon and level, in its order. */
     fun applyFloors(result: org.json.JSONArray) {
         val out = HashMap<String, String>(result.length() * 2)
+        val entries = LinkedHashMap<String, Floor>(result.length() * 2)
         for (i in 0 until result.length()) {
             val f = result.optJSONObject(i) ?: continue
             val id = f.optString("floor_id").ifEmpty { continue }
             if (f.isNull("name")) continue
-            f.optString("name").takeIf { it.isNotEmpty() }?.let { out[id] = it }
+            val name = f.optString("name").takeIf { it.isNotEmpty() } ?: continue
+            out[id] = name
+            val icon = if (f.isNull("icon")) null else f.optString("icon").ifEmpty { null }
+            val level = if (!f.has("level") || f.isNull("level")) null else f.optInt("level")
+            entries[id] = Floor(name, icon, level)
         }
         floors = out
+        floorEntries = entries
     }
 
     /** [areaId]'s name, or null before the area registry is in (or for an unknown area). */

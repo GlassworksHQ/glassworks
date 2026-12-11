@@ -85,12 +85,8 @@ class HistoryQueryTest {
         assertNull(NativePanels.frontendReason("$url&start_date=2026-12-10&end_date=2026-12-11", 720f, never()))
     }
 
-    /** A record of the frontend's History targets that starts as [keys] (empty: it has shown none). */
-    private fun never(vararg keys: String) = FrontendHistoryTargets(object : FrontendHistoryTargets.Memory {
-        var kept = keys.toList()
-        override fun load() = kept
-        override fun save(keys: List<String>) { kept = keys }
-    })
+    /** A record of the frontend's History targets that starts empty: it has shown none. */
+    private fun never() = FrontendHistoryTargets.fresh()
 
     @Test
     fun targetsHasFrontendShowedAreItsAsItsStoredFiltersMayNarrowThem() {

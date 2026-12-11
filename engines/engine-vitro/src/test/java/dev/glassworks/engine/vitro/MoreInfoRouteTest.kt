@@ -48,9 +48,9 @@ class MoreInfoRouteTest {
 
     @Test
     fun featuresTheSheetLeavesOutGoToHomeAssistant() {
-        // Cleaning by area is a view of its own; the rest of the vacuum's dialog is the sheet's.
+        // A vacuum's whole dialog is the sheet's, cleaning by area included (its child view, #1907).
         native("vacuum.robot", "supported_features" to (4 or 8 or 16 or 8192))
-        web("vacuum.robot", "supported_features" to (8192 or 16384))
+        native("vacuum.robot", "supported_features" to (8192 or 16384))
         // The backup switch reads the Supervisor's settings.
         native("update.fw", "supported_features" to (1 or 4 or 16))
         web("update.fw", "supported_features" to (1 or 8))
