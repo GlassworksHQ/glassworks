@@ -1,0 +1,451 @@
+{
+ "title": "Climate panel: no floors, an office's temperature with its trend graph, a humidifier and a shutter, a fan in no area (HA's generated view, climate-panel/parity-areas.json), light theme",
+ "dark": false,
+ "expect": {
+  "sensor.office_temperature": "22.6",
+  "humidifier.office": "on",
+  "cover.office_shutter": "closed",
+  "fan.attic": "off"
+ },
+ "view_config": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Areas"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Office",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-office"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.office_temperature",
+      "name": "Temperature",
+      "features": [
+       {
+        "type": "trend-graph"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "humidifier.office"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.office_shutter",
+      "features": [
+       {
+        "type": "cover-open-close"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other devices"
+     },
+     {
+      "type": "tile",
+      "entity": "fan.attic",
+      "features": [
+       {
+        "type": "fan-speed"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.office_temperature": {
+    "state": "22.6",
+    "last_changed": -1200,
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "friendly_name": "Office Temperature"
+    }
+   },
+   "humidifier.office": {
+    "state": "on",
+    "last_changed": "-45m",
+    "attributes": {
+     "min_humidity": 30,
+     "max_humidity": 80,
+     "available_modes": [
+      "normal",
+      "eco"
+     ],
+     "current_humidity": 41,
+     "humidity": 45,
+     "mode": "normal",
+     "action": "humidifying",
+     "device_class": "humidifier",
+     "friendly_name": "Office Humidifier",
+     "supported_features": 1
+    }
+   },
+   "cover.office_shutter": {
+    "state": "closed",
+    "last_changed": "-4h",
+    "attributes": {
+     "current_position": 0,
+     "device_class": "shutter",
+     "supported_features": 15,
+     "friendly_name": "Office Shutter"
+    }
+   },
+   "fan.attic": {
+    "state": "off",
+    "last_changed": "-6h",
+    "attributes": {
+     "percentage": 0,
+     "percentage_step": 25,
+     "supported_features": 49,
+     "friendly_name": "Attic Fan"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.office_temperature",
+    "ai": "office"
+   },
+   {
+    "ei": "humidifier.office",
+    "ai": "office"
+   },
+   {
+    "ei": "cover.office_shutter",
+    "ai": "office"
+   },
+   {
+    "ei": "fan.attic"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "office",
+    "name": "Office",
+    "floor_id": null,
+    "temperature_entity_id": "sensor.office_temperature"
+   }
+  ],
+  "floors": [],
+  "history": {
+   "sensor.office_temperature": {
+    "steps": [
+     [
+      "-24h",
+      "22.6"
+     ],
+     [
+      "-23h40m",
+      "22.7"
+     ],
+     [
+      "-23h20m",
+      "22.8"
+     ],
+     [
+      "-23h",
+      "22.8"
+     ],
+     [
+      "-22h40m",
+      "22.9"
+     ],
+     [
+      "-22h20m",
+      "22.9"
+     ],
+     [
+      "-22h",
+      "22.9"
+     ],
+     [
+      "-21h40m",
+      "23.0"
+     ],
+     [
+      "-21h20m",
+      "23.0"
+     ],
+     [
+      "-21h",
+      "23.0"
+     ],
+     [
+      "-20h40m",
+      "23.0"
+     ],
+     [
+      "-20h20m",
+      "23.0"
+     ],
+     [
+      "-20h",
+      "23.0"
+     ],
+     [
+      "-19h40m",
+      "23.0"
+     ],
+     [
+      "-19h20m",
+      "22.9"
+     ],
+     [
+      "-19h",
+      "22.9"
+     ],
+     [
+      "-18h40m",
+      "22.9"
+     ],
+     [
+      "-18h20m",
+      "22.8"
+     ],
+     [
+      "-18h",
+      "22.8"
+     ],
+     [
+      "-17h40m",
+      "22.7"
+     ],
+     [
+      "-17h20m",
+      "22.6"
+     ],
+     [
+      "-17h",
+      "22.6"
+     ],
+     [
+      "-16h40m",
+      "22.5"
+     ],
+     [
+      "-16h20m",
+      "22.4"
+     ],
+     [
+      "-16h",
+      "22.3"
+     ],
+     [
+      "-15h40m",
+      "22.3"
+     ],
+     [
+      "-15h20m",
+      "22.2"
+     ],
+     [
+      "-15h",
+      "22.1"
+     ],
+     [
+      "-14h40m",
+      "22.0"
+     ],
+     [
+      "-14h20m",
+      "21.9"
+     ],
+     [
+      "-14h",
+      "21.8"
+     ],
+     [
+      "-13h40m",
+      "21.7"
+     ],
+     [
+      "-13h20m",
+      "21.7"
+     ],
+     [
+      "-13h",
+      "21.6"
+     ],
+     [
+      "-12h40m",
+      "21.5"
+     ],
+     [
+      "-12h20m",
+      "21.4"
+     ],
+     [
+      "-12h",
+      "21.4"
+     ],
+     [
+      "-11h40m",
+      "21.3"
+     ],
+     [
+      "-11h20m",
+      "21.2"
+     ],
+     [
+      "-11h",
+      "21.2"
+     ],
+     [
+      "-10h40m",
+      "21.1"
+     ],
+     [
+      "-10h20m",
+      "21.1"
+     ],
+     [
+      "-10h",
+      "21.1"
+     ],
+     [
+      "-9h40m",
+      "21.0"
+     ],
+     [
+      "-9h20m",
+      "21.0"
+     ],
+     [
+      "-9h",
+      "21.0"
+     ],
+     [
+      "-8h40m",
+      "21.0"
+     ],
+     [
+      "-8h20m",
+      "21.0"
+     ],
+     [
+      "-8h",
+      "21.0"
+     ],
+     [
+      "-7h40m",
+      "21.0"
+     ],
+     [
+      "-7h20m",
+      "21.1"
+     ],
+     [
+      "-7h",
+      "21.1"
+     ],
+     [
+      "-6h40m",
+      "21.1"
+     ],
+     [
+      "-6h20m",
+      "21.2"
+     ],
+     [
+      "-6h",
+      "21.2"
+     ],
+     [
+      "-5h40m",
+      "21.3"
+     ],
+     [
+      "-5h20m",
+      "21.4"
+     ],
+     [
+      "-5h",
+      "21.4"
+     ],
+     [
+      "-4h40m",
+      "21.5"
+     ],
+     [
+      "-4h20m",
+      "21.6"
+     ],
+     [
+      "-4h",
+      "21.7"
+     ],
+     [
+      "-3h40m",
+      "21.7"
+     ],
+     [
+      "-3h20m",
+      "21.8"
+     ],
+     [
+      "-3h",
+      "21.9"
+     ],
+     [
+      "-2h40m",
+      "22.0"
+     ],
+     [
+      "-2h20m",
+      "22.1"
+     ],
+     [
+      "-2h",
+      "22.2"
+     ],
+     [
+      "-1h40m",
+      "22.3"
+     ],
+     [
+      "-1h20m",
+      "22.3"
+     ],
+     [
+      "-1h",
+      "22.4"
+     ],
+     [
+      "-40m",
+      "22.5"
+     ],
+     [
+      "-20m",
+      "22.6"
+     ]
+    ]
+   }
+  }
+ }
+}
