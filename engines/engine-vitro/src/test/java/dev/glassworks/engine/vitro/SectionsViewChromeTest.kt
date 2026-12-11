@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumn
+import dev.glassworks.engine.vitro.ui.SidebarTabsView
 import dev.glassworks.engine.vitro.ui.ViewHeaderLayout
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
@@ -289,6 +290,94 @@ class SectionsViewChromeTest {
         assertEquals(grid.left, sidebar.left)
         assertEquals(grid.width, sidebar.width)
         assertEquals("a row gap under the sections", grid.bottom + 24, sidebar.top)
+    }
+
+    // ---- The sidebar's tabs (HA's single-column tab switcher) ----
+
+    private fun labelled(visibility: JSONArray? = null) = JSONObject()
+        .put("sections", JSONArray().put(section(tile("light.a"))))
+        .put("sidebar", JSONObject().put("sections", JSONArray().put(section(tile("light.b"))))
+            .put("content_label", "Devices").put("sidebar_label", "Activity").apply { visibility?.let { put("visibility", it) } })
+
+    private fun VitroView.tabs(): SidebarTabsView? = all(this).filterIsInstance<SidebarTabsView>().firstOrNull()
+
+    private fun SidebarTabsView.option(label: String): View =
+        all(this).first { it.isClickable && it.contentDescription == label }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun withASingleColumnALabelledSidebarIsATabOfItsOwn() {
+        // `useSidebarTabs`: a single column, a sidebar shown, both tabs labelled. The pill floats 12 px over the
+        // bottom (`position: fixed`), centered, 56 px tall and at least 280 px wide, and the content shows alone.
+        val vv = render(labelled(), w = 400, h = 800)
+        val tabs = vv.tabs()
+        assertTrue("the tab switcher", tabs != null && tabs.isShown)
+        tabs!!
+        assertEquals(56, tabs.height)
+        assertTrue("at least 280 px: ${tabs.width}", tabs.width >= 280)
+        near(800 - 12, tabs.bottom, "12 px over the viewport's bottom")
+        near(200, (tabs.left + tabs.right) / 2, "centered")
+        val grid = vv.grid()
+        val sidebar = vv.find<SidebarColumn>()
+        assertTrue("the content tab", grid.isShown)
+        assertFalse("the sidebar waits for its tab", sidebar.isShown)
+        // `.wrapper.has-sidebar-tabs .content { padding-bottom: 56 + 12 px }`: the page scrolls the last card above the pill.
+        val frame = vv.find<SectionsViewLayout>()
+        assertEquals("the row gap, the content, the pill's room and the row gap", 24 + grid.height + 68 + 24, frame.height)
+    }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun theSidebarTabShowsTheSidebarWhereTheContentWas() {
+        val vv = render(labelled(), w = 400, h = 800)
+        val contentTop = vv.grid().top
+        vv.tabs()!!.option("Activity").performClick()
+        draw(vv, 400, 800)
+        val sidebar = vv.find<SidebarColumn>()
+        assertFalse("the content waits for its tab", vv.grid().isShown)
+        assertTrue(sidebar.isShown)
+        assertEquals("in the content's place", contentTop, sidebar.top)
+        // Back to the content.
+        vv.tabs()!!.option("Devices").performClick()
+        draw(vv, 400, 800)
+        assertTrue(vv.grid().isShown)
+        assertFalse(vv.find<SidebarColumn>().isShown)
+    }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun theTabChosenStaysWhenTheViewIsBuiltAgain() {
+        // HA keeps the tab in the page's history state: the view drawn again (a theme, a config) shows the same tab.
+        val vv = render(labelled(), w = 400, h = 800)
+        vv.tabs()!!.option("Activity").performClick()
+        draw(vv, 400, 800)
+        vv.setUserTheme(null, true)
+        draw(vv, 400, 800)
+        assertTrue("the sidebar's tab still", vv.find<SidebarColumn>().isShown)
+        assertFalse(vv.grid().isShown)
+    }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun anUnlabelledSidebarStillStacksWithNoTabs() {
+        val vv = render(JSONObject()
+            .put("sections", JSONArray().put(section(tile("light.a"))))
+            .put("sidebar", JSONObject().put("sections", JSONArray().put(section(tile("light.b")))).put("content_label", "Devices")), w = 400, h = 800)
+        assertNull("one label isn't both", vv.tabs()?.takeIf { it.isShown })
+        assertTrue(vv.find<SidebarColumn>().isShown)
+        assertTrue(vv.grid().isShown)
+    }
+
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    @Test fun aSidebarItsConditionsHideTakesItsTabWithIt() {
+        // `hasSidebar` is false while the sidebar is hidden: no tabs, the content shows (and the tab resets to it).
+        val vv = render(labelled(viewColumns(min = 2)), w = 400, h = 800)
+        assertNull(vv.tabs()?.takeIf { it.isShown })
+        assertTrue(vv.grid().isShown)
+    }
+
+    @Test fun withMoreColumnsTheSidebarIsBesideTheSectionsWithNoTabs() {
+        val vv = render(labelled())
+        assertNull(vv.tabs()?.takeIf { it.isShown })
+        assertTrue(vv.grid().isShown)
+        assertTrue(vv.find<SidebarColumn>().isShown)
+        assertEquals(vv.grid().top, vv.find<SidebarColumn>().top)
     }
 
     /** A card whose content runs 200 px past its slot, as layout-card's tracks run past a 150 px section. */
