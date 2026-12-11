@@ -45,7 +45,8 @@
     "ei": "climate.living_room",
     "pl": "demo",
     "di": "dev-living-room-thermostat",
-    "en": "Thermostat"
+    "en": "Thermostat",
+    "np": "device"
    }
   ],
   "devices": [
