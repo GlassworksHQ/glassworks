@@ -162,11 +162,22 @@ const frontendModule = (name) =>
 const { HomeOverviewViewStrategy } = await frontendModule("homeOverview");
 const { LightViewStrategy } = await frontendModule("light");
 
-/** Each fixture folder and the generator HA's frontend runs on it. */
+// The fixture folders below are literal paths from the repo's root: nothing else is listed or read.
+process.chdir(REPO);
+
+/** Each fixture folder, its files, and the generator HA's frontend runs on them. */
 const GENERATORS = [
-  { dir: "home-overview", generate: (fx, hass) => HomeOverviewViewStrategy.generate(fx.strategy, hass) },
+  {
+    dir: "home-overview",
+    files: fs.readdirSync("engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/home-overview"),
+    generate: (fx, hass) => HomeOverviewViewStrategy.generate(fx.strategy, hass),
+  },
   // `LIGHT_LOVELACE_VIEW_CONFIG`'s strategy: the Lights panel takes no options.
-  { dir: "light-panel", generate: (fx, hass) => LightViewStrategy.generate({ type: "light" }, hass) },
+  {
+    dir: "light-panel",
+    files: fs.readdirSync("engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/light-panel"),
+    generate: (fx, hass) => LightViewStrategy.generate({ type: "light" }, hass),
+  },
 ];
 
 /** `hass.entities` from `list_for_display`'s compressed answer, as HA's frontend expands it. */
@@ -213,23 +224,9 @@ function hassOf(fx) {
 
 const check = process.argv.includes("--check");
 let differ = 0;
-/** Each generator's fixture folder: only the ones [GENERATORS] names, under the test resources. */
-const FIXTURE_DIRS = new Set(GENERATORS.map((g) => g.dir));
-function fixtureDir(dir) {
-  if (!FIXTURE_DIRS.has(dir)) throw new Error(`no generator reads ${dir}`);
-  return under(RESOURCES, dir);
-}
-
-/** A generator's fixture files, by name: [fixtureDir] allows only the folders [GENERATORS] names, under the test resources. */
-function fixtureFiles(dir) {
-  const folder = fixtureDir(dir);
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- an allowlisted folder, checked to stay under the test resources (fixtureDir)
-  return fs.readdirSync(folder).filter((f) => f.endsWith(".json")).sort(); // nosemgrep -- the folder fixtureDir allowed and checked
-}
-
-for (const { dir, generate } of GENERATORS) for (const fileName of fixtureFiles(dir)) {
+for (const { dir, files, generate } of GENERATORS) for (const fileName of files.filter((f) => f.endsWith(".json")).sort()) {
   const name = `${dir}/${fileName}`;
-  const file = under(fixtureDir(dir), fileName);
+  const file = path.join(RESOURCES, dir, fileName);
   const fx = JSON.parse(fs.readFileSync(file, "utf8"));
   let expected;
   try {
