@@ -468,7 +468,7 @@ class LogbookCardTest {
     fun entitiesSharingAnAreaShowTheirDeviceAndNotTheArea() {
         // All in one area: `device`, the parent device ▸ device of an entity with a name of its own.
         val c = listCard(listOf("lock.front" to "Front door Lock", "lock.back" to "Back door Lock"),
-            """[{"ei": "lock.front", "en": "Lock", "di": "d1", "ai": "hall"}, {"ei": "lock.back", "en": "Lock", "di": "d2", "ai": "hall"}]""",
+            """[{"ei": "lock.front", "en": "Lock", "di": "d1", "np": "device"}, {"ei": "lock.back", "en": "Lock", "di": "d2", "np": "device"}]""",
             """[{"id": "d1", "name": "Front door", "area_id": "hall"}, {"id": "d2", "name": "Back door", "area_id": "hall"}]""",
             """[{"area_id": "hall", "name": "Hall"}]""",
             JSONArray().put(change("lock.front", "unlocked", 600.0)).put(change("lock.back", "locked", 1200.0)))
@@ -476,6 +476,25 @@ class LogbookCardTest {
         val t = texts(c)
         assertTrue("the devices: $t", "Front door" in t && "Back door" in t)
         assertFalse("not the area they share: $t", "Hall" in t)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun listContextStopsWhereTheRegistryNameChainEnds() {
+        val c = listCard(listOf("lock.a" to "Porch", "lock.b" to "Lobby", "lock.c" to "Garage"),
+            """[{"ei":"lock.a","en":"Porch","di":"a","ai":"hall"},
+                {"ei":"lock.b","en":"Lobby","di":"b","np":"device"},
+                {"ei":"lock.c","en":"Garage","di":"c","np":"device"}]""",
+            """[{"id":"a","name":"Outside","area_id":"hall"},
+                {"id":"b","name":"Entry","area_id":"hall","parent_device_id":"p"},
+                {"id":"c","name":"Side","area_id":"hall","parent_device_id":"p","next_name_part":"parent_device"},
+                {"id":"p","name":"Hub"}]""",
+            """[{"area_id":"hall","name":"Hall"}]""",
+            JSONArray().put(change("lock.a", "locked", 60.0)).put(change("lock.b", "locked", 120.0))
+                .put(change("lock.c", "locked", 180.0)))
+        show(c, 400)
+        val t = texts(c)
+        assertFalse(t.toString(), "Outside" in t)
+        assertTrue(t.toString(), "Entry" in t && "Hub ▸ Side" in t)
     }
 
     @Test @Config(qualifiers = "hdpi")
