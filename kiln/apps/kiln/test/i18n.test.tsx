@@ -205,6 +205,13 @@ describe('text made outside React', () => {
     expect(screen.getByTestId('shown').textContent).toBe(format(read('setup', 'de')['wifi.lan.joinNote']!, { ssid: 'Connecting to the panel.' }));
   });
 
+  it("names the device by its Noun: English's text in the state, the language's own on screen (#1948)", () => {
+    const sending = setupText('wifi.lan.sending', { the: { text: 'das Panel', forms: { dat: 'dem Panel' }, en: 'the panel' } });
+    expect(sending).toBe('Sending to the panel…');
+    render(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s={sending} /></I18nProvider>);
+    expect(screen.getByTestId('shown').textContent).toBe(format(read('setup', 'de')['wifi.lan.sending']!, { the: 'das Panel' }));
+  });
+
   it('carries a radio plan whole into another language', () => {
     const plan = radioPlan('zigbee_tcp', '192.0.2.10', 'http://homeassistant.local:8123', '')!;
     expect(plan.steps[0]!.title).toBe('First, add the panel to Home Assistant');
