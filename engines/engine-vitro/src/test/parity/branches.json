@@ -25271,6 +25271,66 @@
    ],
    "fields": {}
   },
+  "feature:trend-graph": {
+   "source": "frontend",
+   "type": "TrendGraphCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-trend-graph-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "detail": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-trend-graph-card-feature.ts:195"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-trend-graph-card-feature.ts:195 compare"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/card-features/hui-trend-graph-card-feature.ts:195 compare",
+        "src/panels/lovelace/editor/config-elements/hui-trend-graph-card-feature-editor.ts:23 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/editor/config-elements/hui-trend-graph-card-feature-editor.ts:23 editor-option"
+       ]
+      }
+     ]
+    },
+    "hours_to_show": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-trend-graph-card-feature.ts:194",
+      "src/panels/lovelace/card-features/hui-trend-graph-card-feature.ts:291"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-trend-graph-card-feature.ts:194 default",
+        "src/panels/lovelace/card-features/hui-trend-graph-card-feature.ts:291 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-trend-graph-card-feature.ts:194 default",
+        "src/panels/lovelace/card-features/hui-trend-graph-card-feature.ts:291 default"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "feature:vacuum-commands": {
    "source": "frontend",
    "type": "VacuumCommandsCardFeatureConfig",

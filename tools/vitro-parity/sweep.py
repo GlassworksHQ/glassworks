@@ -193,6 +193,8 @@ def bases():
         "card:picture-elements": "picture-elements", "card:area": "area", "card:plant-status": "plant-status",
         "card:shortcut": "shortcut", "card:alert": "alert", "card:home-summary": "home-summary", "card:custom:auto-entities": "auto-entities",
         "card:custom:layout-card": "layout-card",
+        # A tile's trend graph: the sensor's history its hand-written case has.
+        "feature:trend-graph": "tile-trend-graph-temperature",
     }.items():
         card, fx, expect = hand(case_id)
         if target == "card:shopping-list":

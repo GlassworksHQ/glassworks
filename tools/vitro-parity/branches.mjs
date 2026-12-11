@@ -132,7 +132,7 @@ const TILE_FEATURES = [
   "alarm-modes", "climate-hvac-modes", "cover-open-close", "cover-position", "fan-speed",
   "light-brightness", "light-color-temp", "lock-commands", "media-player-playback",
   "media-player-volume-slider", "numeric-input", "select-options", "target-temperature",
-  "toggle", "vacuum-commands",
+  "toggle", "trend-graph", "vacuum-commands",
 ];
 /** Mushroom chips extracted from piitaya/lovelace-mushroom. */
 const MUSHROOM_CHIPS = ["action", "entity", "spacer", "template", "weather"];
@@ -148,7 +148,6 @@ export const UNSWEPT = {
   "card:custom:swipe-card": "cards.json pins no source for it, so the harness can't load it in HA either",
   "card:custom:vertical-stack-in-card": "hand-written vertical-stack-in-card* cases cover its options (source not extracted yet)",
   "card:custom:weather-card": "cards.json pins no source for it, so the harness can't load it in HA either",
-  "feature:trend-graph": "hand-written tile-trend-graph-* cases cover its options with a sensor's history, which a sweep case has no fixture for (#1933)",
 };
 /**
  * Config fields for untyped targets that can't be derived from configReads(root, files) alone:
