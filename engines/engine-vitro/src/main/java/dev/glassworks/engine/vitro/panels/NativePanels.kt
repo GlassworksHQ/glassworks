@@ -13,17 +13,16 @@ import dev.glassworks.engine.vitro.ui.VitroView
 
 /**
  * The pages of HA's frontend that Vitro draws itself, other than dashboards (#1736): HA's History panel, in its narrow
- * layout. A page shows over the native view, as More Info's sheet does, on the page's session; any other page, and a
- * layout it doesn't draw yet, stays HA's frontend's.
+ * layout and in its wide one with the sources pane. A page shows over the native view, as More Info's sheet does, on
+ * the page's session; any other page stays HA's frontend's.
  */
 internal object NativePanels {
     /** HA's breakpoint for its narrow layout (`home-assistant-main`: `(max-width: 870px)`), CSS px. */
     const val NARROW_MAX_CSS = 870f
 
     /**
-     * Why HA's frontend shows [url] rather than a native panel, or null when Vitro draws it. Only HA's History panel,
-     * only as HA draws it at [widthCss] or less ([NARROW_MAX_CSS]: the sources pane closed), and only for entity
-     * targets: a device, area, floor or label resolves through registries the native panel doesn't read yet. A date
+     * Why HA's frontend shows [url] rather than a native panel, or null when Vitro draws it. Only HA's History panel, at
+     * any [widthCss] (its sources pane beside the results wider than [NARROW_MAX_CSS]), and only for entity targets: a device, area, floor or label resolves through registries the native panel doesn't read yet. A date
      * outside ECMAScript's format ([HistoryQuery.foreignDate]) is the browser's to read. Targets HA's frontend has
      * shown ([frontendTargets]; null: unknown, so they count as shown) are its too: its stored source filters
      * ([FrontendHistoryTargets]) may apply to them, which Vitro can't see; so is a URL without targets once it has
@@ -31,7 +30,6 @@ internal object NativePanels {
      */
     fun frontendReason(url: String, widthCss: Float, frontendTargets: FrontendHistoryTargets? = null): String? {
         if (!HistoryQuery.isHistory(url)) return "not a panel Vitro draws"
-        if (widthCss > NARROW_MAX_CSS) return "the History panel's sources pane (wider than ${NARROW_MAX_CSS.toInt()} px)"
         val q = HistoryQuery.of(url, 0L)
         if (q.targets.keys.any { it != "entity_id" }) return "the History panel's device, area, floor or label targets"
         if (q.foreignDate) return "a History date outside the ECMAScript format, which the browser reads its own way"
@@ -53,7 +51,7 @@ internal object NativePanels {
         // Not laid out yet (the panel's first page): the screen's width, which the page will have.
         val w = widthCss.takeIf { it > 0f } ?: view.resources.displayMetrics.let { it.widthPixels / it.density }
         return frontendReason(url, w, FrontendHistoryTargets.of(view.context)) == null &&
-            view.showHistoryPanel(url, dev.glassworks.engine.vitro.VitroClock.now(), { toFrontend(it) }, { moved(it) }, back)
+            view.showHistoryPanel(url, dev.glassworks.engine.vitro.VitroClock.now(), { toFrontend(it) }, { moved(it) }, back, wide = w > NARROW_MAX_CSS)
     }
 
     /** Closes the native panel over [view], if one shows. */
@@ -69,12 +67,12 @@ internal val VitroView.nativePanel: HistoryPanelView?
  * (nothing to read the history with): the caller hands the page to HA's frontend then.
  */
 internal fun VitroView.showHistoryPanel(
-    url: String, nowMs: Long, onFrontend: (String) -> Unit, onNavigate: (String) -> Unit, onBack: () -> Unit,
+    url: String, nowMs: Long, onFrontend: (String) -> Unit, onNavigate: (String) -> Unit, onBack: () -> Unit, wide: Boolean = false,
 ): Boolean {
     val ctx: VitroCardContext = cardContext(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName), viewIndex = -1) ?: return false
     closeNativePanel()
     closeMoreInfo()
-    val panel = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs), onFrontend, onNavigate, onBack)
+    val panel = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs), onFrontend, onNavigate, onBack, wide)
     addView(panel, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     return true
 }

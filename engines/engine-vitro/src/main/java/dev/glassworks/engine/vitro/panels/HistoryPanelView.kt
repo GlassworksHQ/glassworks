@@ -65,10 +65,20 @@ internal class HistoryPanelView(
     private val onNavigate: (path: String) -> Unit,
     /** The back arrow (`back=1`). */
     private val onBack: () -> Unit,
+    /** HA's wide layout (wider than [NativePanels.NARROW_MAX_CSS]): the sources pane beside the results. */
+    private val wide: Boolean = false,
 ) : LinearLayout(ctx.context) {
     private val theme = ctx.theme
     private val results = LinearLayout(ctx.context).apply { orientation = VERTICAL }
     private val rangeLabel: TextView
+    private val toolbar = LinearLayout(ctx.context)
+
+    /** The date range pill, built once: [sources] lays the toolbar out again around it. */
+    private val pill: View by lazy { rangePill() }
+    private val main = LinearLayout(ctx.context)
+
+    /** `_sourcesShown()`: `_showSources ?? !narrow`, the pane open on a wide screen until closed. */
+    private var sourcesShown = wide
     private var unsubscribe: (() -> Unit)? = null
     private var stream: HaGraph.Stream? = null
     private var stateHistory: HistoryResult? = null
@@ -87,24 +97,73 @@ internal class HistoryPanelView(
         orientation = VERTICAL
         setBackgroundColor(theme.backgroundColor)
         addView(topBar(), LayoutParams(MATCH_PARENT, ctx.px(HEADER)))
-        val toolbar = LinearLayout(ctx.context).apply {
+        // `.main`: the pane (wide, while shown), then `.content-column`: the toolbar over the results.
+        main.orientation = HORIZONTAL
+        addView(main, LayoutParams(MATCH_PARENT, 0, 1f))
+        val column = LinearLayout(ctx.context).apply { orientation = VERTICAL }
+        toolbar.apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
         }
-        toolbar.addView(sourcesChip(), LayoutParams(WRAP_CONTENT, ctx.px(32f)))
         rangeLabel = cssText(ctx, CHIP_TEXT, theme.primaryTextColor)
-        toolbar.addView(rangePill(), LayoutParams(WRAP_CONTENT, ctx.px(34f)).apply { marginStart = ctx.px(16f) })
-        addView(toolbar, LayoutParams(MATCH_PARENT, ctx.px(55f)))
-        addView(divider(), LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)))
-        // `.results`: 16 px over and under, 8 px at the sides on a narrow screen.
+        column.addView(toolbar, LayoutParams(MATCH_PARENT, ctx.px(55f)))
+        column.addView(divider(), LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)))
+        // `.results`: 16 px all round, 8 px at the sides on a narrow screen.
+        val side = ctx.px(if (wide) 16f else 8f)
         val scroll = ScrollView(ctx.context).apply {
             isFillViewport = true
-            addView(results.apply { setPadding(ctx.px(8f), ctx.px(16f), ctx.px(8f), ctx.px(16f)) }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(results.apply { setPadding(side, ctx.px(16f), side, ctx.px(16f)) }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
-        addView(scroll, LayoutParams(MATCH_PARENT, 0, 1f))
+        column.addView(scroll, LayoutParams(MATCH_PARENT, 0, 1f))
+        main.addView(column, LayoutParams(0, MATCH_PARENT, 1f))
+        sources()
         showRange()
     }
+
+    /**
+     * The sources as they are now: the pane beside the results (wide, while shown) with its 1 px end border, and the
+     * toolbar's chip, which `ha-panel-history` leaves out while the pane shows on a wide screen.
+     */
+    private fun sources() {
+        while (main.childCount > 1) main.removeViewAt(0)
+        if (wide && sourcesShown) {
+            val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { setTargets(emptyMap()) },
+                onRemove = { id -> setTargets(removed(id)) }, onFrontend = { onFrontend(query.path()) })
+            main.addView(pane, 0, LayoutParams(ctx.px(SourcesPaneView.WIDTH) - ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
+            main.addView(divider(), 1, LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
+        }
+        toolbar.removeAllViews()
+        if (!(wide && sourcesShown)) toolbar.addView(sourcesChip(), LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
+        toolbar.addView(pill, LayoutParams(WRAP_CONTENT, ctx.px(34f)))
+    }
+
+    /** The chip opens or closes the pane on a wide screen (`_toggleSources`); on a narrow one, HA's sheet. */
+    private fun showSources(show: Boolean) {
+        if (sourcesShown == show) return
+        sourcesShown = show
+        sources()
+        // The charts' width follows the results'.
+        if (stateHistory != null) post { render() }
+    }
+
+    /** The targets less [id]'s entity (`remove-target-item`), its key dropped when empty. */
+    private fun removed(id: String): Map<String, List<String>> =
+        query.targets.mapValues { (k, v) -> if (k == "entity_id") v - id else v }.filterValues { it.isNotEmpty() }
+
+    /**
+     * `_targetsChanged` / `_clearSources`: the panel's targets are [targets] now, its URL replaced with theirs
+     * (`_updatePath`), and the history asked for again. HA's storage keeps its own (stored on its page only).
+     */
+    private fun setTargets(targets: Map<String, List<String>>) {
+        query = query.copy(targets = targets, back = false)
+        onNavigate(query.path())
+        sources()
+        load()
+    }
+
+    private fun sourcesLabel(): String =
+        if (query.targetCount > 0) HaText.ui("ui.panel.history.sources_count", "count" to query.entityIds.size) else HaText.ui("ui.panel.history.sources")
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -208,32 +267,13 @@ internal class HistoryPanelView(
     private fun outlineColor(): Int =
         theme.vars["outline-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: theme.dividerColor
 
-    /** `ha-filter-pane-chip`: the tune icon and "Sources: N" (the entities N targets resolve to), active with targets. */
-    private fun sourcesChip(): View {
-        val n = query.entityIds.size
-        val active = query.targetCount > 0
-        val chip = LinearLayout(ctx.context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(8f), 0, ctx.px(16f), 0)
-            background = outline(10f, if (active) activeChipColor() else 0)
-            contentDescription = null
-            isClickable = true
-            setOnClickListener { onFrontend(query.path()) }
-        }
-        chip.addView(MdiIconView(ctx.context).apply { setIcon("mdi:tune-variant", theme.primaryTextColor) }, LayoutParams(ctx.px(18f), ctx.px(18f)))
-        val label = cssText(ctx, CHIP_TEXT, theme.primaryTextColor).apply {
-            text = if (active) HaText.ui("ui.panel.history.sources_count", "count" to n) else HaText.ui("ui.panel.history.sources")
-        }
-        lineBox(ctx, label, CHIP_TEXT, 20f / CHIP_TEXT)
-        chip.addView(label, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
-        return chip
+    /**
+     * The toolbar's `ha-filter-pane-chip`, active with targets: on a wide screen it opens the pane, on a narrow one HA's
+     * sources sheet (HA's frontend).
+     */
+    private fun sourcesChip(): View = sourcesChip(ctx, sourcesLabel(), query.targetCount > 0) {
+        if (wide) showSources(true) else onFrontend(query.path())
     }
-
-    /** `--ha-assist-chip-active-container-color`: the primary color, faint. */
-    private fun activeChipColor(): Int =
-        theme.vars["ha-assist-chip-active-container-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) }
-            ?: ((theme.primaryColor and 0x00FFFFFF) or (0x33 shl 24))
 
     /** `ha-date-range-nav`: one pill of previous, the range (its calendar icon) and next, the range's borders between. */
     private fun rangePill(): View {
@@ -400,8 +440,9 @@ internal class HistoryPanelView(
         h.line.maxOfOrNull { u -> u.data.maxOfOrNull { it.states.lastOrNull()?.lastChanged ?: 0.0 } ?: 0.0 } ?: 0.0,
     ).toLong()
 
-    /** The charts' width (CSS px): the panel's less the results' 8 px sides. */
-    private fun chartWidthCss(): Double = (width.takeIf { it > 0 }?.let { it / ctx.dp - 16.0 }) ?: FALLBACK_WIDTH
+    /** The charts' width (CSS px): the results' less their sides. */
+    private fun chartWidthCss(): Double =
+        (results.width.takeIf { it > 0 }?.let { (it - results.paddingLeft - results.paddingRight) / ctx.dp.toDouble() }) ?: FALLBACK_WIDTH
 
     /**
      * `_renderEmptyState`: `ha-empty-state`'s chart icon (64 px), its heading and description, and "Change sources",
@@ -430,7 +471,8 @@ internal class HistoryPanelView(
         val change = cssText(ctx, 14f, theme.primaryColor, Inter.MEDIUM).apply {
             text = HaText.ui("ui.panel.history.change_sources")
             isClickable = true
-            setOnClickListener { onFrontend(query.path()) }
+            // `_openSources`: the pane on a wide screen (already open: it stays), HA's sheet on a narrow one.
+            setOnClickListener { if (wide) showSources(true) else onFrontend(query.path()) }
         }
         lineBox(ctx, change, 14f, 1.2f)
         col.addView(change, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
@@ -438,6 +480,9 @@ internal class HistoryPanelView(
             addView(col, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
         }, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
+
+    /** Whether the sources pane shows (tests). */
+    internal val paneShown: Boolean get() = wide && sourcesShown
 
     /** The query the panel shows now (tests). */
     internal val shown: HistoryQuery get() = query
@@ -452,4 +497,32 @@ internal class HistoryPanelView(
         /** Until laid out: the Mirror's width less the results' sides. */
         const val FALLBACK_WIDTH = 704.0
     }
+}
+
+/**
+ * `ha-filter-pane-chip`: the tune icon and [label] in an outlined chip (10 px corners), its container tinted while
+ * [active] (`--ha-assist-chip-active-container-color`). The toolbar's, and the pane header's (always active).
+ */
+internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, onClick: () -> Unit): View {
+    val theme = ctx.theme
+    val outline = theme.vars["outline-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: theme.dividerColor
+    val fill = if (!active) 0 else theme.vars["ha-assist-chip-active-container-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) }
+        ?: ((theme.primaryColor and 0x00FFFFFF) or (0x33 shl 24))
+    val chip = LinearLayout(ctx.context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(ctx.px(8f), 0, ctx.px(16f), 0)
+        background = GradientDrawable().apply {
+            cornerRadius = 10f * ctx.dp
+            setColor(fill)
+            setStroke(ctx.px(1f).coerceAtLeast(1), outline)
+        }
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+    chip.addView(MdiIconView(ctx.context).apply { setIcon("mdi:tune-variant", theme.primaryTextColor) }, LinearLayout.LayoutParams(ctx.px(18f), ctx.px(18f)))
+    val text = cssText(ctx, HistoryPanelView.CHIP_TEXT, theme.primaryTextColor).apply { this.text = label }
+    lineBox(ctx, text, HistoryPanelView.CHIP_TEXT, 20f / HistoryPanelView.CHIP_TEXT)
+    chip.addView(text, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
+    return chip
 }

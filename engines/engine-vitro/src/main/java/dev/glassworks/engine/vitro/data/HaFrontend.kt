@@ -19,6 +19,8 @@ import java.util.concurrent.Executors
  * 2. The language's files are `/static/translations/<lang>-<hash>.json` and the Lovelace fragment
  *    `/static/translations/lovelace/<lang>-<hash>.json` (a language the frontend lacks is English's, as there). The
  *    frontend's build already fills a language's missing keys with English.
+ * 3. Of the `config` fragment (`/static/translations/config/<lang>-<hash>.json`), which HA's page loads for its config
+ *    panels and the History panel's filters, only [CONFIG_KEYS]: the words Vitro's native pages use.
  *
  * Both are public (HA serves them before sign-in) and cached in [cacheDir] by those hashes, so a cache is per HA
  * frontend version and language, and a panel that can't reach HA starts from the last ones it read. [HaText] serves
@@ -206,7 +208,7 @@ object HaFrontend {
         val app = cached("current-${key(origin)}.json")?.optString("app")?.takeIf { it.isNotEmpty() } ?: return null
         val meta = cached("meta-$app.json") ?: return null
         val (lang, hash) = fileOf(meta, language) ?: return null
-        val strings = cached("strings-$lang-$hash.json")?.let(::flatMap) ?: return null
+        val strings = cached("$STRINGS-$lang-$hash.json")?.let(::flatMap) ?: return null
         return Loaded(meta, strings, source = sourceOf(app, meta, language))
     }
 
@@ -232,7 +234,7 @@ object HaFrontend {
     /** [language]'s strings, and whether they are whole (the Lovelace fragment came too). */
     private fun stringsFor(origin: String, meta: JSONObject, language: String): Pair<Map<String, String>, Boolean>? {
         val (lang, hash) = fileOf(meta, language) ?: return null
-        cached("strings-$lang-$hash.json")?.let { return flatMap(it) to true }
+        cached("$STRINGS-$lang-$hash.json")?.let { return flatMap(it) to true }
         val core = fetch("$origin/static/translations/$lang-$hash.json")?.let { JSONObject(it.toString(Charsets.UTF_8)) } ?: return null
         val out = JSONObject()
         flatten("", core, out)
@@ -243,8 +245,15 @@ object HaFrontend {
             flatten("", JSONObject(b.toString(Charsets.UTF_8)), frag)
             for (k in frag.keys()) if (!out.has(k)) out.put(k, frag.get(k))
         }
-        // Kept only whole: without the fragment, the core words serve now and the next load asks for both again.
-        if (fragment != null) store("strings-$lang-$hash.json", out.toString())
+        // The config fragment's few words Vitro draws (CONFIG_KEYS); core keys win here too.
+        val config = fetch("$origin/static/translations/config/$lang-$hash.json")
+        config?.let { b ->
+            val frag = JSONObject()
+            flatten("", JSONObject(b.toString(Charsets.UTF_8)), frag)
+            for (k in CONFIG_KEYS) if (!out.has(k) && frag.has(k)) out.put(k, frag.get(k))
+        }
+        // Kept only whole: without a fragment, the words there are serve now and the next start asks for all again.
+        if (fragment != null && config != null) store("$STRINGS-$lang-$hash.json", out.toString())
         return flatMap(out) to (fragment != null)
     }
 
@@ -289,6 +298,15 @@ object HaFrontend {
     }
 
     private const val MAX_BYTES = 4 * 1024 * 1024
+
+    /**
+     * The cached table's file name: `strings-v2` since it holds [CONFIG_KEYS] too (#1736), so a table cached before
+     * them is read again from HA rather than served without them.
+     */
+    private const val STRINGS = "strings-v2"
+
+    /** The `config` fragment's keys Vitro draws: the History panel's Integrations filter (`ha-filter-integrations`). */
+    val CONFIG_KEYS = listOf("ui.panel.config.integrations.caption")
 
     private fun httpGet(url: String): ByteArray? = runCatching {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
