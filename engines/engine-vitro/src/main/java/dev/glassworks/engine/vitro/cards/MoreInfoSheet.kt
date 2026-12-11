@@ -605,12 +605,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // other domain keeps its control layout's.
         if (showingHistory) body.setPadding(0, ctx.px(8f), 0, ctx.px(24f))
         else pad(presenter.padding)
-        members = null
         val bound: MoreInfoBinding = if (showingHistory) {
             MoreInfoBinding(buildSensor(id, stateRow = false))
         } else {
             controlShape = MoreInfoControlShape.of(id.substringBefore('.'), s)
-            withMembers(id, presenter.mount(host, id, s))
+            withMembersSection(ctx, body, id, presenter.mount(host, id, s), { r -> inFrontend?.invoke(id, "info", "More Info: $r") }) { members = it }
         }
         binding = bound
         releasers += {
@@ -629,40 +628,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** The dialog showing ([buildBody]), for [reconnected]. */
     private var binding: MoreInfoBinding? = null
 
-    /** The members section under the dialog's control ([withMembers]), while the info view shows. */
+    /** The members section under the dialog's control ([withMembersSection]), while the info view shows. */
     private var members: MoreInfoMembersView? = null
-
-    /**
-     * [mounted] with more-info-content's members section after it (#1894): a group's or a scene's members as tiles
-     * ([MoreInfoMembers]), inside HA's `.content` (24 px sides, whatever the dialog's own padding), shown while it has
-     * members.
-     */
-    private fun withMembers(id: String, mounted: MoreInfoBinding): MoreInfoBinding {
-        val section = MoreInfoMembersView(ctx, id)
-        // A member's tile Vitro can't draw with its control (#1899): HA's own dialog, never a tile without it.
-        section.onUndrawn = { reason -> inFrontend?.invoke(id, "info", "More Info: $reason") }
-        members = section
-        body.addView(section, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-            topMargin = ctx.px(16f)
-            val side = (ctx.px(24f) - body.paddingLeft).coerceAtLeast(0)
-            marginStart = side
-            marginEnd = side
-        })
-        return object : MoreInfoBinding {
-            override fun bind(state: EntityState?) {
-                mounted.bind(state)
-                section.bind(state)
-            }
-
-            override fun onReconnected() = mounted.onReconnected()
-
-            override fun release() {
-                mounted.release()
-                section.release()
-                if (members === section) members = null
-            }
-        }
-    }
 
     /** What the sheet gives a [MoreInfoPresenter]. */
     private inner class SheetHost : MoreInfoHost {
@@ -784,13 +751,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val ALARM: MoreInfoPresenter = Adapter(setOf("alarm_control_panel"), MoreInfoPadding.CONTENT) { id, _, s -> buildAlarm(id, s) }
 
         val ACTION: MoreInfoPresenter = Adapter(setOf("script")) { id, _, _ -> buildScript(id) }
-
-        /**
-         * A scene's dialog (#1894): HA lists `scene` among the domains with a dialog of their own but has no
-         * more-info-scene, so `ha-more-info-info` draws its `state-card-scene` row (Activate) in `.content` and no
-         * history, then more-info-content's members ([withMembers]).
-         */
-        val SCENE: MoreInfoPresenter = Adapter(setOf("scene"), MoreInfoPadding.CONTENT) { id, _, _ -> buildSceneRow(id) }
 
         /**
          * HA's default dialog with the domain's state row: a select's menu, a button's Press ([MoreInfoStateCard]). Its
@@ -970,12 +930,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             wheel?.visibility = if (m == LightMode.COLOR) VISIBLE else GONE
             temp?.visibility = if (m == LightMode.TEMP) VISIBLE else GONE
             modeButtons.forEach { (k, b) -> b.chosen = k == m }
-            // `light-main-control-changed`: the members' tiles take the matching feature (more-info-content).
-            members?.mainControl = when (m) {
-                LightMode.BRIGHTNESS -> MoreInfoMembers.BRIGHTNESS
-                LightMode.COLOR -> MoreInfoMembers.COLOR
-                LightMode.TEMP -> MoreInfoMembers.COLOR_TEMP
-            }
+            members?.mainControl = MoreInfoMembers.controlOf(m)
             if (changed) {
                 when (m) {
                     LightMode.BRIGHTNESS -> slider
@@ -1760,13 +1715,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             if (level != null && !tracking && keyEdit == 0) volume.progress = bound
             controlsRow.visibility = if (s != null && HaRelease.is202612(ctx.haConfig()) && MediaControlCardView.secondaryStop(s)) VISIBLE else GONE
         }
-    }
-
-    /** `state-card-content` for a scene ([MoreInfoStateCard]), 16 px over what follows it. */
-    private fun buildSceneRow(id: String): (EntityState?) -> Unit {
-        val card = MoreInfoStateCard(ctx, id)
-        body.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(16f) })
-        return { s -> card.bind(s) }
     }
 
     private fun buildScript(id: String): (EntityState?) -> Unit {

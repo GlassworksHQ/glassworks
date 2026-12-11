@@ -26,7 +26,7 @@ internal object MoreInfoPresenters {
         MoreInfoSheet.Presenters.MEDIA_PLAYER,
         MoreInfoSheet.Presenters.ALARM,
         MoreInfoSheet.Presenters.ACTION,
-        MoreInfoSheet.Presenters.SCENE,
+        MoreInfoScenePresenter,
         MoreInfoSheet.Presenters.STATE_ROW,
         MoreInfoVacuumPresenter,
         MoreInfoUpdatePresenter,

@@ -217,7 +217,7 @@ class MoreInfoPresentersTest {
             // HA 2026.12's cover dialog sits in HA's `.content` (the older one keeps its control padding, set at mount).
             domain == "cover" -> MoreInfoPadding.CONTENT
             domain == "timer" || domain == "automation" || domain == "weather" -> MoreInfoPadding.CONTENT
-            // Since #1894: a scene's state-card-scene row sits in HA's `.content` (MoreInfoSheet.Presenters.SCENE).
+            // Since #1894: a scene's state-card-scene row sits in HA's `.content` (MoreInfoScenePresenter).
             domain == "scene" -> MoreInfoPadding.CONTENT
             domain in OLD_CONTENT -> MoreInfoPadding.CONTENT
             domain !in OLD_CONTROL -> MoreInfoPadding.SENSOR

@@ -97,8 +97,54 @@ internal object MoreInfoMembers {
 
     private fun colorModes(s: EntityState): List<String> = when (val v = s.attributes["supported_color_modes"]) {
         is List<*> -> v.mapNotNull { it?.toString() }
-        is JSONArray -> (0 until v.length()).map { v.optString(it) }
+        is JSONArray -> (0 until v.length()).mapNotNull { v.opt(it)?.toString() }
         else -> emptyList()
+    }
+
+    /** `light-main-control-changed`: the light dialog's [mode] as the members' main control (more-info-content). */
+    fun controlOf(mode: LightMode): String = when (mode) {
+        LightMode.BRIGHTNESS -> BRIGHTNESS
+        LightMode.COLOR -> COLOR
+        LightMode.TEMP -> COLOR_TEMP
+    }
+}
+
+/**
+ * [mounted] with more-info-content's members section after it in [body] (#1894): a group's or a scene's members as
+ * tiles ([MoreInfoMembers]), inside HA's `.content` (24 px sides, whatever the dialog's own padding), shown while it has
+ * members. [onUndrawn] hands the dialog to HA's frontend ([MoreInfoMembersView.onUndrawn]); [showing] is told the
+ * section, then null once it's released.
+ */
+internal fun withMembersSection(
+    ctx: VitroCardContext,
+    body: LinearLayout,
+    entityId: String,
+    mounted: MoreInfoBinding,
+    onUndrawn: (String) -> Unit,
+    showing: (MoreInfoMembersView?) -> Unit,
+): MoreInfoBinding {
+    val section = MoreInfoMembersView(ctx, entityId)
+    section.onUndrawn = onUndrawn
+    showing(section)
+    body.addView(section, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+        topMargin = ctx.px(16f)
+        val side = (ctx.px(24f) - body.paddingLeft).coerceAtLeast(0)
+        marginStart = side
+        marginEnd = side
+    })
+    return object : MoreInfoBinding {
+        override fun bind(state: EntityState?) {
+            mounted.bind(state)
+            section.bind(state)
+        }
+
+        override fun onReconnected() = mounted.onReconnected()
+
+        override fun release() {
+            mounted.release()
+            section.release()
+            showing(null)
+        }
     }
 }
 
