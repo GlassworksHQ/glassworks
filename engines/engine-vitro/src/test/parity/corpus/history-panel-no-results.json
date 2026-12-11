@@ -1,0 +1,8 @@
+{
+ "title": "HA's History panel for a picked entity HA no longer has (a target removed since): its \"No results found\" state. A real entity can't reach it: computeHistory draws its current state when the range has none (#1736)",
+ "route": "frontend",
+ "panel": "/history?entity_id=sensor.missing_meter&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z",
+ "fixture": {
+  "states": {}
+ }
+}

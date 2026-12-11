@@ -1,0 +1,346 @@
+{
+ "case": "more-info-vacuum-clean-area",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "96a837dabde0489637729aa324faa96e774a75b754aed7da4a72edac6dac5e6b",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 342,
+  "y": 32,
+  "width": 596,
+  "height": 601
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 350,
+   "y": 40,
+   "w": 580,
+   "h": 584.78,
+   "type": "ha-more-info-dialog",
+   "mode": "dialog"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Robot",
+   "x": 60,
+   "y": 22,
+   "w": 52,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Charging",
+   "x": 218,
+   "y": 92,
+   "w": 144,
+   "h": 42,
+   "size": 36,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "45 minutes ago",
+   "x": 233.8,
+   "y": 142.19,
+   "w": 112.41,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "87",
+   "x": 508,
+   "y": 143.98,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "%",
+   "x": 524,
+   "y": 143.98,
+   "w": 10,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Fan speed",
+   "x": 198.39,
+   "y": 521.78,
+   "w": 59.61,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "standard",
+   "x": 198.39,
+   "y": 535.78,
+   "w": 59,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Cleaning",
+   "x": 330.39,
+   "y": 519.59,
+   "w": 51.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "By area",
+   "x": 330.39,
+   "y": 536.39,
+   "w": 48.75,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.robot_battery": {
+   "s": "87",
+   "a": {
+    "device_class": "battery",
+    "unit_of_measurement": "%",
+    "state_class": "measurement",
+    "friendly_name": "Robot Battery"
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  },
+  "vacuum.robot": {
+   "s": "docked",
+   "a": {
+    "supported_features": 31676,
+    "fan_speed": "standard",
+    "fan_speed_list": [
+     "quiet",
+     "standard",
+     "max"
+    ],
+    "friendly_name": "Robot",
+    "status": "Charging"
+   },
+   "lc": 1794496980,
+   "lu": 1794496980
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.robot_battery",
+    "pl": "roborock",
+    "di": "device-1",
+    "en": "Battery",
+    "np": "device"
+   },
+   {
+    "ei": "vacuum.robot",
+    "pl": "roborock",
+    "di": "device-1",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Robot"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor",
+    "vacuum"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "battery": {
+      "default": "mdi:battery-unknown",
+      "range": {
+       "0": "mdi:battery-alert",
+       "10": "mdi:battery-10",
+       "20": "mdi:battery-20",
+       "30": "mdi:battery-30",
+       "40": "mdi:battery-40",
+       "50": "mdi:battery-50",
+       "60": "mdi:battery-60",
+       "70": "mdi:battery-70",
+       "80": "mdi:battery-80",
+       "90": "mdi:battery-90",
+       "100": "mdi:battery"
+      }
+     }
+    },
+    "vacuum": {
+     "_": {
+      "default": "mdi:robot-vacuum"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery",
+    "component.vacuum.entity_component._.state.cleaning": "Cleaning",
+    "component.vacuum.entity_component._.state.docked": "Docked",
+    "component.vacuum.entity_component._.state.error": "Error",
+    "component.vacuum.entity_component._.state.idle": "Idle",
+    "component.vacuum.entity_component._.state.off": "Off",
+    "component.vacuum.entity_component._.state.on": "On",
+    "component.vacuum.entity_component._.state.paused": "Paused",
+    "component.vacuum.entity_component._.state.returning": "Returning to dock"
+   },
+   "entity": {}
+  }
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "vacuum.robot"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-robot",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "vacuum.robot",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-vacuum-robot",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {
+     "vacuum": {
+      "area_mapping": {
+       "bedroom": [
+        "2"
+       ],
+       "hall": [
+        "3"
+       ],
+       "kitchen": [
+        "1"
+       ],
+       "living_room": [
+        "4"
+       ],
+       "office": [
+        "5"
+       ]
+      }
+     }
+    },
+    "original_name": null,
+    "platform": "roborock",
+    "translation_key": null,
+    "unique_id": "vacuum.robot",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
+}

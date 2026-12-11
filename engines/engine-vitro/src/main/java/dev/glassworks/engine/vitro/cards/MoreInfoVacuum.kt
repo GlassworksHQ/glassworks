@@ -27,19 +27,18 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
- * The vacuum's dialog ([MoreInfoVacuumView]) inside HA's 24 px `.content`. Cleaning by area is a view of its own the
- * sheet doesn't draw, so such a vacuum's dialog is HA's.
+ * The vacuum's dialog ([MoreInfoVacuumView]) inside HA's 24 px `.content`, with cleaning by area as HA's child view of
+ * it ([VacuumCleanAreas], #1907).
  */
 internal object MoreInfoVacuumPresenter : MoreInfoPresenter {
     override val domains = setOf("vacuum")
     override val padding = MoreInfoPadding.CONTENT
 
-    /** `more-info-vacuum`: everything but cleaning by area (`CLEAN_AREA`), a view of its own. */
-    override fun handOff(entityId: String, state: EntityState?): String? =
-        MoreInfoRoute.customUi(state) ?: if (VacuumFeatures.has(state, VacuumFeatures.CLEAN_AREA)) "vacuum's clean-by-area view" else null
+    /** `more-info-vacuum`, cleaning by area included: only a custom more-info element is HA's. */
+    override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.customUi(state)
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
-        val view = MoreInfoVacuumView(host.ctx, entityId)
+        val view = MoreInfoVacuumView(host.ctx, entityId) { VacuumCleanAreas.open(host, entityId) }
         MoreInfoFlex.mount(host, view)
         return MoreInfoBinding(view::update)
     }
@@ -48,10 +47,14 @@ internal object MoreInfoVacuumPresenter : MoreInfoPresenter {
 /**
  * `more-info-vacuum` (HA 20261125.1): the state header (the vacuum's `status` when it reports one, the device's
  * battery at the time row's end), `ha-state-control-vacuum-status`'s robot, the command buttons the vacuum's
- * `supported_features` allow (start/pause, stop, return home, locate, clean spot) and the fan speed menu. Cleaning by
- * area is a view of its own the sheet doesn't draw: such a vacuum's dialog is HA's ([MoreInfoRoute]).
+ * `supported_features` allow (start/pause, stop, return home, locate, clean spot), the fan speed menu, and (frontend
+ * 20261125.5) with `CLEAN_AREA` the "Cleaning · By area" button beside it, which opens the clean-areas view ([onCleanAreas]).
  */
-internal class MoreInfoVacuumView(private val ctx: VitroCardContext, private val entityId: String) : LinearLayout(ctx.context) {
+internal class MoreInfoVacuumView(
+    private val ctx: VitroCardContext,
+    private val entityId: String,
+    private val onCleanAreas: () -> Unit = {},
+) : LinearLayout(ctx.context) {
     private val header = MoreInfoStateHeader(ctx)
     private val batteryText = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1 }
     private val batteryIcon = MdiIconView(ctx.context)
@@ -72,6 +75,7 @@ internal class MoreInfoVacuumView(private val ctx: VitroCardContext, private val
     private val group = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }
     private val buttons = LinearLayout(ctx.context).apply { gravity = Gravity.CENTER }
     private val fanSpeed = HaControlSelectMenu(ctx, "mdi:fan", "")
+    private val cleanAreas = VacuumCleanAreasButton(ctx)
     private val selects = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }
     private var built: Int? = null
 
@@ -98,6 +102,8 @@ internal class MoreInfoVacuumView(private val ctx: VitroCardContext, private val
             }
         }
         selects.addView(fanSpeed, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+        cleanAreas.setOnGuardedClick { if (cleanAreas.isEnabled) onCleanAreas() }
+        selects.addView(cleanAreas, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
         addView(selectContainer(ctx, selects))
     }
 
@@ -146,13 +152,18 @@ internal class MoreInfoVacuumView(private val ctx: VitroCardContext, private val
         val speeds = MoreInfoSheetLists.list(s, "fan_speed_list")
         val showFan = s.supports(VacuumFeatures.FAN_SPEED) && s?.attributes?.containsKey("fan_speed_list") == true
         fanSpeed.visibility = if (showFan) VISIBLE else GONE
-        (selects.parent as View).visibility = if (showFan) VISIBLE else GONE
+        val byArea = s.supports(VacuumFeatures.CLEAN_AREA)
+        cleanAreas.visibility = if (byArea) VISIBLE else GONE
+        cleanAreas.bind(enabled = !unavailable)
+        // The container's 12 px gap between the two.
+        (cleanAreas.layoutParams as LayoutParams).marginStart = if (showFan && byArea) ctx.px(12f) else 0
+        (selects.parent as View).visibility = if (showFan || byArea) VISIBLE else GONE
         if (showFan && s != null) {
             fanSpeed.setLabel(HaDisplay.attributeName(s, "fan_speed"))
             fanSpeed.bind(speeds.map { it to (HaDisplay.attributeLabel(s, "fan_speed", it) ?: it) }, s.attributes["fan_speed"]?.toString(), !unavailable)
         }
-        // .controls:not(:last-child) leaves 24 px above the menu, which only shows with one.
-        (buttons.layoutParams as LayoutParams).bottomMargin = ctx.px(if (showFan) 12f + 24f else 12f)
+        // .controls:not(:last-child) leaves 24 px above the menus, which only show with one.
+        (buttons.layoutParams as LayoutParams).bottomMargin = ctx.px(if (showFan || byArea) 12f + 24f else 12f)
     }
 
     /** The buttons the vacuum supports, 12 px apart; none at all, and the status is the controls' last child. */
@@ -168,9 +179,11 @@ internal class MoreInfoVacuumView(private val ctx: VitroCardContext, private val
         shown.forEachIndexed { i, b ->
             group.addView(b, LayoutParams(ctx.px(48f), ctx.px(48f)).apply { if (i > 0) marginStart = ctx.px(12f) })
         }
-        buttons.visibility = if (shown.isEmpty()) GONE else VISIBLE
+        // `hasAnyCommand` counts cleaning by area: its row is there, empty, for a vacuum with no other command.
+        val anyCommand = shown.isNotEmpty() || s.supports(VacuumFeatures.CLEAN_AREA)
+        buttons.visibility = if (anyCommand) VISIBLE else GONE
         // `.controls > *:not(:last-child)`: 24 px under the status when the buttons follow it.
-        (status.layoutParams as LayoutParams).bottomMargin = ctx.px(if (shown.isEmpty()) 0f else 24f)
+        (status.layoutParams as LayoutParams).bottomMargin = ctx.px(if (anyCommand) 24f else 0f)
     }
 
     /**

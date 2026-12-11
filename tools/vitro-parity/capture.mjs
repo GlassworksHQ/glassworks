@@ -163,6 +163,11 @@ const errorCardOk = (c) => typeof c.generated === 'string' && c.generated !== 't
 const GENERATED_ONLY_ROUTED = ['tools/vitro-parity/sweep.py', 'tools/vitro-parity/combos.py'];
 
 /** Whether the harness compares [c] with a reference (a generated case Vitro hands off isn't). */
+/** A panel case's element: `/history?…` is HA's `ha-panel-history`. Null for any other case. */
+function panelElement(c) {
+  return c.panel ? `ha-panel-${c.panel.replace(/^\//, '').split(/[/?#]/)[0]}` : null;
+}
+
 function needsReference(c) {
   return !(c.compare === 'route' || (c.route === 'frontend' && GENERATED_ONLY_ROUTED.includes(c.generated)));
 }
@@ -346,6 +351,24 @@ const slotsInPage = (topLevelViewCards) => {
       slots.push({ x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height, type: inner ? inner.localName : null });
     }
   }
+  // A panel case's page (`panel`: HA's History panel, #1736) has no cards: its panel element is its one slot, the
+  // whole page, once it's done loading (no spinner of its own left: its charts or its empty state drawn).
+  if (!slots.length) {
+    const panel = all.find((e) => e.localName.startsWith('ha-panel-') && e.localName !== 'ha-panel-lovelace');
+    const loading = panel && panel.shadowRoot && panel.shadowRoot.querySelector('ha-spinner');
+    const r = panel && panel.getBoundingClientRect();
+    if (panel && !loading && r.width >= 1 && r.height >= 1) {
+      // It scrolls inside itself (its page is 100vh): how much more its scrolling content has than it shows.
+      let scrollExcess = 0;
+      const inside = (root) => root.querySelectorAll('*').forEach((e) => {
+        const o = getComputedStyle(e).overflowY;
+        if ((o === 'auto' || o === 'scroll') && e.clientHeight > 0) scrollExcess = Math.max(scrollExcess, e.scrollHeight - e.clientHeight);
+        if (e.shadowRoot) inside(e.shadowRoot);
+      });
+      if (panel.shadowRoot) inside(panel.shadowRoot);
+      slots.push({ x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height, type: panel.localName, scrollExcess });
+    }
+  }
   // The page's size without a card's helper hung on <body> that draws nothing until pressed and takes no pointer:
   // bar-card's `action-handler-bar` (absolute, 100 px on a touch screen, half below <body>'s content) would make every
   // page 50 px taller than its window, whatever the window's height, so a grown page would never fit. Hidden for the
@@ -414,7 +437,15 @@ const DIALOG_JS = () => {
     return null;
   };
   const mi = find(document, 'ha-more-info-dialog');
-  if (!mi || !mi.shadowRoot || !find(mi.shadowRoot, 'ha-more-info-info')) return null;
+  // The dialog's own view, or a child view of it (`ha-more-info-view-*`, a vacuum's clean-areas view: #1907).
+  const childView = (root) => {
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName.startsWith('ha-more-info-view-') && !e.localName.endsWith('-header-action')) return e;
+      if (e.shadowRoot) { const f = childView(e.shadowRoot); if (f) return f; }
+    }
+    return null;
+  };
+  if (!mi || !mi.shadowRoot || !(find(mi.shadowRoot, 'ha-more-info-info') || childView(mi.shadowRoot))) return null;
   for (const host of ['wa-dialog', 'wa-drawer']) {
     const w = find(mi.shadowRoot, host);
     const d = w && w.shadowRoot && w.shadowRoot.querySelector('dialog');
@@ -424,6 +455,52 @@ const DIALOG_JS = () => {
   }
   return null;
 };
+
+/**
+ * A vacuum's clean-areas view (#1907, `more_info_clean_areas`): taps the dialog's "Cleaning · By area" button, waits
+ * for the view to read the vacuum's registry entry (its area cards or its empty state, no spinner), then taps the
+ * areas [picks] names (area ids), in order, as a user picks them.
+ */
+async function openVacuumCleanAreas(page, picks) {
+  // In the page: the clean-areas view's shadow root (or the vacuum dialog's, [what] 'dialog'), searched through every shadow root.
+  const rootOf = (what) => {
+    const find = (root, name) => {
+      for (const e of root.querySelectorAll('*')) {
+        if (e.localName === name) return e;
+        if (e.shadowRoot) { const f = find(e.shadowRoot, name); if (f) return f; }
+      }
+      return null;
+    };
+    return find(document, what === 'dialog' ? 'more-info-vacuum' : 'ha-more-info-view-vacuum-clean-areas')?.shadowRoot || null;
+  };
+  const tap = (el) => `((el) => { if (!el) return 'none'; el.click(); return 'ok'; })(${el})`;
+  // A retry of the case (a state, image, graph or body that changed) finds the view still open from the attempt before:
+  // reused when its picks are the case's, in order (each picked card's badge), else the case fails saying so.
+  const pickedNow = `(() => { const sr = (${rootOf})('view'); if (!sr) return null; return [...sr.querySelectorAll('.area-card.selected')]
+    .map((c) => [Number(c.querySelector('.badge')?.textContent), c.dataset.areaId]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); })()`;
+  const already = await page.evaluate(pickedNow);
+  if (already) {
+    if (JSON.stringify(already) === JSON.stringify(picks)) return;
+    throw new Error(`HA's clean-areas view is open with ${already.join(', ') || 'none'} picked, not ${picks.join(', ') || 'none'}`);
+  }
+  const opened = await page.evaluate(tap(`(${rootOf})('dialog')?.querySelector('.clean-areas-button')`));
+  if (opened === 'none') throw new Error("HA's vacuum More Info has no clean-areas button");
+  const loaded = `(() => { const sr = (${rootOf})('view'); return Boolean(sr && !sr.querySelector('ha-spinner') && sr.querySelector('.area-card, .empty, ha-alert')); })()`;
+  const t0 = Date.now();
+  while (!(await page.evaluate(loaded))) {
+    if (Date.now() - t0 > 10000) throw new Error("HA's clean-areas view didn't load");
+    await page.waitForTimeout(100);
+  }
+  // Every requested area's card is there before any is tapped.
+  const card = (id) => `(${rootOf})('view')?.querySelector('.area-card[data-area-id=' + JSON.stringify(${JSON.stringify(id)}) + ']')`;
+  for (const id of picks) if (!(await page.evaluate(`Boolean(${card(id)})`))) throw new Error(`HA's clean-areas view has no area ${id}`);
+  for (const id of picks) await page.evaluate(tap(card(id)));
+}
+
+/** The areas a case's vacuum maps its segments to (its fixture entity's `op.vacuum.area_mapping`): its display lists them. */
+const mappedAreaIds = (c) => (c.fixture?.entities || [])
+  .filter((e) => e.ei === c.more_info)
+  .flatMap((e) => Object.keys(e.op?.vacuum?.area_mapping || {}));
 
 /** Opens HA's More Info dialog for [entityId], as a card's tap does (`hass-more-info`), and waits for its surface. */
 async function openMoreInfo(page, entityId) {
@@ -1092,7 +1169,8 @@ async function capture() {
         // The history and statistics this case's cards ask for, from its navigation on.
         graphs.reset();
         try {
-          const path = c.card || c.view_config ? `/${HARNESS}/${c.id}` : `/${c.dashboard}/${c.view}`;
+          // A panel case opens its own URL on HA (`/history?entity_id=…&start_date=…&end_date=…`).
+          const path = c.panel ?? (c.card || c.view_config ? `/${HARNESS}/${c.id}` : `/${c.dashboard}/${c.view}`);
           const resources = fixtureResources(c);
           // The fake HA serves this case's fixture from now on; its page loads afresh (new states, new registries).
           if (fakeMode) {
@@ -1105,9 +1183,10 @@ async function capture() {
           // A case with its own stylesheets gets a page of its own, and the next case a fresh one: what a sheet
           // declares (a font) stays in the page it was added to.
           // A More Info case too: its dialog stays open on the page, so it starts from a fresh one and leaves it.
-          if (!loaded || c.dashboard || resources.length || c.more_info) {
+          // A panel case too: HA's panel reads its URL as it starts, and the next case starts from the harness again.
+          if (!loaded || c.dashboard || resources.length || c.more_info || c.panel) {
             await page.goto(creds.origin + path, { waitUntil: 'load', timeout: 45000 });
-            loaded = !c.dashboard && !resources.length && !c.more_info;
+            loaded = !c.dashboard && !resources.length && !c.more_info && !c.panel;
           } else {
             await page.evaluate((p) => { history.pushState(null, '', p); window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } })); scrollTo(0, 0); }, path);
           }
@@ -1125,7 +1204,8 @@ async function capture() {
               })));
             }, resources.map((r) => new URL(r.url, creds.origin).toString()));
           }
-          const config = c.card ?? c.view_config ?? JSON.parse(readFileSync(join(corpusRoot, 'dashboards', `${c.dashboard}.json`), 'utf8'));
+          // A panel case's "config" is its URL, decoded: the entity ids in it are the ones its page reads.
+          const config = c.panel ? { panel: decodeURIComponent(c.panel) } : c.card ?? c.view_config ?? JSON.parse(readFileSync(join(corpusRoot, 'dashboards', `${c.dashboard}.json`), 'utf8'));
           // A config with auto-entities keeps every state the page held, in its order (followsAllEntities).
           const allStates = followsAllEntities(config);
           const outDir = join(refs, frame.id);
@@ -1140,7 +1220,7 @@ async function capture() {
             // A window an earlier attempt (or a failed case) grew goes back to the panel's size first.
             await restoreWindow(page);
             // A retry after the change meets the page as the change left it: a card HA hid stays hidden.
-            ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, Boolean(c.more_info), errorCardOk(c), Boolean(statesBefore)));
+            ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : panelElement(c), c.dashboard ? 20000 : 15000, Boolean(c.more_info), errorCardOk(c), Boolean(statesBefore)));
             // A transition case (`transition`: a change pushed after the first render): the card drew its first states; the fake HA now
             // changes them (an entity going unavailable, coming back, removed, added, a control's state) and the
             // page draws again. The states before are kept, so Vitro draws the same change.
@@ -1157,6 +1237,7 @@ async function capture() {
             // A More Info case (#885): the dialog opens over the card's view, as a tap on the card opens it, and settles.
             if (c.more_info) {
               await openMoreInfo(page, c.more_info);
+              if (Array.isArray(c.more_info_clean_areas)) await openVacuumCleanAreas(page, c.more_info_clean_areas);
               ({ stable } = await settle(page, cardElement(c.card), 15000, true));
             }
             // A graph waits on one-shot answers (the statistics card asks for statistics after its metadata): a call
@@ -1182,6 +1263,14 @@ async function capture() {
                 ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c)));
                 if (afterGrow({ docHeight: info.docH, viewportHeight: page.viewportSize().height, grows }) === 'fits') break;
               }
+            }
+            // A panel scrolls inside itself, so its page is never taller than the window: the window grows by what its
+            // content scrolls, and the panel (100vh) grows with it until it shows all of it, every chart (a few times at
+            // most). restoreWindow puts the window back after the case.
+            for (let grows = 1; c.panel && info.slots[0]?.scrollExcess > 0; grows++) {
+              if (grows > 3) throw new Error(`the ${panelElement(c)} page still scrolls inside after 3 grows`);
+              await growTo(page, page.viewportSize().height + Math.ceil(info.slots[0].scrollExcess));
+              ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c)));
             }
             if (mode === 'pinned') {
               // The whole capture with a fine pointer, as its reference will say: touch off before anything is
@@ -1211,7 +1300,8 @@ async function capture() {
               slots = [info.slots[0]];
               clip = clipFor(slots[0], info);
             } else {
-              slots = info.slots;
+              // A panel's slot says how much it scrolled inside (scrollExcess): the capture's business, not the reference's.
+              slots = info.slots.map(({ scrollExcess, ...s }) => s);
               clip = { x: 0, y: 0, width: info.docW, height: info.docH };
             }
             ids = referencedEntities(config, states);
@@ -1249,7 +1339,7 @@ async function capture() {
             // registry, which a state removed from `hass.states` doesn't touch, and cards read it without a state (the
             // statistic card's display precision, getNumberFormatOptions(undefined, hass.entities[id])).
             display = await displayFor(statesBefore ? new Set([...ids, ...Object.keys(statesBefore)]) : ids, drawnStates,
-              capturedAreaIds(config, areas));
+              [...capturedAreaIds(config, areas), ...(Array.isArray(c.more_info_clean_areas) ? mappedAreaIds(c) : [])]);
             // One instant for the PNG, its states and its images: anything that moved meanwhile starts it over.
             const sameStates = JSON.stringify(snapshotStates(states, ids, allStates)) === JSON.stringify(drawnStates);
             const sameImages = JSON.stringify(await page.evaluate(DRAWN_IMAGES_JS, slots)) === JSON.stringify(drawn);

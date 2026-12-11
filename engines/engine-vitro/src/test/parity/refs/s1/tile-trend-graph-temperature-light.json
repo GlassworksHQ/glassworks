@@ -1,0 +1,411 @@
+{
+ "case": "tile-trend-graph-temperature-light",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "303480325f438e81260c49d14f62024109fa65a10d29d085db9c7f369e98947b",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 262,
+  "height": 136
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Lounge Temperature",
+   "x": 56,
+   "y": 17.61,
+   "w": 135.81,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22.2 °C",
+   "x": 56,
+   "y": 37,
+   "w": 41.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.lounge_temperature": {
+   "s": "22.2",
+   "a": {
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "state_class": "measurement",
+    "friendly_name": "Lounge Temperature"
+   },
+   "lc": 1794499680,
+   "lu": 1794499680
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.lounge_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "di": "device-1",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Lounge"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "sensor.lounge_temperature"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "minimal_response": true,
+    "significant_changes_only": true,
+    "no_attributes": true
+   },
+   "events": [
+    {
+     "states": {
+      "sensor.lounge_temperature": [
+       {
+        "s": "20.5",
+        "lu": 1794413280
+       },
+       {
+        "s": "20.7",
+        "lu": 1794414480
+       },
+       {
+        "s": "20.9",
+        "lu": 1794415680
+       },
+       {
+        "s": "21.1",
+        "lu": 1794416880
+       },
+       {
+        "s": "21.3",
+        "lu": 1794418080
+       },
+       {
+        "s": "21.5",
+        "lu": 1794419280
+       },
+       {
+        "s": "21.6",
+        "lu": 1794420480
+       },
+       {
+        "s": "21.8",
+        "lu": 1794421680
+       },
+       {
+        "s": "21.9",
+        "lu": 1794422880
+       },
+       {
+        "s": "22.0",
+        "lu": 1794424080
+       },
+       {
+        "s": "22.1",
+        "lu": 1794425280
+       },
+       {
+        "s": "22.2",
+        "lu": 1794426480
+       },
+       {
+        "s": "22.3",
+        "lu": 1794427680
+       },
+       {
+        "s": "22.2",
+        "lu": 1794432480
+       },
+       {
+        "s": "22.1",
+        "lu": 1794434880
+       },
+       {
+        "s": "22.0",
+        "lu": 1794436080
+       },
+       {
+        "s": "21.9",
+        "lu": 1794437280
+       },
+       {
+        "s": "21.7",
+        "lu": 1794438480
+       },
+       {
+        "s": "21.6",
+        "lu": 1794439680
+       },
+       {
+        "s": "21.4",
+        "lu": 1794440880
+       },
+       {
+        "s": "21.2",
+        "lu": 1794442080
+       },
+       {
+        "s": "21.0",
+        "lu": 1794443280
+       },
+       {
+        "s": "20.8",
+        "lu": 1794444480
+       },
+       {
+        "s": "20.6",
+        "lu": 1794445680
+       },
+       {
+        "s": "20.4",
+        "lu": 1794446880
+       },
+       {
+        "s": "20.2",
+        "lu": 1794448080
+       },
+       {
+        "s": "20.0",
+        "lu": 1794449280
+       },
+       {
+        "s": "19.8",
+        "lu": 1794450480
+       },
+       {
+        "s": "19.7",
+        "lu": 1794451680
+       },
+       {
+        "s": "19.5",
+        "lu": 1794452880
+       },
+       {
+        "s": "19.3",
+        "lu": 1794454080
+       },
+       {
+        "s": "19.2",
+        "lu": 1794455280
+       },
+       {
+        "s": "19.0",
+        "lu": 1794456480
+       },
+       {
+        "s": "18.9",
+        "lu": 1794457680
+       },
+       {
+        "s": "18.8",
+        "lu": 1794458880
+       },
+       {
+        "s": "18.7",
+        "lu": 1794461280
+       },
+       {
+        "s": "18.8",
+        "lu": 1794466080
+       },
+       {
+        "s": "18.9",
+        "lu": 1794468480
+       },
+       {
+        "s": "19.0",
+        "lu": 1794469680
+       },
+       {
+        "s": "19.2",
+        "lu": 1794470880
+       },
+       {
+        "s": "19.3",
+        "lu": 1794472080
+       },
+       {
+        "s": "19.5",
+        "lu": 1794473280
+       },
+       {
+        "s": "19.6",
+        "lu": 1794474480
+       },
+       {
+        "s": "19.8",
+        "lu": 1794475680
+       },
+       {
+        "s": "20.0",
+        "lu": 1794476880
+       },
+       {
+        "s": "20.2",
+        "lu": 1794478080
+       },
+       {
+        "s": "20.4",
+        "lu": 1794479280
+       },
+       {
+        "s": "20.6",
+        "lu": 1794480480
+       },
+       {
+        "s": "20.8",
+        "lu": 1794481680
+       },
+       {
+        "s": "21.0",
+        "lu": 1794482880
+       },
+       {
+        "s": "21.2",
+        "lu": 1794484080
+       },
+       {
+        "s": "21.4",
+        "lu": 1794485280
+       },
+       {
+        "s": "21.6",
+        "lu": 1794486480
+       },
+       {
+        "s": "21.7",
+        "lu": 1794487680
+       },
+       {
+        "s": "21.9",
+        "lu": 1794488880
+       },
+       {
+        "s": "22.0",
+        "lu": 1794490080
+       },
+       {
+        "s": "22.1",
+        "lu": 1794491280
+       },
+       {
+        "s": "22.2",
+        "lu": 1794492480
+       },
+       {
+        "s": "22.3",
+        "lu": 1794494880
+       },
+       {
+        "s": "22.2",
+        "lu": 1794499680
+       }
+      ]
+     },
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  }
+ ]
+}

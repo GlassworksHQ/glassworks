@@ -736,7 +736,13 @@ class RecordingHost : PageHost {
     /** Which pages may have the microphone and camera without a prompt (#847). None, unless a test says so. */
     @Volatile var trust: (String) -> Boolean = { false }
     override fun trusts(url: String): Boolean = trust(url)
-    override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) = answer(true)
+    /** Every Android permission request the host was asked (its prompt), and what it answers. */
+    val androidPermissions = CopyOnWriteArrayList<List<String>>()
+    @Volatile var androidAnswer: Boolean = true
+    override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) {
+        androidPermissions += permissions
+        answer(androidAnswer)
+    }
     override fun onConnect(port: PagePort) { ports += port }
     override fun onPortMessage(port: PagePort, message: JSONObject) { portMessages += message }
 

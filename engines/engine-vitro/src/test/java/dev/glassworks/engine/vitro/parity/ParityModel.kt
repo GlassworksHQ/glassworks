@@ -195,6 +195,11 @@ data class ParityCase(
      */
     val moreInfo: String? = null,
     /**
+     * `more_info_clean_areas` (#1907): the vacuum's dialog opens its clean-areas view ("Cleaning · By area"), and the
+     * areas listed (area ids) are picked in that order; an empty list opens it with none picked.
+     */
+    val moreInfoCleanAreas: List<String>? = null,
+    /**
      * `route`: where the strict compat rule sends the case's card ([ParityRoute]): `native` (the default), `island`
      * (a custom card the island draws when its script is a Lovelace resource; without one, the native card is what's
      * compared) or `frontend` (its view opens in HA's frontend, so there is nothing of Vitro's to compare).
@@ -228,6 +233,12 @@ data class ParityCase(
      * differently fails the capture).
      */
     val buttonCardTemplates: JSONObject? = null,
+    /**
+     * `panel`: a page of HA's frontend that isn't a dashboard, by its URL path and query (`/history?entity_id=…&
+     * start_date=…&end_date=…`, HA's History panel, #1736), captured and compared as a whole page. Vitro has no native
+     * panel yet: its route is `frontend` ([ParityRoute.of]).
+     */
+    val panel: String? = null,
 ) {
     fun runsOn(frame: ParityFrame) = frames == null || frame.id in frames
 
@@ -236,6 +247,7 @@ data class ParityCase(
 
     /** The Lovelace dashboard Vitro renders: the same one-card view capture.mjs saves to `vitro-harness`. */
     fun dashboardJson(root: File): JSONObject {
+        require(panel == null) { "$id: a panel case ($panel) has no dashboard" }
         if (dashboard != null) return JSONObject(File(root, "dashboards/$dashboard.json").readText())
         val out = JSONObject().put("title", "Vitro harness")
         buttonCardTemplates?.let { out.put("button_card_templates", JSONObject(it.toString())) }
@@ -270,6 +282,10 @@ data class ParityCase(
                 dashboard = o.optString("dashboard").ifBlank { null },
                 viewConfig = o.optJSONObject("view_config"),
                 moreInfo = o.optString("more_info").ifBlank { null }?.also { require(o.has("card")) { "$id: `more_info` opens over a card's view: the case needs a `card`" } },
+                moreInfoCleanAreas = o.optJSONArray("more_info_clean_areas")?.let { a ->
+                    require(o.has("more_info")) { "$id: `more_info_clean_areas` opens a More Info dialog's view: the case needs `more_info`" }
+                    (0 until a.length()).map { a.getString(it) }
+                },
                 view = o.optString("view").ifBlank { null },
                 before = o.optJSONObject("before")?.also { b ->
                     require(b.optJSONObject("states") != null) { "$id: `before` needs `states`" }
@@ -287,6 +303,14 @@ data class ParityCase(
                     else -> throw IllegalArgumentException("$id: `compare` is render or route, not $c")
                 },
                 islands = o.optBoolean("islands", false),
+                panel = o.optString("panel").ifBlank { null }?.also { p ->
+                    require(p.startsWith("/")) { "$id: `panel` is a path on HA (`/history?…`), not $p" }
+                    require(!o.has("card") && !o.has("view_config") && o.optString("dashboard").isBlank()) {
+                        "$id: a `panel` case is a page of its own: no card, view_config or dashboard"
+                    }
+                    require(o.optString("route") == ParityRoute.FRONTEND) { "$id: Vitro draws no panel yet: a `panel` case is `route: frontend`" }
+                    require(o.optString("compare", "render") == "render") { "$id: a `panel` case is compared as HA draws it: no `compare: route`" }
+                },
                 buttonCardTemplates = o.optJSONObject("button_card_templates")?.also {
                     require(o.optString("dashboard").isBlank()) { "$id: `button_card_templates` is for a card or a view_config; a dashboard has its own" }
                 },
@@ -328,6 +352,8 @@ object ParityRoute {
     /** The route of [case]'s view (its first card for `island`), and why; null for a local case of a real dashboard. */
     fun of(case: ParityCase, root: java.io.File, frame: ParityFrame? = null): Pair<String, String?>? {
         if (case.dashboard != null) return null
+        // A page of HA's frontend that isn't a dashboard: Vitro has no native panel yet (#1736).
+        case.panel?.let { return FRONTEND to "HA's ${it.removePrefix("/").substringBefore('?')} panel: Vitro has no native panel yet" }
         // A view HA's `original-states` strategy generates is routed as Vitro generates it (ParityStrategy).
         val ref = frame?.let { ParityReference.find(root, it, case) }
         val dashboard = dev.glassworks.engine.vitro.model.LovelaceParser.parseDashboard(ParityStrategy.expand(case.dashboardJson(root), case, root, ref))

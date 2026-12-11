@@ -1,0 +1,508 @@
+{
+ "case": "more-info-vacuum-clean-areas-some",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "a8ce111e249e32d8a7b1b3b1893681cf7f4b816544486af097ea64d735457fbb",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 342,
+  "y": 32,
+  "width": 596,
+  "height": 503
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 350,
+   "y": 40,
+   "w": 580,
+   "h": 487,
+   "type": "ha-more-info-dialog",
+   "mode": "dialog"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Robot",
+   "x": 60,
+   "y": 18,
+   "w": 38,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Clean areas",
+   "x": 60,
+   "y": 34,
+   "w": 106,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "First floor",
+   "x": 44,
+   "y": 86,
+   "w": 61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bedroom",
+   "x": 51.5,
+   "y": 174.59,
+   "w": 57,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1",
+   "x": 264,
+   "y": 123.5,
+   "w": 6,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Office",
+   "x": 202,
+   "y": 174.59,
+   "w": 36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ground floor",
+   "x": 44,
+   "y": 236,
+   "w": 79,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Hall",
+   "x": 68,
+   "y": 324.59,
+   "w": 24,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2",
+   "x": 264,
+   "y": 273.5,
+   "w": 6,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Kitchen",
+   "x": 196.5,
+   "y": 324.59,
+   "w": 47,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Living room",
+   "x": 323.5,
+   "y": 324.59,
+   "w": 73,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "The order in which areas are cleaned may not be supported by your vacuum.",
+   "x": 84,
+   "y": 384,
+   "w": 412,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Start cleaning",
+   "x": 437,
+   "y": 443,
+   "w": 89,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "(2)",
+   "x": 529,
+   "y": 443,
+   "w": 18,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.robot_battery": {
+   "s": "87",
+   "a": {
+    "device_class": "battery",
+    "unit_of_measurement": "%",
+    "state_class": "measurement",
+    "friendly_name": "Robot Battery"
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  },
+  "vacuum.robot": {
+   "s": "docked",
+   "a": {
+    "supported_features": 31676,
+    "fan_speed": "standard",
+    "fan_speed_list": [
+     "quiet",
+     "standard",
+     "max"
+    ],
+    "friendly_name": "Robot",
+    "status": "Charging"
+   },
+   "lc": 1794496980,
+   "lu": 1794496980
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.robot_battery",
+    "pl": "roborock",
+    "di": "device-1",
+    "en": "Battery",
+    "np": "device"
+   },
+   {
+    "ei": "vacuum.robot",
+    "pl": "roborock",
+    "di": "device-1",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Robot"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "icon": "mdi:bed",
+    "floor_id": "first"
+   },
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:stove",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "living_room",
+    "name": "Living room",
+    "icon": "mdi:sofa",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "office",
+    "name": "Office",
+    "floor_id": "first"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "first",
+    "name": "First floor",
+    "level": 1
+   },
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor",
+    "vacuum"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "battery": {
+      "default": "mdi:battery-unknown",
+      "range": {
+       "0": "mdi:battery-alert",
+       "10": "mdi:battery-10",
+       "20": "mdi:battery-20",
+       "30": "mdi:battery-30",
+       "40": "mdi:battery-40",
+       "50": "mdi:battery-50",
+       "60": "mdi:battery-60",
+       "70": "mdi:battery-70",
+       "80": "mdi:battery-80",
+       "90": "mdi:battery-90",
+       "100": "mdi:battery"
+      }
+     }
+    },
+    "vacuum": {
+     "_": {
+      "default": "mdi:robot-vacuum"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery",
+    "component.vacuum.entity_component._.state.cleaning": "Cleaning",
+    "component.vacuum.entity_component._.state.docked": "Docked",
+    "component.vacuum.entity_component._.state.error": "Error",
+    "component.vacuum.entity_component._.state.idle": "Idle",
+    "component.vacuum.entity_component._.state.off": "Off",
+    "component.vacuum.entity_component._.state.on": "On",
+    "component.vacuum.entity_component._.state.paused": "Paused",
+    "component.vacuum.entity_component._.state.returning": "Returning to dock"
+   },
+   "entity": {}
+  }
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "vacuum.robot"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-robot",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "vacuum.robot",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-vacuum-robot",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {
+     "vacuum": {
+      "area_mapping": {
+       "bedroom": [
+        "2"
+       ],
+       "hall": [
+        "3"
+       ],
+       "kitchen": [
+        "1"
+       ],
+       "living_room": [
+        "4"
+       ],
+       "office": [
+        "5"
+       ]
+      }
+     }
+    },
+    "original_name": null,
+    "platform": "roborock",
+    "translation_key": null,
+    "unique_id": "vacuum.robot",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "vacuum.robot"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-robot",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "vacuum.robot",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-vacuum-robot",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {
+     "vacuum": {
+      "area_mapping": {
+       "bedroom": [
+        "2"
+       ],
+       "hall": [
+        "3"
+       ],
+       "kitchen": [
+        "1"
+       ],
+       "living_room": [
+        "4"
+       ],
+       "office": [
+        "5"
+       ]
+      }
+     }
+    },
+    "original_name": null,
+    "platform": "roborock",
+    "translation_key": null,
+    "unique_id": "vacuum.robot",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
+}
