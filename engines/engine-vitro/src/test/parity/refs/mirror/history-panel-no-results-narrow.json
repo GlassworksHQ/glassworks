@@ -1,8 +1,8 @@
 {
- "case": "history-panel-start",
+ "case": "history-panel-no-results-narrow",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "25057cd2122f2ef1277277ec34e5f34154b804223f686d89954c097e666c2702",
+ "pngSha256": "801c6544d4381a97fd4364117cbd2b946234d0d42b75e9e3d9e0adb1fee3cbde",
  "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -48,10 +48,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Sources",
+   "text": "Sources: 1",
    "x": 50,
    "y": 75.75,
-   "w": 43,
+   "w": 56,
    "h": 14,
    "size": 12.25,
    "weight": 400,
@@ -61,10 +61,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Nov 12, 9:00 AM – Nov 12, 12:00 PM",
-   "x": 193,
+   "text": "Nov 11, 10:00 AM – Nov 12, 10:00 AM",
+   "x": 206,
    "y": 75.75,
-   "w": 199,
+   "w": 206,
    "h": 14,
    "size": 12.25,
    "weight": 400,
@@ -74,10 +74,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Nothing to show yet",
-   "x": 271,
-   "y": 676.8,
-   "w": 178,
+   "text": "No results found",
+   "x": 286.5,
+   "y": 665.61,
+   "w": 147,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -87,11 +87,11 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Select areas, devices, entities or labels to see their history",
-   "x": 185,
-   "y": 719.8,
-   "w": 350,
-   "h": 16,
+   "text": "No history for the current selection. Try changing the targets, filters, or time range.",
+   "x": 129,
+   "y": 708.61,
+   "w": 462,
+   "h": 38.39,
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
@@ -102,7 +102,7 @@
    "clipped": false,
    "text": "Change sources",
    "x": 309,
-   "y": 767.19,
+   "y": 778.39,
    "w": 102,
    "h": 16,
    "size": 14,
@@ -146,6 +146,43 @@
    "result": {
     "issues": []
    }
+  },
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "sensor.missing_meter"
+    ],
+    "start_time": "2026-11-11T16:00:00.000Z",
+    "end_time": "2026-11-12T16:00:00.000Z",
+    "minimal_response": true,
+    "no_attributes": false
+   },
+   "events": [
+    {
+     "states": {},
+     "start_time": 1794412800,
+     "end_time": 1794499200
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-11T15:00:00.000Z",
+    "end_time": "2026-11-12T16:00:00.000Z",
+    "statistic_ids": [
+     "sensor.missing_meter"
+    ],
+    "period": "hour",
+    "types": [
+     "mean",
+     "state"
+    ]
+   },
+   "events": [],
+   "result": {}
   }
  ]
 }

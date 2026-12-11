@@ -1,5 +1,9 @@
 {
  "title": "HA's History panel in the light theme (#1736)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
  "dark": false,
  "route": "frontend",
  "panel": "/history?entity_id=binary_sensor.front_door%2Csensor.office_temperature%2Csensor.office_humidity%2Csensor.phone_battery&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z",

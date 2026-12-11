@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.panels.showHistoryPanel
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -663,7 +665,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             )
             shared?.themes?.let { view.setThemes(ThemeCatalog.parse(it, haConfig.optString("version").takeIf { v -> v.isNotEmpty() })) }
             view.setUserTheme(null, case.dark)
-            val dash = LovelaceParser.parseDashboard(ParityStrategy.expand(case.dashboardJson(root), case, root, ref))
+            // A panel case (#1736) draws over a view with nothing in it, as the panel opens over whatever was on screen.
+            val dash = if (case.panel != null) LovelaceParser.parseDashboard(JSONObject().put("views", org.json.JSONArray().put(JSONObject().put("path", case.id).put("cards", org.json.JSONArray()))))
+                else LovelaceParser.parseDashboard(ParityStrategy.expand(case.dashboardJson(root), case, root, ref))
             view.setDashboard(dash, case.view ?: case.id)
             activity.setContentView(view)
             // A panel's window shows: what waits for it (a live camera's still) starts, as on the panel.
@@ -710,6 +714,22 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 val d = frame.density.toDouble()
                 val slot = CssRect(x / d, y / d, surface.width / d, surface.height / d)
                 return VitroRender(bmp, frame.density, listOf(slot), listOf(surface), view, asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList())
+            }
+            // A panel case (#1736): HA's History panel over the view, at the instant HA's page drew, as tall as HA's page
+            // grew to show all of it (capture.mjs). The panel is the one slot.
+            case.panel?.let { url ->
+                val ok = view.showHistoryPanel(url, ref?.now ?: System.currentTimeMillis(), {}, {}, {})
+                check(ok) { "${case.id}: the panel needs the view's session" }
+                h = max(h, ref?.json?.optJSONObject("docSize")?.optDouble("height")?.let { Math.round(it * frame.density).toInt() } ?: 0)
+                layout(view, w, h)
+                settle(view, ref, w, h)
+                val panel = view.nativePanel ?: error("${case.id}: the panel didn't open")
+                val bmp = if (drawBitmap) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> view.draw(c) } }
+                    else Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                val (x, y) = ParityViews.offsetIn(view, panel)
+                val d = frame.density.toDouble()
+                return VitroRender(bmp, frame.density, listOf(CssRect(x / d, y / d, panel.width / d, panel.height / d)), listOf(panel), view,
+                    asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList())
             }
             // Like a full-page screenshot: as tall as the content.
             val scroll = ParityViews.all(view).filterIsInstance<ScrollView>().firstOrNull { it.isShown && it.childCount > 0 }
