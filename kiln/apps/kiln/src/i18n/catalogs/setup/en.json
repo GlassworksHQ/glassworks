@@ -183,5 +183,10 @@
   "kit.details.hide": "Hide details",
   "kit.details.hideLabel": "Hide {label}",
   "kit.problem.fix": "What to do",
-  "lan.page.title": "Set up this panel · Glassworks"
+  "lan.page.title": "Set up this panel · Glassworks",
+  "wifi.usb.starting": "Starting {app} on the panel…",
+  "wifi.usb.unreachable": "Couldn't reach {app} on the panel.",
+  "wifi.usb.alreadyOn": "The panel is already on Wi-Fi. Pick another network to change it, or skip.",
+  "wifi.usb.restarting": "Waiting for {app} to finish restarting…",
+  "wifi.usb.slowRestart": "{app} took longer than expected to restart. Click Try again to reconnect."
 }

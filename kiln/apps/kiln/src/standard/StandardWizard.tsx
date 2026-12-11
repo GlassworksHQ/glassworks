@@ -5,20 +5,15 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { useText } from '../i18n/I18n';
+import { useKilnT } from '../i18n/kiln';
+import { announce } from '../wizard/Wizard';
 import type { Entry } from '../wizard/registry';
 import { ROUTES, status } from '../wizard/routes';
 import { Browser, Done, Failure, SetUp, Waiting, YourTurn } from '../wizard/screens';
-import { stackLevel, standardRail, type WizardState } from '../wizard/state';
+import { stackLevel, standardRail } from '../wizard/state';
 import { useRouteSync } from '../wizard/useRouteSync';
-import type { StandardFrame } from './frame';
 import type { StandardSession } from './session';
-
-function announce(s: WizardState, f: StandardFrame): string {
-  if (s.ask) return `Your turn. ${f.connect.title}. Pick ${f.connect.pick} in the list.`;
-  if (s.screen === 'error') return `${s.failure?.title}. ${s.failure?.body}`;
-  if (s.screen === 'done') return s.done ? `${s.done.title}.${s.done.updates ? ` Silent updates: ${s.done.updates.word}.` : ''}` : '';
-  return '';
-}
 
 /**
  * `before`: the rail's steps of the frame's install, all done here. `outcome`: what the install itself left to say on
@@ -28,12 +23,14 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
   const s = useSyncExternalStore(session.store.subscribe, session.store.get, session.store.get);
   const chip = useBrowserChip();
   const f = session.standard;
+  const t = useKilnT();
+  const tx = useText();
   useEffect(() => {
-    document.title = s.ask ? `Your turn · ${f.name} · Kiln` : `${f.name} · Kiln`;
-  }, [s.ask, f]);
+    document.title = s.ask ? t('wizard.title.ask', { name: f.name }) : t('wizard.title', { name: f.name });
+  }, [s.ask, f, t]);
   const sp = { s, session, frame: f };
   return (
-    <Shell steps={standardRail(s, before, f.steps)} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: 'Your turn' } : chip}
+    <Shell steps={standardRail(s, before, f.steps)} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
       href={status(s) === 'idle' ? (r) => base + ROUTES[r] : undefined}>
       {chip?.kind === 'bad' ? <Browser />
         : s.screen === 'setup' ? <SetUp {...sp} />
@@ -41,7 +38,7 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
         : s.screen === 'error' ? <Failure s={s} session={session} />
         : <Waiting setup={{ phase: 'waiting', note: '' }} />}
       <YourTurn s={s} session={session} asks={{ connect: f.connect }} the={f.the} />
-      <p className="visually-hidden" aria-live="polite">{announce(s, f)}</p>
+      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, f.connect)}</p>
     </Shell>
   );
 }

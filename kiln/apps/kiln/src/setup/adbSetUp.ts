@@ -5,6 +5,7 @@ import type { PanelShell } from '@glassworks/adb';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, SetupChannel } from '@glassworks/setup-channel';
 import { ImprovSerialClient, State as ImprovState, type ByteStream } from '@glassworks/improv-serial';
+import { setupText as t } from '../i18n/setup';
 import type { Setup } from '../wizard/state';
 import { ChannelSetup, type SetupSteps, type WifiSteps } from './channelSetup';
 import type { PanelApp } from './radioPlan';
@@ -19,10 +20,10 @@ export const IMPROV_OPEN_MS = 5000;
 export function openWithin(open: () => Promise<ByteStream>, ms: number): Promise<ByteStream> {
   return new Promise((resolve, reject) => {
     let late = false;
-    const t = setTimeout(() => { late = true; reject(new Error(`the app's socket didn't open in ${ms / 1000} s`)); }, ms);
+    const timer = setTimeout(() => { late = true; reject(new Error(`the app's socket didn't open in ${ms / 1000} s`)); }, ms);
     open().then(
-      (io) => { clearTimeout(t); if (late) void io.close().catch(() => {}); else resolve(io); },
-      (e) => { clearTimeout(t); reject(e); },
+      (io) => { clearTimeout(timer); if (late) void io.close().catch(() => {}); else resolve(io); },
+      (e) => { clearTimeout(timer); reject(e); },
     );
   });
 }
@@ -139,11 +140,11 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
    * that isn't goes straight to the networks it can see.
    */
   async wifi(): Promise<void> {
-    this.d.show({ phase: 'wifi', status: `Starting ${this.d.appName} on the panel…`, hint: this.wifiHint });
+    this.d.show({ phase: 'wifi', status: t('wifi.usb.starting', { app: this.d.appName }), hint: this.wifiHint });
     void this.improv?.close().catch(() => {}); // back on this step: one Improv connection at a time
     this.improv = await this.openImprov();
     if (!this.improv) {
-      this.d.show({ phase: 'wifi', networks: [], unreachable: true, status: `Couldn't reach ${this.d.appName} on the panel.` });
+      this.d.show({ phase: 'wifi', networks: [], unreachable: true, status: t('wifi.usb.unreachable', { app: this.d.appName }) });
       return;
     }
     if (!this.touch) await this.repairRuntimeGrants();
@@ -281,7 +282,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
     const cur = this.d.phase();
     const was = cur.phase === 'wifi' ? cur.on : undefined;
     const already = !was && this.improv.state === ImprovState.Provisioned;
-    this.d.show({ phase: 'wifi', on: was, changing: !!was, status: 'Looking for networks the panel can see…', hint: already ? 'The panel is already on Wi-Fi. Pick another network to change it, or skip.' : this.wifiHint });
+    this.d.show({ phase: 'wifi', on: was, changing: !!was, status: t('wifi.looking'), hint: already ? t('wifi.usb.alreadyOn') : this.wifiHint });
     await this.scanGrant();
     const turnedOn = await this.wifiOn();
     let networks: { ssid: string; rssi: number; secure: boolean }[] = [];
@@ -291,7 +292,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
     const s = this.d.phase();
     this.d.show({
       phase: 'wifi', on: was, changing: !!was, networks, hint: s.phase === 'wifi' ? s.hint : undefined,
-      status: networks.length ? `${networks.length} in range of the panel` : 'No networks found. Choose manual entry to type a network name.',
+      status: networks.length ? t('wifi.inRange', { count: networks.length }) : t('wifi.noneFound'),
     });
   }
 
@@ -299,7 +300,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
     const cur = this.d.phase();
     const base = cur.phase === 'wifi' ? cur : { phase: 'wifi' as const, status: '' };
     const step = (st: 'sent' | 'join' | 'ok' | 'err', error?: string) => this.d.show({ ...base, joining: { ssid, step: st, error } });
-    if (!ssid) { step('err', 'Choose a network or enter its name.'); return; }
+    if (!ssid) { step('err', t('wifi.error.noNetwork')); return; }
     step('sent');
     const succeeded = () => {
       this.d.note(`panel connected to Wi-Fi ${ssid}`);
@@ -345,10 +346,10 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
   async homeAssistant(): Promise<void> {
     if (this.d.has?.('home-assistant') === false) return this.steps.homeAssistant(); // it passes over to the next one
     if (!this.d.simulated && !(await this.socketUp(SETUP_SOCKET))) {
-      this.d.show({ phase: 'waiting', note: `Waiting for ${this.d.appName} to finish restarting…` });
+      this.d.show({ phase: 'waiting', note: t('wifi.usb.restarting', { app: this.d.appName }) });
       // not back within the minute: an error with Try again, never the older-app way on to Done
       if (!(await this.waitForSocket(SETUP_SOCKET, 60_000))) {
-        this.d.unreachable(new Error(`${this.d.appName} took longer than expected to restart. Click Try again to reconnect.`));
+        this.d.unreachable(new Error(t('wifi.usb.slowRestart', { app: this.d.appName })));
         return;
       }
     }

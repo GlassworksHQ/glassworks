@@ -12,6 +12,7 @@ import { Mark } from './Mark';
 import { Stack } from './Stack';
 import { FlowAction, GoControl, LinkContext, LockGlyph, NavContext, type Go, type NavValue } from './Nav';
 import { LanguagePicker } from './LanguagePicker';
+import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
 
 /** A flow's own action (Start over, Restore the original system): under the rail, and in the phone's Steps sheet. */
@@ -76,19 +77,20 @@ export function backOf(steps: readonly RailStep[]): { back?: Go; locked?: boolea
 
 function Rail({ steps, onGo }: { steps: RailStep[]; onGo?: () => void }) {
   const t = useKilnT();
+  const tx = useText();
   return (
     <ol className="steps">
       {steps.map((s) => (
         <li key={s.name} className={`${s.mark}${s.sub ? ' has-sub' : ''}${s.mark === 'done' && s.go ? ' can-go' : ''}`} aria-current={!s.sub && (s.mark === 'now' || s.mark === 'turn' || s.mark === 'bad') ? 'step' : undefined}>
           <span className="mk" />
           {s.mark === 'done' && s.go
-            ? <GoControl go={s.go} className="step-go" onDone={onGo} aria-label={t('shell.rail.backTo', { step: s.name })}>{s.name}</GoControl>
-            : <span className="step-name">{s.name}</span>}
+            ? <GoControl go={s.go} className="step-go" onDone={onGo} aria-label={t('shell.rail.backTo', { step: tx(s.name) })}>{tx(s.name)}</GoControl>
+            : <span className="step-name">{tx(s.name)}</span>}
           {s.sub && (
             <ol className="sub">
               {s.sub.map((x) => (
                 <li key={x.name} className={x.mark} aria-current={x.mark === 'now' ? 'step' : undefined}>
-                  {x.mark === 'done' && x.go ? <GoControl go={x.go} onDone={onGo}>{x.name}</GoControl> : <span>{x.name}</span>}
+                  {x.mark === 'done' && x.go ? <GoControl go={x.go} onDone={onGo}>{tx(x.name)}</GoControl> : <span>{tx(x.name)}</span>}
                 </li>
               ))}
             </ol>
@@ -133,7 +135,8 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
   const allDone = steps.every((s) => s.mark === 'done');
   const at = allDone ? steps.length : now + 1;
   const cur = steps[now];
-  const curName = allDone ? t('shell.done') : cur?.sub?.find((x) => x.mark !== 'done')?.name ?? cur?.name ?? '';
+  const tx = useText();
+  const curName = allDone ? t('shell.done') : tx(cur?.sub?.find((x) => x.mark !== 'done')?.name ?? cur?.name ?? '');
   const [sheet, setSheet] = useState(false);
   // an action from the Steps sheet runs once the sheet has gone: its own dialog (Start over) must not open under a closing one
   const after = useRef<FlowActionSpec | undefined>(undefined);

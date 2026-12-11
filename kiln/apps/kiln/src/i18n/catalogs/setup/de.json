@@ -183,5 +183,10 @@
   "kit.details.hide": "Details ausblenden",
   "kit.details.hideLabel": "{label} ausblenden",
   "kit.problem.fix": "Was du tun kannst",
-  "lan.page.title": "Dieses Panel einrichten · Glassworks"
+  "lan.page.title": "Dieses Panel einrichten · Glassworks",
+  "wifi.usb.starting": "{app} wird auf dem Panel gestartet…",
+  "wifi.usb.unreachable": "{app} auf dem Panel war nicht erreichbar.",
+  "wifi.usb.alreadyOn": "Das Panel ist schon mit dem WLAN verbunden. Wähle ein anderes Netzwerk, um es zu ändern, oder überspringe den Schritt.",
+  "wifi.usb.restarting": "Warten, bis {app} fertig neu gestartet ist…",
+  "wifi.usb.slowRestart": "{app} hat länger als erwartet zum Neustart gebraucht. Klicke auf „Erneut versuchen“, um die Verbindung wiederherzustellen."
 }
