@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import unittest
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -858,7 +859,9 @@ class Corpus(unittest.TestCase):
                 missing.append(f"{cid}: no fixture")
                 continue
             # An action's name (`perform_action: light.turn_on`, the Lights panel's heading badges) is a service, no entity.
-            named = {m for m in ID.findall(json.dumps(without_action_names(doc.get("card") or doc.get("view_config")))) if m.split(".")[0] in DOMAINS and not m.startswith("sun.") and not m.split(".", 1)[1].startswith("missing")}
+            # A panel case (`panel`, #1736) names its entities in its URL: decoded, as its page reads them.
+            subject = doc.get("card") or doc.get("view_config") or urllib.parse.unquote(doc.get("panel") or "")
+            named = {m for m in ID.findall(json.dumps(without_action_names(subject))) if m.split(".")[0] in DOMAINS and not m.startswith("sun.") and not m.split(".", 1)[1].startswith("missing")}
             named = {m for m in named if not re.match(r"^(todo|calendar|person)\.(item|event)", m)}
             # A transition case (transitions.py): its states before, then its change; what it expects is the state after.
             change = (doc.get("transition") or {}).get("states") or {}
@@ -866,6 +869,11 @@ class Corpus(unittest.TestCase):
             named -= {k for k, v in change.items() if v is None} | {k for k in change if k not in (doc["fixture"].get("states") or {})}
             for e in sorted(named - set(fx.get("states") or {})):
                 missing.append(f"{cid}: {e} has no state")
+            # A panel's charts span the URL's own dates: each entity it names has a series there, fixed at NOW, so its
+            # reference doesn't move with the clock.
+            if doc.get("panel"):
+                for e in sorted(named - set(fx.get("history") or {})):
+                    missing.append(f"{cid}: the panel's {e} has no history series")
             # A glob of a domain the fake serves must match at least one of the case's states.
             card_text = json.dumps(doc.get("card") or doc.get("view_config"))
             for g in sorted({g for g in GLOB.findall(card_text) if g.split(".")[0] in DOMAINS}):
