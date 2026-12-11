@@ -515,6 +515,14 @@ class LogbookCardTest {
     }
 
     @Test @Config(qualifiers = "hdpi")
+    fun narrowListRowDividesThePrimaryLineAtTheNearestPixel() {
+        val subject = all(narrowListRow()).filterIsInstance<TextView>().single { it.text.toString() == "Front door" }
+        // At w150, 73 device pixels remain for the line. The wrapped value gets 60% (43.8 px),
+        // leaving 17.2 px after the 12 px gap. At 18 px the next letter of "Lock" shows through.
+        assertEquals(17, subject.width)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
     fun anEntityWithNoNameInItsRegistryEntryIsNamedByItsId() {
         // `entityDisplay`'s primary: the entity's own name, else its device's, else its id; never the friendly name.
         val c = listCard(listOf("lock.front" to "Front door", "lock.back" to "Back door"),
