@@ -28,6 +28,9 @@ class ProximityPresence(private val logTag: String) : PresenceSource {
      */
     override fun available(context: Context): Boolean = usable(context) != null
 
+    /** It sees a hand right over it, not a person across the room: the camera pane watches for people beside it (#1922). */
+    override val seesRoom = false
+
     override fun start(context: Context, onReading: (near: Boolean, raw: Float) -> Unit) {
         // Not a stub's: its far readings would clear the camera pane's near (ScreenPolicy keeps one flag).
         val s = usable(context) ?: return
