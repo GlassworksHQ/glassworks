@@ -2615,10 +2615,10 @@ class HaDashboardClientTest {
 
     @Test
     fun anotherPanelOfHaIsNeverTheDefaultViewButHaFrontendsPage() {
-        // The Home panel's summaries go to HA's own strategy panels (`/climate?historyBack=1`, …): they are among the
+        // The Home panel's summaries go to HA's own strategy panels (`/security?historyBack=1`, …): they are among the
         // user's panels, but no Lovelace dashboard, so `lovelace/config` has no config for them. HA's frontend draws
-        // them; the "New section" view stranded the panel there. (The Lights panel Vitro draws itself, below.)
-        val others = listOf("climate", "security", "maintenance", "energy")
+        // them; the "New section" view stranded the panel there. (The Lights and Climate panels Vitro draws itself, below.)
+        val others = listOf("security", "maintenance", "energy")
         server.otherPanels = others.associateWith { it }
         val c = connected()
         for (path in others) {
@@ -2631,7 +2631,7 @@ class HaDashboardClientTest {
         c.fetchDashboard("missing")
         awaitCondition("the default config") { listener.configs.any { it.first == "missing" } }
         assertEquals("sections", listener.configs.last().second.views.single().type)
-        assertTrue("a kept config is only ever a dashboard's", c.isPanel("missing") && !c.isPanel("light") && c.isPanel(null))
+        assertTrue("a kept config is only ever a dashboard's", c.isPanel("missing") && !c.isPanel("light") && !c.isPanel("climate") && c.isPanel(null))
     }
 
     @Test

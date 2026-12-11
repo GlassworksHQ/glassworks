@@ -162,7 +162,7 @@ object NativeOptions {
                     val r = spec.getJSONArray("range")
                     val n = (value as? Number)?.toDouble() ?: (value as? String)?.takeIf { NUMBER.matches(it) }?.trim()?.toDoubleOrNull()
                     val ex = spec.optJSONArray("exclusive")
-                    fun out(bound: String) = ex != null && (0 until ex.length()).any { ex.optString(it) == bound }
+                    fun out(bound: String) = ex != null && (0 until ex.length()).any { ex.opt(it) == bound }
                     val ok = n != null && n.isFinite() &&
                         (r.isNull(0) || if (out("min")) n > r.getDouble(0) else n >= r.getDouble(0)) &&
                         (r.isNull(1) || if (out("max")) n < r.getDouble(1) else n <= r.getDouble(1))
