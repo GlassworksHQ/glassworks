@@ -1094,6 +1094,12 @@ HANDLERS = {
     # Bubble Card asks for its optional companion integration's modules: not installed, so HA's unknown-command error.
     "bubble_card_tools/list_modules": lambda c, m: c.result(m["id"], None, success=False, error={
         "code": "unknown_command", "message": "Unknown command."}),
+    # The History panel's sources pane (#1736): each entity's integration, the integrations' manifests (their names,
+    # for the integrations filter), and the config entries (none in a made-up home), as HA answers them.
+    "entity/source": _const(lambda: {e["ei"]: {"domain": e["pl"]} for e in fixture().get("entities") or [] if e.get("pl")}),
+    "manifest/list": lambda c, m: c.result(m["id"], [_manifest(d) for d in sorted(
+        set(m.get("integrations") or [e["pl"] for e in fixture().get("entities") or [] if e.get("pl")]))]),
+    "config_entries/get": _const(lambda: []),
     "history/stream": _history_stream,
     "history/history_during_period": _history_period,
     "recorder/get_statistics_metadata": lambda c, m: c.result(m["id"], statistics_metadata(m.get("statistic_ids"))),
@@ -1108,6 +1114,17 @@ HANDLERS = {
     "weather/subscribe_forecast": _forecast,
     "calendar/event/subscribe": _calendar,
 }
+
+
+# Integrations' names as their manifests give them, for the ones the corpus uses; any other, its domain in title case.
+_MANIFEST_NAMES = {"group": "Group", "esphome": "ESPHome", "template": "Template", "demo": "Demo", "mqtt": "MQTT",
+                   "zha": "Zigbee Home Automation", "hue": "Philips Hue", "met": "Meteorologisk institutt (Met.no)"}
+
+
+def _manifest(domain):
+    """`manifest/list`'s entry for [domain]: what the History panel's integrations filter reads of it."""
+    return {"domain": domain, "name": _MANIFEST_NAMES.get(domain, domain.replace("_", " ").title()), "is_built_in": True,
+            "integration_type": "hub", "config_flow": True, "documentation": f"https://www.home-assistant.io/integrations/{domain}"}
 
 
 def _release_notes(m):
