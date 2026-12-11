@@ -49,7 +49,11 @@ import java.util.concurrent.CopyOnWriteArrayList
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PictureFallbackLowsTest {
-    private val pendingBefore = VitroCardContext.pendingImageLoads.get()
+    /**
+     * The picture loads on their way as this test starts: none of another class's, which [forget] lets end first. The
+     * count is the whole JVM's, so one of theirs ending during this test would read as this test's own (#1916).
+     */
+    private var pendingBefore = 0
     private val requests = CopyOnWriteArrayList<String>()
     private val store = EntityStore()
     private val templates = HashMap<String, (String) -> Unit>()
@@ -58,9 +62,21 @@ class PictureFallbackLowsTest {
         java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
+    /** The server's first answer waits for this ([holdFirstAnswer]), when a test holds it. */
+    @Volatile private var heldFirst: java.util.concurrent.CountDownLatch? = null
+
+    /**
+     * The server holds its first answer until the latch is counted down: the load is still on its way when the test
+     * changes the sign-in, as "a load a sign-in change cut off" means. Without it, a fast answer is drawn before the
+     * change, nothing is cut off, and the picture is rightly not asked for again (#1916).
+     */
+    private fun holdFirstAnswer() = java.util.concurrent.CountDownLatch(1).also { heldFirst = it }
+
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             requests += ex.requestURI.path
+            // Until the test releases it (or its @After does): a timeout could let the answer land before the change.
+            if (requests.size == 1) heldFirst?.await()
             ex.responseHeaders.add("Content-Type", "image/png")
             ex.sendResponseHeaders(200, png.size.toLong())
             ex.responseBody.use { it.write(png) }
@@ -69,9 +85,18 @@ class PictureFallbackLowsTest {
     }
     private val base = "http://127.0.0.1:${server.address.port}"
 
-    @Before fun forget() = PictureFallback.forgetForTests()
+    @Before fun forget() {
+        val until = System.currentTimeMillis() + 10_000
+        while (VitroCardContext.pendingImageLoads.get() != 0 && System.currentTimeMillis() < until) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        pendingBefore = VitroCardContext.pendingImageLoads.get()
+        PictureFallback.forgetForTests()
+    }
 
     @After fun stop() {
+        heldFirst?.countDown()
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
         server.stop(0)
         PictureFallback.forgetForTests()
@@ -94,11 +119,14 @@ class PictureFallbackLowsTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    /** Until the server has had [n] requests for [path]: the load is on its way, its answer not yet delivered. */
-    private fun awaitRequests(path: String, n: Int) {
+    /**
+     * Until the server has had [n] requests for [path]: the load is on its way, its answer not yet delivered. A test
+     * that checks a request was made waits on the request itself, not on [settle] (#1916).
+     */
+    private fun awaitRequests(path: String, n: Int, message: String? = null) {
         val until = System.currentTimeMillis() + 10_000
         while (requests.count { it == path } < n && System.currentTimeMillis() < until) Thread.sleep(10)
-        assertEquals(n, requests.count { it == path })
+        assertEquals(message, n, requests.count { it == path })
     }
 
     private val canvas = Canvas(Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888))
@@ -108,13 +136,15 @@ class PictureFallbackLowsTest {
         val owner = View(activity)
         activity.setContentView(owner)
         val badge = EntityRowSupport.RowBadgePicture(owner)
+        val answer = holdFirstAnswer()
         badge.bind(ctx(), "/local/people/robin.png", isSquare = false)
         awaitRequests("/local/people/robin.png", 1)
         VitroImageCache.clear()
+        answer.countDown()
         settle()
         badge.bind(ctx(), "/local/people/robin.png", isSquare = false)
+        awaitRequests("/local/people/robin.png", 2, "asked again at once")
         settle()
-        assertEquals("asked again at once", 2, requests.count { it == "/local/people/robin.png" })
         assertTrue("and drawn", badge.draw(canvas, 0, 0, 40))
     }
 
@@ -122,14 +152,16 @@ class PictureFallbackLowsTest {
         fun state(v: String) = EntityState("person.robin", v, mapOf("friendly_name" to "Robin", "entity_picture" to "/local/people/robin.png"))
         store.putLocal(state("home"))
         val tile = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "person.robin", "show_entity_picture": true}""")))
+        val answer = holdFirstAnswer()
         activity.setContentView(tile)
         shadowOf(Looper.getMainLooper()).idle()
         awaitRequests("/local/people/robin.png", 1)
         VitroImageCache.clear()
+        answer.countDown()
         settle()
         store.putLocal(state("not_home"))
-        settle()
-        assertEquals("asked again on the next render", 2, requests.count { it == "/local/people/robin.png" })
+        shadowOf(Looper.getMainLooper()).idle()
+        awaitRequests("/local/people/robin.png", 2, "asked again on the next render")
     }
 
     @Test fun aPictureThatFailedBeforeASignInChangeIsAskedForAgainAtOnce() {

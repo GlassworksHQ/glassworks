@@ -34,6 +34,11 @@ class AndroidSensorsTest {
     private fun send(sensor: Sensor, value: Float) =
         shadowOf(sm).sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(sensor).setValues(floatArrayOf(value)).setTimestamp(1).build())
 
+    @Test fun aProximitySensorSeesAHandNotARoom() {
+        // #1922: the camera pane watches for people beside it.
+        assertFalse(ProximityPresence("test").seesRoom)
+    }
+
     @Test fun nearIsUnderFiveCentimetresAndTheSensorsRange() {
         // A binary sensor reports 0 or its range; a ranging one a distance in cm.
         assertTrue(ProximityPresence.near(0f, 1f))

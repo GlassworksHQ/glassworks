@@ -11,6 +11,11 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Fixed
+- **On a phone, the Camera pane wakes the screen when someone walks up.** A phone's proximity sensor only sees a hand
+  a few centimetres away, but the Camera pane treated it as the panel's own presence sensor and kept the camera closed
+  (#1922). The camera now watches for people alongside it, and a hand over the proximity sensor still wakes the screen.
+
 ## [1.1.2] - 2026-12-10
 
 **Fixes the dashboard stuck on "Unable to connect to Home Assistant", and Vitro's Home summaries open again.**

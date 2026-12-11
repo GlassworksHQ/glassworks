@@ -31,6 +31,13 @@ interface PresenceSource {
      * device, whose sensor HAL can list it late after boot or a restart. A source for many devices asks ([available]).
      */
     val builtIn: Boolean get() = false
+
+    /**
+     * It sees a person coming up to the panel (the S1's VI5300, the Shelly's radar), not only a hand held over it.
+     * A phone's or tablet's proximity sensor sees a few centimetres, so the camera pane watches for people beside it
+     * (#1922).
+     */
+    val seesRoom: Boolean get() = true
 }
 
 /** Ambient light for [ScreenPolicy]'s brightness curve. */

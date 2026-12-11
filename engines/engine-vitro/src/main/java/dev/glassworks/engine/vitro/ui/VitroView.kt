@@ -336,6 +336,12 @@ class VitroView(
 
     /** The dashboard's root path on its Home Assistant (`/wall-test`, HA's `route.prefix`): [subviewBack]'s fallback. */
     var dashboardRoot: () -> String? = { null }
+
+    /**
+     * The url path of the dashboard whose config this view draws: the one on screen, even once the page has gone to
+     * another (a theme change rebuilds it there). [subviewBackRow] draws the Lights panel's header by it.
+     */
+    var drawnDashboard: () -> String? = { null }
     var onThemeResolved: ((ResolvedTheme) -> Unit)? = null
 
     /**

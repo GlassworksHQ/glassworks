@@ -559,7 +559,8 @@
             "color": "@cssColor",
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@action"
+            "double_tap_action": "@action",
+            "visibility": "@badgeVisibility"
           }
         },
         "entity": {
@@ -574,9 +575,26 @@
             "state_content": {"list": "@stateContent"},
             "tap_action": "@action",
             "hold_action": "@action",
-            "double_tap_action": "@action"
+            "double_tap_action": "@action",
+            "visibility": "@badgeVisibility"
           }
         }
+      }
+    },
+    "badgeVisibility": {"list": "@badgeCondition"},
+    "badgeConditions": {"list": "@badgeCondition"},
+    "badgeCondition": {
+      "by": "condition",
+      "default": "state",
+      "why": "a heading badge's time or user condition, which a badge doesn't follow yet",
+      "cases": {
+        "state": {"keys": {"condition": "any", "entity": "any", "entity_id": "any", "state": "any", "state_not": "any", "attribute": "any"}},
+        "numeric_state": {"keys": {"condition": "any", "entity": "any", "entity_id": "any", "above": "any", "below": "any", "attribute": "any"}},
+        "screen": {"keys": {"condition": "any", "media_query": "any"}},
+        "view_columns": {"keys": {"condition": "any", "min": {"range": [null, null]}, "max": {"range": [null, null]}}},
+        "and": {"keys": {"condition": "any", "conditions": "@badgeConditions"}},
+        "or": {"keys": {"condition": "any", "conditions": "@badgeConditions"}},
+        "not": {"keys": {"condition": "any", "conditions": "@badgeConditions"}}
       }
     },
     "hexColor": {
