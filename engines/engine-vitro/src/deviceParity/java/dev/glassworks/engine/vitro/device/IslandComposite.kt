@@ -66,28 +66,45 @@ internal object IslandComposite {
     ): Boolean = (listOf(slot) + islands).any { r -> rectPartlyComposited(screenW, screenH, r, inset, pixels) }
 
     /**
-     * Whether the island at [island] (x, y, w and h, screen px), whose page's view is [pageW] px wide, shows a column of
-     * pure [BLACK] from [inset] below its top to [inset] above its bottom, from its own last column to where its page's
-     * view ends: that part of the surface not composited yet (#1945).
+     * Whether the island at [island] (x, y, w and h, screen px), whose page's view reaches [reachPx] px past its right
+     * edge (the dump's `reach`, the island's overflowEndPx), shows a column of pure [BLACK] there, from [inset] below its
+     * top to [inset] above its bottom: that part of the surface not composited yet (#1945).
      *
-     * An island's page view reaches past the island by its overflow (Vitro island 71 px, its page's view 73: `reach` in
-     * the run's report). On CI an island drew its card, held still, and its view's last columns were still opaque
-     * black: the capture showed a black line beside the card (w150/x-grid-island-cardmod-light and -plain-light, run
-     * 48808851125; the rerun matched). The island wait looks [inset] inside the island's edges, so it never saw them.
-     * Only a column black all the way down counts, as only an uncomposited band does in [partlyComposited]: a card's
-     * own dark mark is a few rows, and HA's darkest theme is #18181b.
+     * On CI an island drew its card, held still, and its view's reach was still opaque black: the capture showed a black
+     * line beside the card (w150/x-grid-island-cardmod-light and -plain-light, run 48808851125: "Vitro island 71, its
+     * page's view 73 (reach 1)"; the rerun matched). The island wait looks [inset] inside the island's edges, so it never
+     * saw it. Only the reach, past the island, where its card never draws: a card's own black border on its last column
+     * is the card. Only a column black all the way down, as only an uncomposited band counts in [partlyComposited], and
+     * only with [inset] rows of the island on the capture at least (one all but off the screen leaves too few to tell a
+     * seam from a black pixel).
      */
     fun reachSeam(
-        screenW: Int, screenH: Int, island: IntArray, pageW: Int, inset: Int,
+        screenW: Int, screenH: Int, island: IntArray, reachPx: Int, inset: Int,
         pixels: (x: Int, y: Int, w: Int, h: Int) -> IntArray,
     ): Boolean {
-        if (pageW <= island[2] || screenW <= 0 || screenH <= 0) return false
-        val x0 = maxOf(island[0] + island[2] - 1, 0); val x1 = minOf(island[0] + pageW, screenW)
+        if (reachPx <= 0 || screenW <= 0 || screenH <= 0) return false
+        val edge = island[0] + island[2]
+        val x0 = maxOf(edge, 0); val x1 = minOf(edge + reachPx, screenW)
         val y0 = maxOf(island[1] + inset, 0); val y1 = minOf(island[1] + island[3] - inset, screenH)
-        if (x1 <= x0 || y1 <= y0) return false
+        if (x1 <= x0 || y1 - y0 < maxOf(inset, 1)) return false
         val w = x1 - x0; val h = y1 - y0
         val px = pixels(x0, y0, w, h)
         return (0 until w).any { c -> (0 until h).all { r -> px[r * w + c] == BLACK } }
+    }
+
+    /** One shown island of a dump slot: its [rect] (x, y, w, h, screen px) and how far its page's view [reach]es past it. */
+    class Island(val rect: IntArray, val reach: Int)
+
+    /**
+     * A dump slot's shown islands (VitroDump's `islandRects` and `islandViews`, both in the order of `islandIds`): each
+     * rect with its own view's reach, 0 when the dump has none for it.
+     */
+    fun islands(slot: org.json.JSONObject): List<Island> {
+        val rects = slot.optJSONArray("islandRects") ?: return emptyList()
+        val views = slot.optJSONArray("islandViews")
+        return (0 until rects.length()).mapNotNull { i ->
+            rects.optJSONArray(i)?.let { q -> Island(IntArray(4) { q.optInt(it) }, views?.optJSONObject(i)?.optInt("reach", 0) ?: 0) }
+        }
     }
 
     private fun rectPartlyComposited(

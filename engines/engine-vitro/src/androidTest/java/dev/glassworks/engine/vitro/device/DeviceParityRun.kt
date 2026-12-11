@@ -797,16 +797,10 @@ class DeviceParityRun {
     private fun partlyComposited(b: Bitmap, slot: JSONObject?, inset: Int): Boolean {
         if (slot == null) return false
         val r = intArrayOf(slot.optInt("x"), slot.optInt("y"), slot.optInt("w"), slot.optInt("h"))
-        val rects = slot.optJSONArray("islandRects")
-        val views = slot.optJSONArray("islandViews")
-        val islands = (0 until (rects?.length() ?: 0)).mapNotNull { i -> rects!!.optJSONArray(i)?.let { q -> IntArray(4) { q.optInt(it) } } }
+        val islands = IslandComposite.islands(slot)
         val pixels = { x: Int, y: Int, w: Int, h: Int -> IntArray(w * h).also { b.getPixels(it, 0, w, x, y, w, h) } }
-        if (IslandComposite.slotPartlyComposited(b.width, b.height, r, islands, inset, pixels)) return true
-        // In the order of islandRects, the same islands.
-        return islands.withIndex().any { (i, isl) ->
-            val pageW = views?.optJSONObject(i)?.optInt("page", -1) ?: -1
-            IslandComposite.reachSeam(b.width, b.height, isl, pageW, inset, pixels)
-        }
+        if (IslandComposite.slotPartlyComposited(b.width, b.height, r, islands.map { it.rect }, inset, pixels)) return true
+        return islands.any { IslandComposite.reachSeam(b.width, b.height, it.rect, it.reach, inset, pixels) }
     }
 
     private fun screenshot(): Bitmap {
