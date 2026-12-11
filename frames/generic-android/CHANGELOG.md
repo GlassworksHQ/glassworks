@@ -11,6 +11,13 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Fixed
+- **Auto brightness stays on when you turn it on.** On a phone or tablet with Android's own Adaptive brightness on,
+  Android changes the system brightness by itself as the room's light changes. Glassworks took each change for you
+  moving the brightness slider and turned its Auto brightness off, a little after you'd turned it on (#1962). It now
+  leaves those changes alone. With Android's Adaptive brightness off, moving the slider still hands the brightness back
+  to it.
+
 ## [1.1.3] - 2026-12-11
 
 **Setup no longer closes the app, and Samsung screens wake by themselves again; Vitro draws climate and light More Info natively.**

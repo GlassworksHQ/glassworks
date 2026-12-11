@@ -201,6 +201,12 @@ class ScreenPolicy(
         }.getOrNull()
     }
 
+    /** Android's own adaptive brightness is on (`Settings.System.SCREEN_BRIGHTNESS_MODE` automatic); false if unreadable. */
+    private fun systemAdaptiveBrightness(): Boolean = runCatching {
+        android.provider.Settings.System.getInt(ctx.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE) ==
+            android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+    }.getOrDefault(false)
+
     /** The last value [onBrightness] got. */
     private var sentBrightness = Float.NaN
 
@@ -659,8 +665,13 @@ class ScreenPolicy(
     /**
      * The system brightness slider (notification shade) only writes Settings.System.SCREEN_BRIGHTNESS;
      * our own brightness is a window override that beats it. This app never writes that setting, so a
-     * change there is the user moving the slider: switch auto brightness off and follow the system
-     * value. Turning auto brightness back on (Home Assistant or app settings) resumes it.
+     * change there, with Android's adaptive brightness off, is the user moving the slider: switch auto
+     * brightness off and follow the system value. Turning auto brightness back on (Home Assistant or app
+     * settings) resumes it.
+     *
+     * With Android's adaptive brightness on (the default on phones), Android writes that setting itself as
+     * the room's light changes, and those writes look the same as a slider move: they turned our auto
+     * brightness off by itself a little after it was turned on (#1962). They're left alone then.
      */
     private fun watchSystemBrightness() {
         val startedAt = SystemClock.elapsedRealtime()
@@ -671,6 +682,7 @@ class ScreenPolicy(
                 if (visibleFloor != null && windowBrightness != sentBrightness) sendBrightness()
                 if (SystemClock.elapsedRealtime() - startedAt < 30_000) return // boot-time writes by the firmware
                 if (!prefs.autoBrightness && prefs.manualBrightness <= 0f) return // already following the system
+                if (systemAdaptiveBrightness()) return // Android's own writes as the light changes (#1962)
                 Log.i(logTag, "system brightness slider moved: following it (auto brightness off)")
                 prefs.autoBrightness = false
                 prefs.manualBrightness = 0f // <= 0: no window override, i.e. the system value
