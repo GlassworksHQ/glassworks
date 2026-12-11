@@ -598,8 +598,8 @@ npx --prefer-offline tsx@4.23.15 tools/mirror/stock-surgical-adb.ts --backup-onl
    `__kmalloc=0xd2b09ce5`) and Linux 3.10's `same_magic()` ignores the `-perf-g...` prefix under
    `CONFIG_MODVERSIONS=y`, diff every `__versions` CRC between `1.24.0`'s `pronto_wlan.ko` and
    Glass Panes' `pronto_wlan.ko` (or test on a `1.24.0` unit) to be 100% certain. The same question
-   now applies to `1.21.0`'s `-perf-ga517f00fb8b` kernel, where a community rebuild got no `wlan0`
-   from a module built for `gf46dad5260f` ([community-1-21-0-wifi-module.md](community-1-21-0-wifi-module.md)).
+   now applies to `1.21.0`'s `-perf-ga517f00fb8b` kernel, where nobody has loaded a module built
+   for `gf46dad5260f` yet ([community-1-21-0-wifi-module.md](community-1-21-0-wifi-module.md)).
 3. **Zero-Wi-Fi-swap transport & Stock-in-place Kiln checks (next on a stock `1.24.0` unit with live
    USB ADB):**
    - **MTP over the existing micro-USB cable — ruled out (2026-11-25, verified):** stock `1.24.0`

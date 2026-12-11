@@ -6,10 +6,11 @@ evidence: read
 # Wi-Fi module on a stock 1.21.0 Mirror: a fourth kernel build, and a module that fails silently
 
 **Status (2026-12-11): read, from one community bring-up report.** An owner rebuilt Android 6.0.1
-on a stock `1.21.0` unit, kept the stock boot image and kernel, and got Wi-Fi working after
-rebuilding `pronto_wlan.ko` for that kernel. We ran nothing. Their kernel is a build our notes
-didn't have, which matters for option C ([option-c.md](option-c.md)) and leaves one open question
-for option A.
+on a stock `1.21.0` unit, kept the stock boot image and kernel, and got Wi-Fi working with a
+`pronto_wlan.ko` built for that kernel. We ran nothing. Their kernel is a build our notes didn't
+have, which matters for option C ([option-c.md](option-c.md)). The loader errors they saw back our
+reading that only vermagic's flags and the symbol CRCs are checked, so option A on `1.21.0` is
+plausible but not yet seen working.
 
 Device: one lululemon Mirror, board label `MIR63A0-00-P1 / PCA#500240 RevP18`, stock `1.21.0`,
 proto `0.0.29` (the owner's report). Tools: Onemoremichael's build pipeline with the `RSB4760`
@@ -31,14 +32,23 @@ wrong when the module doesn't match?
      userdata, speakers, live camera preview and USB adb passed their checks. After reassembly and a
      cold boot, Mirror Home 2.2.0 started as HOME, Wi-Fi rejoined and the dashboard loaded.
    - The kernel was `3.10.49-perf-ga517f00fb8b`, built 2022-01-27.
-   - With the reference `pronto_wlan.ko`, built for `-perf-gf46dad5260f`, there was **no `wlan0`**.
-   - A module rebuilt with `CONFIG_LOCALVERSION=-perf-ga517f00fb8b` and a repaired vermagic loaded
-     with no symbol-version complaint, registered `wlan0` and reached the internet.
+   - The first boot had **no `wlan0`** because Wi-Fi was off in the fresh userdata, so the framework
+     never tried to load the reference module (built for `-perf-gf46dad5260f`). They spotted the
+     different suffix offline. **No kernel ever rejected that module** (owner's follow-up,
+     2026-12-11).
+   - A module whose vermagic had its flags cut off was refused, and the framework retried about ten
+     times, five seconds apart:
+     `wlan: version magic '3.10.49-perf-ga517f00fb8b' should be '3.10.49-perf-ga517f00fb8b SMP preempt mod_unload modversions aarch64'`.
+   - A module built from the reference source with `CONFIG_LOCALVERSION=-perf-ga517f00fb8b` and its
+     full vermagic logged `wlan: loading driver v3.0.10.085` then `wlan: driver loaded`. Its imported
+     symbol CRCs passed, `wlan0` and `p2p0` registered, it reached the internet, and Wi-Fi rejoined
+     after a cold boot.
    - One copy through OrbStack's virtiofs came out **one byte short**. That module failed to load
      and left **no line in `dmesg`**. They caught it only by comparing the byte count and hash at the
      destination with the source.
    - `/proc/config.gz` was readable on this kernel.
-   - They did not isolate whether the suffix change alone fixed Wi-Fi.
+   - They never booted the Glass Panes image on this unit, and had no adb on stock `1.21.0`, so the
+     stock module (and its CRCs) wasn't read.
 
 ## Result
 
@@ -48,7 +58,8 @@ wrong when the module doesn't match?
 | Kernel builds seen so far: `gf46dad5260f` (our dev unit), `g4869d64961b` (stock `1.24.0`), `g87fe01fd365` (shihanqu's module), `ga517f00fb8b` (`1.21.0`) | [mirror-root.md](mirror-root.md) §4, [stock-firmware-probe.md](stock-firmware-probe.md) §3, [community-root-and-network-adb.md](community-root-and-network-adb.md), #1807 | mixed: two verified, two read |
 | Our own system on the stock boot image runs display, audio, camera preview, adb and Wi-Fi | #1807 (built from the same community pipeline option C reads) | read, 2026-12-11 |
 | A truncated `.ko` can fail without any `dmesg` line | #1807 | read, 2026-12-11 |
-| The `-perf-g…` suffix is what blocked the reference module | Not shown. Under `CONFIG_MODVERSIONS=y`, Linux 3.10's `same_magic()` skips the release ([stock-firmware-probe.md](stock-firmware-probe.md) §3), so a symbol CRC mismatch or the truncated copy could explain the first failure just as well | untested |
+| The `-perf-g…` suffix blocked the reference module | No. That module was never loaded on this kernel | read, 2026-12-11 (owner's follow-up) |
+| The loader checks vermagic's flags (`SMP preempt mod_unload modversions aarch64`) and refuses a module without them | The `version magic … should be …` line above. Matches Linux 3.10's `same_magic()`, which skips the release under `CONFIG_MODVERSIONS=y` ([stock-firmware-probe.md](stock-firmware-probe.md) §3) | read, 2026-12-11 |
 | The `ga517f00fb8b` kernel's symbol CRCs match the other three | Nobody has compared them | untested |
 
 ## What this means for us
@@ -63,14 +74,16 @@ wrong when the module doesn't match?
 - **Byte checks.** No `wlan0` and a quiet `dmesg` doesn't prove a vermagic problem. Check the
   module's size and SHA-256 first. Every copy of a `.ko`, not only pushes to a device, gets a hash
   check.
-- **Option A (shipping).** The image option A patches carries a module built for `gf46dad5260f`.
-  Whether it loads on a `ga517f00fb8b` kernel is open: the report's first failure is consistent with
-  a mismatch but doesn't prove one. A `1.21.0` owner running option A could answer it by reporting
-  whether Wi-Fi comes up.
+- **Option A (shipping).** The image option A patches carries a module built for `gf46dad5260f`,
+  with the full vermagic flags. Nothing in this report says it fails on `ga517f00fb8b`; whether it
+  loads comes down to the symbol CRCs, which nobody has read for that kernel. A `1.21.0` owner
+  running option A could answer it: Wi-Fi joins, or the loader logs `version magic` or
+  `disagrees about version of symbol`.
 
 ## Open questions
 
-1. Do `ga517f00fb8b`'s symbol CRCs match `gf46dad5260f`'s? Diffing the `__versions` table of that
-   unit's stock `pronto_wlan.ko` against ours would answer it without a kernel build.
+1. Do `ga517f00fb8b`'s symbol CRCs match `gf46dad5260f`'s? The working module's `__versions`
+   table passed this kernel's check, so its `module_layout`, `printk` and `__kmalloc` values would
+   answer it without the stock module.
 2. Did every stock `1.21.0` unit ship the same kernel, or does the kernel vary within a version?
 3. Does the option A image get Wi-Fi on a `ga517f00fb8b` kernel?
