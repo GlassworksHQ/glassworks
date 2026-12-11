@@ -92,6 +92,24 @@ class HistorySplitInsideTest {
     }
 
     @Test
+    fun unitsThatCutToTheSameUnitMergeAsHaMergesThem() {
+        // HA's own collapse, kept: "m" and "m_" are two groups in computeHistory, and both come back as unit "m" with
+        // no device class (`splitKey.slice(1).join("_") || undefined`, history.ts:703-705). mergeHistoryResults keys
+        // both "m_" (history.ts:764-772), so the second overwrites the first once there are statistics to merge, even
+        // none (`{ line: [], timeline: [] }` is truthy, history.ts:752); with no statistics at all both charts stay.
+        val m = sensor("sensor.m", "m", null)
+        val mu = sensor("sensor.mu", "m_", null)
+        val s = mapOf(m.entityId to m, mu.entityId to mu)
+        val h = s.keys.associateWith { listOf(HistoryState("1", 5000.0)) }
+        val res = HaHistory.compute({ s[it] }, h, s.keys.toList(), null)
+        assertEquals(listOf("m", "m"), res.line.map { it.unit })
+        assertEquals(listOf<String?>(null, null), res.line.map { it.deviceClass })
+        assertEquals(2, HaHistory.merge(res, null).line.size)
+        val merged = HaHistory.merge(res, dev.glassworks.engine.vitro.cards.HistoryResult(emptyList(), emptyList()))
+        assertEquals(listOf(listOf(mu.entityId)), merged.line.map { u -> u.data.map { it.entityId } })
+    }
+
+    @Test
     fun statisticsJoinTheLineOfTheirUnitAndDeviceClass() {
         val split = HaHistory.compute({ store[it] }, history, ids, null, splitDeviceClasses = true)
         val stats = JSONObject().put(battery.entityId, JSONArray().put(JSONObject().put("start", 0).put("end", 3_600_000).put("mean", 95.0)))
@@ -131,15 +149,9 @@ class HistorySplitInsideTest {
 
     @Test
     fun insideNamesSitUnderEachBarAtTheSharedAxisWidth() {
-        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val end = 1_794_499_200_000L
         val start = end - 3_600_000L
-        val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
-            context = activity, haBase = "http://192.0.2.1", store = dev.glassworks.engine.vitro.data.EntityStore(),
-            theme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true),
-            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { end },
-        )
+        val ctx = chartTestContext(end)
         val dated = rows.map { r -> TimelineRow(r.entityId, r.name, r.data.map { TimelineState(it.state, it.label, start.toDouble()) }) }
         val scene = HaTimelineChart.scene(dated, emptyMap(), start, end, 40f, 600f, ctx, insideLabels = true)
         val names = scene.texts.filter { it.text == "Front door" || it.text == "Hall motion" }
