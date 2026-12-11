@@ -98,17 +98,21 @@ export function buildDisplay(ids, registry, devices, icons, translations, device
   // The areas the case's area cards name, and the ones its entities (or their devices) are in: an alert card and a
   // More Info dialog's title show that area's name.
   const deviceAreas = deviceList.map((d) => d.area_id).filter(Boolean);
-  for (const id of [...new Set([...areaIds, ...entities.map((e) => e.ai).filter(Boolean), ...deviceAreas])].sort()) {
-    const a = areas.find((x) => x.area_id === id);
-    if (!a) continue;
+  // In the area registry's order, as HA's `hass.areas` holds them (a vacuum's clean-areas view follows it, #1907).
+  const wantedAreas = new Set([...areaIds, ...entities.map((e) => e.ai).filter(Boolean), ...deviceAreas]);
+  for (const a of areas) {
+    if (!wantedAreas.has(a.area_id)) continue;
     const out = {};
     for (const k of AREA_KEYS) if (a[k] !== undefined && a[k] !== null) out[k] = a[k];
     areaList.push(out);
   }
   const floorList = [];
-  for (const fid of [...new Set(areaList.map((a) => a.floor_id).filter(Boolean))].sort()) {
-    const f = floors.find((x) => x.floor_id === fid);
-    if (f?.name) floorList.push({ floor_id: f.floor_id, name: f.name });
+  // In the floor registry's order, as `hass.floors` holds them.
+  const wantedFloors = new Set(areaList.map((a) => a.floor_id).filter(Boolean));
+  for (const f of floors) {
+    if (!wantedFloors.has(f.floor_id)) continue;
+    // Its icon and level too, when it has them: `ha-floor-icon` draws one or the other (a vacuum's areas by floor, #1907).
+    if (f?.name) floorList.push({ floor_id: f.floor_id, name: f.name, ...(f.icon ? { icon: f.icon } : {}), ...(Number.isInteger(f.level) ? { level: f.level } : {}) });
   }
   return {
     entities,

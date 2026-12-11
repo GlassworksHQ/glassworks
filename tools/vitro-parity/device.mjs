@@ -397,7 +397,9 @@ async function main() {
         // Info screen, once its cards have drawn, the test asks for the entity's dialog (`moreInfo`): the probe opens HA's
         // More Info for it and reads the dialog as the screen's one slot.
         const moreInfo = typeof b.moreInfo === 'string' && current?.more_info === b.moreInfo ? b.moreInfo : null;
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze, ...(moreInfo ? { moreInfo } : {}) })})` };
+        // A vacuum's clean-areas view (#1907): the probe opens it in HA's dialog and picks the areas, in order.
+        const cleanAreas = moreInfo && Array.isArray(current?.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {};
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze, ...(moreInfo ? { moreInfo } : {}), ...cleanAreas })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -458,6 +460,8 @@ async function main() {
           // A More Info screen: the entity whose More Info the test opens on each side once the cards have drawn, and
           // whose dialog is then the screen's one slot (lib/batches.mjs).
           ...(current.more_info ? { moreInfo: current.more_info } : {}),
+          // And the vacuum's clean-areas view with its picks, which DeviceParityRun opens in Vitro's sheet (#1907).
+          ...(current.more_info && Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * WIDTHS.length } : {}),
         });
