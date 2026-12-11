@@ -20,8 +20,8 @@ export default function PrivacyPage() {
         <h1 className={s.h1}>Privacy</h1>
         <p className={s.lede}>
           Glassworks turns a tablet or panel into a Home Assistant panel. What it sees and hears goes to your own Home
-          Assistant, on your network, and nowhere else. We run no servers that collect it, and there&rsquo;s no account
-          with us.
+          Assistant, on your network, and to the systems you choose to connect it to. None of it comes to us: we run no
+          servers that collect it, and there&rsquo;s no account with us.
         </p>
         <p className={s.small}>Last updated December 10, 2026.</p>
       </header>
@@ -38,10 +38,13 @@ export default function PrivacyPage() {
       <section className={s.section}>
         <h2>What we don&rsquo;t do</h2>
         <ul className={s.list}>
-          <li>We don&rsquo;t collect personal data, and the apps don&rsquo;t send any to us.</li>
+          <li>
+            The apps don&rsquo;t collect personal data or send any to us. The only personal data that reaches services
+            we use is what you write in a Kiln report and the request logs our host keeps (both below).
+          </li>
           <li>No analytics, advertising, tracking or crash reporting of our own, in the apps or on this site.</li>
           <li>No accounts with us and no cloud service in between you and Home Assistant.</li>
-          <li>We don&rsquo;t sell or share data, because we don&rsquo;t have any.</li>
+          <li>We don&rsquo;t sell personal data or share it for advertising.</li>
         </ul>
       </section>
 
@@ -59,12 +62,12 @@ export default function PrivacyPage() {
         <h2>What goes to your Home Assistant</h2>
         <p>
           The panel joins your Home Assistant as an ESPHome device on your local network. Only the features you turn on
-          send anything, and only to it:
+          send anything: to Home Assistant, and to the services you set up in it or point the panel at.
         </p>
         <ul className={s.list}>
           <li>
             <b>Voice.</b> The wake word is detected on the panel. Nothing leaves the panel until it hears it; then your
-            command streams to your Home Assistant&rsquo;s Assist, which decides where it goes from there.
+            command streams to your Home Assistant&rsquo;s Assist, which sends it on to the speech and conversation services its pipeline uses, local or cloud.
           </li>
           <li>
             <b>Camera.</b> Presence is worked out on the panel; Home Assistant gets present or not. Snapshots, and the
@@ -121,7 +124,7 @@ export default function PrivacyPage() {
 
       <section className={s.section}>
         <h2>Children</h2>
-        <p>Glassworks isn&rsquo;t directed at children, and collects no data from anyone.</p>
+        <p>Glassworks isn&rsquo;t directed at children, and doesn&rsquo;t knowingly collect data from anyone.</p>
       </section>
 
       <section className={s.section}>
