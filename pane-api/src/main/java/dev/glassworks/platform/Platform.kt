@@ -127,6 +127,12 @@ open class PlatformApi(
     /** A drawable's rounded outline can be read back: `Outline.getRadius` (and `GradientDrawable`'s getters) exist (Android 7). */
     val hasGradientDrawableGetters: Boolean get() = apiLevel >= 24
 
+    /**
+     * `SSLParameters.setEndpointIdentificationAlgorithm` exists (Android 7): a TLS socket checks the host name in its
+     * handshake. Below it, the caller checks the session with HttpsURLConnection's default HostnameVerifier.
+     */
+    val hasEndpointIdentification: Boolean get() = apiLevel >= 24
+
     /** `android.icu.text.BreakIterator` exists (Android 7): Unicode line breaking as the platform lays text out. Below it, `java.text.BreakIterator`. */
     val hasIcuBreakIterator: Boolean get() = apiLevel >= 24
 

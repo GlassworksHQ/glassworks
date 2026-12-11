@@ -76,12 +76,14 @@ class IngressSocketsTest {
 
     /** A TLS server on loopback with [store]'s certificate: the request line it read, if a handshake got that far. */
     private class TlsHa(store: KeyStore) {
-        val context: SSLContext = SSLContext.getInstance("TLS").apply {
+        // TLS 1.2 or 1.3 only, as Home Assistant serves it: nothing here tests an old protocol.
+        val context: SSLContext = SSLContext.getInstance("TLSv1.2").apply {
             val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, "test-only".toCharArray()) }
             val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(store) }
             init(kmf.keyManagers, tmf.trustManagers, null)
         }
-        val server = context.serverSocketFactory.createServerSocket(0, 1, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
+        val server = (context.serverSocketFactory.createServerSocket(0, 1, InetAddress.getByName("127.0.0.1")) as SSLServerSocket)
+            .apply { enabledProtocols = supportedProtocols.filter { it == "TLSv1.2" || it == "TLSv1.3" }.toTypedArray() }
         val heard = AtomicReference<String?>(null)
         val done = CountDownLatch(1)
 
@@ -164,7 +166,10 @@ class IngressSocketsTest {
         assertTrue("Home Assistant's end closed", ha.ended.await(5, TimeUnit.SECONDS))
     }
 
-    /** The page's end of a tunnel: a loopback socket pair, as the server hands the tunnel its connection. */
+    /**
+     * The page's end of a tunnel: a loopback socket pair, as the server hands the tunnel its connection. Plain on
+     * purpose: the island page reaches its loopback server over plain http, and nothing here leaves 127.0.0.1.
+     */
     private fun pageEnds(): Pair<Socket, Socket> {
         val ss = ServerSocket(0, 1, loopback).also { closers += it }
         val browser = Socket(loopback, ss.localPort).also { closers += it }

@@ -4,8 +4,8 @@
 
 package dev.glassworks.engine.vitro.island
 
-import android.os.Build
 import dev.glassworks.net.HappyEyeballs
+import dev.glassworks.platform.Platform
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.WebSocketStreams
@@ -161,7 +161,7 @@ internal class IngressSockets(
         if (!https) return raw
         try {
             val tls = tlsFactory().createSocket(raw, host, port, true) as SSLSocket
-            if (Build.VERSION.SDK_INT >= 24) tls.sslParameters = tls.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+            if (Platform.hasEndpointIdentification) tls.sslParameters = tls.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
             tls.soTimeout = HANDSHAKE_TIMEOUT_MS
             tls.startHandshake()
             if (!verifier().verify(host, tls.session)) {
