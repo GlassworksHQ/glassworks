@@ -40,9 +40,14 @@ internal class IslandIngressServer(
     val port: Int get() = server?.localPort ?: -1
     val origin: String? get() = port.takeIf { it > 0 }?.let { "http://127.0.0.1:$it" }
 
+    /** Closed with its owner ([stop]): a request still in flight then can't start it again; [reopen] lets it. */
+    private var closed = false
+
+    /** Starts this origin once, and gives it. Throws while it is closed ([stop]), until [reopen]. */
     @Synchronized
     fun ensureStarted(): String {
         origin?.let { return it }
+        if (closed) throw IOException("the ingress origin is closed")
         val s = HttpServer(
             port = 0,
             handler = { req -> handle(req).with(mapOf("Referrer-Policy" to "same-origin")) },
@@ -57,10 +62,18 @@ internal class IslandIngressServer(
         return "http://127.0.0.1:${s.localPort}"
     }
 
+    /** Stops this origin and closes it: nothing starts it again until [reopen]. */
     @Synchronized
     fun stop() {
+        closed = true
         server?.stop()
         server = null
+    }
+
+    /** Lets [ensureStarted] start this origin again: its owner started again. */
+    @Synchronized
+    fun reopen() {
+        closed = false
     }
 
     /** The island server's answer for an ingress [target] (path and query, without the capability): here, instead. */
@@ -106,7 +119,8 @@ internal class IslandIngressServer(
         val home = try { URL(base) } catch (e: java.net.MalformedURLException) {
             return HttpResponse.text(503, "Home Assistant's address isn't one")
         }
-        var file = req.target
+        // The target as the client wrote it, its query too (a key given twice stays twice), checked above.
+        var file = req.rawTarget ?: req.target
         var hops = 0
         return try {
             while (true) {
@@ -132,12 +146,18 @@ internal class IslandIngressServer(
                     }
                     val code = conn.responseCode
                     val location = conn.getHeaderField("Location")
-                    if (code in REDIRECTS && location != null && (req.method == "GET" || req.method == "HEAD")) {
-                        // Followed only within HA's ingress: an add-on can't send its cookie anywhere else.
+                    if (code in REDIRECTS && location != null) {
+                        // Only within HA's ingress: an add-on can't send its cookie anywhere else.
                         val next = VitroIslandServer.sameOriginRedirect(base, url.toString(), location)?.let(::URL)
                         if (next == null || !servable(next.path.ifEmpty { "/" }) || ++hops > MAX_REDIRECTS) {
                             log("ingress: refused a redirect out of ingress")
                             return HttpResponse.text(502, "Proxy error: redirect out of ingress")
+                        }
+                        // A GET or HEAD is followed here. Another method's redirect goes back to the page, as HA gave it,
+                        // to the same path on this origin: the browser decides how to go on (a 303 as a GET).
+                        if (req.method != "GET" && req.method != "HEAD") {
+                            val here = origin ?: return HttpResponse.text(503, "Ingress isn't available")
+                            return HttpResponse(code, mapOf("Location" to here + next.file, "Cache-Control" to "no-store"), ByteArray(0))
                         }
                         file = next.file
                         continue
