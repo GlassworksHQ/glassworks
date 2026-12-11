@@ -253,7 +253,7 @@ class VitroGodFileRatchetTest {
          * when a split takes its file down (the test says to what), and remove it once the file is within [MAX_LINES].
          */
         val CEILINGS: Map<String, Int> = mapOf(
-            "cards/MoreInfoSheet.kt" to 2100,
+            "cards/MoreInfoSheet.kt" to 1746,
             "cards/MarkdownRenderer.kt" to 2040,
             "VitroEngine.kt" to 1886,
             "cards/ThermostatDial.kt" to 1781,
