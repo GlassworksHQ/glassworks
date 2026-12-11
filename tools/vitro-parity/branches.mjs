@@ -148,6 +148,7 @@ export const UNSWEPT = {
   "card:custom:swipe-card": "cards.json pins no source for it, so the harness can't load it in HA either",
   "card:custom:vertical-stack-in-card": "hand-written vertical-stack-in-card* cases cover its options (source not extracted yet)",
   "card:custom:weather-card": "cards.json pins no source for it, so the harness can't load it in HA either",
+  "feature:trend-graph": "hand-written tile-trend-graph-* cases cover its options with a sensor's history, which a sweep case has no fixture for (#1933)",
 };
 /**
  * Config fields for untyped targets that can't be derived from configReads(root, files) alone:
