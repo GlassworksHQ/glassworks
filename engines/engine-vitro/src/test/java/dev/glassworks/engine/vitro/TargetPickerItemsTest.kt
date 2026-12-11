@@ -11,13 +11,19 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.Locale
 
 /**
  * Vitro's add-target picker rows ([TargetPickerItems]) against HA's own lists (`getEntities`, `getDevices`,
  * `getAreasAndFloors`, `getLabels`), grouped and searched as `ha-target-picker` does: `target-picker/history.json`,
- * whose `expected` tools/vitro-parity/target-picker-oracle.mjs writes.
+ * whose `expected` tools/vitro-parity/target-picker-oracle.mjs writes. On Robolectric: Android's `JSONObject` keeps its
+ * keys in the order they came, as HA's registries (JS objects) list them; the plain JVM's `org.json` doesn't.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
 class TargetPickerItemsTest {
     private val fx = JSONObject(javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/target-picker/history.json")!!.readBytes().toString(Charsets.UTF_8))
 
