@@ -258,7 +258,7 @@ class NativeOptionsTest {
                         "pattern" -> Regex(spec.getString("pattern"))
                         "range" -> {
                             assertEquals("$at: [min, max]", 2, spec.getJSONArray("range").length())
-                            spec.optJSONArray("exclusive")?.let { e -> (0 until e.length()).forEach { assertTrue("$at: exclusive min or max", e.getString(it) in setOf("min", "max")) } }
+                            spec.optJSONArray("exclusive")?.let { e -> for (i in 0 until e.length()) assertTrue("$at: exclusive min or max", e.getString(i) in setOf("min", "max")) }
                         }
                         "values", "entity" -> assertTrue("$at: a list", spec.get(form.single()) is JSONArray)
                         "gap" -> assertTrue("$at: why", spec.getString("gap").isNotBlank())
