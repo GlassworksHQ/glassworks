@@ -1,16 +1,16 @@
-/* In the frame page's install note's look (.how): faint, small, one line under the actions. */
+/* Quiet, small, one line under the actions: muted (not --faint, for AA contrast at this size), the link underlined. */
 .star {
   display: flex;
   align-items: flex-start;
   gap: 6px;
   margin: 10px 0 0;
-  color: var(--faint);
+  color: var(--muted);
   font-size: 13.5px;
   line-height: 1.45;
 }
 
 .star a {
-  color: var(--muted);
+  color: var(--fg);
 }
 
 .star a:hover {
