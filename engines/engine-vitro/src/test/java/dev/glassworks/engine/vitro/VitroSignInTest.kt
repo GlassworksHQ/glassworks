@@ -125,6 +125,21 @@ class VitroSignInTest {
         assertEquals("the expired token went once, after the drop: ${auths()}", 1, auths().drop(1).count { it == FakeHaServer.TOKEN })
     }
 
+    @Test fun aSignInHandOffWhileHistoryShowsClosesTheOldUsersHistory() {
+        val p = readyPage()
+        p.load("$base/history?entity_id=light.lounge_lamp")
+        idle()
+        assertTrue(dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vitroView(p)))
+        // The sign-in is gone: HA asks for one, and the client that read the panel's history ends with it.
+        server.acceptedTokens = setOf("fresh-token")
+        refreshed = HaToken.SignedOut("invalid_grant")
+        cached = HaToken.SignedOut("not signed in")
+        server.dropConnection()
+        awaitMain("sign-in hand-off") { host.locations.contains(authorize) }
+        assertNull(client(p))
+        assertFalse("no panel left on the old sign-in", dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vitroView(p)))
+    }
+
     @Test fun aRefreshThatFindsThePanelSignedOutStillHandsOff() {
         val p = readyPage()
         server.acceptedTokens = setOf("fresh-token")
