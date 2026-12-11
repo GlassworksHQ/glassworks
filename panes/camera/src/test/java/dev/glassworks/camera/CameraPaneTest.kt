@@ -62,7 +62,7 @@ class CameraPaneTest {
         override fun setMotion(active: Boolean) { motion += active }
     }
 
-    private inner class Rig(permitted: Boolean = true, ownSensor: Boolean = false, facts: CameraFacts? = null) {
+    private inner class Rig(permitted: Boolean = true, roomSensor: Boolean = false, facts: CameraFacts? = null) {
         val prefs = CameraPrefs(file)
         val camera = Camera()
         val stream = Stream()
@@ -80,7 +80,7 @@ class CameraPaneTest {
             ),
             prefs, camera, { byteArrayOf(1) }, stream,
             FrameEgress({ now }, { _, _ -> }) {},
-            permitted = { allowed }, ownSensor = { ownSensor }, toScreen = { n, r -> screen += n to r }, exec = exec,
+            permitted = { allowed }, roomSensor = { roomSensor }, toScreen = { n, r -> screen += n to r }, exec = exec,
             release = { releases++ },
             facts = facts,
             presenceFactory = { source, onMotion, onProblem ->
@@ -126,7 +126,7 @@ class CameraPaneTest {
     }
 
     @Test fun aDeviceWithItsOwnSensorDoesntOpenTheCameraForPresence() {
-        val r = Rig(ownSensor = true)
+        val r = Rig(roomSensor = true)
         r.pane.start()
         assertEquals(0, r.camera.opens)
         assertEquals(CameraPlan.NOTHING, r.pane.plan)

@@ -26,8 +26,9 @@ import java.util.concurrent.TimeUnit
  * pass converges on the plan, so a pass that changes nothing does nothing.
  *
  * [hardware] is the camera ([CameraHub] on a device), [stream] the ports ([CameraStream]). [permitted]
- * says whether Android allows the camera, [ownSensor] whether the frame's presence sensor is on this
- * device, and [toScreen] gives the screen policy a reading (main thread).
+ * says whether Android allows the camera, [roomSensor] whether the frame's presence sensor is on this
+ * device and sees a person coming (not a phone's proximity sensor, #1922), and [toScreen] gives the
+ * screen policy a reading (main thread).
  */
 class CameraPane(
     private val ctx: PaneContext,
@@ -37,7 +38,7 @@ class CameraPane(
     private val stream: StreamOutput,
     val egress: FrameEgress,
     private val permitted: () -> Boolean,
-    private val ownSensor: () -> Boolean,
+    private val roomSensor: () -> Boolean,
     private val toScreen: (near: Boolean, raw: Float) -> Unit,
     private val exec: ScheduledExecutorService,
     /** Called when nothing may use the camera any more (privacy, no permission, the pane stopping): [CameraHub.idle]. */
@@ -139,7 +140,7 @@ class CameraPane(
         val allowed = permitted()
         // The stream never runs without a sign-in: turned on without one, it waits until the person sets one.
         val signIn = prefs.signIn
-        val next = CameraPlan.of(policy, allowed, ownSensor(), signIn != null, stream.fit() is StreamFit.Size)
+        val next = CameraPlan.of(policy, allowed, roomSensor(), signIn != null, stream.fit() is StreamFit.Size)
         if (!allowed && !policy.privacy) problem = NOT_ALLOWED
         else if (problem == NOT_ALLOWED) problem = null
         apply(next, signIn)

@@ -73,7 +73,7 @@ object CameraWiring {
         return CameraPane(
             paneContext, def.prefs, hub, hub, stream, egress,
             permitted = { granted(ctx) },
-            ownSensor = { glassworks.presence.ownSensor(ctx) },
+            roomSensor = { glassworks.presence.roomSensor(ctx) },
             toScreen = glassworks.presence::offer,
             exec = host.exec,
             release = hub::idle,
