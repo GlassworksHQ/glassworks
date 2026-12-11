@@ -1,19 +1,19 @@
 // @vitest-environment jsdom
 // The quiet star ask on glassworks.dev: Kiln's own words, linking to the repository, on the home page, every frame
 // page and Getting started.
-import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StarOnGitHub } from "./StarOnGitHub";
+// the sources as text, through the bundler: Kiln's line, the two pages and Getting started
+import KILN from "../../../kiln/apps/kiln/src/components/StarOnGitHub.tsx?raw";
+import HOME from "../app/(site)/page.tsx?raw";
+import FRAME from "../app/(site)/frames/[slug]/page.tsx?raw";
+import START from "../../../docs/getting-started.md?raw";
 
 const WORDS = "Enjoying Glassworks? Star it on GitHub to help others find it.";
 const REPO = "https://github.com/GlassworksHQ/glassworks";
 
-const KILN = readFileSync(new URL("../../../kiln/apps/kiln/src/components/StarOnGitHub.tsx", import.meta.url), "utf8");
-const HOME = readFileSync(new URL("../app/(site)/page.tsx", import.meta.url), "utf8");
-const FRAME = readFileSync(new URL("../app/(site)/frames/[slug]/page.tsx", import.meta.url), "utf8");
-const START = readFileSync(new URL("../../../docs/getting-started.md", import.meta.url), "utf8");
 
 beforeEach(() => vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true));
 afterEach(() => vi.unstubAllGlobals());
