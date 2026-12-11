@@ -639,6 +639,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      */
     private fun withMembers(id: String, mounted: MoreInfoBinding): MoreInfoBinding {
         val section = MoreInfoMembersView(ctx, id)
+        // A member's tile Vitro can't draw with its control (#1899): HA's own dialog, never a tile without it.
+        section.onUndrawn = { reason -> inFrontend?.invoke(id, "info", "More Info: $reason") }
         members = section
         body.addView(section, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
             topMargin = ctx.px(16f)
@@ -656,6 +658,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
             override fun release() {
                 mounted.release()
+                section.release()
                 if (members === section) members = null
             }
         }

@@ -186,4 +186,57 @@ class MoreInfoMembersTest {
         put("light.empty", "on", "friendly_name" to "Empty", "supported_color_modes" to listOf("brightness"), "entity_id" to emptyList<String>())
         assertTrue(tiles(open("light.empty")).isEmpty())
     }
+
+    @Test
+    fun theSectionFollowsItsMembersAtOnceAndLetsGoWhenClosed() {
+        // Codacy on #1901: each tile follows its member, and the section its listed members, with no change of the
+        // group's and no 30 s tick.
+        put("scene.movie", "2026-11-12T10:00:00+00:00", "friendly_name" to "Movie", "entity_id" to listOf("light.a", "light.late"))
+        light("light.a", "brightness")
+        val sheet = open("scene.movie")
+        fun tileTexts(id: String) = all(all(sheet).filterIsInstance<TileCardView>().single { it.config.raw.getString("entity") == id })
+            .filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+        assertTrue(tileTexts("light.a").toString(), "On" in tileTexts("light.a"))
+        put("light.a", "off", "friendly_name" to "light.a", "supported_color_modes" to listOf("brightness"))
+        ShadowLooper.idleMainLooper()
+        assertTrue(tileTexts("light.a").toString(), "Off" in tileTexts("light.a"))
+        // A member whose state arrives gets its tile then.
+        light("light.late", "brightness")
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("light.a", "light.late"), tiles(sheet).map { it.first })
+        // Closed (out of the window), nothing follows the members any more.
+        activity.setContentView(View(activity))
+        ShadowLooper.idleMainLooper()
+        assertEquals(0, store.listenerCount("light.a") + store.listenerCount("light.late"))
+    }
+
+    @Test
+    fun aColorMemberInColorModeHandsTheDialogToHa() {
+        // HA gives it the light-color tile feature, which Vitro's tile doesn't draw yet (#1899): HA's own dialog,
+        // never a tile without its control.
+        put("light.group", "on", "friendly_name" to "Group", "supported_color_modes" to listOf("hs", "color_temp"), "brightness" to 200,
+            "entity_id" to listOf("light.a", "light.b"))
+        light("light.a", "hs", "color_temp")
+        light("light.b", "brightness")
+        val sheet = open("light.group")
+        val buttons = all(sheet).filterIsInstance<LightModeButton>()
+        buttons[2].performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(emptyList<String>(), frontend)
+        buttons[1].performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("light.group info More Info: a member's light-color tile feature"), frontend)
+    }
+
+    @Test
+    fun noColorMemberNoHandOff() {
+        put("light.group", "on", "friendly_name" to "Group", "supported_color_modes" to listOf("hs"), "brightness" to 200,
+            "entity_id" to listOf("light.b"))
+        light("light.b", "brightness")
+        val sheet = open("light.group")
+        all(sheet).filterIsInstance<LightModeButton>()[1].performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(emptyList<String>(), frontend)
+        assertEquals(listOf("light.b" to listOf("light-brightness")), tiles(sheet))
+    }
 }

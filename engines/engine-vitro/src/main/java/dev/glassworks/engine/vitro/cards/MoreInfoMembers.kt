@@ -74,9 +74,13 @@ internal object MoreInfoMembers {
         }
     }
 
+    /** A tile feature HA's section gives a member that Vitro's tile doesn't draw yet (#1899). */
+    val UNDRAWN_FEATURES = setOf("light-color")
+
     /**
      * The feature HA gives a member's tile: a cover's position, else the light's control for [mainControl]. The tile
-     * doesn't draw `light-color` yet (#1899): until it does, those members show no control in color mode.
+     * doesn't draw `light-color` yet (#1899): the section hands the dialog to HA's frontend instead
+     * ([MoreInfoMembersView.onUndrawn]).
      */
     fun feature(s: EntityState?, mainControl: String): String? {
         s ?: return null
@@ -102,10 +106,21 @@ internal object MoreInfoMembers {
  * The members section's view: hui-section's grid (`hui-grid-section.ts`) of one-row tiles, 16 px under the control
  * (`more-info-content`'s `hui-section { margin-top: var(--ha-space-4) }`), `--ha-section-grid-row-gap` apart and
  * `--ha-section-grid-row-height` tall. Its tiles are made again only when their configs change: HA memoizes the section's
- * config on the member list and the light's main control.
+ * config on the member list and the light's main control. Each tile follows its own member's state; the section also
+ * follows the listed members (a member whose state arrives, or whose features change), until it leaves the window.
  */
 internal class MoreInfoMembersView(private val ctx: VitroCardContext, private val entityId: String) : LinearLayout(ctx.context) {
     private var shown: String? = null
+
+    /** The listed members' subscriptions, by entity id. */
+    private val subs = HashMap<String, () -> Unit>()
+
+    /**
+     * A member's tile would need a feature Vitro's tile doesn't draw ([MoreInfoMembers.UNDRAWN_FEATURES]): called once,
+     * with the reason, so the sheet hands the dialog to HA's frontend rather than show a tile without its control.
+     */
+    var onUndrawn: ((String) -> Unit)? = null
+    private var undrawnReported = false
 
     /** The light dialog's main control ([MoreInfoMembers.BRIGHTNESS] until the dialog switches it). */
     var mainControl: String = MoreInfoMembers.BRIGHTNESS
@@ -121,7 +136,15 @@ internal class MoreInfoMembersView(private val ctx: VitroCardContext, private va
 
     /** The tiles for [s], the group's state now. */
     fun bind(s: EntityState?) {
-        val tiles = MoreInfoMembers.memberIds(entityId, s)?.let { MoreInfoMembers.tiles(it, mainControl, ctx.store) }.orEmpty()
+        val ids = MoreInfoMembers.memberIds(entityId, s).orEmpty()
+        follow(ids)
+        val tiles = MoreInfoMembers.tiles(ids, mainControl, ctx.store)
+        val undrawn = tiles.flatMap { t -> t.getJSONArray("features").let { f -> (0 until f.length()).map { f.getJSONObject(it).getString("type") } } }
+            .firstOrNull { it in MoreInfoMembers.UNDRAWN_FEATURES }
+        if (undrawn != null && !undrawnReported) {
+            undrawnReported = true
+            onUndrawn?.invoke("a member's $undrawn tile feature")
+        }
         val key = tiles.joinToString("\n")
         if (key == shown) return
         shown = key
@@ -135,5 +158,26 @@ internal class MoreInfoMembersView(private val ctx: VitroCardContext, private va
                 if (i > 0) topMargin = gap
             })
         }
+    }
+
+    /** Follows [ids]' states (the store calls from any thread): each change binds the section again on the main thread. */
+    private fun follow(ids: List<String>) {
+        val wanted = ids.toSet()
+        subs.keys.filter { it !in wanted }.forEach { subs.remove(it)?.invoke() }
+        for (id in wanted) {
+            if (id in subs) continue
+            subs[id] = ctx.store.subscribe(id) { _ -> ctx.main.post { if (subs.containsKey(id)) bind(ctx.store[entityId]) } }
+        }
+    }
+
+    /** Stops following the members (the section is removed, or the sheet draws its body again). */
+    fun release() {
+        subs.values.forEach { it() }
+        subs.clear()
+    }
+
+    override fun onDetachedFromWindow() {
+        release()
+        super.onDetachedFromWindow()
     }
 }
