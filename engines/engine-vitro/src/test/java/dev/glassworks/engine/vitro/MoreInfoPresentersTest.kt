@@ -151,11 +151,6 @@ class MoreInfoPresentersTest {
         }
     }
 
-    /**
-     * HA's more-info-fan has a preset mode menu, a direction and an oscillation switch for the features behind them.
-     * The sheet draws none of them, so such a fan goes to HA's dialog, with its reason; a fan without them stays the
-     * sheet's. (A lock's Open button is the sheet's since #1908.)
-     */
     @Test
     fun aClimatesDialogIsTheSheetsWithEveryControl() {
         // #1906: more-info-climate ported (MoreInfoClimateView): its fan, swing and horizontal swing menus and its
@@ -179,7 +174,7 @@ class MoreInfoPresentersTest {
     }
 
     @Test
-    fun aLocksAndAFansDialogsAreTheSheetsOpenAndMenusIncluded() {
+    fun locksWithOpenAndFansWithMenusStayInTheSheet() {
         fun reason(id: String, vararg attrs: Pair<String, Any?>) = MoreInfoRoute.handOff(id, EntityState(id, "on", mapOf(*attrs)))
         // Since #1908: more-info-lock, ported (MoreInfoLockPresenter), draws its Open button.
         assertEquals(null, reason("lock.door"))
@@ -283,7 +278,6 @@ class MoreInfoPresentersTest {
             val features = (s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
             return when (domain) {
                 "siren" -> if (features and (4 or 8 or 16) != 0) "siren's advanced controls" else null
-                // Since: what HA's lock and fan dialogs have that the sheet doesn't draw goes to HA's frontend.
                 // Since #1908: more-info-lock is the sheet's, Open button and all (MoreInfoLockPresenter).
                 "lock" -> null
                 // Since #1908: more-info-fan is the sheet's, menus and all (MoreInfoFanPresenter).

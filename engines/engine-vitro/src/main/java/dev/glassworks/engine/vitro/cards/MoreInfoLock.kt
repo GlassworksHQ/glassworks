@@ -40,7 +40,7 @@ internal object MoreInfoLockPresenter : MoreInfoPresenter {
 }
 
 /**
- * `more-info-lock` (frontend 20261125.5, #1908): the state header, then `.controls` in the state color:
+ * `more-info-lock` (frontend 20261125.1, #1908): the state header, then `.controls` in the state color:
  * `ha-state-control-lock-toggle` (a vertical switch with the locked and unlocked state icons; two buttons while the
  * state is unknown), or for a jammed lock its state icon in a 144 px circle; a lock that opens gets the Open button
  * under it (tap once to arm it, "Really open?" for 5 s, then "Done" for 2 s). A jammed lock also gets Unlock and Lock
@@ -58,6 +58,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
     // ha-state-control-lock-toggle's `ha-control-switch`, `_isOn` its local state until the next state.
     private val toggle = HaControlSwitchView(ctx, "mdi:lock", "mdi:lock-open-variant")
     private var isOn = false
+    private var toggleRequest = 0L
 
     // Its two buttons while the state is `unknown`.
     private val unknownButtons = LinearLayout(ctx.context).apply {
@@ -132,19 +133,25 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
 
     private fun wire() {
         // `_valueChanged`: `_isOn` moves at once, then the protected service; it goes back if that doesn't go out.
-        toggle.onToggle = { on ->
+        fun requestToggle(on: Boolean) {
+            val request = ++toggleRequest
+            val state = boundState
             val before = isOn
             isOn = on
             bindToggle()
             call(if (on) "lock" else "unlock") {
-                isOn = before
-                bindToggle()
+                // A later tap or a newer state from HA takes precedence over this response.
+                if (request == toggleRequest && state === boundState && !released) {
+                    isOn = before
+                    bindToggle()
+                }
             }
             // `lock-service-called`: the Open button back to normal.
             setButtonState(ButtonState.NORMAL)
         }
-        lockButton.setOnGuardedClick { if (it.isEnabled) call("lock") }
-        unlockButton.setOnGuardedClick { if (it.isEnabled) call("unlock") }
+        toggle.onToggle = ::requestToggle
+        lockButton.setOnGuardedClick { if (it.isEnabled) requestToggle(true) }
+        unlockButton.setOnGuardedClick { if (it.isEnabled) requestToggle(false) }
         jammedUnlock.setOnGuardedClick { call("unlock") }
         jammedLock.setOnGuardedClick { call("lock") }
         // `_open`: the first tap arms it for 5 s ("Really open?"); a second sends `open` and shows "Done" for 2 s.
@@ -179,7 +186,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
             if (code != null) data.put("code", code)
             ctx.callServiceThen("lock", service, data, null) { ok -> if (!ok) ctx.main.post { if (!released) onCancel() } }
         }
-        if (s.attributes["code_format"] == null) {
+        if ((s.attributes["code_format"] as? String).isNullOrEmpty()) {
             send(null)
             return
         }
@@ -239,7 +246,6 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         boundState = s
         header.bind(s, MoreInfoStateHeader.stateOf(s, ctx.now()))
         val color = stateColor(s)
-        val unavailable = s.state == "unavailable"
         bindToggle()
         statusFill.setColor(CardSurface.withAlpha(color, 0.2f))
         statusIcon.setIcon(stateIcon(s, s.state), color)
@@ -247,8 +253,6 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         unlockButton.setIcon(stateIcon(s, "unlocked"))
         jammedBox.visibility = if (s.state == "jammed") VISIBLE else GONE
         bindOpen(s)
-        toggle.contentDescription = HaText.ui(if (isOn) "ui.card.lock.unlock" else "ui.card.lock.lock")
-        toggle.isEnabled = !unavailable
     }
 
     private fun bindToggle() {

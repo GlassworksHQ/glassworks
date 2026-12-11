@@ -68,7 +68,7 @@ internal fun EntityState?.supports(bit: Int): Boolean =
 
 /**
  * HA's feature bits the ported dialogs read: the climate's menus ([MoreInfoClimateView]) and the light's effect menu
- * ([MoreInfoLightView]). (No dialog sends a feature of its own to HA's frontend any more.)
+ * ([MoreInfoLightView]).
  */
 internal object MoreInfoGaps {
     /** HA's `ClimateEntityFeature` bits behind more-info-climate's menus ([MoreInfoClimateView]). */
