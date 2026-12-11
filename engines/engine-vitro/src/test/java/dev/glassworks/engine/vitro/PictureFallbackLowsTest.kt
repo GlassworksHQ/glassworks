@@ -62,9 +62,20 @@ class PictureFallbackLowsTest {
         java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
+    /** The server's first answer waits for this ([holdFirstAnswer]), when a test holds it. */
+    @Volatile private var heldFirst: java.util.concurrent.CountDownLatch? = null
+
+    /**
+     * The server holds its first answer until the latch is counted down: the load is still on its way when the test
+     * changes the sign-in, as "a load a sign-in change cut off" means. Without it, a fast answer is drawn before the
+     * change, nothing is cut off, and the picture is rightly not asked for again (#1916).
+     */
+    private fun holdFirstAnswer() = java.util.concurrent.CountDownLatch(1).also { heldFirst = it }
+
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             requests += ex.requestURI.path
+            if (requests.size == 1) heldFirst?.await(10, java.util.concurrent.TimeUnit.SECONDS)
             ex.responseHeaders.add("Content-Type", "image/png")
             ex.sendResponseHeaders(200, png.size.toLong())
             ex.responseBody.use { it.write(png) }
@@ -84,6 +95,7 @@ class PictureFallbackLowsTest {
     }
 
     @After fun stop() {
+        heldFirst?.countDown()
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
         server.stop(0)
         PictureFallback.forgetForTests()
@@ -123,9 +135,11 @@ class PictureFallbackLowsTest {
         val owner = View(activity)
         activity.setContentView(owner)
         val badge = EntityRowSupport.RowBadgePicture(owner)
+        val answer = holdFirstAnswer()
         badge.bind(ctx(), "/local/people/robin.png", isSquare = false)
         awaitRequests("/local/people/robin.png", 1)
         VitroImageCache.clear()
+        answer.countDown()
         settle()
         badge.bind(ctx(), "/local/people/robin.png", isSquare = false)
         awaitRequests("/local/people/robin.png", 2, "asked again at once")
@@ -137,10 +151,12 @@ class PictureFallbackLowsTest {
         fun state(v: String) = EntityState("person.robin", v, mapOf("friendly_name" to "Robin", "entity_picture" to "/local/people/robin.png"))
         store.putLocal(state("home"))
         val tile = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "person.robin", "show_entity_picture": true}""")))
+        val answer = holdFirstAnswer()
         activity.setContentView(tile)
         shadowOf(Looper.getMainLooper()).idle()
         awaitRequests("/local/people/robin.png", 1)
         VitroImageCache.clear()
+        answer.countDown()
         settle()
         store.putLocal(state("not_home"))
         shadowOf(Looper.getMainLooper()).idle()
