@@ -185,10 +185,18 @@ class VitroFallbackReturnTest {
     /**
      * The native dashboard stays drawn through a page change, so the core holds no picture of it. The web fallback is a
      * browser: the core holds one, but only of a page it has painted, never of the empty session it was just given.
+     * Until then it is the native dashboard the page left (#1905): with no picture at all, the core covered the panel
+     * with its "Connecting to Home Assistant" screen while HA's frontend loaded. Its size is the page's, so the view here
+     * gets one.
      */
     @Test fun theNativeViewKeepsThePageThroughALoadAndTheFallbackOnlyOnceItHasPainted() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
+        page.view.measure(
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+        )
+        page.view.layout(0, 0, 400, 300)
         assertTrue("native: the page stays by itself", page.keepsPageThroughLoad)
         page.load(wall)
         idle()
@@ -200,7 +208,10 @@ class VitroFallbackReturnTest {
         assertFallback(page, fp)
         assertFalse("the fallback is a browser", page.keepsPageThroughLoad)
         fp.picture = android.graphics.Bitmap.createBitmap(4, 2, android.graphics.Bitmap.Config.ARGB_8888)
-        assertEquals("nothing painted in its new session yet: no picture", null, capture(page))
+        val left = capture(page)
+        assertNotNull("nothing painted in its new session yet: the dashboard it left", left)
+        assertNotSame("never the fallback's empty session", fp.picture, left)
+        assertEquals(400, left!!.width)
         fb.fallbackOpen().host.onFirstPaint()
         assertEquals("painted: its picture", fp.picture, capture(page))
 
