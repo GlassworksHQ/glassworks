@@ -644,6 +644,7 @@ class VitroEngineTest {
 
         // Back to the native dashboard view: Vitro's view returns without reloading or opening another fallback.
         page.load("$base/wall-test/living")
+        settleHandoff()
         assertEquals(View.VISIBLE, vv.visibility)
         assertEquals(View.GONE, fp.view.visibility)
         assertEquals(2, fp.loads.size)

@@ -739,6 +739,15 @@ class RecordingEngine(
     override fun isContentProcess(processName: String): Boolean = processName.endsWith(":tab")
 }
 
+/**
+ * Runs the main looper on past the hand-off's fade (#1892): coming back from HA's frontend, the native view fades in over
+ * HA's page, which goes once it's in ([HandoffCurtain.FADE_MS]).
+ */
+fun settleHandoff() {
+    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        .idleFor(java.time.Duration.ofMillis(HandoffCurtain.FADE_MS + 2 * HandoffCurtain.FRAME_MS))
+}
+
 class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null) : Page {
     override val view: View = FrameLayout(activity)
     val loads = CopyOnWriteArrayList<String>()

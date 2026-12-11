@@ -109,6 +109,7 @@ class VitroFallbackReturnTest {
     private fun RecordingEngine.islandPages() = pages.filterIndexed { i, _ -> opens[i].background == Color.TRANSPARENT }
 
     private fun assertNative(page: Page, fp: RecordingPage) {
+        settleHandoff()
         assertEquals("the native view is in front", View.VISIBLE, vitroView(page).visibility)
         assertEquals("the fallback page is gone", View.GONE, fp.view.visibility)
     }
