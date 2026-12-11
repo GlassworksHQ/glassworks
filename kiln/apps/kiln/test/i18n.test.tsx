@@ -110,16 +110,15 @@ describe('screens', () => {
         </Shell>
       </I18nProvider>,
     );
-    await act(() => new Promise((r) => setTimeout(r, 0)));
-    expect(screen.getByRole('heading', { name: 'Neu beginnen?' })).toBeTruthy();
+    // the catalogs load by dynamic import: as long as that takes on a busy machine
+    expect(await screen.findByRole('heading', { name: 'Neu beginnen?' }, { timeout: 2000 })).toBeTruthy();
     expect(screen.getByText('Schritt 2 von 3')).toBeTruthy();
     expect(document.documentElement.lang).toBe('de');
     expect(document.documentElement.hasAttribute(PENDING_ATTR)).toBe(false);
 
     // the open dialog hides the rest from the accessibility tree, the picker with it
     fireEvent.change(screen.getByRole('combobox', { name: 'Sprache', hidden: true }), { target: { value: 'en' } });
-    await act(() => new Promise((r) => setTimeout(r, 0)));
-    expect(screen.getByRole('heading', { name: 'Start over?' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Start over?' }, { timeout: 2000 })).toBeTruthy();
     expect(screen.getByText('Step 2 of 3')).toBeTruthy();
     expect(localStorage.getItem(LANG_KEY)).toBe('en');
   });
