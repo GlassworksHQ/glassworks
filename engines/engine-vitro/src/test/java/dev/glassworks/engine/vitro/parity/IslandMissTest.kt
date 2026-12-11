@@ -145,6 +145,42 @@ class IslandMissTest {
         assertEquals(DRAWN, outcome(vit, 1, blackWeb))
     }
 
+    /**
+     * A card holding two islands side by side (#1599): one slot, 300 x 80 at (10, 10), its islands at x 10..149 and
+     * 170..309 with HA's page in the gap. The run counts it undrawn, and missed, when either island is black to its
+     * bottom ([IslandComposite.slotPartlyComposited]). Where HA's card is black in the same places, the islands drew
+     * what HA draws (a card whose own background is pure black): judged, as a single island's black band is.
+     */
+    @Test
+    fun aStackOfIslandsBlackWhereHaIsTooIsJudgedAndOneHaDrawsIsMissed() {
+        val sw = 400; val sh = 100
+        val slot = intArrayOf(10, 10, 300, 80)
+        val left = intArrayOf(10, 10, 140, 80)
+        val right = intArrayOf(170, 10, 140, 80)
+        fun shot(vararg fills: Pair<IntArray, (Int, Int) -> Int>): Capture {
+            val px = IntArray(sw * sh) { page }
+            for ((r, f) in fills) for (y in 0 until r[3]) for (x in 0 until r[2]) px[(r[1] + y) * sw + r[0] + x] = f(x, y)
+            return Capture(px, sw, sh) { slot }
+        }
+        val black: (Int, Int) -> Int = { _, _ -> IslandComposite.BLACK }
+        val vit = JSONObject()
+            .put("screen", JSONObject().put("w", sw).put("h", sh).put("density", 1.0))
+            .put("dump", JSONObject().put("slots", JSONArray().put(JSONObject()
+                .put("x", 10).put("y", 10).put("w", 300).put("h", 80).put("island", true)
+                .put("islandRects", JSONArray().put(JSONArray(left.toList())).put(JSONArray(right.toList()))))))
+            .put("undrawnIslands", JSONArray(listOf(0)))
+            .put("missedIslands", JSONArray(listOf(0)))
+        val vitroBlack = shot(left to black, right to black)
+        fun card(web: Capture) = DeviceParityReportTest.islandOutcome(vit, listOf(0), listOf(0), web, vitroBlack)
+        assertEquals(DRAWN, card(shot(left to black, right to black)))
+        assertEquals(MISSED, card(shot(left to ::drawn, right to ::drawn)))
+        // HA black under one island only: the other island wasn't drawn.
+        assertEquals(MISSED, card(shot(left to black, right to ::drawn)))
+        // Without its islands' rects (an older result), only the slot counts: HA's slot isn't black all across.
+        vit.getJSONObject("dump").getJSONArray("slots").getJSONObject(0).remove("islandRects")
+        assertEquals(MISSED, card(shot(left to black, right to black)))
+    }
+
     @Test
     fun aMissedSlotOutweighsTheCardsOtherSlots() {
         val vit = vitroResult(passes(7_000).first.facts(reported = true))

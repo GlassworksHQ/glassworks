@@ -145,4 +145,14 @@ class IslandCompositeTest {
         assertFalse(partial(stackShot(left to card, right to card), islands = listOf(off)))
         assertFalse(partial(stackShot(), islands = listOf(intArrayOf(-500, -500, 10, 10))))
     }
+
+    @Test
+    fun anIslandWhollyOffTheScreenIsNotLookedAt() {
+        // A swipe-card's next page: its island is shown, but past the screen's right edge. Nothing of it is on the
+        // capture, so the screen's own edge (black here, all down its last columns) never stands in for it.
+        val px = stackShot(left to card, right to card, intArrayOf(stackW - 4, 0, 4, stackH) to IslandComposite.BLACK)
+        assertFalse(partial(px, islands = listOf(left, right, intArrayOf(stackW + 40, 20, 486, 240))))
+        assertFalse(partial(px, islands = listOf(intArrayOf(-600, 20, 486, 240))))
+        assertFalse(partial(px, islands = listOf(intArrayOf(40, stackH + 30, 486, 240))))
+    }
 }
