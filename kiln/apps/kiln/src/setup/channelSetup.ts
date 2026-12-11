@@ -3,6 +3,7 @@
 // through adb) or the LAN (the panel's own page, #34): only `open` differs.
 import { kilnSignInUrl, NOT_PAIRED, NotSent, openSignInWindow, Refused, validHaUrl, type SetupChannel, type SetupState, type WifiNetwork } from '@glassworks/setup-channel';
 import type { Setup } from '../wizard/state';
+import { setupText as t } from '../i18n/setup';
 import { radioPlan, type PanelApp } from './radioPlan';
 
 export interface ChannelSetupDeps {
@@ -79,17 +80,15 @@ export interface WifiSteps {
  * The panel's page once the network is sent: the join closes the panel's setup Wi-Fi, and this page's connection with
  * it, within moments, so this is the page's last word (issue 460).
  */
-export const joinNote = (ssid: string) =>
-  `The panel is switching to ${ssid} now. This page can't follow it across networks, so continue on the panel's screen and reconnect this device to your regular Wi-Fi.`;
+export const joinNote = (ssid: string) => t('wifi.lan.joinNote', { ssid });
 
 /** How long after a join the page asks whether the panel is still on its setup Wi-Fi (the join didn't happen). */
 export const JOIN_CHECK_MS = 45_000;
 
 /** The panel answered [JOIN_CHECK_MS] after a join: its setup Wi-Fi is still up, so it didn't join. */
-export const stillOnHotspot = (ssid: string) =>
-  `The panel still has its setup Wi-Fi up, so it didn't join ${ssid}. Check the network and password, and try again.`;
+export const stillOnHotspot = (ssid: string) => t('wifi.lan.stillOnHotspot', { ssid });
 
-const NOT_AN_ADDRESS = 'That doesn\'t look like a web address (http://… or https://…).';
+const notAnAddress = () => t('ha.error.notAnAddress');
 const hasDashboardChoice = (ha: SetupState['ha']) => (ha.dashboards?.length ?? 0) > 1;
 
 export class ChannelSetup {
@@ -219,7 +218,7 @@ export class ChannelSetup {
 
   /** The networks the panel sees, from a fresh scan. */
   async scanWifi(): Promise<void> {
-    const looking = { phase: 'wifi' as const, over: 'lan' as const, status: 'Looking for networks the panel can see…' };
+    const looking = { phase: 'wifi' as const, over: 'lan' as const, status: t('wifi.looking') };
     this.d.show(looking);
     let networks: WifiNetwork[] = [];
     try { networks = await this.request((x) => x.scanWifi()); } catch (e) {
@@ -227,7 +226,7 @@ export class ChannelSetup {
       if (e.message === NOT_PAIRED) { this.d.show({ ...looking, status: e.message }); return; }
     }
     if (!this.d.here() || this.d.phase().phase !== 'wifi') return;
-    this.d.show({ ...looking, networks, status: networks.length ? `${networks.length} in range of the panel` : 'No networks found. Choose manual entry to type a network name.' });
+    this.d.show({ ...looking, networks, status: networks.length ? t('wifi.inRange', { count: networks.length }) : t('wifi.noneFound') });
   }
 
   /**
@@ -237,14 +236,14 @@ export class ChannelSetup {
   async joinWifi(ssid: string, psk: string): Promise<void> {
     const s = this.d.phase();
     if (s.phase !== 'wifi') return;
-    if (!ssid) { this.d.show({ ...s, joining: { ssid, step: 'err', error: 'Choose a network or enter its name.' } }); return; }
+    if (!ssid) { this.d.show({ ...s, joining: { ssid, step: 'err', error: t('wifi.error.noNetwork') } }); return; }
     this.d.show({ ...s, joining: { ssid, step: 'sent' } });
     try {
       await this.channel!.joinWifi(ssid, psk);
     } catch (e) {
       if (e instanceof Refused) { this.d.show({ ...s, joining: { ssid, step: 'err', error: e.message } }); return; }
       // Never written: the panel has nothing, so this is an error to try again from, not a join under way.
-      if (e instanceof NotSent) { this.d.show({ ...s, joining: { ssid, step: 'err', error: 'Lost connection to the panel before sending the network. Try again.' } }); return; }
+      if (e instanceof NotSent) { this.d.show({ ...s, joining: { ssid, step: 'err', error: t('wifi.error.notSent') } }); return; }
       // Written, but no answer: the panel may have closed its hotspot as it joined
     }
     this.d.show({ ...s, joining: { ssid, step: 'join' }, joinNote: joinNote(ssid) });
@@ -277,10 +276,10 @@ export class ChannelSetup {
   signIn(url: string): void {
     const s = this.d.phase();
     if (s.phase !== 'ha') return;
-    if (!validHaUrl(url)) { this.haState({ ...this.channel!.state!, ha: s.ha }, { error: NOT_AN_ADDRESS }); return; }
+    if (!validHaUrl(url)) { this.haState({ ...this.channel!.state!, ha: s.ha }, { error: notAnAddress() }); return; }
     const here = this.d.signInHere;
     const tab = here ? null : (this.d.openTab ?? (() => openSignInWindow()))('about:blank');
-    const note = here ? 'Opening Home Assistant sign-in. You\'ll return here automatically once you\'re signed in.' : 'Sign in to Home Assistant in the window that opened. This step moves on by itself once the panel is signed in.';
+    const note = here ? t('ha.signIn.here') : t('ha.signIn.window');
     this.d.show({ ...s, error: undefined, signingIn: true, note });
     const g = this.gen;
     // The person may have moved on (or the session closed) while the address was saved: then the sign-in is dropped,
@@ -297,10 +296,10 @@ export class ChannelSetup {
         else {
           // The panel's own page (above) signs in on its own address and needs no `signinUrl`, which the panel leaves
           // out when it has no Wi-Fi IPv4 address. Kiln's window needs it: it is Kiln's only way there.
-          if (!st.ha.signinUrl) throw new Error('The panel doesn\'t have a sign-in page ready yet. Make sure it is connected to Wi-Fi and try again.');
+          if (!st.ha.signinUrl) throw new Error(t('ha.error.noSignInPage'));
           const to = kilnSignInUrl(st.ha.signinUrl);
           const w = tab ?? window.open(to, '_blank');
-          if (!w) throw new Error('The browser blocked the sign-in window. Allow pop-ups for this page, then sign in again.');
+          if (!w) throw new Error(t('ha.error.popUpBlocked'));
           if (tab) tab.location.href = to;
           this.watchWindow(w);
         }
@@ -319,7 +318,7 @@ export class ChannelSetup {
     const currentDashboard = this.channel?.state?.ha.dashboard ?? 'Default';
     const dashboardChanged = !!dashboard && dashboard !== currentDashboard && dashboard !== 'Custom';
     if (urlChanged) {
-      if (!validHaUrl(url)) { this.d.show({ ...s, error: NOT_AN_ADDRESS }); return; }
+      if (!validHaUrl(url)) { this.d.show({ ...s, error: notAnAddress() }); return; }
       this.d.show({ ...s, busy: true, error: undefined });
       try { await this.request((x) => x.setHa(url)); } catch (e) { this.d.show({ ...s, busy: false, error: (e as Error).message }); return; }
     }
@@ -357,7 +356,7 @@ export class ChannelSetup {
       void this.request((x) => x.getState()).catch(() => undefined).then((st) => {
         const cur = waiting();
         if (!cur || st?.ha.signedIn) return;
-        this.d.show({ ...cur, signingIn: false, note: 'The sign-in window closed before the panel was signed in. Sign in again.' });
+        this.d.show({ ...cur, signingIn: false, note: t('ha.signIn.closed') });
       });
     }, 1000);
   }
@@ -442,7 +441,7 @@ export class ChannelSetup {
     if (!st.radio) { await this.d.done(); return; }
     this.d.show({
       phase: 'radio', radio: st.radio,
-      note: st.radio.helper ? `Current status: ${st.radio.status}` : 'Only Off is available until the panel\'s system software is updated with Kiln.',
+      note: st.radio.helper ? t('radio.status', { status: st.radio.status }) : t('radio.onlyOff'),
     });
   }
 
@@ -455,7 +454,7 @@ export class ChannelSetup {
     // keeping the mode still answers the panel's radio step (a fresh panel left on Off); an app that
     // doesn't say whether it's answered restarts the radio on a same-mode request, so it's left alone
     if (mode !== was.mode || was.answered === false) {
-      this.d.show({ ...s, busy: true, note: mode !== was.mode ? 'Switching the radio…' : s.note, error: undefined });
+      this.d.show({ ...s, busy: true, note: mode !== was.mode ? t('radio.switching') : s.note, error: undefined });
       try {
         const r = await this.request((x) => x.setRadio(mode));
         if (stale()) return;

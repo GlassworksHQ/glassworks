@@ -10,9 +10,14 @@ import { StartOverDialog } from '../src/components/Nav';
 import { Shell } from '../src/components/Shell';
 import { AVAILABLE, LANG_KEY, PENDING_ATTR } from '../src/i18n/available';
 import { earlyScript } from '../src/i18n/early';
-import { I18nProvider, type Namespace } from '../src/i18n/I18n';
+import { I18nProvider, useLanguage, useText, type Namespace } from '../src/i18n/I18n';
 import { loadKiln } from '../src/i18n/kiln';
-import { loadSetup } from '../src/i18n/setup';
+import { rich } from '../src/i18n/rich';
+import { loadSetup, setupText, useSetupT } from '../src/i18n/setup';
+import { LanPage } from '../src/lan/LanPage';
+import { FULL_RAIL, RAN_OUT, type LanSession, type LanView } from '../src/lan/lanSession';
+import { joinNote } from '../src/setup/channelSetup';
+import { radioPlan } from '../src/setup/radioPlan';
 
 afterEach(() => {
   cleanup();
@@ -105,16 +110,15 @@ describe('screens', () => {
         </Shell>
       </I18nProvider>,
     );
-    await act(() => new Promise((r) => setTimeout(r, 0)));
-    expect(screen.getByRole('heading', { name: 'Neu beginnen?' })).toBeTruthy();
+    // the catalogs load by dynamic import: as long as that takes on a busy machine
+    expect(await screen.findByRole('heading', { name: 'Neu beginnen?' }, { timeout: 2000 })).toBeTruthy();
     expect(screen.getByText('Schritt 2 von 3')).toBeTruthy();
     expect(document.documentElement.lang).toBe('de');
     expect(document.documentElement.hasAttribute(PENDING_ATTR)).toBe(false);
 
     // the open dialog hides the rest from the accessibility tree, the picker with it
     fireEvent.change(screen.getByRole('combobox', { name: 'Sprache', hidden: true }), { target: { value: 'en' } });
-    await act(() => new Promise((r) => setTimeout(r, 0)));
-    expect(screen.getByRole('heading', { name: 'Start over?' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Start over?' }, { timeout: 2000 })).toBeTruthy();
     expect(screen.getByText('Step 2 of 3')).toBeTruthy();
     expect(localStorage.getItem(LANG_KEY)).toBe('en');
   });
@@ -132,7 +136,7 @@ describe('screens', () => {
   it("keep a namespace that never loads in English, and still apply the others and show the page", async () => {
     document.documentElement.setAttribute(PENDING_ATTR, '');
     render(
-      <I18nProvider loaders={{ setup: () => new Promise(() => {}), kiln: loadKiln }} initial={undefined} timeoutMs={20}>
+      <I18nProvider loaders={{ setup: () => new Promise(() => {}), kiln: async () => read('kiln', 'de') }} initial={undefined} timeoutMs={20}>
         <Shell steps={steps} level={1}>
           <StartOverDialog open onOpenChange={() => {}} onConfirm={() => {}} resets={[]} keeps={[]} the="the panel" />
         </Shell>
@@ -164,5 +168,91 @@ describe('screens', () => {
     await act(async () => { finishGerman(read('kiln', 'de')); await new Promise((r) => setTimeout(r, 0)); });
     expect(pick().value).toBe('en');
     expect(screen.getByText('Step 2 of 3')).toBeTruthy();
+  });
+});
+
+// A session's text (made.ts): English in its state, the person's language on screen.
+const german = () => ({ lang: 'de', catalogs: { setup: read('setup', 'de'), kiln: read('kiln', 'de') } });
+
+function Show({ s }: { s?: string }) {
+  const tx = useText();
+  const { choose } = useLanguage();
+  return <><p data-testid="shown">{tx(s)}</p><button type="button" onClick={() => choose?.('en')}>en</button></>;
+}
+
+describe('text made outside React', () => {
+  it('stays English in the state, and shows in the language picked, following a new pick', async () => {
+    const note = joinNote('Home Net');
+    expect(note).toBe("The panel is switching to Home Net now. This page can't follow it across networks, so continue on the panel's screen and reconnect this device to your regular Wi-Fi.");
+    render(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s={note} /></I18nProvider>);
+    expect(screen.getByTestId('shown').textContent).toBe(format(read('setup', 'de')['wifi.lan.joinNote']!, { ssid: 'Home Net' }));
+    fireEvent.click(screen.getByRole('button', { name: 'en' }));
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    expect(screen.getByTestId('shown').textContent).toBe(note);
+  });
+
+  it("translates the arguments it names as made, and leaves the panel's own words as they are", () => {
+    const nested = setupText('radio.status', { status: setupText('radio.switching') }, ['status']);
+    const { rerender } = render(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s={nested} /></I18nProvider>);
+    expect(screen.getByTestId('shown').textContent).toBe('Aktueller Status: Funk wird umgeschaltet…');
+    rerender(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s="Zigbee coordinator, 3 devices" /></I18nProvider>);
+    expect(screen.getByTestId('shown').textContent).toBe('Zigbee coordinator, 3 devices');
+  });
+
+  it("keeps a network's name as it is, even one that reads like a text Kiln made (CodeRabbit on #1949)", () => {
+    const ssid = setupText('lan.connectingNote'); // "Connecting to the panel.", a valid SSID
+    render(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s={joinNote(ssid)} /></I18nProvider>);
+    expect(screen.getByTestId('shown').textContent).toBe(format(read('setup', 'de')['wifi.lan.joinNote']!, { ssid: 'Connecting to the panel.' }));
+  });
+
+  it("names the device by its Noun: English's text in the state, the language's own on screen (#1948)", () => {
+    const sending = setupText('wifi.lan.sending', { the: { text: 'das Panel', forms: { dat: 'dem Panel' }, en: 'the panel' } });
+    expect(sending).toBe('Sending to the panel…');
+    render(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s={sending} /></I18nProvider>);
+    expect(screen.getByTestId('shown').textContent).toBe(format(read('setup', 'de')['wifi.lan.sending']!, { the: 'das Panel' }));
+  });
+
+  it('carries a radio plan whole into another language', () => {
+    const plan = radioPlan('zigbee_tcp', '192.0.2.10', 'http://homeassistant.local:8123', '')!;
+    expect(plan.steps[0]!.title).toBe('First, add the panel to Home Assistant');
+    render(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s={plan.steps[0]!.title} /></I18nProvider>);
+    expect(screen.getByTestId('shown').textContent).toBe('Füge zuerst das Panel zu Home Assistant hinzu');
+  });
+});
+
+describe("the panel's setup page (/setup)", () => {
+  const page = (view: LanView) => {
+    const state = { view, rail: FULL_RAIL };
+    const lan = { subscribe: () => () => {}, get: () => state } as unknown as LanSession;
+    return render(<I18nProvider loaders={{ setup: loadSetup }} initial={{ lang: 'de', catalogs: { setup: read('setup', 'de') } }}><LanPage lan={lan} /></I18nProvider>);
+  };
+
+  it("speaks the phone's language: its title, rail, screens, and the session's notes", () => {
+    page({ at: 'pair', open: true, shown: false, note: RAN_OUT });
+    expect(document.title).toBe('Dieses Panel einrichten · Glassworks');
+    expect(screen.getByRole('heading', { name: 'Mit dem Panel koppeln' })).toBeTruthy();
+    expect(screen.getByText(read('setup', 'de')['lan.pair.ranOut']!)).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Schritte' }).textContent).toContain('WLAN');
+    expect(screen.getByRole('button', { name: 'Code auf dem Panel anzeigen' })).toBeTruthy();
+  });
+
+  it('draws the markup inside a sentence where the language puts it', () => {
+    const { container } = page({ at: 'pair', open: false, shown: false });
+    expect(container.querySelector('.lede b')!.textContent).toBe('Einrichtung über das Netzwerk erlauben');
+    expect(container.querySelector('.lede')!.textContent).toBe(format(read('setup', 'de')['lan.pair.off.body']!, { allow: 'Einrichtung über das Netzwerk erlauben' }));
+  });
+});
+
+describe('rich', () => {
+  function Bold() {
+    const t = useSetupT();
+    return <p data-testid="rich">{rich(t, 'lan.pair.off.body', { allow: <b>{t('lan.pair.off.allow')}</b> })}</p>;
+  }
+
+  it('is the English sentence with the markup in place, without a provider', () => {
+    render(<Bold />);
+    const p = screen.getByTestId('rich');
+    expect(p.querySelector('b')!.textContent).toBe('Allow setup over the network');
+    expect(p.textContent).toMatch(/^Home Assistant has already added this panel, so it only pairs with a browser when you allow it\. Choose Allow setup over the network on the panel's device page/);
   });
 });

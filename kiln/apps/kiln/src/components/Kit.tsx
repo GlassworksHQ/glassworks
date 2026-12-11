@@ -7,6 +7,8 @@
 // Nothing here names a frame: the words come in from the frame's data.
 import * as Collapsible from '@radix-ui/react-collapsible';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { rich } from '../i18n/rich';
+import { useSetupT } from '../i18n/setup';
 
 /* ------------------------------------------------------------------ glyphs */
 
@@ -41,9 +43,13 @@ export function typicalSeconds(t?: string): number | undefined {
  * frame's words; a frame that gives none shows nothing here.
  */
 export function Usually({ time, id }: { time?: string; id?: string }) {
+  const t = useSetupT();
   if (!time) return null;
-  return <span className="usual" id={id}><ClockGlyph />{`Usually ${time.charAt(0).toLowerCase()}${time.slice(1)}`}</span>;
+  return <span className="usual" id={id}><ClockGlyph />{t('kit.usually', { time: lowerFirst(time) })}</span>;
 }
+
+/** The frame's time words inside a sentence ("About 10 minutes" → "about 10 minutes"). */
+const lowerFirst = (s: string) => `${s.charAt(0).toLowerCase()}${s.slice(1)}`;
 
 /** m:ss, as a person reads a timer. */
 export const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
@@ -90,7 +96,6 @@ export function useForward(at: number): number {
   return max.current;
 }
 
-const META: Record<RowState, string> = { done: 'Done', now: 'Now', turn: 'Your turn', next: '', bad: 'Stopped' };
 
 /**
  * The one way Kiln shows work: "Step 2 of 5", a bar, then every step with its mark and its word (Done, Now, Your turn,
@@ -104,11 +109,13 @@ export function Progress({ rows, label, aside, live = true }: {
   /** `false`: the screen announces its steps in its own words. */
   live?: boolean;
 }) {
+  const t = useSetupT();
+  const meta = (s: RowState) => (s === 'next' ? '' : t(`kit.progress.state.${s}`));
   const at = rows.findIndex((r) => r.state !== 'done');
   const cur = at >= 0 ? rows[at] : undefined;
   const done = at < 0 ? rows.length : at;
   const whole = rows.length ? Math.min(100, Math.round(((done + (cur?.state === 'now' ? cur.x ?? 0 : 0)) / rows.length) * 100)) : 100;
-  const count = cur ? `Step ${at + 1} of ${rows.length}` : 'All done';
+  const count = cur ? t('kit.progress.stepOf', { at: at + 1, count: rows.length }) : t('kit.progress.allDone');
   return (
     <div className="progress">
       <div className="progress-head">
@@ -116,7 +123,7 @@ export function Progress({ rows, label, aside, live = true }: {
         {aside && <span className="progress-time">{aside}</span>}
       </div>
       <div className={`meter${cur?.state === 'bad' ? ' bad' : ''}`} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={whole}
-        aria-valuetext={cur ? `${count}: ${cur.label}` : count}>
+        aria-valuetext={cur ? t('kit.progress.now', { count, label: cur.label }) : count}>
         <i style={{ width: `${Math.max(2, whole)}%` }} />
       </div>
       <ol className="plist" aria-label={label}>
@@ -129,12 +136,12 @@ export function Progress({ rows, label, aside, live = true }: {
                 <span className="plabel">{r.label}</span>
                 {(r.state === 'now' || r.state === 'turn' || r.state === 'bad') && r.note && <span className="pnote">{r.note}</span>}
               </span>
-              <span className="pmeta">{pct ?? (r.state === 'next' ? r.time ?? '' : META[r.state])}</span>
+              <span className="pmeta">{pct ?? (r.state === 'next' ? r.time ?? '' : meta(r.state))}</span>
             </li>
           );
         })}
       </ol>
-      {live && <p className="visually-hidden" role="status">{cur ? `${count}: ${cur.label}. ${META[cur.state]}.` : count}</p>}
+      {live && <p className="visually-hidden" role="status">{cur ? t('kit.progress.said', { count, label: cur.label, state: meta(cur.state) }) : count}</p>}
     </div>
   );
 }
@@ -146,12 +153,13 @@ export function Progress({ rows, label, aside, live = true }: {
  * same words in the same place.
  */
 export function Hands({ the, children }: { the: string; children?: ReactNode }) {
+  const t = useSetupT();
   return (
     <div className="hands" role="note">
       <span className="ico"><PlugGlyph /></span>
       <span className="grow">
-        <b>Nothing to do but wait</b>
-        <span>{children ?? `Keep ${the} plugged in and this tab open until it’s done.`}</span>
+        <b>{t('kit.hands.title')}</b>
+        <span>{children ?? t('kit.hands.body', { the })}</span>
       </span>
     </div>
   );
@@ -174,6 +182,7 @@ export function Wait({ what, typical, note, longer, now }: {
   longer?: string;
   now?: () => number;
 }) {
+  const t = useSetupT();
   const sec = useElapsed(now ? { now } : {});
   const max = typicalSeconds(typical);
   const over = max !== undefined && sec > max * 1.25;
@@ -183,10 +192,10 @@ export function Wait({ what, typical, note, longer, now }: {
       <span className="grow">
         <b role="status">{what}</b>
         <span className="wait-time">
-          {typical && <span>{`Usually ${typical.charAt(0).toLowerCase()}${typical.slice(1)}`}</span>}
-          <span className="wait-clock" aria-hidden="true">{`${clock(sec)} so far`}</span>
+          {typical && <span>{t('kit.usually', { time: lowerFirst(typical) })}</span>}
+          <span className="wait-clock" aria-hidden="true">{t('kit.wait.soFar', { time: clock(sec) })}</span>
         </span>
-        <span className="wait-note">{over ? longer ?? 'This is taking longer than usual. That can still be normal, and Kiln keeps checking.' : note}</span>
+        <span className="wait-note">{over ? longer ?? t('kit.wait.longer') : note}</span>
       </span>
     </div>
   );
@@ -224,11 +233,12 @@ export function Note({ tone = 'info', title, children, action, icon, role }: {
  * screen when the browser runs on one of those systems. Nothing on macOS or when the frame gives none.
  */
 export function DriverNote({ os, line, guide }: { os: 'win' | 'linux' | 'other'; line?: string; guide?: string }) {
+  const t = useSetupT();
   if (os === 'other' || !line) return null;
   return (
-    <Note tone="info" title={os === 'win' ? 'One-time USB setup on Windows' : 'One-time USB setup on Linux'}>
+    <Note tone="info" title={os === 'win' ? t('kit.driver.windows') : t('kit.driver.linux')}>
       {line}
-      {guide && <>{' '}<a className="link" href={guide} target="_blank" rel="noopener">Setup guide</a></>}
+      {guide && <>{' '}<a className="link" href={guide} target="_blank" rel="noopener">{t('kit.driver.guide')}</a></>}
     </Note>
   );
 }
@@ -239,15 +249,16 @@ export function DriverNote({ os, line, guide }: { os: 'win' | 'linux' | 'other';
  * A physical procedure, one numbered step per line. Each step can be ticked off while the person's hands are busy:
  * a mark for them only, nothing Kiln acts on.
  */
-export function Instructions({ steps, label = 'Steps' }: { steps: readonly ReactNode[]; label?: string }) {
+export function Instructions({ steps, label }: { steps: readonly ReactNode[]; label?: string }) {
+  const t = useSetupT();
   const [ticked, setTicked] = useState<readonly boolean[]>(() => steps.map(() => false));
   const next = ticked.findIndex((x) => !x);
   return (
-    <ol className="isteps" aria-label={label}>
+    <ol className="isteps" aria-label={label ?? t('kit.steps')}>
       {steps.map((s, i) => (
         <li key={i} className={ticked[i] ? 'ticked' : i === next ? 'up' : undefined}>
-          <button type="button" className="inum" aria-pressed={!!ticked[i]} aria-label={`Step ${i + 1}${ticked[i] ? ', done' : ''}`}
-            onClick={() => setTicked((t) => t.map((x, j) => (j === i ? !x : x)))}>
+          <button type="button" className="inum" aria-pressed={!!ticked[i]} aria-label={ticked[i] ? t('kit.steps.done', { n: i + 1 }) : t('kit.steps.step', { n: i + 1 })}
+            onClick={() => setTicked((was) => was.map((x, j) => (j === i ? !x : x)))}>
             {ticked[i] ? <CheckGlyph size={13} /> : i + 1}
           </button>
           <span className="itext">{s}</span>
@@ -262,18 +273,19 @@ export function Instructions({ steps, label = 'Steps' }: { steps: readonly React
  * list shows it when that isn't the device's own name ("Android", a USB id); `short`: the device's name otherwise.
  */
 export function BrowserAsk({ listed, short, the, children }: { listed?: string; short: string; the: string; children?: ReactNode }) {
+  const t = useSetupT();
   return (
     <div className="ask" role="note">
       <div className="ask-mock" aria-hidden="true">
-        <span className="ask-top">Kiln wants to connect</span>
-        <span className="ask-row"><span className="ask-dot" />{listed ?? short}<span className="ask-pick">Pick this</span></span>
-        <span className="ask-btns"><i>Cancel</i><i className="on">Connect</i></span>
+        <span className="ask-top">{t('kit.ask.mock.title')}</span>
+        <span className="ask-row"><span className="ask-dot" />{listed ?? short}<span className="ask-pick">{t('kit.ask.mock.pick')}</span></span>
+        <span className="ask-btns"><i>{t('kit.ask.mock.cancel')}</i><i className="on">{t('kit.ask.mock.connect')}</i></span>
       </div>
       <span className="grow">
-        <b>Your browser asks next</b>
+        <b>{t('kit.ask.title')}</b>
         <span>{children ?? (listed
-          ? <>It shows a list of devices. Pick <code>{listed}</code>, which is {the}, then click Connect.</>
-          : <>It shows a list of devices. Pick {the}, then click Connect.</>)}</span>
+          ? rich(t, 'kit.ask.listed', { listed: <code>{listed}</code> }, { the })
+          : t('kit.ask.body', { the }))}</span>
       </span>
     </div>
   );
@@ -282,11 +294,13 @@ export function BrowserAsk({ listed, short, the, children }: { listed?: string; 
 /* ------------------------------------------------------------------ errors */
 
 /** Raw details and the log, closed until asked for: what happened in Kiln's words is on the screen, this is for help. */
-export function Details({ children, label = 'Details' }: { children: ReactNode; label?: string }) {
+export function Details({ children, label, hide }: { children: ReactNode; label?: string; hide?: string }) {
+  const t = useSetupT();
   const [open, setOpen] = useState(false);
+  const shown = open ? hide ?? (label ? t('kit.details.hideLabel', { label: label.toLowerCase() }) : t('kit.details.hide')) : label ?? t('kit.details');
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="details">
-      <Collapsible.Trigger className="link details-t">{open ? `Hide ${label.toLowerCase()}` : label}</Collapsible.Trigger>
+      <Collapsible.Trigger className="link details-t">{shown}</Collapsible.Trigger>
       <Collapsible.Content className="details-c">{children}</Collapsible.Content>
     </Collapsible.Root>
   );
@@ -305,12 +319,13 @@ export function Problem({ title, safe, safeTone = 'ok', fix, children, details }
   children?: ReactNode;
   details?: ReactNode;
 }) {
+  const t = useSetupT();
   return (
     <section className="card err" aria-labelledby="h">
       <span className="err-mark" aria-hidden="true">!</span>
       <h2 id="h">{title}</h2>
       {safe && <Note tone={safeTone} role="status">{safe}</Note>}
-      {fix && <div className="fix"><b>What to do</b><div>{fix}</div></div>}
+      {fix && <div className="fix"><b>{t('kit.problem.fix')}</b><div>{fix}</div></div>}
       {children}
       {details && <Details>{details}</Details>}
     </section>

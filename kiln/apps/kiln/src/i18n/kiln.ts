@@ -2,6 +2,7 @@
 import type { Catalog } from '@glassworks/i18n';
 import en from './catalogs/kiln/en.json';
 import { hookFor, type Loader } from './I18n';
+import { textFor } from './made';
 
 const others: Record<string, () => Promise<{ default: Catalog }>> = {
   de: () => import('./catalogs/kiln/de.json'),
@@ -12,3 +13,6 @@ export const loadKiln: Loader = async (lang) => (Object.hasOwn(others, lang) ? (
 
 /** `t` for Kiln's own screens. */
 export const useKilnT = hookFor('kiln', en);
+
+/** `t` for Kiln's text made outside React (made.ts): import it as `t`. */
+export const kilnText = textFor('kiln', en);

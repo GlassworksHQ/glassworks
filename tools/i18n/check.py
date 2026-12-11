@@ -252,8 +252,9 @@ def kotlin_catalogs(root: Path) -> list[Catalog]:
     return out
 
 
-# `t('key')`, `t("key", {...})`. A key has a dot (`shell.title`), so a local helper's `t('first-start')` isn't one.
-WEB_CALL = re.compile(r'''(?<![\w.$])t\(\s*(['"])([^'"\\$\s]+\.[^'"\\$\s]+)\1''')
+# `t('key')`, `t("key", {...})`, and a sentence with markup in it, `rich(t, 'key', {...})` (Kiln's i18n/rich.tsx). A key
+# has a dot (`shell.title`), so a local helper's `t('first-start')` isn't one.
+WEB_CALL = re.compile(r'''(?<![\w.$])(?:t\(|rich\(\s*t\s*,)\s*(['"])([^'"\\$\s]+\.[^'"\\$\s]+)\1''')
 # t(`shell.browser.${state}`): a key built from a literal start.
 WEB_TEMPLATE = re.compile(r'''(?<![\w.$])t\(\s*`([^`$\s]+\.[^`$\s]*)\$\{''')
 WEB_SOURCES = ('.ts', '.tsx', '.js', '.mjs', '.svelte', '.vue', '.html')
