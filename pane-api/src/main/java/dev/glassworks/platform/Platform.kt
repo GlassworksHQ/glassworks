@@ -329,6 +329,17 @@ open class PlatformApi(
     }
 
     /**
+     * Has [socket] check the host name in its TLS handshake, where Android can ([hasEndpointIdentification]); gives
+     * whether it does. Below it, nothing changes: the caller checks the session with HttpsURLConnection's default
+     * HostnameVerifier after the handshake, as it should in any case.
+     */
+    fun checkHostInHandshake(socket: javax.net.ssl.SSLSocket): Boolean {
+        if (!hasEndpointIdentification) return false
+        socket.sslParameters = socket.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+        return true
+    }
+
+    /**
      * Registers a receiver for a system broadcast that apps outside this one may also send. From
      * Android 13 the flag is required. Below it, a receiver registered without one is exported.
      */

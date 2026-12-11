@@ -161,7 +161,7 @@ internal class IngressSockets(
         if (!https) return raw
         try {
             val tls = tlsFactory().createSocket(raw, host, port, true) as SSLSocket
-            if (Platform.hasEndpointIdentification) tls.sslParameters = tls.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+            Platform.checkHostInHandshake(tls)
             tls.soTimeout = HANDSHAKE_TIMEOUT_MS
             tls.startHandshake()
             if (!verifier().verify(host, tls.session)) {
