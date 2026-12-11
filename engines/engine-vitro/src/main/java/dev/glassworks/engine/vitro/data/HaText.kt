@@ -95,6 +95,12 @@ object HaText {
         return if (args.isEmpty() && '{' !in raw) raw else format(raw, args.toMap(), language)
     }
 
+    /** [ui] with its placeholders' values as a map. */
+    fun ui(key: String, args: Map<String, Any?>, language: String = HaLocale.current.language): String {
+        val raw = strings[key] ?: classpathEnglish[key] ?: BUILT_IN[key] ?: return ""
+        return if (args.isEmpty() && '{' !in raw) raw else format(raw, args, language)
+    }
+
     /** Fills HA's message-format [pattern]: `{name}` and `{name, plural, … }`. */
     fun format(pattern: String, args: Map<String, Any?>, language: String = HaLocale.current.language): String {
         val sb = StringBuilder()

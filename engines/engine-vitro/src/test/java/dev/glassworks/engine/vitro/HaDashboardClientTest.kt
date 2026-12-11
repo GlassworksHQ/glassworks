@@ -2672,6 +2672,26 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun haLightsPanelWaitsForANewConnectionsPanelsBeforeDecidingItIsntListed() {
+        // A new connection knows no panels until `get_panels` answers: a registry read that comes first regenerates
+        // nothing, and the panel stays Vitro's instead of going to HA's frontend as one HA doesn't list.
+        server.otherPanels = mapOf("light" to "light")
+        val c = connected()
+        c.fetchDashboard("light")
+        awaitCondition("the Lights panel") { listener.configs.any { it.first == "light" } }
+        server.holdPanels = true
+        val registryReads = server.commands("config/area_registry/list").size
+        server.dropConnection()
+        awaitCondition("the registries read again on the new connection") { server.commands("config/area_registry/list").size > registryReads }
+        Thread.sleep(500)
+        assertTrue("never handed to HA's frontend: ${listener.failedConfigs}", listener.failedConfigs.none { it.first == "light" })
+        val delivered = listener.configs.count { it.first == "light" }
+        server.releasePanels()
+        awaitCondition("the Lights panel again") { listener.configs.count { it.first == "light" } > delivered }
+        assertTrue(listener.failedConfigs.none { it.first == "light" })
+    }
+
+    @Test
     fun haLightsPanelWhoseFloorsHaRefusesIsHaFrontendsToAnswer() {
         // Only a Home Assistant without floors (`unknown_command`) has none: any other refusal would drop their lights.
         server.otherPanels = mapOf("light" to "light")

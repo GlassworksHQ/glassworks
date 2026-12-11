@@ -339,6 +339,16 @@ class FakeHaServer {
         pushEvent(eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
     }
 
+    /** `get_panels` goes unanswered until [releasePanels], as on a slow connection. */
+    @Volatile var holdPanels: Boolean = false
+    private val heldPanels = ArrayList<Pair<Socket, Int>>()
+
+    /** Answers the `get_panels` [holdPanels] held, and stops holding them. */
+    fun releasePanels() {
+        val held = synchronized(heldPanels) { holdPanels = false; heldPanels.toList().also { heldPanels.clear() } }
+        held.forEach { (sock, id) -> ok(sock, id, panels()) }
+    }
+
     /** `auth/current_user` goes unanswered, for a test to answer it later (on [sockets]). */
     @Volatile var holdCurrentUser: Boolean = false
 
@@ -578,7 +588,11 @@ class FakeHaServer {
             "lovelace/dashboards/list" -> if (failDashboardList) fail(sock, id, "unknown_error") else ok(sock, id, dashboards)
             "frontend/get_user_data" -> coreUserData?.takeIf { m.optString("key") == "core" }
                 ?.let { ok(sock, id, JSONObject().put("value", it)) } ?: fail(sock, id, "unknown_command")
-            "get_panels" -> if (failPanels) fail(sock, id, "unknown_error") else ok(sock, id, panels())
+            "get_panels" -> when {
+                failPanels -> fail(sock, id, "unknown_error")
+                synchronized(heldPanels) { holdPanels.also { if (it) heldPanels += sock to id } } -> Unit
+                else -> ok(sock, id, panels())
+            }
             "auth/current_user" -> if (!holdCurrentUser) currentUser?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "lovelace/resources" -> ok(sock, id, resources)
             "lovelace/config" -> {

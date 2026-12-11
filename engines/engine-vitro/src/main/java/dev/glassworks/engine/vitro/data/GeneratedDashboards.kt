@@ -50,6 +50,8 @@ internal class GeneratedDashboards(
      * read them; the Lights panel is drawn only where it's listed).
      */
     private val panels: () -> Map<String, String>? = { null },
+    /** Whether this connection's `get_panels` has answered: until then [panels] says nothing (null is no list yet). */
+    private val panelsKnown: () -> Boolean = { true },
 ) {
     /** The registries the feed gave last ([watchRegistries]): the Home overview reads the entities and devices from them. */
     @Volatile private var registries: JSONObject? = null
@@ -438,9 +440,11 @@ internal class GeneratedDashboards(
      * entity and device registries (the feed's), the area and floor lists in their registries' order, and `hass.panels`.
      * A dropped connection, or registries the feed hasn't given yet, make nothing now ([done] with neither): the
      * reconnect or the feed's answer generates it. A read Home Assistant refused is its error, and so is a panel HA doesn't
-     * list for this user ([LightPanel.unlisted]: `config_not_found`): HA's page answers the panel's URL then.
+     * list for this user ([LightPanel.unlisted]: `config_not_found`): HA's page answers the panel's URL then. A new
+     * connection's panels not answered yet decide nothing: the panel keeps its view, and their answer generates it again.
      */
     private fun readLight(mine: Int, done: (JSONObject?, String?) -> Unit) {
+        if (!panelsKnown()) return done(null, null)
         if (LightPanel.unlisted(LightPanel.PANEL, panels())) return done(null, HaDashboardClient.CONFIG_NOT_FOUND)
         val reg = registries ?: return done(null, null)
         val commands = linkedMapOf(
@@ -477,7 +481,7 @@ internal class GeneratedDashboards(
                                 list(all.getValue("areas")!!.optJSONArray("result")),
                                 list(all["floors"]?.takeIf(::ok)?.optJSONArray("result")),
                             ),
-                            localize = { key, args -> HaText.ui(key, *args.map { (k, v) -> k to v }.toTypedArray()) },
+                            localize = { key, args -> HaText.ui(key, args) },
                             homePanel = panelsNow?.containsKey(HomeDashboardStrategy.PANEL) == true,
                         )
                         done(LightPanel.dashboard(inputs), null)

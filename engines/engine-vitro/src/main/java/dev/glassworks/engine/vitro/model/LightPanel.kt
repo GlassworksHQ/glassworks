@@ -46,7 +46,7 @@ object LightPanel {
 
     /**
      * True when [urlPath] is the panel's and HA doesn't list it for this user ([panels], `get_panels`' url paths to
-     * their `component_name`; null until HA answered, or when it refused): HA's page answers there, not Vitro.
+     * their `component_name`; null when HA refused them. A pending answer is the caller's to wait for): HA's page answers there, not Vitro.
      */
     fun unlisted(urlPath: String?, panels: Map<String, String>?): Boolean = urlPath == PANEL && panels?.get(PANEL) != PANEL
 

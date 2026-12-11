@@ -144,8 +144,21 @@ export async function load(url, ctx, next) {
 // A browser's registry of custom elements, empty: a module of HA's that asks it at load finds nothing defined.
 globalThis.customElements = { get: () => undefined, define: () => {}, whenDefined: async () => {} };
 
-const { HomeOverviewViewStrategy } = await import(pathToFileURL(path.join(SRC, "src/panels/lovelace/strategies/home/home-overview-view-strategy.ts")).href);
-const { LightViewStrategy } = await import(pathToFileURL(path.join(SRC, "src/panels/light/strategies/light-view-strategy.ts")).href);
+/** [root] joined with [rel], which must stay under it: the paths below are the script's own, never an argument's. */
+function under(root, rel) {
+  const resolved = path.resolve(root, rel);
+  if (!resolved.startsWith(path.resolve(root) + path.sep)) throw new Error(`${rel} isn't under ${root}`);
+  return resolved;
+}
+
+/** The generators' modules in HA's pinned frontend checkout, by name: nothing else is imported from it. */
+const FRONTEND_MODULES = {
+  homeOverview: "src/panels/lovelace/strategies/home/home-overview-view-strategy.ts",
+  light: "src/panels/light/strategies/light-view-strategy.ts",
+};
+const frontendModule = (name) => import(pathToFileURL(under(SRC, FRONTEND_MODULES[name])).href);
+const { HomeOverviewViewStrategy } = await frontendModule("homeOverview");
+const { LightViewStrategy } = await frontendModule("light");
 
 /** Each fixture folder and the generator HA's frontend runs on it. */
 const GENERATORS = [
@@ -198,9 +211,16 @@ function hassOf(fx) {
 
 const check = process.argv.includes("--check");
 let differ = 0;
-for (const { dir, generate } of GENERATORS) for (const fileName of fs.readdirSync(path.join(RESOURCES, dir)).filter((f) => f.endsWith(".json")).sort()) {
+/** Each generator's fixture folder: only the ones [GENERATORS] names, under the test resources. */
+const FIXTURE_DIRS = new Set(GENERATORS.map((g) => g.dir));
+function fixtureDir(dir) {
+  if (!FIXTURE_DIRS.has(dir)) throw new Error(`no generator reads ${dir}`);
+  return under(RESOURCES, dir);
+}
+
+for (const { dir, generate } of GENERATORS) for (const fileName of fs.readdirSync(fixtureDir(dir)).filter((f) => f.endsWith(".json")).sort()) {
   const name = `${dir}/${fileName}`;
-  const file = path.join(RESOURCES, dir, fileName);
+  const file = under(fixtureDir(dir), fileName);
   const fx = JSON.parse(fs.readFileSync(file, "utf8"));
   let expected;
   try {
