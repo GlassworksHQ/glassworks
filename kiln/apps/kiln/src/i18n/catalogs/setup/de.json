@@ -125,7 +125,7 @@
   "wifi.otherName": "Netzwerkname",
   "wifi.password": "Passwort",
   "wifi.keep": "{ssid} behalten",
-  "wifi.keepIts": "Sein WLAN behalten",
+  "wifi.keepIts": "Das aktuelle WLAN behalten",
   "wifi.connect": "Verbinden",
   "ha.signedIn.title": "Bei Home Assistant angemeldet",
   "ha.title": "Bei Home Assistant anmelden",
