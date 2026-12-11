@@ -239,7 +239,7 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
  * `ha-state-control-fan-speed`'s vertical `ha-control-select`: on the state color at 20 % with `--ha-border-radius-6xl`
  * corners and 4 px padding, the fan's speeds from the fastest down, 4 px apart; a named speed shows its 20 px icon over
  * its label (14 px / 500), a numbered one its number. The current speed is filled in the state color, its content white;
- * unavailable, the select is in the disabled color and takes no tap. A tap on another speed calls [onPick].
+ * unavailable, the select is in the disabled color and its options are disabled. A tap on a speed calls [onPick].
  */
 @SuppressLint("ViewConstructor")
 internal class FanSpeedSelect(private val ctx: VitroCardContext, private val onPick: (String) -> Unit) : LinearLayout(ctx.context) {
@@ -276,6 +276,8 @@ internal class FanSpeedSelect(private val ctx: VitroCardContext, private val onP
         for ((speed, option) in options) {
             @Suppress("UNCHECKED_CAST")
             val (icon, label) = option.tag as Pair<MdiIconView?, TextView?>
+            // `.container[disabled]`: no option takes a tap, and TalkBack reads each as disabled.
+            option.isEnabled = !unavailable
             val on = speed == selected
             option.background = if (on) GradientDrawable().apply {
                 cornerRadius = 32f * ctx.dp
@@ -327,9 +329,12 @@ internal class FanSpeedSelect(private val ctx: VitroCardContext, private val onP
         }
     }
 
-    /** `ha-control-select`'s click: the current speed does nothing; another is selected at once (`speedValue`) and sent. */
+    /**
+     * `ha-control-select`'s `_handleOptionClick`: nothing while disabled; else the speed, the current one included (so
+     * one that didn't take can be tried again), is selected at once (`speedValue`) and sent.
+     */
     private fun pick(speed: String) {
-        if (disabled || speed == selected) return
+        if (disabled) return
         selected = speed
         paint()
         onPick(speed)
