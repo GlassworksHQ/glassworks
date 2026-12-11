@@ -196,7 +196,7 @@ class MoreInfoLightTest {
     @Test
     fun theBrightnessSlidersTalkBackRangeStartsAtOne() {
         // ha-control-slider's `min` is 1 for a light: TalkBack and keys can't reach 0 % (off) either.
-        val sheet = open("on", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 3)
+        val sheet = open("on", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 128)
         val slider = all(sheet).filterIsInstance<VerticalSliderPillView>().single { it.isShown }
         val info = android.view.accessibility.AccessibilityNodeInfo.obtain()
         slider.onInitializeAccessibilityNodeInfo(info)
