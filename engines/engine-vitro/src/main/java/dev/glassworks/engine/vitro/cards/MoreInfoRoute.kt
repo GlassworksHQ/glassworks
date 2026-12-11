@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
 
 /**
  * Which More Info dialogs Vitro's sheet ([MoreInfoSheet]) draws, and which go to Home Assistant's frontend instead.
@@ -21,11 +22,12 @@ internal object MoreInfoRoute {
      * Why [s]'s dialog goes to HA's frontend, or null when the sheet draws it as HA does. [entityId] names it when
      * there's no state yet (the sheet then waits for one, as HA's dialog does). A domain with a presenter
      * ([MoreInfoPresenters]) decides for itself ([MoreInfoPresenter.handOff]); for the rest, the sheet draws HA's
-     * default dialog unless HA has a dialog of its own for them.
+     * default dialog unless HA has a dialog of its own for them. [store]'s connection tells what HA has answered about
+     * the entity so far (a camera's capabilities).
      */
-    fun handOff(entityId: String, s: EntityState?): String? {
+    fun handOff(entityId: String, s: EntityState?, store: EntityStore? = null): String? {
         val domain = entityId.substringBefore('.')
-        MoreInfoPresenters[domain]?.let { return it.handOff(entityId, s) }
+        MoreInfoPresenters[domain]?.let { return it.handOff(entityId, s, store) }
         customUi(s)?.let { return it }
         return if (domain in HA_DIALOGS || domain in HA_ROW_CONTROLS) "$domain's dialog" else null
     }
