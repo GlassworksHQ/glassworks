@@ -1046,6 +1046,17 @@ def _unsubscribe(c, m):
     fakeha.HANDLERS["unsubscribe_events"](c, m)
 
 
+# Integrations' names as their manifests give them, for the ones the corpus uses; any other, its domain in title case.
+_MANIFEST_NAMES = {"group": "Group", "esphome": "ESPHome", "template": "Template", "demo": "Demo", "mqtt": "MQTT",
+                   "zha": "Zigbee Home Automation", "hue": "Philips Hue", "met": "Meteorologisk institutt (Met.no)"}
+
+
+def _manifest(domain):
+    """`manifest/list`'s entry for [domain]: what the History panel's integrations filter reads of it."""
+    return {"domain": domain, "name": _MANIFEST_NAMES.get(domain, domain.replace("_", " ").title()), "is_built_in": True,
+            "integration_type": "hub", "config_flow": True, "documentation": f"https://www.home-assistant.io/integrations/{domain}"}
+
+
 def _const(fn):
     return lambda c, m: c.result(m["id"], fn())
 
@@ -1114,17 +1125,6 @@ HANDLERS = {
     "weather/subscribe_forecast": _forecast,
     "calendar/event/subscribe": _calendar,
 }
-
-
-# Integrations' names as their manifests give them, for the ones the corpus uses; any other, its domain in title case.
-_MANIFEST_NAMES = {"group": "Group", "esphome": "ESPHome", "template": "Template", "demo": "Demo", "mqtt": "MQTT",
-                   "zha": "Zigbee Home Automation", "hue": "Philips Hue", "met": "Meteorologisk institutt (Met.no)"}
-
-
-def _manifest(domain):
-    """`manifest/list`'s entry for [domain]: what the History panel's integrations filter reads of it."""
-    return {"domain": domain, "name": _MANIFEST_NAMES.get(domain, domain.replace("_", " ").title()), "is_built_in": True,
-            "integration_type": "hub", "config_flow": True, "documentation": f"https://www.home-assistant.io/integrations/{domain}"}
 
 
 def _release_notes(m):

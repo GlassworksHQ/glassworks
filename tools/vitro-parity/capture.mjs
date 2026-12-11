@@ -357,7 +357,17 @@ const slotsInPage = (topLevelViewCards) => {
     const panel = all.find((e) => e.localName.startsWith('ha-panel-') && e.localName !== 'ha-panel-lovelace');
     const loading = panel && panel.shadowRoot && panel.shadowRoot.querySelector('ha-spinner');
     const r = panel && panel.getBoundingClientRect();
-    if (panel && !loading && r.width >= 1 && r.height >= 1) slots.push({ x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height, type: panel.localName });
+    if (panel && !loading && r.width >= 1 && r.height >= 1) {
+      // It scrolls inside itself (its page is 100vh): how much more its scrolling content has than it shows.
+      let scrollExcess = 0;
+      const inside = (root) => root.querySelectorAll('*').forEach((e) => {
+        const o = getComputedStyle(e).overflowY;
+        if ((o === 'auto' || o === 'scroll') && e.clientHeight > 0) scrollExcess = Math.max(scrollExcess, e.scrollHeight - e.clientHeight);
+        if (e.shadowRoot) inside(e.shadowRoot);
+      });
+      if (panel.shadowRoot) inside(panel.shadowRoot);
+      slots.push({ x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height, type: panel.localName, scrollExcess });
+    }
   }
   // The page's size without a card's helper hung on <body> that draws nothing until pressed and takes no pointer:
   // bar-card's `action-handler-bar` (absolute, 100 px on a touch screen, half below <body>'s content) would make every
@@ -1199,6 +1209,14 @@ async function capture() {
                 if (afterGrow({ docHeight: info.docH, viewportHeight: page.viewportSize().height, grows }) === 'fits') break;
               }
             }
+            // A panel scrolls inside itself, so its page is never taller than the window: the window grows by what its
+            // content scrolls, and the panel (100vh) grows with it until it shows all of it, every chart (a few times at
+            // most). restoreWindow puts the window back after the case.
+            for (let grows = 1; c.panel && info.slots[0]?.scrollExcess > 0; grows++) {
+              if (grows > 3) throw new Error(`the ${panelElement(c)} page still scrolls inside after 3 grows`);
+              await growTo(page, page.viewportSize().height + Math.ceil(info.slots[0].scrollExcess));
+              ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c)));
+            }
             if (mode === 'pinned') {
               // The whole capture with a fine pointer, as its reference will say: touch off before anything is
               // measured, and on again once the case is done (restoreWindow).
@@ -1227,7 +1245,8 @@ async function capture() {
               slots = [info.slots[0]];
               clip = clipFor(slots[0], info);
             } else {
-              slots = info.slots;
+              // A panel's slot says how much it scrolled inside (scrollExcess): the capture's business, not the reference's.
+              slots = info.slots.map(({ scrollExcess, ...s }) => s);
               clip = { x: 0, y: 0, width: info.docW, height: info.docH };
             }
             ids = referencedEntities(config, states);
