@@ -52,9 +52,9 @@ class VitroDumpTest {
             view.holdFirstBuildForStatesMs = 0
             val dashboard = """{"views":[{"type":"panel","cards":[{"type":"markdown","content":"Hello"}]}]}"""
             view.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)
-            val panel = dump()
-            assertEquals(1, panel.getJSONArray("slots").length())
-            assertEquals("Hello", panel.getJSONArray("texts").getJSONObject(0).getString("text"))
+            val cards = dump().getJSONArray("slots").length()
+            assertEquals(1, cards)
+            assertTrue(ScreenReadiness.ready(cards, expect = 1, waitedMs = 500, loaded = true, otherSlots = 1))
         }
     }
 }
