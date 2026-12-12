@@ -56,6 +56,23 @@
   "agent": {
     "capabilities": ["time-zone"]
   },
+  "release": {
+    "lines": {
+      "sonoff-nspanel-pro-120": {
+        "title": "Glassworks for the SONOFF NSPanel Pro 120",
+        "tag": "sonoff-nspanel-pro-120-v{version}",
+        "changelog": "frames/sonoff-nspanel-pro-120/CHANGELOG.md",
+        "build": "gradle",
+        "task": ":nspanel-pro-120:assembleRelease",
+        "apk": "frames/sonoff-nspanel-pro-120/android/build/outputs/apk/release/nspanel-pro-120-release.apk",
+        "package": "dev.glassworks.nspanel_pro_120",
+        "minSdk": 26,
+        "writeSettings": false,
+        "assets": { "*": "glassworks-sonoff-nspanel-pro-120-{abi}-{version}.apk" }
+      }
+    },
+    "app": ["sonoff-nspanel-pro-120"]
+  },
   "abis": ["arm64-v8a", "armeabi-v7a"],
   "engines": [
     { "id": "web", "default": true },
